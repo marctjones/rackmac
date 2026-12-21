@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The Settings dialog on Rally (rackmac/ui/settings-rally.rkt, issue #666): the checks of
 ;; settings-dialog-test.rkt, made headless (no window), by keys and clicks on one Rally tree.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/list
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"

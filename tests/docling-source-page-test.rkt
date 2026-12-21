@@ -2,9 +2,9 @@
 ;; The source page (rackmac/docling-source-page.rkt, docs/DOCLING-MODE-DESIGN.md §8, dl-source-page): the
 ;; page and box of the paragraph the caret is in, read from `prov` and `pages`, and painted to scale on
 ;; the page's picture, or on its outline when the document has no picture.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path net/base64
+(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/draw racket/runtime-path net/base64
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/docling/docling-source-page.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/settings.rkt")
 

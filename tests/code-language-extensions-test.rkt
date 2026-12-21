@@ -3,13 +3,12 @@
 ;; (rule 6: no static require of ext/ here), and an extension requires rackmac/api and its door,
 ;; rackmac/ext/code-languages/api, which rule 4 gives it from that loaded instance. What the test reads of the
 ;; colors comes from the same instance (extension-ref). Split from tests/code-engine-test.rkt at Code languages' move.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/string (only-in racket/gui/base sleep/yield)
+(require rackunit racket/class racket/file racket/string 
          syntax-color/racket-lexer racket/runtime-path
          "../rackmac/api.rkt"   ; open-file!, the buffer functions
          (only-in "../rackmac/mode.rkt" mode-display-name mode-chain mode-name find-mode)
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/eval.rkt" load-extension! load-builtin-extensions! extension-ref)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          (only-in "../rackmac/editor.rkt" messages-buffer))
@@ -19,8 +18,8 @@
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path ini-example "../docs/examples/ini-language.rkt")
 
-(define f (make-main-frame))
-(send f reflow-container)                             ; geometry only; the frame is never shown
+(define f (open-test-window!))
+(pump!)                                               ; the window lays out its first frame
 
 (define code-languages (car (load-builtin-extensions! #:only '("code-languages"))))
 (define (cl name) (extension-ref code-languages name))
@@ -45,7 +44,7 @@
   (let loop ()
     (unless (code-colors-idle? b)
       (when (> (current-inexact-milliseconds) deadline) (error 'wait-colored! "still coloring"))
-      (sleep/yield 0.005)
+      (pump-for! 0.005)
       (loop))))
 
 ;; What lexing the whole text from its start gives: the truth an incremental coloring must equal.

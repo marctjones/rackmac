@@ -6,13 +6,12 @@
 ;; every marker and anchor is back where it was. Checked on a plain-text tab with an extension's
 ;; filter, on a Docling page whose guard refuses an AI patch with one hunk across a paragraph's head,
 ;; and on a code tab, whose colors must stay as they were.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/file racket/list racket/runtime-path (only-in racket/gui/base sleep/yield)
+(require rackunit racket/class racket/file racket/list racket/runtime-path 
          "../rackmac/api.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/editor.rkt" messages-buffer)
          (only-in "../rackmac/patch.rkt" edit apply-edits!)
          "../rackmac/annotations.rkt" "../rackmac/ext/docling/lang-docling.rkt" "docling-page-util.rkt"
@@ -20,7 +19,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" view-tab))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "edit-group-refusal-~a" 'directory))
 (define-runtime-path fixtures "data/docling")
 (define counter 0)
@@ -271,7 +270,7 @@
   (let loop ()
     (unless (code-colors-idle? b)
       (when (> (current-inexact-milliseconds) deadline) (error 'wait-colored! "still coloring"))
-      (sleep/yield 0.005)
+      (pump-for! 0.005)
       (loop))))
 
 (test-case "a refused group on a code tab leaves its colors and markers as they were"

@@ -5,14 +5,14 @@
 ;; engine, through the view's methods (headless views of a fixed size in a hidden frame), and the
 ;; Command-click through a real tab.
 ;; Opening is a parameter (md-links-open.rkt's open-externally), so nothing is launched.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
+(require rackunit racket/class racket/draw racket/file racket/list racket/string
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/hook.rkt" "../rackmac/ext/markdown/md-links-open.rkt" "../rackmac/command.rkt"
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!) (only-in "../rackmac/ext/markdown/md-format.rkt")
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/ext/markdown/md-engine-inline.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
@@ -32,7 +32,7 @@
   (send bm save-file (build-path dir name) 'png)
   (build-path dir name))
 
-(define hidden (new frame% [label "f3"]))
+(define hidden #f)
 (define font (engine-view-font))
 ;; A Markdown state as a tab has it: structure-install.rkt switches a new tab to Markdown's provider.
 (define (md-state str)
@@ -40,7 +40,7 @@
   (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
 (define (md-doc str) (make-shared-doc (md-state str)))
 (define (md-view d #:w [w 700] #:h [h 500])
-  (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir] [fixed-size (cons w h)]))
+  (new text-view-rally% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir] [fixed-size (cons w h)]))
 (define (state-of d) (shared-doc-state d))
 (define (text-of d) (text->string (editor-state-text (state-of d))))
 (define (boxes d) (state-checkboxes (state-of d)))
@@ -51,8 +51,8 @@
       (error 'point-over "no replaced range at ~a" pos)))
 (define (click! v pos)
   (define-values (x y) (apply values (point-over v pos)))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x x] [y y])))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x x] [y y])))
 (define (count-color img role)
   (define c (token role))
   (define w (send img get-width)) (define h (send img get-height))
@@ -181,8 +181,8 @@
   (define d (md-doc source))
   (define v (md-view d))
   (define-values (x y) (apply values (point-over v box-pos)))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x (+ x 60)] [y y] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x (+ x 60)] [y y]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (+ x 60)] [y y] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (+ x 60)] [y y]))
   (check-equal? (text-of d) source)
   (check-true (> (send v get-caret) (+ box-pos 3))))
 
@@ -308,14 +308,12 @@
 (void (write-file! "Other Note.md" "# Other\n"))
 (define link-text "Read [the brief](docs/the%20brief.md) and <https://example.com> today.\n[exhibit](docs/exhibit.pdf) and [gone](docs/gone.pdf) [[Other Note]]\n")
 (define (pos-of s) (+ 1 (caar (regexp-match-positions (regexp-quote s) link-text))))
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
-(define f (make-main-frame))
-(send f resize 1000 700)                              ; never shown; a size, so the tab's view lays out
-(send f reflow-container)
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
+(define f (open-test-window! #:width 1000 #:height 700))   ; a size, so the tab's view lays out
 (define (open-note)
   (define b (open-file! (write-file! "minutes.md" link-text)))
   (set-current-buffer! b)
-  (send f reflow-container)
+  (pump!)
   (pump)
   (define v (send (engine-document-of b) current-view))
   (values b v))
@@ -324,8 +322,8 @@
   (define-values (x y)
     (apply values (or (for*/first ([y (in-range 0 300 2)] [x (in-range 0 700 2)] #:when (= (send v position-at x y) pos)) (list x y))
                       (error 'press! "no point for ~a" pos))))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t] [meta-down command?]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x x] [y y])))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t] [mod-down command?]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x x] [y y])))
 
 (define opened '())
 (define (record! t) (set! opened (cons t opened)))
@@ -396,7 +394,7 @@
   (define d (md-doc link-text))
   (define v (md-view d))
   (check-false (engine-follow-link! v (pos-of "example.com")) "no tab shows this view")
-  (define plain (new text-view% [parent hidden] [doc (make-shared-doc (make-engine-state link-text))] [font font]
+  (define plain (new text-view-rally% [parent hidden] [doc (make-shared-doc (make-engine-state link-text))] [font font]
                      [fixed-size (cons 700 500)]))
   (check-false (engine-follow-link! plain (pos-of "example.com")) "no Markdown structure"))
 
@@ -409,7 +407,7 @@
         (error 'xy-of "no point for ~a" pos)))
   (define (move! pos)
     (define xy (xy-of pos))
-    (send v on-event (new mouse-event% [event-type 'motion] [x (car xy)] [y (cdr xy)])))
+    (send v on-event (new fake-mouse-event% [event-type 'motion] [x (car xy)] [y (cdr xy)])))
   (define said '())
   (define (spy s) (set! said (cons s said)))
   (add-hook! 'echo spy)
@@ -417,7 +415,7 @@
   (move! (pos-of "example.com"))                      ; the same link: named once
   (move! (pos-of "Read"))
   (move! (pos-of "exhibit]"))
-  (send v on-event (new mouse-event% [event-type 'leave]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave]))
   (remove-hook! 'echo spy)
   (define hint (if (eq? (system-type) 'macosx) "⌘-click" "Ctrl+click"))
   (check-equal? (reverse said)

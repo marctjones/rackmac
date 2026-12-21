@@ -7,7 +7,7 @@
 ;; Four kinds of tab: a Markdown note in the engine in its Source and in its Formatted view, a Markdown note
 ;; in the engine as it opens, and, as in extension-api-test.rkt, a plain-text engine tab that an extension
 ;; gives Markdown's structure provider.
-(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements on the headless host
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
          "../rackmac/buffer-api.rkt" (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
@@ -27,7 +27,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac-markdown/main.rkt" parse-document all-extensions)
-         (prefix-in v: (only-in "../rackmac/text-engine/view.rkt" make-shared-doc doc-dispatch! shared-doc-state))
+         (prefix-in v: (only-in "../rackmac/text-engine/view-core.rkt" make-shared-doc doc-dispatch! shared-doc-state))
          (prefix-in st: (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction))
          (prefix-in eng: (only-in "../rackmac/text-engine/document.rkt" make-engine-state))
          (prefix-in tl: "../rackmac-text/main.rkt"))

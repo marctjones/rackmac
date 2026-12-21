@@ -3,10 +3,10 @@
 ;; Edit > Track Changes, Next and Previous Change on a read-only tab, and Accept, Reject, Accept All and
 ;; Reject All through the core on a tab that is not read-only, with undo, the view, the Outline and the
 ;; Comments panel following, and Save writing the result.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class  racket/list racket/file racket/string racket/runtime-path
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/ext/word/docx-view.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-review.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/headings.rkt"
@@ -16,9 +16,9 @@
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
 (define redline (build-path corpus "pandoc-redline.docx"))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define (show! b) (set-current-buffer! b) b)
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A copy of the redline, so Save may write it.
 (define (fresh-copy)

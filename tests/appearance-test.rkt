@@ -2,15 +2,15 @@
 ;; Appearance (#254, macOS part): the Editor Theme setting (System / Light / Dark), RACKMAC_THEME
 ;; forcing a theme, the system appearance re-read when the window is activated, and
 ;; 'theme-changed firing once per real change. The OS is stood in for by appearance-detector.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file
+(require rackunit racket/class  racket/file
          "../rackmac/appearance.rkt" "../rackmac/ui/appearance-menu.rkt" "../rackmac/settings.rkt" "../rackmac/theme.rkt"
-         "../rackmac/hook.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
+         "../rackmac/hook.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/base/toolbar-defaults.rkt")
 
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-appearance~a" 'directory))))
-(define f (make-main-frame))                 ; hidden: show is never called
+(define f (open-test-window!))                 ; hidden: show is never called
 (define changes 0)
 (add-hook! 'theme-changed (lambda () (set! changes (add1 changes))))
 (define (reset! theme) (setting-set! 'editor-theme 'system)
@@ -107,7 +107,7 @@
   (check-false (app-appearance-name) "System: AppKit follows macOS itself"))
 
 (test-case "a change of appearance rebuilds the toolbar, whose icons carry the label colour they were drawn in"
-  (define (pump) (for ([i 10]) (sleep/yield 0.01)))
+  (define (pump) (for ([i 10]) (pump-for! 0.01)))
   (send f resize 1100 700)
   (setting-set! 'editor-theme 'light)
   (pump)

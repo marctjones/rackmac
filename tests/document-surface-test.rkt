@@ -5,12 +5,12 @@
 ;; apply and the palette leaves them out, the window shows its view in the canvas's place and
 ;; releases it when the tab closes. Also Track 3's requests in commands.rkt: Copy, Select All, Find
 ;; and Save go to a focused list first; Go to Tab and the palette say where a command was defined.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base racket/list racket/string
-         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class  racket/list racket/string
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/document.rkt" "../rackmac/document-view.rkt" "../rackmac/projection.rkt"
          "../rackmac/ui/projection-copy.rkt" "../rackmac/definition-site.rkt" "../rackmac/hook.rkt"
          "../rackmac/ui/palette.rkt"
@@ -51,7 +51,7 @@
     (define/public (can-do-edit-operation? . _) #t)   ; as when it had none: every Edit command applies
     (define/public (document-outline) '())))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 
 (define (open-stub! #:read-only [ro #f])
   (define b (new-buffer! "table.csv"))

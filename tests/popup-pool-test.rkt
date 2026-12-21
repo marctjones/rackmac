@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Popups are used again once closed (rackmac/ui/controls/popup-pool.rkt, #725): on Windows each popup-menu%
 ;; holds a native menu that racket/gui never frees, so one popup per right-click leaked a handle per click.
-(require "no-front.rkt")
-(require rackunit racket/class racket/gui/base "../rackmac/ui/controls/popup-pool.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require rackunit racket/class  "../rackmac/ui/controls/popup-pool.rkt")
 
 (test-case "a popup built and not yet closed is never taken back, so its reader sees its items"
   (define a (fresh-popup-menu))

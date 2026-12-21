@@ -8,9 +8,9 @@
 ;;   put-get      the file the command wrote reads as the forest the command was meant to make
 ;;   undo         one undo gives back the file that was opened, byte for byte
 ;;   soundness    the file written has a sound tree
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+(require rackunit racket/file racket/class racket/list racket/string
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "docling-page-util.rkt" "../rackmac/ext/docling/docling-view.rkt"

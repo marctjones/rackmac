@@ -13,7 +13,7 @@
 ;; its Markdown view (formatted or source) are written there, for checks that drive the app from
 ;; outside (the Mac's GUI checks).
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
-         (only-in "host.rkt" set-host-window!)
+         (only-in "host.rkt" set-host-window! call-soon)
          "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar! set-window-title!
@@ -38,7 +38,8 @@
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
          (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions))
 (provide (contract-out
-          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real? #:launch-points? boolean?) any)]
+          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real? #:launch-points? boolean?
+                                                          #:load-extensions? boolean?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
           [rally-app-dump (-> string?)]
           [load-app-extensions! (-> any)]
@@ -164,10 +165,11 @@
 ;; app.rkt: tests run no launch point, so no index, watcher or timer starts in a test) runs the launch
 ;; points around loading the extensions and opening the file: the Library's index, folder watching and
 ;; recent files start there, and its "skip the start screen" setting reads launch-documents-opened.
-(define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f])
+(define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f]
+                        #:load-extensions? [load-extensions? #t])
   ;; As app.rkt: the built-ins load first, then launch-enable ("the built-ins have loaded"); run before them, a
   ;; launch hook declares modules the loader then cannot attach (Markdown and Tables failed to load).
-  (load-app-extensions!)
+  (when load-extensions? (load-app-extensions!))   ; #f: a test's window, with only what the test loaded
   (when launch-points? (run-launch-point! 'launch-before-extensions))
   (define b
     (cond
@@ -244,10 +246,17 @@
     (signal-set! status (status-of (signal-ref current)))
     (set-menu-bar! (rally-app-menu-bar))
     (write-dump!))
-  (add-hook! 'after-command (lambda _ (refresh!)))
-  (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
-  (add-hook! 'current-buffer-changed (lambda _ (refresh!)))
-  (add-hook! 'after-reload (lambda _ (refresh!)))
+  ;; Once a turn of the host's loop, however many commands ran in it: rebuilding the menu bar took some 2 ms, on
+  ;; every keystroke's command
+  (define refresh-pending? #f)
+  (define (request-refresh!)
+    (unless refresh-pending?
+      (set! refresh-pending? #t)
+      (call-soon (lambda () (set! refresh-pending? #f) (refresh!)))))
+  (add-hook! 'after-command (lambda _ (request-refresh!)))
+  (add-hook! 'buffer-modified-changed (lambda _ (request-refresh!)))
+  (add-hook! 'current-buffer-changed (lambda _ (request-refresh!)))
+  (add-hook! 'after-reload (lambda _ (request-refresh!)))
   (add-hook! 'focus-editor (lambda () (focus! (editor))))
   (refresh!)
   win)

@@ -4,12 +4,12 @@
 ;; panel, as one undo step each, written to the notes layer in Docling's own layout (a comment_section
 ;; group, the "[author: …, time: …]: " prefix, a reference in the item's `comments`), and read again
 ;; with their author, initials and time. An unedited comment saves as it was read.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/panel.rkt"
-         "../rackmac/frame.rkt" "../rackmac/date-text.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
+         "../rackmac/date-text.rkt" "../rackmac/settings.rkt" "../rackmac/document.rkt"
          "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"
          "docling-oracle.rkt")
@@ -17,7 +17,7 @@
 (setting-set! 'author-name "Pat Lee")
 (define clock 1790000000)            ; 2026-09-21T14:13:20Z
 (current-clock (lambda () clock))
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (define dir (make-temporary-file "rackmac-docling-comments-edit~a" 'directory))
 (define-runtime-path fixtures "data/docling")

@@ -5,19 +5,19 @@
 ;; registered for the Language is installed when the file opens, is reloaded or is restored from a backup,
 ;; or when new-buffer! makes the tab, with no undo step and without marking the tab modified; typing
 ;; keeps the structure current.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/file racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt"
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/structure-install.rkt"
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "structure-tab-~a" 'directory))
 (define (write-file! name content)
   (define p (build-path dir name))

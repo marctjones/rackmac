@@ -7,26 +7,25 @@
 ;; every byte. The view's own editing (the mouse, Shift and Option motion, the clipboard, Undo and Redo,
 ;; a sideways scroll when unwrapped, a light or dark change) is driven through its handlers, never by a
 ;; keystroke to the window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
+(require rackunit racket/class  racket/file racket/string racket/system racket/port
          racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
          "../rackmac/ext/base/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
          "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"           ; markdown-mode, for Save As .md
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
          (only-in "../rackmac/ext/session-and-file-changes/session.rkt" save-session! load-session restore-session!)
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          (only-in "../rackmac/document-kind.rkt" active-kind text-document?)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance)
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "text-engine-~a" 'directory))
 (define (write-file! name content)
   (define p (build-path dir name))
@@ -37,7 +36,7 @@
 (define (doc-of b) (engine-document-of b))
 (define (type! d str) (send d insert str))
 (define (key-event code #:shift [shift #f] #:cmd [cmd #f] #:alt [alt #f])
-  (new key-event% [key-code code] [shift-down shift] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt]))
+  (new fake-key-event% [key-code code] [shift-down shift] [mod-down cmd] [alt-down alt]))
 
 ;; ---- opening, and the tab with no copy --------------------------------------------------------
 
@@ -48,7 +47,7 @@
   (check-true (is-a? d engine-document%))
   (check-true (is-a? d text-model<%>))
   (check-eq? (main-document-view) (send d current-view) "the window shows the engine's view")
-  (check-true (is-a? (main-document-view) text-view%))
+  (check-true (is-a? (main-document-view) text-view-rally%))
   (check-equal? (send (main-tabs) get-children) (list (main-document-view)))
   (check-equal? (buffer-text b) "Dear Sir,\nThank you for your letter.\n")
   (check-equal? (buffer-string b) "Dear Sir,\nThank you for your letter.\n")
@@ -283,8 +282,8 @@
 
 (define (fresh-view text #:wrap? [wrap? #t] #:size [size (cons 600 300)])
   (define d (make-shared-doc (string->state text)))
-  (define fr (new frame% [label "t"]))
-  (values d (new text-view% [parent fr] [doc d] [prose? wrap?] [wrap? #f] [fixed-size size])))
+  (define fr #f)
+  (values d (new text-view-rally% [parent fr] [doc d] [prose? wrap?] [wrap? #f] [fixed-size size])))
 (define (sel v) (call-with-values (lambda () (send v get-selection)) list))
 (define (text-of d) (editor-state-string (shared-doc-state d)))
 
@@ -309,7 +308,7 @@
 (test-case "the mouse: a click places the caret, a drag selects, a double click a word"
   (define-values (d v) (fresh-view "alpha beta gamma\nsecond line"))
   (define (mouse type x y #:shift [shift #f])
-    (send v on-event (new mouse-event% [event-type type] [x x] [y y] [left-down (memq type '(left-down motion))]
+    (send v on-event (new fake-mouse-event% [event-type type] [x x] [y y] [left-down (memq type '(left-down motion))]
                           [shift-down shift])))
   (define-values (x0 y0) (values 0 0))
   ;; positions of characters, from the view's own geometry
@@ -414,7 +413,7 @@
   (define b (open! (write-file! "theme.txt" "x")))
   (define d (doc-of b))
   (define v (send d current-view))
-  (check-true (is-a? v text-view%))
+  (check-true (is-a? v text-view-rally%))
   (kill-buffer! b)
   (pump)
   (check-false (send d current-view) "released when the tab closed")

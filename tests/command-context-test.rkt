@@ -4,15 +4,14 @@
 ;; dispatcher), so a tab click, the close box or a timer then moves the focus, not the command's tab, and
 ;; a command such an event starts is a top-level one. A command's own switch (New Note's way, or a hook
 ;; it runs) carries it. Hidden windows; the one modal dialog is closed by a timer.
-(require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: nothing here may touch the person's settings
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/class  racket/list
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt"
          ;; frame.rkt installs nothing until a window is made: the first test runs with none, as before CONTEXT
-         (only-in "../rackmac/frame.rkt" make-main-frame main-tabs main-document-view main-frame close-main-frame!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (define (note name text)
@@ -32,8 +31,8 @@
 ;; have run (5 s at most), then whatever else is ready.
 (define (drain!)
   (define give-up (+ (current-inexact-milliseconds) 5000))
-  (let loop () (when (and (> pending 0) (< (current-inexact-milliseconds) give-up)) (sleep/yield 0.002) (loop)))
-  (let loop () (when (yield) (loop))))
+  (let loop () (when (and (> pending 0) (< (current-inexact-milliseconds) give-up)) (pump-for! 0.002) (loop)))
+  (let loop () (when (pump!) (loop))))
 (define (tab-index b) (index-of (visible-buffers) b))
 ;; The person clicks b's tab: the tab strip's own path.
 (define (click-tab! b) (send (main-tabs) select-tab! (tab-index b)))
@@ -102,7 +101,7 @@
 (define events-seen 0)
 (define prior-handler (let ([h (event-dispatch-handler)]) (lambda (es) (set! events-seen (add1 events-seen)) (h es))))
 (event-dispatch-handler prior-handler)
-(define f (make-main-frame))   ; hidden: show is never called
+(define f (open-test-window!))   ; hidden: show is never called
 (define installed-handler (event-dispatch-handler))
 
 (test-case "the dispatcher is installed once, with the first window, and chains to the one before"
@@ -111,7 +110,7 @@
   (queue-callback void #f)
   (drain!)
   (check-true (> events-seen n) "the handler that was there before still dispatches")
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (check-eq? (event-dispatch-handler) installed-handler "a second window installs nothing more")
   (close-main-frame! f2)
   (check-eq? (main-frame) f))

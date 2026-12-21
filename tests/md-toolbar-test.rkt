@@ -3,12 +3,12 @@
 ;; Heading popup (Heading 1-3, Body Text), Bulleted, Numbered, Checklist, an Export popup (Word,
 ;; PDF) and the Formatted/Source toggle, shown only for Markdown (the same #:mode scoping that already shows Run only for
 ;; Racket) and dimming from #:when. Driven through the real (hidden) window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base racket/list
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/list
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/ui/context-menu.rkt" (only-in "../rackmac/ui/controls/main.rkt" toolbar-button-control%)
          "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/markdown/md-toolbar.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
@@ -51,7 +51,7 @@
 
 ;; ---- the button row in the window ------------------------------------------------------
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define tb (main-toolbar))
 ;; A Markdown document opens in the engine; the test drives it through rackmac/api.
 (define (doc text mode)

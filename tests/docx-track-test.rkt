@@ -4,13 +4,13 @@
 ;; bar's indicator in the real, hidden main window, then edits through the tab with the toggle on and off:
 ;; on, each is a revision by the `author-name` with a date; off, a plain edit that leaves existing revisions
 ;; alone. The core's rules, one test each, are in rackmac-docx/tests/track-test.rkt.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/ext/docling/lang-docling.rkt"))   ; docling-mode, checked below
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/list racket/string racket/file racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/settings.rkt"
+(require rackunit racket/class racket/list racket/string racket/file
+         "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/settings.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/status.rkt"
          "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/word/docx-review.rkt" "../rackmac/ext/word/docx-format.rkt"
@@ -19,8 +19,8 @@
          "../rackmac-docx/tests/build.rkt")
 
 (setting-set! 'author-name "Pat Lee")
-(define f (make-main-frame))
-(define (pump [n 8]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 8]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "rackmac-docxtrack~a" 'directory))
 (define (para id text)
   (format "<w:p w14:paraId=\"~a\"><w:r><w:t xml:space=\"preserve\">~a</w:t></w:r></w:p>" id text))

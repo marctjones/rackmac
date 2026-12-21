@@ -5,11 +5,11 @@
 ;; never stored; the selection is the document's both ways; Copy, Find and Select All reach it;
 ;; closing the tab frees the view. Nothing is judged by looking: text and attributes come from
 ;; the text storage, drawing from the view's own cached display, releases from a counting -dealloc.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
+(require rackunit racket/math racket/class  racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/docx-banner.rkt" "../rackmac/ext/word/docx-render.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/status-defaults.rkt" "../rackmac/headings.rkt"
@@ -25,9 +25,9 @@
 (define redline (build-path corpus "pandoc-redline.docx"))
 (define contract (build-path corpus "pandoc-contract.docx"))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (set-appearance! 'light)                    ; attribute values below are the file's own, not adapted for dark
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define copied '())
 (docx-clipboard-writer (lambda (s time) (set! copied (cons s copied))))
 

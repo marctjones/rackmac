@@ -3,12 +3,12 @@
 ;; entry shape, the #lang as a module, the layout as an overlay on the registry (added and hidden
 ;; buttons, per Language), patches that keep comments, Add to Toolbar…, and Remove from Toolbar on
 ;; a button's right-click.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/runtime-path
+(require rackunit racket/class  racket/file racket/list racket/string racket/runtime-path
          "../rackmac/ext/base/toolbar-file.rkt" "../rackmac/toolbar.rkt" "../rackmac/settings/grammar.rkt"
          "../rackmac/toolbar/shape.rkt" "../rackmac/owner.rkt" "../rackmac/command.rkt"
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt"
+         "../rackmac/editor.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
          "../rackmac/ext/markdown/md-toolbar.rkt" (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
 
@@ -80,7 +80,7 @@
   (delete-file (toolbar-file-path))
   (load-toolbar-layout!)
   (set-current-buffer! (new-buffer! "Toolbar test"))
-  (define f (make-main-frame))   ; hidden: show is never called
+  (define f (open-test-window!))   ; hidden: show is never called
   (check-equal? (command-asks-for (find-command 'add-to-toolbar)) "a command")
   (call-with-answers '(duplicate-line) (lambda () (run-command 'add-to-toolbar)))
   (check-equal? (file->string (toolbar-file-path)) (string-append toolbar-file-header "(duplicate-line add)\n"))
@@ -93,7 +93,7 @@
   (define shown #f)
   (define (remove-item) (for/first ([i (send shown get-items)] #:when (equal? (send i get-label) "Remove from Toolbar")) i))
   (parameterize ([definition-popup-shower (lambda (w m x y) (set! shown m))])
-    (send tb on-subwindow-event (send tb button-for 'redo) (new mouse-event% [event-type 'right-down] [x 2] [y 2])))
+    (send tb on-subwindow-event (send tb button-for 'redo) (new fake-mouse-event% [event-type 'right-down] [x 2] [y 2])))
   (send (remove-item) command (new control-event% [event-type 'menu]))
   (check-false (memq 'redo (shown-commands)))
   (check-regexp-match #rx"\\(redo hide\\)" (file->string (toolbar-file-path)))

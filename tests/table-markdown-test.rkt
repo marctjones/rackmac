@@ -3,11 +3,11 @@
 ;; tables on the generic model. A table read and written untouched is unchanged; cells keep their source
 ;; (inline Markdown, escaped pipes) until their text changes; the Format menu's structural commands and Sort
 ;; Table by Column run the model's operations, so "PRIV-9" sorts before "PRIV-10" in a note too.
-(require "no-front.rkt")   ; first: the note-level cases drive the real (hidden) window
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/list racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class racket/list
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/table/model.rkt" "../rackmac/table/ops.rkt" "../rackmac/ext/markdown/pipe-table.rkt"
          (only-in "../rackmac/ext/markdown/md-table-model.rkt" sort-by-column insert-row-below delete-column insert-column-right
@@ -16,7 +16,7 @@
                   set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 ;; A note opens in the text engine, so the test drives it through rackmac/api; undo and the modified
 ;; flag go to its document.

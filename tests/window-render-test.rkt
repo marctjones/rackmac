@@ -1,7 +1,7 @@
 #lang racket/base
 ;; tools/window-render.rkt draws the whole main window, never shown, into a PNG: the before and after
 ;; images of a layout change. The image is the window's size at the display's scale.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/math racket/file racket/class racket/draw racket/runtime-path "../tools/window-render.rkt")
 

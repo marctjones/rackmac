@@ -6,14 +6,13 @@
 ;; word and line), Word Wrap, and the code editor's line commands, which a plain-text file does not
 ;; enable but whose bodies run. Zoom, printing and spell check are enabled; Find's highlights, on an engine tab, go into its state (tests/text-engine-find-marks-test.rkt
 ;; draws them).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/date racket/gui/base
+(require rackunit racket/class racket/file racket/date
          "../rackmac/buffer-api.rkt"
          (only-in "../rackmac/editor.rkt" current-document current-buffer set-current-buffer! kill-buffer!
                   open-file! buffer-modified?)
          (only-in "../rackmac/ext/base/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
                   (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled? command-checked?)
          (only-in "../rackmac/ext/templates/insert-date.rkt" current-clock date-string)
@@ -27,7 +26,7 @@
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "te-features-~a" 'directory))
 (define counter 0)
 
@@ -46,7 +45,7 @@
 (define (undo! b) (send (buffer-document b) undo))
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 (define (enabled? name) (command-enabled? (find-command name)))
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 (define-syntax-rule (both name (engine-id) body ...)
   (for ([engine-id (in-list '(engine))])
@@ -209,7 +208,7 @@
 (test-case "Return and Tab typed in the engine's view run Newline and Indent and Insert Indent"
   (define b (tab "  item\nnext" 'engine 6 6))
   (define v (send (engine-document-of b) current-view))
-  (define (key c #:shift [shift #f]) (send v handle-key-event! (new key-event% [key-code c] [shift-down shift])) (pump))
+  (define (key c #:shift [shift #f]) (send v handle-key-event! (new fake-key-event% [key-code c] [shift-down shift])) (pump))
   (key #\return)
   (check-equal? (text b) "  item\n  \nnext" "the indent is kept")
   (key #\tab)

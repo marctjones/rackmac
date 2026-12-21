@@ -5,14 +5,14 @@
 ;; F6 builds no window, so this file does: Library loaded through the loader, a window made, Library unloaded, and the
 ;; hook count is what the core alone leaves for a window.
 ;; Loader only (rule 6): no Library module is required here.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class
          "with-builtin-extensions.rkt"
          (only-in "../rackmac/hook.rkt" hook-entry-count)
-         (only-in "../rackmac/frame.rkt" make-main-frame))
+         )
 
-(define (window!) (send (make-main-frame) reflow-container))
+(define (window!) (make-test-window!))
 
 ;; Once first, so the core modules Library uses for the first time are in (they are the app's, and stay: rule 2), and a
 ;; window without Library, so what a window adds by itself is known.

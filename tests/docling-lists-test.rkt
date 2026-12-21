@@ -2,9 +2,9 @@
 ;; List items on a Docling page (docs/DOCLING-MODE-DESIGN.md §3 rule 5; dl-lists): a new item gets a
 ;; suggested marker in the pattern of the one it follows, no marker changes unless the person runs
 ;; Renumber List, and Renumber List rewrites only the list the caret is in.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/docling/docling-view.rkt" "docling-page-util.rkt"
          "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"

@@ -4,9 +4,9 @@
 ;; the caret steps over) and criterion 6 (two views of one state, editing in one, the other
 ;; following), with the layout's own invariants. Criteria 1 and 2 are timings on a shown window:
 ;; tools/text-view-spike/bench.rkt.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/string "ui-harness.rkt"
+(require rackunit racket/class  racket/list racket/string "ui-harness.rkt"
          "../tools/text-view-spike/layout.rkt" "../tools/text-view-spike/view.rkt"
          "../rally/gfx.rkt" "../rackmac/ui/tokens.rkt"
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure editor-inset-x)
@@ -155,8 +155,8 @@
 
 (test-case "criterion 4: through the view: Right and Left keys step over the fold"
   (define d (make-shared-doc (fold-state (state-of folded-text) fold-from fold-to)))
-  (define f (new frame% [label "spike"]))
-  (define v (new text-view% [parent f] [doc d] [prose? #f] [fixed-size (cons 500 300)]))
+  (define f #f)
+  (define v (new text-view-rally% [parent f] [doc d] [prose? #f] [fixed-size (cons 500 300)]))
   (send v set-caret! fold-from)
   (send v handle-key! 'right)
   (check-equal? (send v get-caret) fold-to)
@@ -174,9 +174,9 @@
 (test-case "criterion 6: two views of one state: typing in one, the other shows it, each keeps its scroll"
   (define long (string-join (for/list ([i 200]) (format "Line ~a of the shared document." i)) "\n"))
   (define d (make-shared-doc (state-of long)))
-  (define f (new frame% [label "spike"]))
-  (define a (new text-view% [parent f] [doc d] [prose? #f] [fixed-size (cons 400 200)]))
-  (define b (new text-view% [parent f] [doc d] [prose? #f] [fixed-size (cons 400 200)]))
+  (define f #f)
+  (define a (new text-view-rally% [parent f] [doc d] [prose? #f] [fixed-size (cons 400 200)]))
+  (define b (new text-view-rally% [parent f] [doc d] [prose? #f] [fixed-size (cons 400 200)]))
   (send b scroll-by! (* 50 (lay-line-h (send b current-layout))))
   (define b-top (send b get-top))
   (check-true (> b-top 0) "b is scrolled down")
@@ -206,7 +206,7 @@
 
 (test-case "the view paints on the surface token, with ink, at 1x and 2x"
   (define d (make-shared-doc (state-of prose)))
-  (define v (new text-view% [parent (new frame% [label "spike"])] [doc d] [fixed-size (cons 900 300)]))
+  (define v (new text-view-rally% [parent #f] [doc d] [fixed-size (cons 900 300)]))
   (for ([scale scales])
     (define bm (render-bitmap 900 300 (lambda (dc) (send v paint-to (->gfx dc) 900 300)) #:scale scale))
     (write-tour-png! (format "text-view-spike-~ax" scale) bm)
@@ -222,11 +222,11 @@
     (define buf (make-bytes (* 4 pw ph)))
     (send img get-argb-pixels 0 0 pw ph buf #f #f #:unscaled? #t)
     buf)
-  (define f (new frame% [label "spike"]))
+  (define f #f)
   (for ([scale '(1.0 2.0)])
     (define d (make-shared-doc (state-of long)))
-    (define a (new text-view% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)]))
-    (define b (new text-view% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)] [blit? #f]))
+    (define a (new text-view-rally% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)]))
+    (define b (new text-view-rally% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)] [blit? #f]))
     (send a render-frame 500 300 scale)
     (for ([dy '(7 18 40 -25 -3 120 -200 1000 -100000)])
       (send a scroll-by! dy)
@@ -251,11 +251,11 @@
     (define buf (make-bytes (* 4 pw ph)))
     (send img get-argb-pixels 0 0 pw ph buf #f #f #:unscaled? #t)
     buf)
-  (define f (new frame% [label "spike"]))
+  (define f #f)
   (for ([scale '(1.0 2.0)])
     (define d (make-shared-doc (state-of text)))
-    (define a (new text-view% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)]))
-    (define b (new text-view% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)] [blit? #f]))
+    (define a (new text-view-rally% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)]))
+    (define b (new text-view-rally% [parent f] [doc d] [prose? #t] [fixed-size (cons 500 300)] [blit? #f]))
     (define (len) (text-length (editor-state-text (shared-doc-state d))))
     (define (select! from to)
       (doc-dispatch! d (make-transaction (shared-doc-state d) #:selection (selection-single from to))))

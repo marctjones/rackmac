@@ -2,11 +2,11 @@
 ;; Painted surfaces as a person sees them (#255): each rendered headless at 1x and 2x, light and
 ;; dark, then checked for its ground color, visible ink and readable contrast. Run with
 ;; RACKMAC_TOUR_DIR=<dir> to also write the renderings as PNGs.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base
+(require rackunit racket/class
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/status-bar.rkt"
          "../rackmac/ui/icons.rkt" "../rackmac/ext/base/commands.rkt"
          (only-in "../rackmac/editor.rkt" new-buffer! kill-buffer!)

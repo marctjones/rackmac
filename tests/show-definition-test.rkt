@@ -4,12 +4,12 @@
 ;; read-only at the definition, a person's own file opened as a document, the built-in fallback
 ;; when the file is not on disk, and the right-click item on toolbar buttons, status-bar segments
 ;; and Settings rows, through the real (hidden) window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/file racket/path racket/string
+(require rackunit racket/class  racket/file racket/path racket/string
          "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt" "../rackmac/ui/definition-menu.rkt"
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
+         "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
          (only-in "../rackmac/ui/status-bar.rkt" seg-view-name)
@@ -17,7 +17,7 @@
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection buffer-substring
                   buffer-line-start buffer-line-count))
 
-(define f (make-main-frame))   ; hidden: show is never called
+(define f (open-test-window!))   ; hidden: show is never called
 
 (define (path-of b) (and (send b get-path) (path->string (send b get-path))))
 (define (selected b) (define-values (s e) (buffer-selection b)) (buffer-substring s e b))
@@ -78,7 +78,7 @@
 (define (show-definition-item menu)
   (and menu (for/first ([i (in-list (send menu get-items))] #:when (equal? (send i get-label) "Show Definition")) i)))
 (define (choose! item) (send item command (new control-event% [event-type 'menu])))
-(define (right-down) (new mouse-event% [event-type 'right-down] [x 2] [y 2]))
+(define (right-down) (new fake-mouse-event% [event-type 'right-down] [x 2] [y 2]))
 
 (test-case "a toolbar button's right-click opens the command it runs"
   (set! shown #f)
@@ -104,7 +104,7 @@
   (check-not-false x "some point of the bar has a segment under it")
   (when x
     (parameterize ([definition-popup-shower capture!])
-      (send sb on-event (new mouse-event% [event-type 'right-down] [x x] [y 5])))
+      (send sb on-event (new fake-mouse-event% [event-type 'right-down] [x x] [y 5])))
     (define item (show-definition-item shown))
     (check-not-false item "the segment under the click has a recorded site")
     (choose! item)

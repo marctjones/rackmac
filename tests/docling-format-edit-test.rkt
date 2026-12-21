@@ -3,9 +3,9 @@
 ;; Subscript; docling-view.rkt `docling-format!`, docs/DOCLING-MODE-DESIGN.md §3 rule 2): the
 ;; commands change the runs of the paragraphs the selection touches, never the text, as one undo
 ;; step, and Save writes the runs as an inline group.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt"

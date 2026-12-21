@@ -6,10 +6,10 @@
 ;; asked before Markdown has moved to ext/). docx-format-test covers the formatting itself, with Markdown loaded.
 ;; The unload step (restart plan item 19) is tests/docx-bold-unload-test.rkt: Word and Markdown through the loader,
 ;; Markdown unloaded alone, and ⌘B still bold. A file of its own: rule 6 keeps a static ext/ require and the loader apart.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/runtime-path (only-in racket/gui/base sleep/yield)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
+(require rackunit racket/class racket/file racket/runtime-path 
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/keymap.rkt"
          "../rackmac/inline-format.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-format.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-body all-paragraphs)
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
@@ -32,8 +32,8 @@
   (for ([m (in-list markdown-modules)])
     (check-false (loaded? m) m)))
 
-(define f (make-main-frame))
-(define (pump [n 8]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 8]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "rackmac-docxinline~a" 'directory))
 
 (define (open-sample)

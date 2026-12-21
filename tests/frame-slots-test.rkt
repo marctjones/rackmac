@@ -4,10 +4,10 @@
 ;; replaced; now each registration is an entry, the newest first, and goes at its own extension's unload
 ;; whatever was registered before or after it. The Library fills all three (library/sidebar.rkt,
 ;; start-screen.rkt, drop-link.rkt).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/list
-         "../rackmac/frame.rkt" (submod "../rackmac/frame.rkt" for-test) "../rackmac/owner.rkt")
+         (submod for-test) "../rackmac/owner.rkt")
 
 (define setters (list register-sidebar! register-start-screen! set-file-drop-handler!))
 (define names '("sidebar" "start screen" "file drop"))

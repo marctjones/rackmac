@@ -1,8 +1,8 @@
 #lang racket/base
 ;; tools/docling-render.rkt (#508): a Docling page drawn without a window, into tiles, in both themes.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads settings
-(require rackunit racket/file racket/class racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class  racket/runtime-path
          "../tools/docling-render.rkt" "../rackmac/theme.rkt" "docling-build.rkt"
          (rename-in "../rackmac/ui/tokens.rkt" [token color-token]))
 

@@ -9,11 +9,11 @@
 ;;   8. Marked text (input methods) lives in the storage alone; the commit is one model insertion.
 ;; Nothing is judged by looking: the storage's text and attributes are read back and compared with the
 ;; document, and the storage patched per paragraph is compared with one filled from scratch.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/list racket/string racket/file racket/gui/base
+(require rackunit racket/class racket/list racket/string racket/file
          ffi/unsafe ffi/unsafe/objc
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
+         "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
          "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) (only-in "../rackmac/ext/base/status-defaults.rkt" word-count) "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx projection-suggestions)
          "../rackmac-docx/tests/build.rkt")
@@ -22,8 +22,8 @@
 (define not-found #x7FFFFFFFFFFFFFFF)
 (define (ns s) (tell (tell (objc_lookUpClass "NSString") alloc) initWithUTF8String: #:type _string s))
 
-(define f (make-main-frame))
-(define (pump [n 8]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 8]) (for ([i n]) (pump-for! 0.01)))
 
 (define dir (make-temporary-file "rackmac-docxedit~a" 'directory))
 (define (para id text) (format "<w:p w14:paraId=\"~a\"><w:r><w:t xml:space=\"preserve\">~a</w:t></w:r></w:p>" id text))

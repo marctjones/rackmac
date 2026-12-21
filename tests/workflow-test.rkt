@@ -1,6 +1,6 @@
 #lang racket/base
 ;; End-to-end workflows on the real main window (built, never shown), driven the way a person
-;; drives it: synthetic key-event%s and mouse-event%s delivered to the editor canvas, menu items
+;; drives it: synthetic fake-key-event%s and fake-mouse-event%s delivered to the editor canvas, menu items
 ;; and toolbar buttons fired as controls, modal pickers answered through a polling timer, and
 ;; dialogs answered through their parameters. Nothing calls a command by name except where a
 ;; test needs a known starting state. Every assertion is on an observable effect: document
@@ -14,14 +14,14 @@
 ;; The process has its own throwaway RACKMAC_HOME (isolated-home.rkt, required before any
 ;; rackmac module, so even settings read at load time never see ~/.config/rackmac).
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
-(require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit "picker-driver.rkt" racket/class racket/gui/base racket/file racket/string racket/list racket/path
+(require rackunit "picker-driver.rkt" racket/class  racket/file racket/string racket/list racket/path
          "timing.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ext/base/context-defaults.rkt"
-         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/hook.rkt"
+         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/settings.rkt"
          "../rackmac/ext/library/recents.rkt" "../rackmac/ext/library/open-recent.rkt"
          "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt"
@@ -49,7 +49,7 @@
 (enable-autosave-recovery!)
 (setting-set! 'autosave-interval 0.2)
 
-(define f (make-main-frame))     ; hidden: show is never called
+(define f (open-test-window!))     ; hidden: show is never called
 (send f reflow-container)        ; geometry only, so the canvas has a client size for mouse events
 
 ;; ---- input, the way the OS delivers it to the canvas --------------------------------------
@@ -64,7 +64,7 @@
   (and (not (start-screen-shown?))
        (let ([d (text-model-document (current-buffer))])
          (and d (send d current-view)))))
-(define (drain!) (let loop () (when (yield) (loop))))
+(define (drain!) (let loop () (when (pump!) (loop))))
 (define (deliver-key! e)
   (define v (engine-view))
   (define code (send e get-key-code))
@@ -83,7 +83,7 @@
   (define shown (cond [shifted shifted]
                       [(and shift? (char? code) (char-alphabetic? code)) (char-upcase code)]
                       [else code]))
-  (define e (new key-event% [key-code shown] [shift-down shift?] [alt-down alt?]
+  (define e (new fake-key-event% [key-code shown] [shift-down shift?] [alt-down alt?]
                  [meta-down (and cmd? (mac?))]
                  [control-down (or ctrl? (and cmd? (not (mac?))))]))
   (when (and shift? (char? code) (not (eqv? shown code))) (send e set-other-shift-key-code code))
@@ -123,7 +123,7 @@
   (values (car xy) (cdr xy)))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
   (define v (engine-view))
-  (send (or v (main-canvas)) on-event (new mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t]))
+  (send (or v (main-canvas)) on-event (new fake-mouse-event% [event-type type] [x x] [y y] [left-down left?] [time-stamp t]))
   (when v (drain!)))
 (define (drag-select! b from to)
   (define-values (x1 y1) (xy-of b from))
@@ -172,12 +172,12 @@
   (let loop ()
     (cond [(pred) #t]
           [(> (current-inexact-milliseconds) deadline) #f]
-          [else (sleep/yield 0.02) (loop)])))
+          [else (pump-for! 0.02) (loop)])))
 
 ;; Autosave timers of documents an earlier test closed may still be pending (the interval is
 ;; 200 ms here): let them fire, then start from an empty recovery store.
 (define (settle-autosave!)
-  (sleep/yield 0.5)
+  (pump-for! 0.5)
   (for ([s (list-snapshots)]) (delete-snapshot! (snapshot-id s))))
 
 ;; ---- 1. new note -> heading and list -> bold -> save -> close -> Quick Open ----------------
@@ -299,7 +299,7 @@
     (press #\w #:cmd #t))
   (check-equal? (names) '())
   (check-equal? (list-snapshots) '() "Don't Save dropped the backup")
-  (sleep/yield 0.5)                            ; the pending autosave (200 ms) has fired by now
+  (pump-for! 0.5)                            ; the pending autosave (200 ms) has fired by now
   (check-equal? (map snapshot-text (list-snapshots)) '()
                 "the discarded document's pending autosave must not write a backup after it was closed"))
 
@@ -473,7 +473,7 @@
 ;; tests (which carry letters in those slots) kept passing: issue #283's "no dispatch".
 
 (define (os-key code #:cmd [cmd? #f] #:shift [shift? #f] #:alt [alt? #f] #:other [other #f])
-  (define e (new key-event% [key-code code] [shift-down shift?] [alt-down alt?] [meta-down (and cmd? (mac?))]
+  (define e (new fake-key-event% [key-code code] [shift-down shift?] [alt-down alt?] [meta-down (and cmd? (mac?))]
                  [control-down (and cmd? (not (mac?)))]))
   (when other (send e set-other-shift-key-code other) (send e set-other-altgr-key-code other))
   (deliver-key! e))

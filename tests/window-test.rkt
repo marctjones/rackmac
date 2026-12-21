@@ -2,17 +2,17 @@
 ;; The real main window, built but never shown: it shows the current tab's view, and find/replace
 ;; and the tab strip behave. (The OS -> window step still needs a
 ;; person or CI with a display; see issue "Verify real keystrokes".)
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/string racket/list racket/file
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/string racket/list racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/platform.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
-(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") 
-         (only-in "../rackmac/text-engine/view.rkt" text-view%)
+(require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
+         (only-in "../rackmac/text-engine/view-rally.rkt" text-view-rally%)
          (only-in "../rackmac/text-engine/layout.rkt" lay-wrap prose-wrap-width))   ; the Markdown engine Language
 
 ;; The text a test edits and reads: the tab's engine document (G2).
@@ -25,7 +25,7 @@
 (setting-set! 'library-folders '())
 (add-library-folder-path! lib-dir)
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 
 ;; A document the app makes: an engine tab, as the window shows it.
 (define (doc text [pos 0])
@@ -53,7 +53,7 @@
   (define code (new-buffer! "w.rkt" #:mode 'racket-mode #:text "(define x 1)"))
   (set-current-buffer! code)
   (define v (view-after-layout!))
-  (check-true (is-a? v text-view%))
+  (check-true (is-a? v text-view-rally%))
   (check-equal? (send v get-x-inset) editor-inset-x "code: the editor's own inset")
   (check-false (lay-wrap (send v current-layout)) "code does not wrap")
   (define prose (new-buffer! "w.txt" #:text "some prose"))

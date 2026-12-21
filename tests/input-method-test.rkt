@@ -5,12 +5,12 @@
 ;; on a click or when the focus leaves. The input method itself is not driven here: on macOS its
 ;; calls reach the view through input-method-cocoa.rkt, which a person typing Japanese checks
 ;; (tools/text-view-spike/ime-probe.rkt calls setMarkedText: and insertText: directly).
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base
+(require rackunit racket/class racket/draw
          "../rally/host/gui/input-method.rkt"
          "../rackmac/ui/controls/main.rkt"
-         "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac-text/main.rkt")
 
 (define (pixels bm)
@@ -32,12 +32,12 @@
   (check-equal? (list c0 c1 caret) '(5 9 7)))
 
 (test-case "attaching answers whether the platform composes inline"
-  (define f (new frame% [label "ime"] [width 300] [height 100]))
+  (define f #f)
   (define tf (new text-field-control% [parent f]))
   (check-equal? (input-method-attached? tf) (eq? (system-type 'os) 'macosx)))
 
 (test-case "the text field draws a composition but does not hold it"
-  (define f (new frame% [label "ime"] [width 300] [height 100]))
+  (define f #f)
   (define tf (new text-field-control% [parent f] [init-value "契約書: "]))
   (define st (cstate #f #f #t #t))
   (define (draw)
@@ -52,24 +52,24 @@
   ;; committed text arrives as characters, as typing does
   (send tf composition-changed! "" 0 0)
   (check-equal? (draw) before)
-  (for ([c (in-string "日本語")]) (send tf on-char (new key-event% [key-code c])))
+  (for ([c (in-string "日本語")]) (send tf on-char (new fake-key-event% [key-code c])))
   (check-equal? (send tf get-value) "契約書: 日本語"))
 
 (test-case "the text field drops a composition when the focus leaves or on a click"
-  (define f (new frame% [label "ime"] [width 300] [height 100]))
+  (define f #f)
   (define tf (new text-field-control% [parent f]))
   (send tf composition-changed! "かな" 0 0)
   (send tf on-focus #f)
   (check-equal? (send tf get-composition) "")
   (send tf composition-changed! "かな" 0 0)
-  (send tf on-event (new mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
+  (send tf on-event (new fake-mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
   (check-equal? (send tf get-composition) "")
   (check-equal? (send tf get-value) ""))
 
 (test-case "the engine's view draws a composition at the caret, not in the document"
-  (define hidden (new frame% [label "ime"]))
+  (define hidden #f)
   (define d (make-shared-doc (string->state "契約書: ")))
-  (define v (new text-view% [parent hidden] [doc d] [prose? #f] [fixed-size (cons 400 120)]))
+  (define v (new text-view-rally% [parent hidden] [doc d] [prose? #f] [fixed-size (cons 400 120)]))
   (void (send v set-caret! (editor-state-length (shared-doc-state d))))
   (define before (pixels (send v render-frame 400 120 1.0)))
   (send v composition-changed! "にほんご" 1 2)
@@ -112,10 +112,10 @@
 (define-cstruct _NSSize ([width _double] [height _double]))
 (define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
 (define (ns s) (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string s))
-(define (settle) (yield) (sleep/yield 0.05) (yield))
+(define (settle) (pump!) (pump-for! 0.05) (pump!))
 (when (eq? (system-type 'os) 'macosx)
   (test-case "macOS: the input method's calls compose inline in the field, clause by clause"
-    (define f (new frame% [label "ime"] [width 400] [height 100]))
+    (define f #f)
     (define tf (new text-field-control% [parent f] [init-value ""]))
     (check-true (input-method-attached? tf))
     (define view (send tf get-client-handle))

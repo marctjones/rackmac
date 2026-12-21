@@ -4,11 +4,11 @@
 ;; with the values it was given, and asks nothing. Motions, Save and a tab switch never become the step;
 ;; typing or Undo after it turns Repeat off; a command picked in the palette is the step, not the palette.
 ;; Notes in a hidden window (record-actions.rkt's header says what Repeat repeats and what it does not).
-(require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: Save writes a file, and settings must not be the person's
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/list
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+(require rackunit racket/class  racket/file racket/list
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/input.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-tables.rkt"
@@ -17,7 +17,7 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
-(define f (make-main-frame))   ; hidden: show is never called
+(define f (open-test-window!))   ; hidden: show is never called
 
 (define (ed b) (engine-document-of b))
 (define (note text #:name [name "repeat.md"])
@@ -35,7 +35,7 @@
 (define (repeat!) (call-with-answers '() (lambda () (run-command 'repeat))))
 
 (define (key-press code #:shift [shift? #f] #:word-mod [word? #f] #:mod [mod? #f])
-  (new key-event% [key-code code] [shift-down shift?]
+  (new fake-key-event% [key-code code] [shift-down shift?]
        [meta-down (and mod? (mac?))]
        [alt-down (and word? (mac?))] [control-down (or (and word? (not (mac?))) (and mod? (not (mac?))))]))
 

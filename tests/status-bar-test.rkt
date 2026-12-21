@@ -4,14 +4,14 @@
 ;; window: segment text, hover hints, click hit-testing, the Line Endings command, the word-
 ;; count cache, and an extension's own segment.
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
-(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit "picker-driver.rkt" racket/class racket/gui/base racket/list racket/draw racket/file racket/string
+(require rackunit "picker-driver.rkt" racket/class racket/draw racket/list racket/draw racket/file racket/string
          "../rackmac/ui/status-bar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-length insert-text set-buffer-selection!)
          (only-in "../rackmac/settings.rkt" setting-ref)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
@@ -113,7 +113,7 @@
 
 ;; ---- the real (hidden) window -------------------------------------------------------------
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (send f reflow-container)      ; geometry only; the frame is never shown
 (define sb (main-status-bar))
 
@@ -208,7 +208,7 @@
   (and r (list (inexact->exact (round (+ (first r) (/ (third r) 2))))
                (inexact->exact (round (+ (second r) (/ (fourth r) 2)))))))
 
-(define (mouse-at type x y) (new mouse-event% [event-type type] [x x] [y y]))
+(define (mouse-at type x y) (new fake-mouse-event% [event-type type] [x x] [y y]))
 
 (define (click-segment! name)
   (define pt (segment-point name))
@@ -306,9 +306,9 @@
 
 (test-case "Tab-then-arrow keyboard access: Right moves to the first segment, Enter activates it"
   (doc "hello")
-  (send sb on-char (new key-event% [key-code 'right]))       ; the first clickable segment: Ln/Col
+  (send sb on-char (new fake-key-event% [key-code 'right]))       ; the first clickable segment: Ln/Col
   (check-eq? (before-command-of
-              (lambda () (call-with-answers '(1) (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
+              (lambda () (call-with-answers '(1) (lambda () (send sb on-char (new fake-key-event% [key-code #\return]))))))
              'goto-line))
 
 ;; ---- nothing open (first live look, 2026-09-26: "0 words · Plain Text · 100%") ----------------

@@ -4,10 +4,10 @@
 ;; reach the JSON on Save and in a backup, and nothing else in the file moves; the item heads,
 ;; joins and every other kind of paragraph cannot be typed over; and a saved edit reads back as
 ;; the page that was edited.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
+(require rackunit racket/file racket/class racket/list racket/string  racket/runtime-path
          "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt" "../rackmac/settings.rkt"
          "../rackmac/recovery.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt" "../rackmac/command.rkt"
@@ -169,7 +169,7 @@
 (define (press-return b)
   ;; as the engine's view routes Return (text-engine/document.rkt's route-key): the tab's keymaps
   (set-current-buffer! b)
-  (define-values (kind name) (lookup-key (send b get-keymaps) (list (event->key (new key-event% [key-code #\return])))))
+  (define-values (kind name) (lookup-key (send b get-keymaps) (list (event->key (new fake-key-event% [key-code #\return])))))
   (when (eq? kind 'command) (run-command name)))
 
 (test-case "Return splits the paragraph on a page; in a file that did not parse the command is off, so Return is the usual one"
@@ -307,7 +307,7 @@
   (define back (open "unit_test_formatting.docx.json"))
   (set-current-buffer! front)
   (define n (last-paragraph front))
-  (define (settle!) (sleep/yield 0.2))   ; the join runs as a low-priority callback
+  (define (settle!) (pump-for! 0.2))   ; the join runs as a low-priority callback
   (define s1 (paragraph-start back 1))
   ;; a delete of the head with the caret elsewhere (a script): refused, nothing joins anywhere
   (send (pg back) set-position (paragraph-end back 3))

@@ -4,17 +4,17 @@
 ;; their replies (each keeping its w:id) and resolved state, tracked changes as suggestions with a
 ;; detail, (block-id . offset) anchors; selecting a thread selects its range and moving the
 ;; selection finds the threads under it; nothing can be changed, with the read-only reason.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path racket/date
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/list racket/string racket/file racket/runtime-path racket/date
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/document.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac-docx/tests/build.rkt")
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 (define (comment-xml id author para-id text)
   (format "<w:comment w:id=\"~a\" w:author=\"~a\" w:initials=\"~a\" w:date=\"2026-10-0~aT10:00:00Z\"><w:p w14:paraId=\"~a\"><w:r><w:t>~a</w:t></w:r></w:p></w:comment>"

@@ -3,9 +3,9 @@
 ;; painter and the table painted on a bitmap, and a 'sidebar panel's view driven headless -- rows
 ;; as a projection, selection by key and across a refresh, Find, Select All, Return, the keys,
 ;; and a list of a thousand rows.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string
+(require rackunit racket/class racket/draw racket/list racket/string
          "ui-harness.rkt"
          "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/projection.rkt" "../rackmac/hook.rkt"
          "../rackmac/ui/bench-table.rkt" "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt")
@@ -72,7 +72,7 @@
                  #:view (tree-view #:columns '("Due" "Task") #:rows (lambda () rows-now) #:empty "Nothing due"
                                    #:refresh-on '(test-deadlines-changed))
                  #:actions (list (panel-action "Open" (lambda (r) (set! ran (cons (row-key r) ran))) #:default? #t))))
-(define fr (new frame% [label "bench test"] [width 320] [height 400]))   ; never shown
+(define fr #f)   ; never shown
 (define pv (make-sidebar-panel-view fr 'test-deadlines))
 (send fr reflow-container)
 (define lst (send pv get-list))
@@ -106,12 +106,12 @@
   (send lst projection-select-all!)
   (check-equal? (send lst projection-selected-text) (send lst projection-text))
   (send pv select-key! 'c)
-  (send lst on-char (new key-event% [key-code 'down]))
+  (send lst on-char (new fake-key-event% [key-code 'down]))
   (check-equal? (row-key (send pv selected-row)) 'b)
-  (send lst on-char (new key-event% [key-code 'home]))
+  (send lst on-char (new fake-key-event% [key-code 'home]))
   (check-equal? (row-key (send pv selected-row)) 'c)
   (set! ran '())
-  (send pv on-subwindow-char lst (new key-event% [key-code #\return]))
+  (send pv on-subwindow-char lst (new fake-key-event% [key-code #\return]))
   (check-equal? ran '(c) "Return runs the default action once"))
 
 (test-case "a thousand rows: shown, found and selected quickly"
@@ -124,7 +124,7 @@
   (check-true (< ms 1500) (format "a thousand rows took ~a ms to show and paint" ms))
   (check-true (send lst projection-find! "Task 999"))
   (check-equal? (row-key (send pv selected-row)) 999)
-  (send lst on-char (new key-event% [key-code 'end]))
+  (send lst on-char (new fake-key-event% [key-code 'end]))
   (check-equal? (row-key (send pv selected-row)) 999)
   (check-true (> (send lst get-scroll) 0) "the last row scrolled into view"))
 

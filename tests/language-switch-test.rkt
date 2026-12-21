@@ -4,11 +4,11 @@
 ;; kind re-pointed (engine-document%'s set-kind!), so Undo reaches the edits made before the change,
 ;; the selection, the view (its scroll, a split's panes), Find's matches and the comments stay, and the
 ;; view's styling, face and wrapping follow the new Language.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
-(require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class  racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/annotations.rkt" "../rackmac/settings.rkt"
          "../rackmac/modes.rkt" "../rackmac/ext/markdown/md-view.rkt"
          "../rackmac/lang-plain-text.rkt" (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-request!
@@ -21,8 +21,8 @@
                   sel-range-from sel-range-to)
          "../rackmac/text-engine/document.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "lang-switch-~a" 'directory))
 (define racket-engine 'racket-mode)
 (define (fresh mode text)
@@ -150,7 +150,7 @@
   (define d (doc-of b))
   (define v1 (send d current-view))
   (send d set-position 9)                     ; inside "body"
-  (define holder (new frame% [label "split"] [width 400] [height 300]))
+  (define holder #f)
   (define v2 (send d make-view holder))      ; a second pane, inactive, with the caret in "body"
   (pump)
   (send d set-position 20)                    ; the active pane's caret moves into "more"

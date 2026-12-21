@@ -3,22 +3,21 @@
 ;; correctly, including across existing markup, in one undo step, identically in the Formatted
 ;; and Markdown Source views, only for prose documents (#:when, and the Format menu itself), and
 ;; dispatches through the real keymaps.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Language, so a Racket tab is one
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring
                   set-buffer-selection! buffer-selection)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
-(define f (make-main-frame))
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A note opens in the engine; the test drives it through rackmac/api, and sends undo, the modified flag and keys
 ;; to the engine's document and view.
@@ -262,7 +261,7 @@
 ;; ---- key dispatch through the real keymaps ---------------------------------------------------
 
 (define (kev code #:cmd [cmd #f] #:shift [shift #f] #:alt [alt #f])
-  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [alt-down alt] [shift-down shift]))
+  (new fake-key-event% [key-code code] [mod-down cmd] [alt-down alt] [shift-down shift]))
 ;; An engine note takes keys in its view, which runs the command after the key's callback returns.
 (define (key! b ev)
   (send (send (engine-document-of b) current-view) on-char ev)

@@ -3,12 +3,12 @@
 ;; the registry and its unloading, the text a view projects, and a panel-view% driven headless --
 ;; rows, the detail and note, actions enabled by the selection, the selection kept across a
 ;; refresh, Find, Select All, the default action on Return, and hooks removed on dispose.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length replace-range!))
-(require rackunit racket/class racket/gui/base racket/list racket/string
+(require rackunit racket/class  racket/list racket/string
          "../rackmac/panel.rkt" "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          "../rackmac/projection.rkt" "../rackmac/ui/panel-view.rkt")
 
@@ -88,7 +88,7 @@
                                      #:on-select (lambda (r) (set! selected-log (cons (row-key r) selected-log))))
                    #:actions (list (panel-action "Open" (lambda (r) (set! ran (cons (row-key r) ran))) #:default? #t)
                                    (panel-action "Always" void #:when (lambda (r) #t)))))
-(define fr (new frame% [label "panel test"] [width 320] [height 500]))   ; never shown
+(define fr #f)   ; never shown
 (define pv (new panel-view% [parent fr] [panel p]))
 (define lst (send pv get-list))
 
@@ -168,7 +168,7 @@
   (set! ran '())
   (send pv run-action-named! "Open")
   (check-equal? ran '(a))
-  (send pv on-subwindow-char lst (new key-event% [key-code #\return]))
+  (send pv on-subwindow-char lst (new fake-key-event% [key-code #\return]))
   (check-equal? ran '(a a))
   (check-exn exn:fail:contract? (lambda () (send pv run-action-named! "No such action"))))
 

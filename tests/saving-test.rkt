@@ -1,10 +1,10 @@
 #lang racket/base
 ;; Quitting and closing without Base: rackmac/saving.rkt is core, so a modified document is asked about, `before-quit`
 ;; runs and the app exits, with commands.rkt (Base's commands) never loaded.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class
-         "../rackmac/saving.rkt" (only-in "../rackmac/buffer-api.rkt" insert-text) "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/frame.rkt")
+         "../rackmac/saving.rkt" (only-in "../rackmac/buffer-api.rkt" insert-text) "../rackmac/editor.rkt" "../rackmac/hook.rkt")
 
 (define (exit-code-of thunk)
   (let/ec k (parameterize ([exit-handler k]) (thunk) 'returned)))

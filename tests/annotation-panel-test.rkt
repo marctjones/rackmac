@@ -4,22 +4,22 @@
 ;; View > Show Comments shows and hides the slot, Edit > New Comment… comments on the selection,
 ;; selecting a thread selects its text and the caret selects a thread, the actions, a provider's
 ;; read-only reason, following the current document, and Save Review as Note beside the file.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/buffer-api.rkt" buffer-substring))
 (require "engine-test-language.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path
+(require rackunit racket/class  racket/file racket/list racket/string racket/path
          "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/annotations.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt"
-         "../rackmac/panel.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
+         "../rackmac/panel.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/mode.rkt" "../rackmac/projection.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/document.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? replace-range! buffer-length buffer-substring
                   set-buffer-selection! buffer-selection-start buffer-selection-end))
 
 (setting-set! 'author-name "Pat Lee")
-(define f (make-main-frame))   ; hidden: show is never called
+(define f (open-test-window!))   ; hidden: show is never called
 
 (define (view) (panel-view-for 'comments))
 (define (lst) (send (view) get-list))

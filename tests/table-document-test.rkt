@@ -2,12 +2,12 @@
 ;; table-document% (rackmac/table-document.rkt, tab-surface; D5b): the grid over a CSV tab's text, with no
 ;; window. Selection is cells; every edit is one transaction on the text and one undo step, in the state's own
 ;; history; copy and paste are Excel's; Find and word count read the file's text; Save writes that text.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/list racket/string
          "../rackmac/ext/tables/table-document.rkt" "../rackmac/document.rkt" "../rackmac/editor.rkt"
          "../rackmac/text-lib.rkt"
-         (only-in "../rackmac/text-engine/view.rkt" doc-dispatch! shared-doc-state))
+         (only-in "../rackmac/text-engine/view-core.rkt" doc-dispatch! shared-doc-state))
 
 ;; A stand-in tab: what the document asks of its buffer.
 ;; As buffer% since wave 3, K: the document owns the modified flag; the tab asks it, and the document

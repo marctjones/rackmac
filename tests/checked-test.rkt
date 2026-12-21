@@ -2,13 +2,13 @@
 ;; Commands with an on/off state (#333): #:checked makes a checkable menu item whose check is
 ;; refreshed when the menu opens, and a toolbar button swaps to #:checked-title/#:checked-icon
 ;; while on. Driven through the real (hidden) window and registry.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/toolbar.rkt" "../rackmac/hook.rkt")
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define state #f)
 (define-command (checked-probe)
   #:title "Probe Setting" #:menu "View" #:menu-order 29 #:icon "wrap"

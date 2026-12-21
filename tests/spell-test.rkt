@@ -4,13 +4,13 @@
 ;; Spelling, the wavy line, and the macOS checker. Notes are engine tabs. The engine's field, worker, menus,
 ;; Learn and Ignore, and the typing rules are tests/text-engine-spell-test.rkt. Every test but the macOS ones
 ;; runs a fake checker.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/lazy-require
+(require rackunit racket/class  racket/list racket/string racket/file racket/lazy-require
          "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/hook.rkt" "../rackmac/settings.rkt" "../rackmac/platform.rkt"
-         "../rackmac/frame.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
@@ -40,7 +40,7 @@
    (lambda (w) (hash-ref guesses w '()))
    (lambda (w) (hash-remove! bad w))))
 (current-spell-checker fake)
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 
 ;; An engine tab holding text, in the Language named, with its caret at the end (no word is held for it).
 (define counter 0)
@@ -48,7 +48,7 @@
   (set! counter (add1 counter))
   (define b (new-buffer! (format "spell-~a" counter) #:mode (if (eq? mode 'markdown) 'markdown-mode mode) #:text text))
   (set-current-buffer! b)
-  (sleep/yield 0.01)
+  (pump-for! 0.01)
   (unless (engine-document-of b) (error 'doc "not opened in the engine"))
   (send (engine-document-of b) set-position (string-length text))
   b)
@@ -58,7 +58,7 @@
   (define t0 (current-inexact-milliseconds))
   (let loop ()
     (engine-spell-request! b)
-    (sleep/yield 0.01)
+    (pump-for! 0.01)
     (unless (or (engine-spell-idle? b) (> (- (current-inexact-milliseconds) t0) (* 1000 timeout)))
       (loop)))
   (check-true (engine-spell-idle? b) "the check settled"))
@@ -113,10 +113,10 @@
 (test-case "code Languages are not checked, and the same text is checked once the tab is plain text"
   (define b (doc "(define wrng 1) ; wrng\n" 'racket-mode))
   (send b set-mode! text-mode-name)
-  (sleep/yield 0.01)
+  (pump-for! 0.01)
   (check-equal? (flagged b) '("wrng" "wrng") "the same text as Plain Text is")
   (send b set-mode! 'racket-mode)
-  (sleep/yield 0.01)
+  (pump-for! 0.01)
   (check-equal? (spell-misspellings b) '() "and the underlines go when it becomes code again")
   ;; the tab keeps its one document (lang-plain-text.rkt's kind hook): what it draws is checked too
   (check-equal? (state-spell-ranges (send (engine-document-of b) get-state)) '() "nothing is drawn"))
@@ -125,7 +125,7 @@
   (define b (doc "Prose wrng and `wrng`.\n"))
   (check-equal? (flagged b) '("wrng" "wrng"))
   (send b set-mode! 'markdown-mode)
-  (sleep/yield 0.01)
+  (pump-for! 0.01)
   (check-equal? (flagged b) '("wrng") "the code span is no longer flagged"))
 
 (test-case "a word with no guesses says so, disabled"

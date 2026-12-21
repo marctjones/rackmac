@@ -3,11 +3,11 @@
 ;; showing the window, here in-process against the real (hidden) window: every check passes
 ;; for a good start, and each failure is reported rather than raised. The same checks run
 ;; against the built Rackmac.app in tools/build-mac-app.rkt --smoke and in CI.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/string racket/list racket/runtime-path
          "../rackmac/smoke.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
-         "../rackmac/frame.rkt" "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name))
+         "../rackmac/settings.rkt" (only-in "../rackmac/owner.rkt" unload-extension! extension-name))
 ;; Markdown's Language registers the smoke's "markdown" check when the loader loads Markdown (below), as in the app
 
 (define-runtime-path root "..")
@@ -30,7 +30,7 @@
 (define note (build-path dir "Note.md"))
 (display-to-file "# Note\n" note)
 
-(define f (make-main-frame))     ; hidden: show is never called
+(define f (open-test-window!))     ; hidden: show is never called
 (set-current-buffer! (open-file! note))
 
 (define (smoke)

@@ -5,16 +5,16 @@
 ;; picker's own ⌘C and ⌘A; the last list with the keyboard; and Open as Document, in the palette
 ;; and the Library's right-click menu.
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
-(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
+(require rackunit racket/class  racket/list "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/ext/base/projection-commands.rkt"
          "../rackmac/ui/bench-list.rkt" "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
 
-(define fr (new frame% [label "projection test"] [width 300] [height 400]))   ; never shown
+(define fr #f)   ; never shown
 (define copied '())
 (projection-clipboard-writer (lambda (s time) (set! copied (cons s copied))))
 

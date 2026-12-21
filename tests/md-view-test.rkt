@@ -4,10 +4,10 @@
 ;; regex-colored look; switching keeps the text, selection, scroll, modified flag and undo; the
 ;; default view is a setting; each note's view is remembered in recents.rktd; long notes open in
 ;; Source; a 5,000-line note switches in under a second. Driven through the real hidden window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require "timing.rkt" rackunit racket/class racket/gui/base racket/list racket/file racket/string
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require "timing.rkt" rackunit racket/class racket/draw racket/list racket/file racket/string
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/hook.rkt" "../rackmac/theme.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/ext/base/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
@@ -19,7 +19,7 @@
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of engine-view-font)
          (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-view)
-         "../rackmac/text-engine/view.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
+         "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" (only-in "../rackmac/text-engine/layout.rkt" lay-line-h)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
          (only-in "../rackmac-text/main.rkt" decoration-set->list decoration-kind decoration-spec decoration-from decoration-to state-decorations))
 
@@ -27,11 +27,11 @@
 (void (putenv "RACKMAC_HOME" (path->string home)))   ; settings and recents go here, not to the real ones
 
 ;; Notes open in the engine. Its Formatted and Source looks are tested in text-engine-f1-styles-test.rkt.
-(define f (make-main-frame))
+(define f (open-test-window!))
 (send f reflow-container)                             ; geometry only; the frame is never shown
 (define sb (main-status-bar))
 
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define (doc b) (engine-document-of b))
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (heading-scale b text)   ; the size multiple of the "# Long" heading's text, from the engine's marks
@@ -98,7 +98,7 @@
   (check-not-false r "the segment is on screen")
   (define x (inexact->exact (round (+ (first r) (/ (third r) 2)))))
   (define y (inexact->exact (round (+ (second r) (/ (fourth r) 2)))))
-  (send sb on-event (new mouse-event% [event-type 'left-down] [x x] [y y]))
+  (send sb on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y]))
   (remove-hook! 'before-command spy)
   (check-eq? ran 'toggle-markdown-view)
   (check-true (in-source? b))
@@ -119,7 +119,7 @@
                 "Ctrl+Alt+letter is AltGr and Ctrl+U is Underline")
   (when (mac?)
     (define b (note))
-    (define key (new key-event% [key-code #\u] [meta-down #t] [alt-down #t]))
+    (define key (new fake-key-event% [key-code #\u] [meta-down #t] [alt-down #t]))
     (send key set-other-altgr-key-code #\u)
     (send (send (doc b) current-view) on-char key)
     (pump)
@@ -140,8 +140,8 @@
 ;; for the first x that reads pos finds 0 on every line).
 (test-case "Source is not centered; Formatted is the page"
   (define b (note "# Minutes\n\nSome words.\n"))
-  (define hidden (new frame% [label "centered"]))
-  (define v (new text-view% [parent hidden] [doc (send (doc b) get-shared-doc)] [font (engine-view-font)]
+  (define hidden #f)
+  (define v (new text-view-rally% [parent hidden] [doc (send (doc b) get-shared-doc)] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 1400 300)]))
   (define (text-x pos) (send v position-x pos))
   (define formatted-x (text-x 11))

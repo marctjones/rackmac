@@ -2,15 +2,15 @@
 ;; The toolbar: registry (grouping, per-Language items, unloading with extensions) and the
 ;; native button row in the real (hidden) window: buttons run commands, dim from #:when,
 ;; follow the Language, show hover hints, and the row can be hidden.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require "engine-test-language.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/file
+(require rackunit racket/class  racket/list racket/file
          "../rackmac/toolbar.rkt" "../rackmac/owner.rkt" "../rackmac/mode.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt"
-         "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/hook.rkt"
+         "../rackmac/command.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/library/folders.rkt" "../rackmac/ext/library/new-note.rkt" "../rackmac/settings.rkt"
          (only-in "../rackmac/buffer-api.rkt" set-buffer-selection! insert-text))
 
@@ -54,7 +54,7 @@
 
 ;; ---- the button row in the window ------------------------------------------------------
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define tb (main-toolbar))
 (define (doc text mode)
   (define b (new-engine-buffer! "tb" #:mode mode #:text text))   ; prose: an engine tab (G2)
@@ -103,9 +103,9 @@
   (define (spy s) (set! echoed s))
   (add-hook! 'echo spy)
   (define btn (send tb button-for 'save))
-  (send tb on-subwindow-event btn (new mouse-event% [event-type 'enter]))
+  (send tb on-subwindow-event btn (new fake-mouse-event% [event-type 'enter]))
   (check-regexp-match #rx"^Save [(].+S[)]$" echoed)
-  (send tb on-subwindow-event btn (new mouse-event% [event-type 'leave]))
+  (send tb on-subwindow-event btn (new fake-mouse-event% [event-type 'leave]))
   (check-equal? echoed "")
   (remove-hook! 'echo spy))
 
@@ -168,9 +168,9 @@
     (add-toolbar-item! n #:group (if (< i 12) 'wide-a 'wide-b) #:mode 'tb-wide-mode))
   (send f resize 900 600)
   (doc "" 'tb-wide-mode)
-  (for ([i 20]) (sleep/yield 0.01))
+  (for ([i 20]) (pump-for! 0.01))
   (send f reflow-container)           ; the window is never shown: lay it out, so the toolbar has its width
-  (for ([i 20]) (sleep/yield 0.01))
+  (for ([i 20]) (pump-for! 0.01))
   (send tb refit-now!)
   (define-values (min-w min-h) (send tb get-graphical-min-size))
   (check-true (<= min-w 900) "the toolbar asks for no more than the window has")
@@ -189,7 +189,7 @@
                 "More lists the folded buttons")
   (send f resize 2600 600)
   (send f reflow-container)
-  (for ([i 20]) (sleep/yield 0.01))
+  (for ([i 20]) (pump-for! 0.01))
   (send tb refit-now!)
   (check-equal? (send tb overflow-commands) '() "a wide window shows them all")
   (send f resize 1100 760)

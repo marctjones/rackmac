@@ -2,10 +2,10 @@
 ;; What a Docling page adds to the menu bar and the toolbar (rackmac/lang-docling.rkt): a Paragraph menu
 ;; that frame.rkt shows only while one of its commands applies, and a toolbar group scoped to
 ;; 'docling-mode. Other documents see neither (tests/menu-snapshot-test.rkt pins their menus).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+(require rackunit "docling-page-util.rkt" racket/file racket/class racket/list racket/string  racket/runtime-path
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/toolbar.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/mode.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt")
@@ -14,7 +14,7 @@
 (define dir (make-temporary-file "rackmac-docling-menu~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
 (define-runtime-path fixtures "data/docling")
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (define (open name)
   (define p (make-temporary-file (string-append "~a-" name) #f dir))

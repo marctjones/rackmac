@@ -5,7 +5,7 @@
 ;; list); a wrap that fails is reported and skipped; a slow one is named (BUDGET's reporter); a direct call of a
 ;; command with no wraps costs about nothing more than its body.
 ;; Mostly no GUI: command.rkt and owner.rkt. The help cases need commands.rkt and a hidden window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path
@@ -16,7 +16,6 @@
          (prefix-in b: "../rackmac/extension-budget.rkt")
          (only-in "../rackmac/editor.rkt" current-buffer) (only-in "../rackmac/platform.rkt" config-dir)
          (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring)
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/ext/text-tools/record-actions.rkt" last-recording replay-step!)
          (only-in "../rackmac/lang-plain-text.rkt")
          "../rackmac/ext/base/commands.rkt")
@@ -25,7 +24,7 @@
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 
-(define f (make-main-frame))   ; hidden: show is never called
+(define f (open-test-window!))   ; hidden: show is never called
 
 ;; What ran, oldest first. Extensions reach it through the 'cw-log hook (rackmac/api has run-hook).
 (define log '())

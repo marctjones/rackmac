@@ -4,10 +4,10 @@
 ;; edited and deleted through the shared annotation API and the Comments panel's actions, one undo step
 ;; each, with Track Changes on or off, the panel following, and Save writing comments.xml and
 ;; commentsExtended.xml so a re-read finds the same threads. A read-only tab changes nothing.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/file racket/string racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class  racket/list racket/file racket/string racket/runtime-path
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/settings.rkt"
          "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/panel.rkt"
@@ -16,8 +16,8 @@
          "../rackmac-docx/tests/build.rkt")
 
 (setting-set! 'author-name "Pat Lee")
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define (run! name . values) (apply run-command name values) (pump))
 (define (enabled? name) (command-enabled? (find-command name)))
 

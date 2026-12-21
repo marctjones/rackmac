@@ -7,10 +7,9 @@
 ;; - #549: Command-S with a document provider's rows focused saves, as File > Save does. Keys are
 ;;   delivered as gui-lib's dispatch-on-char does (tests/find-row-test.rkt says how): the frame's
 ;;   on-subwindow-char (its menu bar first), each panel down to the control, then its on-char.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
-(require rackunit racket/class racket/gui/base racket/list racket/file racket/runtime-path
+(require rackunit racket/class  racket/list racket/file racket/runtime-path
          "ui-harness.rkt"
          "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/hook.rkt"
          "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt" "../rally/host/gui/text-block.rkt"
@@ -20,10 +19,10 @@
          (only-in "../rackmac/eval.rkt" load-extension!)
          (only-in "../rackmac/owner.rkt" unload-extension!)
          "../rackmac/ext/base/commands.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame main-document-view))
+         )
 
 (define (key code #:cmd [cmd #f] #:shift [shift #f])
-  (new key-event% [key-code code] [meta-down (mod-meta? cmd)] [control-down (mod-control? cmd)] [shift-down shift]))
+  (new fake-key-event% [key-code code] [mod-down cmd] [shift-down shift]))
 
 ;; As dispatch-on-char, for a key that is not one keyboard traversal reads (find-row-test.rkt's
 ;; deliver! for such keys): the window that took it in on-subwindow-char, or 'on-char.
@@ -49,7 +48,7 @@
                                      #:filters (list (cons "All" (lambda (r) #t)) (cons "Mine" (lambda (r) #t))))
                    #:actions (list (panel-action "Open" void #:default? #t) (panel-action "Done" void))))
 
-(define fr (new frame% [label "chrome test"] [width 320] [height 480]))   ; never shown
+(define fr #f)   ; never shown
 (define pv (new panel-view% [parent fr] [panel p]))
 (send fr reflow-container)
 
@@ -83,7 +82,7 @@
   (send fv dispose!)
   (unregister-panel! 'chrome-form)
   (register-panel! 'chrome-side #:title "Side" #:place 'sidebar #:view (list-view #:rows (lambda () rows-now)))
-  (define holder (new frame% [label "bench"]))
+  (define holder #f)
   (define sv (make-sidebar-panel-view holder 'chrome-side))
   (check-equal? (filter native? (leaves holder)) '())
   (check-true (is-a? (send sv get-list) bench-table%))
@@ -174,7 +173,7 @@
       (define deep (render #f #f '(0 0 1)))
       (check-equal? (first-ink deep 0) (first-ink plain 0) "depth 0 is where it was")
       (check-true (>= (- (first-ink deep 2) (first-ink (render #f #f #f) 2)) 12) "depth 1 is indented")))
-  (define f (new frame% [label "list"] [width 200] [height 200]))
+  (define f #f)
   (define-values (cb seen) (let ([log '()]) (values (lambda (c e) (set! log (cons (send e get-event-type) log))) (lambda () log))))
   (define l (new list-control% [parent f] [choices '("a" "b")] [callback cb]))
   (send l select-all!)
@@ -192,8 +191,8 @@
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 (define-runtime-path kv-example "../docs/examples/key-value-document.rkt")
-(define main (make-main-frame))            ; hidden: show is never called
-(define (pump [n 3]) (for ([i n]) (sleep/yield 0.01)))
+(define main (open-test-window!))            ; hidden: show is never called
+(define (pump [n 3]) (for ([i n]) (pump-for! 0.01)))
 (define kv-ext (load-extension! kv-example))
 (define dir (make-temporary-file "panel-chrome-~a" 'directory))
 

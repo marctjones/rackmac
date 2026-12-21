@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The toolbar's button (rackmac/ui/controls/toolbar-button.rkt, #542, docs/TEXT-ENGINE-DESIGN.md §8
 ;; "The chrome", step 3): its states drawn light and dark at 1x and 2x, its size, and that it takes no focus.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/class  racket/list
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt")
 
 (define (paint glyph st #:scale [scale 1.0])
@@ -30,7 +30,7 @@
   (check-true (same? (paint "save" (cstate #f #f #t #t)) (paint "save" idle))))
 
 (test-case "30 x 28, takes no focus, is never in the Tab order, and presses on a click"
-  (define fr (new frame% [label "t"] [width 200] [height 80]))
+  (define fr #f)
   (define seen '())
   (define b (new toolbar-button-control% [parent fr] [glyph "save"] [label "Save"]
                  [callback (lambda (c e) (set! seen (cons (send e get-event-type) seen)))]))
@@ -39,7 +39,7 @@
   (check-equal? (list toolbar-button-width toolbar-button-height) '(30 28))
   (check-false (send b focusable?))
   (check-equal? (focus-order fr) '())
-  (send b on-event (new mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
-  (send b on-event (new mouse-event% [event-type 'left-up] [x 10] [y 10]))
+  (send b on-event (new fake-mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
+  (send b on-event (new fake-mouse-event% [event-type 'left-up] [x 10] [y 10]))
   (check-equal? seen '(button))
   (check-equal? (send b get-label) "Save"))

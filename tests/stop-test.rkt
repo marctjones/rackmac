@@ -2,14 +2,14 @@
 ;; Stop (A3, #615): a command that runs too long gets a Stop window with its own event loop; Stop breaks the
 ;; command, and the document it started in goes back to how it was before it ran (rackmac/stop.rkt,
 ;; command.rkt's request-stop!).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file (only-in racket/gui/base queue-callback current-eventspace make-eventspace)
-         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
+(require rackunit racket/class racket/file (only-in  queue-callback current-eventspace make-eventspace)
+         "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/lang-plain-text.rkt" "../rackmac/stop.rkt" (submod "../rackmac/stop.rkt" for-tests)
          "../rackmac/text-engine/document.rkt" (only-in "../rackmac-text/state.rkt" editor-state-string))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "stop-~a" 'directory))
 (define p (build-path dir "letter.txt"))
 (display-to-file "Dear Sir,\n" p #:exists 'truncate)

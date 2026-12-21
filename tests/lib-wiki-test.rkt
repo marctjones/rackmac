@@ -3,12 +3,12 @@
 ;; notes asks), what `[[` offers, how a link reads after export, and the typing and ⌘-click paths
 ;; through a note, with the questions answered by parameters.
 (require "headless-host.rkt")  ; first: the Library posts to Rally's host (call-soon), headless here
-(require "no-front.rkt")       ; GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+(require rackunit racket/class  racket/file racket/list racket/string
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/wiki.rkt" "../rackmac/ext/library/wiki-ui.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-links-open.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
@@ -25,7 +25,7 @@
     (run-host-step! #:timeout 0)
     (when (< (current-inexact-milliseconds) until) (loop))))
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (send f reflow-container)
 
 (define dir (make-temporary-file "rackmac-wiki~a" 'directory))

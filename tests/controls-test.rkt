@@ -4,21 +4,21 @@
 ;; how each behaves under the mouse and the keyboard, driven with constructed events -- never real
 ;; keystrokes. Windows here are never shown; a frame laid out with reflow-container gives the
 ;; controls their sizes.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/class  racket/list
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt"
          (only-in "../rally/gfx.rkt" measure-gfx))
 
 ;; ---- events --------------------------------------------------------------------------------------
 
 (define (key code #:shift [shift #f] #:cmd [cmd #f] #:opt [opt #f] #:ctrl [ctrl #f])
-  (new key-event% [key-code code] [shift-down shift] [meta-down cmd] [alt-down opt] [control-down ctrl]))
+  (new fake-key-event% [key-code code] [shift-down shift] [meta-down cmd] [alt-down opt] [control-down ctrl]))
 (define (press! c code #:shift [shift #f] #:cmd [cmd #f] #:opt [opt #f] #:ctrl [ctrl #f])
   (send c on-char (key code #:shift shift #:cmd cmd #:opt opt #:ctrl ctrl)))
 (define (type! c s) (for ([ch (in-string s)]) (press! c ch)))
 (define (mouse type x y #:left [left #f] #:shift [shift #f])
-  (new mouse-event% [event-type type] [x x] [y y] [left-down left] [shift-down shift]))
+  (new fake-mouse-event% [event-type type] [x x] [y y] [left-down left] [shift-down shift]))
 (define (click! c x y)
   (send c on-event (mouse 'left-down x y #:left #t))
   (send c on-event (mouse 'left-up x y)))
@@ -27,7 +27,7 @@
 (define (recorder) (let ([seen '()]) (values (lambda (c e) (set! seen (cons (send e get-event-type) seen)))
                                              (lambda () (reverse seen)))))
 
-(define (fresh-frame) (new frame% [label "controls"] [width 400] [height 300]))
+(define (fresh-frame) #f)
 (define (laid-out! f) (send f reflow-container) f)
 
 ;; ---- drawing ---------------------------------------------------------------------------------------

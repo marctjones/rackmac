@@ -11,12 +11,12 @@
 ;; or `environment` fails the completeness test, so a new menu command forces a decision about its
 ;; kinds. And a golden per kind: the titles on the bar and the dimmed items of the always-present
 ;; menus (the items themselves are pinned in tests/menu-snapshot-test.rkt).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require "engine-test-language.rkt")
-(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
+(require rackunit racket/class racket/file racket/list racket/runtime-path
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/document-kind.rkt"
          "../rackmac/input.rkt" "../rackmac/hook.rkt" (only-in "../rackmac/mode.rkt" register-mode!)
          "../rackmac/app.rkt"   ; every feature module, so every menu item that exists is on the bar
@@ -28,7 +28,7 @@
 (void (putenv "RACKMAC_HOME" (path->string home)))
 (define-runtime-path docling-fixtures "data/docling")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 ;; ---- the kinds, as real tabs -----------------------------------------------------------------
 
@@ -353,7 +353,7 @@
 ;; ---- keys follow the menus (#398) ---------------------------------------------------------------
 
 (define (key-event key-code #:meta? [meta? #f] #:shift? [shift? #f] #:alt? [alt? #f] #:control? [control? #f])
-  (new key-event% [key-code key-code] [meta-down meta?] [shift-down shift?] [alt-down alt?] [control-down control?]))
+  (new fake-key-event% [key-code key-code] [meta-down meta?] [shift-down shift?] [alt-down alt?] [control-down control?]))
 
 (test-case "a key bound to a command that does not apply does nothing: ⌘S, ⌘W and ⌘P on the start screen"
   (close-all!)

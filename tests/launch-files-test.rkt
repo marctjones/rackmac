@@ -1,10 +1,10 @@
 #lang racket/base
 ;; The person's shortcuts.rkt and toolbar.rkt load on the launch point launch-before-extensions (not by a direct call
 ;; in app.rkt), and before init.rkt: its bind-key! on the same shortcut wins.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/file racket/runtime-path
-         "../rackmac/app.rkt" "../rackmac/frame.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
+         "../rackmac/app.rkt" "../rackmac/keymap.rkt" "../rackmac/platform.rkt"
          "../rackmac/ext/base/shortcuts-file.rkt" "../rackmac/ext/base/toolbar-file.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/hook.rkt" (prefix-in api: "../rackmac/api.rkt"))
 
@@ -22,7 +22,7 @@
 (display-to-file "#lang rackmac\n(bind-key! \"Mod-Shift-F8\" 'undo)\n" (build-path (config-dir) "init.rkt") #:exists 'replace)
 
 (test-case "launch-documents! without launch points leaves the files alone"
-  (define f (make-main-frame))
+  (define f (open-test-window!))
   (launch-documents! '())
   (check-false (bound "Mod-Shift-F7")))
 

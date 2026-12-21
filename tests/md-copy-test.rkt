@@ -5,10 +5,10 @@
 ;; clipboard holds plain text only (no styled editor data), so pasting into a code document gets
 ;; no heading sizes, and pasting into a note formats it there. The user's clipboard text is put
 ;; back afterwards. A note is driven through rackmac/api, so this runs on either editor.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class
+         "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/theme.rkt" "../rackmac/ext/markdown/md-view.rkt"
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
@@ -16,7 +16,7 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection!)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define saved (send the-clipboard get-clipboard-string 0))
 
 (define source "# Minutes\n\nThe **board** met on `Tuesday`.\n")

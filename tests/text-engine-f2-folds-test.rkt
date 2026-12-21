@@ -6,15 +6,15 @@
 ;; the document and its view: a fold hides a section from the structure field's outline, folding is not
 ;; an edit, save and copy see the whole text, the caret never rests inside, Find opens what it lands
 ;; in, a click unfolds; and a fold survives an edit inside it, Undo across it, and a backup restored.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
+(require rackunit racket/class  racket/file racket/list racket/string
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/hook.rkt" "../rackmac/search.rkt" "../rackmac/command.rkt"
          (only-in "../rackmac/ext/markdown/md-fold.rkt")
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)   ; the View menu's commands, which fold in the engine too
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/ext/markdown/md-engine-folds.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
@@ -26,8 +26,8 @@
   (call-with-output-file p (lambda (o) (write-string content o)) #:exists 'truncate)
   p)
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 (define counter 0)
 ;; A note in the engine holding text; its buffer and document.
@@ -55,16 +55,16 @@
                    #:when (let-values ([(p sg) (send v hit-at x y)]) (and sg (= (seg-from sg) pos))))
         (list x y))
       (error 'point-over "no replaced range at ~a" pos)))
-(define hidden (new frame% [label "f2"]))
+(define hidden #f)
 ;; A click through a view of the note's shared document with a size (the tab's own view is never
 ;; shown here, so it has none): the state it clicks is the tab's.
 (define (click-at! v0 pos)
-  (define v (new text-view% [parent hidden] [doc (send v0 get-doc)] [font (engine-view-font)] [decorated? #t]
+  (define v (new text-view-rally% [parent hidden] [doc (send v0 get-doc)] [font (engine-view-font)] [decorated? #t]
                  [fixed-size (cons 700 500)]))
   (define xy (point-over v pos))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
-  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
 ;; ---- sections (the fold cases) ---------------------------------------------------------------
@@ -375,7 +375,7 @@
 ;; ---- the gutter's triangles and the clicks' transactions (the follow-up on F0b) -----------------
 
 (define (disclosures d) (state-section-disclosures (state d)))
-(define (sized-view doc) (new text-view% [parent hidden] [doc doc] [font (engine-view-font)] [decorated? #t]
+(define (sized-view doc) (new text-view-rally% [parent hidden] [doc doc] [font (engine-view-font)] [decorated? #t]
                               [fixed-size (cons 700 500)]))
 ;; The point in v's gutter beside the line that starts at line-pos, or #f when nothing is drawn there.
 (define (gutter-point v line-pos)
@@ -385,9 +385,9 @@
 (define (gutter-click! d line-pos)
   (define v (sized-view (send (view d) get-doc)))
   (define xy (or (gutter-point v line-pos) (error 'gutter-click! "no triangle beside ~a" line-pos)))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
-  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!))
 
 (define one (car (at-text "# One")))
@@ -468,8 +468,8 @@
   (define v (sized-view doc))
   (define (click! pos)
     (define xy (point-over v pos))
-    (send v on-event (new mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
-    (send v on-event (new mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)])))
+    (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (car xy)] [y (cadr xy)] [left-down #t]))
+    (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (car xy)] [y (cadr xy)])))
   (click! 0)
   (check-equal? (state-front-matter (shared-doc-state doc)) (list 'open) "opened")
   (doc-dispatch! doc (fold-section-transaction (shared-doc-state doc) (+ off 2)))
@@ -477,13 +477,13 @@
   (click! start)
   (check-equal? (state-section-folds (shared-doc-state doc)) '() "the … opens")
   (check-equal? (sel-range-head (selection-main (editor-state-selection (shared-doc-state doc)))) start)
-  (send v on-event (new mouse-event% [event-type (quote leave)] [x 0] [y 0]))
+  (send v on-event (new fake-mouse-event% [event-type (quote leave)] [x 0] [y 0]))
   (send v detach!))
 
 (test-case "show on hover: only the triangle of the heading under the pointer is drawn; not an edit"
   (define-values (b d) (note source))
   (define v (sized-view (send (view d) get-doc)))
-  (define (move! x y) (send v on-event (new mouse-event% [event-type 'motion] [x x] [y y])))
+  (define (move! x y) (send v on-event (new fake-mouse-event% [event-type 'motion] [x x] [y y])))
   (define (shown) (for/list ([dec (in-list (decoration-set->list (cdr (assq 'md-folds (state-decorations (state d))))))]
                              #:when (and (pair? (decoration-spec dec)) (eq? (car (decoration-spec dec)) 'section-disclosure))
                              #:when (caddr (decoration-spec dec)))
@@ -505,18 +505,18 @@
   (check-equal? (shown) (list child) "over the gutter beside a heading")
   (send d insert "x" (car (at-text "Two body")))
   (check-equal? (shown) (list child) "an edit elsewhere keeps it")
-  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))
   (check-equal? (shown) '() "the pointer left the view")
   (move! (car g-one) (cadr g-one))
-  (send v on-event (new mouse-event% [event-type 'left-down] [x (car g-one)] [y (cadr g-one)] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x (car g-one)] [y (cadr g-one)]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x (car g-one)] [y (cadr g-one)] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x (car g-one)] [y (cadr g-one)]))
   (check-equal? (map car (folds d)) (list (cdr (at-text "# One"))) "a click where it shows folds")
   (check-equal? (state-section-disclosures (state d)) (list (cons one 'closed) (cons two 'open)) "the x went in after # Two")
   (check-equal? (shown) (list one) "still under the pointer, now ▸")
   (check-equal? (send d can-undo?) #t "the one Undo step is the typed x, not the hover")
   (send d undo)
   (check-false (send d can-undo?))
-  (send v on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
+  (send v on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops the view's modifier poll
   (send v detach!)
   (kill-buffer! b))
 

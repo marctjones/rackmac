@@ -9,9 +9,9 @@
 ;;   put-get      the file an edit wrote opens as the edited page
 ;;   undo         undoing the edit in the editor and saving gives back the old file
 ;;   locality     no other block changed, and the references are still a sound tree
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+(require rackunit racket/file racket/class racket/list racket/string
          "../rackmac-lens/main.rkt"
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "docling-page-util.rkt"
          "../rackmac/ext/docling/docling-view.rkt" "../rackmac/ext/docling/model/json.rkt" "../rackmac/ext/docling/model/model.rkt" "../rackmac/ext/docling/model/sync.rkt"

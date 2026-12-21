@@ -3,19 +3,19 @@
 ;; popup builder (items, separators, enabled states -- built, never shown), word selection
 ;; under a right-click outside the selection (RM-058), the tab context menu's commands
 ;; (RM-071), menu on-demand enabling (RM-065) and double/triple click (RM-069).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/list racket/file
+(require rackunit racket/class  racket/list racket/file
          "../rackmac/context-menu.rkt" "../rackmac/ext/base/context-defaults.rkt" "../rackmac/owner.rkt"
          "../rackmac/mode.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/platform.rkt"
-         "../rackmac/frame.rkt" "../rackmac/ui/context-menu.rkt"
+         "../rackmac/ui/context-menu.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")        ; markdown-mode, as app.rkt loads it
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection set-buffer-selection! insert-text
                   buffer-substring)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/text-engine/view.rkt" text-view%))
+         (only-in "../rackmac/text-engine/view-rally.rkt" text-view-rally%))
 
 (define (names groups) (map (lambda (g) (map context-item-command g)) groups))
 
@@ -108,7 +108,7 @@
   (check-equal? (take (enabled-map menu) 2) (list #t #t)))
 
 ;; An engine tab shown in the (hidden) main window, and the view that draws it.
-(define main-window (make-main-frame))            ; hidden: show is never called
+(define main-window (open-test-window!))            ; hidden: show is never called
 (define (shown-tab! name text #:mode [mode 'text-mode])
   (define b (new-buffer! name #:mode mode #:text text))
   (set-current-buffer! b)
@@ -163,15 +163,15 @@
 ;; ---- context-click-event?: right-click, and Ctrl-click on macOS only ------------------
 
 (test-case "context-click-event? recognizes a right-click on every platform"
-  (check-true (context-click-event? (new mouse-event% [event-type 'right-down]))))
+  (check-true (context-click-event? (new fake-mouse-event% [event-type 'right-down]))))
 
 (test-case "context-click-event?: Ctrl-click opens it on macOS, not on Windows"
-  (define e (new mouse-event% [event-type 'left-down] [control-down #t]))
+  (define e (new fake-mouse-event% [event-type 'left-down] [control-down #t]))
   (parameterize ([current-platform 'mac]) (check-true (context-click-event? e)))
   (parameterize ([current-platform 'windows]) (check-false (context-click-event? e))))
 
 (test-case "a plain left-click is never a context click"
-  (check-false (context-click-event? (new mouse-event% [event-type 'left-down]))))
+  (check-false (context-click-event? (new fake-mouse-event% [event-type 'left-down]))))
 
 ;; ---- double and triple click, the streak (RM-069), and a right-click at a position -----------
 ;; The engine view's on-event counts clicks within 400 ms and 4 px; the right-click that pops the
@@ -179,12 +179,12 @@
 ;; after its event is handled, never inside it").
 ;; The app's own view is never laid out in a hidden window (1x1), so each case draws the tab's
 ;; document in a view of fixed size, as the engine's own tests do.
-(define hidden-frame (new frame% [label "ctx"]))
+(define hidden-frame #f)
 (define (sized-view b)
-  (new text-view% [parent hidden-frame] [doc (send (engine-document-of b) get-shared-doc)]
+  (new text-view-rally% [parent hidden-frame] [doc (send (engine-document-of b) get-shared-doc)]
        [prose? #t] [fixed-size (cons 600 300)]))
 (define (mouse! v type x y)
-  (send v on-event (new mouse-event% [event-type type] [x x] [y y] [left-down (eq? type 'left-down)])))
+  (send v on-event (new fake-mouse-event% [event-type type] [x x] [y y] [left-down (eq? type 'left-down)])))
 (define (click! v x y) (mouse! v 'left-down x y) (mouse! v 'left-up x y))
 ;; the x of the first pixel column at row y that lands on position p
 (define (x-of v p y) (let loop ([x 0]) (if (or (>= (send v position-at x y) p) (> x 3000)) x (loop (add1 x)))))

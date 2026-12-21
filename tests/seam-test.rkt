@@ -6,9 +6,9 @@
 ;; by capability, not by class; and the table of core hooks matches every `run-hook` (and `run-launch-point!`) in rackmac/.
 ;;
 ;; The seam functions come from rackmac/api only. Tabs are the engine's (G2).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
+(require rackunit racket/class  racket/list racket/string racket/file racket/runtime-path
          (except-in "../rackmac/api.rkt" attach-document! detach-document!)
          "marker-model.rkt"
          (only-in "../rackmac/document.rkt" document-supports?)
@@ -16,7 +16,6 @@
          (only-in "../rackmac/document-view.rkt" attach-document! detach-document!)
          (only-in "../rackmac/ext/markdown/md-engine-folds.rkt" state-front-matter)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          "../rackmac/ext/base/commands.rkt" (only-in "engine-test-language.rkt" gap-test-case)
          "../rackmac/ext/tables/lang-table.rkt" "../rackmac/ext/word/lang-docx.rkt")   ; the model-owned tabs below
 (require (only-in racket/path path-only)
@@ -25,7 +24,7 @@
 
 (define-runtime-path core-dir "../rackmac")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 ;; A tab with text in it: the app's own tabs are engine tabs (G2), so the seam reads and changes the engine.
 (define (text-tab s #:mode [mode 'text-mode])

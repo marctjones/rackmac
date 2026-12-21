@@ -6,11 +6,10 @@
 ;; on [[Title]] opens the note. The picker's parameter is reached with dynamic-require, which returns the instance
 ;; builtins.rkt already made (checked first, through the core's opener list).
 (require "headless-host.rkt")  ; first: the Library posts to Rally's host (call-soon), headless here
-(require "no-front.rkt")       ; GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/runtime-path
+(require rackunit racket/class  racket/file racket/runtime-path
          "../rackmac/app.rkt" "builtins.rkt"     ; the core as the app has it, then every built-in (no loader: rule 6)
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/editor.rkt" new-buffer! set-current-buffer! current-buffer)
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/ext/library/index.rkt" enable-library-index! library-index-wait! disable-library-index!
@@ -26,7 +25,7 @@
 
 ;; Waits run both loops: the frame's (racket/gui, until #795 ports this test to Rally's host) and
 ;; Rally's, where the Library's call-soon runs.
-(define f (make-main-frame))
+(define f (open-test-window!))
 (send f reflow-container)
 
 (define dir (make-temporary-directory "rackmac-wiki-app~a"))

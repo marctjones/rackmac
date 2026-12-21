@@ -4,9 +4,9 @@
 ;; made in the dialog; the Settings dialog shows such a row read-only with "Set by init.rkt, line N"
 ;; and a link there; setting-save! is how a script means to write the file; and reloading without
 ;; the line gives the file's value back.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/gui/base racket/runtime-path racket/list
+(require rackunit racket/class racket/file  racket/runtime-path racket/list
          "../rackmac/settings.rkt" "../rackmac/eval.rkt" "../rackmac/platform.rkt"
          "../rackmac/definition-site.rkt" "../rackmac/show-definition.rkt" "../rackmac/editor.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")

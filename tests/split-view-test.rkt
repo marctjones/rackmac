@@ -7,27 +7,27 @@
 ;; focused pane's. A code tab's split starts no second colorer job; a Docling page is refused; a tab not on
 ;; the engine cannot split. Panes are activated as focus and clicks do it (the view's on-focus
 ;; and on-event), never by a keystroke to the window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/find/find-highlight.rkt"))   ; Find's matches (the 'match mark kind)
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/file racket/runtime-path
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class  racket/file racket/runtime-path
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt"
          "../rackmac/ext/docling/lang-docling.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end insert-text
                   buffer-length buffer-substring)
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt"
          (only-in "../rackmac/text-engine/layout.rkt" state-text-styles text-style-runs->vector)
          (only-in "../rackmac/ext/markdown/md-engine-styles.rkt" state-md-view md-styles-build-count)
          (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
          (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                  ; hidden: show is never called
+(define f (open-test-window!))                  ; hidden: show is never called
 (send f reflow-container)
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "rackmac-split~a" 'directory))
 (define (open! name text)
   (define p (build-path dir name))
@@ -42,7 +42,7 @@
 (define (history-node d) (history-current (state-history (send d get-state))))
 ;; A pane activated as a click does it: a real button-down through the view's on-event (the middle
 ;; button, which places no caret, so each test sets the caret it means). on-focus is checked once below.
-(define (focus! v) (send v on-event (new mouse-event% [event-type 'middle-down] [x 10] [y 10])) (pump 2))
+(define (focus! v) (send v on-event (new fake-mouse-event% [event-type 'middle-down] [x 10] [y 10])) (pump 2))
 ;; Transactions dispatched on d's shared document from now on (a list, newest first, in a box).
 (define (watch-dispatches d)
   (define seen (box '()))
@@ -124,8 +124,8 @@
 (test-case "a click in the other pane makes it the focused one before it places the caret there"
   (define-values (b d top bottom) (open-split! "click.txt" "First line here.\nSecond line here.\n"))
   (send d set-position 3)
-  (send bottom on-event (new mouse-event% [event-type 'left-down] [x 400] [y 20]))
-  (send bottom on-event (new mouse-event% [event-type 'left-up] [x 400] [y 20]))
+  (send bottom on-event (new fake-mouse-event% [event-type 'left-down] [x 400] [y 20]))
+  (send bottom on-event (new fake-mouse-event% [event-type 'left-up] [x 400] [y 20]))
   (pump 2)
   (check-eq? (send d current-view) bottom)
   (check-equal? (selection-of top) '(3 . 3) "the top pane's caret did not move")
@@ -210,7 +210,7 @@
 ;; ---- scrolling -------------------------------------------------------------------------------
 
 (define long-text (apply string-append (for/list ([i 400]) (format "Line ~a of a long note.\n" i))))
-(define (wheel v code) (send v on-char (new key-event% [key-code code])) (pump 2))
+(define (wheel v code) (send v on-char (new fake-key-event% [key-code code])) (pump 2))
 
 (test-case "each pane scrolls on its own; the wheel scrolls the other pane without making it the focused one"
   (define-values (b d top bottom) (open-split! "long.txt" long-text))
@@ -260,9 +260,9 @@
    void
    (lambda ()
   (insert-text "ONE " b)
-  (send bottom on-event (new mouse-event% [event-type 'left-down] [x 10] [y 10]))
-  (send bottom on-event (new mouse-event% [event-type 'left-up] [x 10] [y 10]))
-  (send bottom on-char (new key-event% [key-code #\z]))
+  (send bottom on-event (new fake-mouse-event% [event-type 'left-down] [x 10] [y 10]))
+  (send bottom on-event (new fake-mouse-event% [event-type 'left-up] [x 10] [y 10]))
+  (send bottom on-char (new fake-key-event% [key-code #\z]))
   (check-eq? (send d current-view) top "the switch is refused inside the group")
   (check-false (send bottom active?))
   (check-false (enabled? 'close-pane) "Close Pane is dimmed while the group is open")
@@ -285,14 +285,14 @@
     (define-values (top bottom) (apply values (main-panes)))
     (define seen (watch-dispatches d))
     (for ([y '(15 20 25 60 90 120)])
-      (send bottom on-event (new mouse-event% [event-type 'motion] [x 120] [y y])))
-    (send bottom on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+      (send bottom on-event (new fake-mouse-event% [event-type 'motion] [x 120] [y y])))
+    (send bottom on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))
     ;; no pump: a hover dispatches at once, and a spell check's result only when the loop yields
     (check-equal? (unbox seen) '() "no transaction from the inactive pane's hover")
     (for ([y '(15 20 25 60 90 120)])
-      (send top on-event (new mouse-event% [event-type 'motion] [x 120] [y y])))
+      (send top on-event (new fake-mouse-event% [event-type 'motion] [x 120] [y y])))
     (check-true (pair? (unbox seen)) "the active pane's hover still shows a heading's triangle")
-    (send top on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops its modifier timer
+    (send top on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))   ; stops its modifier timer
     (run! 'close-pane)))
 
 ;; ---- Markdown ----------------------------------------------------------------------------------
@@ -337,8 +337,8 @@
      (send d set-kind-marks! 'match '((0 . 2)))                     ; Find's matches: not the text, not the parse
      (send bottom get-view-state)
      (check-equal? (builds) n0 "a Find change rebuilt nothing")
-     (send top on-event (new mouse-event% [event-type 'motion] [x 120] [y 15]))   ; the active pane's hover
-     (send top on-event (new mouse-event% [event-type 'leave] [x 0] [y 0]))
+     (send top on-event (new fake-mouse-event% [event-type 'motion] [x 120] [y 15]))   ; the active pane's hover
+     (send top on-event (new fake-mouse-event% [event-type 'leave] [x 0] [y 0]))
      (send bottom get-view-state)
      (check-equal? (builds) n0 "nor a heading's hover")
      (insert-text "x" b)                                      ; an edit: the text changed

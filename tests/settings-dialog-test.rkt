@@ -4,9 +4,9 @@
 ;; choice, number and text rows apply live through setting-set!, and a value that cannot be
 ;; parsed or fails the contract is reported (rackmac/hook.rkt) and left unapplied. "Edit as
 ;; Code" closes the dialog and runs the existing `customize-with-code` command.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/file
+(require rackunit racket/class  racket/list racket/file
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")

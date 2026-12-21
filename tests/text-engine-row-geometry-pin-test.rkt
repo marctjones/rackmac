@@ -9,10 +9,10 @@
 ;; bullets and numbers drawn in the margin): rows with markup moved, plain prose rows did not.
 ;; To write the file again (only when a layout change is meant to move rows):
 ;;   RACKMAC_PIN_WRITE=1 racket tests/text-engine-row-geometry-pin-test.rkt
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/runtime-path
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+(require rackunit racket/class  racket/runtime-path
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown's engine parts (document.rkt loads none)
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
@@ -32,14 +32,14 @@
    "```racket\n(define (f x)\n  (+ x 1))\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
    "Tab\there and trailing   \n\n---\n\nLast line."))
 
-(define hidden (new frame% [label "pin"]))
+(define hidden #f)
 (define font (engine-view-font))
 (define (md-doc str)
   (define s0 (make-engine-state str #:kind 'markdown))
   (make-shared-doc (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider))))
 
 (define (geometry w wrap?)
-  (define v (new text-view% [parent hidden] [doc (md-doc note)] [font font] [decorated? #t]
+  (define v (new text-view-rally% [parent hidden] [doc (md-doc note)] [font font] [decorated? #t]
                  [wrap? wrap?] [fixed-size (cons w 2000)]))
   (for/list ([r (rows-from (send v current-layout) 0 400)])
     (list (row-start r) (row-next r) (row-hard? r) (row-h r) (row-text-h r) (row-base r)

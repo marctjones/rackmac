@@ -6,13 +6,12 @@
 ;; engine: the same ranges and the same count while the document is edited, undone, and when the bar closes
 ;; or the tab changes. In the real, hidden main
 ;; window; edits go through the seam (buffer-api.rkt), never a keystroke to the window.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/gui/base racket/list
+(require rackunit racket/class racket/file  racket/list
          (only-in "../rackmac/buffer-api.rkt" replace-range! buffer-selection buffer-substring buffer-length call-with-edit-group)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! kill-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window)
          (only-in "../rackmac/ext/find/find-bar.rkt" find-bar-session)
          (only-in "../rackmac/ext/find/find-session.rkt" find-session-match-count)
@@ -23,16 +22,16 @@
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex)
          (only-in "../rally/gfx.rkt" make-image)
          "../rackmac/lang-plain-text.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/ext/find/find-marks.rkt"
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 ;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state
 (set-current-bars-window! (make-bars-window))
 (define dir (make-temporary-file "te-find-marks-~a" 'directory))
 (define counter 0)
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 ;; A tab holding s, opened from a file, in the engine (the second argument is the case's engine name), current.
 (define (tab s engine)
@@ -165,10 +164,10 @@
   (for/sum ([i (in-range 0 (bytes-length buf) 4)])
     (if (and (= (bytes-ref buf (+ i 1)) r) (= (bytes-ref buf (+ i 2)) g) (= (bytes-ref buf (+ i 3)) bl)) 1 0)))
 
-(define frame (new frame% [label "marks"]))
+(define frame #f)
 (define (marks-view text #:blit? [blit? #t])
   (define d (make-shared-doc (make-engine-state text)))
-  (values d (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? blit?])))
+  (values d (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? blit?])))
 (define (dispatch-marks! d rs) (doc-dispatch! d (find-marks-transaction (shared-doc-state d) rs)))
 (define (select! d from to) (doc-dispatch! d (make-transaction (shared-doc-state d) #:selection (selection-single from to))))
 
@@ -200,7 +199,7 @@
   (define text (apply string-append (for/list ([i 12]) (format "Clause ~a: the cat and the fees.\n" i))))
   (for ([scale '(1.0 2.0)])
     (define-values (d a) (marks-view text))
-    (define b (new text-view% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? #f]))
+    (define b (new text-view-rally% [parent frame] [doc d] [prose? #t] [fixed-size (cons 500 200)] [blit? #f]))
     (define (matches) (for/list ([m (regexp-match-positions* #rx"cat" (editor-state-string (shared-doc-state d)))]) m))
     (send a render-frame 500 200 scale)
     (define (same! why)

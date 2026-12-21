@@ -5,12 +5,11 @@
 ;; sizes with it; Export as PDF draws the engine's own state on the pages (no hidden canvas), in dark
 ;; ink whatever the screen's appearance, paginated, the page count read back from the file; Print
 ;; draws the same pages on the printer's dc (a recording one here: the real one shows the panel).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/string racket/port racket/list racket/gui/base file/gunzip
+(require rackunit racket/class racket/file racket/string racket/port racket/list racket/draw file/gunzip
          (only-in "../rackmac/editor.rkt" current-buffer set-current-buffer! kill-buffer! open-file! message)
          (only-in "../rackmac/ext/base/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/command.rkt" run-command find-command command-enabled?)
@@ -19,11 +18,11 @@
          (only-in "../rackmac/ui/tokens.rkt" token current-appearance set-appearance!)
          "../rackmac/ext/export/pdf-export.rkt" (only-in "../rackmac/ext/export/office.rkt" reveal-after-export)
          "../rackmac/lang-plain-text.rkt" "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "te-print-~a" 'directory))
 (define counter 0)
 
@@ -38,7 +37,7 @@
   b)
 (define (close! b) (send (buffer-document b) set-modified #f) (kill-buffer! b))
 (define (enabled? name) (command-enabled? (find-command name)))
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define (paragraphs n)
   (string-join (for/list ([i n]) (format "Paragraph ~a of the matter: the lease runs to the end of the year, and the tenant keeps the keys until the landlord has them back." i))
                "\n\n"))
@@ -67,7 +66,7 @@
   (check-true (zoomable-document?))
   (for ([c '(zoom-in zoom-out zoom-reset print-document export-pdf)]) (check-true (enabled? c) (format "~a" c)))
   (define v (send d current-view))
-  (check-true (is-a? v text-view%) "the tab has its view")
+  (check-true (is-a? v text-view-rally%) "the tab has its view")
   (define size0 (send (send v get-font) get-size))
   (check-= size0 (+ font-size 1) 0 "Prose's point over the editor's size")
   (define rows0 (length (send v visible-rows 400)))
@@ -84,9 +83,9 @@
   (close! b))
 
 (test-case "zoom keeps the top on its text and the frame is drawn whole in the new size"
-  (define hidden (new frame% [label "zoom"]))
+  (define hidden #f)
   (define d (make-shared-doc (make-engine-state (paragraphs 40))))
-  (define v (new text-view% [parent hidden] [doc d] [font (engine-view-font #:size 15)] [fixed-size (cons 600 400)]))
+  (define v (new text-view-rally% [parent hidden] [doc d] [font (engine-view-font #:size 15)] [fixed-size (cons 600 400)]))
   (send v scroll-by! 300)
   (define top (send v get-top))
   (define img0 (send v render-frame 600 400 1.0))
@@ -104,9 +103,9 @@
   (check-not-eq? (send v last-frame-kind) 'whole "nothing changed: the last frame is reused"))
 
 (test-case "Markdown's headings scale with the zoom"
-  (define hidden (new frame% [label "zoom-md"]))
+  (define hidden #f)
   (define d (make-shared-doc (make-engine-state "# Title\n\nBody text.\n" #:kind 'markdown)))
-  (define v (new text-view% [parent hidden] [doc d] [font (engine-view-font #:size 15)] [decorated? #t] [fixed-size (cons 600 400)]))
+  (define v (new text-view-rally% [parent hidden] [doc d] [font (engine-view-font #:size 15)] [decorated? #t] [fixed-size (cons 600 400)]))
   (define (row-h-at pos) (row-text-h (layout-row (send v current-layout) pos)))
   (define (heading-font) (for/first ([s (in-list (row-segs (layout-row (send v current-layout) 0)))] #:when (eq? (seg-kind s) 'text)) (seg-font s)))
   (define h0 (row-h-at 0)) (define body0 (row-h-at 9)) (define hs0 (send (heading-font) get-size))

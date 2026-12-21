@@ -3,11 +3,11 @@
 ;; run as the person runs them: the command by name on a selection, in the real, hidden main window. Each
 ;; checks the document's element, the native view's storage (patched per paragraph, and equal to a full
 ;; fill), the file as saved and read again, and Undo. The core's rules are in rackmac-docx/tests/format-test.rkt.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/list racket/string racket/file racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
+(require rackunit racket/class racket/list racket/string racket/file
+         "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/document-view.rkt"
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/toolbar.rkt" "../rackmac/input.rkt"
          "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/markdown/md-format.rkt" "../rackmac/ext/word/docx-format.rkt"
@@ -15,8 +15,8 @@
          (only-in "../rackmac-docx/xml.rkt" x->string) (only-in "../rackmac-docx/model.rkt" block->x)
          "../rackmac-docx/tests/build.rkt")
 
-(define f (make-main-frame))
-(define (pump [n 8]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))
+(define (pump [n 8]) (for ([i n]) (pump-for! 0.01)))
 (define dir (make-temporary-file "rackmac-docxfmt~a" 'directory))
 
 (define styles-xml

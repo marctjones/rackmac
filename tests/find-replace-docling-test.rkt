@@ -2,12 +2,11 @@
 ;; Replace All on an engine Docling page (the find bar, ui/find-bar.rkt): the page's text holds a head
 ;; (U+FFFC) at the start of every paragraph, which Replace All must leave in place, and the page's guard
 ;; (docling-page.rkt) decides what an edit may do. The test records what really happens.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require rackunit racket/file racket/class racket/list racket/string
          "isolated-home.rkt"
          (only-in "../rackmac/editor.rkt" set-current-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window)
          (only-in "../rackmac/ext/find/find-bar.rkt" find-bar-session)
          (only-in "../rackmac/ext/find/find-session.rkt" find-session-match-count)
@@ -15,7 +14,7 @@
          "../rackmac/hook.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "docling-page-util.rkt")
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 ;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state
 (set-current-bars-window! (make-bars-window))
 (define dir (make-temporary-file "rackmac-find-docling~a" 'directory))

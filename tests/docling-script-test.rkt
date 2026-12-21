@@ -2,9 +2,9 @@
 ;; #578: superscript and subscript on a Docling page are raised and lowered off the baseline, as a word
 ;; processor draws them: the engine's style gives a shifted font (view-kinds.rkt `shifted-style`), the layout
 ;; measures it with the shift, so the seg is drawn above or below the baseline and the row's band holds it.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/gui/base
+(require rackunit racket/file racket/class
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/ext/docling/docling-view.rkt"
          "docling-page-util.rkt" "docling-build.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font)

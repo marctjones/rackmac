@@ -3,14 +3,14 @@
 ;; Rackmac's own racket/gui controls (ui/controls/). The find bar and the file-change banner moved to
 ;; Rally (#783, #791): tests/find-session-test.rkt, tests/change-banner-test.rkt and
 ;; tests/rally-app-find-test.rkt.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list racket/string racket/file
+(require rackunit racket/class  racket/list racket/string racket/file
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt"
          "../rackmac/ui/controls/main.rkt")
 
 (define (key code #:cmd [cmd #f] #:shift [shift #f])
-  (new key-event% [key-code code] [meta-down cmd] [shift-down shift]))
+  (new fake-key-event% [key-code code] [meta-down cmd] [shift-down shift]))
 
 ;; ---- the two new controls -----------------------------------------------------------------------
 
@@ -36,13 +36,13 @@
   (check-false (same-pixels? (paint p (cstate #f #f #f #f)) (paint p plain-state)) "disabled"))
 
 (test-case "the icon button presses on a click and Space, and refuses an unknown icon"
-  (define fr (new frame% [label "i"] [width 100] [height 60]))
+  (define fr #f)
   (define seen '())
   (define b (new icon-button-control% [parent fr] [icon "x"] [label "Close"]
                  [callback (lambda (c e) (set! seen (cons (send e get-event-type) seen)))]))
   (send fr reflow-container)
-  (send b on-event (new mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
-  (send b on-event (new mouse-event% [event-type 'left-up] [x 10] [y 10]))
+  (send b on-event (new fake-mouse-event% [event-type 'left-down] [x 10] [y 10] [left-down #t]))
+  (send b on-event (new fake-mouse-event% [event-type 'left-up] [x 10] [y 10]))
   (send b on-char (key #\space))
   (check-equal? seen '(button button))
   (check-equal? (send b get-label) "Close")
@@ -53,7 +53,7 @@
     (render-bitmap w 20 (lambda (dc) (draw-label dc w 20 s plain-state #:role role)) #:background (token 'surface)))
   (check-false (same-pixels? (paint-label "No matches" 'error 120) (paint-label "No matches" 'accent 120)))
   (check-not-false (hash-ref (bitmap-colors (paint-label "No matches" 'error 120)) (token-hex 'error) #f))
-  (define fr (new frame% [label "l"]))
+  (define fr #f)
   (define l (new bar-label-control% [parent fr] [label "x"] [min-width 50]))
   (send l set-label (make-string 200 #\m))
   (check-equal? (send l min-width) 50)

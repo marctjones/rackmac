@@ -6,19 +6,18 @@
 ;; is one transaction and one undo step, and what reads inside it sees its edits; markers map through
 ;; each change, a random sequence against a plain-string model included, and go to the start (or the
 ;; end) when the tab's text is replaced whole by a reload.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
-         (except-in "../rackmac/api.rkt" buffer-document) 
+         (except-in "../rackmac/api.rkt" buffer-document)
          "marker-model.rkt"
          (only-in "../rackmac/editor.rkt" current-document reload-buffer!)
          "../rackmac/ext/base/commands.rkt"
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 (define dir (make-temporary-file "te-seam-~a" 'directory))
 (define counter 0)
 

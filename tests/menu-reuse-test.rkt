@@ -4,13 +4,13 @@
 ;; removes it without DestroyMenu), so a bar rebuilt per change leaked handles until the process hit 10,000 and
 ;; crashed. Here: switching between kinds of tab many times, and a command coming and going, make no new menus
 ;; after the first round. The Windows CI job also counts the handles themselves (rackmac/smoke.rkt's handles line).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt" "../rackmac/owner.rkt"
+(require rackunit racket/class
+         "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/owner.rkt"
          "../rackmac/app.rkt" "builtins.rkt")
 
-(define f (make-main-frame))
+(define f (open-test-window!))
 (define bar (send f get-menu-bar))
 
 ;; every native window inside the frame now (each canvas and panel is one on Windows; the toolbar's buttons are

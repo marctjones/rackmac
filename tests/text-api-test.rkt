@@ -8,10 +8,10 @@
 ;;  5. (part 2) the view a state is shown in: tests/text-api-view-test.rkt (split at Markdown's move: it requires
 ;;     Markdown's modules, and this file loads the built-ins through the loader; rule 6).
 ;; The sorting of its exports (contract / struct name / value) is tests/api-contract-lint-test.rkt's.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/runtime-path racket/path
-         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in (submod "../rackmac/eval.rkt" for-tests) embedded-prefix core-name library-of)
@@ -81,7 +81,7 @@
 (define last-echo #f)
 (add-hook! 'echo (lambda (s) (set! last-echo s)))
 (define (reload!) (set! last-echo #f) (load-init!) last-echo)
-(define f (make-main-frame))
+(define f (open-test-window!))
 
 (test-case "an extension builds a state field, decorations and a transaction from rackmac/text-api alone"
   (clean!)

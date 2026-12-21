@@ -4,10 +4,10 @@
 ;; kind is absent; a read-only tab drops the buttons that change the document; what could apply but
 ;; does not right now is dimmed. A person's own buttons follow the same rules. Everything goes through
 ;; the real, hidden main window (tests/no-front.rkt), wide enough that nothing folds into More.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
+(require rackunit racket/class racket/file racket/list racket/runtime-path
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/list-search.rkt" "../rackmac/command.rkt"
          "../rackmac/projection.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/hook.rkt" "../rackmac/toolbar.rkt"
          "../rackmac/app.rkt"    ; every feature module, so every toolbar item that exists is registered
          "builtins.rkt")         ; and every built-in extension's (Comments, Tables…), since they left app.rkt
@@ -16,10 +16,10 @@
 (void (putenv "RACKMAC_HOME" (path->string home)))
 (define-runtime-path docling-fixtures "data/docling")
 (define-runtime-path docx-corpus "../rackmac-docx/tests/corpus")
-(define f (make-main-frame))
+(define f (open-test-window!))
 (send f resize 2400 800)                     ; wide: nothing folds into More
 (define tb (main-toolbar))
-(define (pump) (for ([i 5]) (sleep/yield 0.01)))
+(define (pump) (for ([i 5]) (pump-for! 0.01)))
 
 ;; ---- the kinds, as real tabs (as tests/menu-kinds-test.rkt makes them) --------------------------
 

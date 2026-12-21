@@ -3,13 +3,12 @@
 ;; a note opened from a .md file in the engine. Find matches what shows ("bold text" across `**bold** text`)
 ;; and Replace keeps the markup valid; Copy puts what shows on the system clipboard and pastes Markdown back
 ;; into a note; spelling sets aside words in hidden markup. The view-level rules are md-hide-markup-test.rkt.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/gui/base
+(require rackunit racket/class racket/file
          (only-in "../rackmac/buffer-api.rkt" buffer-selection buffer-substring buffer-length set-buffer-selection!)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
-         (only-in "../rackmac/frame.rkt" make-main-frame)
          (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window)
          (only-in "../rackmac/ext/find/find-bar.rkt" find-bar-session)
          (only-in "../rackmac/ext/find/find-session.rkt" find-session-match-count)
@@ -18,16 +17,16 @@
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
          (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges)
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt"
          (only-in "../rackmac/ext/markdown/md-engine-edit.rkt" md-copy-text md-visible-text)
          "../rackmac-text/main.rkt")
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 ;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state
 (set-current-bars-window! (make-bars-window))
 (define dir (make-temporary-file "md-hide-app-~a" 'directory))
 (define counter 0)
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 
 (define (note s)
   (set! counter (add1 counter))

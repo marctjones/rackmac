@@ -5,10 +5,10 @@
 ;; an issue changes what either document type shows, this fails and the golden snapshots below
 ;; are the thing to update, deliberately, alongside it. They differ by the Format menu, which
 ;; only prose documents show (md-format.rkt's #:when; frame.rkt hides an empty top menu).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/string racket/file
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class  racket/string racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt"
          "../rackmac/app.rkt"   ; every feature module, so their menu items are in the snapshot
          "builtins.rkt")        ; every built-in extension (Publishing, Export, Text tools, Tables, Comments…): no longer in app.rkt
@@ -20,7 +20,7 @@
 ;; friends redirect RACKMAC_HOME before touching anything that reads or writes it.
 (void (putenv "RACKMAC_HOME" (path->string (make-temporary-file "rackmac-menusnap~a" 'directory))))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(define f (open-test-window!))                ; hidden: show is never called
 
 ;; Menu items carry their shortcut baked into the label (command-menu-label, frame.rkt): four
 ;; spaces then the key on macOS, a tab then the key on Windows. Stripped so the snapshot reads

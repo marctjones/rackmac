@@ -5,10 +5,10 @@
 ;; other working; closing a tab releases its views in every window. A document that keeps one view only
 ;; (a table) moves it to the window that shows it. Nothing leaks: a released view no longer follows the
 ;; document, and no window's panel keeps it. Both windows are built but never shown.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+(require rackunit racket/class racket/draw racket/file
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/document-view.rkt" buffer-document)
@@ -29,12 +29,12 @@
 (define (holds? panel v) (and (memq v (send panel get-children)) #t))
 
 (test-case "two windows showing one tab each have their own view; closing one leaves the other"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define b (note "one two three"))
   (define v1 (main-document-view))
   (define tabs1 (main-tabs))
   (check-true (holds? tabs1 v1))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (check-eq? (main-frame) f2)
   (define v2 (main-document-view))
   (define tabs2 (main-tabs))
@@ -63,11 +63,11 @@
   (close-main-frame! f2))
 
 (test-case "a tab closed while two windows show it releases both views"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define b (note "alpha"))
   (define v1 (main-document-view))
   (define tabs1 (main-tabs))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (define v2 (main-document-view))
   (define tabs2 (main-tabs))
   (check-equal? (length (views-of b)) 2)
@@ -80,7 +80,7 @@
   (close-main-frame! f1))
 
 (test-case "a document with one view (a table) moves it to the window that shows it"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define csv (make-temporary-file "rackmac-windows~a.csv"))
   (display-to-file "name,amount\nSmith,10\nJones,20\n" csv #:exists 'truncate)
   (define b (open-file! csv))
@@ -90,7 +90,7 @@
   (define v1 (main-document-view))
   (define tabs1 (main-tabs))
   (check-true (holds? tabs1 v1))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (define v2 (main-document-view))
   (check-not-eq? v2 v1)
   (check-eq? (send doc current-view) v2)
@@ -106,11 +106,11 @@
   (close-main-frame! f2))
 
 (test-case "closing a window that is not the current one leaves the current one as it is"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define b (note "beta"))
   (define v1 (main-document-view))
   (define tabs1 (main-tabs))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (define v2 (main-document-view))
   (close-main-frame! f1)
   (check-eq? (main-frame) f2)
@@ -122,10 +122,10 @@
   (close-main-frame! f2))
 
 (test-case "a split in one window while another shows the tab: each pane and window lets its views go"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define b (note "gamma delta"))
   (define v1 (main-document-view))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (define v2 (main-document-view))
   (split-view!)
   (define panes (main-panes))
@@ -149,10 +149,10 @@
   (close-main-frame! f1))
 
 (test-case "a theme or toolbar change reaches a window in the background"
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (define canvas1 (main-canvas))
   (define toolbar1 (main-toolbar))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (send canvas1 set-canvas-background (make-color 1 2 3))
   (define before (send toolbar1 get-children))
   (run-hook 'theme-changed)
@@ -179,12 +179,12 @@
 (test-case "each window has its own right-hand panels"
   (register-panel! 'windows-test-panel #:title "Test panel"
                    #:view (list-view #:rows (lambda () '())))
-  (define f1 (make-main-frame))
+  (define f1 (open-test-window!))
   (set-panel-shown! 'windows-test-panel #t)
   (define pv1 (panel-view-for 'windows-test-panel))
   (check-not-false pv1)
   (define slot1 (main-right-slot))
-  (define f2 (make-main-frame))
+  (define f2 (open-test-window!))
   (define pv2 (panel-view-for 'windows-test-panel))
   (check-not-eq? pv2 pv1 "the second window makes its own")
   (check-true (right-slot-shown?))

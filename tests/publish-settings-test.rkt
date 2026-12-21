@@ -2,11 +2,11 @@
 ;; Per-Language publishing settings (#424, rackmac/publish-settings.rkt): the four settings,
 ;; their defaults, resolution document -> Language -> global, and how the Settings dialog
 ;; shows them (plain-word labels, choice controls, help text).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+(require rackunit racket/class  racket/file racket/list racket/string
          "../rackmac/settings.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/publishing/lang-scribble.rkt" "../rackmac/ext/publishing/publish-settings.rkt"
          "../rackmac/ui/settings-dialog.rkt" "../rackmac/ui/controls/main.rkt")

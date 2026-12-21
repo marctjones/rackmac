@@ -9,15 +9,15 @@
 ;;   - a table's every character is the code size, in the code face; code has the sunk paper and a
 ;;     link its underline, which markup in it does not get;
 ;;   - Formatted and Source are two sets over one text, switched by an effect that is not an edit.
-(require "no-front.rkt")
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "timing.rkt")
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list racket/string
+(require rackunit racket/class  racket/list racket/string
          "../rackmac/doc-style.rkt" "../rackmac/theme.rkt"
          (only-in "../rackmac/ui/tokens.rkt" token)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt" (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rackmac/text-engine/view-kinds.rkt" "../rackmac/text-engine/mark-style.rkt"
-         (except-in "../rackmac/ext/markdown/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/ext/markdown/api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view.rkt"
+         (except-in "../rackmac/ext/markdown/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/ext/markdown/api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac-markdown/tests/notes-gen.rkt" "../rackmac-markdown/tests/reparse-check.rkt"
          (prefix-in md: "../rackmac-markdown/main.rkt")
          "../rackmac-text/main.rkt")
@@ -181,8 +181,8 @@
 ;; reads the row's start, so a scan for the first x that reads pos finds 0 on every line).
 (test-case "quotes and list items are indented; items hang their marker"
   (define sample "The client agrees.\n\n> Quoted from the hearing.\n\n- first item that is long enough\n  to continue on a lazy line\n- second\n  - nested\n")
-  (define hidden (new frame% [label "indent"]))
-  (define v (new text-view% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]
+  (define hidden #f)
+  (define v (new text-view-rally% [parent hidden] [doc (make-shared-doc (md-state sample))] [font (engine-view-font)]
                  [decorated? #t] [fixed-size (cons 700 500)]))
   (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
   ;; where pos's character starts
@@ -244,7 +244,7 @@
 (test-case "a blank line in an indented block keeps the indent: the caret and a click stand there"
   (define sample "Para.\n\n- item\n  ```\n  code\n\n  more\n  ```\n")
   (define (index-of sub) (caar (regexp-match-positions (regexp-quote sub) sample)))
-  (define v (new text-view% [parent (new frame% [label "blank"])] [doc (make-shared-doc (md-state sample))]
+  (define v (new text-view-rally% [parent #f] [doc (make-shared-doc (md-state sample))]
                  [font (engine-view-font)] [decorated? #t] [fixed-size (cons 700 400)]))
   (define code (index-of "  code")) (define blank (+ (index-of "code\n") 5)) (define more (index-of "  more"))
   (check-equal? (substring sample blank (add1 blank)) "\n" "the blank line")

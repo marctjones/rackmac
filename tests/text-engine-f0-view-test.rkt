@@ -5,13 +5,13 @@
 ;; one undo step; the decorated view's frames made by moving or patching the last one equal frames
 ;; drawn whole. Headless: views of a fixed size in a hidden frame, driven through their methods. Then
 ;; a Markdown note opens in the engine, and saving writes the text, never what the view draws.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
-         "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
+(require rackunit racket/class racket/draw racket/file racket/list racket/string
+         "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/settings.rkt"
          "../rackmac/document-view.rkt" "../rackmac/modes.rkt"
          "../rackmac/ext/markdown/lang-markdown-engine.rkt"
-         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
+         "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/text-engine/layout.rkt" "../rackmac/text-engine/view-kinds.rkt"
          "../rackmac/ext/markdown/md-engine-folds.rkt" "../rackmac/ext/markdown/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
@@ -34,7 +34,7 @@
   (send bm save-file (build-path dir name) 'png)
   (build-path dir name))
 
-(define hidden (new frame% [label "f0"]))
+(define hidden #f)
 (define font (engine-view-font))
 ;; A Markdown state as a tab has it: structure-install.rkt switches a new tab to Markdown's provider,
 ;; which F3's checkboxes and pictures read (F1's styles read it too).
@@ -43,7 +43,7 @@
   (apply-transaction s0 (structure-provider-transaction s0 markdown-structure-provider)))
 (define (md-doc str) (make-shared-doc (md-state str)))
 (define (md-view d #:w [w 700] #:h [h 500] #:blit? [blit? #t])
-  (new text-view% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir]
+  (new text-view-rally% [parent hidden] [doc d] [font font] [decorated? #t] [resource-dir dir]
        [fixed-size (cons w h)] [blit? blit?]))
 (define (text-of d) (text->string (editor-state-text (shared-doc-state d))))
 (define (sel-of v) (let-values ([(a b) (send v get-selection)]) (cons a b)))
@@ -58,8 +58,8 @@
         (list x y))
       (error 'point-over "no replaced range at ~a" pos)))
 (define (click! v x y)
-  (send v on-event (new mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x x] [y y])))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y] [left-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x x] [y y])))
 
 (define (count-color img role)
   (define c (token role))
@@ -158,8 +158,8 @@
   (define seen #f)
   (define h (lambda (view pos) (set! seen pos) #t))
   (add-view-command-click-handler! h)
-  (send v on-event (new mouse-event% [event-type 'left-down] [x 200] [y 20] [left-down #t] [meta-down #t]))
-  (send v on-event (new mouse-event% [event-type 'left-up] [x 200] [y 20]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-down] [x 200] [y 20] [left-down #t] [meta-down #t]))
+  (send v on-event (new fake-mouse-event% [event-type 'left-up] [x 200] [y 20]))
   (remove-view-command-click-handler! h)
   (check-equal? seen (send v position-at 200 20))
   (check-equal? (send v get-caret) 0 "the hook took it"))
@@ -333,8 +333,8 @@
 
 ;; ---- opening ------------------------------------------------------------------------------
 
-(define f (make-main-frame))                ; hidden: show is never called
-(define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
+(define f (open-test-window!))                ; hidden: show is never called
+(define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define (open! p) (let ([b (open-file! p)]) (set-current-buffer! b) (pump) b))
 
 (test-case "a note opens in the engine, decorated; saving writes exactly the text"
@@ -346,7 +346,7 @@
   (define d (engine-document-of b))
   (check-true (is-a? d engine-document%))
   (define v (send d current-view))
-  (check-true (is-a? v text-view%))
+  (check-true (is-a? v text-view-rally%))
   (check-true (> (length (replaces-of (send v get-doc))) 0) "the checkbox is there")
   (send b set-modified #t)
   (check-true (save-buffer! b)) (pump)
@@ -358,7 +358,7 @@
 (test-case "after the view widens, the top is the start of the row that holds it"
   (for ([decorated? (in-list '(#t #f))])
     (define d (md-doc "Plain words here and more words after them"))
-    (define v (new text-view% [parent hidden] [doc d] [font font] [decorated? decorated?] [resource-dir dir]
+    (define v (new text-view-rally% [parent hidden] [doc d] [font font] [decorated? decorated?] [resource-dir dir]
                    [fixed-size (cons 60 40)]))
     (send v scroll-by! 200)
     (check-true (> (send v get-top) 0) "the narrow view scrolled into the paragraph")
