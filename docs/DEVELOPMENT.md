@@ -252,7 +252,7 @@ package; the Windows and Linux packages are not built yet.
   PNG tiles without a window, for before-and-after images.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
-- `rackmac-lens/` (docs/TEXT-FIRST-SURFACES-DESIGN.md §9) is a tiny sibling package, `racket/base` only: the
+- `rackmac-lens/` (docs/PRESENTATIONS.md §3.6) is a tiny sibling package, `racket/base` only: the
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.
 - `rally/` (Rally, named by the owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or

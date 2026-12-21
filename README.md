@@ -301,7 +301,7 @@ tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-bu
 (`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`, `register-undo!`).
 Functions are under contracts; setters of the shell's globals are not exported.
 
-**Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
+**Drawing inside a note** (text engine, old core; the new design is `docs/PRESENTATIONS.md` §9.2). A *decoration* is a range of the text with a
 spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a
 **widget kind** draws a block below the row holding its position (a picture's preview). The text stays the text:
 Copy and Save see `[ ]`, not the drawing. A document's state carries the decorations: an **engine field**

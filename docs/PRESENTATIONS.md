@@ -1,8 +1,9 @@
 # Presentations
 
-_Status: draft for the owner's signature (issue #873, milestone Core 0). Part of the adopted architecture
-([ARCHITECTURE.md](ARCHITECTURE.md) §2.3, [DECISIONS.md](DECISIONS.md) entry 1). Nothing here is built. When it is
-signed, `TEXT-FIRST-SURFACES-DESIGN.md` and `VIEW-API-DESIGN.md` are deleted (DECISIONS.md entry 6). Its siblings:
+_Status: signed by the owner on 2026-12-21, 15:52 UTC (issue #873, milestone Core 0). Part of the adopted
+architecture ([ARCHITECTURE.md](ARCHITECTURE.md) §2.3, [DECISIONS.md](DECISIONS.md) entry 1). Nothing here is built.
+It replaced `TEXT-FIRST-SURFACES-DESIGN.md` and `VIEW-API-DESIGN.md`, deleted when it was signed (DECISIONS.md
+entry 6); git history keeps both. Its siblings:
 `KERNEL.md` (values, transactions, registry, scope, commands, time), `TRUST.md`, `SERVICES.md`, `DATA-IDIOMS.md`,
 and Rally's `docs/DESIGN.md`. Where this page and an older design document disagree, this page wins._
 
