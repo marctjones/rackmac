@@ -147,6 +147,13 @@ jobs:
           variant: CS
           distribution: full
           architecture: arm64
+      # rackcheck: property tests of rackmac-flow and rackmac-slides (test-only; owner approved rackcheck for
+      # tests, 2026-12-21). The format libraries are linked as the packages they are: their Scribble docs
+      # name them by collection (for-label)
+      - name: Install test dependencies
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Markdown library tests
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
@@ -159,14 +166,10 @@ jobs:
         run: raco test rackmac-text
       - name: Word core tests
         run: raco test rackmac-docx
-      # rackcheck: property tests of rackmac-flow (test-only; owner approved rackcheck for tests, 2026-12-21)
-      # rackmac-flow is linked as the package it is: its Scribble docs name it by collection (for-label)
-      - name: Install test dependencies
-        run: |
-          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Flowing-text model tests (rackmac-flow, #730)
         run: raco test rackmac-flow
+      - name: Slide model and Markdown slides tests (rackmac-slides, rackmac-mdslides, #740, #741)
+        run: raco test rackmac-slides rackmac-mdslides
       # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
       - name: Rally tests
         run: |
@@ -193,7 +196,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-flow ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"
@@ -252,19 +255,20 @@ jobs:
             || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu fonts-liberation pandoc
       # Everything, rackmac/ext and the engine included (#569: extensions load by path, so
       # compiling rackmac/*.rkt alone leaves them stale).
-      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
-      # name it by collection (for-label)
+      # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
+      # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       - name: Library tests
         run: |
-          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
+          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -323,15 +327,16 @@ jobs:
           # shellcheck disable=SC2086  # the globs are meant to expand
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
-      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
-      # name it by collection (for-label)
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-slides/*.rkt rackmac-mdslides/*.rkt
+      # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
+      # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Library tests
-        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
+        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do

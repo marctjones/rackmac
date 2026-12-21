@@ -241,6 +241,10 @@ package; the Windows and Linux packages are not built yet.
   layers, operations that return their exact inverse, and the lens interface formats join through), `racket/base`
   only. Its reference is Scribble (`rackmac-flow/scribblings/`); its property tests use rackcheck, a test-only
   dependency (`raco pkg install rackcheck-lib` once), and `raco test rackmac-flow` runs them.
+- `rackmac-slides/` (#740) is the slide model (decks, slides, frames of flowing text, builds, layouts, invertible
+  operations, the slides lens), in the `models` layer; `rackmac-mdslides/` (#741) reads pandoc and Marp Markdown decks
+  into it and writes a new slide order back into the note's text. Both are documented in Scribble and tested with
+  `raco test rackmac-slides rackmac-mdslides`; `rackmac/ext/slides/` draws, presents and exports them on Rally.
 - **Format libraries and shared models stand alone** (#726, #727). A format library (`rackmac-docx`,
   `rackmac-markdown` and the packages the format split adds) and a shared model (`rackmac-flow`) are usable by any
   Racket program: each requires only the packages its row in `tests/format-layering-test.rkt` names, never

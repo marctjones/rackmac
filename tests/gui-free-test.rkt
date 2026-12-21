@@ -124,7 +124,9 @@
     "rackmac/ext/markdown/md-view.rkt"
     "rackmac/ext/markdown/outline-structure.rkt"
     "rackmac/ext/markdown/pipe-table-format.rkt"
-    "rackmac/ext/markdown/pipe-table.rkt"))
+    "rackmac/ext/markdown/pipe-table.rkt"
+    ;; the flowing-text model (#730); tests/format-layering-test.rkt holds its stricter package rule
+    "rackmac-flow/main.rkt"))
 
 (for ([m (in-list gui-free-modules)])
   (test-case m
