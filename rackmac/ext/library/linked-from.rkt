@@ -3,14 +3,14 @@
 ;; Outline, the notes that link to the open one -- a row per linking line -- and below them the
 ;; notes that mention its title without linking ("Unlinked mentions"). The data comes from the
 ;; Library index (index.rkt: `library-index-links-to`, and a phrase search for mentions); this
-;; module turns it into rows for the painted list (ui/outline.rkt, the same list the Outline
-;; uses) and says what a row does: open that note at that line, or at the mention.
+;; module turns it into rows (rows.rkt) for the sidebar's list (ui/sidebar.rkt, like the Outline)
+;; and says what a row does: open that note at that line, or at the mention.
 ;;
 ;; "Live after save": library/sidebar.rkt rebuilds the section on 'library-index-changed, which
 ;; the index runs once its worker has committed a save, and when the open document changes.
 (require racket/class "../../buffer-api.rkt"
          racket/list racket/string racket/path
-         "index.rkt" "ui/outline.rkt" "../../editor.rkt" "../../document-view.rkt")
+         "index.rkt" "rows.rkt" "../../editor.rkt" "../../document-view.rkt")
 (provide linked-from-rows linked-from-mentions open-linked! empty-linked-from-text
          (struct-out link-ref) (struct-out mention-ref))
 

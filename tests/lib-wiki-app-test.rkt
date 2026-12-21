@@ -5,7 +5,8 @@
 ;; wiki-ui.rkt, so it fails if Library's main.rkt stops loading it: typing `[[` offers the Library's notes and ⌘-click
 ;; on [[Title]] opens the note. The picker's parameter is reached with dynamic-require, which returns the instance
 ;; builtins.rkt already made (checked first, through the core's opener list).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")  ; first: the Library posts to Rally's host (call-soon), headless here
+(require "no-front.rkt")       ; GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/file racket/runtime-path
          "../rackmac/app.rkt" "builtins.rkt"     ; the core as the app has it, then every built-in (no loader: rule 6)
@@ -18,10 +19,13 @@
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/link-openers.rkt" link-opener-names)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!)
+         (only-in "../rally/host/window.rkt" run-host-step!))
 
 (define-runtime-path wiki-ui "../rackmac/ext/library/wiki-ui.rkt")
 
+;; Waits run both loops: the frame's (racket/gui, until #795 ports this test to Rally's host) and
+;; Rally's, where the Library's call-soon runs.
 (define f (make-main-frame))
 (send f reflow-container)
 
@@ -51,7 +55,7 @@
     (define b (note-with "See ["))
     (replace-range! 5 5 "[" b)                   ; typed: one character after a [
     (set-buffer-selection! 6 6 b)
-    (let loop ([n 0]) (when (and (not offered) (< n 100)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (loop (add1 n))))
+    (let loop ([n 0]) (when (and (not offered) (< n 100)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (run-host-step! #:timeout 0) (loop (add1 n))))
     (check-equal? (sort offered string<?) '("Budget" "Engagement letter"))
     (check-equal? (buffer-text b) "See [[Engagement letter]]")))
 

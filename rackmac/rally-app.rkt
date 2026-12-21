@@ -1,11 +1,13 @@
 #lang racket/base
 ;; Rackmac on Rally, with racket/gui never loaded (rally#20's proof of concept, rackmac#703): one
-;; window holding the current document's view and a status line: the engine view
-;; (text-engine/view-rally.rkt) for text, or a document-view<%>'s own Rally element (a table's grid),
-;; the menu bar built from the command registry, and the core and Markdown loaded without the window
-;; system. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
+;; window holding the current document's view (the engine view, text-engine/view-rally.rkt, for text, or a
+;; document-view<%>'s own Rally element, a table's grid), the Library's sidebar beside it (sidebar-slot.rkt)
+;; and a status line, the menu bar built from the command registry, and the core, Markdown, slide decks,
+;; Tables and the Library loaded without the window system. The document
+;; area follows the current document, and shows the start screen (start-slot.rkt) when nothing is
+;; open. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
 ;;
-;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE        on macOS (gtk on Linux, headless in tests)
+;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt [FILE]      on macOS (gtk on Linux, headless in tests)
 ;;
 ;; RACKMAC_CHECK_DUMP=path: after every command and when the window closes, the document's text and
 ;; its Markdown view (formatted or source) are written there, for checks that drive the app from
@@ -14,12 +16,17 @@
          (only-in "host.rkt" set-host-window!)
          "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
-         (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
+         (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar! set-window-title!
                   wait-for-windows system-appearance set-app-name!)
          "../rally/menu-bar.rkt"
          (only-in "../rally/layout.rkt" column row)
+         (only-in "../rally/elements/split-pane.rkt" split-pane)
+         (only-in "../rally/elements/signal-view.rkt" signal-view)
+         (only-in "sidebar-slot.rkt" sidebar-pane sidebar-width sidebar-resized! set-sidebar-shell!)
+         (only-in "start-slot.rkt" start-screen-pane start-screen-shown? start-screen-signal
+                  start-screen-focus-target show-start-screen! hide-start-screen!)
          (only-in "../rally/elements/text.rkt" text)
-         (only-in "../rally/signal.rkt" signal signal-set!)
+         (only-in "../rally/signal.rkt" signal signal-ref signal-set! signal-map)
          (only-in "../rally/root.rkt" root-focus!)
          (only-in "../rally/theme/default.rkt" light-theme dark-theme)
          "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
@@ -31,18 +38,19 @@
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
          (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions builtin-extension-names))
 (provide (contract-out
-          [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
+          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real? #:launch-points? boolean?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
           [rally-app-dump (-> string?)]
-          [main (-> path-string? any)]))
+          [main (-> (or/c #f path-string?) any)]))
 
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
-;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find and the file-changed banner.
-(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes"))
+;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find, the
+;; file-changed banner, and the Library.
+(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes")
+(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
@@ -131,60 +139,128 @@
   (define note (tab-note b))   ; "deleted", "renamed" (#81)
   (string-append (send b get-name) (if note (format " (~a)" note) "") (if (send b is-modified?) " — edited" "")))
 
-;; Opens file in a new window (made when missing), and returns the window.
-(define (open-rally-app file #:width [w 760] #:height [h 560])
-  (load-app-extensions!)
-  (define p (path->complete-path file))
-  (unless (file-exists? p) (call-with-output-file p void))
-  (define b (open-file! p))
-  (set-current-buffer! b)
-  ;; the document's view: the engine's for text; a document-view<%>'s object answers get-element (what
-  ;; the window shows) and get-focus-element (what takes the keyboard)
-  (define engine-doc (engine-document-of b))
+;; What the document area shows for a tab: the element, the one that takes the keyboard, and what to run
+;; when the system appearance changes. The engine's view for text; a document-view<%>'s object answers
+;; get-element and get-focus-element (a table's grid); anything else, a line saying it does not open here.
+(struct shown-view (element focus appearance-changed!))
+(define (view-kind b)
   (define doc (buffer-document b))
-  (define-values (editor focus-el appearance-changed!)
+  (cond [(engine-document-of b) 'engine]
+        [(and doc (is-a? doc document-view<%>)) 'document-view]
+        [else #f]))
+(define (make-shown-view b)
+  (case (view-kind b)
+    [(engine)
+     (define view (send (engine-document-of b) make-view #f))
+     (define el (text-view-element view #:grow 1))
+     (shown-view el el (lambda () (send view appearance-changed!)))]
+    [(document-view)
+     (define view (send (buffer-document b) make-view #f))
+     (shown-view (send view get-element) (send view get-focus-element) void)]
+    [else
+     (define el (text (format "~a does not open here yet." (send b get-name))))
+     (shown-view el el void)]))
+
+;; Opens file in a new window (made when missing), and returns the window. With no file, the window shows
+;; the start screen (start-slot.rkt) until a document is opened. #:launch-points? #t (main only, as in
+;; app.rkt: tests run no launch point, so no index, watcher or timer starts in a test) runs the launch
+;; points around loading the extensions and opening the file: the Library's index, folder watching and
+;; recent files start there, and its "skip the start screen" setting reads launch-documents-opened.
+(define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f])
+  ;; As app.rkt: the built-ins load first, then launch-enable ("the built-ins have loaded"); run before them, a
+  ;; launch hook declares modules the loader then cannot attach (Markdown and Tables failed to load).
+  (load-app-extensions!)
+  (when launch-points? (run-launch-point! 'launch-enable) (run-launch-point! 'launch-before-extensions))
+  (define b
     (cond
-      [engine-doc
-       (define view (send engine-doc make-view #f))
-       (define el (text-view-element view #:grow 1))
-       (values el el (lambda () (send view appearance-changed!)))]
-      [(and doc (is-a? doc document-view<%>))
-       (define view (send doc make-view #f))
-       (values (send view get-element) (send view get-focus-element) void)]
-      [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" p)]))
+      [file
+       (define p (path->complete-path file))
+       (unless (file-exists? p) (call-with-output-file p void))
+       (define b (open-file! p))
+       (set-current-buffer! b)
+       (unless (view-kind b)
+         (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" p))
+       b]
+      [else (current-buffer)]))
+  (when launch-points?
+    (run-launch-point! 'launch-documents-opened (if file (list file) '()))
+    (set-launch-finished!))
+  ;; nothing named and nothing reopened: the start screen, if a feature registered one
+  (when (and (not file) (eq? b (current-buffer))) (show-start-screen!))
+  ;; The document area shows the current document: each document's view is made the first time it is
+  ;; current and kept, with its scroll and selection, while another is shown (the Library opens others).
+  ;; Views are kept per engine document, not per tab: a reload gives the tab a new document, and the
+  ;; area then shows a view of that one.
+  (define current (signal b))
+  (define views (make-hasheq))      ; the tab's document (its engine document, or the tab) -> a shown-view
+  ;; tab -> the key of its view, made now if it is new
+  (define (shown-of b)
+    (define key (or (engine-document-of b) b))
+    (hash-ref! views key (lambda () (make-shown-view b)))
+    key)
+  (define current-doc (signal (shown-of b)))
+  (define (view-of key) (hash-ref views key))
+  (define (current-focus-element) (shown-view-focus (view-of (signal-ref current-doc))))
+  (define (editor) (if (start-screen-shown?) (or (start-screen-focus-target) (current-focus-element))
+                       (current-focus-element)))
+  ;; the start screen (start-slot.rkt), when a feature registered one, in place of the document while shown
+  (define shown (signal-map (lambda (start? d) (if (and start? (start-screen-pane)) 'start d))
+                            (start-screen-signal) current-doc))
+  (define documents (signal-view shown (lambda (v) (if (eq? v 'start) (start-screen-pane) (shown-view-element (view-of v))))
+                                 #:keep? #t #:grow 1))
   (define status (signal (status-of b)))
   ;; the bars features register above and below the document: the file-change banner, Find
-  (define-values (bars above below) (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of b)))))
+  (define-values (bars above below)
+    (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of (signal-ref current))))))
   (set-current-bars-window! bars)
-  (define tree (column above editor below
+  ;; the left-hand side panel (the Library's sidebar), when a feature registered one: sidebar-slot.rkt
+  (define side (sidebar-pane))
+  (define document-column (column above documents below #:grow 1))
+  (define body (if side
+                   (split-pane side document-column #:grow 1 #:position (sidebar-width) #:min 160 #:max 480
+                               #:on-change sidebar-resized!)
+                   document-column))
+  (define tree (column body
                        ;; the status line, inset from the window's edge and rounded corners
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
-                           #:follow-appearance (lambda (mode) (set-theme! mode) (appearance-changed!)
+                           #:follow-appearance (lambda (mode) (set-theme! mode)
+                                                 (for ([v (in-hash-values views)]) ((shown-view-appearance-changed! v)))
                                                  (if (eq? mode 'dark) dark-theme light-theme))
                            ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
                            #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
-  (root-focus! (window-root win) focus-el)
-  ;; a bar closing or a banner answered gives the document the keyboard back
-  (add-hook! 'focus-editor (lambda () (unless (window-closed? win) (root-focus! (window-root win) focus-el))))
+  (define (focus! el) (unless (window-closed? win) (root-focus! (window-root win) el)))
+  (set-sidebar-shell! #:focus focus!)
+  (focus! (editor))
   (define (refresh!)
-    (signal-set! status (status-of b))
+    (define now (current-buffer))
+    (when (and now (not (eq? now (signal-ref current))))
+      (hide-start-screen!)          ; a document became current: show it
+      (signal-set! current now)
+      (set-window-title! win (send now get-name)))
+    (when (and now (not (eq? (shown-of now) (signal-ref current-doc))))
+      (signal-set! current-doc (shown-of now))   ; another tab, or the same tab reloaded
+      (focus! (editor)))
+    (signal-set! status (status-of (signal-ref current)))
     (set-menu-bar! (rally-app-menu-bar))
     (write-dump!))
   (add-hook! 'after-command (lambda _ (refresh!)))
   (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
+  (add-hook! 'current-buffer-changed (lambda _ (refresh!)))
+  (add-hook! 'after-reload (lambda _ (refresh!)))
+  (add-hook! 'focus-editor (lambda () (focus! (editor))))
   (refresh!)
   win)
 
 (define (main file)
-  (open-rally-app file)
+  (open-rally-app file #:launch-points? #t)
   (wait-for-windows)
   (write-dump!))
 
 (module+ main
   (define args (current-command-line-arguments))
-  (unless (= 1 (vector-length args))
-    (raise-user-error 'rackmac "usage: RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE"))
-  (main (vector-ref args 0)))
+  (unless (<= (vector-length args) 1)
+    (raise-user-error 'rackmac "usage: RALLY_HOST=cocoa racket rackmac/rally-app.rkt [FILE]"))
+  (main (and (= 1 (vector-length args)) (vector-ref args 0))))

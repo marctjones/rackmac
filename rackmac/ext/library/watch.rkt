@@ -16,7 +16,7 @@
 ;;       appeared or disappeared (not for a file only rewritten). The sidebar's Folders tree
 ;;       already rescans on it (rackmac/library/sidebar.rkt), as after our own file actions.
 ;;
-;; Both run on the eventspace that called `sync-library-watches!` (the GUI thread), never on
+;; Both run on the host's thread (Rally's call-soon, where the window lives), never on
 ;; a watcher thread, so listeners may touch the window and the registries.
 ;;
 ;; How it watches. `filesystem-change-evt` on macOS (kqueue) is one-shot, per directory and not
@@ -45,7 +45,7 @@
 ;; window activation and stops everything at exit; `disable-library-watching!` undoes it, and enabling records it as
 ;; an undo, so unloading the Library (whose launch function enables it) stops every watcher.
 ;; The manager functions are called from the GUI thread only.
-(require racket/list racket/gui/base
+(require racket/list (only-in "../../host.rkt" call-soon)
          "../../hook.rkt" "folders.rkt" (only-in "../../owner.rkt" register-undo!))
 (provide enable-library-watching! disable-library-watching!
          sync-library-watches! stop-all-library-watches! rescan-library-watches!
@@ -136,7 +136,8 @@
 (define (library-watcher-armed-count w) (unbox (library-watcher-armed w)))
 (define (library-watcher-ready-evt w) (semaphore-peek-evt (library-watcher-ready w)))
 
-;; Runs in the watcher's thread, under its custodian. `deliver` runs a thunk on the GUI thread.
+;; Runs in the watcher's thread, under its custodian. `deliver` runs a thunk on the host's thread
+;; (Rally's call-soon, which any thread may call).
 (define (watch-loop w deliver debounce poll-interval)
   (define root (library-watcher-folder w))
   (define (on-gui-thread-while-live proc)
@@ -184,20 +185,15 @@
     (for-each filesystem-change-evt-cancel evts)
     (unless (eq? msg 'stop) (loop (or snap prev)))))
 
-;; Thunks run on the eventspace that started the watcher.
-(define ((make-deliver es) thunk)
-  (parameterize ([current-eventspace es])
-    (queue-callback thunk)))
 
 (define (start-watcher folder share)
   (define c (make-custodian))
   (define w (library-watcher folder c #f (box share) (box 0) (make-semaphore 0) #t))
-  (define deliver (make-deliver (current-eventspace)))
   (define debounce (library-watch-debounce))
   (define poll (library-watch-poll-interval))
   (set-library-watcher-thread!
    w (parameterize ([current-custodian c])
-       (thread (lambda () (watch-loop w deliver debounce poll)))))
+       (thread (lambda () (watch-loop w call-soon debounce poll)))))
   w)
 
 ;; Ask the thread to finish (it is almost always waiting in `sync`, so it does at once), then

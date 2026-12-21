@@ -4,9 +4,10 @@
 ;; a cold build of 5,000 notes under 30 s, corruption -> rebuild, and the app wiring (the worker
 ;; follows 'library-file-changed, 'after-save and the settings, and announces
 ;; 'library-index-changed).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the index announces on Rally's host (call-soon), headless here
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string
+(require (only-in "../rally/host/window.rkt" run-host-step!))
+(require rackunit racket/class racket/file racket/list racket/string
          db/base db/sqlite3
          "timing.rkt"
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/index-facts.rkt"
@@ -21,13 +22,20 @@
 (define (write! f s) (make-parent-directory* f) (display-to-file s f #:exists 'truncate))
 (define (normalize x) (path->string (simplify-path (path->complete-path x))))   ; as the setting stores it
 
-;; Handle GUI events until `pred` holds or `secs` pass.
+;; Run the host's queue (what call-soon posted) for about `ms`.
+(define (pump! [ms 10])
+  (define until (+ (current-inexact-milliseconds) ms))
+  (let loop ()
+    (run-host-step! #:timeout 0)
+    (when (< (current-inexact-milliseconds) until) (sleep 0.002) (loop))))
+
+;; Handle host events until `pred` holds or `secs` pass.
 (define (wait-until pred [secs (* ci-slack 5)])
   (define deadline (+ (current-inexact-milliseconds) (* 1000 secs)))
   (let loop ()
     (cond [(pred) #t]
           [(> (current-inexact-milliseconds) deadline) #f]
-          [else (yield (alarm-evt (+ (current-inexact-milliseconds) 10))) (loop)])))
+          [else (pump!) (loop)])))
 
 ;; ---- extraction (pure) --------------------------------------------------------------------------
 
@@ -428,7 +436,7 @@
   (set! announced '())
   (run-hook 'library-file-changed 'modified (string->path new-note) (p lib "Clients"))
   (check-true (library-index-wait!))
-  (yield (alarm-evt (+ (current-inexact-milliseconds) 50))) (yield)
+  (pump! 50)
   (check-equal? announced '())
 
   ;; a save by Rackmac
