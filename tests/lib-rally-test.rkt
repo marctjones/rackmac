@@ -193,5 +193,15 @@
   (check-false ((start 'start-screen-shown?)))
   (check-equal? (current-path) (path->string gamma)))
 
+(test-case "a note reloaded from its file shows the file's text, and typing goes into it"
+  (activate! (lst 'folders) "Gamma.md")
+  (display-to-file "# Gamma\n\nChanged outside.\n" gamma #:exists 'truncate)
+  (check-true (((rm "editor.rkt") 'reload-buffer!) ((ed 'current-buffer))))
+  (step!)
+  (check-true (string-contains? (text-shown) "Changed outside."))
+  (((ra "root.rkt") 'root-key!) (root) 'key-down #\Q)
+  (step!)
+  (check-true (string-contains? (text-shown) "Q") "the key reached the reloaded document"))
+
 (test-case "no racket/gui was loaded"
   (check-false (module-declared? 'racket/gui/base #f)))

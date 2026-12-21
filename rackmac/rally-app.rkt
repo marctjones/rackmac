@@ -150,19 +150,27 @@
   (when (and (not file) (eq? b (current-buffer))) (show-start-screen!))
   ;; The document area shows the current document: each document's view is made the first time it is
   ;; current and kept, with its scroll and selection, while another is shown (the Library opens others).
+  ;; Views are kept per engine document, not per tab: a reload gives the tab a new document, and the
+  ;; area then shows a view of that one.
   (define current (signal b))
-  (define views (make-hasheq))      ; buffer -> (cons view element)
-  (define (view-of b)
-    (hash-ref! views b
+  (define views (make-hasheq))      ; engine document (or the tab, when it is not in the engine) -> (cons view element)
+  ;; tab -> the key of its view, made now if it is new
+  (define (shown-of b)
+    (define d (engine-document-of b))
+    (define key (or d b))
+    (hash-ref! views key
                (lambda ()
-                 (define d (engine-document-of b))
                  (define v (and d (send d make-view #f)))
-                 (cons v (if v (text-view-element v #:grow 1) (text (format "~a does not open here yet." (send b get-name))))))))
-  (define (editor) (if (start-screen-shown?) (or (start-screen-focus-target) (cdr (view-of (signal-ref current))))
-                       (cdr (view-of (signal-ref current)))))
+                 (cons v (if v (text-view-element v #:grow 1) (text (format "~a does not open here yet." (send b get-name)))))))
+    key)
+  (define current-doc (signal (shown-of b)))
+  (define (view-of key) (hash-ref views key))
+  (define (current-view-element) (cdr (view-of (signal-ref current-doc))))
+  (define (editor) (if (start-screen-shown?) (or (start-screen-focus-target) (current-view-element))
+                       (current-view-element)))
   ;; the start screen (start-slot.rkt), when a feature registered one, in place of the document while shown
-  (define shown (signal-map (lambda (start? b) (if (and start? (start-screen-pane)) 'start b))
-                            (start-screen-signal) current))
+  (define shown (signal-map (lambda (start? d) (if (and start? (start-screen-pane)) 'start d))
+                            (start-screen-signal) current-doc))
   (define documents (signal-view shown (lambda (v) (if (eq? v 'start) (start-screen-pane) (cdr (view-of v))))
                                  #:keep? #t #:grow 1))
   (define status (signal (status-of b)))
@@ -190,7 +198,9 @@
     (when (and now (not (eq? now (signal-ref current))))
       (hide-start-screen!)          ; a document became current: show it
       (signal-set! current now)
-      (set-window-title! win (send now get-name))
+      (set-window-title! win (send now get-name)))
+    (when (and now (not (eq? (shown-of now) (signal-ref current-doc))))
+      (signal-set! current-doc (shown-of now))   ; another tab, or the same tab reloaded
       (focus! (editor)))
     (signal-set! status (status-of (signal-ref current)))
     (set-menu-bar! (rally-app-menu-bar))
@@ -198,6 +208,7 @@
   (add-hook! 'after-command (lambda _ (refresh!)))
   (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
   (add-hook! 'current-buffer-changed (lambda _ (refresh!)))
+  (add-hook! 'after-reload (lambda _ (refresh!)))
   (add-hook! 'focus-editor (lambda () (focus! (editor))))
   (refresh!)
   win)
