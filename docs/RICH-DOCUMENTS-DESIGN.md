@@ -883,7 +883,7 @@ owner decides this only if the spike says FAIL (§10).
 - **Revisions**: one color per author; toolbar and Edit menu items named as Word names them (Track Changes, Next
   Change, Previous Change, Accept, Reject, Accept All, Reject All); and a markup choice (All Markup, Simple Markup, No
   Markup, Original). The group must not be called "Review": that word already names the read-only toggle for code
-  ([UI-DESIGN.md](UI-DESIGN.md)`:521`).
+  (UI-DESIGN.md, deleted 2026-12-21; now PRODUCT.md, "Code documents").
 - **Formatting**: a Format group for `.docx` registered with `add-toolbar-item! #:mode` like the Markdown group, with
   a Styles popup listing the document's own styles.
 

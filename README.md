@@ -6,7 +6,7 @@ A modern, programmable editor and platform for office-worker apps that you can p
 Windows and Linux are equal targets; today Rackmac is built and tested on macOS only (see Platforms). Native shortcuts (Cmd on macOS, Ctrl on Windows and Linux), a command
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
-design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
+design, [docs/PRODUCT.md](docs/PRODUCT.md) ("The interface") for the visual design and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how to contribute. This file covers what is built.
 
 ## Run

@@ -1,6 +1,6 @@
 # Replaceable services
 
-_Status: draft for the owner's signature; its one open question is decided (#875, milestone Core 0). This is the specification of layer 1 of
+_Status: signed by the owner on 2026-12-21 (#875). Its one open question was decided the same day (#875, milestone Core 0). This is the specification of layer 1 of
 [ARCHITECTURE.md](ARCHITECTURE.md) §2.6: the parts of the editor that ship with Rackmac and that a person can
 replace while it runs. Nothing here is built yet. Binding names are this document's; where a kernel binding is named,
 `KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
@@ -144,7 +144,7 @@ only `global`; a service a person might want different per kind of document allo
 | Picker | global, mode, document kind | a different picker for code is reasonable |
 | Keys | global, mode, document kind | modal editing in code documents only is a common wish |
 | Menus | global | one menu bar per window |
-| Toolbar, Status | global, mode, document kind | bars already follow the document (UI-DESIGN §2.3.1) |
+| Toolbar, Status | global, mode, document kind | bars already follow the document (PRODUCT.md, "The toolbar") |
 | Panels | global | panels are placed in the one dock layout |
 | Settings pages | global | |
 | Save and recovery | global | one recovery store, one session |
@@ -491,7 +491,7 @@ Each is a rackunit suite that needs no window; the provider contracts are what m
 | `services-api.rkt`: a re-export of shell functions (current document, find buffer by path, store) | gone. Its name meant "what a feature takes from the shell"; those become kernel functions over the workspace value (KERNEL.md), and "service" now means this document's layer 1 |
 | Slot modules: `sidebar-slot.rkt`, `start-slot.rkt`, `rally-bars.rkt`, `rally-host.rkt` | service slots in the registry |
 | Separate registries in `toolbar.rkt`, `status.rkt`, `menu-registry.rkt`, `panel.rkt`, `keymap.rkt` | entry kinds in the one registry, read by their service |
-| The shell parts of `UI-DESIGN.md` | this document, and Rally's `DESIGN.md` for what is drawn. `UI-DESIGN.md`'s product decisions (shortcuts, menus, the toolbar rules, light and dark) move to `PRODUCT.md`; then `UI-DESIGN.md` is deleted (#875, #877) |
+| The shell parts of `UI-DESIGN.md` | this document, and Rally's `DESIGN.md` for what is drawn. Its product decisions (look, light and dark, the two Markdown views, toolbar, shortcuts, menus, start screen, feedback) are in [PRODUCT.md](PRODUCT.md), "The interface". `UI-DESIGN.md` was deleted on 2026-12-21; git history keeps it |
 
 ## 11. Not services, and candidates for later
 

@@ -30,7 +30,7 @@ The rules below describe the old core where they name its modules; they stay in 
   "yank", `*starred*` names). Use office words ("Document/Tab", "Language", "Activity log", "Cut", "Paste").
   Never rename a command's symbol;
   `tests/vocab-test.rkt` pins them (add new names there).
-- **Native controls, modern layout.** Follow `docs/UI-DESIGN.md`. Colors come from `rackmac/ui/tokens.rkt`
+- **Modern layout.** Follow `docs/PRODUCT.md`, "The interface". Colors come from `rackmac/ui/tokens.rkt`
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
 - **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases are to cover all
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
