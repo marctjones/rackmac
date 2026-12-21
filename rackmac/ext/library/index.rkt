@@ -35,9 +35,12 @@
 ;;   (library-index-resolve-wiki target)  -> (listof index-note?)        ; notes a [[target]] names
 ;;       (same matching; more than one = ambiguous, #304 asks). Titles are matched at query
 ;;       time, never stored resolved, because a title changes when its note is edited.
-;;   (library-index-tasks #:path #:state #:due-from #:due-to #:due?)
+;;   (library-index-tasks #:path #:state #:due-from #:due-to #:due? #:tag #:person #:id #:started-by)
 ;;                                        -> (listof index-task?)        ; path kind state keyword
-;;       text due pos line. kind 'checkbox or 'heading; state 'open 'done 'cancelled. Filters are
+;;       text due pos line, then every field of the outline grammar (index-task below). kind
+;;       'checkbox or 'heading; state 'open 'in-progress 'done 'cancelled. #:tag and #:person match
+;;       own or inherited ones (no "#" or "@"); #:id the task's ^id; #:started-by D drops tasks
+;;       whose start date is after D. Filters are
 ;;       optional and combine: #:state a state or a list of them; #:due-from/#:due-to inclusive
 ;;       (either implies a due date); #:due? #t only tasks with a due date, #f only without.
 ;;       Ordered by due date (undated last), then path, then position. "Due on or before Z" is
@@ -53,6 +56,8 @@
 ;;       #:open/#:close (default "[" "]").
 ;;   (library-index-search-paths text #:limit #:phrase?)
 ;;                                        -> (listof string?)            ; the same notes, best first, no snippets
+;;   (library-index-skipped)              -> (listof (cons/c string? symbol?)) ; files indexed by
+;;       name only and why: 'cloud-only (never read, #766), 'too-large, 'binary, 'unreadable; by path
 ;;   (library-index-ready?)               -> boolean?                    ; the first pass is done
 ;;
 ;; index-link: path kind target heading resolved pos line context. kind 'wiki, 'file (a Markdown
@@ -79,12 +84,11 @@
 ;;     makes backlinks live without waiting for the watcher's debounce. Same idempotence.
 ;;   * 'library-changed carries no paths, and every file it covers already had its own
 ;;     'library-file-changed, so the index ignores it (a rescan per batch would be wasted work).
-;;   * 'setting-changed 'heading-state-keywords: every note is re-read, since which headings are
-;;     tasks depends on that list.
 ;; A folder that disappears (an unmounted drive) reads as empty: its rows go, as watch.rkt reports
 ;; its files 'removed, and come back when it does. Indexed files are the kinds `library-files`
 ;; lists (.md .markdown .txt .rkt .py); only Markdown is parsed, the rest are title (file name)
-;; and full text. A file over `library-index-max-bytes` is indexed by name only.
+;; and full text. A file over `library-index-max-bytes`, binary, unreadable or cloud-only
+;; (`library-index-cloud-only?`) is indexed by name only, and `library-index-skipped` says why.
 ;;
 ;; ---- Where, and when it breaks -----------------------------------------------------------------
 ;; The database is <config dir>/library-index.sqlite (platform.rkt's `config-dir`, beside
@@ -103,15 +107,16 @@
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class
          (only-in "../../host.rkt" call-soon)
-         db/base db/sqlite3
+         "db-lazy.rkt"                   ; db/base and db/sqlite3, loaded on the worker's first use
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
-         "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
-         (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../../note-source.rkt" register-note-source!)
-         (only-in "../../owner.rkt" register-undo!))
+         (only-in "../../owner.rkt" register-undo!)
+         (only-in "../../worker.rkt" call-in-worker)
+         (only-in racket/runtime-path define-runtime-module-path-index) (for-syntax racket/base))
+(define-runtime-module-path-index facts-module "index-facts.rkt")
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
-         (struct-out index-task) (struct-out index-date) (struct-out index-hit)
+         (struct-out index-task) (struct-out index-date) (struct-out index-hit) library-index-fts?
          library-index-note library-index-notes library-index-headings
          library-index-note-tags library-index-all-tags library-index-notes-with-tag
          library-index-note-fields library-index-note-field library-index-notes-with-field library-index-field-values
@@ -124,10 +129,17 @@
          library-index-was-reset? library-index-in-memory?
          library-index-reconcile! library-index-rebuild! library-index-update-file!
          library-index-remove-file! library-index-indexed-path?
-         library-index-schema-version library-index-max-bytes)
+         library-index-schema-version library-index-max-bytes library-index-cloud-only?
+         library-index-skipped)
 
-(define library-index-schema-version 2)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
+(define library-index-schema-version 3)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
+                                            ; 3: tasks by the outline grammar, every field (#765)
 (define library-index-max-bytes (make-parameter (* 4 1024 1024)))
+;; Whether a file's contents live only in the cloud (a sync client's placeholder); such a file is
+;; indexed by name only and never read. The worker takes the value it had when it started. Until
+;; Rackmac requires rally-platform, nothing here can tell, so the default answers #f (tech-debt
+;; #804: the default becomes rally/platform/files `cloud-only?`).
+(define library-index-cloud-only? (make-parameter (lambda (p) #f)))
 (define batch-size 250)                     ; files per transaction in a reconcile
 
 (define (library-index-file-path) (build-path (config-dir) "library-index.sqlite"))
@@ -137,7 +149,13 @@
 (struct index-note (path title name) #:transparent)
 (struct index-heading (path level text pos line) #:transparent)
 (struct index-link (path kind target heading resolved pos line context) #:transparent)
-(struct index-task (path kind state keyword text due pos line) #:transparent)
+;; The first eight fields are the original ones; the rest are the outline grammar's (#765), as task-fact
+;; holds them (index-facts.rkt): start on at done created priority id every warn estimate after people
+;; tags inherited-tags inherited-people workflow section fields mismatch?.
+(struct index-task (path kind state keyword text due pos line
+                    start on at done created priority id every warn estimate after
+                    people tags inherited-tags inherited-people workflow section fields mismatch?)
+  #:transparent)
 (struct index-date (path date keyword pos line context) #:transparent)
 (struct index-hit (path title snippet) #:transparent)
 
@@ -156,7 +174,7 @@
 (define schema
   '("CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
        stem TEXT NOT NULL COLLATE NOCASE, title TEXT NOT NULL COLLATE NOCASE,
-       mtime INTEGER NOT NULL, size INTEGER NOT NULL)"
+       mtime INTEGER NOT NULL, size INTEGER NOT NULL, skipped TEXT)"
     "CREATE INDEX files_title ON files(title)"
     "CREATE INDEX files_stem ON files(stem)"
     "CREATE INDEX files_name ON files(name COLLATE NOCASE)"
@@ -167,9 +185,18 @@
     "CREATE TABLE links (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        kind TEXT NOT NULL, target TEXT COLLATE NOCASE, heading TEXT, resolved TEXT,
        pos INTEGER, line INTEGER, context TEXT)"
-    "CREATE TABLE tasks (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    "CREATE TABLE tasks (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        kind TEXT NOT NULL, state TEXT NOT NULL, keyword TEXT, text TEXT, due TEXT,
-       pos INTEGER, line INTEGER)"
+       pos INTEGER, line INTEGER,
+       start TEXT, on_date TEXT, at_time TEXT, done_date TEXT, created TEXT, priority INTEGER, task_id TEXT,
+       every TEXT, warn_days INTEGER, estimate_min INTEGER, workflow TEXT, section TEXT, mismatch INTEGER NOT NULL)"
+    ;; a task's many-valued parts, one row each, in order (seq): kind 'after 'person 'tag 'inherited-tag
+    ;; 'inherited-person, or 'field (key = the braces' key)
+    "CREATE TABLE task_parts (task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+       kind TEXT NOT NULL, key TEXT, value TEXT NOT NULL COLLATE NOCASE, seq INTEGER NOT NULL)"
+    "CREATE INDEX task_parts_task ON task_parts(task)"
+    "CREATE INDEX task_parts_value ON task_parts(kind, value)"
+    "CREATE INDEX tasks_task_id ON tasks(task_id)"
     "CREATE TABLE dates (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        date TEXT NOT NULL, keyword TEXT, pos INTEGER, line INTEGER, context TEXT)"
     ;; one row per value: a list field has a row per item (is_list 1), in order (seq)
@@ -190,6 +217,19 @@
 
 (define fts-schema
   "CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2')")
+;; Racket's own libsqlite3 on Windows (3.36, built with FTS3 only: #627) has no FTS5, so the index uses FTS4
+;; there, with the same tokenizer; its queries differ a little (fts-query, library-index-search).
+(define fts4-schema
+  "CREATE VIRTUAL TABLE fts USING fts4(title, body, tokenize=unicode61 \"remove_diacritics=2\")")
+;; Where a libsqlite3 has no full-text search at all (some Linux builds): each note's title and text, searched with
+;; LIKE. Slower, ranked by how often the words occur, without diacritics folding, but every word is found.
+(define bodies-schema "CREATE TABLE bodies (id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE, title TEXT, body TEXT)")
+;; Tests: RACKMAC_LIBRARY_NO_FTS=5 makes a new index as if this libsqlite3 had no FTS5 (as on Windows), =all as if
+;; it had no full-text search (tests/lib-search-fts4-test.rkt, lib-search-no-fts-test.rkt).
+(define (fts-wanted? n)
+  (define v (getenv "RACKMAC_LIBRARY_NO_FTS"))
+  (not (or (equal? v "all") (and (equal? v "5") (= n 5)))))
+(define (try-schema c sql) (with-handlers ([exn:fail:sql? (lambda (e) #f)]) (query-exec c sql) #t))
 
 (define (table-exists? c name)
   (and (query-maybe-value c "SELECT 1 FROM sqlite_master WHERE name = ?" name) #t))
@@ -215,8 +255,10 @@
        (call-with-transaction c
          (lambda ()
            (for ([s (in-list schema)]) (query-exec c s))
-           ;; FTS5 is in macOS's libsqlite3 (verified on 3.51); without it, search falls back
-           (with-handlers ([exn:fail:sql? void]) (query-exec c fts-schema))
+           ;; FTS5 is in macOS's libsqlite3 (verified on 3.51); without it, search reads the bodies table
+           (unless (or (and (fts-wanted? 5) (try-schema c fts-schema))
+                       (and (fts-wanted? 4) (try-schema c fts4-schema)))
+             (query-exec c bodies-schema))
            (query-exec c (format "PRAGMA user_version = ~a" library-index-schema-version))))]
       [else (error 'library-index "schema version ~a, this Rackmac uses ~a" version library-index-schema-version)])
     c))
@@ -260,7 +302,19 @@
   (set-library-index-writer! idx w)
   (set-library-index-reader! idx r)
   (set-library-index-stmts! idx (make-hasheq))
-  (set-library-index-fts?! idx (table-exists? w "fts")))
+  ;; an index made with no full-text table and no bodies table (before #627: Windows): make one, and start the rows
+  ;; over so every note's text is read again
+  (unless (or (table-exists? w "fts") (table-exists? w "bodies"))
+    (call-with-transaction w (lambda ()
+                               (unless (or (and (fts-wanted? 5) (try-schema w fts-schema))
+                                           (and (fts-wanted? 4) (try-schema w fts4-schema)))
+                                 (query-exec w bodies-schema))
+                               (query-exec w "DELETE FROM files"))))
+  ;; fts?: 'fts5, 'fts4 or #f, by what the table was made with
+  (set-library-index-fts?! idx (and (table-exists? w "fts")
+                                    (if (regexp-match? #rx"(?i:using fts5)"
+                                                       (or (query-maybe-value w "SELECT sql FROM sqlite_master WHERE name = 'fts'") ""))
+                                        'fts5 'fts4))))
 
 (define (close-library-index idx)
   (define w (library-index-writer idx))
@@ -285,15 +339,18 @@
   '((delete-fts . "DELETE FROM fts WHERE rowid IN (SELECT id FROM files WHERE path = ?)")
     (delete-file . "DELETE FROM files WHERE path = ?")
     ;; not RETURNING: that needs SQLite 3.35, newer than some macOS releases' system library
-    (insert-file . "INSERT INTO files (path, name, stem, title, mtime, size) VALUES (?, ?, ?, ?, ?, ?)")
+    (insert-file . "INSERT INTO files (path, name, stem, title, mtime, size, skipped) VALUES (?, ?, ?, ?, ?, ?, ?)")
     (last-id . "SELECT last_insert_rowid()")
     (insert-heading . "INSERT INTO headings VALUES (?, ?, ?, ?, ?)")
     (insert-tag . "INSERT INTO tags VALUES (?, ?, ?, ?)")
     (insert-link . "INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    (insert-task . "INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    (insert-task . "INSERT INTO tasks VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    (insert-task-part . "INSERT INTO task_parts VALUES (?, ?, ?, ?, ?)")
     (insert-date . "INSERT INTO dates VALUES (?, ?, ?, ?, ?, ?)")
     (insert-field . "INSERT INTO fields VALUES (?, ?, ?, ?, ?)")
     (insert-fts . "INSERT INTO fts (rowid, title, body) VALUES (?, ?, ?)")
+    (delete-body . "DELETE FROM bodies WHERE id IN (SELECT id FROM files WHERE path = ?)")
+    (insert-body . "INSERT INTO bodies (id, title, body) VALUES (?, ?, ?)")
     (stamp . "SELECT mtime, size FROM files WHERE path = ?")))
 
 (define (stmt idx name)
@@ -301,34 +358,40 @@
              (lambda () (prepare (library-index-writer idx) (cdr (assq name statements))))))
 
 (define (w-exec idx name . args) (apply query-exec (library-index-writer idx) (stmt idx name) args))
-(define (nullable v) (if v v sql-null))
+(define (nullable v) (if v v (the-sql-null)))
 (define (sym v) (and v (symbol->string v)))
 
 (define (library-index-indexed-path? p)
   (and (member (path-get-extension p) '(#".md" #".markdown" #".txt" #".rkt" #".py")) #t))
 
 (define (remove-row! idx key)
-  (when (library-index-fts? idx) (w-exec idx 'delete-fts key))
+  (w-exec idx (if (library-index-fts? idx) 'delete-fts 'delete-body) key)
   (w-exec idx 'delete-file key))
 
 ;; Writes one file's rows (replacing any it had). stamp: (cons modify-time-ns size) or #f to stat.
 ;; A file that cannot be read, or is gone, loses its rows. Must run inside a transaction.
-(define (write-file-rows! idx key keywords [stamp #f])
+(define (write-file-rows! idx key [stamp #f])
   (define st (or stamp (file-stamp key)))
   (remove-row! idx key)
   (when st
     (define name (path->string (file-name-from-path key)))
     (define stem (path->string (path-replace-extension (string->path name) #"")))
-    (define text
-      (and (<= (cdr st) (library-index-max-bytes))
-           (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
-             (define-values (t enc eol note) (decode-file (file->bytes key)))
-             (and (not (eq? enc 'binary)) t))))
+    ;; The text, or why it was not read (a cloud-only file is never opened: reading it would
+    ;; make the sync client download it, #766).
+    (define-values (text skipped)
+      (cond
+        [((library-index-cloud-only?) key) (values #f 'cloud-only)]
+        [(> (cdr st) (library-index-max-bytes)) (values #f 'too-large)]
+        [else
+         (with-handlers ([exn:fail:filesystem? (lambda (e) (values #f 'unreadable))])
+           (define-values (t enc eol note) (decode-file (file->bytes key)))
+           (if (eq? enc 'binary) (values #f 'binary) (values t #f)))]))
     (define facts
       (cond [(and text (markdown-path? key))
-             (extract-note-facts text (string->path key) name #:heading-keywords keywords)]
+             ;; parsed in the shared worker place, so a pass over a folder never takes the window's time (A3, #616)
+             (call-in-worker facts-module 'extract-note-facts/job text (string->path key) name)]
             [else (plain-note-facts name)]))
-    (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st))
+    (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st) (nullable (sym skipped)))
     (define id (query-value (library-index-writer idx) (stmt idx 'last-id)))
     (for ([h (in-list (note-facts-headings facts))])
       (w-exec idx 'insert-heading id (heading-fact-level h) (heading-fact-text h) (heading-fact-pos h) (heading-fact-line h)))
@@ -339,7 +402,20 @@
               (nullable (link-fact-resolved l)) (link-fact-pos l) (link-fact-line l) (link-fact-context l)))
     (for ([t (in-list (note-facts-tasks facts))])
       (w-exec idx 'insert-task id (sym (task-fact-kind t)) (sym (task-fact-state t)) (nullable (task-fact-keyword t))
-              (task-fact-text t) (nullable (task-fact-due t)) (task-fact-pos t) (task-fact-line t)))
+              (task-fact-text t) (nullable (task-fact-due t)) (task-fact-pos t) (task-fact-line t)
+              (nullable (task-fact-start t)) (nullable (task-fact-on t)) (nullable (task-fact-at t))
+              (nullable (task-fact-done t)) (nullable (task-fact-created t)) (nullable (task-fact-priority t))
+              (nullable (task-fact-id t)) (nullable (task-fact-every t)) (nullable (task-fact-warn t))
+              (nullable (task-fact-estimate t)) (task-fact-workflow t) (task-fact-section t)
+              (if (task-fact-mismatch? t) 1 0))
+      (define tid (query-value (library-index-writer idx) (stmt idx 'last-id)))
+      (for ([part (in-list (list (cons "after" (task-fact-after t)) (cons "person" (task-fact-people t))
+                                 (cons "tag" (task-fact-tags t)) (cons "inherited-tag" (task-fact-inherited-tags t))
+                                 (cons "inherited-person" (task-fact-inherited-people t))))])
+        (for ([v (in-list (cdr part))] [seq (in-naturals)])
+          (w-exec idx 'insert-task-part tid (car part) (the-sql-null) v seq)))
+      (for ([kv (in-list (task-fact-fields t))] [seq (in-naturals)])
+        (w-exec idx 'insert-task-part tid "field" (car kv) (cdr kv) seq)))
     (for ([d (in-list (note-facts-dates facts))])
       (w-exec idx 'insert-date id (date-fact-date d) (nullable (date-fact-keyword d)) (date-fact-pos d)
               (date-fact-line d) (date-fact-context d)))
@@ -348,8 +424,7 @@
       (if (list? v)
           (for ([item (in-list v)]) (w-exec idx 'insert-field id (car kv) item 1 seq))
           (w-exec idx 'insert-field id (car kv) v 0 seq)))
-    (when (library-index-fts? idx)
-      (w-exec idx 'insert-fts id (note-facts-title facts) (or text "")))))
+    (w-exec idx (if (library-index-fts? idx) 'insert-fts 'insert-body) id (note-facts-title facts) (or text ""))))
 
 (define (file-stamp p)
   (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
@@ -365,14 +440,13 @@
 
 ;; One file, now: re-index it if it is new or changed (or `force?`), drop it if it is gone or not
 ;; an indexed kind. Returns #t if its rows changed.
-(define (library-index-update-file! idx p #:heading-keywords [keywords (heading-keywords)]
-                                    #:force? [force? #f])
+(define (library-index-update-file! idx p #:force? [force? #f])
   (define key (key-of p))
   (define st (and (library-index-indexed-path? key) (file-stamp key)))
   (cond
     [(not st) (library-index-remove-file! idx key)]
     [(and (not force?) (equal? st (stored-stamp idx key))) #f]
-    [else (call-with-transaction (library-index-writer idx) (lambda () (write-file-rows! idx key keywords st))) #t]))
+    [else (call-with-transaction (library-index-writer idx) (lambda () (write-file-rows! idx key st))) #t]))
 
 ;; Returns #t if the file had rows.
 (define (library-index-remove-file! idx p)
@@ -384,8 +458,7 @@
 ;; Brings the index in line with `folders` on disk (see header). Returns the paths written and the
 ;; paths removed. `stop?` is polled before each file, so a stopping worker never waits for a
 ;; whole build: the batch in progress rolls back, earlier batches stay committed.
-(define (library-index-reconcile! idx folders #:heading-keywords [keywords (heading-keywords)]
-                                  #:force? [force? #f] #:stop? [stop? (lambda () #f)])
+(define (library-index-reconcile! idx folders #:force? [force? #f] #:stop? [stop? (lambda () #f)])
   (define disk (make-hash))
   (for ([f (in-list folders)] #:when (directory-exists? f))
     (for ([(k v) (in-hash (scan-library-folder f))]
@@ -404,14 +477,13 @@
     (for ([batch (in-list (chunk changed batch-size))])
       (call-with-transaction w (lambda () (for ([k (in-list batch)])
                                             (when (stop?) (stop (void)))
-                                            (write-file-rows! idx k keywords (hash-ref disk k))))))
+                                            (write-file-rows! idx k (hash-ref disk k))))))
     (set-library-index-built?! idx #t))
   (values changed removed))
 
 ;; Every file re-read, whatever its stamp.
-(define (library-index-rebuild! idx folders #:heading-keywords [keywords (heading-keywords)]
-                                #:stop? [stop? (lambda () #f)])
-  (library-index-reconcile! idx folders #:heading-keywords keywords #:force? #t #:stop? stop?))
+(define (library-index-rebuild! idx folders #:stop? [stop? (lambda () #f)])
+  (library-index-reconcile! idx folders #:force? #t #:stop? stop?))
 
 (define (chunk xs n)
   (if (null? xs) '()
@@ -440,6 +512,12 @@
   (reading idx #f (lambda (r)
                     (define v (query-maybe-row r (string-append "SELECT " note-cols " FROM files f WHERE f.path = ?") (key-of p)))
                     (and v (row->note v)))))
+
+(define (library-index-skipped #:index [idx (current-library-index)])
+  (reading idx '()
+           (lambda (r)
+             (for/list ([v (in-list (query-rows r "SELECT path, skipped FROM files WHERE skipped IS NOT NULL ORDER BY path"))])
+               (cons (vector-ref v 0) (string->symbol (vector-ref v 1)))))))
 
 (define (library-index-notes #:index [idx (current-library-index)])
   (reading idx '() (lambda (r) (map row->note (query-rows r (string-append "SELECT " note-cols " FROM files f ORDER BY f.title, f.path"))))))
@@ -551,24 +629,53 @@
                                                           ORDER BY f.path") t t t)))))
 
 (define (library-index-tasks #:path [p #f] #:state [state #f] #:due-from [from #f] #:due-to [to #f]
-                             #:due? [due? 'any] #:index [idx (current-library-index)])
+                             #:due? [due? 'any] #:tag [tag #f] #:person [person #f] #:id [task-id #f]
+                             #:started-by [started-by #f] #:index [idx (current-library-index)])
   (define states (cond [(not state) #f] [(symbol? state) (list state)] [else state]))
+  (define (part-filter kinds v)
+    (list (string-append "EXISTS (SELECT 1 FROM task_parts q WHERE q.task = t.id AND q.kind IN ("
+                         (string-join (map (lambda (k) "?") kinds) ", ") ") AND q.value = ?)")
+          kinds v))
   (define-values (where args)
-    (conds (and p (list "f.path = ?" (key-of p)))
-           (and states (cons (string-append "t.state IN (" (string-join (map (lambda (s) "?") states) ", ") ")")
-                             (map symbol->string states)))
-           (and from (list "t.due >= ?" from))
-           (and to (list "t.due <= ?" to))
-           (and (eq? due? #t) (list "t.due IS NOT NULL"))
-           (and (eq? due? #f) (list "t.due IS NULL"))))
+    (apply conds
+           (list (and p (list "f.path = ?" (key-of p)))
+                 (and states (cons (string-append "t.state IN (" (string-join (map (lambda (s) "?") states) ", ") ")")
+                                   (map symbol->string states)))
+                 (and from (list "t.due >= ?" from))
+                 (and to (list "t.due <= ?" to))
+                 (and (eq? due? #t) (list "t.due IS NOT NULL"))
+                 (and (eq? due? #f) (list "t.due IS NULL"))
+                 (and tag (let ([f (part-filter '("tag" "inherited-tag") (regexp-replace #rx"^#" tag ""))])
+                            (list* (car f) (append (cadr f) (list (caddr f))))))
+                 (and person (let ([f (part-filter '("person" "inherited-person") (regexp-replace #rx"^@" person ""))])
+                               (list* (car f) (append (cadr f) (list (caddr f))))))
+                 (and task-id (list "t.task_id = ?" (regexp-replace #rx"^\\^" task-id "")))
+                 (and started-by (list "(t.start IS NULL OR t.start <= ?)" started-by)))))
   (reading idx '()
            (lambda (r)
-             (for/list ([v (in-list (apply query-rows r (string-append "SELECT f.path, t.kind, t.state, t.keyword, t.text, t.due, t.pos, t.line
-                                                                         FROM tasks t JOIN files f ON f.id = t.file_id" where
-                                                                        " ORDER BY t.due IS NULL, t.due, f.path, t.pos")
-                                           args))])
+             (define rows
+               (apply query-rows r (string-append "SELECT f.path, t.kind, t.state, t.keyword, t.text, t.due, t.pos, t.line,
+                                                          t.start, t.on_date, t.at_time, t.done_date, t.created, t.priority,
+                                                          t.task_id, t.every, t.warn_days, t.estimate_min, t.workflow, t.section,
+                                                          t.mismatch, t.id
+                                                   FROM tasks t JOIN files f ON f.id = t.file_id" where
+                                                  " ORDER BY t.due IS NULL, t.due, f.path, t.pos")
+                      args))
+             (for/list ([v (in-list rows)])
+               (define parts (query-rows r "SELECT kind, key, value FROM task_parts WHERE task = ? ORDER BY kind, seq"
+                                         (vector-ref v 21)))
+               (define (of kind) (for/list ([q (in-list parts)] #:when (equal? (vector-ref q 0) kind)) (vector-ref q 2)))
                (index-task (vector-ref v 0) (->sym (vector-ref v 1)) (->sym (vector-ref v 2)) (false (vector-ref v 3))
-                           (vector-ref v 4) (false (vector-ref v 5)) (vector-ref v 6) (vector-ref v 7))))))
+                           (vector-ref v 4) (false (vector-ref v 5)) (vector-ref v 6) (vector-ref v 7)
+                           (false (vector-ref v 8)) (false (vector-ref v 9)) (false (vector-ref v 10))
+                           (false (vector-ref v 11)) (false (vector-ref v 12)) (false (vector-ref v 13))
+                           (false (vector-ref v 14)) (false (vector-ref v 15)) (false (vector-ref v 16))
+                           (false (vector-ref v 17)) (of "after") (of "person") (of "tag")
+                           (of "inherited-tag") (of "inherited-person")
+                           (vector-ref v 18) (vector-ref v 19)
+                           (for/list ([q (in-list parts)] #:when (equal? (vector-ref q 0) "field"))
+                             (cons (vector-ref q 1) (vector-ref q 2)))
+                           (= 1 (vector-ref v 20)))))))
 
 (define (library-index-dates #:path [p #f] #:from [from #f] #:to [to #f] #:keyword [kw #f]
                              #:index [idx (current-library-index)])
@@ -592,22 +699,27 @@
           (append-map cdr live)))
 
 ;; Plain words to an FTS5 query: each word a quoted string (so no word is ever FTS syntax), the
-;; last one a prefix. #f when there are no words.
-(define (fts-query text [phrase? #f])
+;; last one a prefix. #f when there are no words. FTS4 (fts4? #t) takes the prefix star inside the quotes.
+(define (fts-query text [phrase? #f] #:fts4? [fts4? #f])
   (define words (string-split text))
   (and (pair? words)
        (if phrase?
            (string-append "\"" (string-replace (string-join words " ") "\"" "\"\"") "\"")   ; one phrase, words in order
        (string-join (for/list ([w (in-list words)] [i (in-naturals 1)])
-                      (string-append "\"" (string-replace w "\"" "\"\"") "\"" (if (= i (length words)) "*" "")))
+                      (define last? (= i (length words)))
+                      (string-append "\"" (string-replace w "\"" "\"\"") (if (and last? fts4?) "*" "") "\""
+                                     (if (and last? (not fts4?)) "*" "")))
                     " "))))
+;; FTS4 has no bm25: the notes with the most matches first (offsets() lists four numbers a match).
+(define fts4-order "(length(offsets(fts)) - length(replace(offsets(fts), ' ', ''))) DESC")
 
 (define (library-index-search text #:limit [limit 50] #:open [open "["] #:close [close "]"] #:phrase? [phrase? #f]
                               #:index [idx (current-library-index)])
-  (define q (fts-query text phrase?))
+  (define fts (and idx (library-index-fts? idx)))
+  (define q (fts-query text phrase? #:fts4? (eq? fts 'fts4)))
   (cond
     [(not q) '()]
-    [(and idx (library-index-fts? idx))
+    [(eq? fts 'fts5)
      (reading idx '()
               (lambda (r)
                 (for/list ([v (in-list (query-rows r "SELECT f.path, f.title, snippet(fts, 1, ?, ?, '…', 12)
@@ -615,24 +727,73 @@
                                                       WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?"
                                                    open close q limit))])
                   (index-hit (vector-ref v 0) (vector-ref v 1) (string-normalize-spaces (vector-ref v 2))))))]
-    [else ; no FTS5 in this libsqlite3: titles only
+    [(eq? fts 'fts4)
      (reading idx '()
               (lambda (r)
-                (for/list ([v (in-list (query-rows r "SELECT path, title FROM files WHERE title LIKE ? ORDER BY title LIMIT ?"
-                                                   (string-append "%" (string-trim text) "%") limit))])
-                  (index-hit (vector-ref v 0) (vector-ref v 1) ""))))]))
+                (for/list ([v (in-list (query-rows r (string-append "SELECT f.path, f.title, snippet(fts, ?, ?, '…', 1, 12)
+                                                                     FROM fts JOIN files f ON f.id = fts.rowid
+                                                                     WHERE fts MATCH ? ORDER BY " fts4-order ", f.title LIMIT ?")
+                                                   open close q limit))])
+                  (index-hit (vector-ref v 0) (vector-ref v 1) (string-normalize-spaces (vector-ref v 2))))))]
+    [idx ; no FTS5 in this libsqlite3: the bodies table
+     (reading idx '()
+              (lambda (r)
+                (define-values (where args) (like-where text phrase?))
+                (define-values (score score-args) (like-score text phrase?))
+                ;; best first: the most occurrences of the words, then by title (counted by SQLite, which is quick)
+                (define rows (apply query-rows r (string-append "SELECT f.path, f.title, b.body FROM bodies b
+                                                                 JOIN files f ON f.id = b.id WHERE " where
+                                                                " ORDER BY " score " DESC, f.title LIMIT ?")
+                                    (append args score-args (list limit))))
+                (for/list ([v (in-list rows)])
+                  (index-hit (vector-ref v 0) (vector-ref v 1)
+                             (like-snippet (vector-ref v 2) text phrase? open close)))))]
+    [else '()]))
+
+;; Without FTS5: every word (or the phrase) somewhere in the title or the text, ignoring ASCII case, as SQL and its
+;; arguments. % and _ in a word are matched as themselves.
+(define (like-where text phrase?)
+  (define words (if phrase? (list (string-normalize-spaces text)) (string-split text)))
+  (define (pattern w) (string-append "%" (regexp-replace* #rx"[%_\\\\]" w "\\\\&") "%"))
+  (values (string-join (for/list ([w (in-list words)]) "(f.title || ' ' || b.body) LIKE ? ESCAPE '\\'") " AND ")
+          (map pattern words)))
+;; How many times the words (or the phrase) occur in the title and text, ignoring ASCII case, as an SQL expression
+;; and its arguments: (length - length with the word taken out) / the word's length, summed.
+(define (like-score text phrase?)
+  (define words (if phrase? (list (string-normalize-spaces text)) (string-split text)))
+  (define one "((length(f.title || ' ' || b.body) - length(replace(lower(f.title || ' ' || b.body), ?, ''))) / ?)")
+  (values (string-append "(" (string-join (for/list ([w (in-list words)]) one) " + ") ")")
+          (append* (for/list ([w (in-list words)]) (list (string-downcase w) (max 1 (string-length w)))))))
+;; A dozen words around the first match, the match between open and close, as FTS5's snippet() gives.
+(define (like-snippet body text phrase? open close)
+  (define first-word (if phrase? (string-normalize-spaces text) (car (string-split text))))
+  (define m (regexp-match-positions (regexp (string-append "(?i:" (regexp-quote first-word) ")")) body))
+  (cond
+    [(not m) ""]
+    [else
+     (define s (caar m)) (define e (cdar m))
+     (define from (max 0 (- s 60))) (define to (min (string-length body) (+ e 60)))
+     (string-normalize-spaces
+      (string-append (if (> from 0) "…" "") (substring body from s) open (substring body s e) close
+                     (substring body e to) (if (< to (string-length body)) "…" "")))]))
 
 ;; The paths of the notes whose text has `text`, best first -- `library-index-search` without the
 ;; snippets, which cost more than the matching when thousands of notes match.
 (define (library-index-search-paths text #:limit [limit 50] #:phrase? [phrase? #f] #:index [idx (current-library-index)])
-  (define q (fts-query text phrase?))
+  (define fts (and idx (library-index-fts? idx)))
+  (define q (fts-query text phrase? #:fts4? (eq? fts 'fts4)))
   (cond
     [(not q) '()]
-    [(and idx (library-index-fts? idx))
+    [(eq? fts 'fts5)
      (reading idx '()
               (lambda (r)
                 (query-list r "SELECT f.path FROM fts JOIN files f ON f.id = fts.rowid
                                WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?" q limit)))]
+    [(eq? fts 'fts4)
+     (reading idx '()
+              (lambda (r)
+                (query-list r (string-append "SELECT f.path FROM fts JOIN files f ON f.id = fts.rowid
+                                              WHERE fts MATCH ? ORDER BY " fts4-order ", f.title LIMIT ?") q limit)))]
     [else (map index-hit-path (library-index-search text #:limit limit #:phrase? phrase? #:index idx))]))
 
 ;; ---- the app's index: a worker thread ----------------------------------------------------------
@@ -650,17 +811,17 @@
 (define (send-job! msg) (when worker (thread-send worker msg #f)))
 
 ;; Messages carry the settings they need, read here on the GUI thread.
-(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) (heading-keywords) force?))
+(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) force?))
 
 (define (run-job idx msg)
   (define stop? (lambda () (unbox worker-stopping)))
   (case (car msg)
     [(reconcile)
      (define-values (changed removed)
-       (library-index-reconcile! idx (cadr msg) #:heading-keywords (caddr msg) #:force? (cadddr msg) #:stop? stop?))
+       (library-index-reconcile! idx (cadr msg) #:force? (caddr msg) #:stop? stop?))
      (announce! (append changed removed))]
     [(update)
-     (when (library-index-update-file! idx (cadr msg) #:heading-keywords (caddr msg)) (announce! (list (cadr msg))))]
+     (when (library-index-update-file! idx (cadr msg)) (announce! (list (cadr msg))))]
     [(remove)
      (when (library-index-remove-file! idx (cadr msg)) (announce! (list (cadr msg))))]
     [(sync) (semaphore-post (cadr msg))]))
@@ -685,7 +846,7 @@
                                (with-handlers ([exn:fail? report!])
                                  (reset-library-index! idx report!)
                                  (thread-send (current-thread)
-                                              (list 'reconcile (library-folder-paths*) (heading-state-keyword-list*) #f) #f))
+                                              (list 'reconcile (library-folder-paths*) #f) #f))
                                'reset]))]
                          [exn:fail? (lambda (e) (report! e) 'ok)])
            (run-job idx msg)
@@ -696,11 +857,9 @@
 
 ;; The worker's copy of the last settings it was sent (a reset needs them off the GUI thread).
 (define last-folders '())
-(define last-keywords '("TODO" "WAITING" "DONE"))
 (define (library-folder-paths*) last-folders)
-(define (heading-state-keyword-list*) last-keywords)
 (define (remember-settings! msg)
-  (when (eq? (car msg) 'reconcile) (set! last-folders (cadr msg)) (set! last-keywords (caddr msg))))
+  (when (eq? (car msg) 'reconcile) (set! last-folders (cadr msg))))
 
 ;; Blocks until the worker has handled everything sent before this call. For tests: never from
 ;; the GUI thread while a build may be running (it would hold the window for that long). #f on
@@ -730,17 +889,16 @@
   (define key (key-of path))
   (case kind
     [(removed) (send-job! (list 'remove key))]
-    [else (when (library-index-indexed-path? key) (send-job! (list 'update key (heading-keywords))))]))
+    [else (when (library-index-indexed-path? key) (send-job! (list 'update key)))]))
 
 (define (on-after-save b)
   (define p (send b get-path))
   (define key (and p (under-library-key p)))
-  (when key (send-job! (list 'update key (heading-keywords)))))
+  (when key (send-job! (list 'update key))))
 
 (define (on-setting-changed name . _)
   (case name
-    [(library-folders) (send-job! (remember (reconcile-job)))]
-    [(heading-state-keywords) (send-job! (remember (reconcile-job #t)))]))
+    [(library-folders) (send-job! (remember (reconcile-job)))]))
 
 (define (remember msg) (remember-settings! msg) msg)
 

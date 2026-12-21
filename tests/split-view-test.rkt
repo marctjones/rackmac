@@ -19,7 +19,7 @@
          (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end insert-text
                   buffer-length buffer-substring)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt"
-         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
+         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles text-style-runs->vector)
          (only-in "../rackmac/ext/markdown/md-engine-styles.rkt" state-md-view md-styles-build-count)
          (only-in "../rackmac/ext/markdown/md-engine-view.rkt" engine-markdown-note engine-markdown-view)
          (only-in "../rackmac/ext/code-languages/colors.rkt" state-has-code-colors? state-code-marks state-code-in-flight)
@@ -326,7 +326,7 @@
      (send d set-position 2)                                 ; a caret move in the Formatted pane
      (insert-text "My " b)
      (for ([v (list top bottom)])
-       (check-equal? (send v current-text-styles) (state-text-styles (send v get-view-state))
+       (check-equal? (send v current-text-styles) (text-style-runs->vector (state-text-styles (send v get-view-state)))
                      "each pane's kept runs are its state's, after an edit and a caret move"))
      (check-eq? (state-md-view (send bottom get-view-state)) 'source)
      ;; the other pane's view is applied again after every shared change; a change that leaves the

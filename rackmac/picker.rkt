@@ -27,7 +27,7 @@
          "../rally/signal.rkt" (only-in "../rally/element.rkt" property) (only-in "../rally/input.rkt" shortcut-mod) "../rally/layout.rkt" "../rally/root.rkt" "../rally/item-source.rkt"
          "../rally/elements/text.rkt" "../rally/elements/text-field.rkt" "../rally/elements/list-view.rkt"
          "../rally/theme/default.rkt")
-(provide pick pick-item-fields pick-stages make-stage stage? picker-session% current-picker)
+(provide pick pick-item-fields pick-stages make-stage stage? picker-session% current-picker default-rank)
 
 (define (follow-appearance) (if (eq? current-appearance 'dark) dark-theme light-theme))
 

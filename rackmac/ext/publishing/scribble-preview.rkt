@@ -63,7 +63,13 @@
   (define src (scribble-failed-source r))
   (define msg
     (let ([m (scribble-failed-message r)])
-      (if src (regexp-replace (pregexp (string-append "^" (regexp-quote src) ":[0-9]+:[0-9]+: ")) m "") m)))
+      ;; the full path (macOS, Linux) or the file's name alone, perhaps after a folder (Windows: #630)
+      (if src
+          (regexp-replace (pregexp (string-append "^(?:" (regexp-quote (if (path? src) (path->string src) src)) "|(?:[^:]*[/\\\\])?"
+                                                  (regexp-quote (path->string (file-name-from-path src)))
+                                                  "):[0-9]+:[0-9]+: "))
+                          m "")
+          m)))
   (define where (if src (path->string (file-name-from-path src)) name))
   (if (scribble-failed-line r)
       (format "~a, line ~a: ~a" where (scribble-failed-line r) msg)

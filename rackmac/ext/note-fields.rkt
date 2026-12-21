@@ -13,7 +13,7 @@
          "../api.rkt"                         ; an outside extension writes (require rackmac/api)
          "markdown/api.rkt")                  ; ... and (require rackmac/ext/markdown/api)
 
-(provide note-fields field-rows set-field-text)
+(provide note-fields skipped-fields field-rows set-field-text)
 
 (declare-extension! #:name "Note Fields" #:version "0.1" #:requires-api 1
                     #:doc "A note's front-matter fields as a list you can change without seeing YAML.")
@@ -26,13 +26,31 @@
   (define m (regexp-match-positions #px"^---[ \t]*\r?\n(?:.*?\r?\n)??(?:---|\\.\\.\\.)[ \t]*(?:\r?\n|$)" text))
   (and m (substring text 0 (cdar m))))
 
-;; The fields of the note `text`, in order: (cons name value), the value a string or a list of strings.
-;; '() when there is no front matter, or it is beyond the tiny YAML reader.
-(define (note-fields text)
+;; The front-matter node of the note `text`, or #f.
+(define (note-front-matter text)
   (define block (front-matter-block text))
   (define doc (and block (parse-document block #:extensions all-extensions)))
-  (define fm (and doc (findf front-matter? (document-children doc))))
-  (or (and fm (front-matter-fields fm)) '()))
+  (and doc (findf front-matter? (document-children doc))))
+
+;; The fields of the note `text`, in order: (cons name value), the value a string or a list of strings.
+;; '() when there is no front matter. Entries the YAML reader does not understand are left out here
+;; (see `skipped-fields`) and kept in the file as written.
+(define (note-fields text)
+  (define fm (note-front-matter text))
+  (if fm (front-matter-fields fm) '()))
+
+;; The keys of the entries the YAML reader skipped (a nested map, a multi-line value), in order.
+(define (skipped-fields text)
+  (define fm (note-front-matter text))
+  (if fm (front-matter-skipped fm) '()))
+
+;; The panel's note: why there is nothing to show, or which fields Rackmac kept without reading.
+(define (fields-note b)
+  (cond [(not b) "Open a note to see its fields."]
+        [(pair? (skipped-fields (buffer-string b)))
+         (format "Not shown, kept as written: ~a (Rackmac reads single values and lists only)."
+                 (string-join (skipped-fields (buffer-string b)) ", "))]
+        [else #f]))
 
 (define (value-text v) (if (list? v) (string-join v ", ") v))
 
@@ -111,7 +129,7 @@
           #:columns '("Field" "Value")
           #:rows (lambda () (let ([b (current-note)]) (if b (field-rows (buffer-string b)) '())))
           #:empty "This note has no fields. Add Field gives it one (a line like \"client: Acme\" at the top)."
-          #:note (lambda () (and (not (current-note)) "Open a note to see its fields."))
+          #:note (lambda () (fields-note (current-note)))
           #:detail (lambda (r) (if (scalar-row? r) "" "A list: change it in the note's text."))
           #:refresh-on '(current-buffer-changed buffer-modified-changed after-command after-save))
   #:actions (list (panel-action "Change\u2026" (lambda (r) (run-command 'set-note-field (car (panel-row-data r))))

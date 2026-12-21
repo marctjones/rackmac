@@ -18,7 +18,8 @@
          (only-in "../rackmac/sidebar-slot.rkt" sidebar-shown?)
          (only-in "../rackmac/buffer-api.rkt" insert-text)
          (only-in "../rally/host/window.rkt" clipboard-text)
-         "../rackmac/command.rkt" "../rackmac/hook.rkt")
+         "../rackmac/command.rkt" "../rackmac/hook.rkt"
+         (only-in "../rackmac/ui/palette.rkt" ask-in-palette))
 
 (define dir (make-temporary-file "rackmac-sidebar~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -177,15 +178,24 @@
   (check-false (command-enabled? (find-command 'rename-library-item)))
   (check-false (command-enabled? (find-command 'trash-library-item))))
 
-(test-case "the chosen row stays the target through a refresh, so a command that asks first acts on it"
+(test-case "New Folder… acts on the row chosen when it started, though a refresh while it asks moves the target"
+  ;; The window coming back to the front (the palette closing) refreshes the sidebar. The target is captured
+  ;; when the command starts (add-start-capturer!), so the name it asks for goes to the chosen folder.
   (define open-doc (open-file! (build-path lib "Agenda.md")))
   (set-current-buffer! open-doc)
   (refresh-sidebar!)
   (select-row! 'folders (is "Clients"))
-  (define chosen (list 'folder (path->string (build-path lib "Clients"))))
-  (check-equal? (library-target) chosen "choosing a row makes it the target")
-  (refresh-sidebar!)                         ; the window coming back to the front, the palette closing
-  (check-equal? (library-target) chosen "a refresh keeps it")
+  (check-equal? (library-target) (list 'folder (path->string (build-path lib "Clients"))) "choosing a row makes it the target")
+  (define initial #f)
+  (set-argument-asker! (lambda (c specs)
+                         (refresh-sidebar!)                    ; what the palette's closing does
+                         (set-library-target! (list 'file (path->string (build-path lib "Agenda.md"))))
+                         (set! initial (arg-spec-option (car specs) 'initial))
+                         (list "Briefs")))
+  (run-command 'new-library-folder)
+  (set-argument-asker! ask-in-palette)
+  (check-true (directory-exists? (build-path lib "Clients" "Briefs")) "made in the folder chosen at the start")
+  (check-equal? initial "New Folder" "the suggested name was read from the chosen folder")
   (kill-buffer! open-doc))
 
 (test-case "Move to Trash: the system's trash; if that fails, it asks before deleting"

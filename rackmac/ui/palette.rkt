@@ -106,12 +106,17 @@
                  #:empty (format "Type ~a, then press Return." (arg-spec-description s)))]
     [(choice)
      (define new? (arg-spec-option s 'allow-new?))
-     (make-stage #:label label #:items (arg-spec-items s) #:columns (list (arg-spec-prompt s) "")
+     (define rank (arg-spec-option s 'rank))
+     (make-stage #:label label #:items (arg-spec-items s)
+                 #:columns (list (arg-spec-prompt s) (or (arg-spec-option s 'detail-heading) ""))
                  #:footer footer
+                 #:rank (or rank default-rank)
                  #:typed (and new? typed)
                  #:new-row (and new? (lambda (q) (format "New: “~a”" q)))
                  #:no-match (and (not new?) (lambda (q) (format "Nothing matches '~a'" q)))
-                 #:empty (if new? (format "Type a new ~a, then press Return." (arg-spec-prompt s)) "Nothing to choose from."))]
+                 #:empty (cond [new? (format "Type a new ~a, then press Return." (arg-spec-prompt s))]
+                               [(arg-spec-option s 'empty) => values]
+                               [else "Nothing to choose from."]))]
     [(note)
      (make-stage #:label label
                  #:items (for/list ([n (in-list (note-source-notes))])
@@ -124,7 +129,11 @@
     [(file)
      ;; The system Open panel, through Rally's host, as Open uses: the palette hides while it is up (lead's call, g).
      (make-stage #:external (lambda ()
-                              (define ps (choose-file/modal 'open #:title (arg-spec-prompt s)))
+                              (define ext (arg-spec-option s 'extension))
+                              (define ps (choose-file/modal 'open #:title (arg-spec-prompt s)
+                                                            #:filters (if ext
+                                                                          (list (list (format "~a files" (string-upcase ext)) (list (string-append "*." ext))))
+                                                                          '())))
                               (and ps (path->string (car ps)))))]
     [else (error 'argument-stage "cannot ask for ~a" (arg-spec-kind s))]))
 
@@ -133,9 +142,12 @@
 ;; command.rkt's asker: the palette opens already asking for the first of specs.
 (define (ask-in-palette c specs)
   (define left (cdr specs))
+  (define so-far (answers-so-far))   ; what was given, then each answer: a later stage may read them (earlier-answer)
   (define (next v)
+    (set! so-far (append so-far (list v)))
     (cond [(null? left) #f]
-          [else (define s (car left)) (set! left (cdr left)) (argument-stage c s (null? left))]))
+          [else (define s (car left)) (set! left (cdr left))
+                (parameterize ([answers-so-far so-far]) (argument-stage c s (null? left)))]))
   (pick-stages (command-title c) (argument-stage c (car specs) (null? left)) next
                #:footer-line? #t))
 

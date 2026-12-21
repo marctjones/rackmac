@@ -11,6 +11,7 @@
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/string racket/file
+         "../rackmac/gui-host.rkt"   ; the racket/gui host: its clipboard and loop
          "../rackmac/ext/tables/paste-table.rkt" "../rackmac/paste-dispatch.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac-markdown/main.rkt"

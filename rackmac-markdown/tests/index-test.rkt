@@ -18,7 +18,8 @@
                 '(("title" . "Matter review") ("tags" "client" "draft") ("attendees" "Ana" "Bo")))
   (check-equal? (document-front-matter d) (document-index-front-matter i))
   (check-equal? (for/list ([h (document-index-headings i)]) (list (heading-level h) (heading-keyword h)))
-                '((1 "TODO") (2 "WAITING") (3 "DONE")))
+                '((1 "TODO") (2 #f) (3 "DONE"))
+                "WAITING is no state: the note has no workflow, so the built-in words hold (#762)")
   (check-equal? (for/list ([l (document-index-links i)])
                   (if (wiki-link? l)
                       (list 'wiki (wiki-link-target l) (wiki-link-heading l) (wiki-link-alias l))
@@ -45,7 +46,7 @@
 (test-case "front matter: none, and beyond the reader"
   (check-false (document-front-matter (parse-document "# x\n" #:extensions all-extensions)))
   (check-false (document-front-matter (parse-document "---\na: 1\n---\n" #:extensions no-extensions)))
-  (check-false (document-front-matter (parse-document "---\nnot yaml at all {\n---\n" #:extensions all-extensions)))
+  (check-equal? (document-front-matter (parse-document "---\nnot yaml at all {\n---\n" #:extensions all-extensions)) '())
   (check-equal? (document-front-matter (parse-document "---\na: 1\n---\nbody" #:extensions all-extensions))
                 '(("a" . "1"))))
 

@@ -155,3 +155,25 @@
       (define pasted (property-set-paste ps0 len (property-set-slice ps0 a b)))
       (for ([i (in-range a b)])
         (check-equal? (property-set-at pasted (+ len (- i a))) (property-set-at ps0 i))))))
+
+;; ---- sorted-list->rangeset and rangeset-at (the engine's text-style runs, #698) ---------------------
+
+(test-case "sorted-list->rangeset builds the same ranges, balanced, as inserting them one by one"
+  (define es (for/list ([i 1000]) (ent (* 3 i) (+ (* 3 i) 2) i)))
+  (define s (sorted-list->rangeset es))
+  (check-equal? (rangeset->list s) (rangeset->list (list->rangeset es)))
+  (check-equal? (rangeset-invariant-errors s) '())
+  (check-true (<= (rangeset-max-depth s) 11) "balanced: depth about log2 of 1000")
+  (check-exn #rx"in order of their starts" (lambda () (sorted-list->rangeset (list (ent 5 6 'a) (ent 1 2 'b))))))
+
+(test-case "rangeset-at finds the run holding a position, or the next start, through shifts"
+  (define s (sorted-list->rangeset (list (ent 0 3 'a) (ent 5 9 'b) (ent 12 14 'c))))
+  (define (at s p) (let-values ([(hit next) (rangeset-at s p)]) (list (and hit (ent-value hit)) next)))
+  (check-equal? (at s 0) '(a 5))
+  (check-equal? (at s 3) '(#f 5) "an end is not inside")
+  (check-equal? (at s 7) '(b 12))
+  (check-equal? (at s 14) '(#f #f))
+  ;; an insertion of 4 characters at 4 moves b and c by 4 (one subtree shift), and at still finds them
+  (define s2 (rangeset-map s (changes 20 (list (list 4 4 "wxyz"))) (lambda (e map-pos inside?) e)))
+  (check-equal? (at s2 10) '(b 16))
+  (check-equal? (at s2 17) '(c #f)))

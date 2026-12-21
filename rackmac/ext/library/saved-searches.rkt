@@ -29,7 +29,7 @@
 (provide (struct-out saved-search) parse-saved-searches saved-search-edits
          parse-query (struct-out query-term) query-problem
          run-query saved-searches-path saved-searches-header saved-search-now
-         ask-saved-search ask-search-result)
+         saved-search-rows saved-search-result-rows)
 
 ;; ---- the note (pure) --------------------------------------------------------------------------
 
@@ -175,40 +175,49 @@
   (define folders (library-folder-paths))
   (build-path (if (pair? folders) (car folders) (config-dir)) "Saved searches.md"))
 
-;; Dialogs that ask something are parameters, so tests answer them.
-(define ask-saved-search
-  (make-parameter (lambda (searches)
-                    (pick "Saved Searches" (for/list ([s searches]) (list (saved-search-name s) (saved-search-query s) s))
-                          #:detail-heading "Search"))))
-(define ask-search-result
-  (make-parameter (lambda (title paths)
-                    (pick title (for/list ([p paths]) (list (path->string (file-name-from-path* p)) p p))
-                          #:detail-heading "Where"))))
+;; ---- Saved Searches…: two arguments (docs/COMMAND-ARGS-DESIGN.md) -------------------------------
+;; The search, by name; then one of the notes it matches, listed from that earlier answer. Rows are
+;; read fresh each time the command asks, so an edit to the note shows up the next time.
 
 (define (file-name-from-path* p) (let-values ([(base name dir?) (split-path p)]) name))
 
 (define (note-text) (or (text-first-read (saved-searches-path)) ""))
 
-;; Runs a saved search and opens the note picked from its results; says so when nothing matches.
-(define (open-saved-search! s)
-  (define why (query-problem (saved-search-query s)))
-  (define paths (if why '() (run-query (saved-search-query s))))
-  (cond
-    [why (message "~a: ~a" (saved-search-name s) why)]
-    [(null? paths) (message "No notes match “~a”." (saved-search-name s))]
-    [else
-     (define p ((ask-search-result) (saved-search-name s) paths))
-     (when p (set-current-buffer! (open-file! p)))]))
+(define (saved-search-named name)
+  (findf (lambda (s) (equal? (saved-search-name s) name)) (parse-saved-searches (note-text))))
 
-(define-command (saved-searches)
+;; (name query name): the query is the row's detail.
+(define (saved-search-rows)
+  (for/list ([s (in-list (parse-saved-searches (note-text)))])
+    (list (saved-search-name s) (saved-search-query s) (saved-search-name s))))
+
+;; The notes the search chosen first matches: (file name, folder, path).
+(define (saved-search-result-rows)
+  (define s (saved-search-named (earlier-answer 0)))
+  (define q (and s (saved-search-query s)))
+  (if (or (not q) (query-problem q))
+      '()
+      (for/list ([p (in-list (run-query q))])
+        (define-values (dir name _) (split-path p))
+        (list (path->string name) (if (path? dir) (path->string dir) "") (path->string p)))))
+
+;; Why the second list is empty: the query's problem, or that nothing matches.
+(define (no-results-message)
+  (define name (earlier-answer 0))
+  (define s (saved-search-named name))
+  (define why (and s (query-problem (saved-search-query s))))
+  (if why (format "~a: ~a" name why) (format "No notes match “~a”." name)))
+
+(define-command (saved-searches
+                 [name (ask-choice "Saved search" saved-search-rows #:describe "a saved search"
+                                   #:detail-heading "Search"
+                                   #:empty "No saved searches yet. Choose Save Search… to add one.")]
+                 [note (ask-choice "Note" saved-search-result-rows #:describe "a matching note"
+                                   #:detail-heading "Where" #:empty no-results-message)])
   #:aliases ("saved search" "run saved search" "searches" "smart folder")
   #:help "Run one of the searches in your Saved searches note."
   #:title "Saved Searches…" #:menu #f
-  (define ss (parse-saved-searches (note-text)))
-  (cond
-    [(null? ss) (message "No saved searches yet. Choose Save Search… to add one.")]
-    [else (define s ((ask-saved-search) ss))
-          (when s (open-saved-search! s))]))
+  (set-current-buffer! (open-file! (string->path note))))
 
 (define-command (save-search
                  [query (ask-text "Search, for example #smith TODO or due:week" #:describe "a search")]

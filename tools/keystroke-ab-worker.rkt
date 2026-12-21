@@ -26,7 +26,9 @@
       (error 'keystroke-ab-worker "none of ~a in ~a" rels tree)))
 ;; A binding of a module that moved, taken from where tree-module finds it.
 (define (tree-ref* rels name) (tree-ref (tree-module rels) name))
-(define note-path (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))
+(define note-path   ; KAB_NOTE names another note (tools/bench.rkt's large files); the A/B leaves it unset
+  (cond [(getenv "KAB_NOTE") => string->path]
+        [else (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md")]))
 
 (define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
 (define (report times)
@@ -42,6 +44,10 @@
         (+ p 3)
         (loop (add1 p)))))
 
+(define (alloc-kb thunk)
+  (define b0 (current-memory-use 'cumulative))
+  (thunk)
+  (/ (- (current-memory-use 'cumulative) b0) 1024.0))
 (define (time-ms thunk)
   (collect-garbage 'minor)
   (define t0 (current-inexact-milliseconds))
@@ -57,6 +63,7 @@
   (if (regexp-match? #rx"^---\n" t) (string-append "# Notes" (substring t 3)) t))
 
 (define (run-view)
+  (define open-t0 (current-inexact-milliseconds))   ; reported as "open MS": read, state built, first frame drawn
   (define text (note-text))
   (define-values (make-shared-doc text-view% make-engine-state sp-tr md-provider)
     (values (tree-ref "rackmac/text-engine/view.rkt" 'make-shared-doc)
@@ -89,10 +96,17 @@
   (define v (new text-view% [parent frame] [doc (make-shared-doc state)] [prose? #t] [font ((tree-ref "rackmac/text-engine/document.rkt" 'engine-view-font))]
                  [decorated? (eq? mode 'formatted)] [resource-dir dir] [fixed-size (cons 1100 800)]))
   (send v render-frame 1100 800 2.0)
+  (printf "open ~a\n" (real->decimal-string (- (current-inexact-milliseconds) open-t0) 1))
+  (collect-garbage) (collect-garbage)   ; "mem MB": the process's memory with this note open
+  (printf "mem ~a\n" (real->decimal-string (/ (current-memory-use) 1048576.0) 1))
   (send v set-caret! (prose-position text)) (send v show-caret!)
   (define (key!) (send v insert-string! "x") (send v show-caret!) (send v render-frame 1100 800 2.0))
   (for ([i 5]) (key!))
   (define times (for/list ([i keys]) (time-ms key!)))
+  ;; "alloc KB": what one keystroke allocates, the median. Work counted, not time: the same on any machine of
+  ;; one system, so it can be gated where times cannot (tools/bench.rkt --gate, #717)
+  (define allocs (for/list ([i keys]) (alloc-kb key!)))
+  (printf "alloc ~a\n" (real->decimal-string (median allocs) 1))
   (delete-directory/files dir)
   (report times))
 

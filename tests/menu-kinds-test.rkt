@@ -134,7 +134,7 @@
     edit-templates new-document open-scratch-pad
     describe-key show-cheat-sheet describe-command list-keybindings about
     quick-capture new-note-of-kind show-notes-by-kind show-note-fields show-today   ; Library features: no tab needed
-    start-timer stop-timer show-time-report explain-setting explain-language))
+    start-timer stop-timer show-time-report explain-setting explain-language what-does-this-do))
 
 ;; Lit or dimmed by something other than the tab: pandoc on this machine, the Library's folders, the
 ;; unsaved tabs, the closed ones, a recording, the last command that changed a document (Repeat), the

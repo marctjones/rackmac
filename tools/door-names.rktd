@@ -86,6 +86,11 @@
   command-icon
   command-shortcut
   command-title
+  contribution-role
+  contribution-site
+  contribution-what
+  contribution-who
+  contribution?
   current-answers
   current-buffer
   declare-extension!
@@ -123,6 +128,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?
@@ -172,6 +178,8 @@
   is-a?
   is-a?/c
   kill-buffer!
+  language-info
+  language-names
   make-engine-field
   make-engine-provider
   make-exn:fail:object
@@ -243,6 +251,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -267,6 +276,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string
@@ -286,11 +296,14 @@
   set-font-size!
   set-panel-shown!
   set-theme!
+  setting-info
+  setting-names
   setting-ref
   setting-save!
   setting-set!
   show-messages!
   show-panel-dialog!
+  source-label
   state-field-name
   state-field-value
   state-field?
@@ -342,6 +355,7 @@
   ui-parent
   unbind-key!
   unregister-panel!
+  what-does
   with-method
   wrap-command!
   writable<%>)
@@ -680,6 +694,11 @@
   command-icon
   command-shortcut
   command-title
+  contribution-role
+  contribution-site
+  contribution-what
+  contribution-who
+  contribution?
   current-answers
   current-buffer
   declare-extension!
@@ -717,6 +736,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?
@@ -767,6 +787,8 @@
   is-a?
   is-a?/c
   kill-buffer!
+  language-info
+  language-names
   make-engine-field
   make-engine-provider
   make-exn:fail:object
@@ -838,6 +860,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -862,6 +885,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string
@@ -881,11 +905,14 @@
   set-font-size!
   set-panel-shown!
   set-theme!
+  setting-info
+  setting-names
   setting-ref
   setting-save!
   setting-set!
   show-messages!
   show-panel-dialog!
+  source-label
   state-field-name
   state-field-value
   state-field?
@@ -937,6 +964,7 @@
   ui-parent
   unbind-key!
   unregister-panel!
+  what-does
   with-method
   wrap-command!
   writable<%>)

@@ -42,7 +42,7 @@
                "(extension-info #:name \"Mine\" #:version \"1.2\" #:requires-api 1 #:doc \"hello\")\n"
                "(define-command (lt-hello) #:title \"Hello\" #:keys (\"Ctrl-F8\") (message \"hi\"))\n"
                "(bind-key! \"Ctrl-F7\" 'lt-hello)\n"
-               "(add-hook! 'lt-hook void)\n"
+               "(declare-hook! 'lt-hook '() \"a probe hook\")\n(add-hook! 'lt-hook void)\n"
                "(+ 1 2)\n"                              ; a stray module-level value
                "(displayln rackmac-api-version)\n")
   (define out (with-output-to-string (lambda () (reload!))))
@@ -60,6 +60,7 @@
   (clean!)
   (write-init! "#lang rackmac\n"
                "(define-command (lt-once) #:keys (\"Ctrl-F6 Ctrl-F6\") (void))\n"
+               "(declare-hook! 'lt-fire '() \"a probe hook\")\n"
                "(add-hook! 'lt-fire (lambda () (message \"fired\")))\n")
   (reload!) (reload!) (reload!)
   (define before (length (regexp-match* #rx"fired" (buffer-string (messages-buffer)))))

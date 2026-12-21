@@ -27,6 +27,7 @@
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown notes in the engine
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
+         "../rackmac/ui/panels-gui.rkt"   ; the window's panel shell, which app.rkt loads in the app
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
@@ -758,7 +759,7 @@ EOS
   (check-equal? (map index-note-path (library-index-resolve-wiki "smith v. jones")) (list smith))
   (define open-tasks (library-index-tasks #:state 'open))
   (check-equal? (map (lambda (t) (list (index-task-kind t) (index-task-text t) (index-task-due t))) open-tasks)
-                '((checkbox "File the answer due 2026-12-20" "2026-12-20")))
+                '((checkbox "File the answer" "2026-12-20")) "the title, without its fields (docs/OUTLINE-FORMAT.md)")
   (check-equal? (length (library-index-tasks #:state '(open done) #:path smith)) 2)
   (check-equal? (library-index-tasks #:due-to "2026-12-01") '())
   (check-equal? (map index-date-date (library-index-dates #:from "2026-12-01" #:to "2026-12-31")) '("2026-12-01" "2026-12-20"))

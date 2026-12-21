@@ -89,8 +89,8 @@ MD-3 if its brief wants them). `segment-*`, `inline-cell-*`, `paragraph-segments
 clashes with `headings.rkt`'s own name, as its header says; the Library's `index-*` queries in `rackmac/api` are the
 public face of it. `document->html`, `document->markdown`: C in `main.rkt`, taken by no feature; trivial to add if
 the lead wants them (my recommendation: not now, "nothing exported that the table does not ask for").
-`heading-keywords` (the library's parameter): `sync-heading-keywords!` owns it, and the setting
-`heading-state-keywords` is the public knob. `selection-range` (`md-doc.rkt`): an alias of `buffer-selection`,
+`heading-keywords` (the library's parameter): a parse-time override only; since #762 a note's heading
+keywords are its own `workflow:` line (no setting), and `document-workflow` is the public face. `selection-range` (`md-doc.rkt`): an alias of `buffer-selection`,
 which `rackmac/api` has.
 
 **One question for MD-3, not answered here.** `md-engine-edit` does `(struct-copy md:document doc [children …])`,

@@ -1,8 +1,8 @@
 #lang racket/base
 ;; A CSV or TSV file in a tab: document<%> and document-view<%> as a grid over the tab's text
 ;; (TEXT-ENGINE-DESIGN §4.5 and §10, question 2, owner 2026-12-13: "View over text"; PLAN-2026-12-13 §2.3, D5b).
-;; No Cocoa here: the grid is made by table-view.rkt through `table-view-maker`, so everything below (selection,
-;; every edit, undo, copy and paste, Save) runs and is tested without a window.
+;; No window here: the grid is made by table-grid.rkt (Rally's data grid) through `table-view-maker`, so
+;; everything below (selection, every edit, undo, copy and paste, Save) runs and is tested without one.
 ;;
 ;; The text is the one truth. The document holds a rackmac-text editor-state (in a shared document, view.rkt's
 ;; `shared-doc`, which a text view could show too) whose text is the file's characters exactly, and whose
@@ -21,7 +21,8 @@
 ;;
 ;; What is not text: whether the first row is a header (shown in bold, kept on top when sorting) is the
 ;; document's own flag, on when opened, and toggling it is no edit and no undo step.
-(require racket/class racket/list racket/string racket/gui/base
+(require racket/class racket/list racket/string
+         (only-in "../../host.rkt" clipboard-text set-clipboard-text!)
          "../../document.rkt" "../../document-view.rkt" "../../hook.rkt" (only-in "../../editor.rkt" message)
          "../../text-lib.rkt"
          (only-in "../../text-engine/view-core.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
@@ -33,13 +34,12 @@
 (provide table-document% table-view-maker table-clipboard-writer table-clipboard-reader
          table-document-of column-label cells->tsv tsv->rows)
 
-;; (document parent) -> the view, a panel%; set by table-view.rkt.
+;; (document parent) -> the view: an object answering refresh!, show-selection!, focus-grid! and
+;; release!, whose get-element is the Rally element the window shows; set by table-grid.rkt.
 (define table-view-maker (make-parameter #f))
-;; The clipboard, parameters so tests never touch the real one.
-(define table-clipboard-writer
-  (make-parameter (lambda (s time) (send the-clipboard set-clipboard-string s time))))
-(define table-clipboard-reader
-  (make-parameter (lambda () (send the-clipboard get-clipboard-string 0))))
+;; The clipboard, through the host (rackmac/host.rkt); parameters so tests never touch the real one.
+(define table-clipboard-writer (make-parameter (lambda (s time) (set-clipboard-text! s))))
+(define table-clipboard-reader (make-parameter (lambda () (clipboard-text))))
 
 ;; Tab b's table document, or #f (another kind of tab, or a file shown as text).
 (define (table-document-of b)
@@ -93,7 +93,8 @@
     (define view #f)
     (define header? #t)
     (define own? #f)                   ; a transaction of this document's own is being dispatched
-    ;; selection: anchor (ar, ac) and focus (fr, fc) = the active cell
+    ;; selection: the active cell (ar, ac), which typing edits and Shift-arrows keep, and the corner the
+    ;; Shift-arrows move (fr, fc): Excel's and Numbers' model, and Rally's grid-selection's
     (define ar 0) (define ac 0) (define fr 0) (define fc 0)
 
     ;; ---- the state ----
@@ -138,8 +139,9 @@
     ;; the selected rectangle: (values first-row first-col last-row last-col)
     (define/public (selection-range)
       (values (min ar fr) (min ac fc) (max ar fr) (max ac fc)))
-    (define/public (active-cell) (values fr fc))
+    (define/public (active-cell) (values ar ac))
     (define/public (selection-anchor) (values ar ac))
+    (define/public (selection-focus) (values fr fc))
     (define/public (selection-count)
       (define-values (r0 c0 r1 c1) (selection-range))
       (* (add1 (- r1 r0)) (add1 (- c1 c0))))
@@ -147,6 +149,11 @@
     (define/public (select-cell! r c #:extend? [extend? #f])
       (set! fr r) (set! fc c)
       (unless extend? (set! ar r) (set! ac c))
+      (clamp-selection!)
+      (selection-changed!))
+;; The selection the grid reports: the active cell (r, c) and the far corner (er, ec).
+    (define/public (set-selection! r c er ec)
+      (set! ar r) (set! ac c) (set! fr er) (set! fc ec)
       (clamp-selection!)
       (selection-changed!))
     ;; Selects whole rows or columns (a click on a header).
@@ -251,6 +258,11 @@
     (define/public (set-cell-text! r c value)
       (and (not (equal? value (cell-text r c)))
            (run-edit! (lambda (t tr d) (set-cells-edit t tr d (list (list r c value)))))))
+;; One text in every cell of rows r0..r1 and columns c0..c1 (the grid's Mod-Return), one undo step.
+    (define/public (set-range-text! r0 c0 r1 c1 value)
+      (run-edit! (lambda (t tr d)
+                   (set-cells-edit t tr d (for*/list ([r (in-range r0 (add1 r1))] [c (in-range c0 (add1 c1))])
+                                            (list r c value))))))
     ;; Empties the selected cells, one undo step.
     (define/public (clear-selection!)
       (define-values (r0 c0 r1 c1) (selection-range))
@@ -300,7 +312,7 @@
                       #:select (lambda () (set! ac (+ ac (- to c0))) (set! fc (+ fc (- to c0)))))))
     ;; Sorts the rows below the header by the active cell's column.
     (define/public (sort-by-column! [ascending? #t])
-      (define c fc)
+      (define c ac)
       (run-edit! (lambda (t tr d) (sort-rows-edit t tr d (if header? 1 0) c ascending?))))
     ;; The first row as a header row, or an ordinary one: the document's flag, not the text's.
     (define/public (header-row-on?) header?)
@@ -368,7 +380,7 @@
          (run-edit! (lambda (t tr d) (replace-range-edit t start end str)))]
         [(regexp-match? #rx"[\t\r\n]" str) (paste-rows! (tsv->rows str))]
         [(> (selection-count) 1) (paste-rows! (list (list str)))]
-        [else (set-cell-text! fr fc str)]))
+        [else (set-cell-text! ar ac str)]))
     (define/public (delete [start 'start] [end 'back])
       (define in (and (number? start) (number? end) (field-holding start end)))
       (cond
@@ -443,7 +455,8 @@
     ;; ---- document-view<%> ----
     (define/public (make-view parent)
       (define maker (table-view-maker))
-      (set! view (if maker (maker this parent) (new no-view% [parent parent])))
+      (unless maker (raise-arguments-error 'make-view "no table view is installed (table-grid.rkt)"))
+      (set! view (maker this parent))
       view)
     (define/public (release-view!)
       (when view (send view release!) (set! view #f)))
@@ -452,13 +465,3 @@
     (define/public (document-outline) '())
 
     (sync-selection!)))
-
-;; Without the native grid (another platform, or table-view.rkt not loaded): a sentence.
-(define no-view%
-  (class vertical-panel%
-    (super-new [alignment '(center center)])
-    (new message% [parent this] [label "Tables can be shown on macOS only for now."])
-    (define/public (show-selection!) (void))
-    (define/public (refresh!) (void))
-    (define/public (focus-grid!) (send this focus))
-    (define/public (release!) (void))))

@@ -109,6 +109,9 @@
       (new-library-note! #:folder folder)
       (begin (no-folder-message) #f)))
 
+;; The tab strip's "+" (command.rkt's tab-strip-new role, hardening item 7).
+(register-command-role! 'tab-strip-new 'new-note)
+
 (define (no-folder-message)
   (message (if (null? (library-folder-paths))
                "New Note needs a Library folder."

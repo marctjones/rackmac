@@ -7,18 +7,18 @@
 ;; rackmac/library/new-note.rkt (#276): the folder-picking and file-naming pieces are reused
 ;; from there instead of duplicated.
 ;;
-;; A template is plain Markdown with four placeholders: {{date}}, {{time}}, {{title}} (asked
-;; in a small dialog before creating -- a parameter, like every other asking dialog here, so
-;; tests answer it) and {{cursor}} (removed from the text; the caret lands where it was). Any
+;; A template is plain Markdown with four placeholders: {{date}}, {{time}}, {{title}} (the
+;; new-from-template command's second argument, docs/COMMAND-ARGS-DESIGN.md, so tests answer
+;; it with call-with-answers) and {{cursor}} (removed from the text; the caret lands where it was). Any
 ;; other {{...}} is left exactly as typed -- render-template only ever substitutes the four
 ;; known names.
 (require racket/class racket/gui/base racket/string racket/path racket/file racket/format
          "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "insert-date.rkt"
          (only-in "../../text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
-         "../../picker.rkt" "../../hook.rkt" "../../frame.rkt"
+         "../../hook.rkt" "../../frame.rkt"
          "../library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
          (only-in "../../buffer-api.rkt" buffer-length set-buffer-selection!))
-(provide ask-template-title pick-template edit-templates-folder!
+(provide edit-templates-folder!
          templates-dir scan-templates template-title-for render-template
          create-note-from-template!)
 
@@ -161,14 +161,6 @@ TEXT
 
 ;; ---- creating the note --------------------------------------------------------------------
 
-;; "Title for the new note:" -- a parameter (docs/DEVELOPMENT.md: dialogs that ask the user
-;; something are parameters) so tests answer without the native dialog. #f (Cancel) aborts
-;; the whole command; the template's own name is offered as a starting point.
-(define ask-template-title
-  (make-parameter
-   (lambda (template-name)
-     (get-text-from-user "New from Template" "Title for the new note:" (ui-parent) template-name))))
-
 (define (unique-md-path dir base)
   (let loop ([n 0])
     (define name (if (= n 0) (format "~a.md" base) (format "~a ~a.md" base n)))
@@ -182,29 +174,31 @@ TEXT
       (and ((confirm-add-folder-first?))
            (begin (run-command/safe 'add-library-folder) (selected-library-folder)))))
 
-;; Asks for a title, then creates and opens a note from `template-path` -- in the selected
-;; Library folder, named from the title, opened in the Formatted view (set explicitly: a long
+;; Creates and opens a note titled `title` from `template-path` -- in the selected Library folder, named from the title, opened in the Formatted view (set explicitly: a long
 ;; document or the markdown-default-view setting could otherwise land it in Source, and the
 ;; acceptance criterion is unconditional), with the caret where {{cursor}} was.
-(define (create-note-from-template! template-path)
+(define (make-note-from-template! template-path title)
   (define name (template-title-for template-path))
-  (define title ((ask-template-title) name))
-  (when title
-    (define folder (target-folder!))
-    (cond
-      [(not folder) (message "New from Template needs a Library folder.")]
-      [else
-       (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-from-template e)
-                                    (message "Could not create the note: ~a" (exn-message e)))])
-         (define raw (file->string template-path))
-         (define-values (body cursor) (render-template raw title))
-         (define base (or (sanitize-note-filename title) name))
-         (define path (unique-md-path folder base))
-         (display-to-file body path #:exists 'error)
-         (define b (open-file! path))
-         (set-buffer-note-view! b 'formatted)
-         (let ([c (min cursor (buffer-length b))]) (set-buffer-selection! c c b))
-         (set-current-buffer! b))])))
+  (define folder (target-folder!))
+  (cond
+    [(not folder) (message "New from Template needs a Library folder.")]
+    [else
+     (with-handlers ([exn:fail? (lambda (e) (report-error! 'new-from-template e)
+                                  (message "Could not create the note: ~a" (exn-message e)))])
+       (define raw (file->string template-path))
+       (define-values (body cursor) (render-template raw title))
+       (define base (or (sanitize-note-filename title) name))
+       (define path (unique-md-path folder base))
+       (display-to-file body path #:exists 'error)
+       (define b (open-file! path))
+       (set-buffer-note-view! b 'formatted)
+       (let ([c (min cursor (buffer-length b))]) (set-buffer-selection! c c b))
+       (set-current-buffer! b))]))
+
+;; Asks for the title (starting from the template's name), then creates the note: the command
+;; with its template already chosen, so the menu, the palette and a recording all take one path.
+(define (create-note-from-template! template-path)
+  (run-command 'new-from-template (path->string template-path)))
 
 ;; ---- File > New from Template (a submenu, like Open Recent: rebuilt fresh every time it
 ;; opens, so adding or removing a .md file in the folder shows up the next time someone looks) --
@@ -228,23 +222,22 @@ TEXT
 
 ;; ---- the palette/start-screen path: pick a template, then the same creation function -----
 
-;; A parameter (docs/DEVELOPMENT.md), like library/folders.rkt's pick-folder-to-remove, so
-;; tests never have to drive the real modal `pick` dialog just to prove this command works.
-(define pick-template
-  (make-parameter
-   (lambda ()
-     (define items (for/list ([p (in-list (scan-templates))]) (list (template-title-for p) "" p)))
-     (pick "New from Template" items #:columns (list "Name")))))
+;; Two arguments (docs/COMMAND-ARGS-DESIGN.md): the template, then the title, which starts as the
+;; chosen template's name. Rows are rescanned each time the command asks.
+(define (template-rows)
+  (for/list ([p (in-list (scan-templates))]) (list (template-title-for p) "" (path->string p))))
 
-(define-command (new-from-template)
+(define-command (new-from-template
+                 [template (ask-choice "Template" template-rows #:describe "a template"
+                                       #:empty "No templates yet. Use Tools > Edit Templates to add one.")]
+                 [title (ask-text "Title" #:describe "a title for the new note"
+                                  #:initial (lambda () (template-title-for (string->path (earlier-answer 0)))))])
   #:icon "new"
   #:aliases ("new from template" "new templated note" "note from template" "template note")
   #:help "Create a new note from one of your templates."
   #:title "New from Template…" #:menu #f
   #:doc "Choose one of your templates (File > New from Template also lists them) and create a note from it, asking for its title first."
-  (if (null? (scan-templates))
-      (message "No templates yet. Use Tools > Edit Templates to add one.")
-      (let ([choice ((pick-template))]) (when choice (create-note-from-template! choice)))))
+  (make-note-from-template! (string->path template) title))
 
 ;; ---- Tools > Edit Templates ----------------------------------------------------------------
 ;; Reveals the folder itself (not a file inside it, so `open` rather than commands.rkt's

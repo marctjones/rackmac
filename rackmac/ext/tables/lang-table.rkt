@@ -3,8 +3,8 @@
 ;; `.tsv` or `.tab` file opens in a grid, not as text. Since D5b (PLAN-2026-12-13 §2.3; TEXT-ENGINE-DESIGN §4.5
 ;; and §10, "View over text") the grid is a view over the file's text: the codec's load half decodes the bytes,
 ;; keeping every character (table-codec.rkt), and attaches a table-document% holding them in an engine state
-;; whose structure field is the CSV tree (table/csv-structure.rkt); frame.rkt then shows the grid
-;; (table-view.rkt). Its save half writes that text back, so a file saved with no edit is byte for byte the
+;; whose structure field is the CSV tree (table/csv-structure.rkt); the window then shows the grid
+;; (table-grid.rkt, Rally's data grid). Its save half writes that text back, so a file saved with no edit is byte for byte the
 ;; same and an edit changes only what it touched. The tab's own text% stays empty and locked: there is no
 ;; second copy of the text.
 ;;
@@ -17,8 +17,8 @@
 ;; edit of the text through the document, one undo step; the keys are the ones the grid does not take
 ;; itself (Alt-Up, Alt-Down move rows, as Move Line and Move Section do).
 (require racket/class racket/file racket/list racket/string
-         "../../mode.rkt" "../../document-view.rkt" "table-document.rkt" "table-view.rkt" "table-codec.rkt"
-         "../../hook.rkt" "../../command.rkt" "../../keymap.rkt" "../../editor.rkt" "../../status.rkt" "../../frame.rkt"
+         "../../mode.rkt" "../../document-view.rkt" "table-document.rkt" "table-codec.rkt"
+         "../../hook.rkt" "../../command.rkt" "../../keymap.rkt" "../../editor.rkt" "../../status.rkt" (only-in "../../menu-registry.rkt" register-menu-scope!)
          "../../fileio.rkt" (only-in "../../lang-plain-text.rkt" engine-new-tab! move-into-engine!)
          "csv-structure.rkt"   ; registers this Language's structure provider (D5b part 1, #557)
          (only-in "../../document-kind.rkt" table-document?))

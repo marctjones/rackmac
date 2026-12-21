@@ -34,7 +34,7 @@
          enable-external-change-detection! main-change-banner)
 
 ;; mtime in nanoseconds (the seconds-only clock would miss two writes in one second), size, and
-;; identity = (device . inode).
+;; identity = file-or-directory-identity (the device and the file number, on Windows too).
 (struct stamp (mtime size identity) #:transparent)
 
 ;; #f when `p` is not a file.
@@ -42,8 +42,10 @@
   (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
     (and (file-exists? p)
          (let ([st (file-or-directory-stat p)])
+           ;; the identity from file-or-directory-identity, not the stat's device and inode: on Windows the stat's
+           ;; inode is 0 for every file, so any file in the folder looked like the renamed one (#629)
            (stamp (hash-ref st 'modify-time-nanoseconds) (hash-ref st 'size)
-                  (cons (hash-ref st 'device-id) (hash-ref st 'inode)))))))
+                  (file-or-directory-identity p))))))
 
 ;; What the person has been told and still has to answer. `kind`: 'changed, 'deleted or
 ;; 'renamed; `where`: the new path of a renamed file, else #f; `was-clean?`: we marked the

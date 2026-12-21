@@ -125,14 +125,36 @@ The architecture comes first. Each stage ends with its checks green on all CI sy
 | A3 | Typing never waits: every callback timed (R5), disable-for-session past the budget, a Stop that breaks a command's thread, the index, parsers and spelling in places, then "load on first use" for the 50 ms start-up budget | new, plus the start-up budget | 3 |
 | A4 | Nothing invisible: one "What does this do?" for keys, commands and settings, showing wraps, hooks and overrides with their extensions | new | 4 |
 | A5 | The rest of the core cleanup: the four single slots, Docling's split-view cases, the Word page setting, `eval.rkt`'s library list, the `commands.rkt` split | 3, 4, 5, 6, 7 | 1 |
-| A6 | Capabilities for third-party extensions | new | 8 |
+| A6 | Capabilities for third-party extensions, built on the three require tiers (decisions §15): the loader refuses internal modules to a third-party extension, and its manifest's files, network and programs are granted in Settings | new | 8 |
 | A7 | Commands declared once and shown everywhere: R4 to 0, the five-place test | (ARGS-SWEEP) | 6 |
+
+**Where it stands (2026-12-21, branch `claude/project-thread-nogf02`).** A0, A1, A2 and A7 are done: CI on three
+systems (Windows reports, not yet gating), the core names no feature, extensions are isolated with contracts on every
+door, and R4 is 0 (every command declares its arguments). A3 has its first half: slow extensions are reported and then
+turned off, and Stop undoes a stuck command. A5's items 1, 2 and 11 are done; 3, 4 and 7 are next after A3's worker.
+
+**The order from here (owner, 2026-12-21: "finish the core, including performance optimization"):**
+1. The performance pass: absolute benchmarks (`tools/bench.rkt`, reported on every CI run), then optimization against
+   them. First results: start-up loads less (2.9 to 2.6 s here); a keystroke in a 5 MB formatted note is O(note size)
+   (#698), the largest gap.
+2. A3's shared worker (#616), measured before more places are added.
+3. A4, "What does this do?" (#619, #653).
+4. #618, Word, Docling and Publishing load on first use, after A7 (owner, 2026-12-21).
+5. A6, capabilities, on the three tiers.
+
+Before the extension API is offered to outside developers (owner, 2026-12-21): a Scribble reference for the stable
+doors (#699), property tests with rackcheck (#700), and tabs as functions over a contracted value (#701).
 
 **Beside it, at lower priority:** 12b (the macOS-only rework list, decisions §12) as one lane, and the other thread's
 plan (developer tools and no-code modes for office workers), which builds on A2 and A4. Item 13's small items go wherever
 a slot is free.
 
 ## 8. Decisions for the owner
+
+Decided on 2026-12-20 and 2026-12-21, recorded in the decisions doc: no limit on the core's size (§14); every file
+format implemented natively in Racket, with other tools as test references only, and FFI decided case by case
+(approved for PDF rendering); Rally, the widget framework, is its own repository included as a submodule (§14, §15);
+third-party extensions require only the stable doors (§15); load on first use after A7.
 
 1. **Capabilities (A6): decided (owner, 2026-12-20): yes, with a grant in Settings.** Third-party extensions declare
    the files, network and programs they use and are held to it. Built-ins stay trusted, and a person can grant more in

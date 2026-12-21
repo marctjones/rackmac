@@ -58,7 +58,7 @@
           [indent-list-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer? (listof edit?))]
           [outdent-list-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer? (listof edit?))]
           [toggle-task-edits (-> document? exact-nonnegative-integer? (listof edit?))]
-          [set-task-edits (-> document? exact-nonnegative-integer? (or/c 'open 'done 'cancelled) (listof edit?))]
+          [set-task-edits (-> document? exact-nonnegative-integer? (or/c 'open 'in-progress 'done 'cancelled) (listof edit?))]
           ;; one front-matter field, read and set on TEXT (edits.rkt); the edit is into `text`
           [front-matter-field (-> string? string? (or/c string? #f))]
           [front-matter-field-edit (-> string? string? string? edit?)]))

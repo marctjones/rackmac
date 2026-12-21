@@ -257,7 +257,7 @@
     (define items
       (for/list ([item (in-list (list-block-children b))] [k (in-naturals)])
         (define marker (if ordered? (string-append (number->string (+ start k)) delim) (string bullet)))
-        (define task (case (list-item-task item) [(open) "[ ] "] [(done) "[x] "] [(cancelled) "[-] "] [else ""]))
+        (define task (case (list-item-task item) [(open) "[ ] "] [(in-progress) "[/] "] [(done) "[x] "] [(cancelled) "[-] "] [else ""]))
         (define body (blocks-lines (list-item-children item) tight?
                                    #:first-bullet (if ordered? #f bullet)))
         (define pad (make-string (max (add1 (string-length marker)) min-width) #\space))

@@ -83,16 +83,21 @@
 (define target #f)
 (define (library-target) target)
 (define (set-library-target! t) (set! target t))
-(define (target-kind) (and target (car target)))
-(define (target-path) (and target (cadr target)))
+;; The target a command reads is the one when it started (add-start-capturer!, A7): a refresh while the palette
+;; asks for a name (the window coming back to the front runs refresh-all!) moves `target` to the open document.
+(add-start-capturer! 'library-target (lambda () target))
+(define (the-target) (started-value 'library-target))
+(define (target-kind) (let ([t (the-target)]) (and t (car t))))
+(define (target-path) (let ([t (the-target)]) (and t (cadr t))))
 (define (target-folder)                   ; a file's actions that need a folder use its folder
   (case (target-kind)
     [(folder root) (target-path)]
     [(file) (path->string (path-only (target-path)))]
     [else #f]))
-(define (target-on-disk?) (and target (or (file-exists? (target-path)) (directory-exists? (target-path)))))
+(define (target-on-disk?) (and (the-target) (or (file-exists? (target-path)) (directory-exists? (target-path)))))
 
-;; A question asked in the middle of an action is a parameter (docs/DEVELOPMENT.md), so tests answer it.
+;; Dialogs that ask something are parameters (docs/DEVELOPMENT.md), so tests answer them.
+
 (define confirm-delete-permanently?
   (make-parameter
    (lambda (name)
@@ -156,7 +161,8 @@
 (define-command (new-library-folder
                  [name (ask-text "Name of the new folder"
                                  #:initial (lambda () (let ([parent (target-folder)])
-                                                        (if parent (base-name (unique-child parent "New Folder")) ""))))])
+                                                        (if parent (base-name (unique-child parent "New Folder")) "")))
+                                 #:describe "a folder name")])
   #:when (lambda () (and (target-folder) (directory-exists? (target-folder))))
   #:icon "book"
   #:aliases ("new folder" "create folder" "add subfolder")
@@ -179,8 +185,8 @@
   (and (not (string=? t "")) (not (member t '("." ".."))) t))
 
 (define-command (rename-library-item
-                 [name (ask-text "New name"
-                                 #:initial (lambda () (let ([p (target-path)]) (if p (base-name p) ""))))])
+                 [name (ask-text "New name" #:initial (lambda () (let ([p (target-path)]) (if p (base-name (string->path p)) "")))
+                                 #:describe "a new name")])
   #:when (lambda () (and (memq (target-kind) '(file folder)) (target-on-disk?)))
   #:icon "edit"
   #:aliases ("rename file" "rename folder" "rename note")
