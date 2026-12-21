@@ -21,14 +21,14 @@
          "../../rally/controls/simple.rkt" "../../rally/elements/text-field.rkt"
          "../../rally/controls/choice.rkt" "../../rally/elements/scroll-area.rkt" "../../rally/controls/menu.rkt"
          "../../rally/host/gui/surface.rkt" "../../rally/theme/default.rkt"
-         (only-in "../../rally/input.rkt" key-event-key event-type) (only-in "tokens.rkt" current-appearance))
+         (only-in "tokens.rkt" current-appearance))
 (provide settings-view make-settings-dialog/rally)
 
 (define (label-for s) (or (setting-label s) (default-title (setting-name s))))
 
 ;; A row's right-click menu: Show Definition for the setting's recorded definition, or none.
 (define (definition-context-menu name)
-  (lambda (el e)
+  (lambda ()
     (define loc (first-definition-site (list (cons 'setting name))))
     (and loc (menu (list (menu-item "Show Definition" (lambda () ((definition-opener) loc))))))))
 (define (format-value v) (if (string? v) v (format "~a" v)))
@@ -44,12 +44,14 @@
     [else (setting-set! name raw)])
   (signal-set! text-signal (format-value (setting-ref name))))
 
-;; One setting's control, for the grid's second column.
-(define (control-for s)
+;; One setting's control, for the grid's second column at row r; on-menu is its right-click menu.
+(define (control-for s #:row r #:context-menu on-menu)
   (define name (setting-name s))
   (define label (label-for s))
   (define code-site (definition-site 'setting-value name))
   (define enabled? (not code-site))
+  ;; the cell's placement and menu go on the control, or on the row that holds it
+  (define-values (gr gc menu*) (if code-site (values 0 0 #f) (values r 1 on-menu)))
   (define control
     (cond
       [(setting-choices s)
@@ -57,18 +59,21 @@
        (define vals (map car pairs))
        (choice (map cdr pairs) #:selection (or (index-of vals (setting-ref name)) 0) #:enabled? enabled?
                 #:name label #:key name
+                #:grid-row gr #:grid-column gc #:context-menu menu*
                 #:on-change (lambda (i) (setting-set! name (list-ref vals i))))]
       [(eq? (setting-contract s) boolean?)
        (checkbox label #:checked? (and (setting-ref name) #t) #:enabled? enabled? #:key name
+                 #:grid-row gr #:grid-column gc #:context-menu menu*
                  #:on-change (lambda (on?) (setting-set! name on?)))]
       [else
        (define text (signal (format-value (setting-ref name))))
        ;; one-way binding: the field shows `text`, so typing is stored there as it happens
        (text-field text #:enabled? enabled? #:name label #:key name #:grow 1
+                   #:grid-row gr #:grid-column gc #:context-menu menu*
                    #:on-change (lambda (raw) (signal-set! text raw))
                    #:on-enter (lambda (raw) (commit-text! s text raw)))]))
   (if code-site
-      (row #:gap 8 #:align 'center
+      (row #:gap 8 #:align 'center #:grid-row r #:grid-column 1 #:context-menu on-menu
              control
              (text (format "Set by ~a" (site-label code-site)) #:style-class 'secondary)
              (button "Show" #:action (lambda () (show-definition! code-site))))
@@ -87,18 +92,13 @@
            (define on-menu (definition-context-menu (setting-name s)))
            (list (and (not boolean-row?)
                       (text (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center #:context-menu on-menu))
-                 (let ([c (control-for s)])
-                   (set-prop! c 'grid-row r) (set-prop! c 'grid-column 1) (set-prop! c 'context-menu on-menu)
-                   c)))))
+                 (control-for s #:row r #:context-menu on-menu)))))
       (column #:gap 6 #:name category
              (text category #:style-class 'heading)
              (apply grid #:columns (list auto (fr 1)) #:rows (for/list ([_ rows]) auto)
                     #:column-gap 12 #:row-gap 4 (filter values cells)))))
   (column #:padding 16 #:gap 12
-         #:on-key (lambda (e)
-                    (case (and (eq? (event-type e) 'key-down) (key-event-key e))
-                      [(enter escape) (close) #t]
-                      [else #f]))
+         #:keys (hash 'enter close 'escape close)
          (scroll-area #:grow 1 (apply column #:gap 16 #:padding 4 sections))
          (row #:gap 8 #:align 'center
                 (column #:grow 1)

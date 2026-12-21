@@ -154,7 +154,7 @@
 (test-case "the row's label offers the same menu; a setting with no recorded definition offers none"
   (define-values (tree hl) (open))
   (define r (headless-root hl))
-  (define lbl (findf (lambda (e) (and (text? e) (equal? (prop-ref e 'text) "St Rally String"))) (element-descendants tree)))
+  (define lbl (findf (lambda (e) (and (text? e) (equal? (property e 'text) "St Rally String"))) (element-descendants tree)))
   (check-not-false lbl)
   (scroll-into-view! hl lbl)
   (let ([b (element-absolute-bounds lbl)])
