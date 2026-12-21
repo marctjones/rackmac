@@ -112,6 +112,7 @@
     "projection.rkt"                      ; lists that are not documents
     "quick-open.rkt"                      ; Quick Open's project search (approved core, lead fp2)
     "recovery.rkt"                        ; crash recovery: backups written, kept and offered (core by the owner, §10)
+    "stop.rkt"                            ; Stop: a command that runs too long can be stopped and undone (A3)
     "search.rkt"                          ; find/replace matching, shared by Find and the Library
     "services-api.rkt"                    ; the shared services extensions use
     "settings.rkt"                        ; the one settings system

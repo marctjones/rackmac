@@ -545,6 +545,26 @@
               [else (values (max 0 (sub1 (sel-range-from m))) (sel-range-from m))]))
       (replace! s e "" #:event 'delete)
       (void))
+    ;; Stop (A3, #615): a mark before a command runs, and the way back to it when the command is stopped.
+    ;; roll-back-to! drops an edit group left open (its edits were never committed: the watchers are told
+    ;; their inverses), then undoes what the command committed, step by step, back to the mark. What it
+    ;; undid stays redoable. #f when the history no longer holds the mark (it stops at the oldest step).
+    (define/public (edit-mark) (history-current (state-history (shared-doc-state sd))))
+    (define/public (roll-back-to! mark)
+      (when pending
+        (define applied (reverse group-changes))
+        (define f (flush group-start applied
+                         (changes-compose* (editor-state-length group-start) (map car applied)) #f))
+        (set! pending #f) (set! group-start #f) (set! group-changes '()) (set! group-depth 0)
+        (set! group-mark-kinds '()) (set! group-ext-marks? #f) (set! group-fields '())
+        (untell-group! f)
+        (when view (send view refresh)))
+      (let loop ()
+        (define now (history-current (state-history (shared-doc-state sd))))
+        (cond [(eqv? now mark) #t]
+              [(not (can-undo?)) #f]
+              [else (undo)
+                    (if (eqv? now (history-current (state-history (shared-doc-state sd)))) #f (loop))])))
     (define/public (can-undo?) (history-can-undo? (state-history (st))))
     (define/public (can-redo?) (history-can-redo? (state-history (st))))
     (define/public (undo)

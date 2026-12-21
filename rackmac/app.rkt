@@ -5,6 +5,7 @@
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
          "appearance.rkt"
          "recovery.rkt"
+         "stop.rkt"                      ; the Stop window for a command that runs too long (A3, #615)
          "ui/settings-dialog.rkt"
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)

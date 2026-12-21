@@ -11,6 +11,7 @@
 (define core-hooks
   '((after-command (name) #t "after a command runs (name: the command's symbol)")
     (before-command (name) #t "before a command runs")
+    (command-stopped (name) #t "a command was stopped (the Stop window): its document goes back to how it was before it ran")
     (after-open-file (buffer) #t "after a file opens in a tab")
     (after-reload (buffer) #t "after a tab is reloaded from its file")
     (reload-refused (buffer) #f "a tab's file could not be reloaded: it is no longer a file Rackmac can show; the tab keeps its text")

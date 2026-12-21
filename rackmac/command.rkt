@@ -7,6 +7,7 @@
          (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms))
 (provide (struct-out command) define-command register-command!
          register-command-role! role-command run-role-command!
+         running-command running-command-ms running-command-run request-stop!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
@@ -228,14 +229,37 @@
       (call-with-command-context (and context-capturer (context-capturer))
                                  (lambda () (run-command/in-context c name given)))))
 
+;; Stop (A3, #615; Emacs's C-g): the outermost command running, as (vector thread name started-ms stopping?),
+;; or #f. request-stop! breaks its thread; the command's run catches that break (and only that one), runs
+;; 'command-stopped so the document it started in goes back to how it was (stop.rkt), and returns as a cancel
+;; does. Pure: stop.rkt shows the Stop window, since the window's own event loop is the one that is busy.
+(define running #f)
+(define (running-command) (let ([r running]) (and r (vector-ref r 1))))
+;; The outermost run itself, an opaque value that is eq? only to itself: one run of a command, not its name.
+(define (running-command-run) running)
+(define (running-command-ms) (let ([r running]) (and r (- (monotonic-ms) (vector-ref r 2)))))
+(define (request-stop!)
+  (define r running)
+  (and r (not (vector-ref r 3))
+       (begin (vector-set! r 3 #t) (break-thread (vector-ref r 0)) #t)))
+
 (define (run-command/in-context c name given)
   (cond
     [(inside-command?) (run-command* c name given #f)]
     [else
      (define started (box #f))
+     (define r (vector (current-thread) name (monotonic-ms) #f))
+     (define outer running)
      (with-handlers ([command-cancelled?
-                      (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))])
-       (run-command* c name given started))]))
+                      (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))]
+                     [(lambda (e) (and (exn:break? e) (vector-ref r 3)))
+                      (lambda (_)
+                        (run-hook 'command-stopped name)
+                        (when (unbox started) (run-hook 'after-command name))
+                        (void))])
+       (dynamic-wind (lambda () (set! running r))
+                     (lambda () (run-command* c name given started))
+                     (lambda () (set! running outer))))]))
 
 ;; ---- the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md) ----------------
 ;; A command edits the tab it started in, even when focus moves while it waits on a dialog. The
