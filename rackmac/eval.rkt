@@ -7,12 +7,14 @@
 ;; extension: main.rkt and the modules beside it) in name order; before them the built-ins (rackmac/ext/). Each is
 ;; loaded as its own "extension" so everything it registers can be unloaded again, and a reload replaces rather than
 ;; duplicates. While an extension loads, `require` follows the fast path's rules (docs/FAST-PATH-PLAN-2026-12-19.md
-;; §2): every core module is public except `private-modules` (rule 1), the core modules and libraries it requires
+;; §2): a third-party extension gets the stable doors only, a built-in the internal tier too, no one `private-modules`
+;; (rule 1); a third party also runs under its declared capabilities (capabilities.rkt, A6); the core modules and libraries it requires
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
-         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt"
+         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter! set-extension-guard!) "hook.rkt"
+         (only-in "capabilities.rkt" read-capabilities no-capabilities make-extension-guard)
          (only-in (submod "editor.rkt" for-loader) set-open-preparer!)
          (only-in "doors.rkt" stable-core-door?)
          (only-in "menu-registry.rkt" call-with-menus-held))
@@ -508,6 +510,21 @@
    (lambda ()
      (define ext (make-extension name path))
      (unless builtin? (hash-set! third-party-records ext #t))
+     ;; A6: a third party loads, and later runs (call-as-extension), under the capabilities it declares
+     (define guard
+       (if builtin?
+           (current-security-guard)
+           (let* ([file (and (path? path) (file-exists? path) path)]
+                  [g (make-extension-guard name (if file (read-capabilities file) no-capabilities)
+                                           (and file (let ([d (path-only (simplify-path (path->complete-path file)))])
+                                                       (and d (simplify-path d))))
+                                           #:open-documents open-document-paths
+                                           #:code (list (if here
+                                                            (simplify-path (build-path here 'up))
+                                                            (let ([x (path-only (simplify-path (path->complete-path (find-system-path 'exec-file))))])
+                                                              (or x (current-directory))))))])
+             (set-extension-guard! ext g)
+             g)))
      (define cust (make-custodian))       ; its threads, ports and subprocesses started while loading (#407)
      (set-extension-custodian! ext cust)
      (with-handlers ([exn:fail? (lambda (e)
@@ -527,6 +544,7 @@
                       [current-load-namespace ens]
                       [current-extension ext]
                       [current-custodian cust]
+                      [current-security-guard guard]
                       [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
          ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
          (hash-set! extension-modules ext (cons ens spec))
@@ -540,6 +558,7 @@
 ;; An extension's name from its file, without ".rkt": "init", "notes", or a folder extension's folder
 ;; ("text-tools") for its main.rkt.
 (define (builtin-path? path) (and (path? path) (builtin-module? path)))
+(define (open-document-paths) (filter path? (for/list ([b (in-list (all-buffers))]) (send b get-path))))
 ;; A module of a built-in: a file of rackmac/ext/ (or of the tests' stand-in for it), or one embedded in the app under
 ;; ext/. The person's ext/ folder is named "ext/..." too (rule 4), but is third-party.
 (define (builtin-module? n)

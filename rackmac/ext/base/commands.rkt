@@ -6,7 +6,7 @@
          "edit-commands.rkt"            ; the editing commands and the helpers below share
          (only-in "../../host.rkt" choose-file set-clipboard-text!)
          "../../command.rkt" "../../keymap.rkt" "../../mode.rkt" "../../hook.rkt" "../../editor.rkt" "../../input.rkt"
-         "../../theme.rkt" "../../picker.rkt" "../../window-shell.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
+         "../../theme.rkt" "../../picker.rkt" "../../window-shell.rkt" "../../saving.rkt" "../../loader-info.rkt" (only-in "../../capabilities.rkt" recent-refusals refusal refusal-description refusal-extension refusal-target refusal-kind grant-capability!) "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
          "../../fileio.rkt" "../../ui/palette.rkt" "../../settings.rkt" "../../appearance.rkt"
          "../../projection.rkt" "projection-commands.rkt" "../../ui/projection-copy.rkt" "../../document-view.rkt"
          (only-in "../../document.rkt" document-supports?) (only-in "../../buffer.rkt" claimed-engine-language)
@@ -293,6 +293,42 @@ TEMPLATE
   #:help "Run your customization files again, replacing what they registered before."
   #:title "Reload Extensions" #:category "Extensions" #:menu #f
   (reload-extensions!))
+
+;; A6 (#656): the person's grant of what a third-party extension was refused (capabilities.rkt). It applies from the
+;; extension's next load, so the extensions reload.
+(define (refusal-spec)
+  (ask-choice "Permission"
+              (lambda () (for/list ([r (in-list (recent-refusals))])
+                           (list (refusal-description r) (format "~a ~a" (refusal-extension r) (refusal-target r))
+                                 (refusal-key r))))
+              #:describe "something an extension was refused"))
+;; A choice's value is a string (a script or a recording replays it): extension, kind and target, tab-separated
+(define (refusal-key r) (format "~a\t~a\t~a" (refusal-extension r) (refusal-kind r) (refusal-target r)))
+(define (key->refusal k)
+  (define parts (string-split k "\t" #:trim? #f))
+  (unless (= 3 (length parts)) (error 'grant-extension-permission "not a refused access: ~s" k))
+  (refusal (car parts) (string->symbol (cadr parts)) (caddr parts)))
+
+(define-command (grant-extension-permission [key (refusal-spec)])
+  #:icon "extensions"
+  #:aliases ("allow extension" "extension permission" "grant permission")
+  #:help "Let a third-party extension do what it was refused: read or write a file, run a program or reach a host. Your extensions reload so it applies."
+  #:title "Grant Extension Permission\u2026" #:category "Extensions" #:menu #f
+  (define r (key->refusal key))
+  (define target (refusal-target r))
+  (define-values (kind what)
+    (case (refusal-kind r)
+      [(read) (values 'read target)]
+      [(write) (values 'write target)]
+      [(execute) (values 'program target)]
+      [else (values 'network (let ([m (regexp-match #rx"^(.*):[0-9]+$" target)]) (and m (cadr m))))]))
+  (cond
+    [(not what) (message "Rackmac does not grant an extension a server of its own (~a)." target)]
+    [else
+     (grant-capability! (refusal-extension r) kind what)
+     (message "~a may now ~a ~a." (refusal-extension r)
+              (case kind [(read) "read"] [(write) "write"] [(program) "run"] [else "connect to"]) what)
+     (reload-extensions!)]))
 
 (define (extension-rows)
   (for/list ([e (in-list (extension-infos))])

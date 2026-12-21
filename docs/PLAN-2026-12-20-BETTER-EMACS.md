@@ -125,7 +125,7 @@ The architecture comes first. Each stage ends with its checks green on all CI sy
 | A3 | Typing never waits: every callback timed (R5), disable-for-session past the budget, a Stop that breaks a command's thread, the index, parsers and spelling in places, then "load on first use" for the 50 ms start-up budget | new, plus the start-up budget | 3 |
 | A4 | Nothing invisible: one "What does this do?" for keys, commands and settings, showing wraps, hooks and overrides with their extensions | new | 4 |
 | A5 | The rest of the core cleanup: the four single slots, Docling's split-view cases, the Word page setting, `eval.rkt`'s library list, the `commands.rkt` split | 3, 4, 5, 6, 7 | 1 |
-| A6 | Capabilities for third-party extensions, built on the three require tiers (decisions §15): the loader refuses internal modules to a third-party extension, and its manifest's files, network and programs are granted in Settings | new | 8 |
+| A6 | **Done (2026-12-21):** the loader refuses internal modules to a third-party extension (rackmac/doors.rkt), and runs it under the files, network and programs its `capabilities` submodule declares plus the person's grants (Grant Extension Permission…); EXT-LOADER-DESIGN §9 | new | 8 |
 | A7 | Commands declared once and shown everywhere: R4 to 0, the five-place test | (ARGS-SWEEP) | 6 |
 
 **Where it stands (2026-12-21, branch `claude/project-thread-nogf02`).** A0, A1, A2 and A7 are done: CI on three
