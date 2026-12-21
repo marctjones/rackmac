@@ -18,9 +18,24 @@
 ;;
 ;; It returns the failures instead of raising, so a caller asserts `(null? failures)` in its own
 ;; rackunit tests; each failure carries the seed, the run and the step that reproduce it.
-(provide lens-law-failures (struct-out lens-failure) lens-failure->string lens-laws)
+(require racket/contract/base)
+(provide (struct-out lens-failure)
+         (contract-out
+          [lens-laws (listof symbol?)]
+          [lens-failure->string (-> lens-failure? string?)]
+          [lens-law-failures
+           (->* (#:seed exact-integer?
+                 #:source (-> pseudo-random-generator? any/c)
+                 #:edit (-> pseudo-random-generator? any/c any/c)
+                 #:get (-> any/c any/c) #:put (-> any/c any/c any/c) #:expect (-> any/c any/c any/c))
+                (#:runs exact-nonnegative-integer? #:steps exact-nonnegative-integer?
+                 #:view=? (-> any/c any/c any/c) #:source=? (-> any/c any/c any/c)
+                 #:identity (or/c #f (-> any/c any/c)) #:undo (or/c #f (-> any/c any/c any/c))
+                 #:untouched (or/c #f (-> any/c any/c any/c any/c))
+                 #:limit exact-positive-integer?)
+                (listof lens-failure?))]))
 
-(define lens-laws '(determinism get-put put-get undo locality exception))
+(define lens-laws '(determinism get-put put-get undo locality round-trip exception))  ; round-trip: state.rkt
 
 ;; law: one of lens-laws. seed, run, step: what reproduces it. source, edit: the source before the
 ;; step and the edit (or #f). detail: a sentence.
