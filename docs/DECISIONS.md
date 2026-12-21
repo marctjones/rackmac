@@ -25,9 +25,8 @@ presented as text".
 **Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
 "Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
 
-**Still open from the same proposal.** Moving the text
-view and the text package into Rally's repository; the layer of Run Selection and the person's own code; which
-design documents to delete; the new milestones and issues.
+**Still open from the same proposal.** The layer of Run Selection and the person's own code; which design documents
+to delete; the new milestones and issues.
 
 ## 2. Freeze the old core now and build the new one beside it (2026-12-21)
 
@@ -57,3 +56,17 @@ core. The cost is accepted: features such as Word and export are missing from th
 **Rejected.** Holding the cut until everything is ported; holding it for a named few.
 
 **Where.** Decision card in the same thread, answered "Delete and file issues", 15:17 UTC.
+
+## 4. The multi-line text view and the text library move into Rally's repository (2026-12-21)
+
+**Decision.** The text library (the rope and edit model, today `rackmac-text`) becomes a neutrally named package in
+the `rally` repository, and the general part of the multi-line editor view (layout, caret, selection, drawing,
+input; today under `rackmac/text-engine/`) becomes a Rally element. Rackmac keeps grammar, structure, Markdown
+styling and link opening. The moved code keeps `contract-out`, its Scribble documentation and its rackunit tests.
+
+**Reason.** A toolkit needs a multi-line editor, and it must not depend on a package of the application built on
+it. The move removes the glue module (`rally-host.rkt`).
+
+**Rejected.** Moving the library only; leaving both in Rackmac.
+
+**Where.** Decision card in the same thread, answered "Move both to Rally", 15:18 UTC. The package name is open.
