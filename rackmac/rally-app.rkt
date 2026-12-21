@@ -15,7 +15,7 @@
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
                   wait-for-windows system-appearance set-app-name!)
          "../rally/menu-bar.rkt"
-         (only-in "../rally/layout.rkt" column)
+         (only-in "../rally/layout.rkt" column row)
          (only-in "../rally/elements/text.rkt" text)
          (only-in "../rally/signal.rkt" signal signal-set!)
          (only-in "../rally/root.rkt" root-focus!)
@@ -24,7 +24,7 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
-         (only-in "eval.rkt" load-builtin-extensions!))
+         (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions builtin-extension-names))
 (provide (contract-out
           [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
@@ -39,7 +39,12 @@
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
-    (load-builtin-extensions! #:only app-extensions)))
+    (load-builtin-extensions! #:only app-extensions)
+    ;; a failure leaves the app without menus or Markdown: say so where the person launching it looks
+    (for ([f (in-list (failed-builtin-extensions))])
+      (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))
+    (for ([name (in-list app-extensions)] #:unless (member name (builtin-extension-names)))
+      (eprintf "rackmac: no built-in extension named ~a\n" name))))
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
 
@@ -121,7 +126,9 @@
   (define view (send doc make-view #f))
   (define editor (text-view-element view #:grow 1))
   (define status (signal (status-of b)))
-  (define tree (column editor (text status)))
+  (define tree (column editor
+                       ;; the status line, inset from the window's edge and rounded corners
+                       (row #:padding 6 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
