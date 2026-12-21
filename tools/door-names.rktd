@@ -1196,4 +1196,22 @@
   wiki-link-alias
   wiki-link-heading
   wiki-link-target
-  wiki-link?))
+  wiki-link?)
+ ("rackmac/ext/note-types/api.rkt"
+  all-note-types
+  define-note-type!
+  field-choice-items
+  find-note-type
+  make-note-field
+  new-typed-note-text
+  note-field-choices
+  note-field-label
+  note-field-name
+  note-field?
+  note-type-doc
+  note-type-fields
+  note-type-folder
+  note-type-name
+  note-type-of
+  note-type-sections
+  note-type?))

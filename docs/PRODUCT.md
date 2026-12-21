@@ -98,9 +98,12 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   never writes a comment or tracked change into a Markdown note. In formats that carry them natively (.docx,
   Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own
   attributed revisions and comments.
-- **Not an IDE, in this iteration.** Coloring, a gutter, read-only review, compare and a Run for Racket scripts;
-  no debugger, terminal, language server or project system. The community may build an IDE on the extension API
-  later; the default product does not become one.
+- **Not an IDE by default; the IDE is an extension** (owner, 2026-12-20). The default product has coloring, a gutter,
+  read-only review, compare and a Run for Racket scripts, and nothing more for programmers. Developer Tools is an
+  extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
+  editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
+  documents never loads it or sees it, and it costs no start-up time when off. Plan:
+  [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
   import and export are the whole integration. No Graph, no sign-in, no mail filing, no PDF viewer or annotation
   engine. Those ideas stay recorded in `DESIGN.md` §10 and in the icebox.

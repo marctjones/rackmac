@@ -5,7 +5,8 @@
          "colors.rkt"
          "worker.rkt"
          "highlight.rkt"
-         "lang-code-engine.rkt")
+         "lang-code-engine.rkt"
+         "racket-editing.rkt")
 ;; What a loader-only test reads from this extension's own instance (eval.rkt's extension-ref; another extension
 ;; may require only api.rkt, so these are no one's API): tests/code-language-extensions-test.rkt.
 (provide code-color-spans code-colors-idle? code-engine-language? code-colorer-registered? racket-token-key)

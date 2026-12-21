@@ -39,6 +39,12 @@
   (check-exn #rx"cannot reload extensions while one is loading"
              (lambda () (parameterize ([current-extension (make-extension "x")]) (reload-extensions!)))))
 
+(test-case "a loaded extension's command may reload (a command runs as its extension, hardening item 10)"
+  (define one (findf (lambda (e) (equal? (extension-name e) "one")) (loaded-extensions)))
+  (check-not-false one)
+  (check-not-exn (lambda () (call-as-extension one reload-extensions!)))
+  (check-true (and (member "One" (map shown (extension-infos))) #t) "the person's files are loaded again"))
+
 (test-case "an init.rkt that reloads at its top level fails with that message, and launch goes on"
   (write! "init.rkt" "#lang racket/base\n(require rackmac/loader-info)\n(reload-extensions!)\n")
   (define echoed (box ""))

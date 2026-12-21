@@ -303,6 +303,9 @@ jobs:
             cat "$H/out.txt"
             grep -qx ok "$H/out.txt"
           done
+      - name: racket/gui's own menu leak (reported upstream, never fails the job; the smoke's handles line gates Rackmac)
+        continue-on-error: true
+        run: racket tools/win-menu-leak.rkt 2000
       - name: App tests, one file at a time
         run: racket tools/sweep.rkt --jobs 2 --log sweep-logs
       - name: What failed (each failing file's report)

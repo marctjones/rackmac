@@ -8,12 +8,30 @@
 (require "owner.rkt")
 (provide register-menu-group-scope! group-applies? group-scope-keys
          register-submenu! (struct-out submenu-spec) submenu-specs
-         set-menus-changed-handler!)
+         set-menus-changed-handler! call-with-menus-held menus-held? defer-menus-rebuild!)
 
 ;; The window sets this to its menu-bar rebuild; until it does (a test with no window, a format loaded
 ;; first) a change draws nothing, and the bar is built from the registries when it is made.
 (define menus-changed (lambda () (void)))
 (define (set-menus-changed-handler! proc) (set! menus-changed proc))
+
+;; Loading or unloading extensions changes the menus once per registration (each command, scope and submenu). The
+;; loader holds the menus while it works, and the bar is rebuilt once at the end: on Windows racket/gui never
+;; destroys a removed menu (RemoveMenu, not DestroyMenu), so each rebuild leaks every menu's USER handle, and a
+;; reload of every built-in (the smoke) reached the process's limit of 10,000 and crashed.
+(define hold-depth 0)
+(define pending? #f)
+(define (menus-held?) (positive? hold-depth))
+(define (defer-menus-rebuild!) (set! pending? #t))
+(define (call-with-menus-held thunk)
+  (dynamic-wind
+   (lambda () (set! hold-depth (add1 hold-depth)))
+   thunk
+   (lambda ()
+     (set! hold-depth (sub1 hold-depth))
+     (when (and (zero? hold-depth) pending?)
+       (set! pending? #f)
+       (menus-changed)))))
 
 ;; A group inside an always-present menu that belongs to one kind of document (a .docx's Track
 ;; Changes in Review, say) is hidden, separator included, while `applies?` is false. A group is the

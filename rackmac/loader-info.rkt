@@ -30,11 +30,17 @@
             'meta (deep-copy (extension-meta e))
             'counts (deep-copy (extension-counts e)))))
 
-;; Reload Extensions. An init.rkt that called this at its top level would reload itself without end.
+;; Reload Extensions. An init.rkt that called this at its top level would reload itself without end, so it is refused
+;; while an extension is loading (current, and not yet in the loaded list). Since a command runs as its extension
+;; (hardening item 10), Base's Reload Extensions and Developer Tools' reload on save arrive with their extension
+;; current; the reload runs as the loader's own, outside it, so the person's files are not that extension's work.
+(define app-custodian (current-custodian))
 (define (reload-extensions!)
-  (when (current-extension)
+  (define e (current-extension))
+  (when (and e (not (memq e (loaded-extensions))))
     (error 'reload-extensions! "cannot reload extensions while one is loading"))
-  (load-init!)
+  (parameterize ([current-extension #f] [current-custodian app-custodian])
+    (load-init!))
   (void))
 
 ;; ---- typing never waits (stage A3) ---------------------------------------------------------------------------------
