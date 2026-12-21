@@ -3,7 +3,7 @@
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
          racket/class racket/gui/base
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
-         "appearance.rkt"
+         "appearance.rkt" "ui/appearance-menu.rkt"
          "recovery.rkt"
          "ui/settings-dialog.rkt"
          "ui/panels-gui.rkt"             ; the right-hand slot and panel dialogs, on racket/gui

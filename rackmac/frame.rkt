@@ -6,7 +6,7 @@
 ;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
 ;; as for any document. A blank canvas stands in only when there is none.
 (require racket/class racket/gui/base racket/list racket/string
-         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "menu-model.rkt" "theme.rkt" "gui-host.rkt" "platform.rkt" "owner.rkt"
+         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "menu-model.rkt" "theme.rkt" "gui-host.rkt" "window-shell.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
          (only-in "saving.rkt" confirm-close-buffer? quit-app!)
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
@@ -33,8 +33,12 @@
 
 ;; The window's rows, top to bottom. Every show/hide goes through here.
 (define show-toolbar? #t)
-(define (toolbar-shown?) show-toolbar?)
-(define (set-toolbar-shown! on?) (set! show-toolbar? (and on? #t)) (layout-rows!))
+;; The toolbar and full screen, for the View commands (window-shell.rkt).
+(set-window-shell!
+ (window-shell (lambda () show-toolbar?)
+               (lambda (on?) (set! show-toolbar? (and on? #t)) (layout-rows!))
+               (lambda () (and frame (send frame is-fullscreened?)))
+               (lambda (on?) (when frame (send frame fullscreen on?)))))
 (define (layout-rows!)
   (send frame change-children
         (lambda (cs) (append (if show-toolbar? (list toolbar) '())

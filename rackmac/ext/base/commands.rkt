@@ -6,7 +6,7 @@
          "edit-commands.rkt"            ; the editing commands and the helpers below share
          (only-in "../../../rally/host/window.rkt" choose-file set-clipboard-text!)
          "../../command.rkt" "../../keymap.rkt" "../../mode.rkt" "../../hook.rkt" "../../editor.rkt" "../../input.rkt"
-         "../../theme.rkt" "../../picker.rkt" "../../frame.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
+         "../../theme.rkt" "../../picker.rkt" "../../window-shell.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
          "../../fileio.rkt" "../../ui/palette.rkt" "../../settings.rkt" "../../appearance.rkt"
          "../../projection.rkt" "projection-commands.rkt" "../../ui/projection-copy.rkt" "../../document-view.rkt"
          (only-in "../../document.rkt" document-supports?) (only-in "../../buffer.rkt" claimed-engine-language)
@@ -370,6 +370,7 @@ TEMPLATE
   #:help "Show or hide the row of buttons above the tabs."
   #:icon "more"
   #:title "Show Toolbar" #:menu "View" #:menu-order 20
+  #:when has-window-shell?
   #:checked toolbar-shown?
   (set-toolbar-shown! (not (toolbar-shown?))))
 
@@ -379,8 +380,8 @@ TEMPLATE
   #:help "Fill the whole screen with the window, or return to normal."
   #:title "Toggle Full Screen" #:menu "View" #:menu-order 32
   #:keys/mac ("Ctrl-Mod-f") #:keys/windows ("F11")
-  (define f (main-frame))
-  (when f (send f fullscreen (not (send f is-fullscreened?)))))
+  #:when has-window-shell?
+  (set-full-screen! (not (full-screen?))))
 
 (define-command (toggle-theme)
   #:icon "theme"

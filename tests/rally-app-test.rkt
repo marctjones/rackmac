@@ -65,3 +65,7 @@
   (((mb 'menu-command*-action) (item "Edit" "Undo")))
   (step!)
   (check-false (string-contains? (dump) "X")))
+
+(test-case "the app ran without loading racket/gui, its extensions included"
+  ;; the static check (tests/gui-free-test.rkt) cannot see the loader's dynamic requires
+  (check-false (module-declared? 'racket/gui/base #f)))

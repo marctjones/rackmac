@@ -9,7 +9,9 @@
 ;; RACKMAC_CHECK_DUMP=path: after every command and when the window closes, the document's text and
 ;; its Markdown view (formatted or source) are written there, for checks that drive the app from
 ;; outside (the Mac's GUI checks).
-(require racket/class racket/list racket/file racket/string racket/contract/base
+(require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
+         (only-in "host.rkt" set-host-window!)
+         racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
                   wait-for-windows system-appearance set-app-name!)
          "../rally/menu-bar.rkt"
@@ -29,7 +31,6 @@
           [rally-app-dump (-> string?)]
           [main (-> path-string? any)]))
 
-(set-text-view-class! text-view-rally%)
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
@@ -121,10 +122,11 @@
   (define editor (text-view-element view #:grow 1))
   (define status (signal (status-of b)))
   (define tree (column editor (text status)))
-  (define win (open-window tree #:title "Rackmac" #:width w #:height h
+  (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
                                                  (if (eq? mode 'dark) dark-theme light-theme))))
+  (set-host-window! win)   ; the save panel and alerts attach to it
   (root-focus! (window-root win) editor)
   (define (refresh!)
     (signal-set! status (status-of b))

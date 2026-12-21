@@ -8,7 +8,7 @@
 ;;
 ;; (text-view-element view) is the element for a view made with text-view-rally%; documents make such
 ;; views once set-text-view-class! has installed text-view-rally% (rally-host.rkt).
-(require racket/class racket/contract/base
+(require (only-in racket/math exact-ceiling) racket/class racket/contract/base
          "view-core.rkt"
          (only-in "../../rally/element.rkt" define-element properties element-data element-bounds invalidate!
                   element-root element-owner has-state? property)
@@ -88,7 +88,9 @@
     (define/public (refresh) (when el (invalidate! el '(paint))))
     (define/public (get-client-size)
       (if el
-          (let ([b (element-bounds el)]) (values (max 1 (rect-w b)) (max 1 (rect-h b))))
+          ;; whole pixels, as racket/gui's canvas gives them: layout may hand a fractional size
+          (let ([b (element-bounds el)])
+            (values (max 1 (exact-ceiling (rect-w b))) (max 1 (exact-ceiling (rect-h b)))))
           (values 1 1)))
     (define/public (is-shown?) (and el (root-of el) #t))
     (define/public (focus) (define r (and el (root-of el))) (when r (root-focus! r el)))
