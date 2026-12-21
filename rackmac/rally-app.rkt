@@ -11,7 +11,7 @@
 ;; outside (the Mac's GUI checks).
 (require racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
-                  wait-for-windows system-appearance)
+                  wait-for-windows system-appearance set-app-name!)
          "../rally/menu-bar.rkt"
          (only-in "../rally/layout.rkt" column)
          (only-in "../rally/elements/text.rkt" text)
@@ -34,6 +34,7 @@
           [main (-> path-string? any)]))
 
 (set-text-view-class! text-view-rally%)
+(set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
 
