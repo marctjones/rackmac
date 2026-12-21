@@ -27,6 +27,7 @@
          (only-in "../rackmac/document-kind.rkt" kind-signature)
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")   ; Markdown notes in the engine
          (only-in "../rackmac/ui/panel-view.rkt" panel-view%)
+         "../rackmac/ui/panels-gui.rkt"   ; the window's panel shell, which app.rkt loads in the app
          (only-in "../rackmac/ui/tokens.rkt" token token-hex)
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/ext-marks.rkt"
