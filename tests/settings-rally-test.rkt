@@ -7,9 +7,9 @@
          "../rackmac/settings.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-rally.rkt"
-         "../rally/element.rkt" "../rally/root.rkt" "../rally/geom.rkt" "../rally/a11y.rkt"
-         "../rally/controls/simple.rkt" "../rally/elements/text-input.rkt" "../rally/controls/chooser.rkt"
-         "../rally/elements/scroll.rkt" "../rally/controls/menu.rkt" (only-in "../rally/elements/pressable.rkt" pressable-text)
+         "../rally/element.rkt" "../rally/root.rkt" "../rally/geom.rkt" "../rally/accessibility.rkt"
+         "../rally/controls/simple.rkt" "../rally/elements/text-field.rkt" "../rally/controls/choice.rkt"
+         "../rally/elements/scroll-area.rkt" "../rally/controls/menu.rkt" (only-in "../rally/elements/button.rkt" button-text)
          "../rally/theme/default.rkt" "../rally/host/headless.rkt"
          (only-in "../rackmac/definition-site.rkt" definition-opener first-definition-site set-site! restore-site!))
 
@@ -29,10 +29,10 @@
   (scroll-into-view! hl el)
   (let ([b (element-absolute-bounds el)]) (headless-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))))
 (define (scroll-into-view! hl el)
-  (define sv (findf scroll-view? (element-ancestors el)))
+  (define sv (findf scroll-area? (element-ancestors el)))
   (when sv
-    (scroll-view-scroll-to! sv (- (rect-y (element-absolute-bounds el)) (rect-y (element-absolute-bounds sv))
-                                  (- (scroll-view-offset sv))))
+    (scroll-area-scroll-to! sv (- (rect-y (element-absolute-bounds el)) (rect-y (element-absolute-bounds sv))
+                                  (- (scroll-area-offset sv))))
     (headless-frame! hl)))
 (define (focus! hl el) (root-focus! (headless-root hl) el) (headless-frame! hl))
 (define (type! hl s) (for ([c s]) (headless-key! hl c)))
@@ -44,18 +44,18 @@
   (for ([s (in-list (all-settings))])
     (check-not-false (row tree (setting-name s)) (format "~a has a row" (setting-name s))))
   (check-true (checkbox? (row tree 'st-rally-bool)))
-  (check-true (chooser? (row tree 'st-rally-choice)))
-  (check-true (text-input? (row tree 'st-rally-number)))
-  (check-true (text-input? (row tree 'st-rally-string)))
-  (check-true (chooser? (row tree 'editor-theme)) "a #:choices setting is a chooser"))
+  (check-true (choice? (row tree 'st-rally-choice)))
+  (check-true (text-field? (row tree 'st-rally-number)))
+  (check-true (text-field? (row tree 'st-rally-string)))
+  (check-true (choice? (row tree 'editor-theme)) "a #:choices setting is a chooser"))
 
 (define (flatten-groups n)
   (append (if (eq? (car n) 'group) (list n) '()) (append-map flatten-groups (fifth n))))
 
-(test-case "rows are grouped by category, each a named group in the semantic tree"
+(test-case "rows are grouped by category, each a named group in the accessibility tree"
   (define-values (tree hl) (open))
-  (check-not-false (member "Dialog Test" (map second (flatten-groups (semantic-tree tree)))))
-  (check-not-false (member "Appearance" (map second (flatten-groups (semantic-tree tree))))))
+  (check-not-false (member "Dialog Test" (map second (flatten-groups (accessibility-tree tree)))))
+  (check-not-false (member "Appearance" (map second (flatten-groups (accessibility-tree tree))))))
 
 (test-case "a checkbox applies its setting live"
   (define-values (tree hl) (open))
@@ -91,17 +91,17 @@
     (select-all-and-type! hl tf "seven") (headless-key! hl 'enter))
   (check-equal? (setting-ref 'st-rally-number) 7)
   (check-regexp-match #rx"is not a number" (cadr seen))
-  (check-equal? (text-input-value tf) "7" "the field snaps back")
+  (check-equal? (text-field-value tf) "7" "the field snaps back")
   (parameterize ([error-reporter (lambda (who e) (set! seen (list who e)))])
     (select-all-and-type! hl tf "-5") (headless-key! hl 'enter))
   (check-equal? (setting-ref 'st-rally-number) 7)
   (check-regexp-match #rx"does not satisfy its contract" (cadr seen))
-  (check-equal? (text-input-value tf) "7"))
+  (check-equal? (text-field-value tf) "7"))
 
 (test-case "Edit as Code and Close; Return and Escape close when nothing else takes them"
   (define closed 0) (define edited 0)
   (define-values (tree hl) (open #:close (lambda () (set! closed (add1 closed))) #:edit (lambda () (set! edited (add1 edited)))))
-  (define (button-named s) (findf (lambda (e) (and (button? e) (equal? (pressable-text e) s))) (element-descendants tree)))
+  (define (button-named s) (findf (lambda (e) (and (button? e) (equal? (button-text e) s))) (element-descendants tree)))
   (click! hl (button-named "Edit as Code"))
   (check-equal? edited 1)
   (click! hl (button-named "Close"))
@@ -114,8 +114,8 @@
 
 (test-case "the body scrolls and the buttons stay below it, in a short window"
   (define-values (tree hl) (open #:height 260))
-  (define sv (findf scroll-view? (element-descendants tree)))
-  (define close (findf (lambda (e) (and (button? e) (equal? (pressable-text e) "Close"))) (element-descendants tree)))
+  (define sv (findf scroll-area? (element-descendants tree)))
+  (define close (findf (lambda (e) (and (button? e) (equal? (button-text e) "Close"))) (element-descendants tree)))
   (check-true (<= (rect-bottom (element-absolute-bounds close)) 260) "Close is on screen")
   (check-false (memq sv (element-ancestors close)) "Close is outside the scroller")
   ;; Tab through every control: each one the focus reaches is shown
@@ -154,7 +154,7 @@
 (test-case "the row's label offers the same menu; a setting with no recorded definition offers none"
   (define-values (tree hl) (open))
   (define r (headless-root hl))
-  (define lbl (findf (lambda (e) (and (label? e) (equal? (prop-ref e 'text) "St Rally String"))) (element-descendants tree)))
+  (define lbl (findf (lambda (e) (and (text? e) (equal? (prop-ref e 'text) "St Rally String"))) (element-descendants tree)))
   (check-not-false lbl)
   (scroll-into-view! hl lbl)
   (let ([b (element-absolute-bounds lbl)])

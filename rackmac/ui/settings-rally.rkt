@@ -2,10 +2,10 @@
 ;; The Settings dialog on Rally (the proving slice's port, issue #666): the same rows as
 ;; settings-dialog.rkt, built as one Rally tree in one canvas instead of a racket/gui panel tree
 ;; with a canvas per control. The view is a function of the registry (`settings-view`), so tests
-;; drive it headless, by keys and clicks, and compare its semantic tree.
+;; drive it headless, by keys and clicks, and compare its accessibility tree.
 ;;
 ;; Behaviour kept from settings-dialog.rkt: one row per registered setting, grouped by category in
-;; a scrolling body with the buttons below it; a #:choices setting is a chooser, a boolean a
+;; a scrolling body with the buttons below it; a #:choices setting is a choice, a boolean a
 ;; checkbox, anything else a text field applied on Return (a number parsed first; a bad value
 ;; reported and the field put back); a value set by code is shown read-only with "Set by ..." and
 ;; Show; Edit as Code and Close (Return closes, Escape closes); a right-click on a row's label or
@@ -18,10 +18,10 @@
          "../definition-site.rkt" "../show-definition.rkt"
          (only-in "settings-dialog.rkt" settings-dialog-height-cap edit-settings-as-code!)
          "../../rally/signal.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
-         "../../rally/controls/simple.rkt" "../../rally/elements/text-input.rkt"
-         "../../rally/controls/chooser.rkt" "../../rally/elements/scroll.rkt" "../../rally/controls/menu.rkt"
+         "../../rally/controls/simple.rkt" "../../rally/elements/text-field.rkt"
+         "../../rally/controls/choice.rkt" "../../rally/elements/scroll-area.rkt" "../../rally/controls/menu.rkt"
          "../../rally/host/gui/surface.rkt" "../../rally/theme/default.rkt"
-         (only-in "../../rally/input.rkt" ev-key ev-type) (only-in "tokens.rkt" current-appearance))
+         (only-in "../../rally/input.rkt" key-event-key event-type) (only-in "tokens.rkt" current-appearance))
 (provide settings-view make-settings-dialog/rally)
 
 (define (label-for s) (or (setting-label s) (default-title (setting-name s))))
@@ -55,7 +55,7 @@
       [(setting-choices s)
        (define pairs (setting-choices s))
        (define vals (map car pairs))
-       (chooser (map cdr pairs) #:selection (or (index-of vals (setting-ref name)) 0) #:enabled? enabled?
+       (choice (map cdr pairs) #:selection (or (index-of vals (setting-ref name)) 0) #:enabled? enabled?
                 #:name label #:key name
                 #:on-change (lambda (i) (setting-set! name (list-ref vals i))))]
       [(eq? (setting-contract s) boolean?)
@@ -64,14 +64,14 @@
       [else
        (define text (signal (format-value (setting-ref name))))
        ;; one-way binding: the field shows `text`, so typing is stored there as it happens
-       (text-input text #:enabled? enabled? #:name label #:key name #:grow 1
+       (text-field text #:enabled? enabled? #:name label #:key name #:grow 1
                    #:on-change (lambda (raw) (signal-set! text raw))
                    #:on-enter (lambda (raw) (commit-text! s text raw)))]))
   (if code-site
-      (stack #:orientation 'horizontal #:gap 8 #:align 'center
+      (row #:gap 8 #:align 'center
              control
-             (label (format "Set by ~a" (site-label code-site)) #:style-class 'secondary)
-             (button "Show" #:on-click (lambda (e) (show-definition! code-site))))
+             (text (format "Set by ~a" (site-label code-site)) #:style-class 'secondary)
+             (button "Show" #:action (lambda () (show-definition! code-site))))
       control))
 
 ;; The whole dialog's content. close: what Close and Escape do; edit-as-code: the other button.
@@ -86,24 +86,24 @@
            (define boolean-row? (and (not (setting-choices s)) (eq? (setting-contract s) boolean?)))
            (define on-menu (definition-context-menu (setting-name s)))
            (list (and (not boolean-row?)
-                      (label (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center #:context-menu on-menu))
+                      (text (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center #:context-menu on-menu))
                  (let ([c (control-for s)])
                    (set-prop! c 'grid-row r) (set-prop! c 'grid-column 1) (set-prop! c 'context-menu on-menu)
                    c)))))
-      (stack #:gap 6 #:name category
-             (label category #:style-class 'heading)
+      (column #:gap 6 #:name category
+             (text category #:style-class 'heading)
              (apply grid #:columns (list auto (fr 1)) #:rows (for/list ([_ rows]) auto)
                     #:column-gap 12 #:row-gap 4 (filter values cells)))))
-  (stack #:padding 16 #:gap 12
+  (column #:padding 16 #:gap 12
          #:on-key (lambda (e)
-                    (case (and (eq? (ev-type e) 'key-down) (ev-key e))
+                    (case (and (eq? (event-type e) 'key-down) (key-event-key e))
                       [(enter escape) (close) #t]
                       [else #f]))
-         (scroll-view #:grow 1 (apply stack #:gap 16 #:padding 4 sections))
-         (stack #:orientation 'horizontal #:gap 8 #:align 'center
-                (stack #:grow 1)
-                (button "Edit as Code" #:on-click (lambda (e) (edit-as-code)))
-                (button "Close" #:style-class 'accent #:on-click (lambda (e) (close))))))
+         (scroll-area #:grow 1 (apply column #:gap 16 #:padding 4 sections))
+         (row #:gap 8 #:align 'center
+                (column #:grow 1)
+                (button "Edit as Code" #:action (lambda () (edit-as-code)))
+                (button "Close" #:style-class 'accent #:action (lambda () (close))))))
 
 ;; Builds the dialog, unshown, as make-settings-dialog does: (values dialog surface).
 (define (follow-appearance) (if (eq? current-appearance 'dark) dark-theme light-theme))
