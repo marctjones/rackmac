@@ -16,12 +16,12 @@
          (only-in "../rackmac/recovery.rkt" recovery-decide! list-snapshots delete-snapshot! snapshot-id snapshot-buffer!)
          (only-in "../rackmac/hook.rkt" add-hook! remove-hook! run-hook set-launch-finished!)
          (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
-         (only-in "../rackmac/settings.rkt" setting-set!)
+         (only-in "../rackmac/settings.rkt" setting-set! find-setting)
          (only-in "../rackmac/platform.rkt" config-dir)
          (only-in "../rackmac/store.rkt" store-set!)
          (only-in "../rackmac/editor.rkt" open-file! kill-buffer! visible-buffers new-buffer!)
          (only-in "../rackmac/buffer-api.rkt" insert-text)
-         (only-in "../rackmac-markdown/ast.rkt" heading-keywords default-heading-keywords))
+         (only-in "../rackmac-markdown/ast.rkt" heading-keywords))
 
 (define dir (make-temporary-directory "rackmac-lib-launch-order~a"))
 (define a (build-path dir "Session note.md"))
@@ -82,9 +82,6 @@
     (check-equal? (open-names) '())
     (forget-launch!))
 
-  (test-case "the heading-keyword setting, in Library's namespace, sets the Markdown library's keywords"
-    (setting-set! 'heading-state-keywords "NOW LATER")
-    (check-equal? (heading-keywords) '("NOW" "LATER"))))
-
-(test-case "unloading Library puts the Markdown library's default keywords back"
-  (check-equal? (heading-keywords) default-heading-keywords))
+  (test-case "Library defines no heading-keyword setting: a note's states are its own (#762)"
+    (check-false (find-setting 'heading-state-keywords))
+    (check-false (heading-keywords) "each note's own workflow")))

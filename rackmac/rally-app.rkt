@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Rackmac on Rally, with racket/gui never loaded (rally#20's proof of concept, rackmac#703): one
-;; window holding the current document's engine view (text-engine/view-rally.rkt) and a status line,
+;; window holding the current document's view and a status line: the engine view
+;; (text-engine/view-rally.rkt) for text, or a document-view<%>'s own Rally element (a table's grid),
 ;; the menu bar built from the command registry, and the core and Markdown loaded without the window
 ;; system. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
 ;;
@@ -23,6 +24,8 @@
          (only-in "../rally/theme/default.rkt" light-theme dark-theme)
          "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
          (only-in "text-engine/document.rkt" engine-document-of)
+         (only-in "document-view.rkt" document-view<%> buffer-document)
+         (only-in "menu-registry.rkt" menu-scope)
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
@@ -35,10 +38,11 @@
 
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
-;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
-(define app-extensions '("base" "markdown" "find" "session-and-file-changes"))
+;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
+;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find and the file-changed banner.
+(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "find" "session-and-file-changes")
+(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
@@ -54,7 +58,7 @@
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
 
-(define menu-order '("File" "Edit" "Format" "View" "Tools" "Help"))
+(define menu-order '("File" "Edit" "Format" "Table" "View" "Tools" "Help"))
 
 ;; A command's first single-key binding as a menu shortcut: '(meta #\s) for Mod-s on macOS.
 (define (shortcut-of name)
@@ -74,7 +78,10 @@
 ;; Each menu's commands by #:menu-order, a separator where the tens digit (the group) changes.
 (define (rally-app-menu-bar)
   (define by-menu
-    (for/fold ([h (hash)]) ([c (in-list (all-commands))] #:when (member (command-menu c) menu-order))
+    (for/fold ([h (hash)]) ([c (in-list (all-commands))]
+                            #:when (member (command-menu c) menu-order)
+                            ;; a menu scoped to a kind of document (Table) is on the bar only for it
+                            #:when (let ([applies? (menu-scope (command-menu c))]) (or (not applies?) (applies?))))
       (hash-update h (command-menu c) (lambda (l) (cons c l)) '())))
   (apply menu-bar
          (for/list ([title (in-list menu-order)] #:when (hash-ref by-menu title #f))
@@ -108,7 +115,10 @@
 
 (define (buffer-text b)
   (define d (engine-document-of b))
-  (if d (text->string (editor-state-text (send d get-state))) ""))
+  (define doc (buffer-document b))
+  (cond [d (text->string (editor-state-text (send d get-state)))]
+        [doc (send doc document-text)]
+        [else ""]))
 
 (define (write-dump!)
   (define p (getenv "RACKMAC_CHECK_DUMP"))
@@ -128,10 +138,20 @@
   (unless (file-exists? p) (call-with-output-file p void))
   (define b (open-file! p))
   (set-current-buffer! b)
-  (define doc (engine-document-of b))
-  (unless doc (raise-arguments-error 'open-rally-app "the file did not open in the text engine" "file" p))
-  (define view (send doc make-view #f))
-  (define editor (text-view-element view #:grow 1))
+  ;; the document's view: the engine's for text; a document-view<%>'s object answers get-element (what
+  ;; the window shows) and get-focus-element (what takes the keyboard)
+  (define engine-doc (engine-document-of b))
+  (define doc (buffer-document b))
+  (define-values (editor focus-el appearance-changed!)
+    (cond
+      [engine-doc
+       (define view (send engine-doc make-view #f))
+       (define el (text-view-element view #:grow 1))
+       (values el el (lambda () (send view appearance-changed!)))]
+      [(and doc (is-a? doc document-view<%>))
+       (define view (send doc make-view #f))
+       (values (send view get-element) (send view get-focus-element) void)]
+      [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" p)]))
   (define status (signal (status-of b)))
   ;; the bars features register above and below the document: the file-change banner, Find
   (define-values (bars above below) (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of b)))))
@@ -141,14 +161,14 @@
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
-                           #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
+                           #:follow-appearance (lambda (mode) (set-theme! mode) (appearance-changed!)
                                                  (if (eq? mode 'dark) dark-theme light-theme))
                            ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
                            #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
-  (root-focus! (window-root win) editor)
+  (root-focus! (window-root win) focus-el)
   ;; a bar closing or a banner answered gives the document the keyboard back
-  (add-hook! 'focus-editor (lambda () (unless (window-closed? win) (root-focus! (window-root win) editor))))
+  (add-hook! 'focus-editor (lambda () (unless (window-closed? win) (root-focus! (window-root win) focus-el))))
   (define (refresh!)
     (signal-set! status (status-of b))
     (set-menu-bar! (rally-app-menu-bar))

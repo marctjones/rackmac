@@ -86,6 +86,11 @@
   command-icon
   command-shortcut
   command-title
+  contribution-role
+  contribution-site
+  contribution-what
+  contribution-who
+  contribution?
   current-answers
   current-buffer
   declare-extension!
@@ -173,6 +178,8 @@
   is-a?
   is-a?/c
   kill-buffer!
+  language-info
+  language-names
   make-engine-field
   make-engine-provider
   make-exn:fail:object
@@ -289,11 +296,14 @@
   set-font-size!
   set-panel-shown!
   set-theme!
+  setting-info
+  setting-names
   setting-ref
   setting-save!
   setting-set!
   show-messages!
   show-panel-dialog!
+  source-label
   state-field-name
   state-field-value
   state-field?
@@ -345,6 +355,7 @@
   ui-parent
   unbind-key!
   unregister-panel!
+  what-does
   with-method
   wrap-command!
   writable<%>)
@@ -683,6 +694,11 @@
   command-icon
   command-shortcut
   command-title
+  contribution-role
+  contribution-site
+  contribution-what
+  contribution-who
+  contribution?
   current-answers
   current-buffer
   declare-extension!
@@ -771,6 +787,8 @@
   is-a?
   is-a?/c
   kill-buffer!
+  language-info
+  language-names
   make-engine-field
   make-engine-provider
   make-exn:fail:object
@@ -887,11 +905,14 @@
   set-font-size!
   set-panel-shown!
   set-theme!
+  setting-info
+  setting-names
   setting-ref
   setting-save!
   setting-set!
   show-messages!
   show-panel-dialog!
+  source-label
   state-field-name
   state-field-value
   state-field?
@@ -943,6 +964,7 @@
   ui-parent
   unbind-key!
   unregister-panel!
+  what-does
   with-method
   wrap-command!
   writable<%>)

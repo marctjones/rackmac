@@ -9,7 +9,7 @@
          (struct-out command) define-command register-command!
          register-command-role! role-command run-role-command!
          running-command running-command-ms running-command-run request-stop!
-         find-command all-commands run-command run-command/safe
+         find-command all-commands run-command run-command/safe command-owner-name
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
          default-key-strings command-menu-label
@@ -651,6 +651,11 @@
           (wrap-entry-site w))))
 
 (define (extension-who e) (let ([n (extension-name e)]) (if (string? n) n (format "~a" n))))
+;; The extension that registered command NAME, by the name it declared (as command-wraps names), or #f: Rackmac's
+;; own, or no such command.
+(define (command-owner-name name)
+  (define e (hash-ref owners name #f))
+  (and e (let ([n (hash-ref (extension-meta e) 'name #f)]) (if n (format "~a" n) (extension-who e)))))
 
 (define (command-title-of name)
   (define c (hash-ref registry name #f))

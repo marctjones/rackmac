@@ -156,6 +156,7 @@
     [(done) (send dc draw-line (+ x (* 0.2 s)) (+ y (* 0.55 s)) (+ x (* 0.42 s)) (+ y (* 0.78 s)))
             (send dc draw-line (+ x (* 0.42 s)) (+ y (* 0.78 s)) (+ x (* 0.82 s)) (+ y (* 0.22 s)))]
     [(cancelled) (send dc draw-line (+ x (* 0.2 s)) (+ y (* 0.5 s)) (+ x (* 0.8 s)) (+ y (* 0.5 s)))]
+    [(in-progress) (send dc draw-line (+ x (* 0.5 s)) (+ y (* 0.2 s)) (+ x (* 0.2 s)) (+ y (* 0.8 s)))]
     [else (void)]))
 
 ;; --- onto a file ------------------------------------------------------------------------------

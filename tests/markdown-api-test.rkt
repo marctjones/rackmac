@@ -29,9 +29,7 @@
 ;; Taken today and left out ON PURPOSE (docs/MARKDOWN-API-DESIGN.md §2, "Left out"), with where each goes:
 (define left-out
   (hasheq 'document "a struct constructor and struct-copy's binding: `document-with-children` is MD-3's open ask (EXTENSION-API-BACKLOG)"
-          'heading-keywords "the library's list: the Library's setting `heading-state-keywords` pushes it in with set-heading-keywords!"
-          'add-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
-          'remove-heading-keywords-listener! "Markdown's own reparse on a keyword change (md-engine-styles.rkt), with its undo"
+          'heading-keywords "a parse-time override for tests and the grammar: a note's own `workflow:` decides its keywords (#762)"
           'selection-range "an alias of `buffer-selection`, which rackmac/api has"
           ;; Markdown's structure provider (md-structure.rkt) owns the engine's incremental parse
           'make-parse-memo "the incremental parser: Markdown's structure provider (md-structure.rkt) keeps the tree"
@@ -99,8 +97,8 @@
   (check-true (md:heading-line-at? doc (md:block-start h)))
   (check-false (md:heading-line-at? doc (string-length note)))
   (define es (md:cycle-heading-keyword-edits doc (md:block-start h)))
-  (check-equal? (md:apply-edits note es) (string-replace note "# TODO File" "# WAITING File"))
-  (check-true (and (memq (md:heading-keyword-style-role (car (md:block-inlines h)))
+  (check-equal? (md:apply-edits note es) (string-replace note "# TODO File" "# DOING File") "the built-in workflow's next word")
+  (check-true (and (memq (md:heading-keyword-style-role (car (md:block-inlines h)) (md:document-workflow doc))
                          '(keyword keyword-open keyword-waiting keyword-done))
                    #t))
   (check-exn exn:fail:contract? (lambda () (md:heading-keyword-style-role))))

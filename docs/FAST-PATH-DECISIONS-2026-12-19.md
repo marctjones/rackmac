@@ -371,3 +371,19 @@ as large as it needs to be to be a better emacs than emacs. Rally is a good name
   - rackcheck is a test-only dependency, for property tests (#700).
   - Extensions use tabs through plain functions over a contracted tab value, not `buffer%` objects; classes stay
     only for providers of a new kind of document, and the built-ins migrate to the functions (#701).
+
+## 16. Typing speed: normal notes gate, huge notes are best effort (owner, 2026-12-21)
+
+Owner: "Don't block on laggines[s] for huge files but do it for small files or normal size files."
+
+- **Normal note:** up to 512 KB. Typing in one stays within 16 ms a key, keystroke to frame (one 60 Hz refresh).
+  A change that breaks this does not merge.
+- **How it is gated:** CI's `latency` job runs `tools/bench.rkt --gate` on a 512 KB note (the 300 KB fixture and
+  more of it), plain and formatted. It checks what one keystroke allocates against `tools/bench-budgets.rktd`'s
+  `gate` entries, not its time: allocation does not change with a shared machine's load (#717). The budgets are
+  calibrated so that they sit just under 16 ms at the measured rate (Linux, 2026-12-21: 512 KB plain 1185 KB and about
+  4 ms a key, formatted 6470 KB and about 10 ms).
+- **Huge notes** (the 5 MB benchmark): best effort. Their numbers are reported on every run and never block a
+  merge or a stage. #698 step 2 and the A3 worker still aim to bring them down.
+- Times stay reported against their 16 ms budget, and the A/B check against main still fails a change that makes
+  typing more than 25% slower.

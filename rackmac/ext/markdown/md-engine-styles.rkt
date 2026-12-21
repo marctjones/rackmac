@@ -37,8 +37,7 @@
          (only-in "../../text-engine/note-view.rkt" note-view-effect note-view-transaction state-source-view?)
          (prefix-in md: "../../../rackmac-markdown/main.rkt")
          "../../text-engine/role-styles.rkt"
-         (only-in "md-heading-state.rkt" heading-keyword-style-role)
-         (only-in "../../owner.rkt" register-undo!)
+         (only-in "md-heading-state.rkt" heading-keyword-style-role document-workflow)
          (only-in "../../text-engine/live-docs.rkt" each-live-doc!)
          (only-in "../../hook.rkt" add-hook!))
 (provide md-styles-extension md-styles-field heading-text-style
@@ -52,11 +51,12 @@
 
 ;; ---- runs to marks ---------------------------------------------------------------------------------
 
-;; A keyword run's plain `keyword` role becomes its state's (md-style.rkt's resolved-roles).
-(define (resolved-roles r)
+;; A keyword run's plain `keyword` role becomes its state's (md-style.rkt's resolved-roles), by the
+;; note's workflow `wf`.
+(define (resolved-roles r wf)
   (define roles (md:run-roles r))
   (if (memq 'keyword roles)
-      (for/list ([role (in-list roles)]) (if (eq? role 'keyword) (heading-keyword-style-role (md:run-node r)) role))
+      (for/list ([role (in-list roles)]) (if (eq? role 'keyword) (heading-keyword-style-role (md:run-node r) wf) role))
       roles))
 
 ;; The tables that meet [from, to), as (start . end), in order: found by walking only the blocks
@@ -290,10 +290,11 @@
 (define (markdown-style-marks doc from to)
   (define runs (with-table-roles (md:style-runs doc #:start from #:end to) (table-spans doc from to)))
   ;; open text mark and open mark-style mark: (vector start end spec) or #f
+  (define wf (document-workflow doc))
   (define-values (acc t m)
     (for/fold ([acc '()] [t #f] [m #f]) ([rh (in-list (runs-with-hidden runs (hidden-spans doc from to)))])
       (define r (car rh)) (define h (cdr rh))
-      (define roles (resolved-roles r))
+      (define roles (resolved-roles r wf))
       (define sp (cond [h (cons (hidden-spec roles (vector-ref h 2) (vector-ref h 3)) #f)]
                        [(null? roles) '(#f . #f)]
                        [else (specs-of roles)]))
@@ -367,17 +368,15 @@
 ;; that leaves the parse and the text as they were (spell check's, Find's or an extension's marks, a
 ;; heading's hover, the caret) builds nothing: the parse and the text are compared by identity
 ;; (eq?), never by value. Everything else build reads is the style sheet (doc-style.rkt's sizes)
-;; and the heading-state keywords (a setting); the colors are roles the view resolves when it draws.
+;; the colors are roles the view resolves when it draws (a note's heading keywords are its own, #762).
 ;; The memo is forgotten when either changes, and on a theme change. One entry per view, held by
 ;; an ephemeron on the parse: a closed note's build is not kept alive.
 (define build-memo (make-hasheq))       ; view -> (ephemeron doc (list doc text value))
 (define builds 0)
 (define (md-styles-build-count) builds)
 (add-hook! 'theme-changed (lambda _ (hash-clear! build-memo)))
-;; Every open note follows a change of the style sheet (a heading's size: its marks are made again)
-;; or of the heading keywords (its text is parsed again: a word becomes a keyword, or stops being
-;; one, with no edit). Neither is an edit: no undo step, the note stays unmodified. The keywords are
-;; the Markdown library's list: its listener runs after the list has changed, never before.
+;; Every open note follows a change of the style sheet (a heading's size: its marks are made again).
+;; It is not an edit: no undo step, the note stays unmodified.
 (define md-restyle-effect (effect-type 'md-restyle))
 ;; Through live-docs.rkt: a note inside an edit group is restyled when the group ends.
 (define (each-open-note! make-transaction)
@@ -390,12 +389,6 @@
              (hash-clear! spec-cache) (hash-clear! hidden-cache) (hash-clear! build-memo)
              (each-open-note! (lambda (s) (make-transaction s #:effects (list (effect md-restyle-effect #t)))))))
 (add-hook! 'setting-changed (lambda _ (hash-clear! build-memo)))
-(define (reparse-on-heading-keywords _)
-  (hash-clear! build-memo)
-  (each-open-note! structure-reparse-transaction))
-(md:add-heading-keywords-listener! reparse-on-heading-keywords)
-(register-undo! 'heading-keywords-listener
-                (lambda () (md:remove-heading-keywords-listener! reparse-on-heading-keywords)))
 (define (build* doc view t)
   (set! builds (add1 builds))
   (styles (cond

@@ -5,8 +5,9 @@
 ;; Paragraphs and headings get a lazy inline-cell (ast.rkt): their inline content is parsed
 ;; (inlines.rkt) only once the block phase, and so the refmap, is complete (design §1.4).
 (require racket/string racket/list racket/match
-         "chars.rkt" "ast.rkt" "lines.rkt" "refs.rkt" "inlines.rkt")
-(provide parse-blocks parse-blocks-window)
+         "chars.rkt" "ast.rkt" "lines.rkt" "refs.rkt" "inlines.rkt"
+         (only-in "workflow.rkt" note-workflow workflow-keywords builtin-workflow))
+(provide parse-blocks parse-blocks-window source-heading-keywords)
 
 ;; ============================================================================================
 ;; Mutable parse tree (converted to immutable ast.rkt structs by `finalize` at the end).
@@ -985,13 +986,14 @@
 ;; parameters' values now.
 (define (parse-blocks source #:extensions [extensions no-extensions]
                       #:inline-parser [inline-parser #f]
-                      #:heading-keywords [hk (heading-keywords)]
+                      #:heading-keywords [given-hk (heading-keywords)]
                       #:date-keywords [dk (date-keywords)])
   (define lines (source-lines source))
   (define line-idx (lines->line-index lines))
   (define doc (make-mblk 'document 0 (list (cons 'ext extensions))))
   (define-values (fm body-lines)
     (if (extension-set-front-matter extensions) (take-front-matter source lines) (values #f lines)))
+  (define hk (or given-hk (front-matter-heading-keywords fm)))
   (for ([lr (in-list body-lines)]) (process-line! doc source lr))
   (close-all! doc)
   (touch-path! (list doc) (string-length source))
@@ -1005,6 +1007,19 @@
       (finalize-children source (reverse (mblk-children doc)) refmap)))
   (document 0 (string-length source) '() source (if fm (cons fm children) children) refmap line-idx extensions))
 
+;; A note's heading keywords when `heading-keywords` is #f: its workflow's (front matter, else built-in).
+(define (front-matter-heading-keywords fm)
+  (workflow-keywords (if fm (note-workflow (front-matter-fields fm)) builtin-workflow)))
+
+;; The same for a whole text, reading only its front matter (the parser object asks on every parse,
+;; so it never splits more than the front matter's lines).
+(define (source-heading-keywords source)
+  (define m (and (regexp-match? #rx"^---[ \t]*(\r?\n|$)" source)
+                 (regexp-match-positions #rx"\n(---|[.][.][.])[ \t]*(\r?\n|$)" source)))
+  (define end (if m (cdar m) 0))
+  (define-values (fm rest) (take-front-matter (substring source 0 end) (source-lines (substring source 0 end))))
+  (front-matter-heading-keywords fm))
+
 ;; The top-level blocks of the lines of [from, to) of `source`, parsed as if they were a document
 ;; of their own but with positions in `source` (parser.rkt's incremental reparse: `from` and `to`
 ;; are line starts, or `to` the source's end). No front matter: a window never starts at 0. Leaf
@@ -1014,8 +1029,11 @@
 (define (parse-blocks-window source from to refmap
                              #:extensions [extensions no-extensions]
                              #:inline-parser [inline-parser #f]
-                             #:heading-keywords [hk (heading-keywords)]
+                             #:heading-keywords [given-hk (heading-keywords)]
                              #:date-keywords [dk (date-keywords)])
+  (define hk (or given-hk (if (extension-set-front-matter extensions)
+                              (source-heading-keywords source)
+                              (workflow-keywords builtin-workflow))))
   (define lines (source-lines source from to))
   (define doc (make-mblk 'document from (list (cons 'ext extensions))))
   (for ([lr (in-list lines)]) (process-line! doc source lr))
@@ -1047,46 +1065,79 @@
          [(null? ls) (values #f lines)]
          [(fence-line? source (car ls) '("---" "..."))
           (define open (car lines)) (define close (car ls))
+          (define-values (fields skipped) (read-front-matter source (reverse inside)))
           (values (front-matter 0 (line-record-content-end close)
                                 (list (token 'front-matter-fence (line-record-start open) (+ 3 (line-record-start open)))
                                       (token 'front-matter-fence (line-record-start close) (+ 3 (line-record-start close))))
-                                (read-front-matter source (reverse inside)))
+                                fields skipped)
                   (cdr ls))]
          [else (loop (cdr ls) (cons (car ls) inside))]))]
     [else (values #f lines)]))
 
-;; A tiny YAML reader: top-level `key: value`, flow lists `[a, b]`, block lists of `- item`
-;; lines under a key with no value, quoted scalars, comments and blank lines. Values are strings
-;; or lists of strings ("" for a key with nothing after it). Anything else: #f.
+;; A small YAML reader (decision 18, #763): it reads the top-level keys it understands and skips the
+;; rest, entry by entry, so one key it cannot read never costs the note its other fields. An entry is a
+;; top-level line and the lines under it (indented, blank, comments, or `- item` lines). Understood:
+;; `key: scalar` (plain, "double" or 'single' quoted), `key: [a, b]` on one line, and `key:` followed
+;; by `- item` lines (or nothing: ""). Values are strings or lists of strings. Not understood, so
+;; skipped: a nested map, a multi-line or block scalar (`|`, `>`), a flow map `{...}`, an anchor,
+;; alias or tag, an item that is itself a map, and a top-level line that is no `key:`. Returns two
+;; values: the fields in order, and the skipped entries' keys (the line itself when it has no key).
+;; Nothing is lost: the reader only reads; Rackmac's writer (edits.rkt) changes one key's lines.
 (define (read-front-matter source lines)
   (define strs (for/list ([lr (in-list lines)]) (substring source (line-record-start lr) (line-record-content-end lr))))
-  (define (scalar v)
-    (define t (string-trim v))
-    (cond [(regexp-match #px"^\"(.*)\"$" t) => cadr]
-          [(regexp-match #px"^'(.*)'$" t) => cadr]
-          [else t]))
-  (define (value v)
-    (cond [(regexp-match #px"^\\[(.*)\\]$" (string-trim v))
-           => (lambda (m) (if (string=? (string-trim (cadr m)) "") '() (map scalar (string-split (cadr m) ","))))]
-          [else (scalar v)]))
-  (let/ec fail
+  (define (blank-or-comment? l) (regexp-match? #px"^\\s*(#.*)?$" l))
+  (define (top-level? l) (and (not (blank-or-comment? l)) (not (regexp-match? #px"^[ \t]|^-(\\s|$)" l))))
+  ;; the entries: (cons top-line continuation-lines)
+  (define entries
     (let loop ([ls strs] [acc '()])
       (cond
         [(null? ls) (reverse acc)]
-        [(regexp-match? #px"^\\s*(#.*)?$" (car ls)) (loop (cdr ls) acc)]
-        [(regexp-match #px"^([^\\s:#-][^:]*?)\\s*:(?:\\s+(.*))?$" (car ls))
-         => (lambda (m)
-              (define key (cadr m)) (define v (caddr m))
-              (cond
-                [(and v (not (string=? (string-trim v) ""))) (loop (cdr ls) (cons (cons key (value v)) acc))]
-                [else
-                 (define-values (items rest)
-                   (let items ([ls (cdr ls)] [acc '()])
-                     (cond [(and (pair? ls) (regexp-match #px"^\\s*-\\s+(.*)$" (car ls)))
-                            => (lambda (m) (items (cdr ls) (cons (scalar (cadr m)) acc)))]
-                           [else (values (reverse acc) ls)])))
-                 (loop rest (cons (cons key (if (null? items) "" items)) acc))]))]
-        [else (fail #f)]))))
+        [(blank-or-comment? (car ls)) (loop (cdr ls) acc)]
+        [else
+         (define-values (under rest)
+           (let take ([ls (cdr ls)] [under '()])
+             (if (and (pair? ls) (not (top-level? (car ls))))
+                 (take (cdr ls) (cons (car ls) under))
+                 (values (reverse under) ls))))
+         (loop rest (cons (cons (car ls) (filter (lambda (l) (not (blank-or-comment? l))) under)) acc))])))
+  ;; a scalar YAML would read as text (or a date): unquoted ("..." with \\" and \\\\, '...' with ''), a
+  ;; trailing comment dropped; #f for anything YAML would read as another structure
+  (define (plain-scalar v)
+    (define t (string-trim v))
+    (cond [(regexp-match #px"^\"((?:[^\"\\\\]|\\\\.)*)\"\\s*(?:#.*)?$" t)
+           => (lambda (m) (regexp-replace* #px"\\\\(.)" (cadr m) "\\1"))]
+          [(regexp-match #px"^'((?:[^']|'')*)'\\s*(?:#.*)?$" t)
+           => (lambda (m) (regexp-replace* #rx"''" (cadr m) "'"))]
+          [(regexp-match? #px"^[|>&*!{%@`\\[\"']" t) #f]
+          [(regexp-match? #px"^[^\\s:#]+:(\\s|$)|\\s:\\s|:$" t) #f] ; `a: b` inside a value is a map
+          [else (regexp-replace #px"\\s+#.*$" t "")]))
+  (define (flow-list v)
+    (define m (regexp-match #px"^\\[(.*)\\]\\s*(#.*)?$" (string-trim v)))
+    (and m (not (regexp-match? #px"[\\[\\]{}]" (cadr m)))
+         (if (string=? (string-trim (cadr m)) "") '()
+             (let ([items (map plain-scalar (string-split (cadr m) ","))])
+               (and (andmap values items) items)))))
+  (define (block-list under)
+    (let/ec no
+      (for/list ([l (in-list under)])
+        (define m (regexp-match #px"^\\s*-\\s+(.*)$" l))
+        (or (and m (plain-scalar (cadr m))) (no #f)))))
+  (for/fold ([fields '()] [skipped '()] #:result (values (reverse fields) (reverse skipped)))
+            ([e (in-list entries)])
+    (define top (car e)) (define under (cdr e))
+    (define m (regexp-match #px"^([^\\s:#\"'?\\[\\]{}][^:]*?)\\s*:(?:\\s+(.*))?$" top))
+    (define key (and m (cadr m)))
+    (define v (and m (caddr m)))
+    (define value
+      (cond
+        [(not m) #f]
+        [(and v (not (string=? (string-trim v) "")) (not (regexp-match? #px"^\\s*#" v)))
+         (and (null? under) (or (flow-list v) (plain-scalar v)))]
+        [(null? under) ""]
+        [else (block-list under)]))
+    (if value
+        (values (cons (cons key value) fields) skipped)
+        (values fields (cons (or key (string-trim top)) skipped)))))
 
 (define (close-all! b)
   (for ([c (in-list (mblk-children b))]) (when (mblk-open? c) (close-all! c) (close-block! c))))
@@ -1183,7 +1234,7 @@
   (define n (string-length content))
   (and (> n 4)
        (eqv? (string-ref content 0) #\[) (eqv? (string-ref content 2) #\])
-       (memv (string-ref content 1) '(#\space #\x #\X #\-))
+       (memv (string-ref content 1) '(#\space #\x #\X #\- #\/))
        (memv (string-ref content 3) '(#\space #\tab #\newline))
        (pair? segs) (>= (segment-source-length (car segs)) 3) (= 0 (segment-content-start (car segs)))
        (let ([k (let loop ([i 3]) (if (and (< i n) (memv (string-ref content i) '(#\space #\tab #\newline))) (loop (add1 i)) i))])
@@ -1200,7 +1251,7 @@
                                     (max 0 (- (segment-source-length g) cut)))]))]
                      [new-content (substring content k)]
                      [marker-start (segment-source-start (car segs))])
-                (list (case (string-ref content 1) [(#\space) 'open] [(#\-) 'cancelled] [else 'done])
+                (list (case (string-ref content 1) [(#\space) 'open] [(#\/) 'in-progress] [(#\-) 'cancelled] [else 'done])
                       (token 'task-marker marker-start (+ marker-start 3))
                       (paragraph (segment-source-start (car new-segs)) (block-end para) '() new-segs
                                  (leaf-cell 'paragraph new-segs new-content refmap))))))))
