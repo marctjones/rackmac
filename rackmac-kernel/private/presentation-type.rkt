@@ -1,0 +1,75 @@
+#lang racket/base
+;; Presentation types (docs/PRESENTATIONS.md §4): named flat contracts that type a command's arguments, and the nine
+;; the kernel needs itself. They are registry entries, so an extension adds one and unloading takes it away.
+(require (for-syntax racket/base syntax/parse) racket/contract/base racket/list
+         "ambient.rkt" "errors.rkt" "presentable.rkt" "presented.rkt" "register.rkt" "registry.rkt" "text.rkt" "value.rkt")
+(provide (struct-out presentation-type) make-presentation-type define-presentation-type
+         presentation-type-accepts? presentation-type-ancestors
+         value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type)
+
+;; read: string -> value or #f. candidates: context -> a sequence of values, presented or plain. default: a command's name.
+;; reference: value -> plain data, and dereference: (data workspace) -> value or #f, for a recording (KERNEL.md §7.9).
+(struct presentation-type (name contract parent noun read candidates default reference dereference examples doc) #:transparent)
+
+(define (make-presentation-type name contract #:noun noun #:parent [parent 'value] #:read [read #f] #:candidates [candidates #f]
+                                #:default [default #f] #:reference [reference #f] #:dereference [dereference #f]
+                                #:examples [examples '()] #:doc [doc #f])
+  (presentation-type name contract parent noun read candidates default reference dereference examples doc))
+
+(define (presentation-type-accepts? t v) (and ((flat-contract-predicate (presentation-type-contract t)) v) #t))
+
+;; The type's parents, nearest first, as names.
+(define (presentation-type-ancestors t r)
+  (let loop ([name (presentation-type-parent t)] [seen (list (presentation-type-name t))])
+    (define e (and name (not (memq name seen)) (newest-entry r 'presentation-type name)))
+    (if e (cons name (loop (presentation-type-parent (entry-value e)) (cons name seen))) '())))
+
+;; A type's own examples must be accepted by it and by its parent: "a markdown-file is a file" is checked, not promised.
+(define (check-type r e)
+  (define t (entry-value e))
+  (define parent (presentation-type-parent t))
+  (define parent-entry (and parent (newest-entry r 'presentation-type parent)))
+  (when (and parent (not parent-entry)) (raise-unknown "~a: there is no presentation type named ~a to be its parent" (entry-key e) parent))
+  (for ([x (in-list (presentation-type-examples t))])
+    (unless (presentation-type-accepts? t x) (raise-arguments-error 'register! "the type does not accept its own example" "type" (entry-key e) "example" x))
+    (unless (or (not parent-entry) (presentation-type-accepts? (entry-value parent-entry) x))
+      (raise-arguments-error 'register! "the type's parent does not accept its example" "type" (entry-key e) "parent" parent "example" x)))
+  t)
+
+(define-registry-kind presentation-type
+  #:key symbol? #:value presentation-type? #:role 'data #:prepare check-type
+  #:doc "What a command's argument must be: a named contract over values.")
+
+(define-syntax (define-presentation-type stx)
+  (syntax-parse stx
+    [(_ name:id #:contract contract:expr (~seq kw:keyword value:expr) ...)
+     (syntax/loc stx
+       (define name
+         (let ([t (keyword-apply/sort make-presentation-type 'name contract (list (cons 'kw value) ...))])
+           (register! 'presentation-type 'name t #:doc (presentation-type-doc t))
+           t)))]))
+(define (keyword-apply/sort f name contract options)
+  (define sorted (sort options keyword<? #:key car))
+  (keyword-apply f (map car sorted) (map cdr sorted) name contract '()))
+
+;; ---- the built-in types (§4.2) --------------------------------------------------------------------
+
+(define-syntax-rule (define-builtin id name contract option ...)
+  (define id (let ([t (make-presentation-type 'name contract option ...)])
+               (register! 'presentation-type 'name t #:doc (presentation-type-doc t))
+               t)))
+
+(define-builtin value-type value presentable? #:noun "value" #:parent #f #:doc "Anything that can be shown." #:examples '("a" 1))
+(define-builtin text-type text (or/c string? text?) #:noun "text" #:read values #:doc "A string or a rope." #:examples '("" "words"))
+(define-builtin string-type string string? #:noun "text" #:parent 'text #:read values #:doc "A string." #:examples '("" "words"))
+(define-builtin number-type number number? #:noun "number" #:read string->number #:doc "A number." #:examples '(0 1.5))
+(define-builtin boolean-type boolean boolean? #:noun "yes or no" #:doc "Yes or no." #:examples '(#t #f)
+  #:read (lambda (s) (cond [(member (string-downcase s) '("yes" "y" "on" "true")) #t] [else #f])))
+(define-builtin symbol-type symbol symbol? #:noun "name" #:read string->symbol #:doc "A name." #:examples '(a))
+(define-builtin document-type document document-value? #:noun "document" #:doc "An open document."
+  #:examples (list settings-docref)
+  #:candidates open-documents
+  #:reference document-reference
+  #:dereference document-dereference)
+(define-builtin text-range-type text-range text-range? #:noun "part of a text" #:doc "A range of a document's text."
+  #:examples (list (text-range settings-docref 0 0)))
