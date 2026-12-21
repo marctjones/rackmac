@@ -4,7 +4,7 @@
 ;; and Windows differ (#:keys/mac, #:keys/windows).
 (require racket/class racket/list racket/string racket/file racket/path
          "edit-commands.rkt"            ; the editing commands and the helpers below share
-         (only-in "../../../rally/host/window.rkt" choose-file set-clipboard-text!)
+         (only-in "../../host.rkt" choose-file set-clipboard-text!)
          "../../command.rkt" "../../keymap.rkt" "../../mode.rkt" "../../hook.rkt" "../../editor.rkt" "../../input.rkt"
          "../../theme.rkt" "../../picker.rkt" "../../window-shell.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
          "../../fileio.rkt" "../../ui/palette.rkt" "../../settings.rkt" "../../appearance.rkt"

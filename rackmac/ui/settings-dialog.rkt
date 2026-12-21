@@ -26,7 +26,7 @@
 (settings-file-writer (lambda (path old-text new-text edits) (text-first-write! path new-text edits)))
 
 ;; Edit as Code: runs the existing Customize with Code command (both Settings dialogs' button).
-(define (edit-settings-as-code!) (when (find-command 'customize-with-code) (run-command/safe 'customize-with-code)))
+(define (edit-settings-as-code!) (run-role-command! 'edit-settings))   ; Base's Customize with Code
 
 (define (friendly-title name) (default-title name))
 ;; A setting's own plain-word label (#424) when it gave one, else its name title-cased.
