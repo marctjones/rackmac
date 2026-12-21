@@ -81,7 +81,7 @@
      "---" "Start Recording" "Stop Recording" "---" "Word Count"
      "---" "Start Timer…" "Start Timer on This Note" "Stop Timer" "Time Report")  ; #121; toolbar-menus audit
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Explain a Setting…" "Start Screen"
-     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
+     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "What Does This Do?…" "Get Pollen" "---" "About Rackmac")))
 
 ;; A code document: the same menus without Format.
 (define golden-code
@@ -108,7 +108,7 @@
      "---" "Start Recording" "Stop Recording" "---" "Word Count"
      "---" "Start Timer…" "Start Timer on This Note" "Stop Timer" "Time Report")  ; #121; toolbar-menus audit
     ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Explain a Setting…" "Start Screen"
-     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
+     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "What Does This Do?…" "Get Pollen" "---" "About Rackmac")))
 
 ;; The Edit items that are for code only: the same set of names in both documents (the HIG's
 ;; "disable the action instead of hiding it"), dimmed in a note and lit in a code file. Sort

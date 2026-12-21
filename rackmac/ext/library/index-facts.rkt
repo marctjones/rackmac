@@ -18,34 +18,39 @@
 (provide (struct-out note-facts)
          (struct-out heading-fact) (struct-out tag-fact) (struct-out link-fact)
          (struct-out task-fact) (struct-out date-fact)
-         markdown-path? extract-note-facts plain-note-facts)
+         markdown-path? extract-note-facts extract-note-facts/job plain-note-facts)
 
 ;; title: the front matter's `title:`, else the first heading's text, else `fallback-title`.
 ;; fields: the front matter's fields as rackmac-markdown's reader leaves them, in order: a list of
 ;; (cons key value), value a string or a list of strings; '() with no front matter, or with YAML
 ;; beyond that reader (nested maps, multi-line strings).
-(struct note-facts (title headings tags links tasks dates fields) #:transparent)
-(struct heading-fact (level text pos line) #:transparent)
+(struct note-facts (title headings tags links tasks dates fields) #:prefab)
+(struct heading-fact (level text pos line) #:prefab)
 ;; name: without the "#", as written. pos/line #f for a front-matter tag.
-(struct tag-fact (name pos line) #:transparent)
+(struct tag-fact (name pos line) #:prefab)
 ;; kind: 'wiki ([[target#heading|alias]]), 'file (a Markdown link to a relative path), or 'url
 ;; (anything with a scheme, `mailto:`, `#fragment`-only links). target: the wiki target or the
 ;; link destination as written (decoded). heading: the wiki `#heading` or the link's fragment.
 ;; resolved: for 'file, the complete path the destination names (relative to the note's folder,
 ;; fragment dropped, percent-decoded); #f otherwise -- wiki targets resolve at query time, since
 ;; titles change as other notes change.
-(struct link-fact (kind target heading resolved pos line context) #:transparent)
+(struct link-fact (kind target heading resolved pos line context) #:prefab)
 ;; kind: 'checkbox (`- [ ]`, `- [x]`, `- [-]`) or 'heading (a heading keyword, #294).
 ;; state: 'open, 'done or 'cancelled. keyword: the heading keyword, or #f for a checkbox.
 ;; due: "YYYY-MM-DD" from `due 2026-09-30` in the task's own text, or #f.
-(struct task-fact (kind state keyword text due pos line) #:transparent)
+(struct task-fact (kind state keyword text due pos line) #:prefab)
 ;; date: "YYYY-MM-DD"; keyword: e.g. "due", or #f.
-(struct date-fact (date keyword pos line context) #:transparent)
+(struct date-fact (date keyword pos line context) #:prefab)
 
 (define (markdown-path? p)
   (and (member (path-get-extension p) '(#".md" #".markdown")) #t))
 
 ;; A note that is not Markdown (.txt, .rkt, .py) is indexed by name and full text only.
+;; The facts are prefab, so they can come back from the shared worker place (rackmac/worker.rkt, #616): index.rkt
+;; runs extract-note-facts/job there, its arguments by position.
+(define (extract-note-facts/job text note-path fallback-title keywords)
+  (extract-note-facts text note-path fallback-title #:heading-keywords keywords))
+
 (define (plain-note-facts fallback-title) (note-facts fallback-title '() '() '() '() '() '()))
 
 ;; text: the note's text. note-path: its complete path (for resolving relative links).

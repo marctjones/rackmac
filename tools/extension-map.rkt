@@ -114,6 +114,9 @@
     "quick-open.rkt"                      ; Quick Open's project search (approved core, lead fp2)
     "recovery.rkt"                        ; crash recovery: backups written, kept and offered (core by the owner, §10)
     "stop.rkt"                            ; Stop: a command that runs too long can be stopped and undone (A3)
+    "describe.rkt"                        ; What does this do?: who defined, changed, bound or set a thing (A4)
+    "worker.rkt"                          ; the shared worker place for work off the window's thread (A3, #616)
+    "worker-place.rkt"                    ; the worker place's body
     "search.rkt"                          ; find/replace matching, shared by Find and the Library
     "services-api.rkt"                    ; the shared services extensions use
     "settings.rkt"                        ; the one settings system

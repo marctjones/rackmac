@@ -10,6 +10,7 @@
          (only-in "document-view.rkt" document-view<%> [attach-document! core:attach-document!]
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
          (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
+         "describe.rkt" (only-in "show-definition.rkt" site-label)
          "basic-document.rkt"
          (only-in "smoke-registry.rkt" [register-smoke-check! register-smoke-check!*])
          (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner hook-argument-count
@@ -126,7 +127,11 @@
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
          ;; caller. The rest of the exports are macros, constructors with many keywords, or values
          ;; whose arguments are checked where they are used.
+         ;; "What does this do?" and the settings and Languages as data (A4, #619, #653: rackmac/describe.rkt)
+         what-does contribution? contribution-role contribution-who contribution-what contribution-site
+         setting-names setting-info language-names language-info
          (contract-out
+          [rename site-label source-label (-> (or/c srcloc? #f) string?)]
           [active-kind (-> symbol?)]
           [rename api-set-theme! set-theme! (-> (or/c 'light 'dark 'system) any)]
           [rename api-toggle-theme! toggle-theme! (-> any)]

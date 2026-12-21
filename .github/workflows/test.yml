@@ -381,6 +381,11 @@ jobs:
             xvfb-run -a racket tools/keystroke-ab.rkt --mode $m --rounds 7 --keys 40 --floor 25 \
               "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"
           done
+      # Owner rule (2026-12-21): typing in a normal note (up to 512 KB) stays within 16 ms a key and blocks the merge when
+      # it does not. Gated on what a keystroke allocates, which a shared machine's load does not change (#717); huge
+      # notes are best effort and only reported below.
+      - name: Typing in normal notes (gating)
+        run: xvfb-run -a racket tools/bench.rkt --gate --rounds 3
       # Absolute numbers for this commit (tools/bench.rkt): startup, memory, large files, keystrokes. Reported in the
       # run's summary and as an artifact; budgets are for a fixed machine, so this step never fails the job on them.
       - name: Benchmarks (reported, not gating)

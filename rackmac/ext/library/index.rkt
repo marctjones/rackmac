@@ -108,7 +108,10 @@
          (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../../note-source.rkt" register-note-source!)
-         (only-in "../../owner.rkt" register-undo!))
+         (only-in "../../owner.rkt" register-undo!)
+         (only-in "../../worker.rkt" call-in-worker)
+         (only-in racket/runtime-path define-runtime-module-path-index) (for-syntax racket/base))
+(define-runtime-module-path-index facts-module "index-facts.rkt")
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
          (struct-out index-task) (struct-out index-date) (struct-out index-hit) library-index-fts?
          library-index-note library-index-notes library-index-headings
@@ -354,7 +357,8 @@
              (and (not (eq? enc 'binary)) t))))
     (define facts
       (cond [(and text (markdown-path? key))
-             (extract-note-facts text (string->path key) name #:heading-keywords keywords)]
+             ;; parsed in the shared worker place, so a pass over a folder never takes the window's time (A3, #616)
+             (call-in-worker facts-module 'extract-note-facts/job text (string->path key) name keywords)]
             [else (plain-note-facts name)]))
     (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st))
     (define id (query-value (library-index-writer idx) (stmt idx 'last-id)))
