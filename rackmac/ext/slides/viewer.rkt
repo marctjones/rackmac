@@ -301,7 +301,9 @@
     (define pc (canvas #:grow 1
                        #:draw (signal-map (lambda (s e) (lambda (g w h look) (paint-presenter g w h s e images))) show-sig elapsed)
                        #:on-key key #:on-pointer click))
-    (define pwin (open-window pc #:title "Presenter view" #:width 1100 #:height 700))
+    ;; no drawn menu bar on the two show windows: the slide fills its display, and the presenter view
+    ;; is the presenter's whole screen
+    (define pwin (open-window pc #:title "Presenter view" #:width 1100 #:height 700 #:menu-bar? #f))
     (define (tick!)
       (unless (window-closed? pwin)
         (signal-set! elapsed (exact-floor (/ (- (current-inexact-milliseconds) start) 1000)))
@@ -311,7 +313,7 @@
     (define c (canvas #:grow 1
                       #:draw (signal-map (lambda (s bl) (lambda (g w h look) (paint-present g w h s bl images))) show-sig (viewer-black? v))
                       #:on-key key #:on-pointer click))
-    (define win (open-window c #:title "Slides" #:width 1280 #:height 720
+    (define win (open-window c #:title "Slides" #:width 1280 #:height 720 #:menu-bar? #f
                              #:on-close (lambda () (stop-presenting! b))))
     (root-focus! (window-root pwin) pc)
     (root-focus! (window-root win) c)
