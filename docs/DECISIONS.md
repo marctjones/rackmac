@@ -162,3 +162,18 @@ entry the narrower scope; Explain shows what was shadowed.
 **Rejected.** The person's entries first at any scope.
 
 **Where.** Decision card in the thread "Write the kernel specification", answered "Narrower scope first", 15:44 UTC.
+
+## 9. Commands ask only before they run (2026-12-21)
+
+**Decision.** All of a command's questions to the person are asked before its body starts, while the kernel's loop
+goes on running other work. A body never stops to ask. A command that needs a later answer (Quit asking about each
+unsaved document) returns a follow-up command that asks it. See [KERNEL.md](KERNEL.md) §7.3.
+
+**Reason.** The loop never waits on a person, so typing never waits on a dialog and Stop always has a free loop. It
+removes the class of bugs the old core's command-context design had to patch (a command waiting on a dialog while
+focus moves).
+
+**Rejected.** Letting a body suspend to ask while the loop waits.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Ask only before running",
+15:50 UTC.

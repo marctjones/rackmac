@@ -644,8 +644,8 @@ A run's arguments are complete before its body starts. The body never asks a per
 
 A command that needs a person's answer halfway (Quit asking about each unsaved document) returns, as its result, a
 follow-up invocation (§7.7) instead of asking. The kernel queues it after the run commits. So the loop never waits on
-a person, and "typing never waits" holds for commands as it does for workers. §13, question 3, puts this to the
-owner.
+a person, and "typing never waits" holds for commands as it does for workers. The owner decided this on 2026-12-21
+(DECISIONS.md, "Commands ask only before they run").
 
 | Binding | Contract | Tier |
 |---|---|---|
@@ -1195,8 +1195,8 @@ owner picks another.
 
 1. **Scope order** (§8.4): decided 2026-12-21, narrower scope first, then who.
 2. **The package's name** (§1): `rackmac-kernel` (recommended), or another.
-3. **Asking only before the body** (§7.3): a command never asks a person mid-run, and a command that needs a
-   later answer returns a follow-up invocation (recommended), or a body may suspend to ask while the loop waits.
+3. **Asking only before the body** (§7.3): decided 2026-12-21, a command never asks mid-run; a later answer is a
+   follow-up invocation.
 
 ## 14. What stage 1 builds, in order
 
