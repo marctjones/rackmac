@@ -43,8 +43,13 @@
 
 (define (main-find-bar) (main-bar 'find))
 
-;; Runs (act session) on this window's bar; with no window (a script), there is none to act on.
-(define (with-session act) (define fb (main-find-bar)) (if fb (act (find-bar-session fb)) (void)))
+;; Runs (act session) on this window's bar. With no window's bars (window-bars.rkt) there is no
+;; bar to search with: an error, never a search that silently does nothing (#831).
+(define (with-session act)
+  (define fb (main-find-bar))
+  (unless fb
+    (raise-arguments-error 'find "no window has a find bar: the window shell calls set-current-bars-window!"))
+  (act (find-bar-session fb)))
 
 ;; Shown first, then asked for the keyboard: the field is in the window when it takes it.
 (define (show-find-bar! [replace? #f])
