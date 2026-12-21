@@ -341,8 +341,8 @@ value's text presentation in a text document linked to the address and version.
 - **Applying.** The person edits and then applies the change explicitly (the **Apply** command, also run by Save in
   that tab). Rackmac calls `text->value`; problems are shown as marks at their ranges and nothing changes; a value
   becomes one transaction "replace the value at this address", which the home turns into its own changes (a list of
-  files renames the files; the settings rewrite the edited entries). Undo undoes the whole application. See open
-  decision 1 (§14) for applying as you type instead.
+  files renames the files; the settings rewrite the edited entries). Undo undoes the whole application. Nothing is
+  applied as you type (owner, 2026-12-21; §14).
 - **When the original moved on.** If the root's version changed since the text was opened and the value at the
   address differs from the original, Apply refuses with two choices: **Show Changes** (the differences between the
   original and the current value, as text) and **Start Over** (reopen from the current value; the edit is kept in
@@ -541,8 +541,11 @@ Issues this specification feeds: #879 (value conventions), #883 (commands and ar
 role and name), rally #43 (rich clipboard). Filed with it: #914 (the kernel modules for presentations and
 presentation types, Core 1) and rally #145 (presents and text on virtual rows, select by key, Rally C1).
 
-## 14. Open decisions
+## 14. Decisions
 
-1. **Edit as Text: apply explicitly, or as you type.** This draft applies on an explicit Apply (§7.5), as wdired
-   does: safe when applying renames files or rewrites settings. The alternative applies after each pause in typing
-   when the text reads without problems. Put to the owner on a decision card.
+1. **Edit as Text applies explicitly** (owner, 2026-12-21 15:49 UTC, decision card in the project thread "Write the
+   presentations specification", answered "Apply explicitly"). Nothing changes until the person runs Apply or Save
+   in the tab (§7.5). Rejected: applying after each pause in typing, because a half-typed name would rename a file
+   and undo would fill with partial steps. Applying as you type may be added later per kind, as a new decision.
+
+No decision is open.
