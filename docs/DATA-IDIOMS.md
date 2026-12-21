@@ -1,6 +1,6 @@
 # Data idioms
 
-_Status: specification for the new kernel, stage Core 0 (#876). It details §3 of [ARCHITECTURE.md](ARCHITECTURE.md)
+_Status: signed off by the owner on 2026-12-21 (15:52 UTC). Specification for the new kernel, stage Core 0 (#876). It details §3 of [ARCHITECTURE.md](ARCHITECTURE.md)
 and binds every module of `rackmac-kernel`, `rackmac-services`, the shell, the format libraries and every extension
 written against the new API. The frozen old core is not rewritten to it; code ported out of the old core is.
 Binding names in the examples (`note`, `registry-add!`, `present-text`) are illustrative: `KERNEL.md` and
