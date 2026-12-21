@@ -1,10 +1,10 @@
 # The kernel
 
-_Status: draft for the owner's signature (issue #872, milestone Core 0). It specifies the kernel that
+_Status: signed by the owner on 2026-12-21 (issue #872, milestone Core 0). It specifies the kernel that
 [ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Nothing here is built yet. Where
-this page and an older design note disagree, this page wins. When it is signed, the five notes it replaces
-(`COMMAND-ARGS-DESIGN.md`, `COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`,
-`TEXT-API-DESIGN.md`) are deleted; §12 carries every condition of theirs that outlives the old core._
+this page and an older design note disagree, this page wins. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
+`COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted;
+§12 carries every condition of theirs that outlives the old core, and git history keeps them._
 
 The kernel is the seven concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
 binding. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
