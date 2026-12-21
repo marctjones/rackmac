@@ -13,6 +13,7 @@
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/text-engine/view-core.rkt" set-text-view-class!)
          "../rackmac/text-engine/view-rally.rkt"
+         (only-in "../rackmac/text-engine/layout.rkt" seg-from)
          (only-in "../rackmac/ext/markdown/md-view.rkt" markdown-view)
          (only-in "../rackmac/settings.rkt" setting-set!)
          (only-in racket/draw bitmap%)
@@ -34,7 +35,7 @@
   (root-focus! (headless-root hl) el)
   (settle!)
   (set-buffer-selection! at at b)
-  (values b hl))
+  (values b hl v))
 
 ;; Runs what the keys queued (route-key's commands run through call-soon) and draws a frame.
 (define (settle!) (for ([_ 3]) (run-host-step!)))
@@ -46,29 +47,29 @@
     (settle!)))
 
 (test-case "typing into a note"
-  (define-values (b hl) (note "# Title\n"))
+  (define-values (b hl _v) (note "# Title\n"))
   (type! hl "Hello")
   (check-equal? (buffer-string b) "# Title\nHello"))
 
 (test-case "Return continues a list item"
-  (define-values (b hl) (note "- one"))
+  (define-values (b hl _v) (note "- one"))
   (type! hl 'enter "two")
   (check-equal? (buffer-string b) "- one\n- two"))
 
 (test-case "Return on an empty item ends the list, and a blank line keeps the next paragraph out of it"
-  (define-values (b hl) (note "- one\n- two"))
+  (define-values (b hl _v) (note "- one\n- two"))
   (type! hl 'enter 'enter "The end.")
   (check-equal? (buffer-string b) "- one\n- two\n\nThe end."))
 
 (test-case "Bold wraps the selection"
-  (define-values (b hl) (note "make this bold"))
+  (define-values (b hl _v) (note "make this bold"))
   (set-buffer-selection! 5 9 b)
   (run-command 'toggle-bold)
   (settle!)
   (check-equal? (buffer-string b) "make **this** bold"))
 
 (test-case "Insert Link asks for the address through the core's text prompt"
-  (define-values (b hl) (note "see here"))
+  (define-values (b hl _v) (note "see here"))
   (set-text-prompt! (lambda (title label initial) "https://racket-lang.org"))
   (set-buffer-selection! 4 8 b)
   (run-command 'insert-link)
@@ -83,7 +84,7 @@
   bs)
 
 (test-case "Formatted hides the markup that Source shows, and the command switches them"
-  (define-values (b hl) (note "## Head\n\nSome *text* and **bold**.\n" #:at 0))
+  (define-values (b hl _v) (note "## Head\n\nSome *text* and **bold**.\n" #:at 0))
   (check-equal? (markdown-view b) 'formatted)
   (define formatted (pixels hl))
   (run-command 'toggle-markdown-view)
@@ -96,9 +97,21 @@
 
 (test-case "the setting decides how a note opens"
   (setting-set! 'markdown-default-view 'source #:save? #f)
-  (define-values (b hl) (note "Some *text*.\n"))
+  (define-values (b hl _v) (note "Some *text*.\n"))
   (check-equal? (markdown-view b) 'source)
   (setting-set! 'markdown-default-view 'formatted #:save? #f))
+
+(test-case "a click on a task's checkbox ticks it"
+  (define-values (b hl v) (note "- [ ] Call the client\n" #:at 0))
+  (headless-paint-all! hl)
+  (define xy
+    (for*/first ([y (in-range 0 200 2)] [x (in-range 0 200 2)]
+                 #:when (let-values ([(p sg) (send v hit-at x y)]) (and sg (= (seg-from sg) 2))))
+      (list x y)))
+  (check-not-false xy "the checkbox is drawn")
+  (headless-click! hl (car xy) (cadr xy))
+  (settle!)
+  (check-equal? (buffer-string b) "- [x] Call the client\n"))
 
 (test-case "nothing here loads racket/gui"
   (check-false (module-declared? 'racket/gui/base #f)))
