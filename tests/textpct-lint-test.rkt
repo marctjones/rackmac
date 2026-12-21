@@ -105,7 +105,7 @@
 
 ;; ---- the files ----------------------------------------------------------------------------------
 
-(define app-dirs '("rackmac" "rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "tools"))
+(define app-dirs '("rackmac" "rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rackmac-flow" "tools"))
 
 (define (rkt-files dir)
   (for/list ([p (in-directory (build-path root dir)

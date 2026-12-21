@@ -149,6 +149,11 @@ jobs:
         run: raco test rackmac-text
       - name: Word core tests
         run: raco test rackmac-docx
+      # rackcheck: property tests of rackmac-flow (test-only; owner approved rackcheck for tests, 2026-12-21)
+      - name: Install test dependencies
+        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+      - name: Flowing-text model tests (rackmac-flow, #730)
+        run: raco test rackmac-flow
 
   package-and-app:
     runs-on: macos-latest
@@ -226,13 +231,15 @@ jobs:
             || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu fonts-liberation pandoc
       # Everything, rackmac/ext and the engine included (#569: extensions load by path, so
       # compiling rackmac/*.rkt alone leaves them stale).
+      - name: Install test dependencies (rackcheck, test-only)
+        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
       - name: Library tests
         run: |
-          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
+          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -289,9 +296,11 @@ jobs:
           # shellcheck disable=SC2086  # the globs are meant to expand
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
+      - name: Install test dependencies (rackcheck, test-only)
+        run: raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
       - name: Library tests
-        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
+        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
