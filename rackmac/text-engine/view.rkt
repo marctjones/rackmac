@@ -22,4 +22,4 @@
     (define/override (on-paint) (send this paint-on! (canvas-gfx this)))
     (unless fixed-size (attach-input-method! this this))))
 
-(set-text-view-class! text-view%)
+(default-text-view-class! text-view%)

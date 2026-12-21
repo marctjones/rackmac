@@ -37,9 +37,13 @@
               #:when (and ((mb 'menu-command*?) i) (equal? ((mb 'menu-command*-label) i) label)))
     i))
 
+;; The dump's first line names the checked commands; Markdown source is toggle-markdown-view.
+(define (source-view?)
+  (and (member "toggle-markdown-view" (string-split (car (string-split (dump) "\n")))) #t))
+
 (test-case "the file opens in Markdown's formatted view"
   (step!)
-  (check-true (string-prefix? (dump) "view: formatted\n"))
+  (check-false (source-view?))
   (check-true (string-contains? (dump) "# Title")))
 
 (test-case "the menu bar comes from the commands"
@@ -54,7 +58,7 @@
 (test-case "a menu command runs: View > Show Markdown Source"
   (((mb 'menu-command*-action) (item "View" "Show Markdown Source")))
   (step!)
-  (check-true (string-prefix? (dump) "view: source\n"))
+  (check-true (source-view?))
   (check-not-false (item "View" "Show Formatted") "the item's title follows its state"))
 
 (test-case "Undo from the menu takes the typing back"

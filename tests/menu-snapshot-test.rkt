@@ -51,7 +51,7 @@
 ;; Toolbar, Show Library and Full Screen in View), with Rackmac's own items grouped around them.
 (define golden-prose
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
-     "Import Word Document…" "Add Folder…" "Remove Folder…" "---"
+     "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
@@ -75,17 +75,18 @@
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
-     "Show Activity Log" "---" "Command Palette…" "Set Language…")
+     "Show Activity Log" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
-     "---" "Start Recording" "Stop Recording" "---" "Word Count")  ; #121; toolbar-menus audit
-    ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
-     "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
+     "---" "Start Recording" "Stop Recording" "---" "Word Count"
+     "---" "Start Timer…" "Start Timer on This Note" "Stop Timer" "Time Report")  ; #121; toolbar-menus audit
+    ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Explain a Setting…" "Start Screen"
+     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
 ;; A code document: the same menus without Format.
 (define golden-code
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
-     "Import Word Document…" "Add Folder…" "Remove Folder…" "---"
+     "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
@@ -101,12 +102,13 @@
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
-     "Show Activity Log" "---" "Command Palette…" "Set Language…")
+     "Show Activity Log" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
-     "---" "Start Recording" "Stop Recording" "---" "Word Count")  ; #121; toolbar-menus audit
-    ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Start Screen"
-     "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
+     "---" "Start Recording" "Stop Recording" "---" "Word Count"
+     "---" "Start Timer…" "Start Timer on This Note" "Stop Timer" "Time Report")  ; #121; toolbar-menus audit
+    ("Help" "What Does This Key Do?" "Keyboard Shortcuts" "Explain a Command…" "Explain a Setting…" "Start Screen"
+     "Explain a Language…" "Explain This Spot" "Shortcuts as Text" "Get Pollen" "---" "About Rackmac")))
 
 ;; The Edit items that are for code only: the same set of names in both documents (the HIG's
 ;; "disable the action instead of hiding it"), dimmed in a note and lit in a code file. Sort

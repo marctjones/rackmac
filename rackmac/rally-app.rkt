@@ -22,11 +22,7 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
-         ;; what the app runs: the editing commands and Markdown (each GUI-free)
-         "ext/base/edit-commands.rkt"
-         "ext/markdown/main.rkt"
-         (only-in "ext/markdown/md-view.rkt" markdown-view)
-         (only-in "ext/markdown/md-view-commands.rkt" markdown-document?))
+         (only-in "eval.rkt" load-builtin-extensions!))
 (provide (contract-out
           [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
@@ -35,6 +31,14 @@
 
 (set-text-view-class! text-view-rally%)
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
+
+;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
+(define app-extensions '("base" "markdown"))
+(define loaded? #f)
+(define (load-app-extensions!)
+  (unless loaded?
+    (set! loaded? #t)
+    (load-builtin-extensions! #:only app-extensions)))
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
 
@@ -76,10 +80,17 @@
 
 ;; ---- the check dump --------------------------------------------------------------------------------
 
+;; The commands that are on (checked) now, by name: a view's mode (Markdown source is
+;; toggle-markdown-view) without the core naming any feature.
+(define (checked-commands)
+  (sort (for/list ([c (in-list (all-commands))] #:when (and (command-enabled? c) (command-checked? c)))
+          (symbol->string (command-name c)))
+        string<?))
+
 (define (rally-app-dump)
   (define b (current-buffer))
   (string-append
-   "view: " (if (markdown-document? b) (symbol->string (markdown-view b)) "plain") "\n"
+   "checked: " (string-join (checked-commands) " ") "\n"
    "modified: " (if (send b is-modified?) "yes" "no") "\n"
    "text:\n" (buffer-text b)))
 
@@ -95,13 +106,11 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 (define (status-of b)
-  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")
-                 (if (markdown-document? b)
-                     (if (eq? (markdown-view b) 'source) "  ·  Markdown source" "  ·  Formatted")
-                     "")))
+  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")))
 
 ;; Opens file in a new window (made when missing), and returns the window.
 (define (open-rally-app file #:width [w 760] #:height [h 560])
+  (load-app-extensions!)
   (define p (path->complete-path file))
   (unless (file-exists? p) (call-with-output-file p void))
   (define b (open-file! p))

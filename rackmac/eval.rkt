@@ -11,7 +11,8 @@
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
-         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt")
+         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt"
+         (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
          builtins-wanted
@@ -139,7 +140,11 @@
   (define ns (make-empty-namespace))
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
-  (for ([m (append (list 'racket/base 'racket/class 'racket/gui/base 'racket/list 'racket/string)
+  ;; racket/gui/base only when the host loaded it: the app on Rally never does (rally-app.rkt).
+  (define gui (if (parameterize ([current-namespace src]) (module-declared? 'racket/gui/base #f))
+                  '(racket/gui/base)
+                  '()))
+  (for ([m (append (list 'racket/base 'racket/class) gui (list 'racket/list 'racket/string)
                    (map mpi->module-spec attached-core-modules))])
     (parameterize ([current-namespace src]) (dynamic-require m #f))
     (namespace-attach-module src m ns))
@@ -425,8 +430,10 @@
 (set-launch-rank! (lambda (e) (or (index-of loaded e eq?) (length loaded))))
 
 (define (unload-all-extensions!)
-  (for ([e (in-list (reverse loaded))]) (unload-extension! e))
-  (set! loaded '()))
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (for ([e (in-list (reverse loaded))]) (unload-extension! e))
+     (set! loaded '()))))
 
 ;; Load one extension file. On failure everything it had registered is unloaded again and
 ;; the error is reported (never raised). Returns the extension, or #f.
@@ -435,34 +442,36 @@
 ;; loaded before is instantiated again (a namespace instantiates a module once).
 (define (load-extension! path #:module [spec path] #:name [name (extension-name-of path)]
                          #:namespace [ens (make-editor-namespace)])
-  (define ext (make-extension name path))
-  (define cust (make-custodian))       ; its threads, ports and subprocesses started while loading (#407)
-  (set-extension-custodian! ext cust)
-  (with-handlers ([exn:fail? (lambda (e)
-                               (unload-extension! ext)
-                               (cond
-                                 [(and (exn:needs-extension? e)
-                                       (let ([o (exn:needs-extension-owner e)])   ; left out, or a left-out one's dependent
-                                         (or (member o (left-out)) (assoc o left-out-dependents))))
-                                  (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))
-                                  (set! left-out-dependents
-                                        (append (filter (lambda (l) (not (equal? (car l) name))) left-out-dependents)
-                                                (list (list name (exn:needs-extension-owner e)))))]
-                                 [else (message "~a failed: ~a" name (exn-message e))
-                                       (set! last-failure (exn-message e))])
-                               #f)])
-    (parameterize ([current-namespace ens]
-                   [current-extension ext]
-                   [current-custodian cust]
-                   [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
-      ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
-      (hash-set! extension-modules ext (cons ens spec))
-      (when (embedded-module-spec? spec) (declare-from-app! spec))
-      (dynamic-require spec #f))
-    (set! loaded (append loaded (list ext)))
-    ;; loaded after a launch point passed (a reload, a late load): its functions for those points run now (hook.rkt)
-    (run-passed-launch-points! ext)
-    ext))
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (define ext (make-extension name path))
+     (define cust (make-custodian))       ; its threads, ports and subprocesses started while loading (#407)
+     (set-extension-custodian! ext cust)
+     (with-handlers ([exn:fail? (lambda (e)
+                                  (unload-extension! ext)
+                                  (cond
+                                    [(and (exn:needs-extension? e)
+                                          (let ([o (exn:needs-extension-owner e)])   ; left out, or a left-out one's dependent
+                                            (or (member o (left-out)) (assoc o left-out-dependents))))
+                                     (log-message "~a left out: it depends on ~a" name (exn:needs-extension-owner e))
+                                     (set! left-out-dependents
+                                           (append (filter (lambda (l) (not (equal? (car l) name))) left-out-dependents)
+                                                   (list (list name (exn:needs-extension-owner e)))))]
+                                    [else (message "~a failed: ~a" name (exn-message e))
+                                          (set! last-failure (exn-message e))])
+                                  #f)])
+       (parameterize ([current-namespace ens]
+                      [current-extension ext]
+                      [current-custodian cust]
+                      [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
+         ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
+         (hash-set! extension-modules ext (cons ens spec))
+         (when (embedded-module-spec? spec) (declare-from-app! spec))
+         (dynamic-require spec #f))
+       (set! loaded (append loaded (list ext)))
+       ;; loaded after a launch point passed (a reload, a late load): its functions for those points run now (hook.rkt)
+       (run-passed-launch-points! ext)
+       ext))))
 
 ;; An extension's name from its file, without ".rkt": "init", "notes", or a folder extension's folder
 ;; ("text-tools") for its main.rkt.
@@ -588,21 +597,23 @@
 ;; load-init! for any not loaded. #:only, a list of names (strings or symbols: "matters", 'text-tools), loads just
 ;; those (tests/with-builtin-extensions.rkt), whatever RACKMAC_BUILTINS says.
 (define (load-builtin-extensions! #:only [only #f])
-  (define wanted (builtins-wanted))
-  (define (wanted? name)
-    (if only
-        (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))
-        (case wanted
-          [(all) #t]
-          [(none) #f]
-          [else (not (member name (cdr wanted)))])))
-  (define batch (make-editor-namespace))
-  (for*/list ([b (in-list (builtin-extensions))]
-              #:when (wanted? (car b))
-              #:unless (loaded-extension-named (car b))
-              [e (in-value (load-builtin! b batch))]
-              #:when e)
-    e))
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (define wanted (builtins-wanted))
+     (define (wanted? name)
+       (if only
+           (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))
+           (case wanted
+             [(all) #t]
+             [(none) #f]
+             [else (not (member name (cdr wanted)))])))
+     (define batch (make-editor-namespace))
+     (for*/list ([b (in-list (builtin-extensions))]
+                 #:when (wanted? (car b))
+                 #:unless (loaded-extension-named (car b))
+                 [e (in-value (load-builtin! b batch))]
+                 #:when e)
+       e))))
 (define (load-builtin! b ns)
   (set! failed (filter (lambda (f) (not (equal? (car f) (car b)))) failed))
   (set! left-out-dependents (filter (lambda (f) (not (equal? (car f) (car b)))) left-out-dependents))
@@ -621,32 +632,36 @@
 
 ;; Unloads `e` and, first, every extension that depends on it (rule 4), newest first. Returns them, oldest first.
 (define (unload-extension/dependents! e)
-  (define all (append (list e) (extension-dependents e)))
-  (for ([x (in-list (reverse all))]) (unload-extension! x))
-  all)
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (define all (append (list e) (extension-dependents e)))
+     (for ([x (in-list (reverse all))]) (unload-extension! x))
+     all)))
 
 ;; Reload one extension (#407): it and its dependents go (dependents first), then it loads again from the same file
 ;; or embedded module in a fresh namespace (a new instance of its own modules; the core stays the app's), then its
 ;; dependents, each at its old place in the load order. `which`: a loaded extension or its name. Returns the
 ;; reloaded extensions (a failed one is reported and left out).
 (define (reload-extension! which)
-  (define e (if (extension? which) which (loaded-extension-named which)))
-  (unless e (error 'reload-extension! "no loaded extension named ~a" which))
-  (define order (map extension-name (loaded-extensions)))
-  (define gone (unload-extension/dependents! e))
-  (define ns (make-editor-namespace))
-  (define again
-    (for*/list ([x (in-list gone)]
-                [n (in-value (extension-name x))]
-                [b (in-value (and (builtin-record? x) (assoc n (builtin-extensions))))]
-                [new (in-value (if b
-                                   (load-builtin! b ns)
-                                   (load-extension! (extension-path x) #:name n #:namespace ns)))]
-                #:when new)
-      new))
-  (define (rank x) (or (index-of order (extension-name x)) (length order)))
-  (set! loaded (sort (loaded-extensions) < #:key rank))
-  again)
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (define e (if (extension? which) which (loaded-extension-named which)))
+     (unless e (error 'reload-extension! "no loaded extension named ~a" which))
+     (define order (map extension-name (loaded-extensions)))
+     (define gone (unload-extension/dependents! e))
+     (define ns (make-editor-namespace))
+     (define again
+       (for*/list ([x (in-list gone)]
+                   [n (in-value (extension-name x))]
+                   [b (in-value (and (builtin-record? x) (assoc n (builtin-extensions))))]
+                   [new (in-value (if b
+                                      (load-builtin! b ns)
+                                      (load-extension! (extension-path x) #:name n #:namespace ns)))]
+                   #:when new)
+         new))
+     (define (rank x) (or (index-of order (extension-name x)) (length order)))
+     (set! loaded (sort (loaded-extensions) < #:key rank))
+     again)))
 
 (define (extension-files)
   (define init (init-file-path))
@@ -661,16 +676,18 @@
 ;; <config>/ext/), together in a fresh namespace. Built-ins already loaded stay loaded; one not loaded (the first
 ;; call, or unloaded since) loads.
 (define (load-init!)
-  (for ([e (in-list (reverse (loaded-extensions)))] #:unless (builtin-record? e)) (unload-extension! e))
-  (set! ns #f)
-  (load-builtin-extensions!)              ; those not loaded yet (RACKMAC_BUILTINS still applies)
-  (define batch (make-editor-namespace))
-  (define files (extension-files))
-  (cond
-    [(null? files)
-     ;; Nothing to report at startup; the Activity log says where customizations would go.
-     (log-message "No customization files yet. \"Customize with Code\" creates ~a." (path->string (init-file-path)))]
-    [else
-     (define results (for/list ([f (in-list files)]) (load-extension! f #:namespace batch)))
-     (when (andmap values results)          ; on failure the failure message stays visible
-       (message "Loaded ~a extension file~a" (length files) (if (= 1 (length files)) "" "s")))]))
+  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+   (lambda ()
+     (for ([e (in-list (reverse (loaded-extensions)))] #:unless (builtin-record? e)) (unload-extension! e))
+     (set! ns #f)
+     (load-builtin-extensions!)              ; those not loaded yet (RACKMAC_BUILTINS still applies)
+     (define batch (make-editor-namespace))
+     (define files (extension-files))
+     (cond
+       [(null? files)
+        ;; Nothing to report at startup; the Activity log says where customizations would go.
+        (log-message "No customization files yet. \"Customize with Code\" creates ~a." (path->string (init-file-path)))]
+       [else
+        (define results (for/list ([f (in-list files)]) (load-extension! f #:namespace batch)))
+        (when (andmap values results)          ; on failure the failure message stays visible
+          (message "Loaded ~a extension file~a" (length files) (if (= 1 (length files)) "" "s")))]))))

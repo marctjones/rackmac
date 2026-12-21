@@ -6,7 +6,8 @@
 ;; landed it. Panels (rackmac/ui/panel-view.rkt) implement it; so will the picker, the Library
 ;; lists and the outline (tfs-projection).
 (require racket/class "document.rkt" "hook.rkt")
-(provide text-projection<%> list-projection<%> note-projection-focus! last-focused-projection)
+(provide text-projection<%> list-projection<%> note-projection-focus! last-focused-projection
+         focused-object set-focused-object-reader!)
 
 (define list-projection<%>
   (interface (text-projection<%>)      ; projection-text, projection-title
@@ -22,3 +23,9 @@
   (set! last-focused (make-weak-box p))
   (run-hook 'keyboard-focus-changed))     ; the toolbar re-asks Copy, Find and Save
 (define (last-focused-projection) (weak-box-value last-focused #f))
+
+;; The object with the keyboard in the frontmost window, or #f. The host installs the reader
+;; (gui-host.rkt: racket/gui's focus object); with none, nothing has the keyboard.
+(define focused-object-reader (lambda () #f))
+(define (set-focused-object-reader! read) (set! focused-object-reader read))
+(define (focused-object) (focused-object-reader))
