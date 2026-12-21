@@ -103,7 +103,7 @@ matches. The keystroke budget (about 16 ms from key to screen for ordinary notes
 
 | Need | Structure |
 |------|-----------|
-| A record with named fields | an immutable `struct` with a contract; `#:prefab` only for data that crosses a place or goes to disk |
+| A record with named fields | an immutable `struct` with a contract; `#:prefab` only for messages between places, never on disk |
 | An open map (registry, settings, attributes) | an immutable `hash` or `hasheq` |
 | A sequence used whole | a list, with `for` and `match` |
 | An indexed, growing sequence (rows, tabs, lines) | `racket/treelist` |
@@ -111,9 +111,11 @@ matches. The keystroke budget (about 16 ms from key to screen for ordinary notes
 | Membership | `racket/set` |
 | A protocol over several structs | `racket/generic` |
 | Dynamic context | parameters, never a module-level `set!` |
-| Data files and manifests | S-expressions read with `read`, never evaluated |
+| Data files and manifests | plain, versioned S-expressions read with a locked-down `read`, never evaluated, decoded into structs by a contract |
 
 `racket/class` is used only where a host API requires it, which today means inside Rally's host code.
+
+The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.md).
 
 ## 4. Packages
 
@@ -131,12 +133,20 @@ The kernel requires neither Rally nor a window. A layering test holds that for e
 
 Rally stays an independent toolkit that knows nothing of Rackmac. It supplies:
 
-- one semantic declaration per element (role, name, value, actions and the value it presents), read by
-  accessibility, text projection, Find, test handles and command arguments;
-- an `action` value that menus, toolbars, context menus, buttons and keys all take;
-- one guarded invoker for every callback from every host;
-- views as data, beside views as procedures, for confined code, panels and forms;
-- a general multi-line text view, and a dock element driven by a layout value;
+- one semantic declaration per element: a hook in the element type, `#:semantics`, returns an immutable
+  `semantics` struct (role, name, value, states, actions, the value it presents, its text), read by accessibility,
+  text projection, Find, test handles and command arguments. The presented value is opaque to Rally, which never
+  requires the kernel; Rackmac fills it from `gen:presentable`;
+- an `action` value, also callable as a procedure, that menus, toolbars, context menus, buttons and key maps all
+  take;
+- one guarded invoker for every callback from every host, the only caller of an action;
+- views as data, beside views as procedures, for confined code, panels and forms: a closed vocabulary (row, column,
+  text, button, field, list, table, form) generated from the element definitions, naming actions by id;
+- a general multi-line text view, rebuilt in Rally over an immutable state struct changed by pure functions (only
+  the pure layout module moves as it is);
+- a dock element that takes a layout value and reports each change as a `dock-edit`; `dock-apply` is a pure
+  function from layout and edit to layout. Rally stores no layout and knows nothing of transactions; Rackmac wraps
+  each edit in one;
 - native hosts for macOS, GTK 4 and Windows, and a headless host for tests.
 
 Rally keeps one process and one interface thread.

@@ -49,9 +49,9 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 
 - Nothing in a document runs. A new document kind decodes bytes into a value with no code from the document, and
   has limits on size, depth and count with a test that feeds it hostile input.
-- Data files (settings, manifests, the trust store, recovery) are read with `read` and the reader extensions off
-  (`read-accept-reader`, `read-accept-lang`, `read-accept-compiled` set to `#f`), parsed through a contract, and
-  written atomically. They are never evaluated.
+- Data files (settings, manifests, the trust store, recovery) are plain, versioned S-expressions read by the
+  kernel's one data reader (reader extensions off, prefab `#s(...)` refused; docs/DATA-IDIOMS.md §10), parsed
+  through a contract, and written atomically. They are never evaluated.
 - Every subprocess takes an argument vector. No shell strings, anywhere.
 - No network client without an owner decision.
 - Every stored callback is registered under an owner and called through the invoker.

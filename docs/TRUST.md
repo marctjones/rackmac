@@ -13,7 +13,8 @@ struct, transactions) are specified in `KERNEL.md`; this page states what trust 
 | Who are we protecting against? | Honest code with bugs now; hostile code later, in a separate place | Owner, 2026-12-21 (§2) |
 | What layers does code run in? | Kernel, services, trusted, confined | DECISIONS.md entry 1 (§3) |
 | How does the person's own code get full power? | One approval per file, pinned to its content hash | DECISIONS.md entry 5 (§6) |
-| How is Run Selection approved? | Running it is the approval | Owner, 2026-12-21; DECISIONS.md entry 8 (§8) |
+| May a confined extension replace a service? | No; only trusted code | DECISIONS.md entry 9 (§4) |
+| How is Run Selection approved? | Running it is the approval | Owner, 2026-12-21; DECISIONS.md entry 11 (§8) |
 | How does a confined extension get authority? | Capability values handed to it by the broker after the person approves | §9 |
 
 ## 2. The threat model for code
@@ -70,8 +71,8 @@ Stability never grants authority, and authority never promises stability.
 | 2 Trusted | Built-ins; the person's own code; units the person promoted | Everything, internals included | Shipped, or approved by the person pinned to content hash (§6) | The file changes, the person withdraws trust, or safe mode (§13) |
 | 3 Confined | Every installed unit that is not trusted | `#lang rackmac/extension` and the capabilities it holds | Installed through the install command (§5.3) | Uninstalled, or promoted to layer 2 by the person |
 
-A replacement service is trusted code: a service holds authority over the shell, so only a layer 2 unit may take a
-service slot. A confined unit may add registry entries (commands, presentations, value kinds) but not replace a
+A replacement service is trusted code (DECISIONS.md entry 9): a provider sees everything its service sees, so
+only a layer 2 unit may take a service slot. A confined unit may add registry entries (commands, presentations, value kinds) but not replace a
 service.
 
 Every layer, the kernel's own services included, registers through the registry under an owner. So Explain can show
@@ -112,8 +113,10 @@ none: it is trusted or not loaded (§6).
  (source "https://example.com/invoice-tools"))   ; recorded at install; informational
 ```
 
-The loader reads it with plain `read`, with `read-accept-reader`, `read-accept-lang` and `read-accept-compiled` set
-to `#f`, under `call-with-default-reading-parameterization`, from a port limited to 64 KiB. The datum is then parsed
+The loader reads it with the kernel's one data reader ([DATA-IDIOMS.md](DATA-IDIOMS.md) §10, DECISIONS.md entry
+10): plain `read` with `read-accept-reader`, `read-accept-lang` and `read-accept-compiled` set to `#f`, from a port
+limited to 64 KiB, refusing every datum that is not plain data. That includes `#s(...)`, because plain `read`
+builds a prefab struct from it and no reader parameter turns that off. The datum is then parsed
 into an immutable `manifest` struct through a contract; anything that does not parse is refused with a message that
 names the field. Nothing of the extension runs to read it, which closes #851 by construction: a declaration is data,
 so there is no reader to subvert.
