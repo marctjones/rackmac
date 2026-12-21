@@ -19,10 +19,12 @@
 (define packages
   '(("rackmac-text"     ("base") ())
     ("rackmac-flow"     ("base") ())
+    ("rackmac-slides"   ("base" "rackmac-flow") ())
     ("rackmac-lens"     ("base") ())
     ("rackmac-docx"     ("base") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
-    ("rackmac-markdown" ("base" "rackmac-text") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))))
+    ("rackmac-markdown" ("base" "rackmac-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
+    ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))
 
 ;; Never, whatever the row says.
 (define forbidden-modules '("ffi/unsafe/objc" "ffi/objc"))
@@ -85,7 +87,8 @@
                   (format "~a declares a dependency its row does not allow" pkg))))
 
 (test-case "every library and model beside rackmac/ has a row"
-  (for ([lib (in-list lib-roots)])
+  ;; rally/ is a library root too, but the GUI toolkit (its own repository, with its own layering test), not a format
+  (for ([lib (in-list lib-roots)] #:unless (equal? lib "rally"))
     (check-not-false (assoc lib packages) (format "~a has no row in this test" lib))))
 
 (test-case "the rule catches what it is for"

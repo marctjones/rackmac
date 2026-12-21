@@ -8,31 +8,35 @@
 ;; text, so save, export and copy see it unchanged (doc-text.rkt walks text and source snips only,
 ;; and a colored run is neither).
 ;;
-;; The keyword list is the Markdown library's (`heading-keywords`, default TODO WAITING DONE). The
-;; setting that changes it, `heading-state-keywords`, is the Library's, which pushes the list in with
-;; `set-heading-keywords!`; with Library left out the defaults hold. Markdown's open notes are
-;; reparsed on a change through the library's listener (text-engine/md-engine-styles.rkt).
-(require racket/list "../../../rackmac-markdown/main.rkt")
-(provide heading-keyword-style-role heading-line-at?
+;; Which words are states is the note's own (#762, docs/OUTLINE-FORMAT.md): its front matter
+;; `workflow:`, four groups (open | in progress | done | cancelled), else the built-in TODO | DOING |
+;; DONE | CANCELLED. rackmac-markdown reads them on every parse, so a note whose `workflow:` line
+;; changes is parsed again by its own edit; there is no setting and nothing to push in.
+(require racket/list "../../../rackmac-markdown/main.rkt" "../../../rackmac-markdown/workflow.rkt")
+(provide heading-keyword-style-role heading-line-at? document-workflow
          cycle-heading-keyword-edits)
 
+;; The workflow `doc` was parsed under: its front matter's, else the built-in one.
+(define (document-workflow doc)
+  (define kids (document-children doc))
+  (if (and (pair? kids) (front-matter? (car kids)))
+      (note-workflow (front-matter-fields (car kids)))
+      builtin-workflow))
+
 ;; ---- coloring -----------------------------------------------------------------------------
-;; The configured words, in order: the first is "not started", the last "done", any between "in progress".
+;; By the word's group: open red, in progress amber, done green; cancelled plain bold.
 
 ;; `node` is a style run's node (rackmac-markdown/runs.rkt: "a `keyword` run's node is the
 ;; state-keyword whose value it shows"); text-engine/md-engine-styles.rkt substitutes this role for the plain
-;; `keyword` one it gets from style-runs, so `apply-role` there can color it. The `(not i)` fallback
-;; only guards a `node` recognized under a list that has since changed (the reparse on the change
-;; follows) -- bold with no color, rather than a role this run cannot justify.
-(define (heading-keyword-style-role node)
+;; `keyword` one it gets from style-runs, so `apply-role` there can color it. `wf` is the note's
+;; workflow (`document-workflow`), the one its parse used, so every keyword node has a kind.
+(define (heading-keyword-style-role node wf)
   (define kw (and (state-keyword? node) (state-keyword-keyword node)))
-  (define ks (heading-keywords))
-  (define i (and kw (index-of ks kw)))
-  (cond
-    [(not i) 'keyword]
-    [(= i 0) 'keyword-open]
-    [(= i (sub1 (length ks))) 'keyword-done]
-    [else 'keyword-waiting]))
+  (case (and kw (workflow-kind wf kw))
+    [(open) 'keyword-open]
+    [(in-progress) 'keyword-waiting]
+    [(done) 'keyword-done]
+    [else 'keyword]))
 
 ;; ---- cycling --------------------------------------------------------------------------------
 
@@ -46,19 +50,16 @@
   (and (pair? inls) (car inls)))
 
 ;; Cycles the heading at `pos`, as one set of edits (md-format.rkt applies them, like
-;; toggle-task-at! does for the checkbox): no keyword -> the first configured word; word at index
-;; i (i < last) -> the next word; the last word -> no keyword (the word and the one space after it
-;; removed). `current` (the word rackmac-markdown actually parsed) is always one `ks` has, because
-;; a parse only ever produces a `state-keyword` for a word in the list current at parse time, and
-;; the library's listener keeps every open document reparsed against the current list; the fallback below (treat an unrecognized `current` as the last word, so cycling
-;; simply drops it) only guards a caller that hands this a document parsed under a different
-;; keyword list than the one configured now. No heading at `pos`, or an empty keyword list: no
-;; edits.
+;; toggle-task-at! does for the checkbox), through the note's open, in-progress and done words in
+;; order: no keyword -> the first; a word -> the next; the last done word, a cancelled word or one
+;; the workflow lacks -> no keyword (the word and the one space after it removed). No heading at
+;; `pos`: no edits.
 (define (cycle-heading-keyword-edits doc pos)
   (define h (block-at doc pos))
-  (define ks (heading-keywords))
+  (define wf (document-workflow doc))
+  (define ks (append (workflow-open wf) (workflow-in-progress wf) (workflow-done wf)))
   (cond
-    [(or (not (heading? h)) (null? ks)) '()]
+    [(not (heading? h)) '()]
     [else
      (define text (document-text doc))
      (define first (heading-first-inline h))

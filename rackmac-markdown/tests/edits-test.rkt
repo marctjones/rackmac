@@ -256,11 +256,14 @@
   (check-enter "> - a\n>\n> - b" 5 "> - a\n>\n> - \n>\n> - b" 12)
   (check-enter "- # h" 5 "- # h\n- " 8)
   ;; an empty item ends the list; a nested one moves out a level
-  (check-enter "- a\n- " 6 "- a\n" 4)
-  (check-enter "- a\n-" 5 "- a\n" 4)
-  (check-enter "- a\n- [ ] " 10 "- a\n" 4)
+  (check-enter "- a\n- " 6 "- a\n\n" 5)   ; a blank line, so what follows is not item a's text
+  (check-enter "- a\n-" 5 "- a\n\n" 5)
+  (check-enter "- a\n- [ ] " 10 "- a\n\n" 5)
   (check-enter "- a\n  - b\n  - " 14 "- a\n  - b\n- " 12)
-  (check-enter "> - a\n> - " 10 "> - a\n> " 8)
+  (check-enter "> - a\n> - " 10 "> - a\n>\n> " 10)
+  (check-enter "- a\n\n- " 7 "- a\n\n" 5)            ; a loose list already has its blank line
+  (check-enter "- " 2 "" 0)
+  (check-enter "- a\n- \n- b" 6 "- a\n\n\n- b" 5)
   ;; not in a list item's text
   (check-enter "abc" 1 #f #f)
   (check-enter "- a\n\n```\nx\n```" 12 #f #f))
@@ -311,6 +314,7 @@
   (check-equal? (tt "text" 2) "text")
   (check-equal? (toggle-task-edits (parse "- [ ] a") 6) (list (edit 3 4 "x")) "one character, inside the marker")
   (check-equal? (apply-edits "- [ ] a" (set-task-edits (parse "- [ ] a") 0 'cancelled)) "- [-] a")
+  (check-equal? (apply-edits "- [ ] a" (set-task-edits (parse "- [ ] a") 0 'in-progress)) "- [/] a")
   (check-equal? (apply-edits "- a" (set-task-edits (parse "- a") 0 'done)) "- [x] a"))
 
 (test-case "toggle-task-edits (extensions off)" (task-cases))

@@ -14,16 +14,19 @@
 ;; chrome", #536), drawn through the drawing layer: no native control is left. The dialog, its
 ;; layout panels and its scrolling stay racket/gui's; Tab, Return (Close) and Escape are the
 ;; controls' own.
-(require racket/class racket/gui/base racket/list racket/string
+(require racket/class racket/gui/base racket/list racket/string racket/runtime-path
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
          "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt" "controls/main.rkt")
-(provide make-settings-dialog settings-dialog-height-cap)
+(provide make-settings-dialog settings-dialog-height-cap edit-settings-as-code!)
 
 ;; ---- settings.rkt open in a tab ----------------------------------------------------------------
 ;; The settings file is text first (rackmac/settings.rkt): when it is open in a tab, the tab is the
 ;; text a change is computed from and where its patch goes (rackmac/text-first.rkt).
 (settings-text-reader (lambda (path) (text-first-read path)))
 (settings-file-writer (lambda (path old-text new-text edits) (text-first-write! path new-text edits)))
+
+;; Edit as Code: runs the existing Customize with Code command (both Settings dialogs' button).
+(define (edit-settings-as-code!) (run-role-command! 'edit-settings))   ; Base's Customize with Code
 
 (define (friendly-title name) (default-title name))
 ;; A setting's own plain-word label (#424) when it gave one, else its name title-cased.
@@ -128,11 +131,15 @@
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))
 
+(define-runtime-path settings-rally-module "settings-rally.rkt")
+
 (define-command (open-settings)
   #:icon "settings"
   #:aliases ("settings" "preferences" "options" "settings dialog")
   #:help "Open the Settings dialog."
   #:title "Settings…" #:menu "File" #:menu-order 40 #:keys ("Mod-,")
   #:doc "Open the Settings dialog, generated from every registered setting."
-  (define-values (dlg control-for) (make-settings-dialog))
+  ;; The dialog is Rally's (settings-rally.rkt; go decided on rally#10). make-settings-dialog above
+  ;; is the racket/gui one, kept only until its tests move to the Rally dialog (rally#20).
+  (define-values (dlg surface) ((dynamic-require settings-rally-module 'make-settings-dialog/rally)))
   (send dlg show #t))

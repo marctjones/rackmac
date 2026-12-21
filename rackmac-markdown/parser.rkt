@@ -46,7 +46,8 @@
 ;; The memo is mutable and unsynchronized: one rule, touched on one thread. Forcing a leaf's
 ;; inline tree (`block-inlines`) writes to the table too, so that counts as touching it.
 (require racket/list racket/promise
-         "ast.rkt" "blocks.rkt" "inlines.rkt" "lines.rkt")
+         "ast.rkt" "blocks.rkt" "inlines.rkt" "lines.rkt"
+         (only-in "workflow.rkt" workflow-keywords builtin-workflow))
 (provide make-parser parser? parser-extensions parser-document
          parser-parse! parser-reparse!
          make-parse-memo parse-memo? parse-memo-extensions
@@ -67,15 +68,16 @@
   #:transparent)
 
 (struct parse-memo (extensions
-                    heading-keywords       ; keyword lists snapshotted at creation (design §3.1)
-                    date-keywords
+                    heading-keywords       ; keyword lists snapshotted at creation (design §3.1);
+                    date-keywords          ; heading-keywords #f: each text's own workflow (#762)
+                    [doc-keywords #:mutable] ; the heading keywords of the last parse, or `none`
                     [refdefs #:mutable]    ; the refdefs the table was built for, or `none`
                     [table #:mutable]      ; (kind . content) -> content-relative inline list
                     [limit #:mutable]      ; size past which the table is checked for rebuilding
                     docs))                 ; weak: document this memo produced -> its refdefs
 
 (define (make-parse-memo #:extensions [extensions no-extensions])
-  (parse-memo extensions (heading-keywords) (date-keywords) none (make-hash) 64 (make-weak-hasheq)))
+  (parse-memo extensions (heading-keywords) (date-keywords) none none (make-hash) 64 (make-weak-hasheq)))
 
 (struct parser (memo [document #:mutable])) ; the last parse's document, or #f
 
@@ -141,6 +143,17 @@
 ;; the document and the change report (#f without an edit; a full report with an edit and no
 ;; old document).
 (define (run-parse m old text e)
+  ;; the heading keywords for this text: the memo's own list, else the text's workflow. When they
+  ;; differ from the last parse's (its `workflow:` line changed), nothing of that parse is reused:
+  ;; no window, no inline table, no old trees, so every heading reads its keyword again.
+  (define hk (or (parse-memo-heading-keywords m)
+                 (if (extension-set-front-matter (parse-memo-extensions m))
+                     (source-heading-keywords text)
+                     (workflow-keywords builtin-workflow))))
+  (define keywords-changed? (not (equal? hk (parse-memo-doc-keywords m))))
+  (when keywords-changed?
+    (set-parse-memo-doc-keywords! m hk)
+    (set-parse-memo-refdefs! m none))
   (define reuse (make-hasheq)) ; content string (by identity) -> the matched old leaf's tree
   (define table #f)            ; set below, before any cell can be forced; fixed for this parse
   (define (memo-inline-parser kind content refmap)
@@ -153,8 +166,7 @@
        (cond
          [(eq? hit none)
           (define r (parse-inlines content refmap
-                                   (inline-options (parse-memo-extensions m) kind
-                                                   (parse-memo-heading-keywords m)
+                                   (inline-options (parse-memo-extensions m) kind hk
                                                    (parse-memo-date-keywords m))))
           (hash-set! table key r)
           r]
@@ -163,11 +175,11 @@
   (define known-old-refdefs (and old (hash-ref docs old #f)))
   ;; an edit to a document this memo made: only the blocks around it are parsed again, when that
   ;; can be shown to give the whole parse's document (window-parse, below)
-  (define win (and old e known-old-refdefs (window-parse m old text e memo-inline-parser)))
+  (define win (and old e known-old-refdefs (not keywords-changed?) (window-parse m old text e memo-inline-parser)))
   (define doc (if win
                   (vector-ref win 0)
                   (parse-blocks text #:extensions (parse-memo-extensions m) #:inline-parser memo-inline-parser
-                                #:heading-keywords (parse-memo-heading-keywords m)
+                                #:heading-keywords hk
                                 #:date-keywords (parse-memo-date-keywords m))))
   (define refdefs (if win known-old-refdefs (refmap->refdefs (document-refmap doc))))
   (define old-refdefs (and old (or known-old-refdefs (refmap->refdefs (document-refmap old)))))
@@ -183,7 +195,7 @@
                                (diff-documents old doc e refmap-changed?))])
                ;; an old leaf's tree is reusable when it was built under this memo's configuration
                ;; and the same refdefs
-               (when (and known-old-refdefs (not refmap-changed?))
+               (when (and known-old-refdefs (not refmap-changed?) (not keywords-changed?))
                  (for ([mt (in-list matched)])
                    (define rel (inline-cell-relative (leaf-cell (car mt))))
                    (when (promise-forced? rel)
@@ -351,7 +363,8 @@
                  (kids-eq? (table-head o) (table-head n) d)
                  (= (length (table-rows o)) (length (table-rows n)))
                  (for/and ([ro (in-list (table-rows o))] [rn (in-list (table-rows n))]) (kids-eq? ro rn d)))]
-           [(front-matter? o) (and (front-matter? n) (equal? (front-matter-fields o) (front-matter-fields n)))]
+           [(front-matter? o) (and (front-matter? n) (equal? (front-matter-fields o) (front-matter-fields n))
+                                     (equal? (front-matter-skipped o) (front-matter-skipped n)))]
            [(link-ref-def? o)
             (and (link-ref-def? n)
                  (equal? (link-ref-def-label o) (link-ref-def-label n))
@@ -552,7 +565,7 @@
           (define-values (kids lines)
             (parse-blocks-window text from to refmap
                                  #:extensions (parse-memo-extensions m) #:inline-parser ip
-                                 #:heading-keywords (parse-memo-heading-keywords m)
+                                 #:heading-keywords (parse-memo-doc-keywords m)
                                  #:date-keywords (parse-memo-date-keywords m)))
           (cond
             [(not (and (pair? kids)
@@ -644,5 +657,5 @@
                                (kids (list-item-children b)))]
     [(link-ref-def? b) (link-ref-def s e tk (link-ref-def-label b) (link-ref-def-dest b) (link-ref-def-title b))]
     [(table? b) (table s e tk (table-alignments b) (kids (table-head b)) (map kids (table-rows b)))]
-    [(front-matter? b) (front-matter s e tk (front-matter-fields b))]
+    [(front-matter? b) (front-matter s e tk (front-matter-fields b) (front-matter-skipped b))]
     [else (error 'shift-block "unexpected block ~a" b)]))

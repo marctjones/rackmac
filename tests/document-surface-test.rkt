@@ -191,6 +191,6 @@
   (for ([n builtin-command-names]) (check-true (srcloc? (definition-site 'command n)) (format "~a" n))))
 
 (test-case "Explain a Command says where the command was defined"
-  (check-regexp-match #rx"Defined in rackmac/ext/base/commands[.]rkt, line [0-9]+" (command-description 'copy))
+  (check-regexp-match #rx"Defined in rackmac/ext/base/edit-commands[.]rkt, line [0-9]+" (command-description 'copy))
   (check-regexp-match #rx"Defined in rackmac/ext/base/commands[.]rkt, line [0-9]+" (command-description 'go-to-tab-3))
-  (check-regexp-match #rx"^rackmac/ext/base/commands[.]rkt, line [0-9]+$" ((command-site-label) 'copy) "the palette's footer"))
+  (check-regexp-match #rx"^rackmac/ext/base/edit-commands[.]rkt, line [0-9]+$" ((command-site-label) 'copy) "the palette's footer"))

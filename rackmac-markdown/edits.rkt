@@ -902,8 +902,21 @@
            (define edits (outdent-items text (list item) path-parents-for doc))
            (values edits (map-position edits le 'before))]
           [else
-           (define edits (normalize-edits text (list (edit (token-start m) le ""))))
-           (values edits (token-start m))])]
+           ;; The list ends. What follows must not join the last item as a lazy continuation line
+           ;; ("- two\nThe end." is item two's text), so a blank line, in the item's containers
+           ;; (a quote's ">"), goes between them unless one is already there.
+           (define ls (line-start text (token-start m)))
+           (define prefix (line-prefix text m))
+           (define keep (string-trim prefix #:left? #f))
+           (define (blank-line? s) (member (string-trim s) (list "" (string-trim keep))))
+           (define blank-before?
+             (or (zero? ls) (blank-line? (substring text (line-start text (sub1 ls)) (sub1 ls)))))
+           (define-values (from insert)
+             (if blank-before?
+                 (values (token-start m) "")
+                 (values (+ ls (string-length keep)) (string-append "\n" prefix))))
+           (define edits (normalize-edits text (list (edit from le insert))))
+           (values edits (+ from (string-length insert)))])]
        [else
         (define content (item-content-pos text item))
         (define c (if (and (<= (line-start text (token-start m)) pos) (< pos content)) content pos))
@@ -1061,9 +1074,9 @@
 ;; Task markers
 ;; ============================================================================================
 
-(define (state-char state) (case state [(open) " "] [(done) "x"] [(cancelled) "-"]))
+(define (state-char state) (case state [(open) " "] [(in-progress) "/"] [(done) "x"] [(cancelled) "-"]))
 
-;; Sets the task state ('open 'done 'cancelled) of the list item at pos by rewriting the one
+;; Sets the task state ('open 'in-progress 'done 'cancelled) of the list item at pos by rewriting the one
 ;; character between its brackets; an item without a task marker gets one. Outside list items,
 ;; no edits.
 (define (set-task-edits doc pos state)
@@ -1126,16 +1139,24 @@
                       (and m (fm-unquote (cadr m))))))
   (and v (not (string=? v "")) v))
 
-;; A value as it is written after `field: `: quoted when plain YAML would read it as something else.
+;; A value as it is written after `field: `: quoted when plain YAML would read it as something other
+;; than this text (#763): a structure, a comment, a boolean, null or a number. A date stays plain, since
+;; the date fields (due, created) are dates; a text field holding one reads back as the same text.
 (define (fm-value v)
-  (if (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},-]|[:#]\\s|\\s$|^\\s" v)
+  (if (or (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},?:-]|[:#]\\s|:$|\\s$|^\\s" v)
+          (regexp-match? #px"^(?i:true|false|yes|no|on|off|y|n|null|~)$" v)
+          (regexp-match? #px"^[-+]?(\\d[\\d_]*(\\.\\d*)?|\\.\\d+)([eE][-+]?\\d+)?$|^0[xob][0-9a-fA-F_]+$|^[-+]?\\.(?i:inf|nan)$" v))
       (string-append "\"" (regexp-replace* #px"([\"\\\\])" v "\\\\\\1") "\"")
       v))
 
+;; A line under a top-level key that belongs to it: indented, a `- item`, blank or a comment.
+(define (fm-continuation? l) (regexp-match? #px"^([ \t]|-(\\s|$)|\\s*$|#)" l))
+
 ;; The edit that gives `text` the field `field: value`: it replaces the field's line in the leading
-;; block, else adds the line before the closing fence, else makes a block at the start of the text.
-;; The text's line ending (CRLF if it has any) is kept. Offsets are into `text`. Pure: apply it with
-;; `apply-edits`, or as one undoable replacement in an editor.
+;; block (with the lines under it, a block list or a nested map, so the new value is the whole
+;; value), else adds the line before the closing fence, else makes a block at the start of the text.
+;; Every other line is kept byte for byte. The text's line ending (CRLF if it has any) is kept.
+;; Offsets are into `text`. Pure: apply it with `apply-edits`, or as one undoable replacement.
 (define (front-matter-field-edit text field value)
   (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
   (define new-line (string-append field ": " (fm-value value)))
@@ -1146,7 +1167,17 @@
        (define next (+ pos (string-length l) (string-length nl)))
        (cond
          [(= i 0) (loop next (cdr ls) 1)]
-         [(regexp-match? (fm-field-rx field) l) (edit pos (+ pos (string-length l)) new-line)]
+         [(regexp-match? (fm-field-rx field) l)
+          ;; the field's own line, then the lines under it up to the next key or the closing fence
+          ;; (trailing blank and comment lines stay, since they may belong to what follows)
+          (define end
+            (let under ([p next] [ls (cdr ls)] [last-end (+ pos (string-length l))])
+              (cond [(or (null? ls) (fm-closing? (car ls)) (not (fm-continuation? (car ls)))) last-end]
+                    [(regexp-match? #px"^\\s*(#.*)?$" (car ls))
+                     (under (+ p (string-length (car ls)) (string-length nl)) (cdr ls) last-end)]
+                    [else (under (+ p (string-length (car ls)) (string-length nl)) (cdr ls)
+                                 (+ p (string-length (car ls))))])))
+          (edit pos end new-line)]
          [(fm-closing? l) (edit pos pos (string-append new-line nl))]
          [else (loop next (cdr ls) (add1 i))]))]
     [else (edit 0 0 (string-append "---" nl new-line nl "---" nl))]))

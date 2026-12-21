@@ -81,7 +81,7 @@
   (define b (note "- one\n- "))
   (sel! b (end-of b))
   (run-command 'markdown-enter)
-  (check-equal? (text b) "- one\n"))
+  (check-equal? (text b) "- one\n\n" "a blank line keeps what is typed next out of item one"))
 
 (test-case "lists: Enter works inside a block quote"
   (define b (note "> - one"))
@@ -515,7 +515,7 @@
   (define b (note "# TODO Plan\n"))
   (sel! b 9)
   (run-command 'mark-done)
-  (check-equal? (text b) "# WAITING Plan\n"))
+  (check-equal? (text b) "# DOING Plan\n"))
 
 (test-case "format: Insert Horizontal Rule and Insert Table"
   (define b (note "para one\npara two"))

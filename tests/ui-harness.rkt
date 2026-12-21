@@ -6,6 +6,7 @@
 ;; golden images, because font rasterization differs between machines.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require racket/class racket/gui/base racket/list
+         "../rackmac/gui-host.rkt"   ; the racket/gui host: its canvas view, loop and clipboard
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))

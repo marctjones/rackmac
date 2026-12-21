@@ -26,10 +26,50 @@
 (define allowed
   (hash
    "rackmac/ext/word/docx-view.rkt" "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
-   "rackmac/ext/tables/table-view.rkt" "NSTableView for the table grid; off elsewhere (table-view-available?). Portable fix: the grid drawn by the engine."
    "rackmac/ext/spelling/spell-mac.rkt" "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
    "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."
    "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
+   "rally/host/cocoa/ffi.rkt"      "Rally's macOS host backend: loaded only when RALLY_HOST is cocoa (the default on macOS); other systems load host/gtk or host/headless."
+   "rally/host/cocoa/present.rkt"  "Rally's macOS host backend (IOSurface presentation): loaded only with the cocoa host."
+   "rally/host/gtk/backend.rkt"    "Rally's GTK host backend (Linux and other Unix): loaded only when RALLY_HOST is gtk; the macOS app loads host/cocoa."
+   "rally/host/gtk/ffi.rkt"        "Rally's GTK host backend's libraries, each loaded with a handler that answers #f when missing."
+   "rally/host/native/accesskit.rkt" "Rally's optional AccessKit bridge (rally#52): RALLY_ACCESSKIT_LIB or the bundled library; without it no accessibility adapter is attached."
+   "rally/host/win32/ffi.rkt"
+   "Rally's Windows host backend's libraries: each loaded only when windows? is true; other systems load host/cocoa or host/gtk."
+   "rally/rally-platform/rally/platform/private/credentials-macos.rkt"
+   "rally-platform's credentials backend for macOS: lazy-required only when the system backend is chosen on macOS (one interface, a backend per OS, owner 2026-12-20); its frameworks load with #:fail, so a missing one answers #f."
+   "rally/rally-platform/rally/platform/private/credentials-unix.rkt"
+   "rally-platform's credentials backend for Unix: lazy-required only when the system backend is chosen on Unix (one interface, a backend per OS, owner 2026-12-20); libsecret and GLib load with #:fail (answer #f when missing)."
+   "rally/rally-platform/rally/platform/private/credentials-windows.rkt"
+   "rally-platform's credentials backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); advapi32 loads only when the system is Windows."
+   "rally/rally-platform/rally/platform/private/files-macos.rkt"
+   "rally-platform's files backend for macOS: lazy-required only when the system backend is chosen on macOS (one interface, a backend per OS, owner 2026-12-20); /usr/bin/open and the frameworks exist on every Mac; the frameworks load with #:fail."
+   "rally/rally-platform/rally/platform/private/files-unix.rkt"
+   "rally-platform's files backend for Unix: lazy-required only when the system backend is chosen on Unix (one interface, a backend per OS, owner 2026-12-20); xdg-open, gdbus and dbus-send are found on PATH first, the paths are fallbacks; a missing xdg-open raises exn:fail:unsupported."
+   "rally/rally-platform/rally/platform/private/files-windows.rkt"
+   "rally-platform's files backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); its DLLs load only when windows? is true."
+   "rally/rally-platform/rally/platform/private/paper-macos.rkt"
+   "rally-platform's paper backend for macOS: lazy-required only when the system backend is chosen on macOS (one interface, a backend per OS, owner 2026-12-20); CoreFoundation loads with #:fail; without it the default paper size is used."
+   "rally/rally-platform/rally/platform/private/paper-windows.rkt"
+   "rally-platform's paper backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); kernel32 loads only when the system is Windows."
+   "rally/rally-platform/rally/platform/private/paths-windows.rkt"
+   "rally-platform's paths backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); its DLLs load only when windows? is true."
+   "rally/rally-platform/rally/platform/private/processes-macos.rkt"
+   "rally-platform's processes backend for macOS: lazy-required only when the system backend is chosen on macOS (one interface, a backend per OS, owner 2026-12-20); libproc loads with #:fail; without it memory reads answer #f."
+   "rally/rally-platform/rally/platform/private/processes-unix.rkt"
+   "rally-platform's processes backend for Unix: lazy-required only when the system backend is chosen on Unix (one interface, a backend per OS, owner 2026-12-20); /bin/sh exists on every Unix."
+   "rally/rally-platform/rally/platform/private/processes-windows.rkt"
+   "rally-platform's processes backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); kernel32 loads only when windows? is true."
+   "rally/rally-platform/rally/platform/private/spelling-macos.rkt"
+   "rally-platform's spelling backend for macOS: lazy-required only when the system backend is chosen on macOS (one interface, a backend per OS, owner 2026-12-20); AppKit loads with #:fail; without it no word is marked."
+   "rally/rally-platform/rally/platform/private/spelling-unix.rkt"
+   "rally-platform's spelling backend for Unix: lazy-required only when the system backend is chosen on Unix (one interface, a backend per OS, owner 2026-12-20); Enchant loads with #:fail; without it no word is marked."
+   "rally/rally-platform/rally/platform/private/spelling-windows.rkt"
+   "rally-platform's spelling backend for Windows: lazy-required only when the system backend is chosen on Windows (one interface, a backend per OS, owner 2026-12-20); its DLLs load only when windows? is true."
+   "rally/rally-platform/rally/platform/private/sqlite-ffi.rkt"
+   "rally-platform search's SQLite: loads the bundled library by its path, only when search is used (rally #90)."
+   "rally/fonts.rkt" "registers the bundled Inter for the process: CoreText on macOS, fontconfig on Linux, GDI on Windows, each chosen by (system-type 'os) and each failure answering #f, when the system font is used instead."
+   "rally/host/gui/input-method-cocoa.rkt" "inline composition through the canvas view's NSTextInput calls; only when (system-type 'os) is macosx, else attach answers #f and the system's own composition window shows, as before."
    "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
    "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
@@ -56,7 +96,7 @@
 
 ;; Every Racket source of the app and its libraries, not tests, tools, docs or compiled files.
 (define (sources)
-  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens" "rally"))
   (sort
    (append
     (for*/list ([d (in-list dirs)]

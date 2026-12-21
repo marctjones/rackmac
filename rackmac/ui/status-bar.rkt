@@ -7,7 +7,7 @@
 ;; through the drawing layer (ui/gfx.rkt); the drawing functions take a gfx surface or a dc<%>.
 (require racket/class racket/gui/base racket/list
          "../status.rkt" "../hook.rkt" "../command.rkt" "../theme.rkt" "tokens.rkt" "layout.rkt"
-         "definition-menu.rkt" "gfx.rkt")
+         "definition-menu.rkt" "../../rally/gfx.rkt")
 (provide status-bar% layout-segments render-status font-for-width truncate-to-width
          (struct-out seg-view) compute-segments)
 

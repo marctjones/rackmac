@@ -1,10 +1,12 @@
 #lang racket/base
 ;; Heading keyword states (#294 task-heading-states, docs/REPLAN.md E17.M1): a heading line
-;; starting with a configured keyword and a space is colored by its state (bold in error/warning/
-;; success by the word's position in the list) and cycled by Mark Done (⇧⌘U), the heading-level
-;; sibling of the task checkbox (#293). Covers keyword recognition and
-;; coloring, cycling through states (including an unknown/stale word and an empty configured
-;; list), the per-Library keyword-list setting, and that save/export round-trips the word intact.
+;; starting with a keyword of the note's workflow and a space is colored by its state (bold in
+;; error/warning/success by the word's group: open, in progress, done) and cycled by Mark Done (⇧⌘U),
+;; the heading-level sibling of the task checkbox (#293). The words are the note's own (#762): its
+;; front matter `workflow:`, else the built-in TODO | DOING | DONE | CANCELLED; there is no setting.
+;; Covers recognition and coloring, cycling (including a word the workflow lacks), a note's own
+;; workflow, an open note following an edit of its workflow line, and that save/export round-trips
+;; the word intact.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/file racket/string
@@ -12,10 +14,10 @@
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/frame.rkt"
          "../rackmac/editor.rkt" "../rackmac/settings.rkt" "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-heading-state.rkt"
-         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! heading-keywords)
+         (only-in "../rackmac-markdown/main.rkt" heading-keywords)
          "../rackmac/ui/tokens.rkt"
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
-         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection!)
+         (only-in "../rackmac/buffer-api.rkt" buffer-length buffer-substring set-buffer-selection! replace-range!)
          (only-in "../rackmac/document-view.rkt" buffer-document)
          "../rackmac/text-engine/view.rkt" "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
@@ -52,16 +54,14 @@
   (begin0 (send v render-frame w h 1.0) (send v detach!)))
 (define (render-text str #:width [w 520] #:height [h 260])
   (render-doc (md-doc str) #:width w #:height h))
-;; The list is the Markdown library's (the Library's setting pushes it in with the same setter, so
-;; this is what a change of the setting does to Markdown). Reset around a test that changes it.
-(define (keywords! str) (set-heading-keywords! (string-split str)))
-(define (with-keywords str thunk)
-  (dynamic-wind (lambda () (keywords! str)) thunk (lambda () (keywords! "TODO WAITING DONE"))))
+;; A note's own workflow: front matter before `body`.
+(define (with-workflow wf body) (string-append "---\nworkflow: " wf "\n---\n" body))
 
 ;; ---- recognition and coloring (pure: no buffer, no setting change) ------------------------------
 
-(test-case "the default list is TODO WAITING DONE, first = open, last = done"
-  (check-equal? (heading-keywords) '("TODO" "WAITING" "DONE")))
+(test-case "no list is configured: each note's own workflow, else the built-in one"
+  (check-false (heading-keywords))
+  (check-false (find-setting 'heading-state-keywords) "the old Library setting is gone"))
 
 (define (color-count bm hex) (hash-ref (bitmap-colors bm) hex 0))
 
@@ -69,13 +69,13 @@
   (for ([app '(light dark)])
     (with-appearance app
       (lambda ()
-        (define bm (render-text (string-append "# TODO Buy milk\n\n# WAITING Call back\n\n# DONE Ship it\n\n# Plain heading\n")))
+        (define bm (render-text (string-append "# TODO Buy milk\n\n# DOING Call back\n\n# DONE Ship it\n\n# Plain heading\n")))
         (write-tour-png! (format "heading-state-~a" app) bm)
         (check-true (> (color-count bm (token-hex 'error)) 0) (format "~a: TODO in error" app))
-        (check-true (> (color-count bm (token-hex 'warning)) 0) (format "~a: WAITING in warning" app))
+        (check-true (> (color-count bm (token-hex 'warning)) 0) (format "~a: DOING in warning" app))
         (check-true (> (color-count bm (token-hex 'success)) 0) (format "~a: DONE in success" app))))))
 
-;; ---- cycling: TODO -> WAITING -> DONE -> none -> TODO, via Mark Done ----------------------------
+;; ---- cycling: TODO -> DOING -> DONE -> none -> TODO, via Mark Done ------------------------------
 
 (test-case "Mark Done cycles a heading's keyword forward, then removes it, one undo step each"
   (define b (note "# Buy milk\n\nBody text.\n"))
@@ -83,7 +83,7 @@
   (run-command 'mark-done)
   (check-equal? (text b) "# TODO Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
-  (check-equal? (text b) "# WAITING Buy milk\n\nBody text.\n")
+  (check-equal? (text b) "# DOING Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
   (check-equal? (text b) "# DONE Buy milk\n\nBody text.\n")
   (run-command 'mark-done)
@@ -105,44 +105,31 @@
   (run-command 'mark-done)
   (check-equal? (text b) "## TODO **Renewal**\n"))
 
-;; ---- the per-Library keyword-list setting --------------------------------------------------
+;; ---- a note's own workflow ---------------------------------------------------------------------
 
-(test-case "changing the setting changes which words are recognized and how they cycle"
-  (with-keywords "NEXT DONE"
-    (lambda ()
-      (check-equal? (heading-keywords) '("NEXT" "DONE"))
-      (define b (note "# Ship it\n"))
-      (pos! b 3)
-      (run-command 'mark-done)
-      (check-equal? (text b) "# NEXT Ship it\n" "the old word TODO is no longer offered")
-      (run-command 'mark-done)
-      (check-equal? (text b) "# DONE Ship it\n")
-      (run-command 'mark-done)
-      (check-equal? (text b) "# Ship it\n"))))
+(test-case "a note's workflow decides which words are recognized and how they cycle"
+  (define b (note (with-workflow "NEXT | | DONE |" "# Ship it\n")))
+  (define at (- (string-length (text b)) 5))
+  (pos! b at)
+  (run-command 'mark-done)
+  (check-equal? (text b) (with-workflow "NEXT | | DONE |" "# NEXT Ship it\n") "TODO is not this note's word")
+  (run-command 'mark-done)
+  (check-equal? (text b) (with-workflow "NEXT | | DONE |" "# DONE Ship it\n"))
+  (run-command 'mark-done)
+  (check-equal? (text b) (with-workflow "NEXT | | DONE |" "# Ship it\n")))
 
-(test-case "a word the current list no longer recognizes reads as plain heading text"
-  (with-keywords "TODO WAITING DONE"
-    (lambda ()
-      (define b (note "# TODO Ship it\n"))
-      (keywords! "NEXT LATER")     ; rehighlights; TODO is no longer a keyword
-      (check-equal? (text b) "# TODO Ship it\n" "the word itself is untouched by the setting change")
-      ;; b keeps the parse it was made with (the engine gap below: an open note is not reparsed when
-      ;; the list changes), so cycling is checked on a note opened under the new list
-      (define c (note "# TODO Ship it\n"))
-      (pos! c 3)
-      (run-command 'mark-done)
-      (check-equal? (text c) "# NEXT TODO Ship it\n"
-                    "TODO is ordinary text now; cycling adds the new first word before it, like any other heading")
-      (keywords! "TODO WAITING DONE"))))
+(test-case "a word the note's workflow lacks reads as plain heading text"
+  (define c (note (with-workflow "NEXT | | LATER |" "# TODO Ship it\n")))
+  (pos! c (- (string-length (text c)) 3))
+  (run-command 'mark-done)
+  (check-equal? (text c) (with-workflow "NEXT | | LATER |" "# NEXT TODO Ship it\n")
+                "TODO is ordinary text; cycling adds the note's first word before it"))
 
-(test-case "an empty keyword list makes cycling a no-op on a heading"
-  (with-keywords ""
-    (lambda ()
-      (check-equal? (heading-keywords) '())
-      (define b (note "# Ship it\n"))
-      (pos! b 3)
-      (run-command 'mark-done)
-      (check-equal? (text b) "# Ship it\n" "nothing to cycle to"))))
+(test-case "a cancelled word cycles to no keyword"
+  (define b (note "# CANCELLED Ship it\n"))
+  (pos! b 14)
+  (run-command 'mark-done)
+  (check-equal? (text b) "# Ship it\n"))
 
 (test-case "cycling an empty heading inserts the keyword with a separating space"
   (define b (note "#\nBody\n"))
@@ -150,34 +137,16 @@
   (run-command 'mark-done)
   (check-equal? (text b) "# TODO\nBody\n"))
 
-;; This is the regression that motivates rehighlighting on the setting-changed hook at all: an
-;; already-open note is *reparsed* against the new list, not just recolored, so a word that was
-;; not a keyword before becomes one (or stops being one) with no edit and no reopen. Coloring a
-;; word already recognized as a keyword always reads the live setting directly and would pass
-;; here even with the parser left stale (heading-keyword-style-role calls setting-ref, not the
-;; rackmac-markdown parameter) -- the parser's *recognition* is the part that depends on
-;; the list having changed before the rehighlight, so this test uses a word that is not
-;; in the starting list at all, and would stay plain text if the parser reparsed too early.
-;; hook.rkt runs same-priority 'setting-changed hooks most-recently-added first, so this only
-;; passes if md-format.rkt's rehighlight hook resyncs the rackmac-markdown parameter itself
-;; before rehighlighting, rather than trusting md-heading-state.rkt's own hook to have gone first
-;; (confirmed by temporarily removing that resync call: this test then fails, 0 pixels of error).
-(define-syntax-rule (gap-test-case name gap body ...)
-  (begin (void (lambda () body ...))
-         (eprintf "SKIPPED (engine gap: ~a): ~a\n" gap name)))
-
-;; Was an engine gap: md-engine-styles.rkt's 'setting-changed hook reparses every open note (view.rkt's
-;; live-shared-docs) with a fresh parse memo, which snapshots the new list.
-(test-case "an already-open note is reparsed against the new list immediately, no edit or reopen"
-  (define d (md-doc "# STARTED Ship it\n"))
-  (check-equal? (color-count (render-doc d) (token-hex 'error)) 0
-                "STARTED is not a keyword under the default list: no color")
-  (with-keywords "STARTED TODO"
-    (lambda ()
-      (check-true (> (color-count (render-doc d) (token-hex 'error)) 0)
-                  "STARTED is now the first word: the parser recognizes it and colors it error,\n purely from the setting change")))
-  (check-equal? (color-count (render-doc d) (token-hex 'error)) 0
-                "plain text again once the list is restored"))
+;; An open note follows an edit of its own `workflow:` line: the parser reads the keywords on every
+;; parse (rackmac-markdown's memo starts over when they change), so a word becomes a state with no reopen.
+(test-case "an open note re-reads its states when its workflow line is edited"
+  (define b (note "# STARTED Ship it\n"))
+  (replace-range! 0 0 "---\nworkflow: STARTED | | DONE |\n---\n" b)
+  (define body-at (- (string-length (text b)) 4))
+  (pos! b body-at)
+  (run-command 'mark-done)
+  (check-equal? (text b) "---\nworkflow: STARTED | | DONE |\n---\n# DONE Ship it\n"
+                "STARTED was recognized as the open word: Mark Done moved it on"))
 
 ;; ---- export/save: the word round-trips unchanged -------------------------------------------
 
@@ -194,8 +163,8 @@
 (test-case "cycling the keyword away and undoing it restores the exact source bytes"
   (define b (note source))
   (pos! b 10)
-  (run-command 'mark-done)          ; TODO -> WAITING
-  (run-command 'mark-done)          ; WAITING -> DONE
+  (run-command 'mark-done)          ; TODO -> DOING
+  (run-command 'mark-done)          ; DOING -> DONE
   (run-command 'mark-done)          ; DONE -> none
   (check-equal? (send (buffer-document b) document-text) "# Renew the lease\n\nCall the landlord.\n")
   (for ([i (in-range 3)]) (undo! b))

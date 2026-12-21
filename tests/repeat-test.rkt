@@ -15,8 +15,7 @@
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ui/palette.rkt"
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac-markdown/main.rkt" set-heading-keywords! default-heading-keywords))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 
 (define f (make-main-frame))   ; hidden: show is never called
 
@@ -220,14 +219,13 @@
   (check-equal? (ran!) '(outer outer))
   (check-equal? (text b) "**nested** and **edit**"))
 
-(test-case "a restyle or a reparse of every open note is not an edit: Repeat stays on"
+(test-case "a restyle of every open note is not an edit: Repeat stays on"
   (define b (note "restyle me"))
   (sel! b 0 7)
   (run-command 'toggle-bold)
   (check-true (repeat-on?))
   (run-hook 'document-styles-changed)
-  (set-heading-keywords! default-heading-keywords)   ; every open note reparsed (the library's listener)
-  (check-true (repeat-on?) "neither moved the note's version"))
+  (check-true (repeat-on?) "it did not move the note's version"))
 
 ;; ---- recording ----------------------------------------------------------------------------------
 

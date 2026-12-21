@@ -1,42 +1,26 @@
 #lang racket/base
-;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (on Rackmac's own controls) dressed
-;; up with placement over the top third of the main window, a Category column, a help
-;; footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
+;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (a Rally window) dressed
+;; up with a Category column, a help footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
 ;;
 ;; It is also where a command asks for its arguments (docs/COMMAND-ARGS-DESIGN.md): in the palette's
 ;; own field, one argument after another, in one dialog (picker.rkt's stages). From the palette the
 ;; arguments follow the chosen command; from a key, a menu or the toolbar the palette opens already
 ;; asking. This module sets command.rkt's asker and selection reader when it loads.
-(require racket/class racket/string racket/path racket/gui/base
+(require racket/class racket/string racket/path
          "../command.rkt" "../editor.rkt" "../picker.rkt" "../cheatsheet.rkt"
          (only-in "../buffer-api.rkt" text-buffer? buffer-selection buffer-substring)
-         "../note-source.rkt")   ; the notes an ask-note lists: the Library registers its index there
+         "../note-source.rkt" (only-in "../host.rkt" choose-file/modal))   ; the notes an ask-note lists: the Library registers its index there
 (provide dialog-placement command-palette-columns cheat-sheet-columns
          palette-pick cheat-sheet-pick command-site-label
          ask-in-palette argument-stage)
 
-;; Pure placement math (docs/UI-DESIGN.md §2): center the dialog horizontally on the frame;
+;; Pure placement math (docs/UI-DESIGN.md §2), for the palette as an overlay over the main window
+;; (rackmac#773): center the dialog horizontally on the frame;
 ;; its top sits 15% of the way down from the frame's top ("over the top third"). Takes plain
 ;; numbers, not a frame object, so it needs no window to test.
 (define (dialog-placement frame-x frame-y frame-w frame-h dialog-w dialog-h)
   (values (+ frame-x (quotient (- frame-w dialog-w) 2))
           (+ frame-y (inexact->exact (round (* frame-h 0.15))))))
-
-;; The impure half: reads the main frame's screen geometry from (ui-parent) and returns
-;; (cons x y) for picker.rkt's #:placement, or #f when there is no frame to place it over.
-(define (frame-placement dialog-w dialog-h)
-  (define f (ui-parent))
-  (and (is-a? f frame%)
-       (let-values ([(x y) (dialog-placement (send f get-x) (send f get-y)
-                                              (send f get-width) (send f get-height)
-                                              dialog-w dialog-h)])
-         (cons x y))))
-
-;; A dialog% with a parent shows as a Cocoa sheet (and ignores `move`) unless 'no-sheet is in
-;; its style; 'no-caption additionally drops the title bar, on the platforms that accept it
-;; for dialog% (verified for macOS; see docs/DEVELOPMENT.md and the palette-test.rkt note).
-(define (palette-dialog-style)
-  (if (eq? (system-type 'os) 'macosx) '(no-sheet no-caption) '(no-sheet)))
 
 (define command-palette-columns (list "Command" "Category" "Shortcut"))
 (define cheat-sheet-columns (list "Command" "Category" "macOS" "Windows"))
@@ -95,13 +79,11 @@
                    (set! asking (cdr asking))
                    (argument-stage chosen s (null? asking))]))
      (pick-stages prompt first next
-                  #:style (palette-dialog-style) #:placement frame-placement #:footer-line? #t)]
+                  #:footer-line? #t)]
     [else
      (define v (pick prompt items
                      #:columns command-palette-columns
                      #:cells (lambda (it) (list (list-ref it 4) (cadr it)))   ; Category, then Shortcut
-                     #:style (palette-dialog-style)
-                     #:placement frame-placement
                      #:footer command-footer #:dim? (lambda (it) (not (item-applies? it)))
                      #:no-match (lambda (q) (format "No commands match '~a'" q))))
      (if ask? (and v (list v)) v)]))
@@ -145,14 +127,14 @@
                  #:no-match (lambda (q) (format "No notes match '~a'" q))
                  #:empty "There are no notes in your Library.")]
     [(file)
-     ;; The system Open panel, as Open uses: the palette hides while it is up (lead's call, g).
+     ;; The system Open panel, through Rally's host, as Open uses: the palette hides while it is up (lead's call, g).
      (make-stage #:external (lambda ()
                               (define ext (arg-spec-option s 'extension))
-                              (define p (get-file (arg-spec-prompt s) (ui-parent) #f #f ext '()
-                                                  (if ext
-                                                      (list (list (format "~a files" (string-upcase ext)) (string-append "*." ext)))
-                                                      '(("Any" "*.*")))))
-                              (and p (path->string p))))]
+                              (define ps (choose-file/modal 'open #:title (arg-spec-prompt s)
+                                                            #:filters (if ext
+                                                                          (list (list (format "~a files" (string-upcase ext)) (list (string-append "*." ext))))
+                                                                          '())))
+                              (and ps (path->string (car ps)))))]
     [else (error 'argument-stage "cannot ask for ~a" (arg-spec-kind s))]))
 
 (define (path->string* p) (if (path? p) (path->string p) p))
@@ -167,7 +149,7 @@
           [else (define s (car left)) (set! left (cdr left))
                 (parameterize ([answers-so-far so-far]) (argument-stage c s (null? left)))]))
   (pick-stages (command-title c) (argument-stage c (car specs) (null? left)) next
-               #:style (palette-dialog-style) #:placement frame-placement #:footer-line? #t))
+               #:footer-line? #t))
 
 ;; command.rkt's selection reader: the main selection's text in the current document, "" when it is
 ;; not one with text (a Word document's page).
@@ -204,7 +186,5 @@
   (pick "Keyboard Shortcuts" (append (cheat-sheet-items) (region-cheat-sheet-items))
         #:columns cheat-sheet-columns
         #:cells (lambda (it) (list (cadr it) (list-ref it 4) (list-ref it 5)))  ; Category, macOS, Windows
-        #:style (palette-dialog-style)
-        #:placement frame-placement
         #:footer cheat-sheet-footer
         #:no-match (lambda (q) (format "No shortcuts match '~a'" q))))

@@ -1,0 +1,497 @@
+# The outline format: tasks, fields and workflows in Markdown
+
+Version 1, draft for the owner's review (rackmac #755, #759). Status: written 2026-12-21 from the
+[design](https://claude.ai/artifact/UQm59xVD1kzREDjcbyfarv) and the owner's 18 decisions on the
+[review](https://claude.ai/artifact/E8bpfRt9rmbDKJUz8hmtKP). The grammar is one Racket module,
+`rackmac-markdown/outline.rkt`; `rackmac-markdown/tests/outline-test.rkt` runs every numbered example
+below against it, so the examples are the conformance suite.
+
+## 1. Principles
+
+1. **The file is the truth.** A note is CommonMark 0.31 with the GFM extensions. This format adds four
+   things in fixed places: front matter, a task-line grammar, heading fields in braces, and fenced
+   blocks. Nothing else in a note means anything to Rackmac beyond ordinary Markdown.
+2. **No setting and no extension changes what a file means.** The parser reads no setting, no
+   parameter and no registry. Two people with different settings, or one person on a phone, read a
+   file the same way. Extensions add fields only in braces (section 6), and the braces parse the same
+   with or without them.
+3. **Words, not symbols.** Fields are English words an office worker would type (`due`, `every`,
+   `@Jane`), English only, in the file and when typing (decision 17).
+4. **Nothing hidden.** Everything Rackmac reads is visible text. Every other tool shows it as a sensible
+   line.
+5. **Byte for byte.** Reading a file and writing it back changes no byte Rackmac did not mean to change.
+   An action (ticking a task, advancing a repeat) changes one line.
+
+## 2. Front matter
+
+A note may start with a `---` line, then YAML lines, then a `---` or `...` line (decision 18).
+
+- Rackmac reads the top-level keys it understands: a single value (`type: Matter`, quoted or not), a
+  one-line list (`tags: [client, draft]`) or a list of `- item` lines under a key. Values are text;
+  the date keys (`created`, `due`) hold `YYYY-MM-DD`.
+- Any other entry (a nested map, a multi-line or block value, a flow map, an anchor) is **skipped**:
+  kept byte for byte, listed in the Note Fields panel as "kept as written", and it costs the note none
+  of its other fields.
+- When Rackmac writes a key it rewrites that key's lines only. A value that YAML would read as another
+  type (`true`, `no`, `null`, `42`, `1e3`) is written in double quotes so it reads back as the same
+  text.
+- Export options are flat keys: `export.toc: true`, `export.paper: a4`.
+
+Keys with a meaning to Rackmac:
+
+| Key | Meaning |
+| --- | --- |
+| `title` | the note's title (else its first heading, else its file name) |
+| `type` | its note type (Matter, Meeting, Project) |
+| `tags` | tags; inherited by every task in the note |
+| `aliases` | former titles; links to them still resolve (decision 5) |
+| `workflow` | the note's workflow (section 4) |
+| `created` | the day the note was made |
+| `template` | `true` marks the note as a template |
+| `export.*` | export options |
+
+## 3. Items: headings and list items
+
+The grammar reads the **one line that starts** each heading and each list item, as Markdown finds them
+(so nothing inside a code block or an HTML block counts). Continuation lines of a list item are prose.
+A setext heading (underlined with `===`) has no keyword and no fields.
+
+A line has these parts, in order; together they are the whole line, byte for byte:
+
+    prefix   keyword   title   fields   braces   trailing
+
+- **prefix**: block quote markers, the indent and the list marker (`-`, `*`, `+`, `1.`, `1)`), the
+  checkbox `[ ]`, or a heading's `#`s, with the space after.
+- **keyword**: a workflow keyword (section 4) right after the prefix of a checkbox or a heading.
+- **title**: the words that are not fields. At least one word stays title.
+- **fields**: the trailing run of field words (section 5).
+- **braces**: `{key=value ...}` at the very end (section 6).
+- **trailing**: a heading's closing `#`s and spaces at the end.
+
+### Task states
+
+A task is a checkbox item or a heading with a keyword. Its state is one of four fixed kinds:
+
+| Box | Kind | GFM readers show |
+| --- | --- | --- |
+| `[ ]` | open | an empty checkbox |
+| `[/]` | in progress | the text `[/]` |
+| `[x]` or `[X]` | done | a ticked checkbox |
+| `[-]` | cancelled | the text `[-]` |
+
+A checkbox may carry a keyword after the box (decision 2): the box gives the kind, the keyword the exact
+state. A keyword of another kind than the box (`- [x] WAITING`) is flagged, never silently fixed. A
+heading task (`## TODO Draft`) gets its kind from its keyword. Both forms take the same fields
+(owner, 2026-12-21).
+
+```example 1
+- [ ] Call Bob
+=>
+(checkbox open #f "Call Bob")
+```
+
+```example 2
+- [/] Draft the lease
+=>
+(checkbox in-progress #f "Draft the lease")
+```
+
+```example 3
+- [X] Send the invoice
+=>
+(checkbox done #f "Send the invoice")
+```
+
+```example 4
+- [-] Book the room
+=>
+(checkbox cancelled #f "Book the room")
+```
+
+```example 5
+## TODO Draft the letter
+=>
+(heading open "TODO" "Draft the letter")
+```
+
+```example 6
+## Draft the letter
+=>
+(heading #f #f "Draft the letter")
+```
+
+A keyword must be in the workflow that applies; another word is title.
+
+```example 7
+## WAITING Reply from the landlord
+=>
+(heading #f #f "WAITING Reply from the landlord")
+```
+
+```example 8
+1. [ ] DOING Check the figures
+=>
+(checkbox open "DOING" "Check the figures" mismatch)
+```
+
+Accepted list markers are Markdown's: `-`, `*`, `+`, `1.` and `1)`. A task inside a block quote is a
+task.
+
+```example 9
+> * [ ] Quoted task due 2027-01-08
+=>
+(checkbox open #f "Quoted task" "due 2027-01-08")
+```
+
+A plain list item is not a task, but takes fields (`on` and `at` are for it):
+
+```example 10
+- Board meeting on 2027-01-08 at 14:00-15:30
+=>
+(bullet #f #f "Board meeting" "on 2027-01-08" "at 14:00-15:30")
+```
+
+A line that is not a heading or a list item has no parts but its title:
+
+```example 11
+Pay the deposit due 2027-01-08
+=>
+(#f #f #f "Pay the deposit due 2027-01-08")
+```
+
+## 4. Workflows
+
+A workflow is the list of keywords a task can be in, in four groups in fixed order, separated by `|`:
+open, in progress, done, cancelled (decision 3). Open and done hold one keyword at least; keywords are
+upper-case words (`A-Z`, digits, `_`, `-`), each once.
+
+    workflow: TODO WAITING | DOING REVIEW | DONE FILED | CANCELLED
+
+The workflow that applies to a task is read from the file only, nearest first:
+
+1. `{workflow="..."}` on the heading the task sits under (a section field; a heading's section ends at
+   the next heading of the same or a higher level);
+2. `workflow:` in the note's front matter;
+3. the built-in workflow, `TODO | DOING | DONE | CANCELLED`, part of this grammar, not a setting.
+
+A `workflow:` that does not read (three groups, a lower-case word) is ignored and flagged; the built-in
+workflow applies. A state change writes the **first** keyword of the new kind (Mark Done on
+`## WAITING x` with the workflow above writes `## DONE x`).
+
+Defaults (a Library setting, a `Folder Defaults.md` note, a note type, a template) act only when a note
+is created, by writing `workflow:` into it. Apply Workflow to Notes rewrites the line in chosen notes and
+shows each changed note first (decision 13, #762).
+
+```note-example 12
+---
+workflow: TODO WAITING | DOING | DONE | CANCELLED
+---
+## WAITING Reply from the landlord
+- [ ] WAITING Call Bob
+=>
+(4 "WAITING" "Reply from the landlord" open)
+(5 "WAITING" "Call Bob" open)
+```
+
+```note-example 13
+# Filing {workflow="DRAFT | REVIEW | FILED | WITHDRAWN"}
+## REVIEW Motion to dismiss
+# Other
+## REVIEW Not a keyword here
+=>
+(1 #f "Filing" #f)
+(2 "REVIEW" "Motion to dismiss" in-progress)
+(3 #f "Other" #f)
+(4 #f "REVIEW Not a keyword here" #f)
+```
+
+## 5. Field words
+
+Field words count **only as a trailing run at the end of the line** (decision 6). A field counts only
+when its value parses; otherwise it is prose, and so is everything before it. A field word in
+mid-line stays prose; Rackmac shows a hint offering to move it to the end (#772).
+
+The run is the longest run of fields that ends the line and leaves the title one word at least.
+
+| Field | Value | Meaning |
+| --- | --- | --- |
+| `due 2027-01-08` | a date | the deadline; only `due` can be overdue |
+| `start 2027-01-04` | a date | hidden from Today until that day (Org's SCHEDULED) |
+| `on 2027-01-08` | a date | the day something happens; also on items that are not tasks (decision 7) |
+| `at 14:00` or `at 14:00-15:30` | a time or a span, 24-hour | the time of day, local to the reader (floating) |
+| `warn 3d`, `warn 1w` | days or weeks | shown in Today that long before `due` |
+| `every ...` | a repeat (below) | the task comes back |
+| `done 2027-01-08` | a date | the day it was closed (done or cancelled) |
+| `created 2027-01-02` | a date | the day it was written |
+| `estimate 1h30m` | minutes `m`, hours `h`, days `d`, weeks `w` | expected effort |
+| `after ^draft` or `after [[Lease#Budget]]` | a task id or a link | blocked until that is done |
+| `@Jane`, `@[[Jane Smith]]` | a person | someone the task involves |
+| `#client`, `#client/acme` | a tag | nested with `/` |
+| `!1` ... `!5` | a priority | `!1` is the highest; no priority sorts after `!5` |
+| `^draft-1` | an id | the task's identity (section 7) |
+
+Dates are `YYYY-MM-DD` naming a real day. People type words (`due friday`, `every other week`);
+Rackmac writes the canonical form when the line is finished and shows it as chips. Only the canonical
+form is read from the file, so another tool's `due tomorrow` stays prose until Fix Task Line offers the
+canonical form; nothing is rewritten silently.
+
+```example 14
+- [ ] Call Bob due 2027-01-08 @Jane #client !2
+=>
+(checkbox open #f "Call Bob" "due 2027-01-08" "@Jane" "#client" "!2")
+```
+
+```example 15
+- [ ] Send draft due 2027-01-08 to landlord
+=>
+(checkbox open #f "Send draft due 2027-01-08 to landlord")
+```
+
+```example 16
+- [ ] Postponed due to the weather
+=>
+(checkbox open #f "Postponed due to the weather")
+```
+
+```example 17
+## TODO File the motion due 2027-02-01 warn 5d #court ##
+=>
+(heading open "TODO" "File the motion" "due 2027-02-01" "warn 5d" "#court")
+```
+
+```example 18
+- [ ] Review the budget after [[Lease#Budget]] estimate 1h30m start 2027-01-04
+=>
+(checkbox open #f "Review the budget" "after [[Lease#Budget]]" "estimate 1h30m" "start 2027-01-04")
+```
+
+```example 19
+- [ ] Ask @[[Jane Smith]] about the lease ^lease-ask
+=>
+(checkbox open #f "Ask @[[Jane Smith]] about the lease" "^lease-ask")
+```
+
+A date that is not a real day is not a date:
+
+```example 20
+- [ ] Pay rent due 2027-02-30
+=>
+(checkbox open #f "Pay rent due 2027-02-30")
+```
+
+**Single fields.** `due`, `start`, `on`, `at`, `done`, `created`, `warn`, `every`, `estimate`, `!`
+and `^` appear once in a run. A second one ends the run there, so the first stays prose:
+
+```example 21
+- [ ] Move the meeting due 2027-01-08 due 2027-01-15
+=>
+(checkbox open #f "Move the meeting due 2027-01-08" "due 2027-01-15")
+```
+
+Tags, people and `after` may repeat.
+
+**Escapes.** To end a line with a field word as prose, end it with punctuation or put it in backticks:
+
+```example 22
+- [ ] Pay the invoice due 2027-01-08.
+=>
+(checkbox open #f "Pay the invoice due 2027-01-08.")
+```
+
+**Tags.** A tag is `#`, a letter, then letters, digits, `_`, `-` and `/`. `#fff` is a tag; write a
+colour in backticks. A tag at the start of a line's text is title (the run leaves one word), and a
+`#` heading marker needs a space after it, so `#tag` alone on a line is a paragraph with a tag.
+
+```example 23
+- [ ] Pick the paint #fff
+=>
+(checkbox open #f "Pick the paint" "#fff")
+```
+
+**People.** `@` then a letter, then letters, digits, `_`, `'` and `-`, with single `.`s inside
+(`@J.Roe`); a name with a space is a link, `@[[Jane Smith]]`, to that person's note when there is
+one. `@` must start a word, so an email address is never a person:
+
+```example 24
+- [ ] Write to jane@example.com @Jane
+=>
+(checkbox open #f "Write to jane@example.com" "@Jane")
+```
+
+### Repeats
+
+    every day | every weekday | every monday ... every sunday
+    every week | every month | every quarter | every year
+    every N days | weeks | months | quarters | years      (N from 2)
+    ... from done
+    ... until 2027-12-31
+
+When a repeating task is completed (decision 4) its dates advance **on the same line**, it stays open,
+and one line is appended to the activity log (section 8). Which dates move: `due`, `start` and `on`
+all move by the same step, so the gaps between them stay. The step is taken from `due`, else `on`,
+else `start`; a repeating task with none of them gets `due` set to the next date after today.
+
+- By default the next date is the **first date on the cadence after today**: a weekly task three weeks
+  late comes back once, next week, not three times.
+- `from done` counts from the day it was completed: `every 2 weeks from done` completed on 01-10 is
+  next due 01-24.
+- A month step keeps the day, and the last day of a month stays the last day (01-31, 02-28, 03-31);
+  a day past the new month's end becomes its last day.
+- `every weekday` moves to the next Monday to Friday; `every monday` to the next Monday.
+- `until` ends the repeat: when the next date would pass it, the task is completed for good.
+- Ordinal weekdays (`every 2nd tuesday`) are not in version 1.
+
+```example 25
+- [ ] Water the plants every 2 weeks from done until 2027-12-31
+=>
+(checkbox open #f "Water the plants" "every 2 weeks from done until 2027-12-31")
+```
+
+```example 26
+- [ ] Payroll every month due 2027-01-31
+=>
+(checkbox open #f "Payroll" "every month" "due 2027-01-31")
+```
+
+```example 27
+- [ ] Stand-up every weekday at 09:30
+=>
+(checkbox open #f "Stand-up" "every weekday" "at 09:30")
+```
+
+`every 1 week` is not canonical (`every week` is), so it is prose:
+
+```example 28
+- [ ] Review every 1 week
+=>
+(checkbox open #f "Review every 1 week")
+```
+
+### Estimates and warnings
+
+An estimate counts working time: `d` is 8 hours and `w` is 5 days. A warning counts calendar days:
+`warn 1w` is 7 days. Each unit appears once, largest first by convention (`1d4h`).
+
+## 6. Braces: section fields and extension fields
+
+Any heading or task line may end in braces in pandoc's attribute form: `{key=value key2="two words"}`
+(decision 1). Keys start with a letter and hold letters, digits, `_`, `.` and `-`; a value with a space,
+a quote, `=`, `{` or `}` is quoted, with `\"` and `\\` inside. A key appears once. Braces that do not
+read are prose.
+
+- On a heading the pairs are **section fields**: `## Budget {owner=@Jane status=Waiting}`.
+- On a task they are **extension fields**: `- [ ] Call Bob due 2027-01-08 {billable=2h}`. An
+  extension supplies the value's type (date, time, duration, number, person, choice, text) for display
+  and checking only, after parsing. The set of bare field words is closed; every later field uses
+  braces.
+
+```example 29
+- [ ] Call Bob due 2027-01-08 {billable=2h}
+=>
+(checkbox open #f "Call Bob" "due 2027-01-08" (braces ("billable" . "2h")))
+```
+
+```example 30
+## Budget {owner=@Jane status="On hold" due=2027-02-01}
+=>
+(heading #f #f "Budget" (braces ("owner" . "@Jane") ("status" . "On hold") ("due" . "2027-02-01")))
+```
+
+```example 31
+- [ ] Use {braces} in prose
+=>
+(checkbox open #f "Use {braces} in prose")
+```
+
+### Inheritance
+
+Tasks inherit a fixed list from the headings above them and the note (decision 12): **tags** (front
+matter `tags:` and `#tags` in heading runs), **people** (`@people` in heading runs) and **workflow**
+(`{workflow=...}`). Dates, repeat, estimate, priority and ids are not inherited. Inherited tags are
+shown dimmed on the task; they are not written into it.
+
+```note-example 32
+---
+tags: [home]
+---
+# Renovation #house @Ann
+- [ ] Pick the paint #colour
+## Kitchen
+- [ ] Measure the walls
+# Garden
+- [ ] Cut the hedge
+=>
+(4 #f "Renovation" #f ("home") ())
+(5 #f "Pick the paint" open ("home" "house") ("Ann"))
+(6 #f "Kitchen" #f ("home" "house") ("Ann"))
+(7 #f "Measure the walls" open ("home" "house") ("Ann"))
+(8 #f "Garden" #f ("home") ())
+(9 #f "Cut the hedge" open ("home") ())
+```
+
+## 7. Identity and links
+
+- A note is identified by its path. A rename made in Rackmac rewrites every link to it and keeps the
+  former title in `aliases:` (decision 5). No id is added to a note automatically.
+- `[[Title]]` means the note whose title or alias is Title. When two notes share it, the one in the
+  same folder wins, then the shortest path, then the first by path; Rackmac shows the others in the
+  link's chip.
+- `[[Note#Heading]]` links a heading by its text, without its keyword, fields or braces.
+- A task is identified by its `^id` when it has one; without one, by its note and its text. Rackmac
+  writes an id only when something must point at the task (a copied link to it, an `after` that
+  names it), as lower-case words joined by `-`, unique within the note. `[[Note#^id]]` links it from
+  another note.
+- Copying a line that has an id: the copy keeps it in the clipboard, and pasting it into a note that
+  already has that id drops the id from the pasted line.
+- `[@key]` is reserved for citations (decision 15).
+
+## 8. Logs
+
+Logs are notes of their own, append-only, one line per entry, so two devices merge them by keeping
+every line (decision 11).
+
+- **Activity log** (`Activity.md` in the first Library folder): one line per state change Rackmac
+  makes:
+
+      - 2027-01-08 14:03 DONE [[Lease]] Call Bob ^lease-call
+
+  date, local time, the new keyword (or `DONE`, `DOING`, `CANCELLED`, `OPEN` for a checkbox without
+  one), a link to the note, the task's title and its id when it has one. A completed repeat logs
+  `DONE` and the line keeps its open state with its dates advanced.
+- **Time log** (`Time Log.md`): Time Tracking's lines, each with a `[[Note]]` link to the task's note.
+
+A task ticked in another tool shows up as a changed box with no `done` date and no log line. Rackmac
+leaves it so: it does not add a `done` date or advance a repeat it did not see completed; Fix Task Line
+offers both.
+
+## 9. Fenced blocks
+
+- ```` ```view ```` holds a saved view's query (Phase 3; the query language gets its own section then).
+- ```` ```formula ```` under a table holds its formulas (Phase 5).
+- ```` ```racket ````, ```` ```python ```` are code blocks that run only after the person allows it,
+  once per note (decision 9 and #770).
+
+## 10. Not in version 1
+
+Named cuts from Org (decision 15): tangle, code-block sessions, encrypted sections and macros. Also not
+yet: ordinal weekdays in repeats, the view language's grammar (#759, Phase 3), table formula rules
+(Phase 5), export rendering of tasks in Word and PDF (#759).
+
+## 11. Stability
+
+The bare field words (`due start on at warn every done created estimate after`), the sigils (`@ # ! ^`),
+the four box states and the brace form are closed at version 1. A later version may add a field only
+in braces, or a word that cannot change how an existing version 1 file reads. A file never declares a
+version; a change that would read an existing file differently needs a new major version and a
+visible migration command, as decision 13's.
+
+## 12. How each construct looks elsewhere
+
+| Construct | GitHub, Obsidian, pandoc |
+| --- | --- |
+| `[ ]`, `[x]` | checkboxes |
+| `[/]`, `[-]` | the text `[/]`, `[-]` before the item |
+| field words | plain words at the end of the line |
+| `{key=value}` on a heading | pandoc reads attributes; others show the text |
+| `{key=value}` on a task | the text |
+| front matter | a metadata block (Obsidian, pandoc), a table (GitHub) |

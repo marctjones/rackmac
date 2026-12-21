@@ -29,7 +29,7 @@
          (only-in "../editor.rkt" current-buffer)
          (only-in "../input.rkt" dispatch-key-event)
          "bench-table.rkt" (only-in "tokens.rkt" token)
-         "controls/main.rkt" "controls/text-block.rkt")
+         "controls/main.rkt" "../../rally/host/gui/text-block.rkt")
 
 ;; A document view reads an open tab before the file, as the settings file does.
 (document-text-reader text-first-read)

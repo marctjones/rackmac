@@ -13,7 +13,7 @@
   '(("base" "commands.rkt" "toolbar-defaults.rkt" "status-defaults.rkt" "context-defaults.rkt" "shortcuts-file.rkt"
             "toolbar-file.rkt" "projection-commands.rkt" "read-only-status.rkt")
     ("session-and-file-changes" "session.rkt" "compare.rkt" "external-change.rkt" "ui/change-banner.rkt")
-    ("library" "library/api.rkt" "library/drop-link.rkt" "library/folders.rkt" "library/heading-keywords.rkt" "library/index-api.rkt" "library/index-facts.rkt"
+    ("library" "library/api.rkt" "library/apply-workflow.rkt" "library/drop-link.rkt" "library/folders.rkt" "library/index-api.rkt" "library/index-facts.rkt"
                "library/index.rkt" "library/linked-from.rkt" "library/new-note.rkt" "library/open-recent.rkt"
                "library/outline.rkt" "library/recents.rkt" "library/search-ui.rkt" "library/search.rkt"
                "library/sidebar.rkt" "library/start-screen.rkt" "library/watch.rkt" "library/wiki-ui.rkt"
@@ -29,7 +29,7 @@
     ("find" "find-highlight.rkt" "text-engine/find-marks.rkt" "ui/find-bar.rkt")
     ("spelling" "spell-checker.rkt" "spell-engine.rkt" "spell-mac.rkt" "spell.rkt" "text-engine/spell-marks.rkt"
                 "text-engine/spell-worker.rkt")
-    ("tables" "lang-table.rkt" "paste-table.rkt" "table-codec.rkt" "table-document.rkt" "table-view.rkt"
+    ("tables" "lang-table.rkt" "paste-table.rkt" "table-codec.rkt" "table-document.rkt" "table-grid.rkt"
               "table/csv-structure.rkt" "table/delimited.rkt")
     ("docling" "docling-document.rkt" "docling-edit.rkt" "docling-kinds.rkt" "docling-kv.rkt" "docling-open.rkt"
                "docling-page.rkt" "docling-picture.rkt" "docling-source-page.rkt" "docling-table.rkt"
@@ -57,9 +57,15 @@
   '("annotations.rkt"                     ; the comment model every document kind shares
     "api.rkt"                             ; the public API extensions and init files require
     "app.rkt"                             ; the app's launch: window, launch points, loader
+    "rally-app.rkt"                       ; the app on Rally (no racket/gui): window, menu bar, check dump
+    "window-shell.rkt"                    ; the toolbar row and full screen, as the window shell installs them
+    "ui/appearance-menu.rkt"              ; View > Editor Theme on racket/gui (goes with frame.rkt)
     "appearance.rkt"                      ; light or dark, for every window
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
     "basic-document.rkt"                  ; the document provider base every kind builds on
+    "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
+    "host.rkt"                            ; Rally's host services for the core: clipboard, timers, the OS's dialogs
+    "rally-host.rkt"                      ; what the app on Rally takes from Rally's host (the text view, appearance)
     "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
     "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
     "buffer.rkt"                          ; a tab: name, file, Language, document
@@ -104,7 +110,7 @@
     "note-source.rkt"                     ; where the notes a command can ask for come from
     "owner.rkt"                           ; extension bookkeeping: what each one registered, for unload
     "panel.rkt"                           ; panel descriptions
-    "panels.rkt"                          ; the window's right-hand slot
+    "panels.rkt"                          ; which panels are shown (no GUI)
     "paste-dispatch.rkt"                  ; paste converters for rich clipboard contents
     "pasteboard.rkt"                      ; reads the system clipboard's rich kinds
     "patch.rkt"                           ; the one patch library
@@ -152,7 +158,9 @@
     "text-engine/structure.rkt"           ; a document's structure field (Markdown's provider leaves with Markdown out of the core)
     "text-engine/style-sources.rkt"       ; the view's change notifier and style sources
     "text-engine/view-kinds.rkt"          ; what the view draws for an unknown decoration
-    "text-engine/view.rkt"                ; the engine's view
+    "text-engine/view.rkt"                ; the engine's view on a racket/gui canvas
+    "text-engine/view-core.rkt"           ; the engine's view without a window system
+    "text-engine/view-rally.rkt"          ; the engine's view in a Rally element
     "text-first.rkt"                      ; reading and patching text-first files
     "text-lib.rkt"                        ; the rackmac-text library, found for the app
     "theme.rkt"                           ; colors, faces and size
@@ -164,25 +172,19 @@
     "ui/bench-table.rkt"                  ; the painted table
     "ui/context-menu.rkt"                 ; builds right-click menus
     "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/control.rkt"             ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/field-model.rkt"         ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/group.rkt"               ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/list.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/look.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/main.rkt"                ; Rackmac's theme over rally's controls (rally/, 2026-12-20)
     "ui/controls/popup-pool.rkt"          ; popup menus used again, not one per click (#725)
-    "ui/controls/main.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/simple.rkt"              ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/text-block.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/text-field.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/definition-menu.rkt"              ; the Show Definition item
-    "ui/gfx.rkt"                          ; the drawing layer
     "ui/icons.rkt"                        ; the line icons
     "ui/layout.rkt"                       ; layout metrics
     "ui/palette.rkt"                      ; the command palette and cheat sheet
     "ui/panel-view.rkt"                   ; draws panel descriptions
+    "ui/panels-gui.rkt"                   ; the window's right-hand slot and panel dialogs, on racket/gui
     "ui/projection-copy.rkt"              ; Copy from a list that is not a document
+    "ui/recovery-dialog.rkt"              ; Recover Documents, on Rally
     "ui/settings-dialog.rkt"              ; the Settings dialog
+    "ui/settings-rally.rkt"               ; the Settings dialog, on Rally (rally#10, rally#20)
     "ui/status-bar.rkt"                   ; the status bar
     "ui/tokens.rkt"                       ; design tokens
     "ui/toolbar-panel.rkt"                ; the toolbar row

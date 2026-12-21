@@ -40,7 +40,7 @@
 (struct picture (x y width height dest) #:transparent)
 ;; A line from (x0, y0) to (x1, y1); kind: 'hr or 'grid (a table's lines).
 (struct rule (x0 y0 x1 y1 kind) #:transparent)
-;; A task item's marker: state 'open 'done or 'cancelled, a square of `size`.
+;; A task item's marker: state 'open 'in-progress 'done or 'cancelled, a square of `size`.
 (struct checkbox (x y size state) #:transparent)
 (struct quote-bar (x) #:transparent)
 

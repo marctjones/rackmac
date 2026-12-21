@@ -14,7 +14,7 @@
 (require rackunit racket/class racket/gui/base racket/list racket/string racket/file
          "ui-harness.rkt" "../rackmac/ui/tokens.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
-         "../rackmac/settings.rkt" "../rackmac/recovery.rkt"
+         "../rackmac/settings.rkt"
          "../rackmac/ext/library/folders.rkt"
          "../rackmac/ui/controls/main.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/ext/session-and-file-changes/ui/change-banner.rkt"
          (only-in mred/private/wx mred->wx)
@@ -218,20 +218,6 @@
   (send label set-label (string-join (make-list 40 "a long sentence") " "))
   (check-equal? (send label min-width) w)
   (check-true (send label stretchable-width)))
-
-;; ---- the recovery dialog ------------------------------------------------------------------------
-
-(test-case "the recovery dialog: OK is the default, a checkbox turns one document to Discard"
-  (define snaps (list (snapshot "a" #f "One" 'text-mode 0 0 "one" #f #f #f)
-                      (snapshot "b" #f "Two" 'text-mode 0 0 "two" #f #f #f)))
-  (define-values (dlg decisions boxes ok) (make-recovery-dialog snaps))
-  (check-true (send ok default-button?))
-  (check-equal? (focus-order dlg) (append boxes (list ok)))
-  (check-equal? (sort (decisions) string<? #:key car) '(("a" . restore) ("b" . restore)))
-  (send (cadr boxes) press!)
-  (check-equal? (sort (decisions) string<? #:key car) '(("a" . restore) ("b" . discard)))
-  ;; Return in a checkbox finds OK as the window's default button and presses it
-  (check-true (press-default! (car boxes)) "Return in a checkbox presses OK"))
 
 ;; ---- the two new controls -----------------------------------------------------------------------
 

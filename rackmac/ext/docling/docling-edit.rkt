@@ -27,7 +27,7 @@
 (require racket/class racket/list racket/string
          "../../text-lib.rkt" "model/model.rkt" "model/structure.rkt" "model/floats.rkt"
          "docling-page.rkt" "docling-kinds.rkt" "docling-document.rkt"
-         (only-in "../../text-engine/view.rkt" doc-dispatch! shared-doc-state)
+         (only-in "../../text-engine/view-core.rkt" doc-dispatch! shared-doc-state)
          (only-in "../../text-engine/document.rkt" engine-document-of))
 (provide (struct-out hd) head-glyph marker-text
          paragraph-info paragraph-runs paragraph-has-head?

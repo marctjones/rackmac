@@ -83,12 +83,12 @@
                 '((text 6 12 "brief ") (date 12 26 "2026-10-15" "due"))))
 
 (test-case "heading keywords"
-  (define d (parse "# TODO Call #urgent\n\n## WAITING x\n\n### DONE\n\n# TODOx y\n\n# todo z\n\nTODO para"))
+  (define d (parse "# TODO Call #urgent\n\n## DOING x\n\n### DONE\n\n# TODOx y\n\n# todo z\n\nTODO para"))
   (define hs (filter heading? (document-children d)))
-  (check-equal? (map heading-keyword hs) '("TODO" "WAITING" #f #f #f))
+  (check-equal? (map heading-keyword hs) '("TODO" "DOING" #f #f #f) "the built-in workflow's words")
   (check-equal? (map summ (block-inlines (car hs)))
                 '((keyword 2 6 "TODO") (text 6 12 " Call ") (tag 12 19 "urgent" (tag-hash 12 13))))
-  (check-equal? (map summ (block-inlines (cadr hs))) '((keyword 24 31 "WAITING") (text 31 33 " x")))
+  (check-equal? (map summ (block-inlines (cadr hs))) '((keyword 24 29 "DOING") (text 29 31 " x")))
   (check-equal? (inl "TODO para") '((text 0 9 "TODO para")))
   (check-equal? (heading-keyword (car (document-children (parse "DONE it\n===")))) "DONE")
   ;; the lists are parameters; parse-document reads them, make-parser snapshots them
@@ -110,13 +110,31 @@
   (check-equal? (front-matter-fields fm) '(("title" . "Matter review") ("tags" "client" "draft") ("attendees" "Ana" "Bo")))
   (check-equal? (front-matter-fields (car (document-children (parse "---\na: \"q\"\nb: []\nc:\n# comment\n...\nx"))))
                 '(("a" . "q") ("b") ("c" . "")))
-  (check-false (front-matter-fields (car (document-children (parse "---\nnot yaml {\n---\n")))))
+  (let ([fm (car (document-children (parse "---\nnot yaml {\n---\n")))])
+    (check-equal? (front-matter-fields fm) '())
+    (check-equal? (front-matter-skipped fm) '("not yaml {")))
   (check-false (front-matter? (car (document-children (parse "---\nunterminated\n")))))
   (check-false (front-matter? (car (document-children (parse "text\n---\na: 1\n---\n")))))
   (check-true (thematic-break? (car (document-children (parse "---\na: 1\n---\n" no-extensions)))))
   (check-equal? (roles-at d 1) '(front-matter markup))
   (check-equal? (roles-at d 10) '(front-matter))
   (check-equal? (document->html (parse "---\na: 1\n---\nbody")) "<p>body</p>\n"))
+
+(test-case "front matter: one key the reader cannot take costs the note no other field (#763)"
+  (define (fm text) (car (document-children (parse text))))
+  (define nested "---\ntype: Matter\nauthor:\n  name: Ana\n  email: a@b.c\ntags: [client, draft]\nsummary: |\n  two\n  lines\nworkflow: TODO WAITING | DOING | DONE | CANCELLED\n---\nbody")
+  (check-equal? (front-matter-fields (fm nested))
+                '(("type" . "Matter") ("tags" "client" "draft") ("workflow" . "TODO WAITING | DOING | DONE | CANCELLED")))
+  (check-equal? (front-matter-skipped (fm nested)) '("author" "summary"))
+  ;; a multi-line plain value, a flow map, an anchor and a list of maps are skipped too
+  (check-equal? (front-matter-skipped (fm "---\na: one\n  two\nb: {x: 1}\nc: &anchor v\nd:\n  - k: v\ne: ok\n---\n"))
+                '("a" "b" "c" "d"))
+  (check-equal? (front-matter-fields (fm "---\na: one\n  two\nb: {x: 1}\nc: &anchor v\nd:\n  - k: v\ne: ok\n---\n"))
+                '(("e" . "ok")))
+  ;; a list at column 0 under its key, quoted values with comments, and a value holding `: `
+  (check-equal? (front-matter-fields (fm "---\ntags:\n- a\n- \"b c\"\nt: \"q\" # note\nu: 'it''s'\n---\n"))
+                '(("tags" "a" "b c") ("t" . "q") ("u" . "it's")))
+  (check-equal? (front-matter-skipped (fm "---\ntitle: Re: lunch\n---\n")) '("title")))
 
 (test-case "tables"
   (define d (parse "| Party | Due |\n| :--- | ---: |\n| Ana | 2026-09-30 |\n| Bo \\| Co |\n"))
@@ -150,6 +168,7 @@
   (check-equal? (list-item-task (item "- [x] a")) 'done)
   (check-equal? (list-item-task (item "- [X] a")) 'done)
   (check-equal? (list-item-task (item "- [-] a")) 'cancelled)
+  (check-equal? (list-item-task (item "- [/] a")) 'in-progress "the fourth kind (docs/OUTLINE-FORMAT.md)")
   (check-equal? (list-item-task (item "1. [x] a")) 'done)
   (check-false (list-item-task (item "- [ ]")))
   (check-false (list-item-task (item "- [ ]a")))
@@ -199,7 +218,9 @@
                 (string-append "<h1><span class=\"keyword\">TODO</span> a <span class=\"tag\">#t</span></h1>\n"
                                "<p><a class=\"wiki\" href=\"note:T#H\">x</a> <a class=\"wiki\" href=\"note:U\">U</a> "
                                "<time datetime=\"2026-09-30\">due 2026-09-30</time> <del>s</del></p>\n"))
-  (check-equal? (document->html (parse "- [-] c")) "<ul>\n<li><input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n"))
+  (check-equal? (document->html (parse "- [-] c")) "<ul>\n<li><input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n")
+  (check-equal? (document->html (parse "- [/] c")) "<ul>\n<li><input class=\"in-progress\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n")
+  (check-equal? (document->markdown (parse "- [/] c\n")) "- [/] c\n"))
 
 (test-case "no-extensions: the corpus is plain CommonMark"
   (for ([s (in-list ext-corpus)])

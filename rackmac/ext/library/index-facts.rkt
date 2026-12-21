@@ -14,7 +14,8 @@
 ;; decode-file returns it (line endings normalized to "\n"), i.e. the text% position of the open
 ;; note; `line` is 1-based. `context` is that whole source line, for a result list.
 (require racket/list racket/string racket/path
-         "../../../rackmac-markdown/main.rkt" "../../../rackmac-markdown/headings.rkt")
+         "../../../rackmac-markdown/main.rkt" "../../../rackmac-markdown/headings.rkt"
+         (prefix-in o: "../../../rackmac-markdown/outline.rkt"))
 (provide (struct-out note-facts)
          (struct-out heading-fact) (struct-out tag-fact) (struct-out link-fact)
          (struct-out task-fact) (struct-out date-fact)
@@ -35,10 +36,20 @@
 ;; fragment dropped, percent-decoded); #f otherwise -- wiki targets resolve at query time, since
 ;; titles change as other notes change.
 (struct link-fact (kind target heading resolved pos line context) #:prefab)
-;; kind: 'checkbox (`- [ ]`, `- [x]`, `- [-]`) or 'heading (a heading keyword, #294).
-;; state: 'open, 'done or 'cancelled. keyword: the heading keyword, or #f for a checkbox.
-;; due: "YYYY-MM-DD" from `due 2026-09-30` in the task's own text, or #f.
-(struct task-fact (kind state keyword text due pos line) #:prefab)
+;; A task as the outline grammar reads it (docs/OUTLINE-FORMAT.md; rackmac-markdown/outline.rkt).
+;; kind: 'checkbox or 'heading. state: 'open 'in-progress 'done or 'cancelled (the box, or the keyword's
+;; group in the workflow that applies). keyword: the workflow keyword on the line, or #f. text: the title
+;; as plain text, without its fields. Dates are "YYYY-MM-DD" or #f: due, start, on, done, created. at:
+;; "HH:MM" or "HH:MM-HH:MM". priority 1-5 or #f. id: the `^id` without the caret. every: the repeat as
+;; written after `every`. warn: days. estimate: minutes. after: the `after` references as written
+;; ("^id" or "[[Note#Heading]]"). people, tags: the line's own. inherited-tags, inherited-people: from the
+;; front matter and the headings above (decision 12). workflow: the workflow's text. section: the titles
+;; of the headings above, joined by " > ". fields: the braces' (key . value) pairs. mismatch?: the box and
+;; the keyword disagree. pos: the line's start offset; line: 1-based.
+(struct task-fact (kind state keyword text due pos line
+                   start on at done created priority id every warn estimate after
+                   people tags inherited-tags inherited-people workflow section fields mismatch?)
+  #:prefab)
 ;; date: "YYYY-MM-DD"; keyword: e.g. "due", or #f.
 (struct date-fact (date keyword pos line context) #:prefab)
 
@@ -48,18 +59,15 @@
 ;; A note that is not Markdown (.txt, .rkt, .py) is indexed by name and full text only.
 ;; The facts are prefab, so they can come back from the shared worker place (rackmac/worker.rkt, #616): index.rkt
 ;; runs extract-note-facts/job there, its arguments by position.
-(define (extract-note-facts/job text note-path fallback-title keywords)
-  (extract-note-facts text note-path fallback-title #:heading-keywords keywords))
+(define (extract-note-facts/job text note-path fallback-title)
+  (extract-note-facts text note-path fallback-title))
 
 (define (plain-note-facts fallback-title) (note-facts fallback-title '() '() '() '() '() '()))
 
-;; text: the note's text. note-path: its complete path (for resolving relative links).
-;; heading-keywords: the configured heading states (the Library's setting, library/heading-keywords.rkt, as
-;; rackmac-markdown holds it; first = not started, last = done).
-(define (extract-note-facts text note-path fallback-title
-                            #:heading-keywords [keywords (heading-keywords)])
-  (define doc (parameterize ([heading-keywords keywords])
-                (parse-document text #:extensions all-extensions)))
+;; text: the note's text. note-path: its complete path (for resolving relative links). What is a task
+;; comes from the note alone (the outline grammar); no setting is read.
+(define (extract-note-facts text note-path fallback-title)
+  (define doc (parse-document text #:extensions all-extensions))
   (define dir (let-values ([(base name dir?) (split-path note-path)]) (if (path? base) base (current-directory))))
   (define (line-of pos) (let-values ([(l c) (offset->line+col doc (min pos (string-length text)))]) (add1 l)))
   (define (context-of pos)
@@ -67,7 +75,6 @@
     (define s (let loop ([i p]) (if (and (> i 0) (not (char=? (string-ref text (sub1 i)) #\newline))) (loop (sub1 i)) i)))
     (define e (let loop ([i p]) (if (and (< i (string-length text)) (not (char=? (string-ref text i) #\newline))) (loop (add1 i)) i)))
     (string-trim (substring text s e)))
-  (define done-keyword (and (> (length keywords) 1) (last keywords)))
 
   (define tags '()) (define links '()) (define dates '()) (define tasks '())
   (define (add-tag! t) (set! tags (cons t tags)))
@@ -93,41 +100,23 @@
         [(image? x) (walk-inlines (image-children x))]   ; an image is not a link, but its alt text may tag
         [else (void)])))
 
-  ;; The due date among a task's own inlines (not its nested items').
-  (define (due-in xs)
-    (for/or ([x (in-list (flatten-inlines xs))])
-      (and (date-ref? x) (date-ref-keyword x) (string-ci=? (date-ref-keyword x) "due") (date-ref-date x))))
-
-  (define (walk-blocks bs)
+    (define (walk-blocks bs)
     (for ([b (in-list bs)])
       (cond
         [(heading? b)
          (define xs (block-inlines b))
-         (walk-inlines xs)
-         (define kw (heading-keyword b))
-         (when kw
-           (set! tasks (cons (task-fact 'heading (if (equal? kw done-keyword) 'done 'open) kw
-                                        (string-normalize-spaces (inlines->text xs)) (due-in xs)
-                                        (block-start b) (line-of (block-start b)))
-                             tasks)))]
+         (walk-inlines xs)]
         [(paragraph? b) (walk-inlines (block-inlines b))]
         [(table? b) (for ([c (in-list (append (table-head b) (append* (table-rows b))))])
                       (walk-inlines (block-inlines c)))]
         [(block-quote? b) (walk-blocks (block-quote-children b))]
         [(list-block? b) (walk-blocks (list-block-children b))]
-        [(list-item? b)
-         (define st (list-item-task b))
-         (when st
-           (define first-para (let ([cs (list-item-children b)]) (and (pair? cs) (paragraph? (car cs)) (car cs))))
-           (define xs (if first-para (block-inlines first-para) '()))
-           (set! tasks (cons (task-fact 'checkbox st #f (string-normalize-spaces (inlines->text xs)) (due-in xs)
-                                        (block-start b) (line-of (block-start b)))
-                             tasks)))
-         (walk-blocks (list-item-children b))]
+        [(list-item? b) (walk-blocks (list-item-children b))]
         [else (void)])))
 
   (define blocks (document-blocks doc))
   (walk-blocks blocks)
+  (set! tasks (reverse (map outline-task-fact (o:outline-tasks text))))
 
   (define fields (for/or ([b (in-list blocks)]) (and (front-matter? b) (or (front-matter-fields b) '()))))
   (define (field k) (and fields (for/or ([kv (in-list fields)]) (and (string-ci=? (car kv) k) (cdr kv)))))
@@ -146,19 +135,36 @@
   (note-facts title headings
               (append fm-tags (reverse tags))
               (sort (reverse links) < #:key link-fact-pos)
-              (sort (reverse tasks) < #:key task-fact-pos)
+              (sort (reverse tasks) < #:key task-fact-pos)   ; already in order; sort keeps it so
               (sort (reverse dates) < #:key date-fact-pos)
               (for/list ([kv (in-list (or fields '()))]
                          #:when (and (string? (car kv)) (or (string? (cdr kv)) (and (list? (cdr kv)) (andmap string? (cdr kv))))))
                 kv)))
 
-(define (flatten-inlines xs)
-  (append* (for/list ([x (in-list xs)])
-             (cons x (cond [(emph? x) (flatten-inlines (emph-children x))]
-                           [(strong? x) (flatten-inlines (strong-children x))]
-                           [(strike? x) (flatten-inlines (strike-children x))]
-                           [(link? x) (flatten-inlines (link-children x))]
-                           [else '()])))))
+;; One task of the outline grammar as the index stores it.
+(define (outline-task-fact i)
+  (define l (o:outline-item-item i))
+  (define wf (o:outline-item-workflow i))
+  (define (v name) (o:item-line-field-value l name))
+  (define (all name) (map o:field-value (o:item-line-fields-named l name)))
+  (define (text-after name) (let ([x (v name)]) (and x (substring (o:field->text name x) (add1 (string-length (symbol->string name)))))))
+  (task-fact (o:item-line-form l) (o:item-line-kind l wf) (o:item-line-keyword l)
+             (title->text (o:item-line-title-text l)) (v 'due) (o:outline-item-pos i) (o:outline-item-line i)
+             (v 'start) (v 'on) (v 'at) (v 'done) (v 'created) (v 'priority) (v 'id)
+             (text-after 'every) (let ([w (v 'warn)]) (and w (o:duration-days w)))
+             (let ([e (v 'estimate)]) (and e (o:duration-minutes e)))
+             (for/list ([r (in-list (all 'after))]) (substring (o:field->text 'after r) 6))
+             (all 'person) (all 'tag) (o:outline-item-tags i) (o:outline-item-people i)
+             (o:workflow->string wf) (string-join (o:outline-item-sections i) " > ")
+             (let ([b (o:item-line-braces l)]) (if b (o:braces-pairs b) '()))
+             (o:item-line-mismatch? l wf)))
+
+;; A title's Markdown as plain text (`call **Ann**` reads "call Ann").
+(define (title->text s)
+  (define kids (document-children (parse-document s #:extensions all-extensions)))
+  (if (and (pair? kids) (paragraph? (car kids)))
+      (string-normalize-spaces (inlines->text (block-inlines (car kids))))
+      s))
 
 ;; A Markdown link: a URL (has a scheme, or is only a #fragment) or a file relative to the note.
 (define (markdown-link-fact dest dir pos line context)

@@ -7,8 +7,8 @@
 ;;
 ;; Drawn through a pure function of a surface, a size and a state, like every control, so tests render
 ;; any state at 1x and 2x, light and dark. 30 x 28, as the native toolbar button it replaces was.
-(require racket/class racket/draw racket/gui/base "../gfx.rkt" "../layout.rkt" "../icons.rkt"
-         "look.rkt" "control.rkt")
+(require racket/class racket/draw racket/gui/base "../../../rally/gfx.rkt" "../icons.rkt"
+         "../../../rally/look.rkt" "../../../rally/host/gui/control.rkt")
 (provide toolbar-button-control% draw-toolbar-button toolbar-button-width toolbar-button-height)
 
 (define toolbar-button-width 30)

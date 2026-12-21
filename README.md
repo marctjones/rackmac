@@ -11,6 +11,7 @@ design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
 
 ## Run
 
+    git clone --recurse-submodules https://github.com/marctjones/rackmac.git   # rally/ is a submodule
     racket main.rkt [file ...]
     raco test tests            # 1,000+ tests; none opens a dialog or waits for a click
 
@@ -464,15 +465,6 @@ everything, including commands without a shortcut.
 | Tools | Run Selection | ⌘↩ | Ctrl+Enter |
 | Tools | Run Document | ⇧⌘↩ | Ctrl+Shift+Enter |
 | Help | Keyboard Shortcuts | — | F1 |
-| Editing | Go to Tab 1 | ⌘1 | Ctrl+1 |
-| Editing | Go to Tab 2 | ⌘2 | Ctrl+2 |
-| Editing | Go to Tab 3 | ⌘3 | Ctrl+3 |
-| Editing | Go to Tab 4 | ⌘4 | Ctrl+4 |
-| Editing | Go to Tab 5 | ⌘5 | Ctrl+5 |
-| Editing | Go to Tab 6 | ⌘6 | Ctrl+6 |
-| Editing | Go to Tab 7 | ⌘7 | Ctrl+7 |
-| Editing | Go to Tab 8 | ⌘8 | Ctrl+8 |
-| Editing | Go to Last Tab | ⌘9 | Ctrl+9 |
 | Editing | Insert Indent | ⇥ | Tab |
 | Editing | Newline and Indent | ↩ | Enter |
 | Editing | Word Left | ⌥← | Ctrl+Left |
@@ -486,6 +478,15 @@ everything, including commands without a shortcut.
 | Editing | Delete Word Back | ⌥⌫ | Ctrl+Backspace |
 | Editing | Delete Word Forward | ⌥⌦ | Ctrl+Delete |
 | Editing | Delete to Line Start | ⌘⌫ | — |
+| Editing | Go to Tab 1 | ⌘1 | Ctrl+1 |
+| Editing | Go to Tab 2 | ⌘2 | Ctrl+2 |
+| Editing | Go to Tab 3 | ⌘3 | Ctrl+3 |
+| Editing | Go to Tab 4 | ⌘4 | Ctrl+4 |
+| Editing | Go to Tab 5 | ⌘5 | Ctrl+5 |
+| Editing | Go to Tab 6 | ⌘6 | Ctrl+6 |
+| Editing | Go to Tab 7 | ⌘7 | Ctrl+7 |
+| Editing | Go to Tab 8 | ⌘8 | Ctrl+8 |
+| Editing | Go to Last Tab | ⌘9 | Ctrl+9 |
 | Editing | Next Expression | ⌃⌥→ | Ctrl+Alt+Right |
 | Editing | Previous Expression | ⌃⌥← | Ctrl+Alt+Left |
 | Editing | Up to Enclosing Form | ⌃⌥↑ | Ctrl+Alt+Up |

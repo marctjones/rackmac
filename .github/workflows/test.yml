@@ -1,4 +1,4 @@
-# Runs the whole test suite on every push and pull request (#284) on macOS and on Linux (GTK, a virtual
+# Runs the whole test suite, started by hand (see `on:` below; it ran on every push until 2026-12-21, #284), on macOS and on Linux (GTK, a virtual
 # display), both gating, and on Windows, which reports and does not gate until it is green
 # (decisions §12, hardening item 12a). macOS, Windows and Linux are equal targets.
 #
@@ -13,9 +13,10 @@
 # anything stale instead of failing with "instantiate-linklet: mismatch".
 name: test
 
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
+# quick check on the laptop, and the full suites run there daily and before develop moves to main.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 # A newer push to the same ref supersedes the older run.
 concurrency:
@@ -31,10 +32,13 @@ env:
   # start from compiled files. Every folder under rackmac/ is listed by pattern (#569): rackmac/ext and
   # rackmac/text-engine were left out, because nothing in tests/ requires them statically (extensions and
   # app.rkt load through dynamic-require), so a broken or stale one was never compiled here. A new folder
-  # under rackmac/ is covered without editing this list, down to two levels.
+  # under rackmac/ is covered without editing this list, down to two levels. Of the Rally submodule only
+  # the library folders: rally/tests and rally/tools are Rally's own, tested in its repository with its
+  # own test dependencies (rackcheck).
   COMPILE_GLOBS: >-
     rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
-    tests/*.rkt main.rkt tools/*.rkt
+    rally/*.rkt rally/controls/*.rkt rally/elements/*.rkt rally/host/*.rkt rally/host/gui/*.rkt
+    rally/icons/*.rkt rally/theme/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
   build:
@@ -44,6 +48,8 @@ jobs:
       cache-key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       # architecture: arm64 matches macos-latest (Apple silicon). The action's default is x64, which
       # ran every step of the old job under Rosetta.
       - uses: Bogdanp/setup-racket@v1.15
@@ -78,6 +84,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -131,12 +139,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
           architecture: arm64
+      # rackcheck: property tests of rackmac-flow and rackmac-slides (test-only; owner approved rackcheck for
+      # tests, 2026-12-21). The format libraries are linked as the packages they are: their Scribble docs
+      # name them by collection (for-label)
+      - name: Install test dependencies
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Markdown library tests
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
@@ -149,20 +168,22 @@ jobs:
         run: raco test rackmac-text
       - name: Word core tests
         run: raco test rackmac-docx
-      # rackcheck: property tests of rackmac-flow (test-only; owner approved rackcheck for tests, 2026-12-21)
-      # rackmac-flow is linked as the package it is: its Scribble docs name it by collection (for-label)
-      - name: Install test dependencies
-        run: |
-          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Flowing-text model tests (rackmac-flow, #730)
         run: raco test rackmac-flow
+      - name: Slide model and Markdown slides tests (rackmac-slides, rackmac-mdslides, #740, #741)
+        run: raco test rackmac-slides rackmac-mdslides
+      # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
+      - name: Rally tests
+        run: |
+          raco test rally/tests
 
   package-and-app:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -177,7 +198,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-flow ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"
@@ -221,11 +242,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       # GTK 3 for racket/gui, a virtual X display, fonts for the text, pandoc for Word export.
       - name: Install GTK, a virtual display, fonts and pandoc
         run: |
@@ -234,19 +259,20 @@ jobs:
             || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu fonts-liberation pandoc
       # Everything, rackmac/ext and the engine included (#569: extensions load by path, so
       # compiling rackmac/*.rkt alone leaves them stale).
-      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
-      # name it by collection (for-label)
+      # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
+      # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       - name: Library tests
         run: |
-          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
+          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -291,11 +317,15 @@ jobs:
       # tests compare bytes (codecs, JSON, tables). Rackmac's own handling of CRLF files is tested on purpose.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       - name: Install pandoc (Word export/import tests and the smoke's pandoc check)
         run: choco install pandoc -y --no-progress
       - name: Compile
@@ -303,15 +333,16 @@ jobs:
           # shellcheck disable=SC2086  # the globs are meant to expand
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt
-      # rackcheck is test-only; rackmac-flow is linked as the package it is, because its Scribble docs
-      # name it by collection (for-label)
+            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-slides/*.rkt rackmac-mdslides/*.rkt
+      # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
+      # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Library tests
-        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
+        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do

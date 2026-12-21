@@ -10,7 +10,7 @@
 (require racket/class
          (only-in "../../text-lib.rkt" editor-state-length editor-state-text state-decorations
                   apply-transaction make-transaction)
-         (only-in "../../text-engine/view.rkt" doc-dispatch!)
+         (only-in "../../text-engine/view-core.rkt" doc-dispatch!)
          (only-in "../../text-engine/note-view.rkt" register-kind-views!)
          (only-in "md-engine-styles.rkt" md-view-transaction state-md-view)
          (only-in "md-engine-edit.rkt" md-visible-text))

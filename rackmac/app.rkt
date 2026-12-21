@@ -3,10 +3,11 @@
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before racket/gui loads
          racket/class racket/gui/base
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
-         "appearance.rkt"
+         "appearance.rkt" "ui/appearance-menu.rkt"
          "recovery.rkt"
          "stop.rkt"                      ; the Stop window for a command that runs too long (A3, #615)
          "ui/settings-dialog.rkt"
+         "ui/panels-gui.rkt"             ; the right-hand slot and panel dialogs, on racket/gui
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined

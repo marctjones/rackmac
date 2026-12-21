@@ -758,7 +758,7 @@ EOS
   (check-equal? (map index-note-path (library-index-resolve-wiki "smith v. jones")) (list smith))
   (define open-tasks (library-index-tasks #:state 'open))
   (check-equal? (map (lambda (t) (list (index-task-kind t) (index-task-text t) (index-task-due t))) open-tasks)
-                '((checkbox "File the answer due 2026-12-20" "2026-12-20")))
+                '((checkbox "File the answer" "2026-12-20")) "the title, without its fields (docs/OUTLINE-FORMAT.md)")
   (check-equal? (length (library-index-tasks #:state '(open done) #:path smith)) 2)
   (check-equal? (library-index-tasks #:due-to "2026-12-01") '())
   (check-equal? (map index-date-date (library-index-dates #:from "2026-12-01" #:to "2026-12-31")) '("2026-12-01" "2026-12-20"))

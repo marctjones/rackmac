@@ -6,7 +6,7 @@
 ;; - `(define-builtin-extensions id)` (eval.rkt) defines `id` as the list of `builtin`s in load order, each with a
 ;;   `define-runtime-module-path-index`, so `raco exe` embeds every built-in in Rackmac.app (no sources ship there,
 ;;   so the bundle can only load what was listed when it compiled);
-;; - `(builtin-compile-deps)` (app.rkt) declares a submodule `compile-deps` that requires each built-in and is never
+;; - `(builtin-compile-deps)` (app.rkt), or `(builtin-compile-deps "base" ...)` for just those, declares a submodule `compile-deps` that requires each built-in and is never
 ;;   instantiated, so `raco make` of the app compiles them too. Not in eval.rkt: api.rkt's closure reaches eval.rkt,
 ;;   so a require of an extension there is a load cycle;
 ;; - `(require-builtin-extensions "../rackmac/ext")` (tests/builtins.rkt, fast-path rule 6) requires every built-in
@@ -132,8 +132,13 @@
 
 (define-syntax (builtin-compile-deps stx)
   (syntax-case stx ()
-    [(_)
-     (let ([entries (scan-extensions (ext-dir-of stx))])
+    [(_ name ...)   ; no names: every built-in; else just those (rally-app.rkt's)
+     (let* ([names (map syntax-e (syntax->list #'(name ...)))]
+            [entries (for/list ([e (in-list (scan-extensions (ext-dir-of stx)))]
+                                #:when (or (null? names) (member (car e) names)))
+                       e)])
+       (unless (= (length entries) (if (null? names) (length entries) (length names)))
+         (raise-syntax-error #f "no built-in extension by one of these names" stx))
        (with-syntax ([(rel ...) (map (lambda (e) (datum->syntax stx (cadr e))) entries)]
                      [compile-deps (datum->syntax stx 'compile-deps)]
                      [racket/base (datum->syntax stx 'racket/base)]

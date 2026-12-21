@@ -12,8 +12,9 @@
 ;;
 ;; The modified state is the undo tree's position: the document is unmodified exactly when the
 ;; history is at the step that was saved, so undoing back to it clears the dot, as text% does.
-(require racket/class racket/gui/base (only-in racket/path path-only)
-         "view.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
+(require racket/class racket/draw (only-in racket/path path-only)
+         "view-core.rkt" "layout.rkt" "ext-marks.rkt" "engine-extensions.rkt"
+         (only-in "../host.rkt" call-soon)
          (only-in "mark-style.rkt" mark-kind-of mark-kind-ranges mark-kind-set-effect)
          (only-in "edit-planners.rkt" plan-edit kind-copy-filter kind-paste-filter kind-copied!)
          (only-in "state-kind.rkt" state-kind-field state-kind-effect current-state-kind)
@@ -36,7 +37,7 @@
          (only-in "../keymap.rkt" lookup-key)
          (only-in "../command.rkt" find-command command-enabled? run-command/safe))
 (provide engine-document% engine-document-of make-engine-state engine-view-font
-         engine-print-font engine-printer-dc call-with-light-ink
+         engine-print-font engine-printer-dc set-printer-dc-maker! call-with-light-ink
          set-engine-message!)
 
 ;; The engine tells a person what it refused (a locked page, a read-only one) through `message`, which
@@ -91,7 +92,11 @@
 
 ;; The printer's dc for Print: a parameter so tests record the pages instead (a printer-dc% shows
 ;; the print panel at end-doc).
-(define engine-printer-dc (make-parameter (lambda () (new printer-dc%))))
+;; The default is the host's printer (gui-host.rkt installs racket/gui's printer-dc%).
+(define printer-dc-maker
+  (lambda () (raise-arguments-error 'print "this host has no printer")))
+(define (set-printer-dc-maker! make) (set! printer-dc-maker make))
+(define engine-printer-dc (make-parameter (lambda () (printer-dc-maker))))
 
 
 (define (engine-document-of b)
@@ -706,7 +711,7 @@
     ;; A view of this document in parent. The first is the active view; another (a split's second
     ;; pane) starts inactive, with the active view's selection and Formatted or Source as its own.
     (define/public (make-view parent)
-      (define v (new text-view% [parent parent] [doc sd] [font (view-font)]
+      (define v (new (text-view-class) [parent parent] [doc sd] [font (view-font)]
                      [prose? (and wrap? (not (code?)))] [wrap? (and wrap? (code?))] [on-key route-key]
                      [line-spacing (if (code?) code-line-spacing prose-line-spacing)]
                      ;; Markdown (Phase 4, F0): styles, checkboxes and image previews are drawn;
@@ -722,7 +727,7 @@
       ;; A caret put back before there was a view (session restore, a backup restored), or a second
       ;; pane's, is shown once the view has its size: a new view starts at the top.
       (unless (and (eq? v view) (zero? (sel-range-head (main))))
-        (queue-callback (lambda () (when (memq v views) (send v show-caret!) (send v refresh))) #f))
+        (call-soon (lambda () (when (memq v views) (send v show-caret!) (send v refresh)))))
       v)
     ;; Every view goes (the tab closed).
     (define/public (release-view!)
@@ -818,7 +823,7 @@
         [(eq? kind 'command)
          ;; the tab that got the key runs it (buffer.rkt's run-key-command: #398, and a region's key kept
          ;; as the key by Record Actions and Repeat)
-         (queue-callback
+         (call-soon
           (lambda ()
             (if (object-method-arity-includes? tab 'run-key-command 2)
                 (send tab run-key-command name k)

@@ -125,7 +125,7 @@
   (check-not-false (member (simple-form-path (build-path repo-root "rackmac-text" "main.rkt")) (reqs "rackmac/text-lib.rkt"))
                    "text-lib.rkt's macro-made require of rackmac-text is seen")
   (check-true (> (length (source-files)) 200) "the walk finds the code base")
-  (check-true (ormap gui-library? (reqs "rackmac/ui/gfx.rkt")) "the drawing layer does use racket/gui"))
+  (check-true (ormap gui-library? (reqs "rally/gfx.rkt")) "the drawing layer does use racket/draw"))
 
 (test-case "the rules say what the table says"
   (check-not-false (edge-rule "rackmac-text/state.rkt" "rackmac/command.rkt") "text may not require the app")
@@ -139,7 +139,8 @@
   (check-false (edge-rule "rackmac/ext/tags.rkt" "rackmac/api.rkt"))
   (check-false (edge-rule "rackmac/ext/tags.rkt" "rackmac/lang/rackmac.rkt"))
   (check-false (edge-rule "rackmac/text-engine/view.rkt" "rackmac/text-lib.rkt"))
-  (check-false (edge-rule "rackmac/text-engine/view.rkt" "rackmac/ui/gfx.rkt"))
+  (check-false (edge-rule "rackmac/text-engine/view.rkt" "rally/gfx.rkt"))
+  (check-not-false (edge-rule "rally/look.rkt" "rackmac/ui/tokens.rkt") "Rally requires nothing of the app")
   (check-false (edge-rule "rackmac/md-lists.rkt" "rackmac/editor.rkt") "a format may use the shell")
   (check-false (edge-rule "rackmac/app.rkt" "rackmac/md-lists.rkt") "a feature may use a format"))
 
