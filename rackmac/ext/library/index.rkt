@@ -408,7 +408,7 @@
                                  (cons "tag" (task-fact-tags t)) (cons "inherited-tag" (task-fact-inherited-tags t))
                                  (cons "inherited-person" (task-fact-inherited-people t))))])
         (for ([v (in-list (cdr part))] [seq (in-naturals)])
-          (w-exec idx 'insert-task-part tid (car part) sql-null v seq)))
+          (w-exec idx 'insert-task-part tid (car part) (the-sql-null) v seq)))
       (for ([kv (in-list (task-fact-fields t))] [seq (in-naturals)])
         (w-exec idx 'insert-task-part tid "field" (car kv) (cdr kv) seq)))
     (for ([d (in-list (note-facts-dates facts))])
