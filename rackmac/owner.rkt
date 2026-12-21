@@ -4,7 +4,8 @@
 ;; be unloaded and a reload replaces it instead of piling up duplicates. Pure (no GUI).
 (require "version.rkt")
 (provide (struct-out extension) current-extension make-extension extension-loaded?
-         register-undo! unload-extension! declare-extension! call-as-extension)
+         register-undo! unload-extension! declare-extension! call-as-extension
+         make-chain chain-add! chain-values chain-first)
 
 ;; custodian: what its threads, ports and subprocesses started while loading belong to (eval.rkt sets it), or #f.
 ;; unloaded?: set by `unload-extension!`; an unloaded record is never loaded again (a reload makes a new one).
@@ -65,3 +66,17 @@
   (define e (current-extension))
   (when e
     (set-extension-meta! e (hasheq 'name name 'version version 'requires-api requires 'doc doc))))
+
+;; A chain (hardening 3): what was one slot that a second extension replaced, now an ordered list, the
+;; newest (innermost) first, as key bindings are. Each entry goes at its own extension's unload, whatever
+;; was added before or after it, so unloading one extension never drops or brings back another's entry.
+;; kind names the undo, for extension-counts.
+(struct chain (kind [entries #:mutable]))
+(define (make-chain kind) (chain kind '()))
+(define (chain-add! c v)
+  (define entry (mcons v #f))                ; its own identity, so the same value added twice goes twice
+  (set-chain-entries! c (cons entry (chain-entries c)))
+  (register-undo! (chain-kind c) (lambda () (set-chain-entries! c (remq entry (chain-entries c))))))
+(define (chain-values c) (map mcar (chain-entries c)))
+;; The innermost entry, or #f when the chain is empty.
+(define (chain-first c) (and (pair? (chain-entries c)) (mcar (car (chain-entries c)))))

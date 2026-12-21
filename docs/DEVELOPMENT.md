@@ -108,8 +108,10 @@ in `tools/extension-map.rkt`.
    `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
    commit message what changed; a removed name breaks the extensions that use it.
 
-Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
-the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
+A place an extension fills is a chain, never a single slot (hardening item 3): `make-chain` and `chain-add!` in
+`rackmac/owner.rkt` keep the entries newest first and remove each at its own extension's unload, so unloading one
+extension never drops or brings back another's entry. The sidebar, the start screen and the file-drop handlers
+(`rackmac/frame.rkt`) are chains. Other places that are lists with owner undo: the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
 `register-tab-note!` in `rackmac/frame.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
 (`rackmac/smoke-registry.rkt`) and table formats (`rackmac/table/formats.rkt`).
 

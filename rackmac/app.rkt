@@ -19,7 +19,7 @@
 (builtin-compile-deps)
 
 (define (main args)
-  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and menu-popper slots they fill.
+  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and file-drop chains they fill.
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   (load-builtin-extensions!)
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
