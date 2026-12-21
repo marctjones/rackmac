@@ -82,10 +82,7 @@
       [else
        ;; Each feature's own working check is its smoke-registry check (Matters', Tags', ...; hardening item 11)
        (define counts (string-join (for/list ([n names]) (format "~a (~a registered)" n (registered (builtin n)))) ", "))
-       (for ([n (in-list names)])   ; TEMPORARY trace for the Windows segfault bisect
-         (eprintf "smoke-trace: reloading ~a\n" n) (flush-output (current-error-port))
-         (reload-extension! n)
-         (eprintf "smoke-trace: reloaded ~a\n" n) (flush-output (current-error-port)))
+       (for ([n (in-list names)]) (reload-extension! n))   ; a real reload of each (#407), not load-init!
        (define again (unloaded))
        (if (pair? again)
            (list "builtins" #f (format "after a reload ~a registered nothing: ~a" (car again) (last-activity)))

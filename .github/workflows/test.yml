@@ -296,14 +296,14 @@ jobs:
         run: |
           # TEMPORARY bisect of a Windows-only segfault (developer-tools branch); reverted before merge.
           mine="-today,-capture,-explain,-note-fields,-move-to,-time-tracking,-developer,-note-types"
-          for b in "" ""; do
+          for b in none "$mine" "$mine,-code-languages" -today -capture -explain -note-fields -move-to -time-tracking -developer -note-types -code-languages ""; do
             H=$(mktemp -d)
             printf '#lang rackmac\n(define-command (ci-smoke) (insert-text "x"))\n' > "$H/init.rkt"
             printf '# CI\n' > "$H/CI.md"
             echo "=== RACKMAC_BUILTINS=$b"
             RACKMAC_BUILTINS=$b RACKMAC_HOME="$(cygpath -w "$H")" RACKMAC_SMOKE=1 RACKMAC_NO_FRONT=1 \
               racket main.rkt "$(cygpath -w "$H/CI.md")" > "$H/out.txt" 2>&1 && echo "=== exit 0" || echo "=== CRASH or fail, exit $?"
-            grep -v "^$" "$H/out.txt" | tail -40
+            tail -5 "$H/out.txt"
           done
           exit 1
       - name: App tests, one file at a time
