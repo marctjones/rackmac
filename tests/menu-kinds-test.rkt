@@ -143,7 +143,7 @@
 (define environment
   '(import-word export-word remove-library-folder save save-all reopen-closed-tab next-tab previous-tab
     cut copy undo redo repeat new-comment start-recording stop-recording show-start-screen get-pollen
-    toggle-docling-labels split-view close-pane))
+    toggle-docling-labels split-view close-pane open-recent clear-recent-files-command))
 
 (test-case "every File, Edit, View, Tools and Help command is decided: in the table, always on, or environmental"
   (define decided (append (map car varying) always-on environment))
@@ -240,7 +240,8 @@
 (define volatile-labels
   '("Import Word Document…" "Export to Word…" "Remove Folder…" "Save" "Save All" "Reopen Closed Tab"
     "Next Tab" "Previous Tab" "Undo" "Redo" "Repeat" "New Comment…" "Start Recording" "Stop Recording" "Start Screen"
-    "Get Pollen" "Show Structure" "Reload from Disk" "Cut" "Copy" "Paste" "Split" "Close Pane"))
+    "Get Pollen" "Show Structure" "Reload from Disk" "Cut" "Copy" "Paste" "Split" "Close Pane"
+    "Open Recent…" "Clear Recent Files"))
 (define (golden/stable k)
   (define g (golden k))
   (list (car g)

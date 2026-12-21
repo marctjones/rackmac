@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Lists that are not documents as text (rackmac/projection.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md
-;; §4): the Library's painted list, the Outline, a panel's list and the picker each give their rows
+;; §4): the painted bench list, a panel's list and the picker each give their rows
 ;; as text (indented by depth, a tab between columns), their selection, Select All and Find; the
 ;; picker's own ⌘C and ⌘A; the last list with the keyboard; and Open as Document, in the palette
 ;; and the Library's right-click menu.
@@ -9,7 +9,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/ext/base/projection-commands.rkt"
-         "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ext/library/ui/outline.rkt" "../rackmac/picker.rkt"
+         "../rackmac/ui/bench-list.rkt" "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
@@ -40,17 +40,6 @@
   (check-false (send lst projection-find! "zebra"))
   (send lst on-focus #t)
   (check-eq? (last-focused-projection) lst))
-
-(test-case "the Outline: headings as text, indented by level"
-  (define o (new outline-list% [parent fr]))
-  (define t (heading-row 1 "Title" #f))
-  (define p (heading-row 2 "Part" #f))
-  (send o set-rows! (list t p))
-  (check-equal? (send o projection-text) "Title\n  Part")
-  (check-true (send o projection-find! "part"))
-  (check-equal? (send o projection-selected-text) "  Part")
-  (send o set-rows! (list (empty-outline-row "No headings yet.")))
-  (check-equal? (send o projection-text) "" "the empty-state row is not text"))
 
 (test-case "Copy from a projection: the selection, or the whole text of a plain one"
   (define lst (new bench-list% [parent fr] [title "Recent"]))

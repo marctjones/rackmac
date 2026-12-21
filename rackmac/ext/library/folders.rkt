@@ -14,8 +14,8 @@
 ;; redefines commands.rkt's, so this module must load after commands.rkt: app.rkt requires
 ;; commands.rkt first, and once the Library is an extension the loader runs after the core.
 (require racket/list racket/string racket/path racket/file
-         racket/class racket/gui/base
-         "../../settings.rkt" "../../command.rkt" "../../frame.rkt" "../../editor.rkt" "../../picker.rkt" "../../fuzzy.rkt"
+         racket/class (only-in "../../host.rkt" choose-file/modal)
+         "../../settings.rkt" "../../command.rkt" "../../editor.rkt" "../../picker.rkt" "../../fuzzy.rkt"
          "../../quick-open.rkt")
 (provide library-folder-paths add-library-folder-path! remove-library-folder-path!
          selected-library-folder library-target-folder candidate-library-folders
@@ -80,7 +80,9 @@
   (make-parameter
    (lambda ()
      (define cands (candidate-library-folders))
-     (get-directory "Add Folder" (ui-parent) (and (pair? cands) (car cands))))))
+     (define chosen (choose-file/modal 'folder #:title "Add Folder"
+                                       #:directory (and (pair? cands) (path->string (car cands)))))
+     (and chosen (pair? chosen) (car chosen)))))
 
 (define-command (add-library-folder)
   #:icon "book"

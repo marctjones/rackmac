@@ -30,7 +30,8 @@
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-toolbar.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/tables/paste-table.rkt"
-         "../rackmac/ui/palette.rkt" "../rackmac/ext/library/ui/outline.rkt"
+         "../rackmac/ui/palette.rkt" "../rackmac/ext/library/rows.rkt"
+         (only-in "../rackmac/ext/library/outline.rkt" outline-rows-for)
          (only-in "../rackmac/buffer-api.rkt" buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text buffer-selection-or-false text-model-document))
 
@@ -183,12 +184,11 @@
 
 (test-case "workflow: ⌘N, type a heading and a list, ⌘B, ⌘S names the file, ⌘W, ⇧⌘O brings it back"
   (close-all!)
-  (check-true (start-screen-shown?) "with nothing open, the start screen is up")
+  ;; (the start screen is the Library's on Rally now: tests/lib-rally-test.rkt; this window is racket/gui's, #793)
   (check-equal? (commands-run (lambda () (press #\n #:cmd #t))) '(new-note))
   (define b (current-buffer))
   (check-regexp-match #rx"^Untitled [0-9]+[.]md$" (send b get-name))
   (check-true (file-exists? (send b get-path)) "New Note made the file in the Library folder")
-  (check-false (start-screen-shown?))
   (check-eq? (main-document-view) (send (text-model-document b) current-view) "the window shows the new note")
   (type! "# Client Meeting\n\n- first point\n")
   (check-true (string-suffix? (text b) "- first point\n- ") "Enter continued the bullet list")
@@ -209,7 +209,6 @@
   ;; ⌘W: nothing unsaved, so no question, and the start screen returns.
   (check-equal? (commands-run (lambda () (press #\w #:cmd #t))) '(close-tab))
   (check-equal? (names) '())
-  (check-true (start-screen-shown?))
   ;; ⇧⌘O: Quick Open searches the Library by title; Enter opens the highlighted note.
   (run-dialog
    (lambda () (press #\o #:cmd #t #:shift #t))
@@ -329,7 +328,7 @@
 
 ;; ---- 6. a task: make it a checklist, mark it done from the keyboard, the outline follows ----
 
-(test-case "workflow: ⇧⌘L makes a checklist item, ⇧⌘U checks it, the sidebar outline shows the headings"
+(test-case "workflow: ⇧⌘L makes a checklist item, ⇧⌘U checks it, the outline shows the headings"
   (close-all!)
   (press #\n #:cmd #t)
   (define b (current-buffer))
@@ -340,10 +339,10 @@
   (check-equal? (text b) "# Agenda\n\n## Actions\n\n- [x] Call the client" "the task is done")
   (press #\u #:cmd #t #:shift #t)
   (check-equal? (text b) "# Agenda\n\n## Actions\n\n- [ ] Call the client" "and open again")
-  (define outline (send (main-sidebar) get-outline-list))
-  (check-equal? (map outline-row-label (send outline all-rows)) '("Agenda" "Actions")
-                "the Library sidebar's outline lists the headings typed")
-  (check-equal? (map outline-row-level (send outline all-rows)) '(1 2)))
+  ;; the Outline's rows (the sidebar that shows them is Rally's: tests/lib-outline-test.rkt)
+  (define rows (outline-rows-for b))
+  (check-equal? (map outline-row-label rows) '("Agenda" "Actions") "the outline lists the headings typed")
+  (check-equal? (map outline-row-level rows) '(1 2)))
 
 ;; ---- 7. tabs: switch by shortcut, close with the unsaved-changes question ------------------
 

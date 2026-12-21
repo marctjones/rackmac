@@ -2,13 +2,13 @@
 ;; Search Library (#306 lib-search): the query language over a small Library (words, phrases,
 ;; tag:, folder:, due:), results best first with the lines that matched, Enter opening the note at
 ;; the match, ⇧⌘F reachable, and 5,000 notes answered in under 200 ms.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the search window is the picker, a Rally window; no racket/gui
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/buffer-api.rkt" buffer-selection-start buffer-selection-end buffer-substring))
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/date
-         "timing.rkt"
+(require rackunit racket/class racket/file racket/list racket/string racket/date
+         "timing.rkt" "picker-driver.rkt"
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/search.rkt" "../rackmac/ext/library/search-ui.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/settings.rkt"
          "../rackmac/keymap.rkt" "../rackmac/command.rkt" "../rackmac/ext/library/saved-searches.rkt")
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))
@@ -76,31 +76,35 @@
   (define b (current-buffer))
   (check-equal? (buffer-substring (buffer-selection-start b) (buffer-selection-end b) b) "zebra" "the selection is the word"))
 
-(test-case "the window: typing searches, Down and Up move, Return chooses, Esc closes"
-  (define-values (dlg result tf lb status) (make-search-dialog ""))
-  (define (key code) (new key-event% [key-code code]))
-  (check-equal? (send status get-label) "Type to search every note in your Library.")
-  (send tf set-value "retainer agreement")
-  (send tf command (new control-event% [event-type 'text-field]))
-  (check-equal? (send status get-label) "1 note")
-  (check-equal? (send lb get-number) 3 "a title row and two lines")
-  (check-equal? (send lb get-selection) 0)
-  (check-true (send dlg on-subwindow-char tf (key 'down)))
-  (check-equal? (send lb get-selection) 1)
-  (send dlg on-subwindow-char tf (key 'down))
-  (send dlg on-subwindow-char tf (key 'down))
-  (check-equal? (send lb get-selection) 2 "stops at the last line")
-  (send dlg on-subwindow-char tf (key 'up))
-  (check-equal? (send lb get-selection) 1)
-  (send dlg on-subwindow-char tf (key #\return))
-  (check-equal? (hit-path (result)) (path-of "Clients/Smith.md"))
-  (check-equal? (hit-pos (result)) (caar (regexp-match-positions #rx"retainer" (file->string (build-path dir "Clients" "Smith.md")))))
-  (define-values (d2 r2 tf2 lb2 s2) (make-search-dialog ""))
-  (send d2 on-subwindow-char tf2 (key #\return))
-  (check-false (r2) "Return with nothing listed chooses nothing")
-  (send tf2 set-value "zzzz")
-  (send tf2 command (new control-event% [event-type 'text-field]))
-  (check-equal? (send s2 get-label) "No notes match."))
+(test-case "the window: typing searches, Down and Up move, Return chooses"
+  (define h
+    (run-picker (lambda () (search-window ""))
+                (lambda (w)
+                  (check-equal? (send w get-footer) "Type to search every note in your Library.")
+                  (send w type! "retainer agreement")
+                  (check-equal? (send w get-footer) "1 note")
+                  (check-equal? (send w get-row-count) 3 "a title row and two lines")
+                  (check-equal? (send w get-selection) 0)
+                  (send w key! 'down)
+                  (check-equal? (send w get-selection) 1)
+                  (send w key! 'down)
+                  (send w key! 'down)
+                  (check-equal? (send w get-selection) 2 "stops at the last line")
+                  (send w key! 'up)
+                  (check-equal? (send w get-selection) 1)
+                  (send w key! 'enter))))
+  (check-equal? (hit-path h) (path-of "Clients/Smith.md"))
+  (check-equal? (hit-pos h) (caar (regexp-match-positions #rx"retainer" (file->string (build-path dir "Clients" "Smith.md"))))))
+
+(test-case "the window: Return with nothing listed chooses nothing; no match says so; Escape closes"
+  (check-false (run-picker (lambda () (search-window "")) (lambda (w) (send w key! 'enter)))
+               "Return with nothing listed chooses nothing")
+  (check-false (run-picker (lambda () (search-window ""))
+                           (lambda (w)
+                             (send w type! "zzzz")
+                             (check-equal? (send w get-row-count) 0)
+                             (check-equal? (send w get-footer) "No notes match.")
+                             (send w key! 'escape)))))
 
 (test-case "the list: a title row, its lines, then the count; Enter's target is the match"
   (define-values (rows summary) (search-rows "retainer agreement" #:index idx))
