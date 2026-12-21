@@ -312,6 +312,25 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
     saved-searches, lib-linked-tags), a loaded extension's file cannot be deleted (ext-loader: an open port?), a
     rename reported as a delete (change-banner), and the Scribble and Pollen builds.
 
+- **2026-12-21, A5 finished, A2 and two A3 pieces (same branch).** Item 4: the window asks a document why it keeps one
+  view (`one-view-reason`; Docling's page answers) instead of naming Docling. Item 3: `owner.rkt`'s `make-chain` and
+  `chain-add!`; the sidebar, the start screen and the file-drop handlers are chains, so unloading one extension never
+  drops or brings back another's entry; the menu popper slot had no users and is gone. Item 6: `eval.rkt` finds the
+  sibling libraries (each directory beside `rackmac/` whose `info.rkt` names it its own collection) when it compiles.
+  A2: every function a door exports is under a contract (R3 is 11: a value, classes and struct accessors, each with
+  its reason; the lint now also checks `buffer-api`, Library's and Code languages' `api.rkt`). Rule 4 now holds between
+  a person's own extensions: their files had no name, so one could require any file of another, unrecorded. The
+  bundle boundary (#642) was already done on 2026-12-18 (`docs/BUNDLE-BUILD-NOTE.md`). A3: Stop (`rackmac/stop.rkt`;
+  a command past a second gets a Stop window in its own event loop, and its document is rolled back) and a
+  keystroke-latency CI job against main (fails only past 25% slower beyond the A/A spread). Loading Word, Docling and
+  Publishing on first use is put to the owner: the three are 27% of the built-ins' load here, Library 21% and Base 12%,
+  and until A7 their commands and settings would be missing before first use.
+- **2026-12-21, Windows product bugs found and fixed.** Library search found nothing on Windows: Racket's own
+  libsqlite3 there (3.36) has FTS3 and FTS4 but not FTS5; the index uses FTS4 there and LIKE where there is no
+  full-text search at all. A deleted file was reported renamed: Windows' stat has inode 0 for every file; rename
+  detection uses `file-or-directory-identity`. The Scribble preview's memory ceiling read `/bin/ps`, which Windows
+  lacks (tasklist there). ext-loader's Windows failure was its own cleanup deleting the open Library index.
+
 ## 14. No limit on the core's size; Rally is the widget framework's name (owner, 2026-12-20)
 
 **Owner:** "Remove the limits on the size of rackmac core. [We aren't] going to arbitrarily limit its size. It should be
