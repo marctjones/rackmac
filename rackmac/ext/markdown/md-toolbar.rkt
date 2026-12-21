@@ -1,7 +1,7 @@
 #lang racket/base
-;; The Format toolbar group for notes (#336, docs/UI-DESIGN.md §2.3): Bold, Italic, Link, a
+;; The Format toolbar group for notes (#336, docs/PRODUCT.md, "The toolbar"): Bold, Italic, Link, a
 ;; Heading popup (Heading 1-3, Body Text), Bulleted, Numbered, Checklist, an
-;; Export popup (Export to Word…, Export as PDF…; UI-DESIGN §2.4's toolbar row) and the
+;; Export popup (Export to Word…, Export as PDF…; docs/PRODUCT.md, "Shortcuts" toolbar row) and the
 ;; Formatted/Markdown Source toggle at the end. Shown only for Markdown documents, the same
 ;; #:mode scoping the toolbar already uses to show Run only for Racket (toolbar.rkt). The formatting
 ;; buttons are #:edits?, so a read-only note shows only Export and the view toggle. The export

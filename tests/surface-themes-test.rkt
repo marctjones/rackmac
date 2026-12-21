@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Every surface Rackmac paints follows the appearance, in light and in dark (the owner's request of
-;; 2026-10-20; docs/UI-DESIGN.md §1.6). One table lists each surface with the token pairs it draws
+;; 2026-10-20; docs/PRODUCT.md, "Look"). One table lists each surface with the token pairs it draws
 ;; (foreground on background, and the contrast it needs), and every pair is checked in both
 ;; appearances; then the surfaces that cache styles (notes, the canvas) are checked to
 ;; really switch when the theme does. The .docx page has its own test (docx-theme-test.rkt).
@@ -15,7 +15,7 @@
 (define (ratio fg bg app) (contrast-ratio (token-hex fg app) (token-hex bg app)))
 
 ;; surface -> (list (fg bg min-ratio) ...). The workbench (Library sidebar) is the same in both
-;; appearances by design (UI-DESIGN §1.2), so its pairs are checked for readability only.
+;; appearances by design (the old UI design §1.2 (git history)), so its pairs are checked for readability only.
 (define surfaces
   `((editor        (text surface 4.5) (text-2 surface 4.5) (accent surface 3.0))
     (notes         (heading surface 4.5) (text-2 surface 4.5) (accent surface 3.0) (text line-highlight 4.5))

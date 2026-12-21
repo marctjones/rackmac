@@ -22,7 +22,7 @@
 ;; path: an absolute path, as a string (plain data -- see the datum note below). last-opened:
 ;; (current-seconds). cursor: a caret offset, 0 if unknown. view: #f or a symbol
 ;; ('source/'formatted); room for #269's per-document Markdown view memory
-;; (docs/UI-DESIGN.md S2.2.1) -- nothing here sets it yet.
+;; (docs/PRODUCT.md, "Two views of a Markdown document") -- nothing here sets it yet.
 (struct recent-entry (path last-opened cursor view) #:transparent)
 
 (define (recent-entry-name e) (path->string (file-name-from-path (recent-entry-path e))))

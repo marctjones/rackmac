@@ -5,7 +5,7 @@
 ;; the screen's appearance survives an export, the paper from the locale, the footer's page
 ;; number, the 40-page time budget, and the command's dialog and message.
 ;; The file opens in Preview: checked by hand with `qlmanage -t` (not here: CI has no window
-;; server), docs/UI-DESIGN.md §5.4.
+;; server), the old UI design §5.4 (git history).
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/file racket/string racket/port racket/list racket/draw

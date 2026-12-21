@@ -9,7 +9,7 @@
 ;;
 ;; The commands apply while the current document's Language has the local and the document can be edited; the
 ;; Format menu is on the bar while it has the local, dimmed while the document is read-only, and off it for
-;; plain text, code and the start screen (docs/UI-DESIGN.md §2.10). The format's own Format items (Markdown's
+;; plain text, code and the start screen (docs/PRODUCT.md, "Menus"). The format's own Format items (Markdown's
 ;; Inline Code and headings, Word's alignment) are that feature's commands, in the same menu.
 (require racket/class "command.rkt" "editor.rkt"
          (only-in "document-kind.rkt" document-open? editable-document?)
@@ -21,7 +21,7 @@
 (define (has-inline-format? [b (current-buffer)]) (and (document-open?) (inline-formatter b) #t))
 (define (inline-formattable? [b (current-buffer)]) (and (has-inline-format? b) (editable-document?)))
 ;; The Format menu belongs to documents that have formatting: it stays on the bar, dimmed, while one of
-;; them is read-only, and is off it for plain text, code and the start screen (UI-DESIGN §2.10).
+;; them is read-only, and is off it for plain text, code and the start screen (docs/PRODUCT.md, "Menus").
 (register-menu-scope! "Format" has-inline-format?)
 
 (define (inline-format! kind)

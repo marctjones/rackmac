@@ -3,7 +3,7 @@
 ;; The struct is every format's: Word, Docling and the structure outline build it. Markdown's walk
 ;; of its own parse is the Markdown library's (rackmac-markdown/headings.rkt), not this module's.
 ;;
-;; Headings are also a Language capability (docs/TEXT-FIRST-SURFACES-DESIGN.md §8; DESIGN.md §1,
+;; Headings are also a Language capability (#916 (old text-first surfaces design §8); DESIGN.md §1,
 ;; who owns the shared files): a Language registers a provider, a function from a tab (read through buffer-api.rkt) to its
 ;; `doc-heading`s, found through the Language's chain, so a child Language inherits its parent's.
 ;; The Docling mode and Word documents register their own. Each provider names the hook after which

@@ -1,5 +1,5 @@
 #lang racket/base
-;; The module language of `#lang rackmac/settings` files (docs/TEXT-FIRST-SURFACES-DESIGN.md §3):
+;; The module language of `#lang rackmac/settings` files (#916 (old text-first surfaces design §3)):
 ;; every form must be an entry (shape.rkt), and the module is just their data, `settings`, an
 ;; association list. It exists so a settings file is a real module to Racket's tools (`raco make`
 ;; and DrRacket report a bad entry at its line); Rackmac itself never instantiates the file, it

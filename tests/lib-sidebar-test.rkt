@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Library sidebar on Rally (#273 lib-sidebar, #782; docs/UI-DESIGN.md S2.1): Recent, Folders,
+;; The Library sidebar on Rally (#273 lib-sidebar, #782; the old UI design §2.1 (git history)): Recent, Folders,
 ;; extension sections, Outline and Linked From in one column; Show Library with its state persisted;
 ;; a click opening a note in one tab; the selection following the current document; "•" on unsaved
 ;; documents; refresh on activation and after saves; the right-click actions; the empty state. The

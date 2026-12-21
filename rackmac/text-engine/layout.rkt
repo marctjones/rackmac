@@ -307,7 +307,7 @@
 ;; F0: specs (a replaced unit's start -> its spec), styles (state-text-styles), widgets
 ;; (state-widgets), ctx (passed to the kinds), fw (font -> per-character widths, for fonts other
 ;; than `font`), metrics (font -> (vector height descent ascent)), leading, wsizes (spec -> sizes).
-;; spacing: px added to a row's text height (text%'s line spacing: UI-DESIGN's prose 4, code 1), or
+;; spacing: px added to a row's text height (text%'s line spacing: the old UI design's prose 4, code 1), or
 ;; #f for the leading (a multiple of the text's height).
 (struct lay (text folds font wrap visible line-h text-dy fold-w widths g ascii
                   specs styles widgets ctx fw metrics leading base wsizes lines spacing line-sets))

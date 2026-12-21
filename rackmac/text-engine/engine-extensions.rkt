@@ -24,7 +24,7 @@
 ;; `require`s every registering module, and tests/text-engine-extensions-test.rkt checks the list.
 ;; A new feature adds ONE require there, never an entry in a list.
 ;;
-;; Live load (VIEW-API-A, docs/VIEW-API-DESIGN.md §4): while an extension loads, a registration records an
+;; Live load (VIEW-API-A, docs/PRESENTATIONS.md §13): while an extension loads, a registration records an
 ;; owner.rkt undo that puts back what the name held before (or removes it), so unloading the extension
 ;; removes its fields and providers. Each registration, and each undo, calls the handlers added with
 ;; on-engine-extensions-changed! with the kind; text-engine/document.rkt's reconfigures every open

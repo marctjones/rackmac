@@ -68,7 +68,7 @@
 ;; Registering a name again replaces it (a module re-instantiated by a test). While an extension
 ;; loads, each registration records an owner.rkt undo that puts back what the name held before (a
 ;; built-in's kind, an earlier registration, or nothing), so unloading the extension restores it
-;; (VIEW-API-A, docs/VIEW-API-DESIGN.md §2). A built-in's registration records nothing.
+;; (VIEW-API-A, docs/PRESENTATIONS.md §13). A built-in's registration records nothing.
 ;;
 ;; A click is called with one more argument, the view clicked in (VIEW-API-A §5): a replace kind's
 ;; (spec from to state view), a gutter kind's (spec pos state view). A click that does not take it is
@@ -132,7 +132,7 @@
 ;; F5: a line decoration's spec that places the line's rows (above).
 (struct line-layout (indent hang align) #:transparent)
 ;; The same in px, not line heights: an indent that keeps its width whatever the line's height
-;; (Markdown's list and quote indents, UI-DESIGN §2.2's 24 px a level, 16 px hang).
+;; (Markdown's list and quote indents, docs/PRODUCT.md, "Two views of a Markdown document" 24 px a level, 16 px hang).
 (struct line-layout/px line-layout () #:transparent)
 ;; A line-layout/px that also draws (Markdown's Formatted view, whose markup is hidden): marker, a
 ;; string drawn right-aligned just left of the line's first row (a bullet, a list number), or #f;

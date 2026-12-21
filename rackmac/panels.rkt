@@ -1,6 +1,6 @@
 #lang racket/base
-;; Which panels are shown (DESIGN.md §1, Shared foundations item 6; docs/TEXT-FIRST-SURFACES-DESIGN.md
-;; §6): a panel registered with #:place 'right shows in the window's right-hand slot once something
+;; Which panels are shown (DESIGN.md §1, Shared foundations item 6; docs/PRESENTATIONS.md
+;; §9.1): a panel registered with #:place 'right shows in the window's right-hand slot once something
 ;; asks for it (its own View command, usually), and the slot is shown exactly while at least one of
 ;; its panels is; one registered with #:place 'dialog opens in a dialog of its own
 ;; (show-panel-dialog!). This module keeps that state and no window: the window shell draws it, and

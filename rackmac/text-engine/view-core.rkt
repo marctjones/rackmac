@@ -526,7 +526,7 @@
        (list (decoration-from d) (decoration-to d) (decoration-spec d)))]))
 ;; Marks under the text: each a wash in its token's color; the current match a stronger wash and
 ;; a 2 px outline in `warning` (ochre ink), within its row's band, so it is told by its shape as
-;; well as its color (docs/UI-DESIGN.md 1.2), and a row drawn alone draws all of it.
+;; well as its color (the old UI design §1.2 (git history)), and a row drawn alone draws all of it.
 (define (paint-marks! g marks x0 y lh)
   (for ([m (in-list marks)])
     (define x (+ x0 (car m))) (define w (- (cadr m) (car m)))
@@ -596,7 +596,7 @@
 (struct spec (y parts sel caret marks h th ul above comp) #:transparent)
 
 (define view-font (make-font #:size 15 #:family 'swiss))
-;; Line spacing in px (UI-DESIGN §1.3, as text%'s Prose and Standard styles had it): prose rows get
+;; Line spacing in px (docs/PRODUCT.md, "Look", as text%'s Prose and Standard styles had it): prose rows get
 ;; 4 px more than their text's height, code rows 1.
 (define prose-line-spacing 4)
 (define code-line-spacing 1)

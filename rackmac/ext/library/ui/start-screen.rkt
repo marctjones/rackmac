@@ -1,5 +1,5 @@
 #lang racket/base
-;; The start screen on Rally (#277, #782; docs/UI-DESIGN.md S2.8): in the document area, centered in a
+;; The start screen on Rally (#277, #782; docs/PRODUCT.md, "The start screen"): in the document area, centered in a
 ;; column, the title and the subtitle, the actions as one row of equal buttons (New Note, Add Folder…,
 ;; Open…, From Template…), Recent while the Library sidebar is hidden, and Get Started as a link with
 ;; its detail. Rally elements over a signal of the model (start-screen.rkt's start-model), rebuilt when

@@ -1,7 +1,7 @@
 # Rackmac's Markdown library: design
 
 _Proposal for the owner and maintainer, 2026-09-25. It details the parser the notes product needs (the old re-plan §2
-`md-parser`, `md-restyle-region`; UI-DESIGN §2.2 and §5.3) and supersedes the "~400-line scanner" estimate in
+`md-parser`, `md-restyle-region`; docs/PRODUCT.md, "Two views of a Markdown document" and the old UI design §5.3 (git history)) and supersedes the "~400-line scanner" estimate in
 The old re-plan §9.1. Owner decisions recorded here: our own full CommonMark implementation in Racket; no FFI, no C or
 Rust library; the `commonmark` package (ISC) only as a test oracle; GFM task lists, strikethrough, tables and
 autolinks plus our extensions ([[wiki links]], #tags, TODO/WAITING/DONE, dates, YAML front matter); pandoc stays
@@ -366,7 +366,7 @@ rackmac-markdown/
                       pathological-test, bench; spec/ (vendored data + LICENSE.md); fixtures/
 ```
 
-`rackmac/markdown/render.rkt`, `edit.rkt` and `snips.rkt` (UI-DESIGN §5.2) stay in the app and consume this
+`rackmac/markdown/render.rkt`, `edit.rkt` and `snips.rkt` (the old UI design §5.2 (git history)) stay in the app and consume this
 collection; `highlight-markdown!`'s regexes retire in favor of `style-runs` in Source view too.
 
 ### 6.2 Public API (`main.rkt`)

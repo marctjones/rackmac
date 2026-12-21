@@ -623,7 +623,7 @@ TEMPLATE
   (when choice (show-text-buffer! "Help" (command-description choice))))
 
 ;; Menu items cannot carry a right-click menu, so this is a command's Show Definition
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §5): pick a command, open the file it was defined in at its
+;; (#916 (old text-first surfaces design §5)): pick a command, open the file it was defined in at its
 ;; line (Rackmac's own source read-only), or say where it is built in.
 (define-command (show-command-definition)
   #:icon "help"

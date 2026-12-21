@@ -1,5 +1,5 @@
 #lang racket/base
-;; The module language of `#lang rackmac/keymap` files (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.2):
+;; The module language of `#lang rackmac/keymap` files (#916 (old text-first surfaces design §3.2)):
 ;; every form must be a shortcut (shape.rkt), and the module is just their data, `shortcuts`, a
 ;; list of (list keys command language). It exists so a shortcuts file is a real module to Racket's
 ;; tools; Rackmac never instantiates the file, it parses the text, so the file can never run code.

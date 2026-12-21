@@ -45,7 +45,7 @@
 (define font-size (default-font-size))
 (define (set-font-size! n) (set! font-size (max 8 (min 48 n))))
 
-;; Faces from the Skeptical Engineering type system (docs/UI-DESIGN.md section 1.3): IBM Plex
+;; Faces from the Skeptical Engineering type system (docs/PRODUCT.md, "Look"): IBM Plex
 ;; Mono for code, IBM Plex Serif for prose, IBM Plex Sans for text we paint in the chrome.
 ;; Plex is used when it is installed; otherwise the first installed fallback, so a machine
 ;; without Plex still gets a serif page and a monospace code view.

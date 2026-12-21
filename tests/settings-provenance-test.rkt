@@ -1,5 +1,5 @@
 #lang racket/base
-;; Values code sets (TEXT-FIRST-SURFACES-DESIGN §3.2), through a real init.rkt: rackmac/api's
+;; Values code sets (#916 (old text-first surfaces design §3.2)), through a real init.rkt: rackmac/api's
 ;; setting-set! holds for the session and never writes settings.rkt, so no launch reverts a change
 ;; made in the dialog; the Settings dialog shows such a row read-only with "Set by init.rkt, line N"
 ;; and a link there; setting-save! is how a script means to write the file; and reloading without

@@ -3,7 +3,7 @@
 ;; Items are grouped (a gap between groups), can be limited to a Language (and its
 ;; children, like keymaps), and are unloaded with the extension that added them.
 ;;
-;; The bar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1): a group that belongs to
+;; The bar follows the tab as the menus do (docs/PRODUCT.md, "Menus"): a group that belongs to
 ;; another kind of document is hidden (an item's #:mode, or a group's scope from
 ;; register-toolbar-group-scope!), the start screen shows only what works without a document
 ;; (#:document? #f), and a read-only tab drops the buttons that change the document (#:edits?).
@@ -20,7 +20,7 @@
 ;; command used only for the button's title, hover hint and #:when. label: #f to derive the
 ;; button's letter tile from the command's own title when it has no #:icon, or an explicit
 ;; short override (colliding titles otherwise give the same tile, e.g. "Bold" and "Bulleted
-;; List" both start with B; docs/UI-DESIGN.md #332 tracks real icons for these). document?: #t
+;; List" both start with B; #332 tracks real icons for these). document?: #t
 ;; (the default) for a tool that works on a document, so it is left off the bar while the start
 ;; screen shows and nothing is open; #f for one that makes sense then too (New Note, Open,
 ;; Command Palette). Hidden rather than dimmed: a row of dead buttons looks broken. edits?: #t for a

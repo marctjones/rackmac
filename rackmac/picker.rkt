@@ -1,7 +1,7 @@
 #lang racket/base
 ;; One picker for everything: command palette, quick open, buffer switcher, mode chooser,
 ;; the shortcut cheat sheet. Type to fuzzy-filter, Up/Down to move, Enter to choose, Esc to
-;; cancel. Extended per docs/UI-DESIGN.md §2/§7.3 with extra columns, a footer line that
+;; cancel. Extended per docs/PRODUCT.md, "The window" and the old UI design §7.3 (git history) with extra columns, a footer line that
 ;; tracks the highlighted row, and a helpful empty state; callers that use none of that (Quick
 ;; Open, Language, Line Endings) are unaffected.
 ;;

@@ -109,7 +109,7 @@ Branch `claude/intelligent-sinoussi-ceae68`, four issues of v0.4 on top of the L
 Decisions to know:
 
 - **#521 (wire `rackmac-markdown`'s `index-document`) not done, on purpose.** The index already extracts through the same parser (`index-facts.rkt` walks the AST), nothing here needs `document-links/tags`, and swapping the extractor under a working index was risk without a user-visible gain. It stays a separate refactor.
-- **Tags choose-to-open, not filter.** UI-DESIGN §2.5 says selecting a tag filters Recent and Folders. Filtering the lazily filled Folders tree is a larger change to `sidebar.rkt` (Track 3's, #460); choosing a tag lists its notes instead. Search Library takes `tag:name` for the same list.
+- **Tags choose-to-open, not filter.** the old UI design §2.5 (git history) says selecting a tag filters Recent and Folders. Filtering the lazily filled Folders tree is a larger change to `sidebar.rkt` (Track 3's, #460); choosing a tag lists its notes instead. Search Library takes `tag:name` for the same list.
 - **PDF export** is not rewritten: it prints the formatted view, where a wiki link already shows as its words. `pandoc-export-args` keeps its `wikilinks_title_after_pipe` extension as a backstop for any link left in code-adjacent text.
 - **Heading in a wiki link** (`[[Note#Heading]]`) resolves to the note; it does not yet jump to the heading (the target string `md-links.rkt` hands over drops it).
 - **Ambiguous names** are two notes with one title or file name anywhere in the Library; the picker shows paths.

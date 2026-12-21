@@ -1,5 +1,5 @@
 #lang racket/base
-;; What one entry of a `#lang rackmac/toolbar` file is (docs/TEXT-FIRST-SURFACES-DESIGN.md §11,
+;; What one entry of a `#lang rackmac/toolbar` file is (the old text-first surfaces design §11 (git history),
 ;; `tfs-toolbar-layout`): (command add) puts a button for the command on the toolbar, (command
 ;; hide) takes its button off; a third word limits either to one Language. Shared by the grammar
 ;; (rackmac/settings/grammar.rkt) and the module language (rackmac/toolbar/language.rkt), so

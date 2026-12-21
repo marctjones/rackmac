@@ -1,5 +1,5 @@
 #lang racket/base
-;; What the active tab is, for the menus (docs/UI-DESIGN.md §2.10, "Menus follow the document"). One
+;; What the active tab is, for the menus (docs/PRODUCT.md, "Menus", "Menus follow the document"). One
 ;; place answers "what kind of document has the window now?", so a command's `#:when`, the menu bar
 ;; and the tests all ask the same questions. It asks buffers, not widgets, and sits below commands.rkt and frame.rkt.
 ;;
@@ -41,7 +41,7 @@
 (define code-language? (kind? 'code))
 
 ;; Settings, Keyboard Shortcuts and Toolbar Layout are files of Racket that Rackmac itself reads
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md): they edit like code but are not programs to Run.
+;; (docs/PRESENTATIONS.md): they edit like code but are not programs to Run.
 (define text-first-names '("settings.rkt" "shortcuts.rkt" "toolbar.rkt"))
 (define (text-first-file? [b (current-buffer)])
   (define p (and (document-open?) (send b get-path)))

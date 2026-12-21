@@ -1,5 +1,5 @@
 #lang racket/base
-;; Where things were defined (docs/TEXT-FIRST-SURFACES-DESIGN.md §5.1): the source location of a
+;; Where things were defined (#916 (old text-first surfaces design §5.1)): the source location of a
 ;; command, a setting, a panel and, as their registries learn to record them, toolbar items,
 ;; context items, status segments and modes, for Show Definition and Explain a Command. Pure.
 ;;

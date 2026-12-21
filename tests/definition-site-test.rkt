@@ -1,5 +1,5 @@
 #lang racket/base
-;; Where things were defined (rackmac/definition-site.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md §5.1):
+;; Where things were defined (rackmac/definition-site.rkt; #916 (old text-first surfaces design §5.1)):
 ;; define-command, define-setting and define-panel record the srcloc of their use, built-in
 ;; commands have one, a redefinition replaces it, and unloading the extension restores what was
 ;; there before.

@@ -31,7 +31,7 @@
   #:category "Startup")
 
 ;; With the setting on and nothing open yet, the most recent existing note is opened instead of
-;; showing the screen (UI-DESIGN S2.8); with nothing to open, the screen shows anyway.
+;; showing the screen (docs/PRODUCT.md, "The start screen"); with nothing to open, the screen shows anyway.
 (define (maybe-skip-start-screen!)
   (when (and (setting-ref 'skip-start-screen) (no-document-open?))
     (define hit (findf (lambda (e) (file-exists? (recent-entry-path e))) (recent-entries)))
@@ -43,7 +43,7 @@
 (add-hook! 'launch-documents-opened
            (lambda (args) (unless (launch-finished?) (maybe-skip-start-screen!))))
 
-;; The Recent list here matches the sidebar's own Recent section (docs/UI-DESIGN.md S2.1/S2.8)
+;; The Recent list here matches the sidebar's own Recent section (the old UI design §2.1 (git history) and docs/PRODUCT.md, "The start screen")
 ;; and shows only while the sidebar is hidden (see "the screen" below):
 ;; the last 10, and only ones still on disk (a moved or deleted file would otherwise open to an
 ;; error the moment someone double-clicks it).

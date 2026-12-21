@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Linked From section (#305 backlinks-panel; docs/UI-DESIGN.md §2.5 "Backlinks"): under the
+;; The Linked From section (#305 backlinks-panel; the old UI design §2.5 (git history) "Backlinks"): under the
 ;; Outline, the notes that link to the open one -- a row per linking line -- and below them the
 ;; notes that mention its title without linking ("Unlinked mentions"). The data comes from the
 ;; Library index (index.rkt: `library-index-links-to`, and a phrase search for mentions); this

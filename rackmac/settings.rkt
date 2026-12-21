@@ -9,7 +9,7 @@
 ;; #:locals onto it later without a require cycle.
 ;;
 ;; The global value persists to <config>/settings.rkt, a `#lang rackmac/settings` file
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.1; the owner's decision of 2026-10-17 reversing the old re-plan §6's
+;; (#916 (old text-first surfaces design §3.1); the owner's decision of 2026-10-17 reversing the old re-plan §6's
 ;; put-preferences for settings). It is parsed, never evaluated (rackmac/settings/grammar.rkt), and
 ;; changed only by patching the value that changed, so a person's comments, blank lines and order
 ;; survive; an entry for a setting no extension registers now is left exactly as it is. A file that

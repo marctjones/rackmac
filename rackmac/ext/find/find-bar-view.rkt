@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The find bar on Rally: the rows below the document that find-session.rkt's state is shown in
-;; (docs/UI-DESIGN.md section 2, section 7.4). A function from the session's signals to elements;
+;; (docs/PRODUCT.md, "The window" and the old UI design §7.4 (git history)). A function from the session's signals to elements;
 ;; what the person does goes back through the session's procedures, so data flows one way.
 ;;
 ;;   Find [query]  3 of 12  [ ] Match case  [ ] Whole word  Advanced ▾  ↑  ↓  ✕

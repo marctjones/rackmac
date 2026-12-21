@@ -1,5 +1,5 @@
 #lang racket/base
-;; Live Library (#303 lib-watch; the old re-plan E16, docs/UI-DESIGN.md S2.1 "Refresh"): one
+;; Live Library (#303 lib-watch; the old re-plan E16, the old UI design §2.1 (git history) "Refresh"): one
 ;; thread per Library folder notices files added, renamed, deleted or rewritten from outside
 ;; Rackmac (Finder, another app, a sync client, git) and tells the rest of the app through hooks:
 ;;

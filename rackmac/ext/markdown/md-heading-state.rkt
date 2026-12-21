@@ -3,7 +3,7 @@
 ;; text starts with a configured keyword and a space is already parsed by rackmac-markdown as a
 ;; `state-keyword` inline (design §2.3; the `md-parser` dependency this issue names). This module
 ;; is the app-level sibling of the task checkbox (#293, drawn by text-engine/md-engine-inline.rkt): it colors that word by
-;; its state and cycles it with Mark Done (⇧⌘U, md-format.rkt), the same shortcut UI-DESIGN's
+;; its state and cycles it with Mark Done (⇧⌘U, md-format.rkt), the same shortcut the old UI design's
 ;; shortcut table gives both. Unlike a checkbox, the word is never a snip -- it stays plain styled
 ;; text, so save, export and copy see it unchanged (doc-text.rkt walks text and source snips only,
 ;; and a colored run is neither).

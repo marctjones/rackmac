@@ -1,5 +1,5 @@
 #lang racket/base
-;; <config>/shortcuts.rkt, in `#lang rackmac/keymap` (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.2,
+;; <config>/shortcuts.rkt, in `#lang rackmac/keymap` (#916 (old text-first surfaces design §3.2),
 ;; `tfs-keymap-lang`): the shortcuts a person sets, as a file they can read, comment and keep.
 ;;
 ;;   #lang rackmac/keymap

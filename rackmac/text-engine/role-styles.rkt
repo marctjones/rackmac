@@ -9,7 +9,7 @@
 
 ;; ---- the fold: md-style.rkt's apply-role and stack->fx, without racket/gui ------------------------
 
-;; What a role does to the text (UI-DESIGN §2.2). size multiplies the size so far; face 'mono or #f;
+;; What a role does to the text (docs/PRODUCT.md, "Two views of a Markdown document"). size multiplies the size so far; face 'mono or #f;
 ;; fg and bg ui/tokens.rkt roles or #f; underline 'on (a link's), 'strike (~~), 'off or #f.
 (struct fx (size bold? italic? face fg bg underline) #:transparent)
 (define plain-fx (fx 1.0 #f #f #f #f #f #f))

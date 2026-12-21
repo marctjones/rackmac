@@ -1,5 +1,5 @@
 #lang racket/base
-;; Collapse/Expand Section, and Collapse/Expand All Sections (#300 outline-fold, docs/UI-DESIGN.md
+;; Collapse/Expand Section, and Collapse/Expand All Sections (#300 outline-fold, the old UI design
 ;; §2.2, §2.5): the commands, on a note in the engine. A section (a top-level heading's body, up to
 ;; the next heading of the same or an outer level) is hidden with a `replace` decoration and shown
 ;; as a dim "…" after the heading; the folds themselves, and the Find hook that opens them, are in

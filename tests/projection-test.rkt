@@ -1,6 +1,6 @@
 #lang racket/base
-;; Lists that are not documents as text (rackmac/projection.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md
-;; §4): a list (the Library's, a panel's) and the picker each give their rows
+;; Lists that are not documents as text (rackmac/projection.rkt; docs/PRESENTATIONS.md
+;; §3): a list (the Library's, a panel's) and the picker each give their rows
 ;; as text (indented by depth, a tab between columns), their selection, Select All and Find; the
 ;; picker's own ⌘C and ⌘A; the last list with the keyboard; and Open as Document, in the palette
 ;; and the Library's right-click menu.

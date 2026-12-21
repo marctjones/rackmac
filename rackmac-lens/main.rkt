@@ -1,5 +1,5 @@
 #lang racket/base
-;; Lens laws as one property-test helper (docs/TEXT-FIRST-SURFACES-DESIGN.md §2.2, §9). Three
+;; Lens laws as one property-test helper (docs/PRESENTATIONS.md §3.6). Three
 ;; suites state the same laws, so they share this rather than three generators and three ways of
 ;; reporting a seed: the settings language's round trip (the app's tests), the .docx core's
 ;; operations (rackmac-docx, rd-ops) and the Docling model's sync (dl-sync). A tiny package of its

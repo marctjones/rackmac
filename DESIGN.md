@@ -64,7 +64,7 @@ Rackmac keeps the architecture and replaces the surface:
 
 _Principle 5 applied to documents. Three tracks build on these and none builds its own: Track 1, the `.docx`
 editor (`docs/RICH-DOCUMENTS-DESIGN.md`); Track 2, the Docling editor (`docs/DOCLING-MODE-DESIGN.md`); Track 3,
-text-first surfaces and small languages (`docs/TEXT-FIRST-SURFACES-DESIGN.md`). Track 0 is this section plus the
+text-first surfaces and small languages (docs/PRESENTATIONS.md). Track 0 is this section plus the
 one small change that builds items 2 to 4 and 7._
 
 1. **One owner per document.** Every open document has exactly one in-memory owner of its state. Undo lives with

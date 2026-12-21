@@ -14,7 +14,7 @@
          note-style-names space-before-lines set-document-style! document-styles page-paper
          indent-step hang-indent)
 
-;; Paragraph margins in points (UI-DESIGN §2.2): quotes and list items are indented `indent-step` per
+;; Paragraph margins in points (docs/PRODUCT.md, "Two views of a Markdown document"): quotes and list items are indented `indent-step` per
 ;; level; an item's first line hangs `hang-indent` to the left of that.
 (define indent-step 24)
 (define hang-indent 16)

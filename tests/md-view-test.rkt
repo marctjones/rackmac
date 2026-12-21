@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatted / Markdown Source (#269, docs/UI-DESIGN.md §2.2.1): one command reached from the View
+;; Formatted / Markdown Source (#269, docs/PRODUCT.md, "Two views of a Markdown document"): one command reached from the View
 ;; menu, ⌥⌘U and the status segment, all in sync (the toolbar button returns with the toolbar row, #836); Source is the mono, uncentered,
 ;; regex-colored look; switching keeps the text, selection, scroll, modified flag and undo; the
 ;; default view is a setting; each note's view is remembered in recents.rktd; long notes open in

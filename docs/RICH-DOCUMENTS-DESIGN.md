@@ -252,8 +252,8 @@ rackmac-markdown 156, rackmac-lens 5, rackmac-docx 128):
 |---|---|---|
 | `973f048` | #526, option (b): a `.docx` refuses only typing; Accept, Reject, Undo and Save work | below, "Owner decision (#526)" |
 | `79a3ad1` | merge of `main` (menus follow the document); Find and Replace asks `typing-allowed?` | — |
-| `8094155`, `86e0c1b` | the toolbar looks like a macOS toolbar and follows the tab's kind; Edit ▸ Track Changes scoped to `.docx` (#528) | UI-DESIGN §2.3.1 |
-| `0aef3f9`, `427a0ea` | the whole app follows View ▸ Editor Theme (native controls through NSApplication's appearance; the sidebar's bench light in Light; the API's `set-theme!`) | UI-DESIGN §1.0 "Paper and bench" |
+| `8094155`, `86e0c1b` | the toolbar looks like a macOS toolbar and follows the tab's kind; Edit ▸ Track Changes scoped to `.docx` (#528) | docs/PRODUCT.md, "The toolbar" |
+| `0aef3f9`, `427a0ea` | the whole app follows View ▸ Editor Theme (native controls through NSApplication's appearance; the sidebar's bench light in Light; the API's `set-theme!`) | docs/PRODUCT.md, "Look" "Paper and bench" |
 | `02a0d4a` | found in the running app: Editor Theme filled before it is opened (works with no document; `register-submenu! #:eager?`), the Comments panel's detail box follows the theme, the `.docx` banner no longer widens a 1,100 pt window | the commit message |
 
 **Next, in order** (each is small unless marked):
@@ -887,7 +887,7 @@ owner decides this only if the spike says FAIL (§10).
 - **Formatting**: a Format group for `.docx` registered with `add-toolbar-item! #:mode` like the Markdown group, with
   a Styles popup listing the document's own styles.
 
-UI-DESIGN.md gets a section for these once gate A is taken.
+docs/PRODUCT.md, "The interface" gets a section for these once gate A is taken.
 
 ## 5. Formats
 

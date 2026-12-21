@@ -1,5 +1,5 @@
 #lang racket/base
-;; Promote/Demote heading and Move Section Up/Down (#299, docs/UI-DESIGN.md "Promote / Demote
+;; Promote/Demote heading and Move Section Up/Down (#299, docs/PRODUCT.md, "Shortcuts": "Promote / Demote
 ;; heading" and "Move Section Up / Down", the old re-plan E17.M2 outline-structure): reuse of
 ;; Outdent/Indent Lines (⌘[ / ⌘]) and Move Line Up/Down (⌥↑ / ⌥↓) when the caret is on a heading
 ;; line, bound ahead of those commands in markdown-mode's own keymap (rackmac/modes.rkt), the same

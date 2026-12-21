@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatting commands for notes (#335, docs/UI-DESIGN.md §2.3-2.4): Inline Code, Heading 1-3, Body Text,
+;; Formatting commands for notes (#335, docs/PRODUCT.md, "The toolbar" and "Shortcuts"): Inline Code, Heading 1-3, Body Text,
 ;; Bulleted/Numbered/Checklist, Quote and Mark Done, and Markdown's side of the core's Bold, Italic,
 ;; Strikethrough and Insert Link (inline-format.rkt runs md-inline-format, which markdown-mode names in
 ;; its `inline-format` local). Office shortcuts; toggle semantics on the selection or the word at the caret,
@@ -281,7 +281,7 @@
     (set-buffer-selection! ns (max ns ne) b)))
 
 ;; ---- task checkbox and heading state ------------------------------------------------------
-;; One shortcut, two targets (docs/UI-DESIGN.md's shortcut table): on a list item it toggles the
+;; One shortcut, two targets (the old UI design's shortcut table): on a list item it toggles the
 ;; checkbox (#293); on a heading line it cycles the heading keyword instead (#294,
 ;; md-heading-state.rkt) -- a heading is never a list item, so the two never compete for a caret.
 

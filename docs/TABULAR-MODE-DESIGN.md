@@ -642,7 +642,7 @@ shows the list before writing, for example: "CSV can't hold merged cells, header
 caption. 6 merged cells will be saved unmerged, with their text in the first cell." There are two buttons,
 **Save** and **Cancel**. Nothing is lost silently, and nothing is refused that the person can decide.
 
-**Save As… and Export…** (UI-DESIGN §2.10's File order). Save As… writes the document in the chosen format and
+**Save As… and Export…** (docs/PRODUCT.md, "Menus" File order). Save As… writes the document in the chosen format and
 binds it to the new file, so the document goes on being edited as that file. Its file-format menu lists the
 registered formats. Export… writes a copy in the chosen format and leaves the document bound to its file. Copy as
 Markdown Table (Edit menu) uses the same Markdown serializer for the clipboard.
@@ -802,7 +802,7 @@ selected", the format ("Comma-separated", "Docling"), and the existing encoding 
 delimited files. The format segment's menu re-reads a delimited file with another delimiter. That changes how the
 text is read, never the file.
 
-**Menus** (UI-DESIGN §2.10's rules). A table document has no Format menu, the same exception code documents already
+**Menus** (docs/PRODUCT.md, "Menus" rules). A table document has no Format menu, the same exception code documents already
 have (#335). In its place is a **Table** menu: Insert Row Above, Insert Row Below, Delete Rows, Move Rows Up, Move
 Rows Down; Insert Column Left, Insert Column Right, Delete Columns, Move Column Left, Move Column Right, Rename
 Column, Split Column…, Merge Columns…; Column Type ▸; Sort Rows…, Filter…, Clear Filter, Remove Duplicates…; First

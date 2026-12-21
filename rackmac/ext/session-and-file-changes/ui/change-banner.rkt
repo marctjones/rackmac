@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The non-modal row above the document that says its file changed, was deleted or was renamed
-;; (#80, #81): one line of text and a few buttons (docs/UI-DESIGN.md: border 8, spacing 8). What to
+;; (#80, #81): one line of text and a few buttons (the old UI design: border 8, spacing 8). What to
 ;; say and which buttons come from external-change.rkt, which builds the banner and registers it in
 ;; the window's bars (window-bars.rkt): `message-of` and `actions-of` answer for a document; what
 ;; each button does is `on-action`, given the action symbol, so tests can answer without a window.

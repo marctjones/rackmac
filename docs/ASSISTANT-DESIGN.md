@@ -376,7 +376,7 @@ what the key can use. Model ids are settings, so a new model needs no release.
 8. **Bundle check (#286)**: **verify** that `raco distribute` ships the `openssl` native libraries so HTTPS works
    from `Rackmac.app` on a Mac without Racket.
 9. `compare-view` (#314) is optional: `diff-preview.rkt` stands in and becomes a wrapper when #314 lands.
-10. **UI-DESIGN.md** follow-up: the window tree (§2) gains the right-hand Assistant panel and the module list (§5.2)
+10. The old UI design follow-up: the window tree (§2) gains the right-hand Assistant panel and the module list (§5.2)
     gains `assistant-panel.rkt` and `diff-preview.rkt`; the `as-panel` issue carries that edit.
 
 ## 8. Epic E21 Assistant, release v0.6

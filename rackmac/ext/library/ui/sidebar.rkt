@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Library sidebar on Rally (#273, #782; docs/UI-DESIGN.md S2.1): beside the documents, top to
+;; The Library sidebar on Rally (#273, #782; the old UI design §2.1 (git history)): beside the documents, top to
 ;; bottom, the "Find a note" row (Quick Open), Recent, Folders, the sections of extensions' 'sidebar
 ;; panels (PLATFORM-DESIGN §10.2, G2: Tags...), the Outline of the open document (#298) and the notes
 ;; Linked From it (#305). Each section has a header that collapses it (the `library-collapsed-sections`

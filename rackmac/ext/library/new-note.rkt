@@ -3,7 +3,7 @@
 ;; and opens it in Markdown, so it gets the prose look (the engine's Formatted view) and is
 ;; tracked by recents.rkt like any other file. Asks to add a Library folder first if there is
 ;; none. On the note's first save, if it now starts with a heading and is still named
-;; "Untitled N.md", offers to rename the file to match (docs/UI-DESIGN.md S2.1/S7.3).
+;; "Untitled N.md", offers to rename the file to match (the old UI design §2.1 and §7.3 (git history)).
 ;;
 ;; The old New Document behavior (an empty, mode-less tab) moves to Tools > New Code File…,
 ;; keeping its command symbol `new-document` (rackmac/commands.rkt) so nothing that refers to

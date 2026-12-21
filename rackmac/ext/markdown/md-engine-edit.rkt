@@ -2,7 +2,7 @@
 ;; Editing a Markdown note in the Formatted view, whose markup is hidden (md-engine-styles.rkt's
 ;; hidden-spans): the edit planner of the 'markdown kind (edit-planners.rkt), so Backspace,
 ;; Delete, deleting a selection (Cut too, text-engine/document.rkt) and typing over one leave valid
-;; Markdown, as a word processor leaves its formatting whole. The rules (UI-DESIGN §2.2.1):
+;; Markdown, as a word processor leaves its formatting whole. The rules (docs/PRODUCT.md, "Two views of a Markdown document"):
 ;;
 ;;   - Only visible characters are deleted. A delimiter (`**`, `[`, `](url)`) goes only with its
 ;;     span, when every visible character of the span is deleted: deleting the last letter of a

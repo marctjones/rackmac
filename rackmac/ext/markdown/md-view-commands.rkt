@@ -1,5 +1,5 @@
 #lang racket/base
-;; Show Markdown Source / Show Formatted (#269, docs/UI-DESIGN.md §2.2.1): the one command every
+;; Show Markdown Source / Show Formatted (#269, docs/PRODUCT.md, "Two views of a Markdown document"): the one command every
 ;; entry point runs (View menu, ⌥⌘U, the status segment below, and the Format
 ;; group's last button once it exists), so they never disagree. The views themselves are in
 ;; md-view.rkt; this module adds the command and the hooks that need the open documents.

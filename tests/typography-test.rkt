@@ -1,5 +1,5 @@
 #lang racket/base
-;; Typography (docs/UI-DESIGN.md 1.3, 1.4): notes are set in the prose face, code in the mono
+;; Typography (docs/PRODUCT.md, "Look" and the old UI design §1.4 (git history)): notes are set in the prose face, code in the mono
 ;; face, both from the Skeptical Engineering type system with installed fallbacks; restyling
 ;; never counts as an edit; zoom scales both; prose sits centered at its measure.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop

@@ -625,7 +625,7 @@ on macOS, Windows and Linux. What this changes:
   accessibility: a Japanese or Chinese user cannot type without it. The gap is in `racket/gui`'s Cocoa event handling
   (§2), not in the drawing library, so no renderer choice fixes it; missing it means Phase 3 waits for it.
 - **Skia, if it is ever needed.** The owner's earlier bindings are in `~/Documents/GitHub/skiaracket` (`racket-skia`,
-  `skia-natipkgs`); on 2026-09-25 (UI-DESIGN §5.1) their binaries were macOS-arm64 and iOS only. Not re-checked.
+  `skia-natipkgs`); on 2026-09-25 (the old UI design §5.1 (git history)) their binaries were macOS-arm64 and iOS only. Not re-checked.
 - **Measured** (Phase 2, 2026-12-13; numbers and method in §8): `racket/draw` through the layer passes criteria 1 and 2
   on an Apple M5 at 2x, when the view draws only what changed: a scroll moves the last frame, an edit draws the rows it
   changed. Typing at the end of 100 MB: 6.5 to 14 ms. The exception is scrolling a page a frame through a wrapped
@@ -1275,7 +1275,7 @@ and focus described below.
   can change after it is made (`set-role!`). `label-control%` sets its width from its text on every `set-label`; in a
   banner, that brings back the bug `docx-banner.rkt` records (a long sentence widened the window).
 - **Spacing.** Each control's canvas has `focus-margin` (3 px) round its box, so these rows take that much off their
-  border and spacing to keep UI-DESIGN's 8 px between boxes.
+  border and spacing to keep the old UI design's 8 px between boxes.
 - `tools/window-render.rkt --find QUERY` draws a window with the Find and Replace row open and Advanced shown.
 
 *What was decided on the way:*
@@ -1424,7 +1424,7 @@ they moved together; Search Library has its own dialog (`make-search-dialog`) on
   the focused field as step 2 settled for the find row, from gui-lib's source); Tab moves between field and list on
   `control.rkt`'s order. The first focus is in the field: `(queue-callback (lambda () (send tf focus)))` before `show`,
   as the recovery dialog gives its OK button the focus, which is where it is known to work (the recovery dialog does this). Cmd-C and Cmd-A on the list (the projection copy of §4 of
-  TEXT-FIRST-SURFACES-DESIGN) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
+  docs/PRESENTATIONS.md) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
   `list-projection<%>`.
 - **One bug closed on the way.** Library search's list asked for `'list-box-dbclick`, which `list-box%` never sent, so a
   double click did nothing; the control's `'list-box-dclick` (Return or a double click) now chooses.
@@ -1678,7 +1678,7 @@ out, as on a `text%` tab, and the highlights follow typing.
   change of marks alone redraws exactly the rows whose marks changed. Under the text: a `match` wash; the **current
   match**, the one the selection is exactly on (as `find-highlight.rkt` tells it on `text%`), gets the
   `match-current` wash and a 2 px outline in `warning` (ochre ink), its top and bottom inside the row's band, its
-  sides just outside the match so no letter is cut, so it is told by shape as well as color (UI-DESIGN 1.2). The
+  sides just outside the match so no letter is cut, so it is told by shape as well as color (the old UI design §1.2 (git history)). The
   current match is drawn as the match, not as a selection (no `selection` fill there); any other selection is
   drawn as before. A `mark` with another spec is drawn as a `match` wash for now. No `gfx.rkt` function was added:
   `fill-rect!` does all of it.
@@ -2444,7 +2444,7 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
 - **F3 brief.** Own `rackmac/text-engine/md-engine-inline.rkt`. Checkboxes for every task state `md-checkbox.rkt`
   knows (done, cancelled), read from the structure field's list items; image previews for any image node (not only one
   alone on its line; `text%` has no image preview today, so F0's sizing, the measure and 280 px, is the rule
-  until UI-DESIGN says otherwise), remote images not fetched; links (`md-links.rkt`, `md-links-open.rkt`): set
+  until docs/PRODUCT.md, "The interface" says otherwise), remote images not fetched; links (`md-links.rkt`, `md-links-open.rkt`): set
   `set-view-command-click-handler!` to open a link (note, file or URL) under the pointer, and a hover state if the core
   adds a hover route (ask for it). Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** what
   `tests/checkbox-test.rkt` and `tests/md-links-test.rkt` check on `text%` is checked on the engine, through the
@@ -2681,7 +2681,7 @@ patch to the empty `text%`).
 
 1. ~~Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?~~ **Decided 2026-12-12
    (owner): yes, seam first, the model package alongside, the renderer last.** Phase 0 started the same day (§8, Phase 0a).
-2. ~~Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule?~~ **Decided 2026-12-13
+2. ~~Is a renderer drawn by Rackmac (A) acceptable under the old UI design's scope rule?~~ **Decided 2026-12-13
    (owner): yes, drawn with `racket/draw`** (§6).
 3. ~~Which matters more: VoiceOver and the system's text services (B), or full control (A)?~~ **Decided 2026-12-13
    (owner): full control; "the accessibility features are not worth it"** (§6).

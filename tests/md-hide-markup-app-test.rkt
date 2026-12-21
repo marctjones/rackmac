@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatted hides Markdown's markup (UI-DESIGN §5.3): Find, Replace, Copy, Paste and spelling in the app, on
+;; Formatted hides Markdown's markup (the old UI design §5.3 (git history)): Find, Replace, Copy, Paste and spelling in the app, on
 ;; a note opened from a .md file in the engine. Find matches what shows ("bold text" across `**bold** text`)
 ;; and Replace keeps the markup valid; Copy puts what shows on the system clipboard and pastes Markdown back
 ;; into a note; spelling sets aside words in hidden markup. The view-level rules are md-hide-markup-test.rkt.

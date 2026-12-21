@@ -3,7 +3,7 @@
 ;; on a 24-unit grid, square caps, miter joins) vendored as outlined shapes in
 ;; workbench-icons.rktd (tools/workbench-icons.rkt). They are filled into bitmaps at the
 ;; display's backing scale so they are crisp on Retina and 200% Windows displays.
-;; docs/UI-DESIGN.md section 1.5.
+;; the old UI design §1.5 (git history).
 (require racket/class racket/draw racket/math racket/list racket/runtime-path "layout.rkt"
          (prefix-in gfx: "../../rally/gfx.rkt"))
 (provide icon-bitmap letter-tile-bitmap icon-names icon-name? icon-source path->dc-path icon-dc-path

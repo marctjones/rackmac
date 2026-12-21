@@ -90,7 +90,7 @@
   (send (d) redo))
 
 ;; Copy, Select All, Find and Save act on the list that has the keyboard, when one has
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): the Library's lists, the outline, a panel. Copy takes its
+;; (docs/PRESENTATIONS.md §3): the Library's lists, the outline, a panel. Copy takes its
 ;; selected rows; Find asks for the words and selects the next row with them; Save is not offered,
 ;; since a list is not a file. Otherwise they act on the current document.
 (define (can-copy?)
@@ -158,7 +158,7 @@
   (set-buffer-selection! (buffer-line-start p1 b)
                          (min (buffer-length b) (add1 (buffer-line-end p2 b))) b))
 
-;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
+;; Code only, as docs/PRODUCT.md, "Code documents" says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).
 (define-command (goto-line [n (ask-number "Line" #:min 1 #:max (lambda () (buffer-line-count (t)))
                                           #:describe "a line number")])
