@@ -1,5 +1,5 @@
 #lang racket/base
-;; rackmac/api's add-hook! (idiom review E6): a hook nobody declared, or a function that cannot take the hook's
+;; Contracts on rackmac/api's door (idiom review E3, E4, E6). add-hook!: a hook nobody declared, or a function that
 ;; arguments, is the caller's error at the call. Before, either one was a silent no-op or a failure at the first run.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
@@ -28,3 +28,10 @@
   (define f (lambda (a b) (void)))
   (add-hook! 'aht-probe f)
   (remove-hook! 'aht-probe f))
+
+;; bind-key! and setting-set! are macros that record their call's file and line; the functions under them are
+;; contracted too (idiom review E4), so a wrong argument blames the caller instead of failing deep inside.
+(test-case "bind-key! and setting-set! check their arguments under the site-recording macro"
+  (check-exn #rx"bind-key!.*expected: symbol\\?" (lambda () (bind-key! "Ctrl-F9" "not-a-symbol")))
+  (check-exn #rx"bind-key!.*expected: string\\?" (lambda () (bind-key! 'f9 'save)))
+  (check-exn #rx"setting-set!.*expected: symbol\\?" (lambda () (setting-set! "font-size" 12))))

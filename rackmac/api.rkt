@@ -26,6 +26,7 @@
   (flat-named-contract (format "a function of ~a argument~a, for the hook ~a" n (if (eqv? n 1) "" "s") name)
                        (lambda (p) (and (procedure? p) n (procedure-arity-includes? p n)))))
 
+(define tab/c (is-a?/c buffer%))
 (define arg-value/c (or/c string? symbol? real? #t))
 (define arg-item/c (or/c string? (list/c string? arg-value/c) (list/c string? string? arg-value/c)))
 (define arg-bound/c (or/c #f real? (-> (or/c #f real?))))
@@ -173,18 +174,19 @@
           [add-hook! (->i ([name known-hook/c] [proc (name) (hook-function/c name)]) (#:priority [priority real?]) any)]
           [remove-hook! (-> symbol? procedure? any)]
           [run-hook (->* (symbol?) () #:rest list? any)]
-          [current-buffer (-> any)]
-          [set-current-buffer! (-> any/c any)]
-          [all-buffers (-> any)]
-          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c #:text string?) any)]
-          [open-file! (-> path-string? any)]
-          [kill-buffer! (-> any/c any)]
+          ;; tabs (idiom review E3): a tab is a buffer%, stated in and out
+          [current-buffer (-> tab/c)]
+          [set-current-buffer! (-> (or/c tab/c #f) any)]      ; #f: open-file! made no tab, nothing changes
+          [all-buffers (-> (listof tab/c))]
+          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c #:text string?) tab/c)]
+          [open-file! (-> path-string? (or/c tab/c #f))]       ; #f: a file Rackmac cannot show
+          [kill-buffer! (-> tab/c any)]
           [message (->* (string?) () #:rest list? any)]
           [log-message (->* (string?) () #:rest list? any)]
           [show-messages! (-> any)]
-          [buffer-string (->* () (any/c) string?)]
-          [selection-string (->* () (any/c) string?)]
-          [buffer-modified? (->* () (any/c) any)]
+          [buffer-string (->* () (tab/c) string?)]
+          [selection-string (->* () (tab/c) string?)]
+          [buffer-modified? (->* () (tab/c) boolean?)]
           [eval-string (-> string? any)]
           [set-font-size! (-> real? any)]
           [command-shortcut (-> symbol? any)]
@@ -249,7 +251,6 @@
 (add-context-provider! region-menu-groups)
 
 (define (bind-key!* seq cmd #:mode [mode-name #f] #:region [region #f] #:site [site #f])
-  (unless (or (not region) (symbol? region)) (raise-argument-error 'bind-key! "(or/c symbol? #f)" region))
   (cond
     [region
      ;; a region's keys (buffer.rkt): the Keyboard Shortcuts dialog lists them, under where they apply (cheatsheet.rkt)
@@ -260,7 +261,11 @@
      (record-code-site! 'binding (cons seq mode-name) site)
      ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
      (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site)]))
-(define-site-alias bind-key! bind-key!*)
+;; Contracted under the macro (idiom review E4), as wrap-command! is: the caller is blamed.
+(define-module-boundary-contract bind-key!/c bind-key!*
+  (->* (string? symbol?) (#:mode (or/c symbol? #f) #:region (or/c symbol? #f) #:site (or/c srcloc? #f)) void?)
+  #:name-for-blame bind-key!)
+(define-site-alias bind-key! bind-key!/c)
 
 
 ;; (wrap-command! 'save (lambda (next . args) (apply next args)) #:priority 0 #:name 'my-check)
@@ -290,7 +295,10 @@
     (record-code-site! 'setting-value name site
                        ;; when the extension unloads, the value it set ends with it
                        #:then (lambda () (restore-global-from-file! name)))))
-(define-site-alias setting-set! setting-set!*)
+(define-module-boundary-contract setting-set!/c setting-set!*
+  (->* (symbol? any/c) (#:document any/c #:language (or/c symbol? #f) #:site (or/c srcloc? #f)) void?)
+  #:name-for-blame setting-set!)
+(define-site-alias setting-set! setting-set!/c)
 
 (define (setting-save! name val) (settings:setting-set! name val))
 
