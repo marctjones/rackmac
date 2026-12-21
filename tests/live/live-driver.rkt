@@ -419,17 +419,17 @@
              (check! "the menu click ran Zoom Out" (wait-for-command a 'zoom-out)))))
 
        ;; -- 8. ⌘, settings ----------------------------------------------------------------------
-       (scenario "⌘, opens Settings; its Close button closes it"
+       ;; The dialog is drawn by Rally, whose buttons are not native views and have no accessibility
+       ;; bridge on macOS yet (rally#13), so the script closes it with Escape rather than clicking Close.
+       (scenario "⌘, opens Settings; Escape closes it"
          (lambda ()
            (keystroke! (app-pid a) "," '(command))
            (define dlg (wait-until (lambda () (positive? (sheet-count (app-pid a)))) #:secs 5))
-           (define buttons (if dlg (sheet-buttons (app-pid a)) '()))
-           (check! "⌘, opened the Settings dialog (a sheet with a Close button)" (and dlg (member "Close" buttons) #t)
-                   (format "sheet buttons: ~a" buttons))
+           (check! "⌘, opened the Settings dialog (a sheet)" (and dlg #t))
            (screenshot! a out-dir "04-settings")
            (when dlg
-             (click-sheet-button! (app-pid a) "Close")
-             (check! "Close dismissed it (and the command is logged once it closed)"
+             (key! (app-pid a) 'escape)
+             (check! "Escape dismissed it (and the command is logged once it closed)"
                      (and (wait-until (lambda () (zero? (sheet-count (app-pid a)))) #:secs 5)
                           (wait-for-command a 'open-settings #:secs 2))))))
 

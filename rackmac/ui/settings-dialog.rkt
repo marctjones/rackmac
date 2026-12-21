@@ -139,9 +139,7 @@
   #:help "Open the Settings dialog."
   #:title "Settings…" #:menu "File" #:menu-order 40 #:keys ("Mod-,")
   #:doc "Open the Settings dialog, generated from every registered setting."
-  ;; RACKMAC_RALLY_SETTINGS=1: the Rally port (settings-rally.rkt, issue #666), to compare
-  (define-values (dlg control-for)
-    (if (getenv "RACKMAC_RALLY_SETTINGS")
-        ((dynamic-require settings-rally-module 'make-settings-dialog/rally))
-        (make-settings-dialog)))
+  ;; The dialog is Rally's (settings-rally.rkt; go decided on rally#10). make-settings-dialog above
+  ;; is the racket/gui one, kept only until its tests move to the Rally dialog (rally#20).
+  (define-values (dlg surface) ((dynamic-require settings-rally-module 'make-settings-dialog/rally)))
   (send dlg show #t))

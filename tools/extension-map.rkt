@@ -168,7 +168,7 @@
     "ui/panel-view.rkt"                   ; draws panel descriptions
     "ui/projection-copy.rkt"              ; Copy from a list that is not a document
     "ui/settings-dialog.rkt"              ; the Settings dialog
-    "ui/settings-rally.rkt"               ; the Settings dialog on Rally, to compare (#666; RACKMAC_RALLY_SETTINGS=1)
+    "ui/settings-rally.rkt"               ; the Settings dialog, on Rally (rally#10, rally#20)
     "ui/status-bar.rkt"                   ; the status bar
     "ui/tokens.rkt"                       ; design tokens
     "ui/toolbar-panel.rkt"                ; the toolbar row

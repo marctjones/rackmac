@@ -12,7 +12,7 @@
 ;; control (or Shift-F10, or the Menu key) offers Show Definition when the setting has a recorded
 ;; definition, as settings-dialog.rkt's rows do.
 ;;
-;; RACKMAC_RALLY_SETTINGS=1 makes the Settings… command open this one instead.
+;; The Settings… command opens this dialog.
 (require racket/class racket/gui/base racket/list
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt"
          "../definition-site.rkt" "../show-definition.rkt"
