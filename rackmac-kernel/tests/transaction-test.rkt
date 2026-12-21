@@ -86,7 +86,21 @@
   (check-equal? (owner-id (origin-owner (transaction-origin tx))) 'kernel)
   (for ([v (list tx (transaction-origin tx))])
     (define-values (type hidden?) (struct-info v))
-    (check-false type)))
+    (check-false type))
+  (check-exn #rx"sealed" (lambda () (struct forged origin ()) (forged person-owner 'person #f #f)))
+  (check-exn #rx"sealed" (lambda () (struct forged transaction ()) forged)))
+
+(test-case "a confined owner's message is its own, and nothing passes for one"
+  (define (commit-messages o-id make)
+    (define-values (o status) (with-owner o-id 'confined (lambda () (task-commit! (make-transaction 'workspace (make) #:base (workspace-version (current-workspace)))) (void))))
+    (define refused? (for/or ([r (reports-about o-id)]) (eq? (report-level r) 'refused)))
+    (unless (pair? status) (unload o))
+    refused?)
+  (check-false (commit-messages 'talks (lambda () (message-change (make-message "mine")))))
+  (define theirs (make-message "the kernel's"))
+  (check-true (commit-messages 'pretends (lambda () (message-change theirs))))
+  (define-values (type _s) (struct-info (message-change theirs)))
+  (check-exn #rx"sealed" (lambda () (make-struct-type 'disguised type 0 0))))
 
 (test-case "the settings document stays open; a document's kind must exist and accept the value"
   (define (try c) (task-commit! (make-transaction 'workspace c #:base (workspace-version (current-workspace)))))

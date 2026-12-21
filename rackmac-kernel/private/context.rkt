@@ -4,9 +4,10 @@
 (provide (struct-out context) (struct-out invocation) (struct-out invocation-template) person-sources sources)
 
 ;; addresses: argument name -> address, for the arguments that came from the screen. extend?: Shift was held, so a motion
-;; extends the selection. Opaque, like an origin: a transparent struct would let any code make one.
+;; extends the selection. Opaque and sealed, like an origin: else any code could make one.
 (struct context (workspace view document subject scope source extend? capabilities run addresses)
   #:authentic
+  #:sealed
   #:property prop:custom-write
   (lambda (c port mode) (fprintf port "#<context: ~a, view ~a>" (context-source c) (context-view c))))
 

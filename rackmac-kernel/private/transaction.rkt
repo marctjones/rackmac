@@ -5,7 +5,7 @@
          "change.rkt" "value.rkt" "history.rkt" "ambient.rkt" "errors.rkt")
 (provide open-change close-change view-change focus-change layout-change message-change saved-change source-change
          mode-change
-         open-change? close-change? close-change-ref message-change? open-change-kind
+         open-change? close-change? close-change-ref message-change? message-change-message open-change-kind
          (struct-out transaction) (struct-out origin) make-transaction
          apply-transaction with-base with-change root-version
          record-in-history undo-transaction redo-transaction history-labels restore-histories)
@@ -21,6 +21,7 @@
        (for/list ([f (in-list (syntax->list #'(field ...)))]) (format-id #'name "~a-~a" #'name f)))
      #'(struct name (field ...)
          #:transparent
+         #:sealed   ; what a confined owner may commit is told by the struct, so nothing else may pass for one
          #:methods gen:change
          [(define (change-apply c w) (let ([field (field-of c)] ...) body ...))
           (define (change-rebase c over) c)
@@ -111,9 +112,11 @@
 
 ;; ---- transactions (§4.2) --------------------------------------------------------------------------
 
-;; Both are opaque: struct-info on a transparent one would hand any code a constructor, and with it another's name.
+;; Both are opaque and sealed: struct-info on a transparent one, or a subtype of an open one, would hand any code a
+;; constructor, and with it another's name.
 (define-syntax-rule (define-opaque name (field ...) (accessor ...))
   (struct name (field ...)
+    #:sealed
     #:property prop:equal+hash
     (list (lambda (a b rec) (and (rec (accessor a) (accessor b)) ...))
           (lambda (v rec) (+ (rec (accessor v)) ...))

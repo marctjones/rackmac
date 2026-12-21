@@ -104,7 +104,7 @@
       (define outcome (outcome-of thunk))
       (channel-put result outcome)))
   (define (guard-worker)
-    (define worker (parameterize ([current-custodian (owner-custodian o)]) (thread work)))
+    (define worker (parameterize ([current-custodian (owner-custodian o)]) (thread work #:pool (and (eq? role 'task) 'own))))
     (define ended
       (sync (handle-evt (thread-dead-evt worker) (lambda (_) 'ended))
             (handle-evt (thread-dead-evt caller) (lambda (_) 'cancelled))

@@ -229,10 +229,11 @@
 ;; From a task, or any thread that is not the loop's: 'committed, 'stale or 'gone. A refusal is 'stale to a task (§4.4).
 (define (task-commit! txs)
   (define run (current-run))
+  (define o (current-owner))   ; the loop's thread is the kernel's
   (define (commit)
     (parameterize ([current-run run])
       (with-handlers ([exn:fail:kernel:refused? (lambda (e)
-                                                  (report! (report 'refused (current-owner) #f (exn-message e) e))
+                                                  (report! (report 'refused o #f (exn-message e) e))
                                                   'stale)])
         (commit-on-loop! (if (list? txs) txs (list txs)) run))))
   (if (on-loop?)

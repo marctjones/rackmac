@@ -100,7 +100,8 @@
   (define o (origin-owner (transaction-origin tx)))
   (when (eq? (owner-layer o) 'confined)
     (define root (transaction-root tx))
-    (unless (or (message-change? (transaction-change tx))
+    (define change (transaction-change tx))
+    (unless (or (and (message-change? change) (eq? (message-owner (message-change-message change)) o))
                 (and run (docref? root) (equal? root (active-run-document run))))
       (raise-refused "~a is confined and may change only the document its command was run on" (owner-id o)))))
 

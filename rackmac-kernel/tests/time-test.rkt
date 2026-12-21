@@ -153,6 +153,23 @@
   (unregister! (entry-id (registry-lookup 'derived 'letters)))
   (check-true (eventually (lambda () (not (letters-now))))))
 
+(test-case "a confined owner's derived value: computed under its limits, and gone with it"
+  (define ref (open! "one two"))
+  (define (field name) (text-value-field (workspace-ref (current-workspace) ref) name))
+  (define started (box #f))
+  (define-values (o status)
+    (with-owner 'counter 'confined
+      (lambda ()
+        (define-derived words #:compute (lambda (v) (length (regexp-match* #rx"[a-z]+" (text-value-string v)))) #:debounce 0)
+        (define-derived never #:compute (lambda (v) (set-box! started #t) (parameterize-break #f (let loop () (loop)))) #:debounce 0)
+        (define-derived reads #:compute (lambda (v) (call-with-input-file "/etc/hosts" read-line)) #:debounce 0)
+        (void))))
+  (check-equal? status 'loaded)
+  (check-true (eventually (lambda () (and (eqv? (field 'words) 2) (unbox started) (pair? (reports-about 'counter))))))
+  (check-false (field 'reads))
+  (unload o)
+  (check-true (eventually (lambda () (not (field 'words))))))
+
 (test-case "a derived value can be computed in a place"
   (check-equal? (place-apply 'racket/string 'string-trim "  a ") "a")
   (check-exn #rx"string-trim" (lambda () (place-apply 'racket/string 'string-trim 5)))
