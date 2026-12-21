@@ -7,6 +7,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
+(require (only-in racket/string string-split))
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
 (require rackunit racket/class racket/gui/base racket/list
          "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
@@ -33,14 +34,10 @@
           (send step stop)
           (send watchdog stop)))
 
+;; The dialog holds one Rally surface (picker-surface%), which answers what it shows.
 (define (tf-of d) (car (send d get-children)))
-(define (lb-of d) (cadr (send d get-children)))
-(define (footer-of d) (caddr (send d get-children)))
-
-(define (type! d q)
-  (define tf (tf-of d))
-  (send tf set-value q)
-  (send tf command (new control-event% [event-type 'text-field])))
+(define (footer d) (send (tf-of d) get-footer))
+(define (type! d q) (send (tf-of d) type! q))
 
 ;; ---- placement (pure) ------------------------------------------------------
 
@@ -105,12 +102,12 @@
     (lambda () (run-command 'command-palette))
     (lambda (d)
       (type! d "paste")
-      (check-regexp-match #rx"Insert the clipboard" (send (footer-of d) get-label))
-      (check-regexp-match #rx"move.*run.*close" (send (footer-of d) get-label))
+      (check-regexp-match #rx"Insert the clipboard" (footer d))
+      (check-regexp-match #rx"move.*run.*close" (footer d))
       (type! d "zoom")
-      (define before (send (footer-of d) get-label))
+      (define before (footer d))
       (send d on-subwindow-char (tf-of d) (key 'down))
-      (define after (send (footer-of d) get-label))
+      (define after (footer d))
       (check-not-equal? before after "moving the selection changes the footer")
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 
@@ -132,12 +129,12 @@
     (lambda () (run-command 'command-palette))
     (lambda (d)
       (type! d "toggle comment")
-      (check-true (send (lb-of d) dimmed-row? 0) "the row is drawn in the disabled ink")
-      (check-regexp-match #rx"Does not apply here" (send (footer-of d) get-label))
+      (check-true (send (tf-of d) row-dimmed? 0) "the row is drawn in the disabled ink")
+      (check-regexp-match #rx"Does not apply here" (footer d))
       (type! d "")
       (type! d "zoom in")
-      (check-false (send (lb-of d) dimmed-row? 0) "an applicable command is lit")
-      (check-false (regexp-match? #rx"Does not apply here" (send (footer-of d) get-label)))
+      (check-false (send (tf-of d) row-dimmed? 0) "an applicable command is lit")
+      (check-false (regexp-match? #rx"Does not apply here" (footer d)))
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 
 (test-case "the footer updates on a mouse selection too"
@@ -146,11 +143,9 @@
     (lambda () (run-command 'command-palette))
     (lambda (d)
       (type! d "zoom")
-      (define footer (footer-of d))
-      (define before (send footer get-label))
-      (send (lb-of d) set-selection 1)
-      (send (lb-of d) command (new control-event% [event-type 'list-box]))
-      (define after (send footer get-label))
+      (define before (footer d))
+      (send (tf-of d) select-row! 1)
+      (define after (footer d))
       (check-not-equal? before after "a mouse selection change updates the footer too")
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 
@@ -160,8 +155,8 @@
     (lambda () (palette-pick "Command Palette" (palette-items)))
     (lambda (d)
       (type! d "zzzzqqqqnomatch")
-      (check-regexp-match #rx"No commands match 'zzzzqqqqnomatch'" (send (lb-of d) get-string 0))
-      (check-regexp-match #rx"Check the spelling" (send (footer-of d) get-label))
+      (check-regexp-match #rx"No commands match 'zzzzqqqqnomatch'" (send (tf-of d) get-empty-text))
+      (check-regexp-match #rx"Check the spelling" (footer d))
       (send d on-subwindow-char (tf-of d) (key #\return))))))
 
 (test-case "Enter in the palette runs the highlighted command"
@@ -184,7 +179,7 @@
    (run-dialog
     (lambda () (run-command 'set-language))
     (lambda (d)
-      (check-equal? (length (send d get-children)) 2 "no footer widget when #:footer is not given")
+      (check-false (send (tf-of d) has-footer?) "no footer line when #:footer is not given")
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 
 (test-case "the Line Endings picker still works"
@@ -204,11 +199,11 @@
    (run-dialog
     (lambda () (cheat-sheet-pick))
     (lambda (d)
-      (define lb (lb-of d))
-      (define before (send lb get-number))
+      (define s (tf-of d))
+      (define before (send s get-row-count))
       (type! d "paste")
-      (check-equal? (send lb get-number) 1)
-      (check-equal? (send lb get-string 0) "Paste")
+      (check-equal? (send s get-row-count) 1)
+      (check-equal? (car (string-split (send s get-row 0) "\t")) "Paste")
       (check-true (> before 1) "more than one shortcut is listed before filtering")
       (send d on-subwindow-char (tf-of d) (key 'escape))))))
 

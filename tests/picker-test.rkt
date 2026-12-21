@@ -21,7 +21,7 @@
                             (when (and d (not done?) (send d is-shown?))
                               (set! done? #t)
                               (send step stop)
-                              (script d (first (send d get-children)) (second (send d get-children)))))]))
+                              (script d (first (send d get-children)))))]))
   (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
   (send watchdog start 8000 #t)
   (begin0 (pick "Test" items #:detail-heading "Shortcut")
@@ -30,26 +30,24 @@
 
 (test-case "typing filters, Enter chooses the top match"
   (check-equal?
-   (run-pick (lambda (d tf lb)
-               (send tf set-value "sela")
-               (send tf command (new control-event% [event-type 'text-field]))
-               (check-equal? (send lb get-number) 1 "only Select All matches")
-               (send d on-subwindow-char tf (enter))))
+   (run-pick (lambda (d s)
+               (send s type! "sela")
+               (check-equal? (send s get-row-count) 1 "only Select All matches")
+               (send d on-subwindow-char s (enter))))
    'select-all))
 
 (test-case "Down moves the selection"
   (check-equal?
-   (run-pick (lambda (d tf lb)
-               (send d on-subwindow-char tf (new key-event% [key-code 'down]))
-               (send d on-subwindow-char tf (enter))))
+   (run-pick (lambda (d s)
+               (send d on-subwindow-char s (new key-event% [key-code 'down]))
+               (send d on-subwindow-char s (enter))))
    'save-as))
 
 (test-case "Escape cancels"
-  (check-false (run-pick (lambda (d tf lb) (send d on-subwindow-char tf (new key-event% [key-code 'escape]))))))
+  (check-false (run-pick (lambda (d s) (send d on-subwindow-char s (new key-event% [key-code 'escape]))))))
 
 (test-case "no match then Enter returns #f"
   (check-false
-   (run-pick (lambda (d tf lb)
-               (send tf set-value "zzzz")
-               (send tf command (new control-event% [event-type 'text-field]))
-               (send d on-subwindow-char tf (enter))))))
+   (run-pick (lambda (d s)
+               (send s type! "zzzz")
+               (send d on-subwindow-char s (enter))))))

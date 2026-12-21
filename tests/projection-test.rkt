@@ -93,7 +93,7 @@
                             (when (and d (not done?) (send d is-shown?))
                               (set! done? #t)
                               (send step stop)
-                              (script d (second (send d get-children)))
+                              (script d (first (send d get-children)))
                               (send d show #f)))]))
   (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
   (send watchdog start 8000 #t)
@@ -106,6 +106,7 @@
   (define seen #f)
   (run-pick (lambda (d lb)
               (set! seen (list (is-a? lb list-projection<%>) (send lb projection-title) (send lb projection-text)))
+              (send lb focus-list!)                    ; ⌘C and ⌘A copy the list when it has the keyboard
               (send d on-subwindow-char lb (key #\c))
               (send d on-subwindow-char lb (key #\a))
               (send d on-subwindow-char lb (key #\c))

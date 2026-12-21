@@ -243,7 +243,7 @@
          [notify-callback (lambda ()
                             (define d (dialog))
                             (when (and d (send d is-shown?) (pair? left))
-                              (define label (send (car (send d get-children)) get-label))
+                              (define label (send (car (send d get-children)) get-field-label))
                               (unless (equal? label last-label)
                                 (set! last-label label)
                                 (define script (car left))
@@ -253,17 +253,14 @@
   (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
   (send watchdog start 8000)
   (dynamic-wind void thunk (lambda () (send step stop) (send watchdog stop))))
+;; The dialog holds one Rally surface (picker-surface%), which answers what it shows.
 (define (tf-of d) (car (send d get-children)))
-(define (lb-of d) (cadr (send d get-children)))
-(define (footer-of d) (caddr (send d get-children)))
-(define (type! d q)
-  (send (tf-of d) set-value q)
-  (send (tf-of d) command (new control-event% [event-type 'text-field])))
+(define (type! d q) (send (tf-of d) type! q))
 (define (return! d) (send d on-subwindow-char (tf-of d) (key #\return)))
 
 (test-case "the palette asks both arguments in its own field, in one dialog"
   (define seen '())
-  (define (note! d) (set! seen (cons (list (send (tf-of d) get-label) (send (footer-of d) get-label)) seen)))
+  (define (note! d) (set! seen (cons (list (send (tf-of d) get-field-label) (send (tf-of d) get-footer)) seen)))
   (run-dialog
    (lambda () (run-command 'command-palette))
    (lambda (d)
@@ -271,7 +268,7 @@
      (return! d)
      (note! d)                                         ; the matter
      (type! d "New Client")
-     (check-equal? (send (lb-of d) get-string (sub1 (send (lb-of d) get-number))) "New: “New Client”")
+     (check-equal? (send (tf-of d) get-row (sub1 (send (tf-of d) get-row-count))) "New: “New Client”")
      (return! d)
      (note! d)                                         ; the number
      (type! d "12")
@@ -292,10 +289,10 @@
        (run-dialog
         (lambda () (run-command 'args-file-matter))
         (lambda (d)
-          (check-equal? (send (tf-of d) get-label) "Matter:")
+          (check-equal? (send (tf-of d) get-field-label) "Matter:")
           (type! d "Acme")
           (return! d)
-          (check-equal? (send (tf-of d) get-label) "Copies:")
+          (check-equal? (send (tf-of d) get-field-label) "Copies:")
           (send d on-subwindow-char (tf-of d) (key 'escape)))))))
   (check-equal? (ran!) '())
   (check-equal? hooks '()))
@@ -306,7 +303,7 @@
    (lambda () (run-command 'command-palette))
    (lambda (d)
      (type! d "Zebra Quokka File")
-     (set! footer (send (footer-of d) get-label))
+     (set! footer (send (tf-of d) get-footer))
      (send d on-subwindow-char (tf-of d) (key 'escape))))
   (check-regexp-match #rx"Asks for: a matter, a whole number[.]" footer)
   (check-equal? (ran!) '()))
@@ -316,9 +313,9 @@
   (run-dialog
    (lambda () (run-command 'args-text))
    (lambda (d)
-     (check-equal? (send (tf-of d) get-label) "Words:")
+     (check-equal? (send (tf-of d) get-field-label) "Words:")
      (return! d)
-     (set! problem (send (footer-of d) get-label))
+     (set! problem (send (tf-of d) get-footer))
      (type! d "hello there")
      (return! d)))
   (check-equal? problem "Type some text")
@@ -329,7 +326,7 @@
   (run-dialog
    (lambda () (run-command 'args-note))
    (lambda (d)
-     (set! label (send (tf-of d) get-label))
+     (set! label (send (tf-of d) get-field-label))
      (send d on-subwindow-char (tf-of d) (key 'escape))))
   (check-equal? label "Note:")
   (check-equal? (ran!) '()))
@@ -343,7 +340,7 @@
     (run-dialog
      (lambda () (run-command 'args-note))
      (lambda (d)
-       (set! text (send (lb-of d) projection-text))
+       (set! text (send (tf-of d) projection-text))
        (send d on-subwindow-char (tf-of d) (key 'escape))))
     text)
   (check-regexp-match #rx"Quokka Brief" (listed))
@@ -367,7 +364,7 @@
   (define r
     (run-dialogs (lambda () (pick-stages "Stages" (text-stage "First:") (stages "/tmp/a.txt")))
                  (list (lambda (d) (type! d "one") (return! d))
-                       (lambda (d) (check-equal? (send (tf-of d) get-label) "Last:") (type! d "three") (return! d)))))
+                       (lambda (d) (check-equal? (send (tf-of d) get-field-label) "Last:") (type! d "three") (return! d)))))
   (check-equal? r '("one" "/tmp/a.txt" "three"))
   (check-true outside-ran? "the dialog was hidden while the outside stage ran")
   (define cancelled
