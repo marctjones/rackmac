@@ -67,7 +67,7 @@
 
 ;; (file name count): the three boxes (the store's, the registry's, the invoker's log), each with its one update.
 (define mutation-allowed
-  '(("kstate" box 1) ("kstate" unbox 3) ("kstate" box-cas! 1)
+  '(("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
 (define mutators

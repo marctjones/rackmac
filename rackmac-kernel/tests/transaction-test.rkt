@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Changes, transactions and undo as values (#879, #880), and undo on the running store.
-(require rackunit racket/list rackcheck "../main.rkt" "support.rkt" "generators.rkt"
+(require rackunit racket/list rackcheck "../main.rkt" "support.rkt" (only-in "../private/kstate.rkt" current-kstate kstate-replace!) "generators.rkt"
          (only-in "../../rally/rally-text/main.rkt" selection-cursor selection-main sel-range-head property-set-put empty-property-set property-set->list decoration-set decoration-mark decoration-set->list decoration-from))
 
 (define many (make-config #:tests 300))
@@ -204,6 +204,16 @@
                (task-commit! (redo-transaction (current-workspace) ref))
                (check-equal? (now) was))
              (check-false (redo-transaction (current-workspace) ref))))
+
+(test-case "a compare-and-set that fails for no reason is tried again; a second writer still fails loudly (#924)"
+  ;; On an ARM processor about one in ten million does here, with nobody else writing; hence so many (some 2 s). The loop
+  ;; is idle.
+  (define last
+    (for/fold ([s (current-kstate)]) ([_ (in-range 100000000)]) (kstate-replace! s)))
+  (check-eq? (current-kstate) last)
+  (define read-too-early (current-kstate))
+  (kstate-replace! read-too-early)
+  (check-exn #rx"from two places at once" (lambda () (kstate-replace! read-too-early))))
 
 (test-case "a refused group leaves the text, its marks and every caret as they were"
   (define ref (open! "hello"))
