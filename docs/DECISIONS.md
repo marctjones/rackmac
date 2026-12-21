@@ -26,8 +26,6 @@ presented as text".
 **Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
 "Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
 
-**Still open from the same proposal.** The new milestones and issues.
-
 ## 2. Freeze the old core now and build the new one beside it (2026-12-21)
 
 **Decision.** From now, no new feature and no further port lands on the old core or its extension API; only fixes
@@ -104,6 +102,31 @@ region, text API, view API, text-first surfaces, Markdown API and UI design note
 Source comments and those documents still cite the deleted files by name; the citations are history.
 
 **Where.** Decision card in the same thread, answered "Delete all of them", 15:24 UTC.
+
+## 7. The plan lives in nine GitHub milestones; the A2 to A7 milestones are closed (2026-12-21)
+
+**Decision.** The stages of the route are milestones, and the milestones are the plan. No plan file is committed.
+
+| Stage | Milestone | Repository |
+|---|---|---|
+| 0 | Core 0: Specs and freeze (#116) | rackmac |
+| 1 | Core 1: Kernel (#117) | rackmac |
+| 2 | Core 2: Walking skeleton (#118) | rackmac |
+| 3 | Core 3: Ports and the cut (#119) | rackmac |
+| 4 | Core 4: Trust (#120) | rackmac |
+| 5 | Core 5: Release gates (#121) | rackmac |
+| 1R | Rally C1: Semantics, actions, one invoker (#17) | rally |
+| 1R | Rally C2: Text view, text library, dock (#18) | rally |
+| 1R | Rally C3: Views as data (#19) | rally |
+
+**What was done.** 50 issues filed (rackmac #872 to #912, rally #121 to #129), labelled `core-redesign`. 68 existing
+issues moved into the new milestones. The six older architecture milestones (A2 to A7) are closed: of their 43 open
+issues, 32 moved into a Core milestone and 11 were closed as not planned with the label `superseded-by-redesign`
+(#570, #592, #620 to #624, #643, #653, #723, #780), because each describes work on internals the cut deletes.
+
+**Known limit.** Issues for stages 3 to 5 are thin until the stage 0 specifications exist, and get rewritten then.
+
+**Where.** Decision card in the same thread, answered "Create everything now", 15:26 UTC.
 
 ## Carried over from the deleted documents
 
