@@ -227,7 +227,7 @@ cannot patch a function inside a compiled module; it can put a different module 
 
 ## 5. Who may provide a service
 
-_Decided by the owner, 2026-12-21: trusted code only (`DECISIONS.md`)._
+_Decided by the owner, 2026-12-21: trusted code only (`DECISIONS.md`, entry 9)._
 
 A provider sees everything its service sees: the keys provider sees every key typed, the picker every candidate (file
 names, note titles), the recovery provider every unsaved document. In-process confinement protects against
