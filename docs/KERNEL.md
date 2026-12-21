@@ -1028,9 +1028,10 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | Budget | Default | On overrun |
 |---|---|---|
 | A command body (trusted) | 50 ms soft | reported as slow, naming the owner and command; the run finishes |
+| A confined callback (listener, filter, hook, provider) | TRUST.md's deadline (100 ms) | killed with `kill-thread`, reported |
 | A command body (confined) | 50 ms soft, 2 s hard | hard: killed as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
-| A confined owner's memory | the manifest's request, at most a setting's cap | custodian limit: the owner is unloaded and reported |
+| A confined owner's memory | TRUST.md's limit (256 MiB unless the manifest asks less) | custodian limit: the owner is unloaded and reported |
 | The kernel's share of a keystroke: invocation received to listeners done, one character typed in a 100 KB note | 1 ms at the 99th percentile on the reference Mac | the stage 1 gate fails |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
