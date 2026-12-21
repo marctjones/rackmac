@@ -312,7 +312,7 @@ TEMPLATE
 (define-command (grant-extension-permission [key (refusal-spec)])
   #:icon "extensions"
   #:aliases ("allow extension" "extension permission" "grant permission")
-  #:help "Let a third-party extension do what it was refused: read or write a file, run a program or reach a host. Your extensions reload so it applies."
+  #:help "Let an extension do something it was refused, such as read a file or reach a host."
   #:title "Grant Extension Permission\u2026" #:category "Extensions" #:menu #f
   (define r (key->refusal key))
   (define target (refusal-target r))
