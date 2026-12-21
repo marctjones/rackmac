@@ -1,15 +1,26 @@
 #lang racket/base
 ;; The start screen (#277 start-view): what shows in the document area when nothing is open --
-;; a painted surface (rackmac/ui/start-screen.rkt), not a document, so there is never a
-;; Scratch Pad to greet a new person (that fallback moved out of rackmac/editor.rkt; #288
-;; makes sure ⌘Return in a note still does nothing). Registers itself with rackmac/frame.rkt,
-;; which decides *when* to show it; this module only builds it and supplies its commands.
-(require racket/class racket/gui/base racket/list racket/file racket/path
-         "folders.rkt" "recents.rkt" "open-recent.rkt" "../../command.rkt" "../../editor.rkt" "../../frame.rkt"
-         "../../hook.rkt" "../../settings.rkt" "../../platform.rkt" "../../input.rkt" "ui/start-screen.rkt"
-         (only-in "../../owner.rkt" register-undo!))
+;; Rally elements (ui/start-screen.rkt), not a document, so there is never a Scratch Pad to greet a
+;; new person (that fallback moved out of rackmac/editor.rkt; #288 makes sure ⌘Return in a note
+;; still does nothing). GUI-free: this module holds its setting, its commands and its model; the
+;; view registers with the window's start-screen slot (rackmac/start-slot.rkt), and the window
+;; shell decides *when* to show it.
+(require racket/class racket/list racket/file racket/path racket/contract/base
+         "folders.rkt" "recents.rkt" "../../command.rkt" "../../editor.rkt"
+         "../../hook.rkt" "../../settings.rkt" "../../platform.rkt"
+         (only-in "../../start-slot.rkt" start-screen-shown? show-start-screen!)
+         (only-in "../../sidebar-slot.rkt" sidebar-shown?))
 
-(provide maybe-skip-start-screen! start-screen-subtitle)
+(provide maybe-skip-start-screen! start-screen-subtitle
+         (contract-out
+          [struct start-model ([title string?] [subtitle string?]
+                               [actions (listof (cons/c symbol? string?))]
+                               [recent (or/c #f (listof (list/c string? string? path-string?)))]
+                               [link (or/c #f (cons/c symbol? string?))]
+                               [link-detail (or/c #f string?)])]
+          [current-start-model (-> start-model?)]
+          [empty-recent-text string?]
+          [activate-start-recent! (-> path-string? any)]))
 
 ;; README-like, not a landing page (the brand): what it is, in plain words, no exclamation.
 (define start-screen-subtitle "Notes in plain Markdown files, in folders you choose.")
@@ -83,18 +94,22 @@ TEXT
   #:title "Start Screen" #:menu "Help" #:menu-order 13
   (show-start-screen!))
 
-;; ---- the screen -------------------------------------------------------------------------
-;; A painted canvas on the paper ground (rackmac/ui/start-screen.rkt): native controls would sit
-;; on the OS panel color and read as a dialog (the first live look, 2026-09-26).
-;;
-;; Recent shows here only while the Library sidebar is hidden. With the sidebar showing, its
-;; own Recent section is the one list of recent notes, beside this screen; two copies of the
-;; same list side by side read as a mistake. With the sidebar hidden, this screen is the only
-;; way back to a recent note without a menu, so the list comes back.
+;; ---- the screen's model ---------------------------------------------------------------
+;; What the start screen shows, as data (ui/start-screen.rkt draws it with Rally and says what a click
+;; does). Recent shows here only while the Library sidebar is hidden. With the sidebar showing, its own
+;; Recent section is the one list of recent notes, beside this screen; two copies of the same list side
+;; by side read as a mistake. With the sidebar hidden, this screen is the only way back to a recent note
+;; without a menu, so the list comes back.
+
+;; subtitle: string. actions: (listof (cons command-name label)). recent: #f (not shown) or a list of
+;; (list label folder path). link: (cons command-name label) or #f; link-detail: string or #f.
+(struct start-model (title subtitle actions recent link link-detail) #:transparent)
+
+(define empty-recent-text "Notes you open appear here.")
 
 ;; New from Template (#353) is a fourth action rather than a list of every template on the
-;; screen itself: the screen's actions are equal boxes in one row (rackmac/ui/start-screen.rkt),
-;; with no way to show an unknown-length list of them, so this opens the same template picker
+;; screen itself: the screen's actions are equal buttons in one row (ui/start-screen.rkt),
+;; with no room for an unknown-length list of them, so this opens the same template picker
 ;; the palette uses (rackmac/templates.rkt's new-from-template command). Labeled "From
 ;; Template…" here, shorter than the command's own "New from Template…" title, so it fits the
 ;; box: with four equal actions in the 520px column, each is ~121px wide at normal-control-font,
@@ -118,44 +133,11 @@ TEXT
   (define-values (up name d?) (if (path? dir) (split-path dir) (values #f #f #f)))
   (if (path? name) (path->string name) ""))
 
-(define (activate-item! it)
-  (case (sv-item-kind it)
-    [(recent)
-     (define p (sv-item-data it))
-     (if (file-exists? p)
-         (set-current-buffer! (open-file! p))
-         (message "~a is no longer there." (sv-item-label it)))]
-    [else (run-command/safe (sv-item-id it))]))
+(define (activate-start-recent! p)
+  (if (file-exists? p)
+      (set-current-buffer! (open-file! p))
+      (message "~a is no longer there." (path->string (file-name-from-path p)))))
 
-;; Every shortcut (⌘N, ⌘O, ⇧⌘O, ⌘,...) normally dispatches through the focused editor canvas
-;; (frame.rkt's header comment); with that canvas detached while this screen shows, a ⌘
-;; combination here goes through the same dispatcher, against the placeholder document's
-;; (global) keymap, so shortcuts work with nothing open rather than needing a click first.
-(define (shortcut! ev) (dispatch-key-event (current-buffer) ev))
-
-(define start-screen%
-  (class start-view%
-    (super-new [model-getter current-start-model] [on-activate activate-item!] [on-shortcut shortcut!])
-    (inherit refresh focus-first!)
-    ;; frame.rkt's contract: where the keyboard goes while this screen shows (New Note)
-    (define/public (focus-default!) (focus-first!))
-    (define/public (refresh-recent!) (refresh))))
-
-;; The frame runs the builder when it builds the window, with no extension current, so its two hooks record no undo
-;; of their own: an undo registered while the Library loads removes them (as library/sidebar.rkt's panel hooks).
-(define view-hooks '())   ; (cons hook-name proc)
-(define (add-view-hook! name proc)
-  (add-hook! name proc)
-  (set! view-hooks (cons (cons name proc) view-hooks)))
-(register-undo! 'start-screen-hooks
-                (lambda () (for ([n+p (in-list view-hooks)]) (remove-hook! (car n+p) (cdr n+p))) (set! view-hooks '())))
-
-(register-start-screen!
- (lambda (parent)
-   (define view (new start-screen% [parent parent]))
-   (add-view-hook! 'buffers-changed (lambda () (send view refresh-recent!)))
-   (add-view-hook! 'theme-changed (lambda () (send view refresh-colors!)))
-   view))
 ;; The startup smoke's check of the bundled Getting Started note (its text lives in the app, not in a file beside it;
 ;; hardening item 11: the Library's own check). It writes the note into the Library as the Get Started button does.
 (require (only-in "../../smoke-registry.rkt" register-smoke-check!) (only-in "../../buffer-caret.rkt" buffer-text)

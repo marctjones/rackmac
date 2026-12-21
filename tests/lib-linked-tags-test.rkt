@@ -4,12 +4,13 @@
 ;; Tags is a built-in extension (rackmac/ext/tags.rkt) since G3. Library is one too since its move, and this file
 ;; requires Library's modules, so every built-in is a plain module here (tests/builtins.rkt; rule 6) and Tags' names
 ;; are read from that instance (tests/tags-ext-loader-test.rkt unloads and reloads Tags through the loader).
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements; no racket/gui
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/string racket/path racket/runtime-path
+(require "library-sidebar-harness.rkt")
+(require rackunit racket/class racket/file racket/list racket/string racket/path racket/runtime-path
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
          "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/folders.rkt"
-         "../rackmac/ext/library/ui/outline.rkt" "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+         "../rackmac/ext/library/rows.rkt" "../rackmac/settings.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text))
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))
@@ -97,27 +98,23 @@
   (check-false (member "Later: Back to [[Smith Matter]]." (labels (linked-from-rows (path-of "Smith Matter.md") #:index idx)))))
 
 (test-case "the sidebar shows both sections, filled from the index"
-  (define f (make-main-frame))
-  (define p (main-sidebar))
-  (send p refresh-index-sections!)
-  (check-equal? (labels-ci (send (send p get-tags-list) all-rows)) '("#billing  2" "#client  1"))
+  (refresh-sidebar!)
+  (check-equal? (map string-foldcase (list-labels 'tags)) '("#billing  2" "#client  1"))
   (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
-  (send p refresh-index-sections!)
-  (check-equal? (length (send (send p get-linked-list) all-rows)) 5))
+  (refresh-sidebar!)
+  (check-equal? (length (list-labels 'linked-from)) 5))
 
 (define (wait-until pred [secs 10])
   (define deadline (+ (current-inexact-milliseconds) (* 1000 secs)))
   (let loop ()
     (cond [(pred) #t]
           [(> (current-inexact-milliseconds) deadline) #f]
-          [else (yield (alarm-evt (+ (current-inexact-milliseconds) 10))) (loop)])))
+          [else (run-event-loops!) (sleep 0.01) (loop)])))
 
 (test-case "live after save, through the app: saving a linking note updates the open note's Linked From"
-  (define f2 (make-main-frame))
-  (define p (main-sidebar))
   (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
-  (send p refresh-linked!)
-  (define (rows) (map outline-row-label (send (send p get-linked-list) all-rows)))
+  (refresh-sidebar!)
+  (define (rows) (list-labels 'linked-from))
   (check-false (member "Fresh: Linking to [[Smith matter]] now." (rows)))
   ;; a new note is written in a buffer and saved: the index's worker indexes it, announces it, and
   ;; the sidebar rebuilds on the announcement, with the Smith note still the open one

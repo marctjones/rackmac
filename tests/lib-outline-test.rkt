@@ -1,29 +1,29 @@
 #lang racket/base
 ;; The Outline (#298 outline-panel; docs/UI-DESIGN.md §2.1, §2.5): heading extraction and
-;; indentation (rackmac/headings.rkt), the painted depth-indented list (rackmac/ui/outline.rkt),
-;; and the sidebar section (rackmac/library/sidebar.rkt, rackmac/library/outline.rkt) -- it
-;; updates live as the text changes (the `headings-changed` hook), a click or Enter jumps
-;; the caret, its selection follows the caret's section, and it is keyboard reachable like
-;; Recent and Folders. Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt), so
+;; indentation (rackmac/headings.rkt), and the sidebar section on Rally (ext/library/ui/sidebar.rkt,
+;; ext/library/outline.rkt) -- it nests headings by level, updates live as the text changes (the
+;; `headings-changed` hook), a click (or Return) jumps the caret, its selection follows the caret's
+;; section, and it sits after Tags and before Linked From. Notes are driven through the editor-neutral API (rackmac/buffer-api.rkt), so
 ;; this runs on whichever editor Markdown opens in.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements; no racket/gui
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/runtime-path racket/class racket/gui/base racket/list
-         "ui-harness.rkt"
+(require rackunit racket/runtime-path racket/class racket/list
+         "library-sidebar-harness.rkt"
          "../rackmac/headings.rkt" "../rackmac-markdown/main.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
          "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
-         "../rackmac/ext/library/ui/outline.rkt" (only-in "../rackmac/ui/tokens.rkt" token-hex)
-         "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
+         "../rackmac/ext/library/rows.rkt" (only-in "../rackmac/ext/library/ui/sidebar.rkt" nest-outline-rows)
+         "../rackmac/editor.rkt" "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! buffer-length
                   buffer-selection-start buffer-selection-end set-buffer-selection!))
 
 ;; Tags (a built-in extension's sidebar section since G3) sits between Folders and the Outline.
-;; Every built-in as a plain module, here, after the window (rule 6: Library's modules are required above, so the
+;; Every built-in as a plain module, here, after the sidebar (rule 6: Library's modules are required above, so the
 ;; built-ins are too, never through the loader, which would make a second Library).
+(void (test-sidebar))             ; the Library's sidebar, never shown in a window
 (define-runtime-path builtins "builtins.rkt")
 (dynamic-require builtins #f)
 
@@ -72,50 +72,24 @@
   (check-equal? (outline-row-level empty-row) 0)
   (check-false (outline-row-selectable? empty-row)))
 
-;; ---- the painted list's layout: depth increases with level, indentation is monotone ----------
+;; ---- the tree the sidebar shows: each heading under the one above it --------------------------
 
-(define (slot-for lst row) (findf (lambda (s) (eq? (outline-slot-row s) row)) (send lst current-slots 240)))
-
-(test-case "rows are indented by level: each deeper heading starts further right"
+(test-case "rows nest by level: each heading under the nearest one above it with a lower level"
   (define rows (list (heading-row 1 "H1" 'a) (heading-row 3 "H3" 'b) (heading-row 2 "H2" 'c)))
-  (define lst (new outline-list% [parent (new frame% [label "t"])]))
-  (send lst set-rows! rows)
-  (define xs (map (lambda (r) (outline-slot-text-x (slot-for lst r))) rows))
-  (check-true (apply < (list (car xs) (caddr xs) (cadr xs))) "H1 < H2 < H3's left edge")
-  (check-equal? (map outline-slot-depth (map (lambda (r) (slot-for lst r)) rows)) '(0 2 1)))
+  ;; nodes are (list index row children)
+  (define (shape ns) (for/list ([n (in-list ns)]) (cons (outline-row-label (cadr n)) (shape (caddr n)))))
+  (check-equal? (shape (nest-outline-rows rows)) '(("H1" ("H3") ("H2")))))
 
-(test-case "the empty state does not indent (depth 0) and is not selectable"
-  (define lst (new outline-list% [parent (new frame% [label "t"])]))
-  (send lst set-rows! (list (empty-outline-row "No headings yet. Start a line with # to make one.")))
-  (check-equal? (outline-slot-depth (car (send lst current-slots 240))) 0)
-  (send lst on-char (new key-event% [key-code 'down]))
-  (check-false (send lst get-selected) "nothing selectable to move to"))
+(test-case "the empty state is a row of its own, not selectable"
+  (define e (empty-outline-row "No headings yet. Start a line with # to make one."))
+  (check-false (outline-row-selectable? e))
+  (check-equal? (map car (nest-outline-rows (list e))) '(0)))
 
-;; ---- painted on the bench: no white boxes, a marker on the selection --------------------------
+;; ---- in the sidebar: live refresh, click-to-jump, its place, follow-the-caret -------------------
 
-(test-case "the Outline list paints on the bench like Recent and Folders"
-  (for ([a appearances])
-    (with-appearance a
-      (lambda ()
-        (define rows (list (heading-row 1 "Introduction" 'a) (heading-row 2 "Details" 'b)))
-        (define lst (new outline-list% [parent (new frame% [label "t"])]))
-        (send lst set-rows! rows)
-        (send lst select-quietly! (car rows))
-        (define bm (render-bitmap 240 100 (lambda (dc) (send lst paint-to-dc dc 240 100 #:focused? #f))))
-        (write-tour-png! (format "outline-~a" a) bm)
-        (check-false (hash-ref (bitmap-colors bm) "#FFFFFF" #f) "no white boxes")
-        (check-equal? (dominant-color bm) (token-hex 'bench a))
-        (define-values (x y w h) (apply values (outline-slot-rect (slot-for lst (car rows)))))
-        (check-equal? (bitmap-pixel-hex bm 0 (+ y (/ h 2))) (token-hex 'accent a)
-                      "the selected row has the accent marker, as Recent/Folders do")))))
-
-;; ---- in the window: live refresh, click-to-jump, keyboard, follow-the-caret -------------------
-
-(define f (make-main-frame))     ; hidden: show is never called
-(define (panel) (main-sidebar))
-(define (outline) (send (panel) get-outline-list))
-(define (labels) (map outline-row-label (send (outline) all-rows)))
-(define (row-for label) (findf (lambda (r) (equal? (outline-row-label r) label)) (send (outline) all-rows)))
+(define (labels) (outline-labels))
+(define (row-for label) (findf (lambda (r) (equal? (outline-row-label r) label)) (outline-rows)))
+(define (click! label) (activate-row! 'outline (lambda (l) (equal? l label))))
 
 (define (note text)
   (define b (new-buffer! "outline-note" #:mode 'markdown-mode))
@@ -130,21 +104,21 @@
 (test-case "the Outline shows the current document's headings, indented, in order"
   (define b (note "# Title\n\nIntro text.\n\n## First\n\nBody.\n\n## Second\n\n### Nested\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) '("Title" "First" "Second" "Nested"))
-  (check-equal? (map outline-row-level (send (outline) all-rows)) '(1 2 2 3)))
+  (check-equal? (map outline-row-level (outline-rows)) '(1 2 2 3)))
 
 (test-case "a document with no headings shows the empty state, not a blank list"
   (define b (note "Just a paragraph, no headings.\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) (list empty-outline-text))
-  (check-false (outline-row-selectable? (car (send (outline) all-rows)))))
+  (check-false (outline-row-selectable? (car (outline-rows)))))
 
 (test-case "updates live: typing a new heading rebuilds the Outline"
   (define b (note "# Only\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) '("Only"))
   ;; an edit's 'text-changed relays to 'headings-changed (headings.rkt: the engine's structure field
   ;; is updated with the text) -- the Outline listens for it directly (rackmac/library/sidebar.rkt),
@@ -157,7 +131,7 @@
 (test-case "an edit in another buffer never touches the Outline"
   (define b (note "# Shown\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (define other (new-buffer! "other" #:mode 'markdown-mode))
   (insert-text "# Not Shown\n" other)
   (check-equal? (labels) '("Shown")))
@@ -165,10 +139,10 @@
 (test-case "a click on a row jumps the caret to that heading and scrolls it into view"
   (define b (note "# Title\n\nIntro.\n\n## Target\n\nBody text here.\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (define row (row-for "Target"))
   (check-not-false row)
-  (send (outline) click-row! row)
+  (click! (outline-row-label row))
   (check-equal? (buffer-selection-start b) (jump-target (outline-row-data row)))
   (check-equal? (buffer-selection-end b) (jump-target (outline-row-data row))))
 
@@ -176,45 +150,31 @@
   (define b (note "# Title\n\nIntro.\n\n## Target\n\nBody text here.\n"))
   (set-current-buffer! b)
   (set-markdown-view! b 'source)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (define row (row-for "Target"))
-  (send (outline) click-row! row)
+  (click! (outline-row-label row))
   (check-equal? (buffer-selection-start b) (doc-heading-start (outline-row-data row)))
   (check-equal? (buffer-selection-end b) (doc-heading-start (outline-row-data row))))
 
-(test-case "keyboard reachable: Tab from Folders reaches the Outline; arrows move; Enter jumps"
+(test-case "it sits after Tags and before Linked From; a click on a heading jumps there"
   (define b (note "# Title\n\n## Alpha\n\n## Beta\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
-  (define p (panel))
-  (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-tags-list))   ; #296: Tags sits before the Outline
-  (check-eq? (send p next-focus (send p get-tags-list) #f) (outline))
-  (check-eq? (send p next-focus (outline) #f) (send p get-linked-list))                  ; #305: Linked From follows it
-  (check-eq? (send p next-focus (send p get-linked-list) #f) 'document)
-  (check-eq? (send p next-focus (outline) #t) (send p get-tags-list))
-  (send (outline) on-char (new key-event% [key-code 'down]))
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Title")
-  (send (outline) on-char (new key-event% [key-code 'down]))
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Alpha")
-  (send (outline) on-char (new key-event% [key-code 'end]))
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Beta")
-  (send (outline) on-char (new key-event% [key-code 'home]))
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Title")
-  ;; Return, dispatched through the panel as Folders' Return is (#273's on-subwindow-char)
-  (send p on-subwindow-char (outline) (new key-event% [key-code #\return]))
-  (check-equal? (buffer-selection-start b) (jump-target (outline-row-data (row-for "Title")))))
+  (refresh-sidebar!)
+  (check-equal? (shown-list-names) '("Recent" "Folders" "Tags" "Outline" "Linked From"))   ; #296, #305
+  (click! "Beta")
+  (check-equal? (buffer-selection-start b) (jump-target (outline-row-data (row-for "Beta")))))
 
 (test-case "the Outline's selection follows the caret's section"
   (define b (note "# Title\n\nIntro.\n\n## Alpha\n\nAlpha body.\n\n## Beta\n\nBeta body.\n"))
   (set-current-buffer! b)
-  (send (panel) refresh-outline!)
+  (refresh-sidebar!)
   (define beta-start (doc-heading-start (outline-row-data (row-for "Beta"))))
   (set-buffer-selection! beta-start beta-start b)
   (run-hook 'status-changed)
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Beta")
+  (check-equal? (outline-row-label (outline-selected-row)) "Beta")
   (set-buffer-selection! 0 0 b)
   (run-hook 'status-changed)
-  (check-equal? (outline-row-label (send (outline) get-selected)) "Title" "back at the top, the first section again"))
+  (check-equal? (outline-row-label (outline-selected-row)) "Title" "back at the top, the first section again"))
 
 ;; ---- the Outline as a panel description (for the sidebar's panel renderers) -------------------
 

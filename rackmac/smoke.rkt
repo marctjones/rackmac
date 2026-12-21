@@ -67,8 +67,7 @@
   (if (eq? w 'none)
       '()
       (filter (lambda (n) (not (or (and (pair? w) (member n (cdr w)))
-                                   (assoc n (left-out-builtin-extensions))      ; F5: dependents go too
-                                   (builtin-awaiting-rally? n))))               ; not loaded until ported (eval.rkt)
+                                   (assoc n (left-out-builtin-extensions)))))   ; F5: dependents go too
               (builtin-extension-names))))
 (define (check-builtins)
   (define names (wanted-builtin-names))

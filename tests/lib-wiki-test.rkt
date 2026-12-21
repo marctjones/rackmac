@@ -2,7 +2,8 @@
 ;; Wiki links (#304 wiki-links): which notes a [[Title]] names (title, file name, any case; two
 ;; notes asks), what `[[` offers, how a link reads after export, and the typing and ⌘-click paths
 ;; through a note, with the questions answered by parameters.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")  ; first: the Library posts to Rally's host (call-soon), headless here
+(require "no-front.rkt")       ; GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/list racket/string
@@ -12,7 +13,17 @@
          (only-in "../rackmac/buffer-api.rkt" insert-text replace-range! set-buffer-selection! buffer-selection-start buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
-         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!))
+         (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!)
+         (only-in "../rally/host/window.rkt" run-host-step!))
+
+;; Run both event loops for about `ms`: the frame's (racket/gui, until #795 ports this test to Rally's
+;; host) and Rally's, where the Library's call-soon runs.
+(define (pump! [ms 20])
+  (define until (+ (current-inexact-milliseconds) ms))
+  (let loop ()
+    (yield (alarm-evt (+ (current-inexact-milliseconds) 2)))
+    (run-host-step! #:timeout 0)
+    (when (< (current-inexact-milliseconds) until) (loop))))
 
 (define f (make-main-frame))
 (send f reflow-container)
@@ -109,12 +120,12 @@
   (parameterize ([choose-wiki-completion (lambda (ns) (set! asked (add1 asked)) #f)])
     (replace-range! 1 1 "[[" b)                  ; pasted: two characters at once
     (insert-text "x" b)
-    (yield 'wait)
+    (pump! 50)
     (check-equal? asked 0)
     (define c (note-with "a["))
     (replace-range! 2 2 "[" c)                   ; typed
     (set-buffer-selection! 3 3 c)
-    (let loop ([n 0]) (when (and (zero? asked) (< n 50)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (loop (add1 n))))
+    (let loop ([n 0]) (when (and (zero? asked) (< n 50)) (pump! 20) (loop (add1 n))))
     (check-equal? asked 1)
     (check-equal? (buffer-text c) "a[[" "no choice: the cancel left it")))
 
@@ -145,7 +156,7 @@
     (insert-text "[" b)
     (define c (note-with "```\nx["))
     (insert-text "[" c)
-    (yield (alarm-evt (+ (current-inexact-milliseconds) 100)))
+    (pump! 100)
     (check-equal? asked 0)))
 
 (test-case "export can write a link to the note's file instead of plain words (the setting)"

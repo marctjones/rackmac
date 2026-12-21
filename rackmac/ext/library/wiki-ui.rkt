@@ -7,7 +7,7 @@
 ;; Following joins the core's link openers (text-engine/link-openers.rkt), which md-links-open.rkt asks
 ;; first on ⌘-click: `follow-wiki!` answers every "[[...]]" target. Markdown requires nothing here.
 (require racket/class "../../buffer-api.rkt"
-         racket/gui/base racket/list racket/string racket/path racket/file
+         (only-in "../../host.rkt" ask-choice/modal call-soon) racket/list racket/string racket/path racket/file
          "wiki.rkt" "index.rkt" "folders.rkt" "new-note.rkt"
          "../../editor.rkt" "../../hook.rkt" "../../picker.rkt" "../../owner.rkt" "../../../rackmac-markdown/links.rkt"
          (only-in "../../text-engine/link-openers.rkt" register-link-opener!))
@@ -36,8 +36,8 @@
 (define confirm-create-wiki-note
   (make-parameter
    (lambda (name folder)
-     (eq? 1 (message-box/custom "Rackmac" (format "There is no note called “~a”. Create it?" name)
-                                "Create" "Cancel" #f (ui-parent) '(default=1) 2)))))
+     (eqv? 0 (ask-choice/modal (format "There is no note called “~a”. Create it?" name)
+                               '("Create" "Cancel") #:default 0)))))
 
 (define (open-note! p) (set-current-buffer! (open-file! p)))
 
@@ -117,6 +117,6 @@
     (when (and before (= n (add1 before)) (= s e) (>= s 2)
                (equal? (buffer-substring (- s 2) s b) "[[")
                (not (in-code? b (sub1 s))))
-      (queue-callback (lambda () (offer-wiki-completions! b s)) #f))))
+      (call-soon (lambda () (offer-wiki-completions! b s))))))
 
 (add-hook! 'text-changed on-engine-text-changed)

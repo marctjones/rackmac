@@ -4,18 +4,15 @@
 ;; matched; Enter opens the selected note with the match selected. The query is
 ;; search.rkt's: words and "phrases", `tag:` or `#tag`, `folder:`, `due:`, `TODO` and `DONE`.
 ;;
-;; Keyboard: type; Down and Up (from the box, or in the list) move through the lines; Return opens
-;; the selected one (a note's title row opens its first match); Esc closes. The window is
-;; `ask-library-search`, a parameter, so tests answer it without a window. The window is a
-;; `dialog%` holding Rackmac's own controls (docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 4):
-;; a text field, a list and a status line; the keys are the dialog's, as in picker.rkt.
-(require racket/class "../../buffer-api.rkt"
-         racket/gui/base racket/list racket/string
+;; Keyboard: type; Down and Up move through the lines; Return opens the selected one (a note's title
+;; row opens its first match); Esc closes. The window is the picker's (picker.rkt, a Rally window, so
+;; no racket/gui), with the rows made from the query as it changes and the summary in its footer. It
+;; is `ask-library-search`, a parameter, so tests answer it without a window.
+(require racket/class "../../buffer-api.rkt" racket/list racket/string
          "search.rkt" "index.rkt" "folders.rkt"
-         "../../../rally/host/gui/list.rkt" "../../../rally/host/gui/text-field.rkt" "../../../rally/host/gui/simple.rkt"
-         (only-in "../../../rally/look.rkt" focus-margin) (only-in "../../ui/layout.rkt" list-inset)
+         (only-in "../../picker.rkt" pick)
          "../../command.rkt" "../../editor.rkt" "../../owner.rkt" "../../document-view.rkt")
-(provide ask-library-search open-search-hit! search-rows (struct-out search-row) make-search-dialog (struct-out hit))
+(provide ask-library-search open-search-hit! search-rows (struct-out search-row) search-window (struct-out hit))
 
 ;; Where Enter goes: a note and the match in it.
 (struct hit (path pos len) #:transparent)
@@ -50,58 +47,26 @@
 
 (define (clip s n) (if (> (string-length s) n) (string-append (substring s 0 (- n 1)) "…") s))
 
-;; Builds the window, unshown: (values dialog get-result), where get-result is the `hit` Return
-;; chose, or #f. `search-dialog` shows it; tests drive it without showing it.
-(define (make-search-dialog initial)
-  (define result #f)
-  (define shown '())
-  (define lb #f)
-  (define status #f)
-  (define (refresh!)
-    (define-values (rows summary) (search-rows (send tf get-value)))
-    (set! shown rows)
-    (send lb set (if (null? rows) '("") (map search-row-label rows)))
-    (send lb set-selection (and (pair? rows) 0))
-    (send status set-label summary))
-  (define (choose!)
-    (define i (send lb get-selection))
-    (define row (and i (< i (length shown)) (list-ref shown i)))
-    (when (and row (search-row-hit row))
-      (set! result (search-row-hit row))
-      (send dlg show #f)))
-  (define (move! d)
-    (define n (length shown))
-    (when (> n 0)
-      (send lb set-selection (max 0 (min (sub1 n) (+ d (or (send lb get-selection) 0)))))))
-  ;; The keys are the dialog's, taken before the focused control sees them: from the box or the list.
-  (define dlg
-    (new (class dialog%
-           (super-new)
-           (define/override (on-subwindow-char receiver e)
-             (case (send e get-key-code)
-               [(down) (move! 1) #t] [(up) (move! -1) #t]
-               [(#\return #\newline numpad-enter) (choose!) #t]
-               [(escape) (send this show #f) #t]
-               [else (super on-subwindow-char receiver e)])))
-         [label "Search Library"] [parent (ui-parent)] [width 640] [height 460] [border 8] [spacing 4]))
-  (define tf
-    (new text-field-control% [parent dlg] [label #f] [init-value initial]
-         [callback (lambda (t e) (when (eq? (send e get-event-type) 'text-field) (refresh!)))]))
-  (set! lb (new list-control% [parent dlg] [choices '("")] [horiz-margin focus-margin]
-                [callback (lambda (l e) (when (eq? (send e get-event-type) 'list-box-dclick) (choose!)))]))
-  (set! status (new label-control% [parent dlg] [label ""] [stretch? #t] [role 'text-2]
-                      [horiz-margin (+ focus-margin list-inset)]))
-  (refresh!)
-  (values dlg (lambda () result) tf lb status))
+;; The window: the picker (picker.rkt, a Rally window) with no fixed items. What is typed is the query,
+;; and the rows are search-rows' for it, made again as the query changes; the footer is the summary.
+;; Returns the `hit` Return chose, or #f.
+(define (search-window initial)
+  (define last-summary "Type to search every note in your Library.")
+  (define (rows-for q)
+    (define-values (rows summary) (search-rows q))
+    (set! last-summary summary)
+    (for/list ([r (in-list rows)] #:when (search-row-hit r))
+      (list (search-row-label r) "" (search-row-hit r))))
+  (pick "Search Library" '()
+        #:initial initial
+        #:columns '("")
+        #:cells (lambda (it) '())
+        #:rank (lambda (q items) (rows-for q))
+        #:footer (lambda (it q) (if (string=? (string-trim q) "") "Type to search every note in your Library." last-summary))
+        #:no-match (lambda (q) "No notes match.")
+        #:width 640 #:height 460))
 
-;; (initial-query) -> (hit or #f). The real window.
-(define (search-dialog initial)
-  (define-values (dlg result tf lb status) (make-search-dialog initial))
-  (queue-callback (lambda () (send tf focus)))   ; first focus in the box, once the modal dialog is up
-  (send dlg show #t)
-  (result))
-
-(define ask-library-search (make-parameter search-dialog))
+(define ask-library-search (make-parameter search-window))
 
 ;; Opens the note of `h` with the match selected (the caret at the line when it is a task).
 (define (open-search-hit! h)

@@ -41,7 +41,9 @@
 (define file (build-path dir "note.txt"))
 (call-with-output-file file (lambda (out) (void (write-string "cat dog cat bird\n" out))))
 
-(define win ((app 'open-rally-app) file))
+;; 1200 wide: the Library's sidebar takes the left pane, and at the default width the bar does not fit
+;; the rest (its field is 0 wide and Close is past the window's edge, #823)
+(define win ((app 'open-rally-app) file #:width 1200))
 (define (root) ((host 'window-root) win))
 (define (step!) ((host 'run-host-step!) #:timeout 0) ((host 'window-run-frame!) win))
 (define (key! k #:mods [mods '()]) ((rally 'root-key!) (root) 'key-down k #:mods mods) (step!))

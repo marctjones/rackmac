@@ -17,7 +17,7 @@
          (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
-         builtin-awaiting-rally? defer-builtins! load-deferred-builtins! ensure-builtin-for-path!
+         defer-builtins! load-deferred-builtins! ensure-builtin-for-path!
          builtin-load-times
          builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
@@ -162,6 +162,7 @@
 (define (make-editor-namespace)
   (define src (namespace-anchor->empty-namespace anchor))
   (define ns (make-empty-namespace))
+  (hash-set! editor-registries (namespace-module-registry ns) #t)
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
   (for ([m (append (list 'racket/base 'racket/class 'racket/list 'racket/string)
@@ -455,6 +456,22 @@
 ;; would send the module's own requires, and the module itself while it is being declared, back to share-from-app!.
 (define app-resolver (current-module-name-resolver))
 
+;; The registries of the load batches and Run Selection's namespace (make-editor-namespace).
+(define editor-registries (make-weak-hasheq))
+;; A module an extension requires after its load (a lazy require on its worker thread, as the Library's db-lazy.rkt
+;; does) is shared from the app like one it requires while loading: without this, the default resolver loaded a
+;; second copy of racket/vector into the extension's registry, and every later module of that batch that the app
+;; shares failed to attach ("a different declaration is already in the destination namespace"). The loader's own
+;; parameterize (load-extension!) still adds the API checks.
+(let ([sharing (extension-resolver app-resolver #:check? #f)])
+  (current-module-name-resolver
+   (case-lambda
+     [(r ns) (app-resolver r ns)]
+     [(mp rel stx load?)
+      (if (hash-ref editor-registries (namespace-module-registry (current-namespace)) #f)
+          (sharing mp rel stx load?)
+          (app-resolver mp rel stx load?))])))
+
 ;; ---- extensions ----------------------------------------------------------
 
 (define loaded '())                     ; oldest first
@@ -632,16 +649,6 @@
 (define (left-out-builtin-extensions) left-out-dependents)
 (define last-failure #f)
 
-;; The built-ins whose screens were racket/gui's and are being rebuilt on Rally (#793): never loaded with the
-;; others until their port lands, because each still reaches racket/gui (or one that does), which Rally's macOS
-;; host can't run beside. #:only still loads one by name. Each line names the port's issue; delete it when the
-;; port is in.
-(define builtins-awaiting-rally
-  '(("library" "#782")
-    ;; they require the Library's api.rkt
-    ("templates" "#782") ("export" "#782") ("publishing" "#782") ("note-types" "#782") ("capture" "#782")
-    ("matters" "#782") ("tags" "#782") ("tasks" "#782") ("time-tracking" "#782") ("today" "#782")))
-(define (builtin-awaiting-rally? name) (and (assoc name builtins-awaiting-rally) #t))
 
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
 ;; failed one is reported, recorded and left out). Called by app.rkt's main before the window is made, and by
@@ -680,11 +687,10 @@
      (define (wanted? name)
        (if only
            (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))
-           (and (not (assoc name builtins-awaiting-rally))
-                (case wanted
-                  [(all) #t]
-                  [(none) #f]
-                  [else (not (member name (cdr wanted)))]))))
+           (case wanted
+             [(all) #t]
+             [(none) #f]
+             [else (not (member name (cdr wanted)))])))
      (define batch (make-editor-namespace))
      (for*/list ([b (in-list (builtin-extensions))]
                  #:when (wanted? (car b))

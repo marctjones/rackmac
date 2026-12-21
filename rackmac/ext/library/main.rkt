@@ -12,6 +12,7 @@
          "open-recent.rkt"
          "outline.rkt"
          "recents.rkt"
+         "rows.rkt"
          "search-ui.rkt"
          "search.rkt"
          "sidebar.rkt"
@@ -20,7 +21,6 @@
          "wiki-ui.rkt"
          "wiki.rkt"
          "saved-searches.rkt"
-         "ui/outline.rkt"
          "ui/start-screen.rkt"
          "ui/sidebar.rkt")
 (module load-order racket/base (provide priority) (define priority 30))
