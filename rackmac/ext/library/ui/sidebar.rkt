@@ -178,7 +178,9 @@
   (define (header name title)
     (define o (open? name))
     (button #:style-class 'subtle #:name title #:action (lambda () (toggle-section! name))
-            (signal-view o (lambda (on?) (image (if on? 'chevron-down 'chevron-right) #:size 12 #:look-from 'parent)))
+            ;; two chevrons, one shown: an image's look comes from the button, its parent
+            (image 'chevron-down #:size 12 #:look-from 'parent #:visible? o)
+            (image 'chevron-right #:size 12 #:look-from 'parent #:visible? (signal-map not o))
             (text title #:style-class 'caption)))
 
   (define (fixed-height rows-signal [cap #f])

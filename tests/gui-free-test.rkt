@@ -124,7 +124,34 @@
     "rackmac/ext/markdown/md-view.rkt"
     "rackmac/ext/markdown/outline-structure.rkt"
     "rackmac/ext/markdown/pipe-table-format.rkt"
-    "rackmac/ext/markdown/pipe-table.rkt"))
+    "rackmac/ext/markdown/pipe-table.rkt"
+    ;; the Library on Rally (#782)
+    "rackmac/sidebar-slot.rkt"
+    "rackmac/start-slot.rkt"
+    "rackmac/ext/library/api.rkt"
+    "rackmac/ext/library/drop-link.rkt"
+    "rackmac/ext/library/folders.rkt"
+    "rackmac/ext/library/heading-keywords.rkt"
+    "rackmac/ext/library/index-api.rkt"
+    "rackmac/ext/library/index-facts.rkt"
+    "rackmac/ext/library/index.rkt"
+    "rackmac/ext/library/linked-from.rkt"
+    "rackmac/ext/library/main.rkt"
+    "rackmac/ext/library/new-note.rkt"
+    "rackmac/ext/library/open-recent.rkt"
+    "rackmac/ext/library/outline.rkt"
+    "rackmac/ext/library/recents.rkt"
+    "rackmac/ext/library/rows.rkt"
+    "rackmac/ext/library/saved-searches.rkt"
+    "rackmac/ext/library/search-ui.rkt"
+    "rackmac/ext/library/search.rkt"
+    "rackmac/ext/library/sidebar.rkt"
+    "rackmac/ext/library/start-screen.rkt"
+    "rackmac/ext/library/ui/sidebar.rkt"
+    "rackmac/ext/library/ui/start-screen.rkt"
+    "rackmac/ext/library/watch.rkt"
+    "rackmac/ext/library/wiki-ui.rkt"
+    "rackmac/ext/library/wiki.rkt"))
 
 (for ([m (in-list gui-free-modules)])
   (test-case m

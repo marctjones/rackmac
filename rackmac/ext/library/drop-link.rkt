@@ -7,11 +7,11 @@
 ;; insert is one undo step. Images stay with #354, and anything dropped outside a note still
 ;; opens: the handler answers #f and frame.rkt opens the file.
 ;;
-;; frame.rkt cannot require library/ (folders.rkt requires it), so this module registers its
-;; handler with `set-file-drop-handler!` when it is loaded (rackmac/app.rkt requires it).
+;; Rally has no drag and drop yet (marctjones/rally#16), so nothing calls insert-dropped-link! in the
+;; Rally app: rackmac#799 hooks it to a drop on the editor once Rally delivers one.
 (require racket/class "../../buffer-api.rkt"
          racket/path racket/string racket/list
-         "wiki.rkt" "index.rkt" "../../frame.rkt" "../../editor.rkt")
+         "wiki.rkt" "index.rkt" "../../editor.rkt")
 (provide drop-link-text insert-dropped-link!)
 
 (define image-extensions '(#"png" #"jpg" #"jpeg" #"gif" #"bmp" #"tif" #"tiff" #"webp" #"heic" #"svg"))
@@ -60,4 +60,3 @@
                b)
               #t)))
 
-(set-file-drop-handler! insert-dropped-link!)

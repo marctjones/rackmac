@@ -100,6 +100,7 @@
                                '("Delete" "Cancel")
                                #:detail "This cannot be undone." #:default 1)))))
 
+;; The OS calls here (and Reveal's) belong in rally-platform's files service: tech-debt rackmac#800.
 ;; macOS: the Finder moves the item to the Trash (so it can be put back). The path is passed as
 ;; an argument to the script, never spliced into its text.
 (define (trash-argv p)
