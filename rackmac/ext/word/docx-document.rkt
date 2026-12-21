@@ -366,6 +366,9 @@
     (define el (text "Word documents can't be shown yet: the Word view is being rebuilt (rackmac#678)."))
     (define/public (get-element) el)
     (define/public (get-focus-element) el)
+    ;; the document sends what a view hears (reproject!, refresh-typing!): nothing here shows it
+    (define/public (refill! projection) (void))
+    (define/public (refresh-editable!) (void))
     (define/public (show-selection! s e) (void))
     (define/public (focus-text!) (void))
     (define/public (release!) (void))
