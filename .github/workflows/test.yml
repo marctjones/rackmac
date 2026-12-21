@@ -160,7 +160,9 @@ jobs:
         run: raco test rackmac-docx
       # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
       - name: Rally tests
-        run: raco test rally/tests
+        run: |
+          raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
+          raco test rally/tests
 
   package-and-app:
     runs-on: macos-latest
