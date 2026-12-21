@@ -10,4 +10,4 @@
          "docx-theme.rkt"
          "lang-docx.rkt"
          "docx-lib.rkt")
-(module load-order racket/base (provide priority) (define priority 40))
+(module load-order racket/base (provide priority opens) (define priority 40) (define opens '("docx")))

@@ -10,6 +10,7 @@
 ;; outside (the Mac's GUI checks).
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
          (only-in "host.rkt" set-host-window!)
+         "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
                   wait-for-windows system-appearance set-app-name!)
@@ -42,13 +43,16 @@
 ;; builtins-awaiting-rally). RACKMAC_BUILTINS still applies.
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
 ;; One name for each built-in not awaiting its port; tests/main-compile-deps-test.rkt checks the list.
-(builtin-compile-deps "base" "clipboard-history" "code-languages" "comments" "developer" "docling" "explain"
-                      "markdown" "move-to" "note-fields" "slides" "spelling" "tables" "text-tools" "word")
+(builtin-compile-deps "base" "clipboard-history" "code-languages" "comments" "developer" "docling" "explain" "find"
+                      "markdown" "move-to" "note-fields" "session-and-file-changes" "slides" "spelling" "tables"
+                      "text-tools" "word")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
     (load-builtin-extensions!)
+    ;; the features' launch point: file-change detection, autosave recovery
+    (run-launch-point! 'launch-enable)
     ;; a failure leaves the app without that extension's commands: say so where the person launching it looks
     (for ([f (in-list (failed-builtin-extensions))])
       (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))))
@@ -146,7 +150,8 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 (define (status-of b)
-  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")))
+  (define note (tab-note b))   ; "deleted", "renamed" (#81)
+  (string-append (send b get-name) (if note (format " (~a)" note) "") (if (send b is-modified?) " — edited" "")))
 
 ;; Opens file in a new window (made when missing), and returns the window. #f: the current tab, or a new
 ;; untitled one.
@@ -175,15 +180,22 @@
        (values (send view get-element) (send view get-focus-element) void)]
       [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" (or file "untitled"))]))
   (define status (signal (status-of b)))
-  (define tree (column editor
+  ;; the bars features register above and below the document: the file-change banner, Find
+  (define-values (bars above below) (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of b)))))
+  (set-current-bars-window! bars)
+  (define tree (column above editor below
                        ;; the status line, inset from the window's edge and rounded corners
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode) (appearance-changed!)
-                                                 (if (eq? mode 'dark) dark-theme light-theme))))
+                                                 (if (eq? mode 'dark) dark-theme light-theme))
+                           ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
+                           #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
   (root-focus! (window-root win) focus-el)
+  ;; a bar closing or a banner answered gives the document the keyboard back
+  (add-hook! 'focus-editor (lambda () (unless (window-closed? win) (root-focus! (window-root win) focus-el))))
   (define (refresh!)
     (signal-set! status (status-of b))
     (set-menu-bar! (rally-app-menu-bar))

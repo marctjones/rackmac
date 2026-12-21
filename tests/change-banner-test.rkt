@@ -1,22 +1,23 @@
 #lang racket/base
-;; The non-modal banner (#80) and the marked tab (#81) in the real, hidden main window: it shows
-;; for the current document's pending question, its buttons do what they say, and a clean
-;; document is simply reloaded with no banner at all.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
-(require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file
-         "../rackmac/frame.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+;; The non-modal banner (#80) and the marked tab (#81): it shows for the current document's pending
+;; question, its buttons do what they say, and a clean document is simply reloaded with no banner.
+;; GUI-free: the window is a bars-window (window-bars.rkt); the banner's text and buttons are its
+;; state. The banner on Rally, in the app: rally-app-find-test.rkt.
+(require "isolated-home.rkt")   ; first: before any ../rackmac module reads a setting
+(require rackunit racket/class racket/file
+         "../rackmac/window-bars.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/ext/session-and-file-changes/external-change.rkt"
-         (only-in "../rackmac/ui/controls/main.rkt" focus-order)
+         "../rackmac/ext/session-and-file-changes/ui/change-banner.rkt"
          (only-in "../rackmac/buffer-api.rkt" replace-range!))
 
 (define dir (make-temporary-file "rackmac-banner~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string (build-path dir "config"))))
-(define f (make-main-frame))
+(set-current-bars-window! (make-bars-window))
 (enable-external-change-detection!)
 (define banner (main-change-banner))
 
-(define (shown?) (and (memq banner (send f get-children)) #t))
+(define (shown?) (bar-shown? 'file-change))
 (define n 0)
 (define (open-fresh! text)
   (set! n (add1 n))
@@ -47,11 +48,10 @@
   (rewrite! p "theirs, and longer")
   (run-hook 'window-activated)
   (check-true (shown?))
-  (check-equal? (send banner current-labels) '("Reload" "Keep Mine" "Compare…"))
-  (check-regexp-match #rx"changed by another program" (send banner current-text))
+  (check-equal? (change-banner-current-labels banner) '("Reload" "Keep Mine" "Compare…"))
+  (check-regexp-match #rx"changed by another program" (change-banner-current-text banner))
   (check-equal? (buffer-string b) "mine!" "nothing happens until a button is pressed")
-  (check-equal? (focus-order banner) '() "its buttons take no focus: a click leaves it in the document")
-  (send banner do-action! 'keep-mine)
+  (change-banner-do-action! banner 'keep-mine)
   (check-false (shown?))
   (check-equal? (buffer-string b) "mine!"))
 
@@ -61,7 +61,7 @@
   (rewrite! p "theirs, and longer")
   (run-hook 'window-activated)
   (check-true (shown?))
-  (send banner do-action! 'reload)
+  (change-banner-do-action! banner 'reload)
   (check-false (shown?))
   (check-equal? (buffer-string b) "theirs, and longer"))
 
@@ -82,11 +82,9 @@
   (run-hook 'window-activated)
   (check-true (shown?))
   (check-equal? (buffer-disk-note b) "deleted")
-  (check-equal? (send banner current-labels) '("Save" "Save As…" "Dismiss"))
-  (check-true (for/or ([i (in-range (send (main-tabs) get-number))])
-                (regexp-match? #rx"doc[0-9]+.txt \\(deleted\\)" (send (main-tabs) get-item-label i)))
-              "the tab says so")
-  (send banner do-action! 'save)
+  (check-equal? (tab-note b) "deleted" "the tab (the status line on Rally) says so")
+  (check-equal? (change-banner-current-labels banner) '("Save" "Save As…" "Dismiss"))
+  (change-banner-do-action! banner 'save)
   (check-true (file-exists? p) "Save wrote it back")
   (check-false (shown?)))
 
@@ -96,7 +94,7 @@
   (rename-file-or-directory p q)
   (run-hook 'window-activated)
   (check-true (shown?))
-  (check-equal? (send banner current-labels) '("Follow Rename" "Save Here Again" "Dismiss"))
-  (send banner do-action! 'follow-rename)
+  (check-equal? (change-banner-current-labels banner) '("Follow Rename" "Save Here Again" "Dismiss"))
+  (change-banner-do-action! banner 'follow-rename)
   (check-false (shown?))
   (check-equal? (send b get-path) q))

@@ -8,7 +8,7 @@
 (require "no-front.rkt"                  ; first: RACKMAC_NO_FRONT must act before Rally's host loads
          racket/contract/base
          "rally-app.rkt"                 ; the window shell; its first require installs the Rally host's services
-         "editor.rkt" "eval.rkt" "hook.rkt"
+         "editor.rkt" "eval.rkt" "hook.rkt" (only-in "host.rkt" call-after)
          "saving.rkt"                    ; Save, Close and Quit
          "recovery.rkt"                  ; crash recovery's offer, first on launch-documents-opened
          "stop.rkt"                      ; a stopped command's document goes back as it was (A3, #615)
@@ -25,11 +25,15 @@
 ;; Built-ins first: their launch functions and the Languages their files open in. Then the launch points,
 ;; the window on the first file, the person's customizations and the other files (launch-documents!).
 (define (main args)
-  (load-app-extensions!)
-  (run-launch-point! 'launch-enable)
+  ;; Word, Docling and Publishing wait (#618): they load when one of their files opens, or once the window is up.
+  (defer-builtins!)
+  (load-app-extensions!)              ; and the launch-enable point
   (define win (open-rally-app (and (pair? args) (car args))))
   (launch-documents! (if (pair? args) (cdr args) '()) #:launch-points? #t)
-  (when (smoke-requested?) (exit (if (run-smoke! win args) 0 1)))
+  (when (smoke-requested?)
+    (load-deferred-builtins!)        ; smoke checks every built-in's commands
+    (exit (if (run-smoke! win args) 0 1)))
+  (void (call-after 0 load-deferred-builtins!))   ; after the first frame
   (run-rally-app!))
 
 ;; The person's customizations, then the documents (#:launch-points? #t from main only: tests run no launch point,

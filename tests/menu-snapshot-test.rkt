@@ -53,7 +53,7 @@
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
-     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
+     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ;; Edit follows the HIG's order (Undo | Clipboard | Find | Spelling), then the groups a note
     ;; writer uses; the code editor's line commands come last, dimmed in a note (#:when code).
@@ -75,7 +75,7 @@
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
-     "Show Activity Log" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
+     "Show Activity Log" "Show Slides" "Present Slides" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording" "---" "Word Count"
@@ -88,7 +88,7 @@
   '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
-     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "---"
+     "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
      "Next Tab" "Previous Tab" "---" "Settings…" "---" "Quit")
     ("Edit" "Undo" "Redo" "Repeat" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "Search Library…" "---"
@@ -102,7 +102,7 @@
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
      ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
-     "Show Activity Log" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
+     "Show Activity Log" "Show Slides" "Present Slides" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
      "---" "Start Recording" "Stop Recording" "---" "Word Count"

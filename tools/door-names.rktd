@@ -1005,14 +1005,33 @@
   index-note-path
   index-note-title
   index-note?
+  index-task-after
+  index-task-at
+  index-task-created
+  index-task-done
   index-task-due
+  index-task-estimate
+  index-task-every
+  index-task-fields
+  index-task-id
+  index-task-inherited-people
+  index-task-inherited-tags
   index-task-keyword
   index-task-kind
   index-task-line
+  index-task-mismatch?
+  index-task-on
   index-task-path
+  index-task-people
   index-task-pos
+  index-task-priority
+  index-task-section
+  index-task-start
   index-task-state
+  index-task-tags
   index-task-text
+  index-task-warn
+  index-task-workflow
   index-task?
   library-folder-paths
   library-folders
@@ -1033,6 +1052,7 @@
   library-index-resolve-wiki
   library-index-search
   library-index-search-paths
+  library-index-skipped
   library-index-tasks
   new-note!
   sanitize-note-filename
@@ -1057,6 +1077,7 @@
   change-report-refmap-changed?
   change-report-structure-changed?
   change-report?
+  change-task-state
   code-block-fence-char
   code-block-fenced?
   code-block-info
@@ -1077,6 +1098,7 @@
   document-extensions
   document-outline
   document-text
+  document-workflow
   document?
   edit
   edit-end
@@ -1091,6 +1113,7 @@
   front-matter-field
   front-matter-field-edit
   front-matter-fields
+  front-matter-skipped
   front-matter?
   fx->mark-style
   fx->text-style
@@ -1205,6 +1228,15 @@
   table?
   tag-name
   tag?
+  task-change-id
+  task-change-keyword
+  task-change-kind
+  task-change-line
+  task-change-new
+  task-change-old
+  task-change-repeated?
+  task-change-title
+  task-change?
   text-value
   thematic-break?
   toggle-emphasis-edits
@@ -1218,7 +1250,10 @@
   wiki-link-alias
   wiki-link-heading
   wiki-link-target
-  wiki-link?)
+  wiki-link?
+  workflow-keywords
+  workflow-kind
+  workflow?)
  ("rackmac/ext/note-types/api.rkt"
   all-note-types
   define-note-type!
