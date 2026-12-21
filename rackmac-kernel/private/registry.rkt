@@ -7,7 +7,9 @@
          entries-of entries-for newest-entry owner-entries-in)
 
 ;; The struct is `eid` because `entry-id` is the entry's accessor.
-(struct eid (n) #:transparent)
+(struct eid (n)
+  #:transparent
+  #:property prop:custom-write (lambda (i port mode) (fprintf port "#<entry-id:~a>" (eid-n i))))
 (struct entry (id kind key value scope owner site doc) #:transparent)
 
 ;; combine: 'resolve (one entry wins, by scope) or 'all (every entry applies).

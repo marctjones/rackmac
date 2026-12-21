@@ -1,0 +1,90 @@
+#lang racket/base
+;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
+;; text package; its modules are in one order; and its state is in three boxes, with no other mutation.
+(require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
+
+(define-runtime-path package-dir "..")
+(define-runtime-path text-dir "../../rackmac-text")
+
+;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
+(define order
+  '("text" "errors" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
+    "data-reader" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "register" "kinds" "key-chord"
+    "capability" "presented" "context" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "loader"))
+(define libraries
+  (list->set
+   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/generic" "racket/list"
+     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/treelist"
+     "setup/dirs" "syntax/parse")))
+
+(define (modules-in dir) (for/list ([f (in-list (directory-list dir #:build? #t))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (regexp-match? #rx"info[.]rkt$" (path->string f))) (simple-form-path f)))
+(define doors (modules-in package-dir))
+(define privates (modules-in (build-path package-dir "private")))
+(define (name-of p) (path->string (path-replace-extension (file-name-from-path p) #"")))
+(define (inside? p dir) (string-prefix? (path->string p) (path->string (path->directory-path (simple-form-path dir)))))
+
+;; What a module requires, at any phase, from its compiled code: complete paths, or libraries' names.
+(define (requires-of p)
+  (define code (parameterize ([current-namespace (make-base-namespace)]) (get-module-code p)))
+  (define here (path-only p))
+  (remove-duplicates
+   (for*/list ([m (in-list (let submodules ([c code]) (cons c (append-map submodules (append (module-compiled-submodules c #t) (module-compiled-submodules c #f))))))]
+               [group (in-list (module-compiled-imports m))]
+               [mpi (in-list (cdr group))])
+     (define-values (name _base) (module-path-index-split mpi))
+     (match name
+       [(? string?) (simple-form-path (build-path here name))]
+       [(? path?) (simple-form-path name)]
+       [(? symbol?) (symbol->string name)]
+       [(list 'lib one) (regexp-replace #rx"[.]rkt$" one "")]
+       [(list 'submod inner _ ...) (if (string? inner) (if (member inner '("." "..")) "racket/base" (simple-form-path (build-path here inner))) (format "~s" inner))]
+       [_ (format "~s" name)]))))
+(define (library-ok? r) (or (set-member? libraries r) (regexp-match? #rx"^(\\(quote )?#%" r)))
+
+(test-case "every private module has its place in the order"
+  (check-equal? (list->set (map name-of privates)) (list->set order)))
+
+(test-case "a private module requires only the text package, the libraries named, and modules before it"
+  (for* ([p (in-list privates)] [r (in-list (requires-of p))])
+    (define who (format "private/~a.rkt requires ~a" (name-of p) r))
+    (cond
+      [(string? r) (check-true (library-ok? r) who)]
+      [(inside? r text-dir) (void)]
+      [else
+       (check-true (inside? r (build-path package-dir "private")) who)
+       (check-true (< (or (index-of order (name-of r)) +inf.0) (or (index-of order (name-of p)) -1)) who)])))
+
+(test-case "a public module requires only private ones, and main.rkt only public ones"
+  (for* ([p (in-list doors)] [r (in-list (requires-of p))])
+    (define who (format "~a.rkt requires ~a" (name-of p) r))
+    (cond
+      [(string? r) (check-true (library-ok? r) who)]
+      [(equal? (name-of p) "main") (check-not-false (member r doors) who)]
+      [else (check-true (or (inside? r (build-path package-dir "private")) (inside? r text-dir)) who)])))
+
+;; ---- state and idiom ------------------------------------------------------------------------------
+
+;; (file name count): the three boxes (the store's, the registry's, the invoker's log), each with its one update.
+(define mutation-allowed
+  '(("kstate" box 1) ("kstate" unbox 3) ("kstate" box-cas! 1)
+    ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
+    ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
+(define mutators
+  '(set! box box-cas! set-box! unbox make-hash make-hasheq make-hasheqv make-weak-hash make-weak-hasheq hash-set! hash-ref! hash-remove! hash-update!
+    make-vector vector-set! #:mutable))   ; racket/class is not among the libraries
+
+(define (words-of file)
+  (define forms (parameterize ([read-accept-reader #t] [read-accept-lang #t]) (call-with-input-file file read)))
+  (let walk ([f forms])
+    (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
+
+(test-case "state is in three boxes, and nothing else is mutated"
+  (define found
+    (for*/list ([p (in-list (append privates doors))]
+                [words (in-value (words-of p))]
+                [m (in-list mutators)]
+                [n (in-value (count (lambda (w) (eq? w m)) words))]
+                #:when (positive? n))
+      (list (name-of p) m n)))
+  (check-equal? (list->set found) (list->set mutation-allowed)))

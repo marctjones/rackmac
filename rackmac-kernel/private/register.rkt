@@ -18,7 +18,7 @@
   (define spec (find-kind kind))
   (define (complain what v expected)
     (raise-arguments-error 'register! (format "the ~a does not satisfy the kind's contract" what)
-                           "kind" kind "key" key "registered by" (owner-id owner) "expected" (unquoted-printing-string (format "~a" (contract-name expected))) what v))
+                           "kind" kind "registered by" (owner-id owner) "expected" (unquoted-printing-string (format "~a" (contract-name expected))) what v))
   (unless (contract-first-order-passes? (registry-kind-key/c spec) key) (complain "key" key (registry-kind-key/c spec)))
   (unless (contract-first-order-passes? (registry-kind-value/c spec) value) (complain "value" value (registry-kind-value/c spec)))
   (when (and (eq? (owner-layer owner) 'confined) (memq kind trusted-only))
