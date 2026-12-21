@@ -397,7 +397,7 @@ which also rejects Emacs-style key sequences, Option+letter on macOS, Ctrl+Alt+l
 OS-reserved keys). This table is generated from the command registry; the command palette lists
 everything, including commands without a shortcut.
 
-| Menu | Command | macOS | Windows |
+| Menu | Command | macOS | Windows and Linux |
 |---|---|---|---|
 | File | New Note | ⌘N, ⌘T | Ctrl+N, Ctrl+T |
 | File | Open… | ⌘O | Ctrl+O |

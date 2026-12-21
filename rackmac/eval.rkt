@@ -249,13 +249,19 @@
 ;; under ext/, so tests/ext-loader-test.rkt can check rule 4 with throwaway extensions without writing into
 ;; rackmac/ext/ (which concurrent sweeps and the lints read). A file there is named "ext/<its path below the directory>".
 (define test-builtin-root (make-parameter #f))
-(define (test-builtin-name p)
-  (define root (test-builtin-root))
+(define (name-under root p)
   (and root
        (let ([rel (find-relative-path (simple-form-path root) (simple-form-path p))])
          (and (relative-path? rel)
               (not (equal? (car (explode-path rel)) 'up))
               (string-append "ext/" (slashed rel))))))
+(define (test-builtin-name p) (name-under (test-builtin-root) p))
+;; A file of the person's own <config>/ext/ is named as a built-in's is, "ext/<its path below ext/>", so rule 4 holds
+;; between the person's extensions too: another one's api.rkt is shared and recorded as a dependency, any other file
+;; of it is refused (hardening 13 (a), #643). Before, their files had no name and were never checked.
+(define (person-extension-name p)
+  (define dir (build-path (config-dir) "ext"))
+  (and (directory-exists? dir) (name-under dir p)))
 (module+ for-tests
   (provide test-builtin-root embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
            add-dependent! share-from-extension! exn:needs-extension?))
@@ -265,7 +271,7 @@
 (define (core-name n)
   (let ([n (if (pair? n) (car n) n)])
     (cond
-      [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n))]
+      [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n) (person-extension-name n))]
       [(and (symbol? n) (embedded-prefix))
        (define s (symbol->string n))
        (define prefix (embedded-prefix))

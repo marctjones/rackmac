@@ -125,7 +125,7 @@
                    (length (regexp-match-positions* (regexp (string-append "[(]" (regexp-quote c) "[ )]")) text)))))
 
 ;; ---- F7: the lint's ext rule, and rule 4's order ---------------------------------------------------------------------
-(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority essential?)
+(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority)
 (define (rank name) (index-where builtins-in-order (lambda (b) (equal? (car b) name))))
 
 ;; The built-ins whose modules `b`'s modules require (another extension's api.rkt, rule 4), lowest load order first:
@@ -148,7 +148,7 @@
   (define ext-violations
     (filter (lambda (v) (regexp-match? #rx"^rackmac/ext/" (car v))) (violations)))
   (for ([v (in-list ext-violations)]) (printf "migration: F7 ~a -> ~a: ~a\n" (car v) (cadr v) (caddr v)))
-  ;; rule 4: a depended-on built-in has the lower load order (essential first, then priority, then name)
+  ;; rule 4: a depended-on built-in has the lower load order (priority, then name)
   (define order-violations
     (for*/list ([b (in-list builtins-in-order)]
                 [owner (in-list (owners-of b))]

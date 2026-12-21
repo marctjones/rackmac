@@ -12,10 +12,10 @@
 ;; - `(require-builtin-extensions "../rackmac/ext")` (tests/builtins.rkt, fast-path rule 6) requires every built-in
 ;;   statically, by its path relative to the using file: a test that wants every built-in instantiated as plain modules.
 ;;
-;; The order: essential ones first, then by priority (lower first), then by name. An extension declares either, if
-;; at all, in a submodule of literals, read from its source text (never instantiated):
-;;   (module load-order racket/base (provide priority essential?) (define priority 50) (define essential? #t))
-;; Defaults: priority 100, not essential.
+;; The order: by priority (lower first), then by name. An extension declares its priority, if at all, in a
+;; submodule of literals, read from its source text (never instantiated):
+;;   (module load-order racket/base (provide priority) (define priority 50))
+;; Default: priority 100.
 ;;
 ;; `raco make` does not notice a new file in a directory or a changed priority: a compiled list can be stale in a
 ;; checkout. eval.rkt therefore also lists rackmac/ext/ at run time in a checkout (`scan-extensions`) and loads what
@@ -34,7 +34,7 @@
   (define (extension-entry-name rel)        ; rel: "matters.rkt" or "text-tools/main.rkt", under ext/
     (regexp-replace #rx"[.]rkt$" (car (string-split rel "/")) ""))
 
-  ;; (values priority essential?) from a source file's `load-order` submodule; the defaults when it has none or
+  ;; The priority from a source file's `load-order` submodule; the defaults when it has none or
   ;; cannot be read (a file that does not read fails later, at load, with its own message).
   (define (read-load-order file)
     (define forms
@@ -61,10 +61,9 @@
                                        (ok? (caddr f))))
                  (list (caddr f))))
           (list default)))
-    (values (car (literal 'priority real? default-priority))
-            (car (literal 'essential? boolean? #f))))
+    (car (literal 'priority real? default-priority)))
 
-  ;; Every extension in directory `ext`: (list name rel priority essential?) in load order, rel relative to ext's
+  ;; Every extension in directory `ext`: (list name rel priority) in load order, rel relative to ext's
   ;; parent ("ext/matters.rkt", "ext/markdown-inline/main.rkt"). A folder without main.rkt is not an extension.
   (define (scan-extensions ext)
     (define entries
@@ -80,13 +79,11 @@
                                (string-append (path->string p) "/main.rkt")]
                               [else #f]))]
                       #:when rel)
-            (define-values (priority essential?) (read-load-order (build-path ext rel)))
-            (list (extension-entry-name rel) (string-append "ext/" rel) priority essential?))
+            (list (extension-entry-name rel) (string-append "ext/" rel) (read-load-order (build-path ext rel))))
           '()))
     (sort entries
           (lambda (a b)
             (cond
-              [(not (eq? (fourth a) (fourth b))) (fourth a)]                  ; essential first
               [(not (= (third a) (third b))) (< (third a) (third b))]
               [else (string<? (first a) (first b))])))))
 
@@ -94,7 +91,7 @@
 
 ;; name: "matters" or "text-tools"; rel: "ext/matters.rkt" (beside the module using the macro);
 ;; mpi: its module path index (a file in a checkout, an embedded name in Rackmac.app).
-(struct builtin (name rel mpi priority essential?) #:transparent)
+(struct builtin (name rel mpi priority) #:transparent)
 
 (begin-for-syntax
   ;; rackmac/ext/ beside the module the macro is used in.
@@ -111,11 +108,10 @@
        (with-syntax ([(mpi ...) mpis]
                      [(rel ...) (map (lambda (e) (datum->syntax stx (cadr e))) entries)]
                      [(name ...) (map car entries)]
-                     [(priority ...) (map caddr entries)]
-                     [(essential? ...) (map cadddr entries)])
+                     [(priority ...) (map caddr entries)])
          #'(begin
              (define-runtime-module-path-index mpi rel) ...
-             (define id (list (builtin name rel mpi priority essential?) ...)))))]))
+             (define id (list (builtin name rel mpi priority) ...)))))]))
 
 (define-syntax (builtin-compile-deps stx)
   (syntax-case stx ()
