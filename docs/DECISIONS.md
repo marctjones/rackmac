@@ -128,6 +128,23 @@ issues, 32 moved into a Core milestone and 11 were closed as not planned with th
 
 **Where.** Decision card in the same thread, answered "Create everything now", 15:26 UTC.
 
+## 8. Three corrections to the Rally changes (2026-12-21)
+
+**Decision.** The Rally redesign review corrected three points, and the owner approved them:
+
+1. The dock is apart from kernel transactions. It takes a layout value, reports each change as a `dock-edit`, and
+   `dock-apply` is a pure function. Rally stores no layout; Rackmac wraps each edit in a transaction.
+2. Semantics is a per-element hook (`#:semantics`, returning an immutable `semantics` struct), not per-type data in
+   the descriptor. The presented value is opaque to Rally, which never requires the kernel's `gen:presentable`.
+3. The text view is rebuilt in Rally, not moved. This amends entry 4: the view's core
+   (`rackmac/text-engine/view-core.rkt`) is a `racket/class` mixin, which may not live outside `host/`. Only the
+   pure layout module moves as it is. The text library still moves, and entry 4's destination stands.
+
+Also: an action is callable as a procedure, and views as data cover a closed vocabulary.
+
+**Where.** The "Amendment approved" sections on rally #120, #121, #123, #124, #126 and #127, which govern the
+detail. Recorded here from those issues and the coordinator's relay of 15:38 UTC, not from a card in this thread.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
