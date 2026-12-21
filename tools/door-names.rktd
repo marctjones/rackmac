@@ -123,6 +123,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?
@@ -719,6 +720,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?

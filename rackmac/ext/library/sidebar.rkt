@@ -32,7 +32,7 @@
          "ui/sidebar.rkt" "../../ui/bench-list.rkt" "ui/outline.rkt" "../../ui/context-menu.rkt" "../../buffer-caret.rkt")
 (provide sidebar-panel% library-tree-extensions folder-children library-row-label
          library-context-groups library-target set-library-target!
-         ask-library-name confirm-delete-permanently? move-to-trash-runner trash-argv
+         confirm-delete-permanently? move-to-trash-runner trash-argv
          empty-library-text)
 
 ;; ---- settings -----------------------------------------------------------------------------
@@ -99,20 +99,20 @@
 (define target #f)
 (define (library-target) target)
 (define (set-library-target! t) (set! target t))
-(define (target-kind) (and target (car target)))
-(define (target-path) (and target (cadr target)))
+;; The target a command reads is the one when it started (add-start-capturer!, A7): a refresh while the palette
+;; asks for a name (the window coming back to the front runs refresh-all!) moves `target` to the open document.
+(add-start-capturer! 'library-target (lambda () target))
+(define (the-target) (started-value 'library-target))
+(define (target-kind) (let ([t (the-target)]) (and t (car t))))
+(define (target-path) (let ([t (the-target)]) (and t (cadr t))))
 (define (target-folder)                   ; a file's actions that need a folder use its folder
   (case (target-kind)
     [(folder root) (target-path)]
     [(file) (path->string (path-only (target-path)))]
     [else #f]))
-(define (target-on-disk?) (and target (or (file-exists? (target-path)) (directory-exists? (target-path)))))
+(define (target-on-disk?) (and (the-target) (or (file-exists? (target-path)) (directory-exists? (target-path)))))
 
 ;; Dialogs that ask something are parameters (docs/DEVELOPMENT.md), so tests answer them.
-(define ask-library-name
-  (make-parameter
-   (lambda (title prompt initial)
-     (get-text-from-user title prompt (ui-parent) initial))))
 
 (define confirm-delete-permanently?
   (make-parameter
@@ -173,16 +173,18 @@
     (run-command 'new-note))
   (library-changed!))
 
-(define-command (new-library-folder)
+(define-command (new-library-folder
+                 [name (ask-text "Name of the new folder"
+                                 #:initial (lambda () (let ([parent (target-folder)])
+                                                        (if parent (base-name (unique-child parent "New Folder")) "")))
+                                 #:describe "a folder name")])
   #:when (lambda () (and (target-folder) (directory-exists? (target-folder))))
   #:icon "book"
   #:aliases ("new folder" "create folder" "add subfolder")
   #:help "Create a folder inside the folder chosen in the Library."
   #:title "New Folder…"
   (define parent (target-folder))
-  (define name ((ask-library-name) "New Folder" "Name of the new folder:"
-                                   (base-name (unique-child parent "New Folder"))))
-  (define clean (and name (sanitize-name name)))
+  (define clean (sanitize-name name))
   (cond
     [(not clean) (void)]
     [(let ([p (build-path parent clean)]) (or (directory-exists? p) (file-exists? p)))
@@ -197,7 +199,9 @@
   (define t (string-trim (regexp-replace* #px"[/:\u0000]" s " ")))
   (and (not (string=? t "")) (not (member t '("." ".."))) t))
 
-(define-command (rename-library-item)
+(define-command (rename-library-item
+                 [name (ask-text "New name" #:initial (lambda () (let ([p (target-path)]) (if p (base-name (string->path p)) "")))
+                                 #:describe "a new name")])
   #:when (lambda () (and (memq (target-kind) '(file folder)) (target-on-disk?)))
   #:icon "edit"
   #:aliases ("rename file" "rename folder" "rename note")
@@ -205,8 +209,7 @@
   #:title "Rename…"
   (define kind (target-kind))   ; read now: the rename's buffers-changed refresh clears the target
   (define old (string->path (target-path)))
-  (define name ((ask-library-name) "Rename" "New name:" (base-name old)))
-  (define clean (and name (sanitize-name name)))
+  (define clean (sanitize-name name))
   (define new (and clean (build-path (path-only old) clean)))
   (cond
     [(or (not new) (equal? (path-key new) (path-key old))) (void)]

@@ -6,7 +6,7 @@
 (require racket/class racket/gui/base racket/port racket/path racket/string racket/file racket/system (only-in "../../buffer-caret.rkt" buffer-text)
          "../../command.rkt" "../../editor.rkt" "../../document-kind.rkt" "pandoc.rkt" "../../settings.rkt" "../../platform.rkt"
          (only-in "../library/api.rkt" wiki-export-text))
-(provide export-docx! import-docx! ask-export-path ask-import-path reveal-after-export
+(provide export-docx! import-docx! ask-export-path reveal-after-export
          pandoc-export-args pandoc-import-args import-target)
 
 (define-setting word-template
@@ -74,8 +74,6 @@
 ;; Dialogs are parameters so tests can answer them (docs/DEVELOPMENT.md).
 (define ask-export-path
   (make-parameter (lambda (suggested dir) (put-file "Export to Word" (ui-parent) dir (path->string suggested) "docx"))))
-(define ask-import-path
-  (make-parameter (lambda () (get-file "Import Word Document" (ui-parent) #f #f "docx"))))
 (define reveal-after-export
   (make-parameter (lambda (p) (when (mac?) (void (process* "/usr/bin/open" "-R" (path->string p)))))))
 
@@ -96,16 +94,15 @@
     (cond [ok? (message "Exported to ~a" (path->string out)) ((reveal-after-export) out)]
           [else (message "Word export failed: ~a" err)])))
 
-(define-command (import-word)
+(define-command (import-word [file (ask-file "Word document" #:extension "docx" #:describe "a Word document")])
   #:when pandoc-available?
   #:icon "open"
   #:aliases ("docx" "open word" "import docx" "convert word")
   #:help "Convert a Word document (.docx) into a Markdown note beside it and open it, using pandoc."
   #:title "Import Word Document…" #:menu "File" #:menu-order 14
-  (define in ((ask-import-path)))
-  (when in
-    (define out (import-target in))
-    (define-values (ok? err) (import-docx! in out))
-    (cond [ok? (set-current-buffer! (open-file! out))
-               (message "Imported ~a (tracked changes accepted, comments left out)" (file-name-from-path in))]
-          [else (message "Word import failed: ~a" err)])))
+  (define in (string->path file))
+  (define out (import-target in))
+  (define-values (ok? err) (import-docx! in out))
+  (cond [ok? (set-current-buffer! (open-file! out))
+             (message "Imported ~a (tracked changes accepted, comments left out)" (file-name-from-path in))]
+        [else (message "Word import failed: ~a" err)]))

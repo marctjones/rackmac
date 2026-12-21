@@ -5,7 +5,8 @@
 (require "version.rkt")
 (provide (struct-out extension) current-extension make-extension extension-loaded?
          register-undo! unload-extension! declare-extension! call-as-extension
-         make-chain chain-add! chain-values chain-first)
+         make-chain chain-add! chain-values chain-first
+         make-registry registry? registry-set! registry-ref registry-keys registry->list)
 
 ;; custodian: what its threads, ports and subprocesses started while loading belong to (eval.rkt sets it), or #f.
 ;; unloaded?: set by `unload-extension!`; an unloaded record is never loaded again (a reload makes a new one).
@@ -80,3 +81,29 @@
 (define (chain-values c) (map mcar (chain-entries c)))
 ;; The innermost entry, or #f when the chain is empty.
 (define (chain-first c) (and (pair? (chain-entries c)) (mcar (car (chain-entries c)))))
+
+;; A registry (idiom review C1): a table whose every key is a chain. registry-set! puts a value over the key's
+;; current one; unloading the extension that set it takes only that entry away, so what another extension set
+;; before or after comes back or stays, whatever order they unload in. (A hand-rolled table that saves the old
+;; value and restores it at unload brings back a value whose extension has already gone.) The new registries
+;; are made on it; the older hand-rolled ones move onto it one at a time.
+(struct registry (kind table))   ; table: key -> list of entries, newest first; an entry is (mcons value #f)
+(define (make-registry kind) (registry kind (make-hash)))
+(define (registry-set! r key v)
+  (define entry (mcons v #f))
+  (define t (registry-table r))
+  (hash-set! t key (cons entry (hash-ref t key '())))
+  (register-undo! (registry-kind r)
+                  (lambda ()
+                    (define left (remq entry (hash-ref t key '())))
+                    (if (null? left) (hash-remove! t key) (hash-set! t key left)))))
+;; The value set last for key, or default (a value, or a thunk called) when none is.
+(define (registry-ref r key [default #f])
+  (define es (hash-ref (registry-table r) key '()))
+  (cond [(pair? es) (mcar (car es))]
+        [(procedure? default) (default)]
+        [else default]))
+(define (registry-keys r) (hash-keys (registry-table r)))
+;; (key . value) for every key, each with its current value.
+(define (registry->list r)
+  (for/list ([(k es) (in-hash (registry-table r))]) (cons k (mcar (car es)))))

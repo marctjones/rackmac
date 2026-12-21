@@ -143,8 +143,10 @@
           [ask-number (->* (string?) (#:min arg-bound/c #:max arg-bound/c #:integer? any/c
                                       #:initial arg-bound/c #:describe string?) arg-spec?)]
           [ask-choice (->* (string? (or/c (listof arg-item/c) (-> (listof arg-item/c))))
-                           (#:allow-new? any/c #:describe string?) arg-spec?)]
-          [ask-file (->* (string?) (#:describe string?) arg-spec?)]
+                           (#:allow-new? any/c #:describe string? #:detail-heading string?
+                            #:rank (-> string? list? list?) #:empty (or/c #f string? (-> string?))) arg-spec?)]
+          [earlier-answer (-> exact-nonnegative-integer? any/c)]
+          [ask-file (->* (string?) (#:describe string? #:extension (or/c #f string?)) arg-spec?)]
           [ask-note (->* (string?) (#:describe string?) arg-spec?)]
           [the-selection (-> arg-spec?)]
           [arg-spec? (-> any/c boolean?)]
