@@ -1,8 +1,8 @@
 #lang racket/base
-;; Drives the real picker (rackmac/picker.rkt), a Rally window on whichever host Rally runs: polls
-;; on the host's timers until a picker is open, hands its session (a picker-session%) to the
-;; script, and has a watchdog that presses Escape in any picker still open, so a regression fails
-;; instead of hanging. No fixed sleeps.
+;; Drives the real picker (rackmac/picker.rkt), a Rally window (tests run it on the headless host:
+;; require headless-host.rkt first): polls on the host's timers until a picker is open, hands its
+;; session (a picker-session%) to the script, and has a watchdog that presses Escape in any picker
+;; still open, so a regression fails instead of hanging. No fixed sleeps.
 ;;
 ;;   (run-picker thunk script)          script: session -> any, run once, on the first picker
 ;;   (run-picker-stages thunk scripts)  each script runs when the picker's field label changes

@@ -13,6 +13,7 @@
 ;;
 ;; The process has its own throwaway RACKMAC_HOME (isolated-home.rkt, required before any
 ;; rackmac module, so even settings read at load time never see ~/.config/rackmac).
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it

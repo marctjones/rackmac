@@ -3,7 +3,8 @@
 ;; picker-test.rkt does: no fixed sleeps, and a watchdog closes the picker so a regression fails
 ;; instead of hanging. docs/UI-DESIGN.md §2, §7.3;
 ;; issues #257, #30, #31, #39.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))

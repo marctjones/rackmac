@@ -3,7 +3,8 @@
 ;; message truncation, narrow widths, colors at 1x/2x light/dark), then the real (hidden)
 ;; window: segment text, hover hints, click hit-testing, the Line Endings command, the word-
 ;; count cache, and an extension's own segment.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit "picker-driver.rkt" racket/class racket/gui/base racket/list racket/draw racket/file racket/string
