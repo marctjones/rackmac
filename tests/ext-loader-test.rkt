@@ -22,7 +22,13 @@
   (define p (build-path home rel))
   (make-directory* (path-only p))
   (display-to-file (apply string-append lines) p #:exists 'truncate))
-(define (clean!) (delete-directory/files home #:must-exist? #f) (make-directory* home))
+;; Everything in the home but the Library's index, which the loaded Library keeps open: Windows refuses to delete an
+;; open file (#628), and the index is not what these tests are about.
+(define (clean!)
+  (make-directory* home)
+  (for ([p (in-list (directory-list home #:build? #t))]
+        #:unless (regexp-match? #rx"^library-index" (path->string (file-name-from-path p))))
+    (delete-directory/files p #:must-exist? #f)))
 
 ;; ---- 1. a folder is an extension -------------------------------------------------------------------------------
 
