@@ -7,7 +7,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/gui/base racket/list racket/string
          "ui-harness.rkt"
-         "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/projection.rkt" "../rackmac/hook.rkt"
+         "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/projection.rkt" "../rackmac/hook.rkt"
          "../rackmac/ui/bench-table.rkt" "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt")
 
 (test-case "columns get their natural widths and the last fills; too wide, they shrink in proportion"

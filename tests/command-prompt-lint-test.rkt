@@ -25,15 +25,15 @@
 
 ;; quick-open-fallback! (quick-open.rkt) is Quick Open's project picker, moved out of commands.rkt so the Library
 ;; needs nothing of it (fast path §4); it is named here so moving it does not hide the prompt from R4.
-(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user quick-open-fallback!))
+;; text-prompt: command.rkt's host prompt, the same debt in a host-neutral spelling (rackmac#758).
+(define prompt-callees '(pick get-text-from-user text-prompt get-file get-choices-from-user quick-open-fallback!))
 
 ;; (file command) for every command that opens a prompt from its body. Today's list, after ARGS-SWEEP's
 ;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.
 (define allowed
-  '(;; batch 2: these five are in commands.rkt, which WRAP edited; batch 2 converts them after it
+  '(;; batch 2: these are in commands.rkt (goto-line now declares its line number), which WRAP edited; batch 2 converts them after it
     ("rackmac/ext/base/commands.rkt" quick-open)
     ("rackmac/ext/base/commands.rkt" set-line-endings)
-    ("rackmac/ext/base/commands.rkt" goto-line)
     ("rackmac/ext/base/commands.rkt" set-language)
     ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
     ("rackmac/ext/find/find-bar.rkt" find)

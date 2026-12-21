@@ -2,26 +2,30 @@
 ;; Saving a tab and leaving the app: what every document needs whatever its format, so it is core and Base's commands
 ;; (Save, Save As, Close, Quit) call it. The window's last close and Cmd+Q call `quit-app!` themselves, so the app
 ;; still quits, asking about unsaved changes and running `before-quit` (Safety's session save), with Base left out.
-(require racket/class racket/gui/base
-         "editor.rkt" "hook.rkt" "mode.rkt" "theme.rkt"
+(require racket/class
+         "editor.rkt" "hook.rkt" "mode.rkt" "host.rkt"
          (only-in "buffer.rkt" claimed-engine-language)
          (only-in "document-view.rkt" buffer-document))
 (provide confirm-save-changes ask-save choose-save-path save-buffer-as! confirm-save-a-copy save-buffer! ask-close
          confirm-close-buffer? confirm-quit? quit-app!)
 
-;; "Save changes to X?" -> 'save, 'discard or 'cancel. A parameter so tests and scripts
-;; can answer without the native dialog.
+;; "Save changes to X?" -> 'save, 'discard or 'cancel: the OS's alert, through Rally's host
+;; (host.rkt). A parameter so tests and scripts can answer without it.
 (define confirm-save-changes
   (make-parameter
    (lambda (b)
-     (case (message-box/custom "Rackmac" (format "Save changes to ~a?" (send b get-name))
-                               "Save" "Don't Save" "Cancel" (ui-parent) '(caution default=1) 3)
-       [(1) 'save] [(2) 'discard] [else 'cancel]))))
+     (case (ask-choice/modal (format "Save changes to ~a?" (send b get-name)) '("Save" "Don't Save" "Cancel")
+                             #:title "Rackmac" #:default 0)
+       [(0) 'save] [(1) 'discard] [else 'cancel]))))
 (define (ask-save b) ((confirm-save-changes) b))
 
-;; The name to save under, or #f: the native dialog. A parameter so tests and scripts can answer without it.
+;; The name to save under, or #f: the OS's save dialog, through Rally's host. A parameter so tests and
+;; scripts can answer without it.
 (define choose-save-path
-  (make-parameter (lambda (b dir) (put-file "Save as" (ui-parent) dir (send b get-name)))))
+  (make-parameter
+   (lambda (b dir)
+     (define r (choose-file/modal 'save #:title "Save as" #:directory dir #:name (send b get-name)))
+     (and r (car r)))))
 
 (define (save-buffer-as! b)
   (define dir (and (send b get-path) (let-values ([(base n d?) (split-path (send b get-path))]) base)))
@@ -52,9 +56,9 @@
 (define confirm-save-a-copy
   (make-parameter
    (lambda (b reason)
-     (case (message-box/custom "Rackmac" (format "~a was not saved: ~a" (send b get-name) reason)
-                               "Save a Copy…" "Cancel" #f (ui-parent) '(caution default=1) 2)
-       [(1) 'copy] [else 'cancel]))))
+     (case (ask-choice/modal (format "~a was not saved: ~a" (send b get-name) reason) '("Save a Copy…" "Cancel")
+                             #:title "Rackmac" #:default 0)
+       [(0) 'copy] [else 'cancel]))))
 
 ;; The reason the document behind tab `b` refuses to write its file, or #f (every note, text or code file).
 (define (save-refusal b)

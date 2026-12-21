@@ -18,7 +18,7 @@
 ;; Widths come from a per-character cache. racket/draw draws text with `combine?` #f character by
 ;; character, so a string's width is exactly the sum of its characters' widths (checked in
 ;; tests/text-view-spike-test.rkt): the cache is exact for this backend, not an estimate.
-(require racket/list racket/math "../ui/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt"
+(require racket/list racket/math "../../rally/gfx.rkt" "../text-lib.rkt" "engine-extensions.rkt" "view-kinds.rkt"
          (only-in "line-decorations.rkt" touched-lines))
 (provide (struct-out lay) make-lay lay-with-text (struct-out row) (struct-out seg)
          layout-row rows-from row-before row-containing display-line-start

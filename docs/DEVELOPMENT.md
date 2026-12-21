@@ -167,7 +167,7 @@ package; the Windows and Linux packages are not built yet.
 
 ## Tests
 
-- Compile: `raco make -j 2 rackmac-text/*.rkt rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/*/*/*/*.rkt tools/*.rkt tests/*.rkt main.rkt`
+- Compile: `raco make -j 2 rackmac-text/*.rkt rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/*/*/*/*.rkt tools/*.rkt tests/*.rkt main.rkt`
   (the deeper levels reach folders such as `rackmac/ext/library/ui/`). After a change that adds or removes an `ext/`
   folder or file, delete the three stale built-in lists first (Architecture, rule 3).
 - **Green means an exit code.** One file: `raco test tests/<file>.rkt`, never `racket tests/<file>.rkt`, which prints a
@@ -213,11 +213,26 @@ package; the Windows and Linux packages are not built yet.
   whose laws (GetPut, PutGet, the byte round trip) `rackmac-lens/state.rkt` checks; `tests/format-round-trip-test.rkt`
   states each library's round trip. A new library gets a row in the layering test and a corpus in the round-trip
   test in the commit that adds it; `tools/layers.rkt` puts models in the `models` layer, below the libraries.
+- `rally/` (Rally, named by the owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or
+  on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls: the drawing layer
+  (`rally/gfx.rkt`), the theme (`rally/theme.rkt`, colours, fonts and metrics as one immutable value), the shared
+  look and the text field's model at its top, and under `rally/host/gui/` the controls and inline input-method composition
+  (only `gui/` requires racket/gui). Nothing in `rally/` may require `rackmac/` (the layer lint's rule; rackmac-text is
+  the one library it uses). `rackmac/ui/controls/main.rkt` is Rackmac's side: it installs Rackmac's theme (tokens,
+  fonts, layout metrics) as rally's theme source and adds the two controls that draw Rackmac's icons. Tested by
+  `tests/controls-test.rkt`, `tests/gfx-test.rkt` and `tests/input-method-test.rkt`.
+  Rally lives in its own repository, [marctjones/rally](https://github.com/marctjones/rally), with its milestones,
+  issues, CI and its own tests (`rally/tests/`, run here by `raco test rally/tests`); `rally/` here is a git submodule
+  pinned to one of its commits. Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
+  once in an existing checkout; after pulling a commit that moves the pin, `git submodule update`. A change to Rally is
+  made and pushed in that repository (a checkout of it next to this one, or `rally/` itself), then the pin is moved
+  here with `git add rally` in a commit of its own. As a submodule, Rally finds rackmac-text as the sibling
+  `../rackmac-text`, so the app, its tests and Rally share one instance of it.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
-  docs/RICH-DOCUMENTS-DESIGN.md) and `rackmac-text/` (the text engine's model) are the library packages it depends on;
-  tests/, tools/ and docs/ are never installed. Install all four in one command from the checkout root, all copied or all
-  linked: `raco pkg install --auto ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rackmac` (or with `--link`);
+  docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `rally/` (the widget toolkit) are the library
+  packages it depends on; tests/, tools/ and docs/ are never installed. Install all five in one command from the checkout root, all copied or all
+  linked: `raco pkg install --auto ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac` (or with `--link`);
   `commonmark-lib` is an optional build-only oracle dependency of the library, fetched by `--auto`.
   Then `(require rackmac/api)` and `#lang rackmac` resolve anywhere, and
   `racket -l- rackmac/app [file ...]` launches the installed app. Do not install `.` itself: a

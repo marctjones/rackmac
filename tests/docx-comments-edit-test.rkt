@@ -10,7 +10,7 @@
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/word/docx-document.rkt" "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-comments.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/settings.rkt"
-         "../rackmac/panels.rkt" "../rackmac/panel.rkt"
+         "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/panel.rkt"
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx docx-comments comment-text comment-id comment-parent comment-done? comment-anchor
                   comment-author)
          "../rackmac-docx/tests/build.rkt")

@@ -85,7 +85,8 @@
                   (format "~a declares a dependency its row does not allow" pkg))))
 
 (test-case "every library and model beside rackmac/ has a row"
-  (for ([lib (in-list lib-roots)])
+  ;; rally/ is the widget toolkit, not a format library: tools/layers.rkt holds its rule
+  (for ([lib (in-list lib-roots)] #:when (regexp-match? #rx"^rackmac-" lib))
     (check-not-false (assoc lib packages) (format "~a has no row in this test" lib))))
 
 (test-case "the rule catches what it is for"

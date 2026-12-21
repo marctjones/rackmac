@@ -41,7 +41,7 @@ person to look at afterwards.
 | ⌘F, Escape | `CMD find` |
 | ⌘N, ⌘W | `CMD new-note`, title "Untitled 1.md", then `CMD close-tab`, title back |
 | View > Zoom Out clicked in the menu bar | `CMD zoom-out` (menu item labels carry the shortcut text, so the item is found by prefix) |
-| ⌘, then the sheet's Close button | a sheet with buttons (Edit as Code, Close), then `CMD open-settings` once it closed |
+| ⌘, then Escape | a sheet (the Rally Settings dialog), then `CMD open-settings` once it closed |
 | ⌥⌘S twice | `CMD toggle-library` |
 | End, ⌘→, ⌘↓, ⌥→ | which navigation keys produce a `CMD` at all (a probe, see findings) |
 | `pbcopy`, ⌘V, ⌘S | the file has the pasted text |

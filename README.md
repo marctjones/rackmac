@@ -11,6 +11,7 @@ design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
 
 ## Run
 
+    git clone --recurse-submodules https://github.com/marctjones/rackmac.git   # rally/ is a submodule
     racket main.rkt [file ...]
     raco test tests            # 1,000+ tests; none opens a dialog or waits for a click
 

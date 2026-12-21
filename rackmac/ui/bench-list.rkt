@@ -21,7 +21,7 @@
 ;; rows from a pure layout function, the height taken from that same layout.
 (require racket/class racket/gui/base racket/list racket/string
          "tokens.rkt" "icons.rkt" "layout.rkt" "../theme.rkt" "context-menu.rkt"
-         "../projection.rkt" (except-in "gfx.rkt" text-width) (prefix-in gfx: (only-in "gfx.rkt" text-width)))
+         "../projection.rkt" (except-in "../../rally/gfx.rkt" text-width) (prefix-in gfx: (only-in "../../rally/gfx.rkt" text-width)))
 (provide bench-list% bench-row% find-next-row
          layout-bench-rows draw-bench-list (struct-out bench-slot)
          add-bench-row! set-bench-row-label! bench-row-label bench-row-data

@@ -5,15 +5,14 @@
 ;; with the keyboard, or the one that had it last (the palette takes the keyboard to run a
 ;; command). Routing Copy, Select All, Find and Save to it belongs in those commands, which are
 ;; in commands.rkt (Track 1, at rd-surface); this module gives them the pieces.
-(require racket/class racket/gui/base
+(require racket/class
          "../../projection.rkt" "../../command.rkt" "../../editor.rkt" "../../context-menu.rkt"
          (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!))
 (provide focused-text-projection current-projection open-as-document!)
 
 ;; The focused control when it is a text projection, else #f.
 (define (focused-text-projection)
-  (define w (get-top-level-focus-window))
-  (define o (and w (send w get-focus-object)))
+  (define o (focused-object))
   (and o (is-a? o text-projection<%>) o))
 
 (define (current-projection) (or (focused-text-projection) (last-focused-projection)))

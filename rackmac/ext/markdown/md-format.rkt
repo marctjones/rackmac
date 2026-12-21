@@ -9,7 +9,7 @@
 ;; (inline-format.rkt). They read and edit
 ;; the note through rackmac/api (md-doc.rkt), so they work on a note in the
 ;; text engine (G3; markdown-text-editable?).
-(require racket/class "../../buffer-api.rkt" (only-in racket/gui/base get-text-from-user)
+(require racket/class "../../buffer-api.rkt" (only-in "../../command.rkt" text-prompt)
          racket/string
          "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "md-doc.rkt" "md-view-commands.rkt" "../../document-kind.rkt"
          "md-heading-state.rkt" (only-in "md-view.rkt" markdown-view) "../../../rackmac-markdown/main.rkt")
@@ -75,7 +75,7 @@
 ;; current one (or "") is offered; the answer is a string, "" to remove the link, or #f to leave
 ;; it. A parameter so tests answer it.
 (define md-link-prompt
-  (make-parameter (lambda (current) (get-text-from-user "Insert Link" "Address:" #f (or current "")))))
+  (make-parameter (lambda (current) (text-prompt "Insert Link" "Address:" (or current "")))))
 
 ;; The range of a link's visible text.
 (define (link-text-range l)

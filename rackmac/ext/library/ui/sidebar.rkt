@@ -13,7 +13,7 @@
 ;; the drawing layer (ui/gfx.rkt), so tests render to a bitmap-dc% without showing a window.
 (require racket/class racket/gui/base
          "../../../ui/tokens.rkt" "../../../ui/icons.rkt" "../../../ui/layout.rkt" "../../../theme.rkt" "../../../command.rkt" "../../../ui/bench-list.rkt"
-         (except-in "../../../ui/gfx.rkt" text-width))
+         (except-in "../../../../rally/gfx.rkt" text-width))
 (provide filter-row% section-header% rule-column%
          draw-filter-row draw-section-header)
 

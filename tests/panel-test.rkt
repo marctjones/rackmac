@@ -102,7 +102,7 @@
   (check-equal? (send lst row-depth-at 2) 1 "a child is drawn indented under its parent"))
 
 (test-case "columns: the first takes the width the narrow later ones leave"
-  (local-require (only-in "../rackmac/ui/controls/list.rkt" column-layout))
+  (local-require (only-in "../rally/host/gui/list.rkt" column-layout))
   (define cols (column-layout 500 2 '(110) #t))
   (define w0 (cadr (car cols))) (define w1 (cadr (cadr cols)))
   (check-true (> w0 (* 2 w1)) "the row's text is the wide column")
@@ -198,7 +198,7 @@
 
 ;; ---- forms, the dialog place, document views ---------------------------------------------------
 
-(require racket/file "../rackmac/patch.rkt" "../rackmac/panels.rkt" "../rackmac/editor.rkt")
+(require racket/file "../rackmac/patch.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/editor.rkt")
 
 (test-case "a form in a dialog: check box, choice, text and number fields read and change their values"
   (define state (make-hasheq '((wrap . #t) (paper . a4) (name . "Pat") (width . 72))))

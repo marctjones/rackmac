@@ -26,7 +26,7 @@
 ;; state that is not a Markdown note.
 (require racket/list
          "../../text-lib.rkt" "../../text-engine/view-kinds.rkt" "../../text-engine/caret-stops.rkt"
-         (only-in "../../text-engine/view.rkt" view-clipboard-owner)
+         (only-in "../../text-engine/view-core.rkt" view-clipboard-owner)
          (only-in "../../text-engine/edit-planners.rkt" register-edit-planner! register-clipboard-filter!)
          (only-in "../../text-engine/structure.rkt" state-has-structure? state-structure structure-provider structure-root
                   structure-provider-name)

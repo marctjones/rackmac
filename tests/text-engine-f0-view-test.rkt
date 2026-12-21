@@ -16,7 +16,7 @@
          "../rackmac/ext/markdown/md-engine-folds.rkt" "../rackmac/ext/markdown/md-engine-styles.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
-         "../rackmac/ui/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
+         "../rally/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
          "../rackmac-text/main.rkt")
 

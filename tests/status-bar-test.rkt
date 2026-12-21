@@ -3,10 +3,11 @@
 ;; message truncation, narrow widths, colors at 1x/2x light/dark), then the real (hidden)
 ;; window: segment text, hover hints, click hit-testing, the Line Endings command, the word-
 ;; count cache, and an extension's own segment.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/list racket/draw racket/file racket/string
+(require rackunit "picker-driver.rkt" racket/class racket/gui/base racket/list racket/draw racket/file racket/string
          "../rackmac/ui/status-bar.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/layout.rkt"
          "../rackmac/theme.rkt" "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/owner.rkt" "../rackmac/hook.rkt" "../rackmac/command.rkt"
@@ -183,24 +184,16 @@
 
 ;; ---- clicking: real geometry, real commands ------------------------------------------------
 
-(define (dialog-window) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
+;; Drives the picker `thunk` opens (the palette asking a command's argument, or `pick`) with
+;; `script`, through picker-driver.rkt as tests/picker-test.rkt does; a watchdog closes it so a
+;; regression fails this test instead of hanging the suite.
+(define (with-dialog script thunk) (run-picker thunk script #:watchdog-ms 5000))
 
-;; Drives whatever modal dialog `thunk` pops (get-text-from-user or the `pick` picker) with
-;; `script`, the same way tests/picker-test.rkt drives `pick` directly; a watchdog closes it
-;; so a regression fails this test instead of hanging the suite.
-(define (with-dialog script thunk)
-  (define done? #f)
-  (define step
-    (new timer% [interval 15]
-         [notify-callback (lambda ()
-                            (define d (dialog-window))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t) (send step stop) (script d)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog-window)) (when d (send d show #f)))]))
-  (send watchdog start 5000 #t)
-  (begin0 (thunk) (send step stop) (send watchdog stop)))
-
-(define (escape! d) (send d on-subwindow-char d (new key-event% [key-code 'escape])))
+;; The picker is a Rally window; its session (current-picker) takes the keys (rackmac/picker.rkt).
+(define (picker-key! d code) (send d key! (if (eqv? code #\return) 'enter code)))
+(define (escape! d) (picker-key! d 'escape))
+;; Go to Line declares its line number: the palette asks for it, then the command runs.
+(define (line-one! d) (send d type! "1") (picker-key! d #\return))
 
 (define (segment-rect name)
   (define w (send sb get-width)) (define h (send sb get-height))
@@ -231,7 +224,7 @@
 
 (test-case "clicking Ln/Col opens Go to Line"
   (doc "hello")
-  (check-eq? (with-dialog escape! (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
+  (check-eq? (with-dialog line-one! (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
              'goto-line))
 
 (test-case "clicking Language opens the Language picker"
@@ -269,9 +262,8 @@
 ;; ---- Line Endings: an undoable, saved conversion -------------------------------------------
 
 (define (pick-next-then-enter! d)
-  (define tf (first (send d get-children)))
-  (send d on-subwindow-char tf (new key-event% [key-code 'down]))
-  (send d on-subwindow-char tf (new key-event% [key-code #\return])))
+  (picker-key! d 'down)
+  (picker-key! d #\return))
 
 (test-case "Line Endings converts LF to CRLF, and the file is rewritten on Save"
   (define b (doc "a\nb"))
@@ -315,7 +307,7 @@
   (doc "hello")
   (send sb on-char (new key-event% [key-code 'right]))       ; the first clickable segment: Ln/Col
   (check-eq? (before-command-of
-              (lambda () (with-dialog escape! (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
+              (lambda () (with-dialog line-one! (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
              'goto-line))
 
 ;; ---- nothing open (first live look, 2026-09-26: "0 words · Plain Text · 100%") ----------------

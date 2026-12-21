@@ -22,7 +22,7 @@
 ;; if nothing (a Save, Don't Save) made the backup stale meanwhile. Its backup keeps the text and the
 ;; file's encoding apart (the `format` field and a UTF-8 payload, below), so it never encodes the
 ;; text as the file is and a Latin-1 file holding a character Latin-1 lacks still has a backup.
-(require racket/class racket/gui/base racket/path racket/file racket/os racket/list racket/port racket/system
+(require racket/class racket/path racket/file racket/os racket/list racket/port racket/system
          "hook.rkt" "settings.rkt" "platform.rkt" "fileio.rkt" "editor.rkt" "mode.rkt"
          (only-in "text-lib.rkt" text-length text-byte-length text-ref-string)
          (only-in "text-engine/document.rkt" engine-document-of)
@@ -30,9 +30,9 @@
          (only-in "backup-restorers.rkt" backup-restorer-ref)
          (only-in "eval.rkt" failed-builtin-extensions builtins-wanted)
          (only-in "buffer-caret.rkt" buffer-selection-or-false text-model-document)
-         (only-in "ui/layout.rkt" dialog-border dialog-spacing bar-spacing)
-         (only-in "ui/controls/main.rkt" label-control% checkbox-control% button-control% focus-margin))
-(provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot! make-recovery-dialog
+         (only-in "host.rkt" call-after call-soon)
+         (only-in "ui/recovery-dialog.rkt" recovery-dialog))
+(provide (struct-out snapshot) recovery-dir list-snapshots delete-snapshot!
          recovery-decide! recover-on-launch! enable-autosave-recovery! add-hooks-or-none!
          snapshot-buffer! autosave-buffer! forget-buffer-snapshot! buffer-recovery-id
          autosave-in-flight? backup-slice-chars)
@@ -286,7 +286,7 @@
 
 ;; ---- autosave timer (#75): debounced, only while modified ---------------------------------
 
-(define timers (make-weak-hasheq))  ; document -> timer%, mirrors buffer.rkt's highlight-timer
+(define timers (make-weak-hasheq))  ; document -> the cancel thunk of its pending autosave (host.rkt's call-after)
 
 ;; A failed autosave (full disk, unwritable folder) goes to the Activity log once, not every
 ;; tick; after a write succeeds again, the next failure is reported afresh.
@@ -323,16 +323,14 @@
      (hash-set! pending-ids b id)
      (define s (engine-capture b id))
      (define gen (hash-ref generations b 0))
-     (define es (current-eventspace))
      (ensure-recovery-dir!)
      (hash-set! in-flight b #t)
      (thread
       (lambda ()
         (define result (with-handlers ([(lambda (e) #t) values]) (write-payload-temp! s (snapshot-text s))))
-        (parameterize ([current-eventspace es])
-          (queue-callback (lambda () (finish-autosave! b id gen result))))))]))
+        (call-soon (lambda () (finish-autosave! b id gen result)))))]))
 
-;; On the GUI thread, once the worker is done: the file goes in place if the backup is still
+;; On the host's thread, once the worker is done: the file goes in place if the backup is still
 ;; wanted, and is deleted if not.
 (define (finish-autosave! b id gen result)
   (hash-remove! in-flight b)
@@ -351,15 +349,19 @@
     (hash-remove! again b)
     (autosave-buffer! b)))
 
-;; Restarted on every edit (racket/gui's timer% start replaces a pending one-shot), so a burst
-;; of keystrokes writes one snapshot after things go quiet, not one per keystroke.
+;; Restarted on every edit (the pending one is cancelled), so a burst of keystrokes writes one
+;; snapshot after things go quiet, not one per keystroke.
+(define (cancel-autosave! b)
+  (define cancel (hash-ref timers b #f))
+  (when cancel
+    (hash-remove! timers b)
+    (cancel)))
 (define (schedule-autosave! b)
   (define secs (setting-ref 'autosave-interval))
+  (cancel-autosave! b)
   (when secs
-    (define t (or (hash-ref timers b #f)
-                  (let ([t (new timer% [notify-callback (lambda () (autosave-buffer! b))])])
-                    (hash-set! timers b t) t)))
-    (send t start (inexact->exact (round (* secs 1000))) #t)))
+    (hash-set! timers b (call-after (* secs 1000)
+                                    (lambda () (hash-remove! timers b) (autosave-buffer! b))))))
 
 ;; ---- save/close (#76) ----------------------------------------------------------------------
 
@@ -373,8 +375,7 @@
 ;; find the closed document still marked modified and write the backup back a moment later, so
 ;; the next launch offers a document the person chose not to keep (tests/workflow-test.rkt).
 (define (on-changes-discarded b)
-  (define t (hash-ref timers b #f))
-  (when t (send t stop))
+  (cancel-autosave! b)
   (forget-buffer-snapshot! b))   ; also makes a backup still being written stale
 
 ;; Adds each (hook-name proc) of `pairs`, all or nothing: if anything raises, what this call added is taken back and the
@@ -495,42 +496,14 @@
                (send b get-name) why)
       (message "Restored ~a from an automatic backup." (send b get-name))))
 
-;; A real dialog: one row per recovered document, a checkbox defaulting to Restore, one OK
-;; button that applies every row's current choice. Its label, checkboxes and button are Rackmac's
-;; own controls (ui/controls/; docs/TEXT-ENGINE-DESIGN.md §8, "The chrome", step 2). OK is the
-;; default button (Return presses it) and has the focus when the dialog opens, so a stray Space
-;; presses OK rather than turning the first document's Restore off.
-;; -> (values dialog decisions-thunk checkboxes ok-button), made but not shown (tests use it so).
-(define (make-recovery-dialog snaps)
-  (define decisions (make-hash (for/list ([s (in-list snaps)]) (cons (snapshot-id s) 'restore))))
-  (define dlg (new dialog% [label "Recover Documents"] [parent (ui-parent)] [width 460]
-                   [border dialog-border] [spacing (- dialog-spacing (* 2 focus-margin))]))
-  (new label-control% [parent dlg]
-       [label (if (= (length snaps) 1)
-                 "Rackmac closed before this document was saved:"
-                 "Rackmac closed before these documents were saved:")])
-  (define boxes
-    (for/list ([s (in-list snaps)])
-      (define row (new horizontal-panel% [parent dlg] [alignment '(left center)] [stretchable-height #f]
-                       [spacing (- bar-spacing (* 2 focus-margin))]))
-      (new label-control% [parent row]
-           [label (format "~a — ~a" (snapshot-display-name s) (mode-display-name (snapshot-language s)))])
-      (new checkbox-control% [parent row] [label "Restore"] [value #t]
-           [callback (lambda (cb e) (hash-set! decisions (snapshot-id s) (if (send cb get-value) 'restore 'discard)))])))
-  (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]))
-  (define ok (new button-control% [parent buttons] [label "OK"] [default? #t]
-                  [callback (lambda (b e) (send dlg show #f))]))
-  (values dlg (lambda () (hash-map decisions cons)) boxes ok))
-
-(define (recovery-dialog snaps)
-  (define-values (dlg decisions boxes ok) (make-recovery-dialog snaps))
-  (queue-callback (lambda () (send ok focus)))   ; runs once the modal dialog is up
-  (send dlg show #t)
-  (decisions))
-
 ;; "Restore or Discard each" (#77's acceptance criterion), as a parameter so tests and scripts
 ;; can answer without the real dialog -- (listof snapshot) -> (listof (cons id 'restore/'discard)).
-(define recovery-decide! (make-parameter recovery-dialog))
+;; The dialog (ui/recovery-dialog.rkt) is a Rally window, on whichever host Rally runs.
+(define (ask-recovery snaps)
+  (recovery-dialog (for/list ([s (in-list snaps)])
+                     (list (snapshot-id s)
+                           (format "~a — ~a" (snapshot-display-name s) (mode-display-name (snapshot-language s)))))))
+(define recovery-decide! (make-parameter ask-recovery))
 
 ;; #t when process `pid` exists. macOS/Linux: `kill -0` (sends nothing, only checks). Where
 ;; that cannot be run (Windows, deferred) the answer is #f, so snapshots are still offered as

@@ -14,7 +14,7 @@
 ;; line), so Find, Copy, Word Count and spell checking see the words, and the caret steps over it whole.
 ;; This module lays the grid out and draws it on a ui/gfx.rkt surface.
 (require racket/class racket/draw racket/list racket/string racket/math
-         "model/model.rkt" "../../ui/gfx.rkt" "../../ui/tokens.rkt")
+         "model/model.rkt" "../../../rally/gfx.rkt" "../../ui/tokens.rkt")
 (provide table-plain-text table-layout table-box draw-table! table-column-widths
          (struct-out tlay))
 
