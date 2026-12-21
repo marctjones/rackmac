@@ -1,10 +1,11 @@
 #lang racket/base
 ;; Editing commands and key dispatch, driven through the real registry with real
 ;; engine tabs (no window needed) and synthetic key events.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: Rally's host is the headless one; racket/gui is never loaded
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "rally-window.rkt" fake-key-event%))   ; key events made by hand
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
-(require rackunit racket/class racket/gui/base racket/list racket/file
+(require rackunit racket/class racket/list racket/file
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/platform.rkt"
          "../rackmac/mode.rkt" "../rackmac/hook.rkt"
@@ -91,11 +92,11 @@
 ;; ---- key events ------------------------------------------------------------
 
 ;; Synthetic key events. #:cmd and #:alt describe macOS (meta-down = Command, alt-down =
-;; Option). For Windows use `wkev`, which builds events the way racket/gui delivers them
+;; Option). For Windows use `wkev`, which builds events the way Windows delivers them
 ;; there: Alt arrives as meta-down, and AltGr as Ctrl+Alt with control+meta-is-altgr set.
 (define (kev code #:cmd [cmd #f] #:ctrl [ctrl #f] #:alt [alt #f] #:shift [shift #f]
              #:other-shift [os #f] #:altgr [ag #f])
-  (define e (new key-event% [key-code code] [meta-down cmd] [control-down ctrl]
+  (define e (new fake-key-event% [key-code code] [meta-down cmd] [control-down ctrl]
                  [alt-down alt] [shift-down shift]))
   (when os (send e set-other-shift-key-code os))
   (when ag (send e set-other-altgr-key-code ag))
@@ -103,7 +104,7 @@
 
 (define (wkev code #:ctrl [ctrl #f] #:alt [alt #f] #:shift [shift #f] #:other-shift [os #f]
               #:altgr-char? [altgr? #f])
-  (define e (new key-event% [key-code code] [control-down (or ctrl altgr?)]
+  (define e (new fake-key-event% [key-code code] [control-down (or ctrl altgr?)]
                  [meta-down (or alt altgr?)] [shift-down shift]))
   (when altgr? (send e set-control+meta-is-altgr #t))
   (when os (send e set-other-shift-key-code os))

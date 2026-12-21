@@ -9,15 +9,24 @@
          racket/contract/base
          "rally-app.rkt"                 ; the window shell; its first require installs the Rally host's services
          "editor.rkt" "eval.rkt" "hook.rkt" (only-in "host.rkt" call-after)
+         (only-in "builtin-extensions.rkt" builtin-compile-deps)
          "saving.rkt"                    ; Save, Close and Quit
          "recovery.rkt"                  ; crash recovery's offer, first on launch-documents-opened
          "stop.rkt"                      ; a stopped command's document goes back as it was (A3, #615)
          "ui/settings-dialog.rkt"        ; File > Settings…
+         (only-in "panel.rkt" document-text-reader)
+         (only-in "text-first.rkt" text-first-read)
          "ui/appearance-menu.rkt"        ; View > Editor Theme
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the text engine
          "show-definition.rkt"           ; right-click > Show Definition opens where a thing was defined
          "smoke.rkt")                    ; #286: RACKMAC_SMOKE=1 checks startup and exits
+;; A described document view reads its file as text first: an open tab's text, else the file (text-first.rkt).
+(document-text-reader text-first-read)
+
+;; Never instantiated: makes `raco make main.rkt` compile every built-in (the loader loads them dynamically).
+(builtin-compile-deps)
+
 (provide (contract-out
           [main (-> (listof path-string?) any)]
           [launch-documents! (->* ((listof path-string?)) (#:launch-points? boolean?) any)]))

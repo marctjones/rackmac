@@ -14,7 +14,6 @@
                   buffer-length buffer-substring))
 
 ;; Edits and reads through the seam: every tab is an engine tab (G2).
-(require )   ; the autosave timer runs on racket/gui's loop, which pump-for! turns
 (require (only-in "../rackmac/lang-plain-text.rkt"))   ; its setting, set by a test below
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; the Markdown engine Language
 ;; An engine tab's autosave runs on a worker: wait for it, as recovery-engine-test does.

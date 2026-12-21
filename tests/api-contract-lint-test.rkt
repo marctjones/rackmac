@@ -36,7 +36,7 @@
 ;;   RACKMAC_API_LINT_MODULE=/path/to/rackmac/api-scratch.rkt raco test tests/api-contract-lint-test.rkt
 ;; Compile first (`raco make rackmac/api.rkt`); from source alone this loads a great deal.
 (require "isolated-home.rkt")   ; the app doors' defining modules read settings when instantiated (below)
-(require rackunit racket/list racket/path racket/runtime-path racket/string (only-in racket/gui/base make-gui-namespace))
+(require rackunit racket/list racket/path racket/runtime-path racket/string)
 
 (define-runtime-path default-api "../rackmac/api.rkt")
 (define api-file
@@ -213,9 +213,8 @@
           'fx-underline "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"))
 
 ;; The module's value for an export: the DEFINING module's instance.
-;; One namespace for all of them, with this process's racket/gui/base attached: the app doors' defining modules load the
-;; GUI, which a process instantiates once.
-(define value-namespace (make-gui-namespace))
+;; One namespace for all of them.
+(define value-namespace (make-base-namespace))
 (define (defined-value e)
   (parameterize ([current-namespace value-namespace])
     (dynamic-require (export-source-file e) (export-source-name e))))

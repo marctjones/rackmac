@@ -25,7 +25,6 @@
 ;; The modules allowed to make such calls, relative to the checkout, with the guard and the fallback.
 (define allowed
   (hash
-   "rackmac/ext/word/docx-view.rkt" "NSTextView for editing a Word document; off elsewhere (docx-view-available? is (mac?)). Portable fix: F5b, the Word view on the engine."
    "rackmac/ext/spelling/spell-mac.rkt" "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
    "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."
    "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
@@ -70,7 +69,6 @@
    "rally-platform search's SQLite: loads the bundled library by its path, only when search is used (rally #90)."
    "rally/fonts.rkt" "registers the bundled Inter for the process: CoreText on macOS, fontconfig on Linux, GDI on Windows, each chosen by (system-type 'os) and each failure answering #f, when the system font is used instead."
    "rally/host/gui/input-method-cocoa.rkt" "inline composition through the canvas view's NSTextInput calls; only when (system-type 'os) is macosx, else attach answers #f and the system's own composition window shows, as before."
-   "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
    "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
    "rackmac/ext/markdown/md-links-open.rkt""/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."

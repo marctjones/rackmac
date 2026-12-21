@@ -1,5 +1,7 @@
 # Spike tab-spike-grid: a painted grid against an NSTableView, for the table editor
 
+_The prototype ran on racket/gui and was removed with it (#793, 2026-12-21); the results below stand. To read or run it: `git show 92d3657:docs/spikes/table-grid.rkt`, with racket/gui installed._
+
 _Track 4, `docs/TABULAR-MODE-DESIGN.md` §9. Prototype: `docs/spikes/table-grid.rkt`. Tested 2026-10-17 on macOS 27.0.1,
 Apple Silicon, Racket 9.3 [cs], a 1470 × 923 pt display at 2×, the system in dark mode. The machine was shared with
 five other Claude sessions, so timings vary from run to run; every timing below is a range over several runs._

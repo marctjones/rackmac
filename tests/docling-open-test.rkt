@@ -6,7 +6,7 @@
 ;; overwritten, and docling's own error text is reported.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/list racket/string racket/gui/base racket/runtime-path racket/port
+(require rackunit racket/file racket/class racket/list racket/string racket/runtime-path racket/port
          "../rackmac/editor.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt" "../rackmac/command.rkt"
          "../rackmac/ext/docling/docling-open.rkt")
 

@@ -111,7 +111,6 @@
   `((close-tab ,documents) (save-as ,documents) (print-document ,documents)
     (reload-from-disk ,on-disk)
     (export-pdf ,text-documents)
-    (export-slides-pdf ()) (show-slides ()) (present-slides ())   ; a note whose front matter makes it a deck: none here
     (paste ,(append editable-documents '(docx))) (select-all ,documents)
     (select-line ,text-documents)
     (find ,documents) (find-next ,documents) (find-previous ,documents)

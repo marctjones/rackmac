@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The loader holds the menus while it loads or unloads (menu-registry.rkt's call-with-menus-held): the
 ;; registrations inside ask for a rebuild many times and the bar is rebuilt once, at the end. On Windows each
-;; rebuild leaks every menu's USER handle (racket/gui removes menus without destroying them), and a smoke
+;; rebuild leaked every menu's USER handle under racket/gui (gone since #793), and a smoke
 ;; reload of every built-in once reached the 10,000-handle limit and crashed.
 (require rackunit "../rackmac/menu-registry.rkt")
 

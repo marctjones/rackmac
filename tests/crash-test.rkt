@@ -41,7 +41,7 @@
        (subprocess #f #f #f racket-exe worker-path "edit" path text (number->string interval)))
      (close-output-port in)
      ;; Returns as soon as the line arrives, so the deadline only matters when something is
-     ;; wrong -- or on a slow CI runner, where starting Racket and racket/gui alone can take
+     ;; wrong -- or on a slow CI runner, where starting Racket and the app alone can take
      ;; several seconds, hence the longer budget there (as in pathological-test.rkt). The line
      ;; must be the FIRST one: anything else on stdout would break the worker protocol.
      (define line (sync/timeout autosave-deadline-seconds (read-line-evt out)))

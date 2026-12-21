@@ -3,7 +3,7 @@
 ;; `raco make` of the app compiles every built-in); tests load built-ins through the real loader.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in compiler/cm managed-compile-zo) rackunit racket/file racket/list racket/path racket/port racket/runtime-path racket/gui/base
+(require (only-in compiler/cm managed-compile-zo) rackunit racket/file racket/list racket/path racket/port racket/runtime-path
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/builtin-extensions.rkt"
          (only-in (submod "../rackmac/eval.rkt" for-tests) compiled-builtin-names add-dependent! share-from-extension! exn:needs-extension?
                   extension-resolver embedded-prefix test-builtin-root)
@@ -167,7 +167,6 @@
   ;; compile-deps is a submodule nothing instantiates: requiring the app must not make a first instance of a
   ;; built-in, or the loader's would be the second.
   (define ns (make-base-empty-namespace))
-  (namespace-attach-module (current-namespace) 'racket/gui/base ns)
   (parameterize ([current-namespace ns])
     (dynamic-require (build-path root "rackmac" "app.rkt") #f)
     (check-true (module-declared? (simplify-path (build-path root "rackmac" "eval.rkt")) #f)

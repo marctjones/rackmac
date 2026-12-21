@@ -4,7 +4,7 @@
 ;; (picker.rkt's existing, separately-tested behavior -- see tests/picker-test.rkt).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/file racket/class racket/gui/base racket/path racket/list
+(require rackunit racket/file racket/class racket/path racket/list
          "../rackmac/ext/library/folders.rkt" "../rackmac/editor.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt")
 

@@ -115,10 +115,19 @@
     (define/public (get-x) x)
     (define/public (get-y) y)
     (define/public (get-time-stamp) time-stamp)
-    (define/public (get-other-shift-key-code) #f)
-    (define/public (get-other-altgr-key-code) #f)
-    (define/public (get-other-shift-altgr-key-code) #f)
-    (define/public (get-other-caps-key-code) #f)))
+    ;; what the key would type with Shift, AltGr (Option), both, or Caps Lock; and Windows' AltGr flag
+    (define other-shift #f) (define other-altgr #f) (define other-shift-altgr #f) (define other-caps #f)
+    (define altgr? #f)
+    (define/public (get-other-shift-key-code) other-shift)
+    (define/public (set-other-shift-key-code c) (set! other-shift c))
+    (define/public (get-other-altgr-key-code) other-altgr)
+    (define/public (set-other-altgr-key-code c) (set! other-altgr c))
+    (define/public (get-other-shift-altgr-key-code) other-shift-altgr)
+    (define/public (set-other-shift-altgr-key-code c) (set! other-shift-altgr c))
+    (define/public (get-other-caps-key-code) other-caps)
+    (define/public (set-other-caps-key-code c) (set! other-caps c))
+    (define/public (get-control+meta-is-altgr) altgr?)
+    (define/public (set-control+meta-is-altgr on?) (set! altgr? on?))))
 
 ;; A mouse event as the text engine reads one (view-core.rkt's on-event): racket/gui's mouse-event% fields, and
 ;; mod-down.

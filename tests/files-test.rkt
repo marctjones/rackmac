@@ -1,13 +1,13 @@
 #lang racket/base
 ;; Reload from Disk, Save All, and the large-file guard.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: Rally's host is the headless one; racket/gui is never loaded
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "rally-window.rkt" pump! pump-for!))   ; Rally's loop
 (require rackunit racket/class racket/file racket/string
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/buffer.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text set-buffer-selection! buffer-selection-start
                   text-engine-buffer?)
-         (only-in racket/gui/base sleep/yield)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle? code-color-spans))   ; the engine's colors (E1)
 
 (define dir (make-temporary-file "rm-files~a" 'directory))
@@ -68,7 +68,7 @@
 
 ;; An engine code tab colors on a worker: wait until it is done.
 (define (colored! b)
-  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (sleep/yield 0.005) (loop (add1 n)))))
+  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (pump-for! 0.005) (loop (add1 n)))))
 
 (test-case "large files open without syntax coloring, with a message"
   (parameterize ([large-file-threshold 50])

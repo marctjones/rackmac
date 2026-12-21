@@ -1,5 +1,7 @@
 # Spike #422: an embedded web view (WKWebView) in a Rackmac pane
 
+_The prototype ran on racket/gui and was removed with it (#793, 2026-12-21); the results below stand. To read or run it: `git show 92d3657:docs/spikes/webview-embed.rkt`, with racket/gui installed._
+
 _Milestone E22.M1, epic E22 Publishing (#429). Prototype: `docs/spikes/webview-embed.rkt`. Tested 2026-09-28 on
 macOS 26 (Darwin 25.6), Apple Silicon, Racket 9.3 [cs]._
 

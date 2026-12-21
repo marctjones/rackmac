@@ -2,9 +2,10 @@
 ;; Scribble as a Language (#419, rackmac/lang-scribble.rkt): chosen by extension or by a first
 ;; line of `#lang scribble/...`, listed in Set Language and the status bar, colors `@` forms
 ;; apart from prose, and Toggle Comment and Enter understand `@`.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: Rally's host is the headless one; racket/gui is never loaded
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/list
+(require (only-in "rally-window.rkt" pump! pump-for!))   ; Rally's loop
+(require rackunit racket/class racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/modes.rkt"
          "../rackmac/status.rkt" "../rackmac/ext/base/status-defaults.rkt"
@@ -108,7 +109,7 @@
       (check-true (<= 0 (car s) (cadr s) (string-length text)) (format "~s ~s" text s)))))
 
 (define (colored! b)
-  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (sleep/yield 0.005) (loop (add1 n)))))
+  (let loop ([n 0]) (unless (or (code-colors-idle? b) (> n 2000)) (pump-for! 0.005) (loop (add1 n)))))
 (define (key-at b pos)                          ; the engine's color key of the character at pos, or #f
   (for/first ([s (in-list (code-color-spans b))] #:when (and (<= (car s) pos) (< pos (cadr s)))) (caddr s)))
 

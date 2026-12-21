@@ -11,8 +11,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class  racket/string racket/file
-           ; the racket/gui host: its clipboard and loop
+(require rackunit racket/class racket/string racket/file
          "../rackmac/ext/tables/paste-table.rkt" "../rackmac/paste-dispatch.rkt" "../rackmac/pasteboard.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac-markdown/main.rkt"

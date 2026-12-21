@@ -23,8 +23,7 @@
 
 (define-runtime-path wiki-ui "../rackmac/ext/library/wiki-ui.rkt")
 
-;; Waits run both loops: the frame's (racket/gui, until #795 ports this test to Rally's host) and
-;; Rally's, where the Library's call-soon runs.
+;; Waits run Rally's loop, where the window and the Library's call-soon run.
 (define f (open-test-window!))
 (pump!)
 

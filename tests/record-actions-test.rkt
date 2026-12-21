@@ -5,8 +5,9 @@
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
 (require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "rally-window.rkt" fake-key-event%))   ; key events made by hand
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-end set-buffer-selection!))
-(require rackunit "picker-driver.rkt" racket/class racket/gui/base
+(require rackunit "picker-driver.rkt" racket/class
          "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/keymap.rkt" "../rackmac/input.rkt" "../rackmac/hook.rkt"
          "../rackmac/platform.rkt" "../rackmac/ext/text-tools/record-actions.rkt")
@@ -35,7 +36,7 @@
 (define-command (rec-test-stops) #:help "Test." (run-command 'stop-recording))
 
 (define (key-press code #:shift [shift? #f] #:word-mod [word? #f])
-  (new key-event% [key-code code] [shift-down shift?]
+  (new fake-key-event% [key-code code] [shift-down shift?]
        [alt-down (and word? (mac?))] [control-down (and word? (not (mac?)))]))
 
 (test-case "commands are recorded in order; Stop finalizes the recording"

@@ -12,7 +12,7 @@
 ;;
 ;; The Settings… command (open-settings) opens it.
 (require racket/class racket/list
-         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt"
+         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt"
          "../definition-site.rkt" "../show-definition.rkt"
          "../../rally/signal.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
          "../../rally/controls/simple.rkt" "../../rally/elements/text-field.rkt"
@@ -20,6 +20,12 @@
          (only-in "../../rally/host/window.rkt" open-window window-close! window-closed? screens host-screen-h)
          "../../rally/theme/default.rkt"
          (only-in "tokens.rkt" current-appearance))
+
+;; ---- settings.rkt open in a tab ----------------------------------------------------------------
+;; The settings file is text first (rackmac/settings.rkt): when it is open in a tab, the tab is the
+;; text a change is computed from and where its patch goes (rackmac/text-first.rkt).
+(settings-text-reader (lambda (path) (text-first-read path)))
+(settings-file-writer (lambda (path old-text new-text edits) (text-first-write! path new-text edits)))
 (provide settings-view open-settings-window! settings-dialog-height-cap edit-settings-as-code!)
 
 (define (edit-settings-as-code!) (run-role-command! 'edit-settings))   ; Base's Customize with Code

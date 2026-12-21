@@ -16,8 +16,7 @@
          (only-in "../rackmac/ext/markdown/md-engine-inline.rkt" engine-follow-link!)
          (only-in "../rally/host/window.rkt" run-host-step!))
 
-;; Run both event loops for about `ms`: the frame's (racket/gui, until #795 ports this test to Rally's
-;; host) and Rally's, where the Library's call-soon runs.
+;; Run Rally's loop for about `ms`, where the Library's call-soon runs.
 (define (pump! [ms 20])
   (define until (+ (current-inexact-milliseconds) ms))
   (let loop ()

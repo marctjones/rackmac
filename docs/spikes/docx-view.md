@@ -1,5 +1,7 @@
 # Spike rd-spike-view: an NSTextView in a Rackmac pane, following a Racket model
 
+_The prototype ran on racket/gui and was removed with it (#793, 2026-12-21); the results below stand. To read or run it: `git show 92d3657:docs/spikes/docx-view.rkt`, with racket/gui installed._
+
 _Track 1, `docs/RICH-DOCUMENTS-DESIGN.md` §7.1. Prototype: `docs/spikes/docx-view.rkt`. Tested 2026-10-17 on
 macOS 27.0.1 (build 26A434, Darwin 27.0), Apple Silicon (arm64), Racket 9.3 [cs]._
 

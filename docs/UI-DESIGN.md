@@ -569,7 +569,7 @@ racket/gui's Cocoa clipboard maps every format name except `"TEXT"` to `org.rack
 `clipboard-client%` can only offer Racket-private types. Reading `NSPasteboard generalPasteboard`'s
 `dataForType:` directly through `ffi/unsafe/objc` (in the standard distribution; gui-lib uses it itself) returns
 `public.html` and `public.rtf` byte for byte, with `public.utf8-plain-text` beside them (probe:
-`docs/spikes/clipboard-objc.rkt`, run after placing HTML, RTF and text on the pasteboard). Writing is the
+`docs/spikes/clipboard-objc.rkt`, removed with racket/gui in #793 and kept in git at 92d3657, run after placing HTML, RTF and text on the pasteboard). Writing is the
 mirror image (`clearContents`, `setData:forType:` per type), so Copy as Rich Text can put HTML and plain Markdown
 together. Consequences: `paste-from-word` (#307) and `copy-rich` (#308) are built on a small `rackmac/pasteboard.rkt`
 (written for macOS so far, a parameter so tests run anywhere; Windows and Linux need their own rich types behind the

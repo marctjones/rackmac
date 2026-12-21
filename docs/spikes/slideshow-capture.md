@@ -1,5 +1,7 @@
 # Spike #425: capture a Slideshow file's slides as bitmaps, without Slideshow's window
 
+_The prototypes ran on racket/gui and were removed with it (#793, 2026-12-21); the results below stand. To read or run them: `git show 92d3657:docs/spikes/slideshow-capture.rkt` (and slideshow-worker.rkt), with racket/gui installed._
+
 _Milestone E22.M2, epic E22 Publishing (#429). Prototype: `docs/spikes/slideshow-capture.rkt` (driver and checks),
 `docs/spikes/slideshow-worker.rkt` (the sandboxed worker), samples and probes in `docs/spikes/slideshow-samples/`.
 Tested 2026-09-28 on macOS 26 (Darwin 25.6), Apple Silicon, Racket 9.3 [cs]._

@@ -10,7 +10,7 @@
 ;;  2. No `--text%` flag and no RACKMAC_TEXT_ENGINE, in a symbol or a string, anywhere.
 ;;  3. No `send` of a method only text% has, unless some class of ours defines that name. The receiver's type
 ;;     is not known to a reader, so the rule is by name: text%'s methods, minus those any other racket/gui class
-;;     also has (show, get-dc, refresh ...), minus those our own classes define (buffer% and the documents define
+;;     also has (show, get-dc, refresh ...; the list is data, textpct-methods.rktd), minus those our own classes define (buffer% and the documents define
 ;;     insert, undo, get-text ... for the engine). `is-modified?` and `set-modified` are the two names a tab
 ;;     keeps: it asks its document (wave 3, K).
 ;; The scan is shown to work at the end: it must fail a module that does `(new text%)` and pass one whose
@@ -140,40 +140,12 @@
   (for/list ([a (in-list (info-atoms i))] #:when (regexp-match? flag-rx (caddr a)))
     (list mod (car a) (caddr a))))
 
-;; The methods text% has and no other racket/gui class has. Loaded when first asked: only the class
-;; descriptions are read, nothing is opened on the screen.
+;; The methods text% has and no other racket/gui or racket/draw class has, as data (tests/textpct-methods.rktd,
+;; written from racket/gui when it left Rackmac, #793): nothing here loads racket/gui.
+(define-runtime-path text%-methods-file "textpct-methods.rktd")
 (define text%-only-methods
-  (let ([cache #f])
-    (lambda ()
-      (or cache
-          (let ()
-            (define gui 'racket/gui/base)
-            (dynamic-require gui (void)) ; declare it, so module->exports can see it
-            (define-values (vars stxs) (module->exports gui))
-            (define (get n) (dynamic-require gui n (lambda () #f)))
-            (define names (for*/list ([phase (in-list (append vars stxs))] [e (in-list (cdr phase))]) (car e)))
-            (define draw 'racket/draw)           ; bitmap%, dc<%>, ... (racket/gui re-exports them)
-            (dynamic-require draw (void))
-            (define-values (dvars dstxs) (module->exports draw))
-            (define (get-draw n) (dynamic-require draw n (lambda () #f)))
-            (define draw-names (for*/list ([phase (in-list (append dvars dstxs))] [e (in-list (cdr phase))]) (car e)))
-            (define (methods-of c) (interface->method-names (if (class? c) (class->interface c) c)))
-            (define text-methods (list->set (methods-of (get 'text%))))
-            ;; every other class and interface of racket/gui/base, the editor family aside: its methods may
-            ;; be sent to something that is not a text%
-            (define others
-              (for/fold ([s (set)])
-                        ([n (in-list names)]
-                         #:when (let ([v (get n)]) (or (class? v) (interface? v)))
-                         #:unless (regexp-match? #rx"snip|editor|^text|pasteboard|style|keymap" (symbol->string n)))
-                (set-union s (list->set (methods-of (get n))))))
-            (define draw-others
-              (for/fold ([s (set)])
-                        ([n (in-list draw-names)]
-                         #:when (let ([v (get-draw n)]) (or (class? v) (interface? v))))
-                (set-union s (list->set (methods-of (get-draw n))))))
-            (set! cache (set-subtract text-methods others draw-others (list->set kept-methods)))
-            cache)))))
+  (let ([methods (list->set (call-with-input-file text%-methods-file read))])
+    (lambda () methods)))
 
 ;; The method names some class of ours defines, over a list of (module . info).
 (define (defined-by infos)

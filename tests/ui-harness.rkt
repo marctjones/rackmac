@@ -6,7 +6,6 @@
 ;; golden images, because font rasterization differs between machines.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require racket/class racket/draw racket/list
-           ; the racket/gui host: its canvas view, loop and clipboard
          "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/buffer-caret.rkt" text-model-document)
          (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt" code-colors-idle?))

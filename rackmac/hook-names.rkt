@@ -34,7 +34,6 @@
     (annotations-changed (document) #t "a document's comments or suggestions changed")
     (panels-changed () #t "a panel was registered or removed")
     (window-activated () #t "the window came to the front")
-    (main-window-changed () #f "another main window became the current one: frame.rkt's main-* accessors answer for it now")
     (text-copied (document text) #t "text was copied (Clipboard History records it)")
     ;; the three launch points (fast-path rule 5): run by app.rkt's main only, never by a test, each in load order
     (launch-enable () #t "launch: the built-ins have loaded, before the window is made: start timers, watchers, trackers")

@@ -3,11 +3,11 @@
 ;; to the Activity log; a file outside every Library folder asks first, declining runs nothing,
 ;; and nothing runs on open or on save (docs/PUBLISHING-DESIGN.md principle 4). The asking
 ;; dialog is a parameter, answered here. No window is created, no browser opened.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: Rally's host is the headless one; racket/gui is never loaded
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "rally-window.rkt" pump! pump-for!))   ; Rally's loop
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
-         racket/gui/base
          "../rackmac/ext/publishing/scribble-preview.rkt" "../rackmac/ext/publishing/scribble-build.rkt"
          "../rackmac/ext/library/folders.rkt" "../rackmac/settings.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt" (only-in "../rackmac/buffer-api.rkt" insert-text))
@@ -36,7 +36,7 @@
   (when t
     (thread-wait t)
     (let loop ([n 0])
-      (yield)
+      (pump! 1)
       (when (and (preview-building? (send b get-path)) (< n 500)) (sleep 0.01) (loop (add1 n)))))
   t)
 
@@ -176,7 +176,7 @@
     (set-current-buffer! b2)
     (insert-text " " b2)
     (send b2 save-to! (send b2 get-path))
-    (for ([i 20]) (yield) (sleep 0.01)))
+    (for ([i 20]) (pump! 1) (sleep 0.01)))
   (check-equal? spawns 0)
   (close-all!))
 

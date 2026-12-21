@@ -121,9 +121,10 @@ in `tools/extension-map.rkt`.
 
 A place an extension fills is a chain, never a single slot (hardening item 3): `make-chain` and `chain-add!` in
 `rackmac/owner.rkt` keep the entries newest first and remove each at its own extension's unload, so unloading one
-extension never drops or brings back another's entry. The sidebar, the start screen and the file-drop handlers
-(`rackmac/frame.rkt`) are chains. Other places that are lists with owner undo: the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
-`register-tab-note!` in `rackmac/frame.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
+extension never drops or brings back another's entry. The sidebar and the start screen are slots instead
+(`rackmac/sidebar-slot.rkt`, `rackmac/start-slot.rkt`): one feature fills each, and its unload takes the registration
+away. Other places that are lists with owner undo: the edit planners and clipboard filters keyed by document kind, the
+bars and tab notes (`register-bar!`, `register-tab-note!` in `rackmac/window-bars.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
 (`rackmac/smoke-registry.rkt`) and table formats (`rackmac/table/formats.rkt`).
 
 **Load order.** Built-ins load by `load-order` priority, lowest first, then by name: Base 10; Session and file changes
@@ -228,11 +229,11 @@ package; the Windows and Linux packages are not built yet.
 - `rally/` (Rally, named by the owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or
   on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls: the drawing layer
   (`rally/gfx.rkt`), the theme (`rally/theme.rkt`, colours, fonts and metrics as one immutable value), the shared
-  look and the text field's model at its top, and under `rally/host/gui/` the controls and inline input-method composition
-  (only `gui/` requires racket/gui). Nothing in `rally/` may require `rackmac/` (the layer lint's rule; rackmac-text is
-  the one library it uses). `rackmac/ui/controls/main.rkt` is Rackmac's side: it installs Rackmac's theme (tokens,
-  fonts, layout metrics) as rally's theme source and adds the two controls that draw Rackmac's icons. Tested by
-  `tests/controls-test.rkt`, `tests/gfx-test.rkt` and `tests/input-method-test.rkt`.
+  look, the elements and the native hosts (`rally/host/`: Cocoa, GTK, Windows and a headless one for tests). Nothing
+  in `rally/` may require `rackmac/` (the layer lint's rule; rackmac-text is the one library it uses), and Rackmac
+  never loads racket/gui (`tests/gui-free-test.rkt`, #793). Rackmac's side is `rackmac/rally-app.rkt` (the window
+  shell) and `rackmac/rally-host.rkt` (the host services it installs). Tested by `tests/gfx-test.rkt`, the tests on
+  `tests/rally-window.rkt` and Rally's own `rally/tests/`.
   Rally lives in its own repository, [marctjones/rally](https://github.com/marctjones/rally), with its milestones,
   issues, CI and its own tests (`rally/tests/`, run here by `raco test rally/tests`); `rally/` here is a git submodule
   pinned to one of its commits. Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
@@ -294,13 +295,15 @@ package; the Windows and Linux packages are not built yet.
   each and exits without showing the window; CI runs it on the bundle with Racket moved away.
   The icon is drawn by tools/app-icon.rkt; `racket tools/app-icon.rkt assets` rewrites the
   committed SVG masters and preview in assets/icon/ (a drift test compares them).
-- Every change adds or updates tests. Prefer behavior tests through the real registry and the real (hidden)
-  window (`tests/window-test.rkt`, `tests/toolbar-test.rkt` show how: `make-main-frame` without `show`,
-  drive controls with `command`, synthetic `key-event%`/`mouse-event%`, assert through hooks and state).
+- Every change adds or updates tests. Prefer behavior tests through the real registry and the app's window on
+  Rally's headless host (`tests/rally-window.rkt`: `open-test-window!`, `window-press!` with `#:mods '(mod)` for
+  Command on the Mac and Control elsewhere, `window-type!`, `pump-for!`; `tests/md-view-test.rkt` shows how), and
+  assert through hooks and state.
 - Generated docs have drift tests: the README shortcut table (`rackmac/cheatsheet.rkt`),
   `ROADMAP.md` (`racket tools/roadmap.rkt`). Regenerate them when they change. `tests/no-emacs-test.rkt` guards the default
   registry against Emacs vocabulary.
-- GUI test files `(require "no-front.rkt")` FIRST (before racket/gui) so tests never take keyboard focus.
+- GUI test files `(require "rally-window.rkt")` (or `"headless-host.rkt"`) FIRST, so Rally's host is the headless one:
+  nothing reaches the screen or takes keyboard focus, and racket/gui is never loaded.
 - Never launch the GUI (`racket main.rkt`), send keystrokes, or take screenshots from an automated agent.
   Visual checks are done by the maintainer session, announced to the owner first, launched with
   `RACKMAC_NO_FRONT=1` so the window never takes focus. **Exception:** when the owner directs a session to

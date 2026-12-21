@@ -91,12 +91,7 @@
   ((property b 'action))
   (void))
 
-;; One turn of each event loop that can hold the Library's call-soon work: Rally's host, and racket/gui's
-;; while it is loaded. tests/builtins.rkt loads the built-ins as plain modules, and the base extension's
-;; gui-host.rkt then routes host.rkt's call-soon to racket/gui (set-event-loop!). That route goes with
-;; racket/gui itself (#793); then this is run-host-step! alone. racket/gui is never loaded here.
+;; One turn of Rally's host loop, which holds the Library's call-soon work.
 (define (run-event-loops!)
   (run-host-step! #:timeout 0)
-  (when (module-declared? 'racket/gui/base #f)
-    ((dynamic-require 'racket/gui/base 'yield)))
   (void))

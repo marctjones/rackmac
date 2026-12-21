@@ -3,7 +3,8 @@
 ;; clipboard only ever sees plain text (every other type name is rewritten to
 ;; `org.racket-lang.<name>`), so the formats other apps put there -- a spreadsheet's or Word's
 ;; `public.html` -- are read through the Objective-C runtime, as the #282 spike did
-;; (docs/spikes/clipboard-objc.rkt). macOS only; elsewhere every rich type reads as absent and
+;; (docs/spikes/clipboard-objc.rkt, removed with racket/gui; `git show 92d3657:docs/spikes/clipboard-objc.rkt`).
+;; macOS only; elsewhere every rich type reads as absent and
 ;; paste stays plain text. Nothing here raises: a pasteboard that can't be read is "no rich data".
 ;;
 ;; The Objective-C reads belong behind Rally's clipboard service (rally#43; tech debt rackmac#776).

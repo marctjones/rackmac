@@ -6,7 +6,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
-(require rackunit racket/file racket/class racket/list racket/gui/base
+(require rackunit racket/file racket/class racket/list
          "../rackmac/recovery.rkt" "../rackmac/editor.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          "../rackmac/backup-restorers.rkt" "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-substring buffer-length)

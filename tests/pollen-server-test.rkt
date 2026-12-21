@@ -8,11 +8,11 @@
 ;; Activity log and never raises. That `raco pollen start` really serves a Pollen project is NOT
 ;; tested. No window is created, and no dialog: `with-pollen` fails any test that is asked without
 ;; answering.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: Rally's host is the headless one; racket/gui is never loaded
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
+(require (only-in "rally-window.rkt" pump! pump-for!))   ; Rally's loop
 (require (only-in "../rackmac/buffer-api.rkt" insert-text))
 (require rackunit racket/file racket/class racket/path racket/string racket/port racket/system
-         racket/gui/base
          "../rackmac/ext/publishing/pollen-server.rkt" "../rackmac/ext/publishing/pollen-detect.rkt" "../rackmac/ext/publishing/lang-pollen.rkt"
          "../rackmac/ext/publishing/scribble-build.rkt" "../rackmac/ext/library/folders.rkt" "../rackmac/settings.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
@@ -40,7 +40,7 @@
 ;; Runs the GUI's queued callbacks until `pred` holds (or about five seconds pass).
 (define (wait-for pred)
   (let loop ([n 0])
-    (yield)
+    (pump! 1)
     (cond [(pred) #t]
           [(> n 250) #f]
           [else (sleep 0.02) (loop (add1 n))])))

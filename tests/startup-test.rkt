@@ -6,7 +6,7 @@
 ;; with no documents actually sees; see tests/lib-start-screen-test.rkt.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class
+(require rackunit racket/class (only-in "../rally/host/window.rkt" window-close!)
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt")
 
 (test-case "no-argument startup terminates and shows the start screen, not a document"
@@ -15,10 +15,10 @@
   (define t (thread (lambda ()
                       (set! result (open-test-window!))
                       (semaphore-post done))))
-  (check-not-false (sync/timeout 10 done) "make-main-frame returned instead of looping")
+  (check-not-false (sync/timeout 10 done) "open-test-window! returned instead of looping")
   (when result
     (check-true (placeholder-buffer? (current-buffer)) "no real document was created")
     (check-equal? (length (all-buffers)) 1 "exactly one (hidden) buffer was created")
     (check-true (no-document-open?))
-    (send result show #f))
+    (window-close! result))
   (kill-thread t))

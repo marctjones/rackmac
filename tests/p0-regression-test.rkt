@@ -4,7 +4,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require "engine-test-language.rkt")
-(require rackunit racket/class racket/gui/base racket/file racket/list
+(require rackunit racket/class racket/file racket/list
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/keymap.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          "../rackmac/platform.rkt" "../rackmac/fileio.rkt"

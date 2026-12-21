@@ -34,7 +34,8 @@
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "document-view.rkt" document-view<%> buffer-document)
          "menu-model.rkt"
-         (only-in "menu-registry.rkt" menu-scope group-applies? submenu-specs submenu-spec-title submenu-spec-parent
+         (only-in "menu-registry.rkt" menu-scope group-applies? set-menus-changed-handler! menus-held?
+                  defer-menus-rebuild! submenu-specs submenu-spec-title submenu-spec-parent
                   submenu-spec-order submenu-spec-entries submenu-spec-eager? menu-entry-label
                   menu-entry-action menu-entry-enabled? menu-entry-checked?)
          (only-in "text-lib.rkt" editor-state-text text->string)
@@ -302,8 +303,14 @@
     (unless refresh-pending?
       (set! refresh-pending? #t)
       (call-soon (lambda () (set! refresh-pending? #f) (refresh!)))))
-  (add-hook! 'after-command (lambda _ (show-current!) (request-refresh!)))
+  ;; the check dump follows each command and each typed character at once (a check reads it right after its
+  ;; key); the bar is rebuilt once a turn
+  (add-hook! 'after-command (lambda _ (show-current!) (write-dump!) (request-refresh!)))
+  (add-hook! 'text-changed (lambda _ (write-dump!)))
   (add-hook! 'buffer-modified-changed (lambda _ (request-refresh!)))
+  ;; a registry change outside a command (a built-in loaded after the first frame, a submenu's entries): the
+  ;; bar follows, once the loader lets go of the menus
+  (set-menus-changed-handler! (lambda () (if (menus-held?) (defer-menus-rebuild!) (request-refresh!))))
   ;; a tab made current, even the one behind a start screen brought back over it (Mod-1): the tab shows
   (add-hook! 'current-buffer-changed (lambda (b) (when b (hide-start-screen!)) (show-current!) (request-refresh!)))
   (add-hook! 'after-reload (lambda _ (show-current!) (request-refresh!)))

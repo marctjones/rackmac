@@ -35,8 +35,8 @@ extension" below) and the libraries the app itself contains (`racket/base`, `rac
 `racket/gui/base`, ...), not other installed collections.
 
 What is verified: the automated tests (commands, keymaps, key-event normalization, the picker
-dialog driven by timers, startup, the extension loader, find/replace matching, and end-to-end
-workflows on the real main window in `tests/workflow-test.rkt`), and a launch on macOS (Apple
+dialog driven by timers, startup, the extension loader, find/replace matching, and the app's window on
+Rally's headless host, `tests/rally-window.rkt`), and a launch on macOS (Apple
 Silicon) that renders correctly. Real keystrokes in the live window were exercised on 2026-10-11
 with the opt-in OS-level driver `tests/live/live-driver.rkt` (`RACKMAC_LIVE=1`; see
 `tests/live/README.md`): typing, Cmd+S, Cmd+B, Cmd+Z, Shift+Cmd+P palette, Cmd+F, Cmd+N/W, menu

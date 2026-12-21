@@ -21,7 +21,7 @@
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 
 (module+ main
-  (require racket/class    ; racket/gui's loop runs the autosave timer
+  (require racket/class
            "../rackmac/editor.rkt" "../rackmac/recovery.rkt" "../rackmac/settings.rkt"
            "../rackmac/lang-plain-text.rkt"
            (only-in "../rackmac/buffer-caret.rkt" buffer-text text-model-document))
