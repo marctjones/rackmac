@@ -149,3 +149,32 @@
     (display-to-file "#lang rackmac/settings\n(wrap-width 72)\n(wrap-width 72 73)\n" bad)
     (check-exn (lambda (e) (and (exn:fail:syntax? e) (regexp-match? #rx"bad[.]rkt:3:0" (exn-message e))))
                (lambda () (dynamic-require bad 'settings)))))
+
+;; comment-spans is a scanner of its own (racket-lexer cost some 150 ms at every launch); it must find exactly the
+;; spans racket-lexer marks 'comment, on texts built from the pieces that can hold or hide a `;` or `#|`.
+(require (only-in (submod "../rackmac/settings/grammar.rkt" for-tests) comment-spans)
+         syntax-color/racket-lexer)
+(define (lexer-comment-spans text body-start)
+  (define in (open-input-string text))
+  (port-count-lines! in)
+  (let loop ([acc '()])
+    (define-values (lexeme type paren start end)
+      (with-handlers ([exn:fail? (lambda (x) (values eof 'eof #f #f #f))]) (racket-lexer in)))
+    (cond
+      [(eof-object? lexeme) (reverse acc)]
+      [(and (eq? type 'comment) start (>= (sub1 start) body-start)) (loop (cons (cons (sub1 start) (sub1 end)) acc))]
+      [else (loop acc)])))
+(define pieces
+  '("(a 1)" " " "\n" "; c" ";; two" "#| b |#" "#| a #| nested |# b |#" "\"s;t\"" "\"q\\\"; x\"" "#\\;" "#\\\""
+    "#\\|" "|a;b|" "#;(x 1)" "'sym" "#\"by;te\"" "(x \"#|\")" "#t" "3.5" "(w #\\a)" "x\\;y"))
+(test-case "comment-spans finds what racket-lexer marks as comments"
+  (check-equal? (comment-spans sample 0) (lexer-comment-spans sample 0))
+  (random-seed 617)
+  (for ([k (in-range 2000)])
+    ;; whitespace between pieces, as between a file's data: two literals run together (#t#\;) are a read error,
+    ;; where the two need not agree
+    (define text (apply string-append (for/list ([i (in-range (random 12))])
+                                        (string-append (list-ref pieces (random (length pieces)))
+                                                       (if (zero? (random 2)) " " "\n")))))
+    (define from (random (add1 (string-length text))))
+    (check-equal? (comment-spans text from) (lexer-comment-spans text from) text)))

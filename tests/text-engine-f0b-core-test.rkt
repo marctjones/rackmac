@@ -225,7 +225,7 @@
 ;; Markdown's heading styles (md-engine-styles.rkt, a line field: 'lines) after random edits: the
 ;; runs kept by mapping equal a sweep of every mark, in the view and in text-style-runs-update.
 (test-case "the runs kept through random edits equal a sweep of every mark"
-  (define words '("# " "## " "Heading" "\n" "text " "### x\n" "#" " " "\n\n" "word"))
+  (define words '("# " "## " "Heading" "\n" "text " "### x\n" "#" " " "\n\n" "word" "**" "*" "`" "**b**" "_i_" "[l](u)"))
   (for ([seed (in-range 6)])
     (random-seed (+ 17 seed))
     (define d (make-shared-doc (make-engine-state "# Title\n\nBody text.\n\n## Part\nmore\n" #:kind 'markdown)))
@@ -238,7 +238,7 @@
       (define b (min len (+ a (if (zero? (random 3)) (random 6) 0))))
       (doc-dispatch! d (make-transaction s #:changes (list (list a b (list-ref words (random (length words)))))))
       (when (zero? (random 4)) (send v current-layout))        ; sometimes a frame between edits, sometimes not
-      (check-equal? (send v current-text-styles) (state-text-styles (shared-doc-state d))
+      (check-equal? (send v current-text-styles) (text-style-runs->vector (state-text-styles (shared-doc-state d)))
                     (format "seed ~a, edit ~a" seed i))
       ;; and the rows its kept row index gives are a fresh view's
       (when (zero? (modulo i 10))
@@ -272,14 +272,14 @@
   (define s1 (apply-transaction s0 tr))
   (define-values (r1 where) (text-style-runs-update runs0 s0 s1 tr))
   (check-equal? where '((4 . 7)))
-  (check-equal? r1 (state-text-styles s1))
-  (check-equal? r1 (vector (vector 4 7 style)))
+  (check-equal? (text-style-runs->vector r1) (text-style-runs->vector (state-text-styles s1)))
+  (check-equal? (text-style-runs->vector r1) (vector (vector 4 7 style)))
   (define u0 (make fb 'test-unsaid))
   (define utr (make-transaction u0 #:effects (list (effect mark-effect (cons 0 3)))))
   (define u1 (apply-transaction u0 utr))
   (define-values (ru wu) (text-style-runs-update (state-text-styles u0) u0 u1 utr))
   (check-equal? wu 'all)
-  (check-equal? ru (vector (vector 0 3 style))))
+  (check-equal? (text-style-runs->vector ru) (vector (vector 0 3 style))))
 
 (test-case "typing in prose keeps the row index: nothing is swept but the line typed in"
   (define d (make-shared-doc (make-engine-state (string-append "# Title\n\n" (string-join (for/list ([i 40]) (format "Paragraph ~a." i)) "\n\n")) #:kind 'markdown)))

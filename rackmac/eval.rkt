@@ -10,11 +10,13 @@
 ;; §2): every core module is public except `private-modules` (rule 1), the core modules and libraries it requires
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
+         (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
          (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt"
          (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
+         builtin-load-times
          builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
          loaded-extensions eval-namespace extension-ref)
@@ -50,7 +52,27 @@
     "no-front.rkt"
     "builtin-extensions.rkt"))
 ;; The libraries beside rackmac/ in the checkout (and embedded in Rackmac.app): public too, and shared (rule 2).
-(define sibling-libraries '("rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens" "rally"))
+;; Found, not named (hardening 6): every directory beside rackmac/ whose info.rkt makes it the collection of
+;; its own name, read when this module compiles, so the app bundle (where no checkout is beside it) has the
+;; same list. A new sibling package is picked up at the next compile of this module (`raco make` after adding).
+(define-syntax (found-sibling-libraries stx)
+  (define src (syntax-source stx))
+  (define-values (dir name dir?) (if (path? src) (split-path src) (values #f #f #f)))
+  (define root (and (path? dir) (simplify-path (build-path dir 'up))))
+  (define found
+    (if (and root (directory-exists? root))
+        (sort
+         (for*/list ([p (in-list (directory-list root))]
+                     [n (in-value (path->string p))]
+                     #:unless (equal? n "rackmac")
+                     #:when (file-exists? (build-path root p "info.rkt"))
+                     [info (in-value (get-info/full (build-path root p)))]
+                     #:when (and info (equal? (info 'collection (lambda () #f)) n)))
+           n)
+         string<?)
+        '()))
+  (datum->syntax stx (list 'quote found)))
+(define sibling-libraries (found-sibling-libraries))
 ;; Attached when a namespace is made (not only on first use): the doors Run Selection's namespace starts with, so
 ;; `eval-string` and the tests that read through `eval-namespace` see the app's instances. Everything else an
 ;; extension requires is attached on first use by `extension-resolver`. Found as api.rkt is, so raco exe embeds them.
@@ -233,13 +255,19 @@
 ;; under ext/, so tests/ext-loader-test.rkt can check rule 4 with throwaway extensions without writing into
 ;; rackmac/ext/ (which concurrent sweeps and the lints read). A file there is named "ext/<its path below the directory>".
 (define test-builtin-root (make-parameter #f))
-(define (test-builtin-name p)
-  (define root (test-builtin-root))
+(define (name-under root p)
   (and root
        (let ([rel (find-relative-path (simple-form-path root) (simple-form-path p))])
          (and (relative-path? rel)
               (not (equal? (car (explode-path rel)) 'up))
               (string-append "ext/" (slashed rel))))))
+(define (test-builtin-name p) (name-under (test-builtin-root) p))
+;; A file of the person's own <config>/ext/ is named as a built-in's is, "ext/<its path below ext/>", so rule 4 holds
+;; between the person's extensions too: another one's api.rkt is shared and recorded as a dependency, any other file
+;; of it is refused (hardening 13 (a), #643). Before, their files had no name and were never checked.
+(define (person-extension-name p)
+  (define dir (build-path (config-dir) "ext"))
+  (and (directory-exists? dir) (name-under dir p)))
 (module+ for-tests
   (provide test-builtin-root embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
            add-dependent! share-from-extension! exn:needs-extension?))
@@ -249,7 +277,7 @@
 (define (core-name n)
   (let ([n (if (pair? n) (car n) n)])
     (cond
-      [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n))]
+      [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n) (person-extension-name n))]
       [(and (symbol? n) (embedded-prefix))
        (define s (symbol->string n))
        (define prefix (embedded-prefix))
@@ -624,7 +652,16 @@
                  [e (in-value (load-builtin! b batch))]
                  #:when e)
        e))))
+;; How long each built-in's last load took, in ms, oldest first: (list (cons name ms) ...). Measured inside the batch, so
+;; it counts the extension's own modules and what they bring, not the batch's namespace (tools/bench.rkt).
+(define load-times '())
+(define (builtin-load-times) load-times)
 (define (load-builtin! b ns)
+  (define t0 (current-inexact-milliseconds))
+  (begin0 (load-builtin/untimed! b ns)
+    (set! load-times (append (filter (lambda (t) (not (equal? (car t) (car b)))) load-times)
+                             (list (cons (car b) (- (current-inexact-milliseconds) t0)))))))
+(define (load-builtin/untimed! b ns)
   (set! failed (filter (lambda (f) (not (equal? (car f) (car b)))) failed))
   (set! left-out-dependents (filter (lambda (f) (not (equal? (car f) (car b)))) left-out-dependents))
   (set! last-failure #f)

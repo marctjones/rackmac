@@ -158,23 +158,29 @@
   (define path-hits (fuzzy-filter* query rest (lambda (tp) (list (path->string (cdr tp))))))
   (map cdr (append title-hits path-hits)))
 
+;; The Library's files by title, with the path as the detail; before any Library folder, the project's files
+;; (quick-open.rkt). Read each time Quick Open asks.
+(define (quick-open-rows)
+  (if (pair? (library-folder-paths))
+      (for/list ([p (in-list (library-files))]) (list (library-file-title p) (path->string p) (path->string p)))
+      (project-file-rows)))
+;; In a Library, ranked by title, then by path (rank-library-files); else the picker's fuzzy match.
+(define (quick-open-rank q its)
+  (cond
+    [(pair? (library-folder-paths))
+     (define by-path (for/hash ([it (in-list its)]) (values (caddr it) it)))
+     (filter values (for/list ([p (in-list (rank-library-files q (map (lambda (it) (string->path (caddr it))) its)))])
+                      (hash-ref by-path (path->string p) #f)))]
+    [else (default-rank q its)]))
+
 ;; Redefines `quick-open` (still the same command symbol and shortcut; docs/DEVELOPMENT.md:
 ;; never rename a command's symbol) to search the Library when it has folders, falling back to
 ;; the core's project-root search (quick-open.rkt) otherwise.
-(define-command (quick-open)
+(define-command (quick-open [path (ask-choice "Open" quick-open-rows #:rank quick-open-rank #:detail-heading "Path"
+                                            #:describe "a note or file")])
   #:icon "search"
   #:aliases ("find file in project" "fuzzy open" "go to file" "find note" "open note")
   #:help "Type part of a title or file name to open it."
   #:title "Quick Open…" #:menu "File" #:menu-order 12 #:keys ("Mod-Shift-o")
   #:doc "Searches your Library by title, then by path; without a Library, falls back to fuzzy-finding a file under the project root."
-  (if (pair? (library-folder-paths)) (quick-open-in-library!) (quick-open-fallback!)))
-
-(define (quick-open-in-library!)
-  (define files (library-files))
-  (define items (for/list ([p (in-list files)]) (list (library-file-title p) (path->string p) (path->string p))))
-  (define (rank q its)
-    (define ranked (rank-library-files q files))
-    (filter values (for/list ([p (in-list ranked)])
-                     (findf (lambda (it) (equal? (caddr it) (path->string p))) its))))
-  (define choice (pick "Quick Open" items #:detail-heading "Path" #:rank rank))
-  (when choice (set-current-buffer! (open-file! choice))))
+  (quick-open-fallback! path))

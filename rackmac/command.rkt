@@ -7,6 +7,8 @@
          (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms))
 (provide text-prompt set-text-prompt! confirm-prompt set-confirm-prompt!
          (struct-out command) define-command register-command!
+         register-command-role! role-command run-role-command!
+         running-command running-command-ms running-command-run request-stop!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
@@ -14,6 +16,7 @@
          set-command-recorder! command-recorder-set?
          ;; the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md)
          set-command-context-capturer! current-command-context command-contexts
+         add-start-capturer! started-value earlier-answer answers-so-far
          call-with-command-context call-outside-command
          ;; changing a command (WRAP, docs/PLAN-2026-12-18-BEYOND-EMACS.md §10)
          wrap-command!* command-wraps
@@ -190,7 +193,7 @@
 (define last-run #f)
 (define (last-command-run) last-run)
 (define (note-recent! name asked)
-  (unless (eq? name 'command-palette)               ; the palette launching itself is not "recent"
+  (unless (eq? name (role-command 'palette))        ; the palette launching itself is not "recent"
     (set! recent (take-up-to (cons name (remq name recent)) 8))
     (set! last-run (let ([base (if (null? asked) name (list* 'run name asked))])
                      (if (extending-selection?) (list 'extend-selection base) base)))))
@@ -226,16 +229,56 @@
   (if (live-context)
       (run-command/in-context c name given)
       (call-with-command-context (and context-capturer (context-capturer))
-                                 (lambda () (run-command/in-context c name given)))))
+                                 (lambda ()
+                                   (parameterize ([started-values (capture-started-values)])
+                                     (run-command/in-context c name given))))))
+
+;; Besides its tab, what else a command reads from where it started (A7): the Library's chosen item, say. Each
+;; capturer is called as a top-level run-command starts, before any argument is asked, so a refresh while the
+;; palette is up cannot change what the body (or an argument's #:initial) sees. started-value reads the value
+;; captured for this run, or, outside a command, calls the capturer now. Capturers are a registry (owner.rkt).
+(define start-capturers (make-registry 'start-capturer))
+(define (add-start-capturer! key thunk) (registry-set! start-capturers key thunk))
+(define started-values (make-parameter #f))   ; key -> value, for the command running; #f outside one
+(define (capture-started-values)
+  (for/hasheq ([kv (in-list (registry->list start-capturers))]) (values (car kv) ((cdr kv)))))
+(define (started-value key)
+  (define h (started-values))
+  (cond [(and h (hash-has-key? h key)) (hash-ref h key)]
+        [(registry-ref start-capturers key) => (lambda (f) (f))]
+        [else (raise-arguments-error 'started-value "no start capturer for this key" "key" key)]))
+
+;; Stop (A3, #615; Emacs's C-g): the outermost command running, as (vector thread name started-ms stopping?),
+;; or #f. request-stop! breaks its thread; the command's run catches that break (and only that one), runs
+;; 'command-stopped so the document it started in goes back to how it was (stop.rkt), and returns as a cancel
+;; does. Pure: stop.rkt shows the Stop window, since the window's own event loop is the one that is busy.
+(define running #f)
+(define (running-command) (let ([r running]) (and r (vector-ref r 1))))
+;; The outermost run itself, an opaque value that is eq? only to itself: one run of a command, not its name.
+(define (running-command-run) running)
+(define (running-command-ms) (let ([r running]) (and r (- (monotonic-ms) (vector-ref r 2)))))
+(define (request-stop!)
+  (define r running)
+  (and r (not (vector-ref r 3))
+       (begin (vector-set! r 3 #t) (break-thread (vector-ref r 0)) #t)))
 
 (define (run-command/in-context c name given)
   (cond
     [(inside-command?) (run-command* c name given #f)]
     [else
      (define started (box #f))
+     (define r (vector (current-thread) name (monotonic-ms) #f))
+     (define outer running)
      (with-handlers ([command-cancelled?
-                      (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))])
-       (run-command* c name given started))]))
+                      (lambda (_) (when (unbox started) (run-hook 'after-command name)) (void))]
+                     [(lambda (e) (and (exn:break? e) (vector-ref r 3)))
+                      (lambda (_)
+                        (run-hook 'command-stopped name)
+                        (when (unbox started) (run-hook 'after-command name))
+                        (void))])
+       (dynamic-wind (lambda () (set! running r))
+                     (lambda () (run-command* c name given started))
+                     (lambda () (set! running outer))))]))
 
 ;; ---- the tab a command started in (CONTEXT, docs/COMMAND-CONTEXT-DESIGN.md) ----------------
 ;; A command edits the tab it started in, even when focus moves while it waits on a dialog. The
@@ -273,10 +316,12 @@
 ;; (a command it runs is a top-level one: its own hooks, cancel and recording), and no test's
 ;; answers. frame.rkt runs every event the event loop dispatches under it, so what arrives while a
 ;; command waits on a dialog or a yield (a tab click, a timer, a callback) is not that command's.
+;; started-values is bound only inside a top-level command's context, so command-context covers it: not read here,
+;; since this runs for every event (tests/command-context-test.rkt holds the dispatcher under 1 µs an event).
 (define (call-outside-command thunk)
   (if (or (command-context) (inside-command?) (inside-recorded-command?) (current-answers))
       (parameterize ([command-context #f] [inside-command? #f] [inside-recorded-command? #f]
-                     [current-answers #f])
+                     [current-answers #f] [started-values #f])
         (thunk))
       (thunk)))            ; nothing to step out of: every event while no command runs (each keystroke)
 
@@ -375,9 +420,24 @@
 (define (ask-number prompt #:min [mn #f] #:max [mx #f] #:integer? [int? #t] #:initial [initial #f]
                     #:describe [d (if int? "a whole number" "a number")])
   (arg-spec 'number prompt d (hasheq 'min mn 'max mx 'integer? int? 'initial initial)))
-(define (ask-choice prompt items #:allow-new? [new? #f] #:describe [d "a choice"])
-  (arg-spec 'choice prompt d (hasheq 'items items 'allow-new? new?)))
-(define (ask-file prompt #:describe [d "a file"]) (arg-spec 'file prompt d (hasheq)))
+;; #:detail-heading names the rows' second column; #:rank, (query rows -> rows), orders and filters them as the person
+;; types (Quick Open ranks by title, then path), in place of the picker's fuzzy match.
+;; #:empty: what the list says when it has no rows (a string, or a thunk).
+(define (ask-choice prompt items #:allow-new? [new? #f] #:describe [d "a choice"]
+                    #:detail-heading [heading ""] #:rank [rank #f] #:empty [empty #f])
+  (arg-spec 'choice prompt d (hasheq 'items items 'allow-new? new? 'detail-heading heading 'rank (and rank (lambda () rank))
+                                     'empty empty)))
+
+;; The answers given so far in this run, in order, while a later argument's items, bounds or initial text are read:
+;; New from Template's title starts as the chosen template's name. (earlier-answer 0) is the first.
+(define answers-so-far (make-parameter '()))
+(define (earlier-answer i)
+  (define as (answers-so-far))
+  (unless (< i (length as))
+    (raise-arguments-error 'earlier-answer "no such answer yet" "index" i "answers" as))
+  (list-ref as i))
+;; #:extension ("docx"): the Open panel offers only such files, and an answer must end in it.
+(define (ask-file prompt #:describe [d "a file"] #:extension [ext #f]) (arg-spec 'file prompt d (hasheq 'extension ext)))
 (define (ask-note prompt #:describe [d "a note"]) (arg-spec 'note prompt d (hasheq)))
 (define (the-selection) (arg-spec 'selection "Selection" "the selection" (hasheq)))
 
@@ -424,7 +484,12 @@
     [(choice) (cond [(member v (map caddr (arg-spec-items s))) #t]
                     [(and (arg-spec-option s 'allow-new?) (string? v) (not (string=? (string-trim v) ""))) #t]
                     [else "Choose one of the rows"])]
-    [(file note selection) (if (string? v) #t (format "Give ~a as a string" (arg-spec-description s)))]
+    [(file) (define ext (arg-spec-option s 'extension))
+            (cond [(not (string? v)) (format "Give ~a as a string" (arg-spec-description s))]
+                  [(and ext (not (regexp-match? (regexp (string-append "(?i:[.]" (regexp-quote ext) ")$")) v)))
+                   (format "Choose a .~a file" ext)]
+                  [else #t])]
+    [(note selection) (if (string? v) #t (format "Give ~a as a string" (arg-spec-description s)))]
     [else #t]))
 
 ;; What text typed in the palette's field answers (the text, number and new-choice stages):
@@ -481,21 +546,27 @@
      (when (> (length given) (length asked-specs))
        (error 'run-command "~a takes ~a value~a, given ~a" (command-name c) (length asked-specs)
               (if (= 1 (length asked-specs)) "" "s") (length given)))
-     (for ([v (in-list given)] [s (in-list asked-specs)]) (check-value! c s v))
+     (for ([v (in-list given)] [s (in-list asked-specs)] [i (in-naturals)])
+       (parameterize ([answers-so-far (take given i)]) (check-value! c s v)))
      (define remaining (list-tail asked-specs (length given)))
      (define more
        (cond
          [(null? remaining) '()]
          [(list? (current-answers))
-          (for/list ([s (in-list remaining)])
-            (define v (take-answer! (arg-spec-prompt s)))
-            (unless v (cancel-command!))
-            (check-value! c s v)
-            v)]
+          (let loop ([ss remaining] [so-far given] [acc '()])
+            (cond
+              [(null? ss) (reverse acc)]
+              [else
+               (define s (car ss))
+               (define v (take-answer! (arg-spec-prompt s)))
+               (unless v (cancel-command!))
+               (parameterize ([answers-so-far so-far]) (check-value! c s v))
+               (loop (cdr ss) (append so-far (list v)) (cons v acc))]))]
          [argument-asker
-          (define vs (argument-asker c remaining))
+          (define vs (parameterize ([answers-so-far given]) (argument-asker c remaining)))
           (unless vs (cancel-command!))
-          (for ([v (in-list vs)] [s (in-list remaining)]) (check-value! c s v))
+          (for ([v (in-list vs)] [s (in-list remaining)] [i (in-naturals)])
+            (parameterize ([answers-so-far (append given (take vs i))]) (check-value! c s v)))
           vs]
          [else (error (command-name c) "~a asks for ~a, and nothing here can ask: set current-answers"
                       (command-title c) (command-asks-for c))]))
@@ -636,7 +707,21 @@
 (define (report-slow-wrap! cmd who ms)
   (when (> ms (transaction-budget-ms))
     (report-extension-problem!
-     'slow who (format "wrap ~a" cmd)
+     #:ms ms 'slow who (format "wrap ~a" cmd)
      (format "~a: its change to ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
              who (command-title-of cmd) (real->decimal-string ms 1)
              (real->decimal-string (transaction-budget-ms) 1)))))
+
+;; ---- roles: the places the app itself offers a command (hardening item 7) -----------------------------------------
+;; Some places belong to the app, not to a feature: the system's About menu item, the tab strip's "+", the palette,
+;; the Settings dialog's "Edit as Code" button. The core names the role; an extension says which of its commands fills
+;; it, so the core names no feature's command. A role with no command does nothing. Roles:
+;;   app-about      the application menu's About item          tab-strip-new  the tab strip's "+"
+;;   palette        the command palette (not kept as recent)   edit-settings  the Settings dialog's Edit as Code
+(define roles (make-registry 'command-role))   ; role -> command name
+(define (register-command-role! role name) (registry-set! roles role name))
+(define (role-command role) (registry-ref roles role))
+;; Runs the role's command; #f when no command fills it (or it is not registered now).
+(define (run-role-command! role)
+  (define n (role-command role))
+  (and n (find-command n) (begin (run-command/safe n) #t)))

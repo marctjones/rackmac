@@ -3,7 +3,7 @@
 ;; (rackmac/settings.rkt), one row per registered setting, grouped by category. Rows apply their
 ;; setting live through setting-set!, whose own contract check reports (and refuses) a bad value
 ;; -- so a bad text-field entry is simply left unapplied and the field snaps back to the current
-;; value, never raised. An "Edit as Code" button runs the existing `customize-with-code` command
+;; value, never raised. An "Edit as Code" button runs the edit-settings role (Base fills it with Customize with Code)
 ;; (⌘, moves here from that command; see rackmac/commands.rkt).
 ;;
 ;; `make-settings-dialog` builds the dialog% but never shows it (same convention as
@@ -126,7 +126,7 @@
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
                        [border (- dialog-border focus-margin)] [spacing (- dialog-spacing (* 2 focus-margin))]))
   (new button-control% [label "Edit as Code"] [parent buttons]
-       [callback (lambda (b e) (send dlg show #f) (edit-settings-as-code!))])
+       [callback (lambda (b e) (send dlg show #f) (run-role-command! 'edit-settings))])
   (new button-control% [label "Close"] [parent buttons] [default? #t]
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))

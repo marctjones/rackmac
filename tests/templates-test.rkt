@@ -107,9 +107,8 @@
 (test-case "the note is created in the selected Library folder, named from the title, in Formatted"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
   (setting-set! 'markdown-default-view 'source)   ; prove Formatted is forced, not just the default
-  (parameterize ([ask-template-title (lambda (name) "Acme Kickoff")]
-                 [current-clock (lambda () fixed)])
-    (create-note-from-template! (memo-path)))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("Acme Kickoff") (lambda () (create-note-from-template! (memo-path)))))
   (define b (current-buffer))
   (check-equal? (send b get-name) "Acme Kickoff.md")
   (check-true (file-exists? (build-path lib "Acme Kickoff.md")))
@@ -118,9 +117,8 @@
 
 (test-case "placeholders are filled from the title and the (fixed) clock"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (parameterize ([ask-template-title (lambda (name) "Roe v. Doe")]
-                 [current-clock (lambda () fixed)])
-    (create-note-from-template! (memo-path)))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("Roe v. Doe") (lambda () (create-note-from-template! (memo-path)))))
   (define b (current-buffer))
   (check-equal? (buffer-text b) "# Memo: Roe v. Doe\n\n2026-09-30\n\n")
   ;; the sanitized title, not the raw one, becomes the file name (new-note.rkt's own rule)
@@ -128,15 +126,15 @@
 
 (test-case "the caret lands where {{cursor}} was"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (parameterize ([ask-template-title (lambda (name) "T")] [current-clock (lambda () fixed)])
-    (create-note-from-template! (memo-path)))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("T") (lambda () (create-note-from-template! (memo-path)))))
   (define b (current-buffer))
   (check-equal? (buffer-selection-start b) (string-length "# Memo: T\n\n2026-09-30\n\n")))
 
 (test-case "the new note is in the engine, with the caret where {{cursor}} was (G2)"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (parameterize ([ask-template-title (lambda (name) "T")] [current-clock (lambda () fixed)])
-    (create-note-from-template! (memo-path)))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("T") (lambda () (create-note-from-template! (memo-path)))))
   (define b (current-buffer))
   (check-true (text-engine-buffer? b))
   (check-equal? (buffer-selection-start b) (string-length "# Memo: T\n\n2026-09-30\n\n")))
@@ -146,30 +144,28 @@
   (make-directory* tdir)
   (display-to-file "# {{title}}\n\nMatter: {{matter}}\n{{cursor}}" (build-path tdir "Custom.md"))
   (define custom (car (scan-templates)))
-  (parameterize ([ask-template-title (lambda (name) "New Case")] [current-clock (lambda () fixed)])
-    (create-note-from-template! custom))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("New Case") (lambda () (create-note-from-template! custom))))
   (check-equal? (buffer-text (current-buffer)) "# New Case\n\nMatter: {{matter}}\n"))
 
 (test-case "a canceled title dialog creates nothing"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
   (define before (directory-list lib))
-  (parameterize ([ask-template-title (lambda (name) #f)])
-    (create-note-from-template! (memo-path)))
+  (call-with-answers '(#f) (lambda () (create-note-from-template! (memo-path))))
   (check-equal? (directory-list lib) before))
 
 (test-case "with no Library folder, it offers to add one; declining cancels it"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
   (setting-set! 'library-folders '())
-  (parameterize ([ask-template-title (lambda (name) "T")]
-                 [confirm-add-folder-first? (lambda () #f)])
-    (create-note-from-template! (memo-path)))
+  (parameterize ([confirm-add-folder-first? (lambda () #f)])
+    (call-with-answers '("T") (lambda () (create-note-from-template! (memo-path)))))
   (check-equal? (directory-list lib) '()))
 
 (test-case "a second note from the same title gets a unique file name"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (parameterize ([ask-template-title (lambda (name) "Dup")] [current-clock (lambda () fixed)])
-    (create-note-from-template! (memo-path))
-    (create-note-from-template! (memo-path)))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("Dup") (lambda () (create-note-from-template! (memo-path))))
+    (call-with-answers '("Dup") (lambda () (create-note-from-template! (memo-path)))))
   (check-true (file-exists? (build-path lib "Dup.md")))
   (check-true (file-exists? (build-path lib "Dup 1.md"))))
 
@@ -195,8 +191,9 @@
   (send m on-demand)
   (check-equal? (labels m) '("Call note" "Meeting note" "Memo"))
   (define memo-item (findf (lambda (i) (equal? (send i get-label) "Memo")) (send m get-items)))
-  (parameterize ([ask-template-title (lambda (name) "Clicked")] [current-clock (lambda () fixed)])
-    (send memo-item command (new control-event% [event-type 'menu])))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers '("Clicked")
+                       (lambda () (send memo-item command (new control-event% [event-type 'menu])))))
   (check-equal? (send (current-buffer) get-name) "Clicked.md"))
 
 (test-case "the menu updates when a template is added or removed: rescanned on open, not cached"
@@ -217,21 +214,32 @@
   (check-false (command-menu c))
   (check-not-false (member "new from template" (command-aliases c))))
 
-(test-case "the command lists templates via the pick-template parameter, then creates the note"
+(test-case "the command asks for a template, then a title, then creates the note"
   (define-values (lib tdir) (fresh! #:seed-templates? #t))
-  (parameterize ([pick-template (lambda () (memo-path))]
-                 [ask-template-title (lambda (name) "Via Command")]
-                 [current-clock (lambda () fixed)])
-    (run-command 'new-from-template))
+  (parameterize ([current-clock (lambda () fixed)])
+    (call-with-answers (list (path->string (memo-path)) "Via Command")
+                       (lambda () (run-command 'new-from-template))))
   (check-equal? (send (current-buffer) get-name) "Via Command.md"))
 
-(test-case "with no templates at all, it says so instead of opening an empty picker"
+(test-case "the title starts as the chosen template's name (an argument read from an earlier answer)"
+  (define-values (lib tdir) (fresh! #:seed-templates? #t))
+  (define title-spec (cadr (command-arguments (find-command 'new-from-template))))
+  (check-equal? (parameterize ([answers-so-far (list (path->string (memo-path)))])
+                  (arg-spec-option title-spec 'initial))
+                "Memo"))
+
+(test-case "a template that is not one of the rows is refused, and nothing is created"
+  (define-values (lib tdir) (fresh! #:seed-templates? #t))
+  (define before (directory-list lib))
+  (check-exn exn:fail? (lambda () (run-command 'new-from-template "/no/such/Template.md" "T")))
+  (check-equal? (directory-list lib) before))
+
+(test-case "with no templates at all, the list says how to add one"
   (define-values (lib tdir) (fresh!))
   (make-directory* tdir)
-  (define asked? #f)
-  (parameterize ([pick-template (lambda () (set! asked? #t) #f)])
-    (run-command 'new-from-template))
-  (check-false asked?))
+  (define template-spec (car (command-arguments (find-command 'new-from-template))))
+  (check-equal? (arg-spec-items template-spec) '())
+  (check-regexp-match #rx"Edit Templates" (arg-spec-option template-spec 'empty)))
 
 ;; ---- Tools > Edit Templates -----------------------------------------------------------------
 

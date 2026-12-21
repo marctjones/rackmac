@@ -25,6 +25,7 @@
         "#lang rackmac\n"
         "(define payload (make-vector 100000 'probe))\n(provide payload)\n"
         "(define-command (leak-probe-cmd) #:menu #f (vector-length payload))\n"
+        "(declare-hook! 'leak-probe-hook '() \"a probe hook\")\n(declare-hook! 'leak-probe-later '() \"a probe hook\")\n"
         "(add-hook! 'leak-probe-hook (lambda () (vector-ref payload 0)))\n"
         "(wrap-command! 'leak-core-cmd (lambda (next) (vector-ref payload 0) (next)))\n"
         "(define-mode leak-probe-mode #:label \"Leak Probe\" #:parent 'text-mode #:files '(\"*.leakprobe\"))\n"

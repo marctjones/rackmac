@@ -50,7 +50,7 @@
 
 (define (shortcuts-markdown)
   (string-append
-   "| Menu | Command | macOS | Windows |\n|---|---|---|---|\n"
+   "| Menu | Command | macOS | Windows and Linux |\n|---|---|---|---|\n"
    (string-join (for/list ([r (shortcut-rows)])
                   (format "| ~a | ~a | ~a | ~a |" (first r) (second r) (third r) (fourth r)))
                 "\n")

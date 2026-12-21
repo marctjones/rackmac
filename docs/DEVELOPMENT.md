@@ -61,11 +61,19 @@ in `tools/extension-map.rkt`.
 
 **The rules.**
 
-1. **Public by default.** An extension may require any module of `rackmac/` outside `ext/`, and the sibling
-   libraries, except six: main, app, eval, smoke, no-front and builtin-extensions. `rackmac/eval.rkt` refuses them
-   and `tools/layers.rkt` lints them; the two lists are the same. No new `*-api.rkt` doors are written for the core.
-   Core code that needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`,
-   `eval-string`), since `eval.rkt` is private.
+1. **Three tiers (owner, 2026-12-21, decisions §15).** What an extension may require depends on whose it is.
+   - **Stable doors**, for every extension: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`,
+     `#lang rackmac`, and each extension's own `api.rkt`. They are contracted, documented and listed in
+     `tools/door-names.rktd`; a name is removed only with notice. A third-party extension may require these and
+     nothing else of Rackmac's. When a door is missing, the answer is a new door, not a reach past it.
+   - **Internal**: every other module of `rackmac/` outside `ext/`, and the sibling libraries. Built-in extensions
+     (`rackmac/ext/`) may require them; they change without notice.
+   - **Private**, refused to every extension: main, app, eval, smoke, no-front and builtin-extensions.
+     `rackmac/eval.rkt` refuses them and `tools/layers.rkt` lints them; the two lists are the same. Core code that
+     needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`, `eval-string`),
+     since `eval.rkt` is private.
+
+   Until the loader enforces the internal tier for third-party extensions (A6, approved), it is a rule of review.
 2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
    instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
    built-in's imports are declared from the app's embedded modules before it is attached.
@@ -108,8 +116,10 @@ in `tools/extension-map.rkt`.
    `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
    commit message what changed; a removed name breaks the extensions that use it.
 
-Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
-the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
+A place an extension fills is a chain, never a single slot (hardening item 3): `make-chain` and `chain-add!` in
+`rackmac/owner.rkt` keep the entries newest first and remove each at its own extension's unload, so unloading one
+extension never drops or brings back another's entry. The sidebar, the start screen and the file-drop handlers
+(`rackmac/frame.rkt`) are chains. Other places that are lists with owner undo: the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
 `register-tab-note!` in `rackmac/frame.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
 (`rackmac/smoke-registry.rkt`) and table formats (`rackmac/table/formats.rkt`).
 
@@ -159,6 +169,17 @@ is suspended until hardening. F10 falls to zero in hardening, with the document-
 
 **Startup.** Loading the built-ins at launch has a 50 ms budget. It is not met yet; the owner accepted the miss until
 hardening.
+
+**Benchmarks.** `xvfb-run -a racket tools/bench.rkt` (no `xvfb-run` on macOS) prints absolute numbers for this tree:
+launch, the core's require, each built-in's load, memory, and opening and typing in a 300 KB and a 5 MB note, plain
+and formatted. Budgets are in `tools/bench-budgets.rktd`, for a fixed machine; CI's latency job reports them in the
+run's summary and never fails on them. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
+
+**Idiomatic Racket.** CI's `idiom` job reports and never fails (owner, 2026-12-21): `raco review` over every module,
+compared with `tools/review-baseline.rktd` by `tools/idiom-report.rkt`, and Resyntax on the modules a push changed. A
+change should not add findings above the baseline in the files it touches. After fixing findings, regenerate the
+baseline with `racket tools/idiom-report.rkt --write-baseline`; never regenerate it to hide new ones. review's
+"provided but not defined" (re-exports, struct-out) and some "potentially unused require" are false positives.
 
 **The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
 through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use
