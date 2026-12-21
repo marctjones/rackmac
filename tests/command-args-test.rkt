@@ -3,7 +3,8 @@
 ;; them from values, answers or the palette's own field, cancel, recording and replay. The dialog
 ;; cases drive the real palette with palette-test.rkt's polling timer: no fixed sleeps, and a watchdog
 ;; closes the dialog so a regression fails instead of hanging.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/port syntax/macro-testing "picker-driver.rkt"
          "../rackmac/ui/controls/main.rkt"

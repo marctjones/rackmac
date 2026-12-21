@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Drives the real picker, a Rally window (picker-driver.rkt): type a query, press Enter, check the
 ;; result. A watchdog closes the picker so a regression fails instead of hanging.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class "../rackmac/picker.rkt" "picker-driver.rkt")
 
