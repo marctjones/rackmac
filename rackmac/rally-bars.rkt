@@ -7,7 +7,7 @@
 ;;   (column above document below status)   (set-current-bars-window! bars)
 (require racket/contract/base
          (only-in "../rally/signal.rkt" signal signal-set!)
-         (only-in "../rally/elements/signal-view.rkt" signal-view)
+         (only-in "../rally/elements/signal-view.rkt" keyed-view)
          (only-in "../rally/element.rkt" element?)
          "window-bars.rkt")
 
@@ -27,5 +27,5 @@
   (set-box! bw-box bw)
   (changed!)
   ;; each shown bar is (key . element): kept by its key
-  (define (view s) (signal-view s cdr #:key car))
+  (define (view s) (keyed-view s cdr #:key car))
   (values bw (view above) (view below)))
