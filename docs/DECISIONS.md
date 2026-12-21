@@ -25,7 +25,7 @@ presented as text".
 **Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
 "Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
 
-**Still open from the same proposal.** What happens at the cut to extensions that are not ported; moving the text
+**Still open from the same proposal.** Moving the text
 view and the text package into Rally's repository; the layer of Run Selection and the person's own code; which
 design documents to delete; the new milestones and issues.
 
@@ -45,3 +45,15 @@ repository are not frozen.
 and the laptop tests would not see the new core until it merged).
 
 **Where.** Decision card in the same thread, answered "Freeze now, build beside", 15:14 UTC.
+
+## 3. At the cut, extensions that are not ported are deleted (2026-12-21)
+
+**Decision.** When the old core is deleted, every extension not yet running on the new API is deleted with it. Each
+gets an issue, stays in git history, and returns when it is ported. The cut does not wait for them.
+
+**Reason.** The shortest period with two cores in the repository. Ports continue after the cut, in parallel, on one
+core. The cost is accepted: features such as Word and export are missing from the app until each is ported.
+
+**Rejected.** Holding the cut until everything is ported; holding it for a named few.
+
+**Where.** Decision card in the same thread, answered "Delete and file issues", 15:17 UTC.
