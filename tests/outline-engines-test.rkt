@@ -22,7 +22,7 @@
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
                                  doc-heading-start doc-heading-end doc-heading-text))
          (only-in "../rackmac/ext/library/outline.rkt" outline-rows-for heading-at-caret row-at-caret empty-outline-text)
-         (only-in "../rackmac/ext/library/ui/outline.rkt" outline-row-label outline-row-level outline-row-data)
+         (only-in "../rackmac/ext/library/rows.rkt" outline-row-label outline-row-level outline-row-data)
          "../rackmac/ext/markdown/outline-structure.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/lang-plain-text.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
          (only-in "../rackmac/document-view.rkt" buffer-document)

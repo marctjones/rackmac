@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list
          "../rackmac/headings.rkt" "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
-         "../rackmac/ext/library/ui/outline.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/library/rows.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)

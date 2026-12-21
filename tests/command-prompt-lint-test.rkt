@@ -39,12 +39,6 @@
     ("rackmac/ext/find/find-bar.rkt" find)
     ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
     ("rackmac/ext/library/folders.rkt" quick-open)
-    ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the
-    ;; window coming back to the front runs refresh-all!) moves the target to the open document
-    ;; (tests/lib-sidebar-test.rkt "the sidebar's target does not survive a refresh"); needs the target
-    ;; kept or captured when asking starts
-    ("rackmac/ext/library/sidebar.rkt" new-library-folder)
-    ("rackmac/ext/library/sidebar.rkt" rename-library-item)
     ;; batch 2: needs a file-type filter on ask-file (.docx)
     ("rackmac/ext/export/office.rkt" import-word)
     ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says

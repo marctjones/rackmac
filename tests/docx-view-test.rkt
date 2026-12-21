@@ -13,7 +13,7 @@
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/docx-banner.rkt" "../rackmac/ext/word/docx-render.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/status-defaults.rkt" "../rackmac/headings.rkt"
-         "../rackmac/ext/library/outline.rkt" (only-in "../rackmac/ext/library/ui/outline.rkt" empty-outline-row)
+         "../rackmac/ext/library/outline.rkt" (only-in "../rackmac/ext/library/rows.rkt" empty-outline-row)
          (only-in "../rackmac/ext/word/docx-lib.rkt" content-item open-docx docx-projection docx-page-geometry
                   page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! token-hex)

@@ -5,13 +5,17 @@
 ;; Library; the descriptor budget is kept and a folder past it (or missing) is still caught by
 ;; polling. Waits are bounded loops on a condition, never a fixed sleep, except where the test
 ;; is that nothing happens.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the watchers report on Rally's host (call-soon), headless here
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/file racket/list racket/path
+(require rackunit racket/class racket/file racket/list racket/path
          "timing.rkt"
          "../rackmac/ext/library/watch.rkt" "../rackmac/ext/library/folders.rkt"
-         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt"
-         "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt")
+         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/ui/sidebar.rkt"
+         "../rackmac/settings.rkt" "../rackmac/hook.rkt"
+         (only-in "../rally/host/window.rkt" run-host-step!)
+         (only-in "../rally/elements/list-view.rkt" list-view-rows)
+         (only-in "../rally/element.rkt" property)
+         (only-in "../rally/item-source.rkt" rows-count rows-ref source-label source-row-item))
 
 (define dir (make-temporary-file "rackmac-watch~a" 'directory))
 (void (putenv "RACKMAC_HOME" (path->string dir)))
@@ -22,16 +26,16 @@
 (define (p . parts) (apply build-path parts))
 (define (write! f [s "# note\n"]) (display-to-file s f #:exists 'truncate))
 
-;; Handle GUI events (where the hooks run) until `pred` holds or `secs` pass.
+;; Handle host events (where the hooks run) until `pred` holds or `secs` pass.
 (define (wait-until pred [secs (* ci-slack 5)])
   (define deadline (+ (current-inexact-milliseconds) (* 1000 secs)))
   (let loop ()
     (cond
       [(pred) #t]
       [(> (current-inexact-milliseconds) deadline) #f]
-      [else (yield (alarm-evt (+ (current-inexact-milliseconds) 10))) (loop)])))
+      [else (run-host-step! #:timeout 0) (sleep 0.005) (loop)])))
 
-;; Handle GUI events for a fixed time: only for proving that nothing arrives.
+;; Handle host events for a fixed time: only for proving that nothing arrives.
 (define (settle secs) (wait-until (lambda () #f) secs))
 
 (define events '())          ; (list kind path-string folder), oldest first
@@ -106,9 +110,12 @@
 (write! (p lib "Clients" "Engagement.md"))
 (add-library-folder-path! lib)
 (define lib-key (car (library-folder-paths)))
-(define f (make-main-frame))     ; hidden: show is never called
+(define sidebar (make-library-sidebar))   ; the Library's sidebar on Rally, never shown in a window
 (define (folder-labels)            ; the rows shown: Notes starts open, its subfolders closed
-  (map bench-row-label (send (send (main-sidebar) get-folders-list) all-rows)))
+  (define l ((library-sidebar-lists sidebar) 'folders))
+  (define rs (list-view-rows l))
+  (for/list ([i (in-range (rows-count rs))])
+    (source-label (property l 'source) (source-row-item (rows-ref rs i)))))
 
 (define fds-before-watching (nfds))
 (enable-library-watching!)
@@ -284,5 +291,4 @@
 
 (remove-hook! 'library-file-changed on-file-changed)
 (remove-hook! 'library-changed on-library-changed)
-(send f show #f)
 (delete-directory/files dir #:must-exist? #f)

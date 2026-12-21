@@ -30,7 +30,7 @@
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt" "../rackmac/ext/markdown/md-format.rkt"
          "../rackmac/ext/markdown/md-lists.rkt" "../rackmac/ext/markdown/md-toolbar.rkt" "../rackmac/ext/markdown/md-tables.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/tables/paste-table.rkt"
-         "../rackmac/ui/palette.rkt" "../rackmac/ext/library/ui/outline.rkt"
+         "../rackmac/ui/palette.rkt" "../rackmac/ext/library/rows.rkt"
          (only-in "../rackmac/buffer-api.rkt" buffer-length)
          (only-in "../rackmac/buffer-caret.rkt" buffer-text buffer-selection-or-false text-model-document))
 

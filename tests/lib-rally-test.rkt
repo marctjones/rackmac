@@ -144,6 +144,8 @@
 
 (test-case "New Folder and Rename take their names as arguments"
   (select! (lst 'folders) "Projects")
+  ;; a refresh while the name is asked (the window coming back to the front) keeps the target
+  (((rm "hook.rkt") 'run-hook) 'library-changed)
   ((cmd 'run-command) 'new-library-folder "Archive")
   (step!)
   (check-true (directory-exists? (build-path lib "Projects" "Archive")))

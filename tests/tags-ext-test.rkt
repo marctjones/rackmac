@@ -10,7 +10,7 @@
 (require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
          "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/ext/library/index.rkt"
-         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/ui/outline.rkt")
+         "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/rows.rkt")
 
 (define-runtime-path tags-file "../rackmac/ext/tags.rkt")
 
