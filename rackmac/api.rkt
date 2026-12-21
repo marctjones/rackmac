@@ -24,15 +24,13 @@
          ;; the kind of document the current tab is (document-kind.rkt): 'start, a built-in kind ('markdown,
          ;; 'text, 'code, 'docx, 'table, 'docling, 'text-first), or the one its Language names with
          ;; `define-mode #:kind` (#560), for a command's #:when and a menu that belongs to that kind
-         active-kind
-         (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!])
          bind-key! unbind-key!
          ;; changing what a command does, reversibly (below)
          wrap-command!
          declare-extension! (rename-out [api-version rackmac-api-version])
          ;; toolbar, status bar and UI helpers
          add-toolbar-item! add-status-segment! add-context-item!
-         command-enabled? command-title command-icon command-help
+         command-title command-icon command-help
          pick
          ;; settings (rackmac/settings.rkt): name/contract/default/doc/category/scope,
          ;; resolved document -> Language -> global; #:document and #:language are explicit
@@ -47,7 +45,7 @@
                      [form-view panel-form-view] [document-view panel-document-view]
                      [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
                      [row-data panel-row-data] [row-children panel-row-children])
-         panel-field panel-shown?
+         panel-field
          ;; the buffer functions (rackmac/buffer-api.rkt; docs/TEXT-ENGINE-DESIGN.md, Phase 0): read and
          ;; change a document's text by position, without any text% method. Of buffer%'s own methods,
          ;; only these are public and kept: get-name, get-path, get-mode, local-ref, local-set!,
@@ -112,11 +110,20 @@
          ;; a document that is not a document-view<%>, naming the methods it lacks.
          document<%> document-view<%> basic-document%
          ;; the hooks the core runs and the ones loaded extensions declare (rackmac/hook-names.rkt; hardening 2)
-         hook-names hook-description hook-public? hook-owner
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
          ;; caller. The rest of the exports are macros, constructors with many keywords, or values
          ;; whose arguments are checked where they are used.
          (contract-out
+          [active-kind (-> symbol?)]
+          [rename api-set-theme! set-theme! (-> (or/c 'light 'dark 'system) any)]
+          [rename api-toggle-theme! toggle-theme! (-> any)]
+          [command-enabled? (-> command? boolean?)]
+          [panel-shown? (-> symbol? boolean?)]
+          ;; the hooks the core runs and the ones loaded extensions declare (rackmac/hook-names.rkt; hardening 2)
+          [hook-names (-> (listof symbol?))]
+          [hook-description (-> symbol? (or/c string? #f))]
+          [hook-public? (-> symbol? boolean?)]
+          [hook-owner (-> symbol? (or/c string? #f))]
           ;; a check the startup smoke runs for this extension (RACKMAC_SMOKE=1): a thunk -> (list ok? detail)
           [rename register-smoke-check!* register-smoke-check! (-> string? (-> any) void?)]
           [rename declare-hook!* declare-hook! (->* (symbol? (listof symbol?) string?) (#:public? boolean?) void?)]
@@ -298,6 +305,5 @@
 ;; toolbar, sidebar, panels and menus: rackmac/appearance.rkt), as View > Editor Theme does. theme.rkt's own
 ;; set-theme! recolours only what Rackmac paints, which would leave the native controls behind.
 (define (api-set-theme! name)
-  (unless (memq name '(light dark system)) (raise-argument-error 'set-theme! "(or/c 'light 'dark 'system)" name))
   (settings:setting-set! 'editor-theme name #:save? #f))   ; for this session, as the API's setting-set! is
 (define (api-toggle-theme!) (api-set-theme! (if (eq? (current-theme-name) 'dark) 'light 'dark)))

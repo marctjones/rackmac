@@ -35,7 +35,8 @@
 ;; sit in rackmac/ so its relative requires resolve):
 ;;   RACKMAC_API_LINT_MODULE=/path/to/rackmac/api-scratch.rkt raco test tests/api-contract-lint-test.rkt
 ;; Compile first (`raco make rackmac/api.rkt`); from source alone this loads a great deal.
-(require rackunit racket/list racket/path racket/runtime-path racket/string)
+(require "isolated-home.rkt")   ; the app doors' defining modules read settings when instantiated (below)
+(require rackunit racket/list racket/path racket/runtime-path racket/string (only-in racket/gui/base make-gui-namespace))
 
 (define-runtime-path default-api "../rackmac/api.rkt")
 (define api-file
@@ -50,18 +51,10 @@
   (list
    (bare "a value (a number), not a function"
          'rackmac-api-version)
-   (bare "no arguments; a contract would only state the result"
-         'active-kind)
-   (bare "takes the command struct `find-command` returns; no contract yet"
-         'command-enabled? 'command-title 'command-icon 'command-help)
-   (bare "a hook name in, a string or boolean out (or no argument); an unknown name answers #f; no contract yet"
-         'hook-names 'hook-description 'hook-public? 'hook-owner)
-   (bare "takes a panel name (symbol); no contract yet"
-         'panel-shown?)
+   (bare "accessors of the command struct `find-command` returns; the struct itself rejects a wrong argument"
+         'command-title 'command-icon 'command-help)
    (bare "accessors of the row struct `panel-row` builds; the struct itself rejects a wrong argument"
          'panel-row-key 'panel-row-cells 'panel-row-data 'panel-row-children)
-   (bare "checks its argument by hand (`raise-argument-error`) instead of by contract"
-         'set-theme! 'toggle-theme!)
    (bare "a class or interface value; a contract would not guard it (methods are checked where sent)"
          'basic-document% 'document<%> 'document-view<%>)))
 
@@ -189,7 +182,8 @@
 ;; note's §4, 61 interleaved rounds); the struct already raises on a wrong argument. R3 (above) is `rackmac/api`'s
 ;; count and does not include these. To try another public module, add it to `library-modules`.
 (define library-modules (list "../rackmac/ext/markdown/api.rkt" "../rackmac/text-api.rkt"
-                             "../rackmac/services-api.rkt"))
+                             "../rackmac/services-api.rkt" "../rackmac/buffer-api.rkt"
+                             "../rackmac/ext/library/api.rkt" "../rackmac/ext/code-languages/api.rkt"))
 (define library-values
   (hasheq 'all-extensions "a value (the extension set with every extension on), not a function"
           'no-extensions "a value (the extension set with none on), not a function"
@@ -218,9 +212,12 @@
           'fx-bg "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"
           'fx-underline "a reader of the fx struct (role-styles.rkt), bare like the nodes' (one fold a run); listed by name because its module needs doc-style.rkt, which loads racket/gui, and this lint instantiates a library file alone"))
 
-;; The module's value for an export: the DEFINING module's instance (a pure library file: no app, no GUI).
+;; The module's value for an export: the DEFINING module's instance.
+;; One namespace for all of them, with this process's racket/gui/base attached: the app doors' defining modules load the
+;; GUI, which a process instantiates once.
+(define value-namespace (make-gui-namespace))
 (define (defined-value e)
-  (parameterize ([current-namespace (make-base-namespace)])
+  (parameterize ([current-namespace value-namespace])
     (dynamic-require (export-source-file e) (export-source-name e))))
 ;; Why an export of a library module is not allowed, or #f.
 (define (library-export-problem e)

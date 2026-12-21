@@ -58,9 +58,10 @@
                   changes changes-new-length selection-main selection-single sel-range-anchor sel-range-head editor-state-selection
                   state-field-ref decorations-in decoration-from decoration-to))
 (provide
- region-menu-groups   ; for api.rkt's context-menu provider; not an API export
- view-buffer          ; the tab a view shows (docling-kinds.rkt's click); not an API export
  (contract-out
+  ;; not API exports: api.rkt's context-menu provider, and the tab a view shows (docling-kinds.rkt's click)
+  [region-menu-groups (-> object? list?)]
+  [view-buffer (-> any/c (or/c object? #f))]
   ;; ---- the view (VIEW-API-A; docs/VIEW-API-DESIGN.md; the section at the end of this file) ----
   [rename register-replace-kind!* register-replace-kind!
           (->* (symbol? #:draw (procedure-arity-includes/c 7))
