@@ -8,10 +8,11 @@
 (require racket/class racket/gui/base
          "command.rkt" "editor.rkt" "hook.rkt" "platform.rkt"
          (only-in "document-view.rkt" buffer-document))
-(provide stop-after-ms set-stop-after-ms! stop-window-shown?)
+(provide stop-after-ms stop-window-shown?)
 
 (define stop-after-ms 1000)
 (define (set-stop-after-ms! ms) (set! stop-after-ms ms))
+(module+ for-tests (provide set-stop-after-ms!))   ; a test waits 100 ms, not a second
 
 ;; The mark of the document the outermost run started in: (vector run document mark), or #f. before-command runs
 ;; for a nested command too; only the first one in a run (the outermost, before its body) takes the mark.

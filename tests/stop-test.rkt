@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file (only-in racket/gui/base queue-callback current-eventspace make-eventspace)
          "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/hook.rkt"
-         "../rackmac/lang-plain-text.rkt" "../rackmac/stop.rkt"
+         "../rackmac/lang-plain-text.rkt" "../rackmac/stop.rkt" (submod "../rackmac/stop.rkt" for-tests)
          "../rackmac/text-engine/document.rkt" (only-in "../rackmac-text/state.rkt" editor-state-string))
 
 (define f (make-main-frame))                ; hidden: show is never called

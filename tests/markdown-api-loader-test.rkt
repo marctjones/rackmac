@@ -61,6 +61,7 @@
   ;; and its document? and heading? are rackmac-markdown's own (the app's instance, rules 1 and 2).
   (clean!)
   (write-init! "#lang rackmac\n" door-require "\n"
+               "(declare-hook! 'mda-same '(k) \"the test calls k with the door's bindings\")\n"
                "(add-hook! 'mda-same (lambda (k) (k current-md-document document? heading?)))\n")
   (void (reload!))
   (define got #f)

@@ -12,8 +12,20 @@
          (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
          "basic-document.rkt"
          (only-in "smoke-registry.rkt" [register-smoke-check! register-smoke-check!*])
-         (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner [declare-hook! declare-hook!*]))
+         (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner hook-argument-count
+                  [declare-hook! declare-hook!*]))
 ;; An answer a recording can `write` and read back; #f is refused, since an answer of #f means cancel.
+;; add-hook! (idiom review E6): the hook must exist, the core's or one a loaded extension declared (an extension
+;; that adds to another's hook requires that extension's api.rkt, which declares it), and the function must take the
+;; hook's arguments. A misspelt name or a wrong arity is the extension's error at the call, not a silent no-op later.
+(define known-hook/c
+  (flat-named-contract '(and/c symbol? (lambda (n) (memq n (hook-names))))
+                       (lambda (n) (and (symbol? n) (memq n (hook-names)) #t))))
+(define (hook-function/c name)
+  (define n (hook-argument-count name))
+  (flat-named-contract (format "a function of ~a argument~a, for the hook ~a" n (if (eqv? n 1) "" "s") name)
+                       (lambda (p) (and (procedure? p) n (procedure-arity-includes? p n)))))
+
 (define arg-value/c (or/c string? symbol? real? #t))
 (define arg-item/c (or/c string? (list/c string? arg-value/c) (list/c string? string? arg-value/c)))
 (define arg-bound/c (or/c #f real? (-> (or/c #f real?))))
@@ -158,7 +170,7 @@
           [call-with-answers (-> list? (-> any) any)]
           [find-command (-> symbol? any)]
           [all-commands (-> any)]
-          [add-hook! (->* (symbol? procedure?) (#:priority real?) any)]
+          [add-hook! (->i ([name known-hook/c] [proc (name) (hook-function/c name)]) (#:priority [priority real?]) any)]
           [remove-hook! (-> symbol? procedure? any)]
           [run-hook (->* (symbol?) () #:rest list? any)]
           [current-buffer (-> any)]

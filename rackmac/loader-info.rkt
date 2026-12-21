@@ -4,7 +4,8 @@
 ;; Nothing here returns an extension record: owner.rkt is public and exports `unload-extension!` and the record's
 ;; mutators, so a record in a person's hands could unload anything. What comes back are immutable copies.
 (require racket/contract racket/list "eval.rkt" "owner.rkt"
-         (only-in "extension-budget.rkt" set-slow-extension-handler! report-extension-problem! blocking-ms))
+         (only-in "extension-budget.rkt" report-extension-problem! blocking-ms)
+         (only-in (submod "extension-budget.rkt" for-loader) set-slow-extension-handler!))
 (provide (contract-out
           [extension-infos (-> (listof extension-info/c))]
           [turn-off-extension! (-> string? boolean?)]

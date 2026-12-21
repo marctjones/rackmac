@@ -6,7 +6,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/file racket/path racket/runtime-path racket/list
          "../rackmac/command.rkt" "../rackmac/eval.rkt" "../rackmac/owner.rkt" "../rackmac/hook.rkt"
-         "../rackmac/extension-budget.rkt"
+         "../rackmac/extension-budget.rkt" (submod "../rackmac/extension-budget.rkt" for-loader)
          (only-in "../rackmac/loader-info.rkt" turn-off-extension! builtin-extension?))
 
 (define-runtime-path root "..")
@@ -28,6 +28,7 @@
 
 (write! "ext/sluggish.rkt"
         "#lang rackmac\n"
+        "(declare-hook! 'sluggish-probe '() \"a probe hook\")\n"
         "(add-hook! 'sluggish-probe (lambda () (sleep 0.08)))\n"
         "(define-command (sluggish-cmd) #:menu #f (void))\n")
 
@@ -73,3 +74,6 @@
   (check-false (loaded? "sluggish"))
   (check-false (turn-off-extension! "no-such-extension"))
   (unload-all-extensions!))
+
+(test-case "the slow-extension handler is set once, by the loader: a second setter is refused"
+  (check-exn #rx"already set" (lambda () (set-slow-extension-handler! void))))
