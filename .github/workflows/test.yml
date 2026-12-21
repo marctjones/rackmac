@@ -294,18 +294,15 @@ jobs:
         run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
-          # TEMPORARY bisect of a Windows-only segfault (developer-tools branch); reverted before merge.
-          mine="-today,-capture,-explain,-note-fields,-move-to,-time-tracking,-developer,-note-types"
-          for b in none "$mine" "$mine,-code-languages" -today -capture -explain -note-fields -move-to -time-tracking -developer -note-types -code-languages ""; do
+          for b in "" none; do
             H=$(mktemp -d)
             printf '#lang rackmac\n(define-command (ci-smoke) (insert-text "x"))\n' > "$H/init.rkt"
             printf '# CI\n' > "$H/CI.md"
-            echo "=== RACKMAC_BUILTINS=$b"
             RACKMAC_BUILTINS=$b RACKMAC_HOME="$(cygpath -w "$H")" RACKMAC_SMOKE=1 RACKMAC_NO_FRONT=1 \
-              racket main.rkt "$(cygpath -w "$H/CI.md")" > "$H/out.txt" 2>&1 && echo "=== exit 0" || echo "=== CRASH or fail, exit $?"
-            tail -5 "$H/out.txt"
+              racket main.rkt "$(cygpath -w "$H/CI.md")" > "$H/out.txt" 2>&1 || { cat "$H/out.txt"; exit 1; }
+            cat "$H/out.txt"
+            grep -qx ok "$H/out.txt"
           done
-          exit 1
       - name: App tests, one file at a time
         run: racket tools/sweep.rkt --jobs 2 --log sweep-logs
       - name: What failed (each failing file's report)
