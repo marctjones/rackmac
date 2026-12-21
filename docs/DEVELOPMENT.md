@@ -237,6 +237,18 @@ package; the Windows and Linux packages are not built yet.
   made and pushed in that repository (a checkout of it next to this one, or `rally/` itself), then the pin is moved
   here with `git add rally` in a commit of its own. As a submodule, Rally finds rackmac-text as the sibling
   `../rackmac-text`, so the app, its tests and Rally share one instance of it.
+- `rackmac-flow/` (#730) is the flowing-text model every flowing document shares (blocks, runs, comment and revision
+  layers, operations that return their exact inverse, and the lens interface formats join through), `racket/base`
+  only. Its reference is Scribble (`rackmac-flow/scribblings/`); its property tests use rackcheck, a test-only
+  dependency (`raco pkg install rackcheck-lib` once), and `raco test rackmac-flow` runs them.
+- **Format libraries and shared models stand alone** (#726, #727). A format library (`rackmac-docx`,
+  `rackmac-markdown` and the packages the format split adds) and a shared model (`rackmac-flow`) are usable by any
+  Racket program: each requires only the packages its row in `tests/format-layering-test.rkt` names, never
+  `gui-lib`, `ffi/unsafe/objc` or anything of `rackmac/`, and `draw-lib` only where its row says so; its
+  `info.rkt` declares no more. A format joins its model through a lens over its own tree (owner decision D1),
+  whose laws (GetPut, PutGet, the byte round trip) `rackmac-lens/state.rkt` checks; `tests/format-round-trip-test.rkt`
+  states each library's round trip. A new library gets a row in the layering test and a corpus in the round-trip
+  test in the commit that adds it; `tools/layers.rkt` puts models in the `models` layer, below the libraries.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
   docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `rally/` (the widget toolkit) are the library
