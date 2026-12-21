@@ -8,7 +8,7 @@
          (only-in "document.rkt" text-model<%>)
          (only-in "owner.rkt" register-undo! current-extension)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
-(provide current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
+(provide prepare-open! current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
          no-document-open? placeholder-buffer?
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
          new-buffer! known-mode? register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
@@ -185,6 +185,18 @@
     (set! current b)
     (run-hook 'current-buffer-changed b)))
 
+;; Run before a file opens, with its path: the loader's, which loads a deferred built-in for that kind of file
+;; (eval.rkt, #618). Set once, by the loader; in for-loader, so no extension sees it.
+(define open-preparer void)
+(define open-preparer-set? #f)
+(define (set-open-preparer! f)
+  (when open-preparer-set? (raise-arguments-error 'set-open-preparer! "the preparer is already set"))
+  (set! open-preparer-set? #t)
+  (set! open-preparer f))
+(module+ for-loader (provide set-open-preparer!))
+;; For a caller that needs a file's Language before it opens the file (recovery.rkt looks up a backup's restorer).
+(define (prepare-open! p) (open-preparer p) (void))
+
 (define (find-buffer-by-path p)
   (for/first ([b buffers] #:when (and (send b get-path) (equal? (send b get-path) p))) b))
 
@@ -195,6 +207,7 @@
 (define (open-file! path)
   (define p (simplify-path (path->complete-path path)))
   (or (find-buffer-by-path p)
+      (begin (open-preparer p) #f)        ; a built-in that waits for this kind of file loads now (#618)
       ;; a file's tab: load-path! (or the Language of a new file) decides its engine
       (let/ec return
         (define b (make-tab! (let-values ([(base name dir?) (split-path p)]) (path->string name))))

@@ -23,4 +23,4 @@
 ;; Not "model/table.rkt": it registers the Docling table format with table/formats.rkt, which nothing in the app
 ;; loads at launch; whoever needs table formats requires it (today only tests). Kept out so loading Docling does
 ;; not pull in table/formats.rkt, delimited.rkt and markdown.rkt (Document kinds 3, Parser ruling).
-(module load-order racket/base (provide priority) (define priority 40))
+(module load-order racket/base (provide priority opens) (define priority 40) (define opens '("json")))
