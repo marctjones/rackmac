@@ -12,8 +12,8 @@
 ;; Every public entry point is called the way callers outside the module call it (tests pass a
 ;; bitmap-dc%), so the same script runs against the code before and after the move.
 (require racket/class racket/gui/base racket/file racket/list file/sha1
-         "../rackmac/ui/status-bar.rkt" "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/bench-table.rkt"
-         "../rackmac/ext/library/ui/outline.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
+         "../rackmac/ui/status-bar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/bench-table.rkt"
+         "../rackmac/ui/tokens.rkt" "../rackmac/theme.rkt"
          "../rackmac/panel.rkt")
 
 (current-print void)          ; the setup below returns rows and booleans; print none of them
@@ -66,14 +66,9 @@
          (send dc set-font (font-for-width 600))
          (send dc draw-text (truncate-to-width dc "A message far too long for the box it is given" 150) 0 0)))
 
-;; ---- the Library's painted lists (rackmac/ui/sidebar.rkt) ------------------------------------
+;; ---- bench-list% (rackmac/ui/bench-list.rkt). The Library's sidebar, filter row, section headers and
+;; Outline are Rally elements now (#782), drawn by Rally, not painted here.
 (define frame (new frame% [label "snapshot"]))   ; never shown
-(case! "filter-row" 240 36 (lambda (dc) (draw-filter-row dc 240 36 #:shortcut "⇧⌘O")))
-(case! "filter-row-focused" 240 36 (lambda (dc) (draw-filter-row dc 240 36 #:focused? #t #:shortcut "⇧⌘O")))
-(case! "filter-row-origin" 200 20
-       (lambda (dc) (send dc set-origin -16 -11) (draw-filter-row dc 240 36 #:shortcut "⇧⌘O")))
-(case! "section-header" 240 26 (lambda (dc) (draw-section-header dc 240 26 "Folders")))
-(case! "section-header-first" 240 26 (lambda (dc) (draw-section-header dc 240 26 "Recent" #:rule? #f #:collapsed? #t)))
 
 (define tree (new bench-list% [parent frame]))
 (define clients (add-bench-row! tree "Clients" 'clients #:folder? #t))
@@ -97,17 +92,6 @@
   (add-bench-row! flat n n))
 (case! "flat" 240 100 (lambda (dc) (send flat paint-to-dc dc 240 100 #:focused? #f)))
 (case! "flat-narrow" 90 100 (lambda (dc) (send flat paint-to-dc dc 90 100 #:focused? #f)))
-
-;; ---- the Outline (shares sidebar.rkt's helpers) -----------------------------------------------
-(define ol (new outline-list% [parent frame]))
-(define heads (list (heading-row 1 "Introduction" 'a) (heading-row 2 "Details of the engagement and its terms" 'b)
-                    (heading-row 3 "Fees" 'c)))
-(send ol set-rows! heads)
-(send ol select-quietly! (cadr heads))
-(case! "outline" 240 100 (lambda (dc) (send ol paint-to-dc dc 240 100 #:focused? #t)))
-(define ol2 (new outline-list% [parent frame]))
-(send ol2 set-rows! (list (empty-outline-row "No headings yet. Start a line with # to make one.")))
-(case! "outline-empty" 200 100 (lambda (dc) (send ol2 paint-to-dc dc 200 100 #:focused? #f)))
 
 ;; ---- bench-table% (rackmac/ui/bench-table.rkt) ------------------------------------------------
 (case! "cell" 100 40 (lambda (dc) (draw-table-cell dc (make-string 200 #\W) 0 0 100 40 #:ink (make-color 255 255 255))))
