@@ -23,7 +23,7 @@
 ;;   "a phrase", or words  notes whose text has them (the Library index's full-text search); a phrase
 ;;                         needs its words together, in that order
 ;; The parsing is pure; running a query asks the Library index (rackmac/library/index.rkt).
-(require racket/class racket/gui/base racket/list racket/string racket/file racket/date
+(require racket/class racket/list racket/string racket/file racket/date
          "../../patch.rkt" "../../text-first.rkt" "../../command.rkt" "../../editor.rkt" "../../picker.rkt" "../../platform.rkt"
          "index.rkt" "folders.rkt")
 (provide (struct-out saved-search) parse-saved-searches saved-search-edits

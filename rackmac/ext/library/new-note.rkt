@@ -9,7 +9,7 @@
 ;; keeping its command symbol `new-document` (rackmac/commands.rkt) so nothing that refers to
 ;; it by name breaks; this module only changes what Cmd+N does.
 (require racket/class "../../buffer-api.rkt"
-         racket/gui/base racket/string racket/list racket/path racket/file
+         (only-in "../../host.rkt" ask-choice/modal) racket/string racket/list racket/path racket/file
          "folders.rkt" "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../owner.rkt")
 (provide new-library-note! existing-library-folder confirm-add-folder-first? confirm-rename-to-heading? next-untitled-path
          first-heading-title sanitize-note-filename)
@@ -19,8 +19,8 @@
 (define confirm-add-folder-first?
   (make-parameter
    (lambda ()
-     (eq? 1 (message-box/custom "Rackmac" "New Note needs a Library folder. Add one now?"
-                                "Add Folder…" "Cancel" #f (ui-parent) '(default=1) 2)))))
+     (eqv? 0 (ask-choice/modal "New Note needs a Library folder. Add one now?" '("Add Folder…" "Cancel")
+                               #:default 0)))))
 
 ;; Offered once, right after the note's first save, when it now starts with a heading and
 ;; still carries its "Untitled N.md" name; default is to rename, as the note's own words are a
@@ -28,8 +28,8 @@
 (define confirm-rename-to-heading?
   (make-parameter
    (lambda (old-name new-name)
-     (eq? 1 (message-box/custom "Rackmac" (format "Name this note \"~a\" instead of \"~a\"?" new-name old-name)
-                                "Rename" "Keep This Name" #f (ui-parent) '(default=1) 2)))))
+     (eqv? 0 (ask-choice/modal (format "Name this note \"~a\" instead of \"~a\"?" new-name old-name)
+                               '("Rename" "Keep This Name") #:default 0)))))
 
 ;; The sidebar's target folder, else the first Library folder -- but only one that is still
 ;; there: a folder that was moved or deleted is skipped, not written into (#525).

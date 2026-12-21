@@ -12,12 +12,15 @@
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
          (only-in "host.rkt" set-host-window!)
          racket/class racket/list racket/file racket/string racket/contract/base
-         (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
+         (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar! set-window-title!
                   wait-for-windows system-appearance set-app-name!)
          "../rally/menu-bar.rkt"
          (only-in "../rally/layout.rkt" column row)
+         (only-in "../rally/elements/split-pane.rkt" split-pane)
+         (only-in "../rally/elements/signal-view.rkt" signal-view)
+         (only-in "sidebar-slot.rkt" sidebar-pane sidebar-width sidebar-resized! set-sidebar-shell!)
          (only-in "../rally/elements/text.rkt" text)
-         (only-in "../rally/signal.rkt" signal signal-set!)
+         (only-in "../rally/signal.rkt" signal signal-ref signal-set!)
          (only-in "../rally/root.rkt" root-focus!)
          (only-in "../rally/theme/default.rkt" light-theme dark-theme)
          "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
@@ -35,9 +38,9 @@
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
-(define app-extensions '("base" "markdown"))
+(define app-extensions '("base" "markdown" "library"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown")
+(builtin-compile-deps "base" "markdown" "library")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
@@ -126,24 +129,51 @@
   (set-current-buffer! b)
   (define doc (engine-document-of b))
   (unless doc (raise-arguments-error 'open-rally-app "the file did not open in the text engine" "file" p))
-  (define view (send doc make-view #f))
-  (define editor (text-view-element view #:grow 1))
+  ;; The document area shows the current document: each document's view is made the first time it is
+  ;; current and kept, with its scroll and selection, while another is shown (the Library opens others).
+  (define current (signal b))
+  (define views (make-hasheq))      ; buffer -> (cons view element)
+  (define (view-of b)
+    (hash-ref! views b
+               (lambda ()
+                 (define d (engine-document-of b))
+                 (define v (and d (send d make-view #f)))
+                 (cons v (if v (text-view-element v #:grow 1) (text (format "~a does not open here yet." (send b get-name))))))))
+  (define (editor) (cdr (view-of (signal-ref current))))
+  (define documents (signal-view current (lambda (b) (cdr (view-of b))) #:keep? #t #:grow 1))
   (define status (signal (status-of b)))
-  (define tree (column editor
+  ;; the left-hand side panel (the Library's sidebar), when a feature registered one: sidebar-slot.rkt
+  (define side (sidebar-pane))
+  (define body (if side
+                   (split-pane side documents #:grow 1 #:position (sidebar-width) #:min 160 #:max 480
+                               #:on-change sidebar-resized!)
+                   documents))
+  (define tree (column body
                        ;; the status line, inset from the window's edge and rounded corners
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
-                           #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
+                           #:follow-appearance (lambda (mode) (set-theme! mode)
+                                                 (for ([v+e (in-hash-values views)] #:when (car v+e))
+                                                   (send (car v+e) appearance-changed!))
                                                  (if (eq? mode 'dark) dark-theme light-theme))))
   (set-host-window! win)   ; the save panel and alerts attach to it
-  (root-focus! (window-root win) editor)
+  (define (focus! el) (root-focus! (window-root win) el))
+  (set-sidebar-shell! #:focus focus!)
+  (focus! (editor))
   (define (refresh!)
-    (signal-set! status (status-of b))
+    (define now (current-buffer))
+    (when (and now (not (eq? now (signal-ref current))))
+      (signal-set! current now)
+      (set-window-title! win (send now get-name))
+      (focus! (editor)))
+    (signal-set! status (status-of (signal-ref current)))
     (set-menu-bar! (rally-app-menu-bar))
     (write-dump!))
   (add-hook! 'after-command (lambda _ (refresh!)))
   (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
+  (add-hook! 'current-buffer-changed (lambda _ (refresh!)))
+  (add-hook! 'focus-editor (lambda () (focus! (editor))))
   (refresh!)
   win)
 

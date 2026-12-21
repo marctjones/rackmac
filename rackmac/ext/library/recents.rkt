@@ -11,7 +11,7 @@
 (require racket/class racket/list racket/path
          "../../hook.rkt" "../../platform.rkt" "../../store.rkt" "../../buffer-caret.rkt"
          (only-in "../../text-engine/note-view.rkt" register-note-view-memory!))
-(provide (struct-out recent-entry) recent-entry-name
+(provide (struct-out recent-entry) recent-entry-name entry-label
          recent-files-cap recents-file-path
          recent-entries find-recent reload-recents!
          record-recent-open! record-recent-save! record-recent-close! set-recent-view!
@@ -139,3 +139,16 @@
 ;; A launch function (fast path rule 5), not a direct call in app.rkt: the real launch turns tracking on; tests run no
 ;; launch point, so they never read or write the real recents store.
 (add-hook! 'launch-enable enable-recent-tracking!)
+
+;; Files that share a base name are disambiguated by their parent folder, the way Finder and
+;; Word do, instead of several indistinguishable "Notes.md" entries.
+(define (entry-label e all)
+  (define name (recent-entry-name e))
+  (cond
+    [(> (count (lambda (o) (equal? (recent-entry-name o) name)) all) 1)
+     (define-values (parent file dir?) (split-path (recent-entry-path e)))
+     ;; `parent` is a directory path (a trailing separator), so file-name-from-path would see
+     ;; no name component; split it again to get the folder's own bare name ("one", not "one/").
+     (define-values (grandparent folder-name gdir?) (split-path parent))
+     (format "~a  (~a)" name (path->string folder-name))]
+    [else name]))

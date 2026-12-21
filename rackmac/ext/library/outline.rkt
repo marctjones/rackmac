@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Outline section's data (#298 outline-panel; docs/UI-DESIGN.md §2.1, §2.5): the current
-;; document's headings, turned into rows for the painted list (rackmac/ui/outline.rkt), and what
+;; document's headings, turned into rows (rows.rkt) for the sidebar (ui/sidebar.rkt), and what
 ;; activating one does. The fifth section of the Library sidebar, in its lower half, below
 ;; Folders; the future Backlinks panel (#305/E16.M1) shares that lower half beside it.
 ;;
@@ -9,7 +9,7 @@
 ;; rackmac/library/sidebar.rkt places the section (header + list) in the panel and wires the
 ;; live-update hook: 'headings-changed, which headings.rkt runs when a document's headings may have
 ;; changed (after a Formatted-view restyle, an edit in an engine tab, a Language change).
-(require racket/class racket/list "../../headings.rkt" "ui/outline.rkt" "../../panel.rkt"
+(require racket/class racket/list "../../headings.rkt" "rows.rkt" "../../panel.rkt"
          (only-in "../../document-view.rkt" buffer-document))
 (provide empty-outline-text outline-rows-for heading-at-caret row-at-caret jump-to-heading!
          outline-panel-rows outline-panel-view)

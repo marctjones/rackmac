@@ -101,7 +101,8 @@
 ;; hooks and starts the first pass; `disable-library-index!` (also run at exit) stops the worker and closes it. Run as
 ;; the Library's launch function, enabling records `disable-library-index!` as an undo, so unloading the Library stops
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
-(require racket/list racket/string racket/path racket/file racket/class racket/gui/base
+(require racket/list racket/string racket/path racket/file racket/class
+         (only-in "../../host.rkt" call-soon)
          db/base db/sqlite3
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
          "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
@@ -638,12 +639,10 @@
 
 (define worker #f)            ; the thread
 (define worker-stopping (box #f))
-(define gui-eventspace #f)
 
-;; Runs on the GUI thread (hooks and error reports), as watch.rkt delivers its events.
-(define (on-gui thunk)
-  (when gui-eventspace
-    (parameterize ([current-eventspace gui-eventspace]) (queue-callback thunk))))
+;; Runs on the host's thread (hooks and error reports), as watch.rkt delivers its events: Rally's
+;; call-soon may be called from any thread.
+(define (on-gui thunk) (call-soon thunk))
 
 (define (report! e) (on-gui (lambda () (report-error! 'library-index e))))
 (define (announce! paths) (when (pair? paths) (on-gui (lambda () (run-hook 'library-index-changed paths)))))
@@ -750,7 +749,6 @@
 ;; file: where the database lives (tests pass their own, or 'memory).
 (define (enable-library-index! #:file [file (library-index-file-path)])
   (unless worker
-    (set! gui-eventspace (current-eventspace))
     (set-box! worker-stopping #f)
 ;; Opened by the worker, so a quick_check (or a rebuild) never holds up the window; until
     ;; then queries answer empty.
