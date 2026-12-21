@@ -2,7 +2,8 @@
 
 _Owner's direction of 2026-09-25, with the audience widened on 2026-12-20 and architecture made the first priority
 ([PLAN-2026-12-20-BETTER-EMACS.md](PLAN-2026-12-20-BETTER-EMACS.md)). This supersedes earlier product framing in `DESIGN.md` §1 and §10 where they
-differ. The architecture is [ARCHITECTURE.md](ARCHITECTURE.md); the plan is the GitHub milestones; the interface is [UI-DESIGN.md](UI-DESIGN.md)._
+differ. The architecture is [ARCHITECTURE.md](ARCHITECTURE.md); the plan is the GitHub milestones; the interface's product decisions are "The interface" below, and the parts that
+draw it are the services of [SERVICES.md](SERVICES.md)._
 
 ## Who it is for
 
@@ -77,7 +78,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   opt-in preset later.
 - **Markdown with Org's good ideas.** Notes are `.md` files; outline, folding, checkboxes and states, tags, dates
   and links are layered on syntax other tools also understand. No `.org` files.
-- **Native controls, modern layout and color.** `racket/gui` controls and one token module, light and dark.
+- **Modern layout and color, drawn by Rackmac.** Controls are drawn with `racket/draw` through Rally (owner,
+  2026-12-13), from one token module, light and dark; no `racket/gui` (owner, 2026-12-21).
 - **Calm and safe.** Status messages and an information bar instead of modal errors; autosave and recovery; a
   banner when a file changes on disk.
 - **Optional tools stay optional.** pandoc is used when present, never required to write, search or make a PDF;
@@ -124,3 +126,160 @@ Extensions are files in an `ext/` folder, each unloadable and reloadable without
 and reporting in plain language with a Details button. Racket scripts run with ⌘↩ in code documents and only there;
 the Scratch Pad lives under Tools, not on the start screen. The command palette (⇧⌘P) lists every command by its
 plain name, so power is one search away and never in the way of writing a note.
+
+## The interface
+
+_Moved here from `UI-DESIGN.md` on 2026-12-21, when [SERVICES.md](SERVICES.md) replaced its shell parts (#875).
+These are the product decisions about what a person sees and presses. How they are drawn (Rally, the services) and
+what was built on `racket/gui` before are not repeated; git history keeps `UI-DESIGN.md`. Shortcuts use the Mac's
+keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux._
+
+### Look
+
+- **The Skeptical Engineering theme.** Documents sit on `paper` (warm off-white); the Library sidebar is the
+  `bench`, a step below the paper in Light and the dark bench in Dark. One accent, always `moss`; `ochre` marks
+  caution (find matches, warnings), `rust` errors. Structure comes from 1 px rules and type, not from glass,
+  shadows or layering. Modern macOS and Windows 11 by layout, not by effects.
+- **Type.** IBM Plex Serif for notes, IBM Plex Mono for code, paths and the Markdown source view, IBM Plex Sans for
+  chrome text; installed faces as the fallback. Whether to bundle the Plex fonts is open (#330).
+- **Where brand and audience pull apart, the audience wins**: prose is serif at a readable size, labels are plain
+  nouns, and mono appears only where it carries information (code, paths, dates, shortcuts).
+- **Light and dark for the whole app.** View ▸ Editor Theme (System, Light, Dark) sets every surface (owner,
+  2026-10-20). A `.docx` page stays white with black text in every appearance unless the setting "Dark Word pages in
+  Dark Mode" is on; printing and Export as PDF always use the light palette. Text contrast is at least 4.5:1, by test,
+  in both appearances.
+
+### The window
+
+Top to bottom: the title bar, the menu bar, one toolbar row, then the Library sidebar beside the document tabs, an
+information bar only when a message is pending, the find row only while finding, the document area, and the status
+bar (the message on the left, clickable segments on the right). The tab strip is the same flat strip with a "+" on
+every system (decided 2026-09-25).
+
+### Two views of a Markdown document
+
+Every Markdown document has a **Formatted** view (a word-processor page: proportional font, centred measure, sized
+headings, markup hidden, always) and a **Markdown Source** view (plain, every character visible, mono). Both edit the
+same file, which never changes shape.
+
+- Formatted is the default for `.md`; the setting `markdown-default-view` changes it. A document above the large-file
+  threshold opens in Source, with a message.
+- One command toggles them, reached from View ▸ Show Markdown Source, the Format group's last button, a status
+  segment beside the Language, and ⌥⌘U (Chrome's and Safari's View Source key).
+- The choice is remembered per document across sessions.
+- In Formatted, editing follows a word processor: the caret never stops inside hidden markup, Backspace never
+  deletes half a delimiter, Enter continues lists and quotes. The formatting commands are the same in both views.
+- Copy in Formatted puts the words on the clipboard, not the markup; pasting back into a note while the clipboard
+  still holds Rackmac's own copy brings the formatting along. Text pasted from another app appears exactly as pasted
+  (owner, 2026-12-18).
+
+### The toolbar
+
+- One row of icon buttons, at most three groups: file, edit, and the document's own (Format for notes, Run for
+  Racket), with buttons that do not fit folded into More (decided 2026-09-25; HIG "aim for a maximum of three").
+- **The toolbar follows the tab** (owner, 2026-10-20), by the same rule as the menus: a group that belongs to another
+  kind of document is absent; a read-only tab drops the buttons that change the document (Undo, Redo, Cut, Paste,
+  formatting, Accept, Reject); what could apply but does not right now is dimmed.
+
+| Tab | Buttons |
+|---|---|
+| Start screen | New Note, Open (the owner's rule; the palette is still ⇧⌘P) |
+| Markdown note | file, edit; Bold … Checklist, Export, Formatted/Source; palette |
+| Plain text | file, edit; palette |
+| Code | file, edit; Run (Racket); palette |
+| Settings, shortcuts and toolbar files | file, edit; no Run; palette |
+| Docling page | file, edit; Bold, Italic, Underline, Link, Paragraph Type, lists, Reading/Structure, Page/JSON; palette |
+| `.docx` | file, edit; Previous, Next, Accept, Reject, Markup, Show Comments; palette |
+| Any read-only tab | no Undo, Redo, Cut, Paste or formatting buttons |
+
+The note's Format group is `New Open Save | Undo Redo Cut Copy Paste Find | B I Link H▾ • 1. ☑ Export▾
+Source/Formatted | palette`. Whether to drop Cut, Copy and Paste (as Pages and Notes do), Save (under autosave) or the
+Source toggle is the owner's call and still open.
+
+### Shortcuts
+
+Every binding is a ⌘ combination with a letter, digit or symbol; no Option+letter and no key the OS reserves
+(`tests/shortcuts-test.rkt`). Office, Pages, Notes and Chrome conventions only; nothing named after Emacs.
+
+| Command | macOS | Precedent |
+|---|---|---|
+| Bold / Italic | ⌘B / ⌘I | Word, Pages, Outlook, Google Docs |
+| Inline Code | ⇧⌘C | Slack, Teams |
+| Insert Link… | ⌘K | Word, Outlook, Pages, Google Docs |
+| Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 | Word for Mac |
+| Body Text | ⌥⌘0 | completes the Word pattern |
+| Bulleted List / Numbered List | ⇧⌘8 / ⇧⌘7 | Google Docs |
+| Checklist | ⇧⌘L | Apple Notes |
+| Mark Done (toggle a checkbox; cycle a heading's state) | ⇧⌘U | Apple Notes |
+| Quote | ⇧⌘9 | next to the list keys |
+| Show Markdown Source / Show Formatted | ⌥⌘U | Chrome and Safari View Source |
+| Follow link | ⌘-click | Word, Outlook |
+| Show Library | ⌥⌘S | Apple Notes (Show Folders) |
+| New Note | ⌘N | Notes, Word, Pages |
+| Quick Open | ⇧⌘O | |
+| Search Library | ⇧⌘F | Xcode, VS Code |
+| Today | ⌃⌘T | ⇧⌘T is Reopen Closed Tab |
+| Collapse / Expand Section | ⌥⌘[ / ⌥⌘] | ⌥⌘− / ⌥⌘= are reserved by macOS Accessibility Zoom |
+| Promote / Demote heading | ⌘[ / ⌘] | Outdent / Indent Lines |
+| Move Section Up / Down (caret on a heading) | ⌥↑ / ⌥↓ | Move Line |
+| Paste as Plain Text | ⇧⌥⌘V | Chrome, Word for Mac, Pages |
+| Settings… | ⌘, | every macOS app |
+| Print… | ⌘P | |
+| Command Palette | ⇧⌘P | |
+| Run Selection / Run Document | ⌘↩ / ⇧⌘↩, in code documents only | |
+
+Export and Import have no keys; they are under File ▸ Export and File ▸ Import….
+
+### Menus
+
+Three rules, from Apple's menu-bar guidance:
+
+1. **Disable, do not hide; hide only what belongs to another kind of document.** File, Edit, View, Tools and Help
+   are on the bar for every tab, the start screen included; an item that does not apply is dimmed. A menu or a group
+   of a menu that belongs to one kind of document (Format for notes and Docling pages, Paragraph for Docling pages, a
+   `.docx`'s Track Changes) is hidden in every other kind. The same condition dims the toolbar button and the
+   context-menu item, ranks the command lower in the palette, and makes its key do nothing (no stray character is
+   typed).
+2. **Standard order, standard names.** File: New…, Open…, Open Recent, Import; Close Tab, Reopen Closed Tab, Save,
+   Save As…, Save All, Export…, Reload from Disk, Print…; tabs; Settings…; Quit. Edit: Undo, Redo; clipboard and
+   Select; Find; Spelling; Insert Date; Sort, Wrap, Trim, Swap, Change Case; the code editor's line commands last,
+   dimmed in notes. View: Zoom; Show Toolbar, Show Library, Show Markdown Source, Word Wrap (checked items, not
+   "Toggle"); Editor Theme, Full Screen; Activity Log; Command Palette…, Set Language…. Tools (between View and Help):
+   Run, Scratch Pad, Templates, New Code File…, Extensions ▸, Recording, Word Count. Help: What Does This Key Do?,
+   Keyboard Shortcuts, Explain a Command…, About Rackmac, Start Screen.
+3. **An ellipsis means a dialog follows**, and only then.
+
+`tests/menu-kinds-test.rkt` holds which items are lit in each kind of tab. Still to do: a Window menu (#67), and
+Settings… and About in the macOS App menu.
+
+### The start screen
+
+When nothing is open: the title, one line ("Notes in plain Markdown files, in folders you choose."), three actions
+(New Note, Add Folder…, Open…), Recent (only while the Library sidebar is hidden, so the list never shows twice) and a
+Get Started link to a real note with checkboxes. On the paper, like a document; fully keyboard-reachable with a
+visible focus that changes shape, not only colour. No Scratch Pad on it; a setting opens the last note instead.
+
+### Code documents
+
+Mono, no wrap, no centring, the current line highlighted, syntax colouring, a line-number gutter. Run and ⌘↩ appear
+only in code that runs in the app; Python gets Run in Terminal, never an embedded terminal. Review (read-only) locks
+the text and shows a badge; Add Note About This Line starts a note linking back to the line. The line tools (Toggle
+Comment, Duplicate Line, Delete Line and the rest) are lit in code and dimmed in notes; Move Line, Sort Lines and
+Change Case stay available in notes.
+
+### Feedback and the rest of the UX
+
+- **Non-modal.** A status message for information, the information bar for warnings and errors that need an action
+  (one sentence, Details, one action, dismiss); no modal error dialogs and no floating toasts. The only modal dialogs
+  are Save, Open and confirmations, which name the file and offer Cancel.
+- **Discoverable three ways.** Every command shows its menu path, its button or palette entry, and its shortcut.
+- **Designed empty states**, each with a next step: "Nothing yet. Errors and messages appear here." (Activity),
+  "Files you open appear here." (Recent), "No headings yet. Start a line with # to make one." (Outline), "Nothing
+  links here yet. Type [[ in another note to link to this one." (Backlinks).
+- **Select, then act.** Bold and Italic act on the selection or the word at the caret; Cut and Copy are dimmed with
+  no selection.
+- **Platform manners.** Dialog button order, modifier glyphs, context-menu gestures, undo and find-next keys and
+  zoom gestures follow each system (Windows: Ctrl+Y redo, F3 find next, the default button first; macOS: ⇧⌘Z, ⌘G,
+  Cancel before Save; GNOME as macOS for button order).
+- **Code is shown as code only when the document is code**; the gutter is for code documents only (decided
+  2026-09-25).
