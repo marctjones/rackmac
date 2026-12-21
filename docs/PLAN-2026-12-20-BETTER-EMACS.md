@@ -142,6 +142,9 @@ turned off, and Stop undoes a stuck command. A5's items 1, 2 and 11 are done; 3,
 4. #618, Word, Docling and Publishing load on first use, after A7 (owner, 2026-12-21).
 5. A6, capabilities, on the three tiers.
 
+Before the extension API is offered to outside developers (owner, 2026-12-21): a Scribble reference for the stable
+doors (#699), property tests with rackcheck (#700), and tabs as functions over a contracted value (#701).
+
 **Beside it, at lower priority:** 12b (the macOS-only rework list, decisions §12) as one lane, and the other thread's
 plan (developer tools and no-code modes for office workers), which builds on A2 and A4. Item 13's small items go wherever
 a slot is free.

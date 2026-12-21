@@ -365,3 +365,8 @@ as large as it needs to be to be a better emacs than emacs. Rally is a good name
 - **Idiomatic Racket is measured (owner, 2026-12-21).** CI's `idiom` job runs `raco review` against
   `tools/review-baseline.rktd` and Resyntax on the changed modules. It reports only; making it gate is the owner's
   call once the baseline is worked down.
+- **The extension API's release gates (owner, decision cards, 2026-12-21).**
+  - A Scribble reference for the stable doors is a release gate for the extension API (#699).
+  - rackcheck is a test-only dependency, for property tests (#700).
+  - Extensions use tabs through plain functions over a contracted tab value, not `buffer%` objects; classes stay
+    only for providers of a new kind of document, and the built-ins migrate to the functions (#701).
