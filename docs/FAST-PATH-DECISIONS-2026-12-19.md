@@ -293,6 +293,11 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   `rackmac/api`): app-about, tab-strip-new, palette and edit-settings. Base and Library fill them with About, New Note,
   Command Palette and Customize with Code, so the core calls no feature's command by name. F10 is 3 places (the heading
   roles in `doc-style.rkt`). `tests/command-role-test.rkt`.
+- **Item 1's last places.** `doc-style.rkt`'s heading-1 to heading-3 are the shared style sheet's roles, which every
+  kind maps its headings to, as it does heading-4 to heading-6; they share a name with Markdown's commands and now sit
+  on F10's not-a-feature list with that reason. F10 has no recorded places left. `quick-open.rkt` (project file
+  search, used by Base and Library) and `cheatsheet.rkt` (the shortcut table from the command registry, used by the
+  palette and `rackmac/api`) name no feature and stay as shared services.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
 - **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of

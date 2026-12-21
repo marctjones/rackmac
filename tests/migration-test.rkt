@@ -199,7 +199,10 @@
           (regexp-match* #px"(?m:^[(]define-mode\\s+([^\\s()#]+))" text #:match-select cadr)))
 ;; Read by hand: the symbol is the same word but names no feature (file, name, what it is).
 (define f10-not-feature
-  '(("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
+  '(("doc-style.rkt" "heading-1" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("doc-style.rkt" "heading-2" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("doc-style.rkt" "heading-3" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
     ("text-engine/caret-stops.rkt" "replace" "a decoration kind") ("text-engine/view.rkt" "replace" "a decoration kind")
     ("text-engine/view.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
     ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
@@ -220,9 +223,8 @@
 (define f10-recorded
   '(;; hardening 1's registry is done (2026-12-20): each built-in Language names its kind (define-mode #:kind) and
     ;; Markdown and Docling register their views (register-kind-view!), so document-kind.rkt names none of them.
-    ;; hardening 1: doc-style.rkt's heading-1..3 are Markdown's and Docling's role names (Word styles its own headings)
-    ("doc-style.rkt" "heading-1" 1 1) ("doc-style.rkt" "heading-2" 1 1) ("doc-style.rkt" "heading-3" 1 1)
-    ;; hardening 7, the commands split: the core reaches Base's (or Library's) commands by name
+    ;; hardening 1's last places (2026-12-21): doc-style.rkt's heading-1..3 are the shared style sheet's roles, which
+    ;; every kind maps its headings to (as heading-4..6), so they moved to f10-not-feature with that reason
     ;; hardening 7 is done (2026-12-21): the core runs roles (command.rkt's register-command-role!), which Base and
     ;; Library fill with About, Command Palette, Customize with Code and New Note
     ))
