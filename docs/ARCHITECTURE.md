@@ -4,8 +4,8 @@ _Status: adopted by the owner on 2026-12-21 ([DECISIONS.md](DECISIONS.md), entry
 architecture. The code on `develop` does not have it yet: today's core (`rackmac/*.rkt`) is the old design and is
 replaced stage by stage (§8). Where this page and an older design document disagree, this page wins._
 
-_The detail is in four specifications, each still to be written: `KERNEL.md` (values, transactions, registry, scope,
-commands, time), `PRESENTATIONS.md`, `TRUST.md` and `SERVICES.md`._
+_The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, transactions, registry, scope, commands,
+time), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md) and [SERVICES.md](SERVICES.md)._
 
 ## 1. The idea
 

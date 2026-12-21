@@ -31,7 +31,7 @@ Contracts are written as they go in `contract-out`. `docref?`, `owner?` and the 
 
 ## 1. The package
 
-**Name:** `rackmac-kernel` (owner, 2026-12-21).
+**Name:** `rackmac-kernel` (owner, 2026-12-21; DECISIONS.md, entry 15).
 
 ```
 rackmac-kernel/
@@ -645,7 +645,7 @@ A run's arguments are complete before its body starts. The body never asks a per
 A command that needs a person's answer halfway (Quit asking about each unsaved document) returns, as its result, a
 follow-up invocation (§7.7) instead of asking. The kernel queues it after the run commits. So the loop never waits on
 a person, and "typing never waits" holds for commands as it does for workers. The owner decided this on 2026-12-21
-(DECISIONS.md, "Commands ask only before they run").
+(DECISIONS.md, entry 14).
 
 | Binding | Contract | Tier |
 |---|---|---|
@@ -862,7 +862,7 @@ One function resolves every `'resolve` kind: settings, keys, commands, services,
 **The rule.** Among entries of the kind with the key, take the one whose scope is earliest in the chain. Among entries
 at the same level, the person's beats trusted code's, which beats a service's, which beats a built-in's
 (`owner-rank`, §9.1); then the newest registration wins. The owner chose this order on 2026-12-21 (narrower scope
-first, then who; DECISIONS.md, entry 8). Explain shows every entry the winner shadowed (`resolve-all`).
+first, then who; DECISIONS.md, entry 13). Explain shows every entry the winner shadowed (`resolve-all`).
 
 **Settings.** `setting-ref` resolves among: the person's settings document (each entry in `settings.rkt` may carry a
 scope, `#:in markdown`), `setting-value` entries registered by extensions (a mode setting its own line width), and the

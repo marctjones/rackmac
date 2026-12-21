@@ -229,7 +229,7 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
 | 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
 
-## 8. A narrower scope wins before the person's rank (2026-12-21)
+## 13. A narrower scope wins before the person's rank (2026-12-21)
 
 **Decision.** When entries compete (key bindings, settings, region behaviour, services), the kernel's one resolver
 takes the entry whose scope is narrowest in the context's chain (region, document, mode, kind, folder, everywhere).
@@ -244,7 +244,7 @@ entry the narrower scope; Explain shows what was shadowed.
 
 **Where.** Decision card in the thread "Write the kernel specification", answered "Narrower scope first", 15:44 UTC.
 
-## 9. Commands ask only before they run (2026-12-21)
+## 14. Commands ask only before they run (2026-12-21)
 
 **Decision.** All of a command's questions to the person are asked before its body starts, while the kernel's loop
 goes on running other work. A body never stops to ask. A command that needs a later answer (Quit asking about each
@@ -259,7 +259,7 @@ focus moves).
 **Where.** Decision card in the thread "Write the kernel specification", answered "Ask only before running",
 15:50 UTC.
 
-## 10. The kernel package is named `rackmac-kernel` (2026-12-21)
+## 15. The kernel package is named `rackmac-kernel` (2026-12-21)
 
 **Decision.** The kernel's package keeps its working name, `rackmac-kernel`. See [KERNEL.md](KERNEL.md) §1.
 
