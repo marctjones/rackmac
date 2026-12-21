@@ -443,7 +443,7 @@
                                                      (begin (set! toolbars-pending? #t) (defer-menus-rebuild!))
                                                      (rebuild-toolbars!))))
     ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
-    (add-chrome-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
+    (add-chrome-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t restyle!))))
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
     ;; view toggle or a command (after-command), a tab turning read-only, the window coming back; and its
     ;; buttons are re-asked when the keyboard moves between the document and a list.

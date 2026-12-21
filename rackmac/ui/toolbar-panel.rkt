@@ -154,6 +154,12 @@
         (set! more-width (send more-button min-width)))
       (refit! #t))
 
+    ;; The appearance changed: the icons are drawn in the new label colour, so the kept rows go (a few native
+    ;; windows per theme change, which is rare; #757) and the row is built again.
+    (define/public (restyle!)
+      (hash-clear! rows)
+      (rebuild!))
+
     ;; The items before the end-aligned ones, in row order, and the end ones.
     (define (leading-items) (append* (filter (lambda (g) (not (toolbar-item-end? (car g)))) shown-groups)))
     (define (end-items) (append* (filter (lambda (g) (toolbar-item-end? (car g))) shown-groups)))
