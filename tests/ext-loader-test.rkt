@@ -9,6 +9,8 @@
                   extension-resolver embedded-prefix test-builtin-root)
          "../rackmac/hook.rkt" (only-in (submod "../rackmac/hook.rkt" for-tests) forget-launch!)
          (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
+         (only-in "../rackmac/editor.rkt" messages-buffer) (only-in "../rackmac/buffer-caret.rkt" buffer-text)
+         (only-in "../rackmac/hook-names.rkt" declare-hook!)
          (only-in "../tools/layers.rkt" edge-rule submodule-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
@@ -17,6 +19,9 @@
 (current-library-collection-paths (cons root (current-library-collection-paths)))
 
 (define home (make-temporary-file "rackmac-home~a" 'directory))
+;; The hooks this file's throwaway extensions add to: rackmac/api's add-hook! takes declared names only (A2)
+(for ([h (in-list '(elt-probe elt-late lp-probe zz-cust-thread lp-point-probe))])
+  (declare-hook! h '(box) "a probe of tests/ext-loader-test.rkt"))
 (void (putenv "RACKMAC_HOME" (path->string home)))
 (define (write! rel . lines)
   (define p (build-path home rel))
@@ -186,16 +191,37 @@
 
 ;; ---- 5. rules 2 and 4, unload, reload, failure ------------------------------------------------------------------
 
-(test-case "rule 2: a person's extension gets the app's instance of a core module that is not a door"
+(test-case "rule 2: a person's extension gets the app's instance through a door"
   (clean!)
-  (write! "ext/inst.rkt" "#lang racket/base\n(require rackmac/pasteboard rackmac/hook)\n(provide r)\n"
-          "(define r current-pasteboard-reader)\n(add-hook! 'elt-probe (lambda (b) (set-box! b 'seen)))\n")
+  (write! "ext/inst.rkt" "#lang racket/base\n(require rackmac/api)\n"
+          "(add-hook! 'elt-probe (lambda (b) (set-box! b 'seen)))\n")
   (load-init!)
-  (check-eq? (extension-ref "inst" 'r) current-pasteboard-reader)
   (define seen (box #f))
   (run-hook 'elt-probe seen)
-  (check-equal? (unbox seen) 'seen "the hook it added through rackmac/hook is in the app's registry")
+  (check-equal? (unbox seen) 'seen "the hook it added through rackmac/api is in the app's registry")
   (clean!) (load-init!))
+
+(test-case "rule 1's tiers (A6): a person's extension is refused an internal module, and the refusal names it"
+  (clean!)
+  (write! "ext/reach.rkt" "#lang racket/base\n(require rackmac/pasteboard)\n(provide r)\n(define r current-pasteboard-reader)\n")
+  (write! "ext/lib-reach.rkt" "#lang racket/base\n(require rackmac-text)\n")
+  (load-init!)
+  (check-false (member "reach" (map extension-name (loaded-extensions))) "not loaded")
+  (check-false (member "lib-reach" (map extension-name (loaded-extensions))) "a sibling library is internal too")
+  (define activity (buffer-text (messages-buffer)))
+  (check-regexp-match #rx"reach failed: require: a third-party extension may not require rackmac/pasteboard" activity)
+  (check-regexp-match #rx"lib-reach failed: require: a third-party extension may not require rackmac-text" activity)
+  (clean!) (load-init!))
+
+(test-case "rule 1's tiers: a built-in keeps the internal tier, and gets the app's instance (rule 2)"
+  (define dir (make-temporary-directory "rackmac-tier~a"))
+  (define p (build-path dir "inside.rkt"))
+  (display-to-file "#lang racket/base\n(require rackmac/pasteboard)\n(provide r)\n(define r current-pasteboard-reader)\n" p)
+  (define e (load-extension! p #:builtin? #t))
+  (check-not-false e)
+  (check-eq? (extension-ref e 'r) current-pasteboard-reader)
+  (unload-extension! e)
+  (delete-directory/files dir))
 
 (test-case "rule 4 in the loader: an extension's api.rkt is refused while that extension is not loaded"
   (check-exn exn:needs-extension? (lambda () (share-from-extension! "no-such-ext" (make-resolved-module-path 'x)))))
@@ -272,9 +298,9 @@
   (define command (cdr candidate))
   (check-false (find-command command) "its command is not registered before its first use")
   (clean!) (unload-all-extensions!)
+  ;; an internal module: a built-in's to require (rule 1), so the extension loads as one
   (write! "ext/first.rkt" (format "#lang racket/base\n(require (file ~s))\n" (path->string file)))
-  (load-init!)
-  (define first (findf (lambda (e) (equal? (extension-name e) "first")) (loaded-extensions)))
+  (define first (load-extension! (build-path home "ext" "first.rkt") #:builtin? #t))
   (check-not-false first (format "the extension requiring ~a loaded" file))
   (check-true (module-declared? file #f) "instantiated in the app's registry, not only the extension's")
   (check-not-false (find-command command) "what it registers at its top level is in the app's registry")
@@ -285,9 +311,9 @@
 
 (test-case "a launch-point function runs as its extension: what it adds goes when the extension unloads"
   (clean!) (unload-all-extensions!)
-  (write! "ext/late/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/late/main.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-enable (lambda () (add-hook! 'elt-late (lambda (b) (set-box! b 'late)))))\n")
-  (write! "ext/bad.rkt" "#lang racket/base\n(require rackmac/hook)\n(add-hook! 'launch-enable (lambda () (error 'bad \"boom\")))\n")
+  (write! "ext/bad.rkt" "#lang racket/base\n(require rackmac/api)\n(add-hook! 'launch-enable (lambda () (error 'bad \"boom\")))\n")
   (load-init!)
   (run-hook 'launch-enable)                              ; as main does; tests otherwise run no launch point
   (define b (box #f))
@@ -307,10 +333,10 @@
   (clean!) (unload-all-extensions!)
   (define order (box '()))
   (define (note! x) (set-box! order (append (unbox order) (list x))))
-  (write! "ext/lp-a/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-a/main.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-documents-opened (lambda (note!) (note! 'a-at-load)))\n"
           "(add-hook! 'launch-enable (lambda () (add-hook! 'launch-documents-opened (lambda (note!) (note! 'a-later)))))\n")
-  (write! "ext/lp-b/main.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-b/main.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-documents-opened (lambda (note!) (note! 'b-at-load)))\n")
   (load-init!)
   (check-equal? (filter (lambda (n) (regexp-match? #rx"^lp-" n)) (map extension-name (loaded-extensions))) '("lp-a" "lp-b")
@@ -326,7 +352,7 @@
   (define old (extension-reporter))
   (set-extension-reporter! (lambda (kind who item text) (set! reports (cons (list kind who item) reports))))
   (reset-report-throttle!)
-  (write! "ext/lp-slow.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-slow.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-enable (lambda () (sleep 0.05)))\n")
   (load-init!)
   (run-hook 'launch-enable)
@@ -336,9 +362,9 @@
 
 (test-case "run-launch-handlers-of runs one extension's functions on one launch point, as main does"
   (clean!) (unload-all-extensions!)
-  (write! "ext/lp-one.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-one.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-enable (lambda () (add-hook! 'lp-probe (lambda (b) (set-box! b 'one)))))\n")
-  (write! "ext/lp-two.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-two.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'launch-enable (lambda () (add-hook! 'lp-probe (lambda (b) (set-box! b 'two)))))\n")
   (load-init!)
   (run-launch-handlers-of 'lp-one 'launch-enable)
@@ -371,7 +397,7 @@
   (clean!) (unload-all-extensions!)
   (define order (box '()))
   (define (note! x) (set-box! order (append (unbox order) (list x))))
-  (write! "ext/lp-early.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-early.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(add-hook! 'lp-point-probe void)\n(add-hook! 'launch-documents-opened (lambda (note!) (note! 'extension)))\n")
   (load-init!)
   (define (core-1 note!) (note! 'core-1))
@@ -399,7 +425,7 @@
   (reload-extension! "clipboard-history")
   (check-equal? (records?) 1 "reloaded after launch-enable passed: enabled again")
   (check-true (launch-finished?) "a reload does not reset launch-finished?")
-  (write! "ext/lp-late.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/lp-late.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(define seen '())\n(provide seen)\n"
           "(add-hook! 'launch-enable (lambda () (set! seen (cons 'enable seen))))\n"
           "(add-hook! 'launch-before-extensions (lambda () (set! seen (cons 'before seen))))\n"
@@ -413,7 +439,7 @@
 (test-case "rule 4: what an api.rkt starts when a dependent first asks for it is its owner's (owner's custodian)"
   (clean!) (unload-all-extensions!)
   (write! "ext/zz-cust/main.rkt" "#lang racket/base\n")      ; does not import its api.rkt
-  (write! "ext/zz-cust/api.rkt" "#lang racket/base\n(require rackmac/hook)\n"
+  (write! "ext/zz-cust/api.rkt" "#lang racket/base\n(require rackmac/api)\n"
           "(define t (thread (lambda () (let loop () (sleep 0.05) (loop)))))\n"
           "(add-hook! 'zz-cust-thread (lambda (b) (set-box! b t)))\n")
   (load-init!)
@@ -521,5 +547,6 @@
     (check-not-false (findf (lambda (s) (regexp-match? #rx"may not require the for-(loader|tests) submodule" s)) echoed)
                      (format "~a is refused for the seam: ~s" f echoed)))
   (remove-hook! 'echo echo!)
-  (check-not-false (load-extension! (build-path home "ext" "seam-ok.rkt")) "the module itself is still public")
+  (check-not-false (load-extension! (build-path home "ext" "seam-ok.rkt") #:builtin? #t)
+                   "the module itself is a built-in's to require (rule 1's internal tier)")
   (unload-all-extensions!) (clean!))

@@ -112,7 +112,7 @@
   (check-false (find-command 'lt-partial))
   (check-equal? (key-kind "Ctrl-F2") 'none))
 
-(test-case "extensions may use the core but not the private list (rule 1)"
+(test-case "a person's extension may use the stable doors, not the internal or private tiers (rule 1)"
   (clean!)
   (write-init! "#lang racket/base\n(require rackmac/api racket/list)\n(define-command (lt-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!))
@@ -125,9 +125,9 @@
   (write-init! "#lang racket/base\n(require rackmac/smoke)\n")
   (check-regexp-match #rx"may not require smoke.rkt: it is private" (reload!))
   (clean!)
-  (write-init! "#lang rackmac\n(require rackmac/editor)\n(define-command (lt-public) (void))\n")
-  (check-regexp-match #rx"Loaded 1" (reload!) "rule 1: the rest of the core is public")
-  (check-not-false (find-command 'lt-public)))
+  (write-init! "#lang rackmac\n(require rackmac/editor)\n(define-command (lt-internal) (void))\n")
+  (check-regexp-match #rx"third-party extension may not require rackmac/editor" (reload!) "rule 1: the rest is internal")
+  (check-false (find-command 'lt-internal)))
 
 (test-case "ext/*.rkt loads after init.rkt, in name order, each as its own extension"
   (clean!)

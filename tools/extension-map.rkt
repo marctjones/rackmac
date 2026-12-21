@@ -124,6 +124,7 @@
     "stop.rkt"                            ; Stop: a command that runs too long can be stopped and undone (A3)
     "describe.rkt"                        ; What does this do?: who defined, changed, bound or set a thing (A4)
     "worker.rkt"                          ; the shared worker place for work off the window's thread (A3, #616)
+    "doors.rkt"                           ; the stable doors a third-party extension may require (rule 1, A6)
     "worker-place.rkt"                    ; the worker place's body
     "search.rkt"                          ; find/replace matching, shared by Find and the Library
     "services-api.rkt"                    ; the shared services extensions use
