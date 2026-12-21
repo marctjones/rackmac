@@ -1,5 +1,5 @@
 #lang racket/base
-;; Clipboard history (#118, E7.M1.S1 in docs/roadmap.rktd): every Copy and Cut, across all open
+;; Clipboard history (#118, epic E7, milestone M1): every Copy and Cut, across all open
 ;; documents, is recorded here so #119's Cmd+Shift+V picker has more than the single system
 ;; clipboard slot to offer, and #120 can add a setting to persist it. Memory-only for now --
 ;; nothing here touches disk.
