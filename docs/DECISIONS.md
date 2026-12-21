@@ -162,6 +162,24 @@ would protect little. The trust step says that honestly.
 **Where.** Decision card in the project thread "Write the replaceable services specification", answered "Trusted
 code only", 15:43 UTC.
 
+## 10. Plain data on disk, prefab structs only between places (2026-12-21)
+
+**Decision.** Files Rackmac writes and reads (settings, manifests, recovery snapshots, a value kind's saved form) are
+plain, versioned S-expressions: lists, symbols, strings, numbers, booleans and keywords, starting with their kind and
+a version. One kernel reader refuses everything else, and each persisted kind decodes into its structs through a
+contract. `#:prefab` structs are used only for messages between places. This amends the data-structures table of
+[ARCHITECTURE.md](ARCHITECTURE.md) §3, which allowed prefab on disk. Detail: [DATA-IDIOMS.md](DATA-IDIOMS.md) §10.
+
+**Reason.** On Racket 9.3 plain `read` builds a prefab struct from `#s(...)`, and no reader parameter turns that
+off, so a file written by someone else (a confined extension's manifest, a shared note) could build kernel structs
+without a check. Prefab also ties the file format to field order. The cost is a small encode and decode pair per
+persisted kind.
+
+**Rejected.** Prefab for both disk and places, as first adopted.
+
+**Where.** Decision card in the thread "Write the data idioms specification", answered "Plain data on disk, prefab
+for places", 15:44 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

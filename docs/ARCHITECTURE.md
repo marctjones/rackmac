@@ -102,7 +102,7 @@ matches. The keystroke budget (about 16 ms from key to screen for ordinary notes
 
 | Need | Structure |
 |------|-----------|
-| A record with named fields | an immutable `struct` with a contract; `#:prefab` only for data that crosses a place or goes to disk |
+| A record with named fields | an immutable `struct` with a contract; `#:prefab` only for messages between places, never on disk |
 | An open map (registry, settings, attributes) | an immutable `hash` or `hasheq` |
 | A sequence used whole | a list, with `for` and `match` |
 | An indexed, growing sequence (rows, tabs, lines) | `racket/treelist` |
@@ -110,9 +110,11 @@ matches. The keystroke budget (about 16 ms from key to screen for ordinary notes
 | Membership | `racket/set` |
 | A protocol over several structs | `racket/generic` |
 | Dynamic context | parameters, never a module-level `set!` |
-| Data files and manifests | S-expressions read with `read`, never evaluated |
+| Data files and manifests | plain, versioned S-expressions read with a locked-down `read`, never evaluated, decoded into structs by a contract |
 
 `racket/class` is used only where a host API requires it, which today means inside Rally's host code.
+
+The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.md).
 
 ## 4. Packages
 
