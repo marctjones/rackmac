@@ -61,11 +61,19 @@ in `tools/extension-map.rkt`.
 
 **The rules.**
 
-1. **Public by default.** An extension may require any module of `rackmac/` outside `ext/`, and the sibling
-   libraries, except six: main, app, eval, smoke, no-front and builtin-extensions. `rackmac/eval.rkt` refuses them
-   and `tools/layers.rkt` lints them; the two lists are the same. No new `*-api.rkt` doors are written for the core.
-   Core code that needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`,
-   `eval-string`), since `eval.rkt` is private.
+1. **Three tiers (owner, 2026-12-21, decisions §15).** What an extension may require depends on whose it is.
+   - **Stable doors**, for every extension: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`,
+     `#lang rackmac`, and each extension's own `api.rkt`. They are contracted, documented and listed in
+     `tools/door-names.rktd`; a name is removed only with notice. A third-party extension may require these and
+     nothing else of Rackmac's. When a door is missing, the answer is a new door, not a reach past it.
+   - **Internal**: every other module of `rackmac/` outside `ext/`, and the sibling libraries. Built-in extensions
+     (`rackmac/ext/`) may require them; they change without notice.
+   - **Private**, refused to every extension: main, app, eval, smoke, no-front and builtin-extensions.
+     `rackmac/eval.rkt` refuses them and `tools/layers.rkt` lints them; the two lists are the same. Core code that
+     needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`, `eval-string`),
+     since `eval.rkt` is private.
+
+   Until the loader enforces the internal tier for third-party extensions (A6, approved), it is a rule of review.
 2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
    instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
    built-in's imports are declared from the app's embedded modules before it is attached.

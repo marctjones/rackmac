@@ -343,3 +343,25 @@ as large as it needs to be to be a better emacs than emacs. Rally is a good name
   the core grows by what a better Emacs needs from its platform (registries, isolation, contracts, workers).
 - **Rally** names the modern widgets and GUI framework: the own-drawn controls on racket/draw that the architecture
   plan proposes pulling out into a reusable library.
+
+## 15. The core's last mile: tiers, native formats, performance, idiom (owner, 2026-12-20 and 2026-12-21)
+
+- **Three require tiers (owner, decision card, 2026-12-21: "Stable doors only").** Third-party extensions may require
+  only the stable doors: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`, `#lang rackmac` and each
+  extension's `api.rkt`. Built-ins keep full access to the internal modules. The private modules are refused to all.
+  This replaces "public by default" in `docs/DEVELOPMENT.md` rule 1 for third parties. Enforcing it in the loader is
+  part of A6 and is approved; until then it is a rule of review. The stable doors must grow to cover what extensions
+  need: a missing door is filed, not worked around.
+- **Formats are native (owner, 2026-12-20).** Every file format Rackmac reads or writes is implemented in Racket.
+  pandoc, LibreOffice, Apple's apps and excise are reference renderers for tests and benchmarks only (milestone 106),
+  never a runtime path. In-process FFI to a C library is decided case by case; it is approved for PDF rendering.
+- **Rally is its own repository** (`marctjones/rally`), included in Rackmac as the submodule `rally/`. Rackmac's
+  own-drawn controls are to move there, so there is one widget set, not two.
+- **Finish the core, with a performance pass (owner, 2026-12-21).** Absolute benchmarks in `tools/bench.rkt`
+  (start-up phases, memory, opening and typing in 300 KB and 5 MB notes), budgets in `tools/bench-budgets.rktd`,
+  reported on every CI run and never gating, since shared machines vary; the relative keystroke check (25% against
+  main) does gate. Then the order: the shared worker (A3, #616), A4, #618, A6.
+- **Load on first use (#618) comes after A7 (owner, 2026-12-21).** A7 is done (R4 is 0), so it is unblocked.
+- **Idiomatic Racket is measured (owner, 2026-12-21).** CI's `idiom` job runs `raco review` against
+  `tools/review-baseline.rktd` and Resyntax on the changed modules. It reports only; making it gate is the owner's
+  call once the baseline is worked down.
