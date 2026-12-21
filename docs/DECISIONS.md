@@ -25,8 +25,7 @@ presented as text".
 **Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
 "Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
 
-**Still open from the same proposal.** The layer of Run Selection and the person's own code; which design documents
-to delete; the new milestones and issues.
+**Still open from the same proposal.** Which design documents to delete; the new milestones and issues.
 
 ## 2. Freeze the old core now and build the new one beside it (2026-12-21)
 
@@ -70,3 +69,21 @@ it. The move removes the glue module (`rally-host.rkt`).
 **Rejected.** Moving the library only; leaving both in Rackmac.
 
 **Where.** Decision card in the same thread, answered "Move both to Rally", 15:18 UTC. The package name is open.
+
+## 5. The person's own code is trusted after one approval, pinned to its content (2026-12-21)
+
+**Decision.** `init.rkt` and the files in the person's extensions folder join the trusted layer (full power,
+internals included) after the person approves each file once. Rackmac remembers the file's content hash; a file that
+changes asks again. This replaces the setting `own-extensions-use-internals` decided earlier the same day (#843),
+and closes its two holes: "own" judged by folder alone (#848), and a setting that extension code can switch on
+(#849).
+
+**Reason.** The person's code gets Emacs-level power, while a file placed in the folder by something else gains
+nothing.
+
+**Rejected.** Keeping the setting; trusting everything in the config folder with no prompt.
+
+**To specify in `TRUST.md`.** Run Selection has no file to pin. The working reading, not yet confirmed by the owner:
+selecting code and running it is itself the person's approval, so it runs trusted.
+
+**Where.** Decision card in the same thread, answered "Approve once, by content", 15:20 UTC.
