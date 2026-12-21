@@ -6,7 +6,7 @@
 ;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
 ;; as for any document. A blank canvas stands in only when there is none.
 (require racket/class racket/gui/base racket/list racket/string
-         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
+         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "menu-model.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
          (only-in "saving.rkt" confirm-close-buffer? quit-app!)
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
@@ -745,8 +745,8 @@
 
 ;; "Format" (#335, docs/UI-DESIGN.md §2.3) sits between Edit and View, but only while it would
 ;; hold something usable: unlike the other fixed menus, every one of its commands is
-;; `#:when`-scoped to prose documents, so `title-applies?` below drops it for a Racket document.
-;; "Paragraph" is the Docling Language's (lang-docling.rkt): title-applies? hides it in every other document.
+;; `#:when`-scoped to prose documents, so the menu model (menu-model.rkt) drops it for a Racket document.
+;; "Paragraph" is the Docling Language's (lang-docling.rkt): the menu model hides it in every other document.
 (define menu-titles '("File" "Edit" "Format" "Paragraph" "Table" "View" "Tools" "Help"))
 ;; docs/UI-DESIGN.md §2.10, rule 1: these are always on the bar, whatever the tab; an item that does
 ;; not apply is dimmed, never removed. Every other title (Format, Paragraph, an extension's) belongs
@@ -797,67 +797,114 @@
   (for ([i (send m get-items)]) (send i delete))
   ((submenu-spec-populate! spec) m))
 
-;; A row is either a command% (from the ordinary command registry) or a submenu-spec; both
-;; carry a menu-order, so the two interleave and group into separators exactly the same way.
-(define (row-order r) (if (command? r) (command-menu-order r) (submenu-spec-order r)))
-
 ;; File, Edit, View, Tools and Help are always on the bar (always-menus above). Any other top menu
 ;; shows only while it would hold something usable now: at least one command whose #:when passes
 ;; (or none at all, since a menu with no #:when is always usable), or a submenu (which has no #:when
 ;; of its own -- its contents decide their own state when it opens). That is how "Format"
 ;; (menu-titles above) disappears for a document that is not prose, and "Paragraph" for one that is
-;; not a Docling page.
-(define (title-applies? title with-menu)
-  (or (and (member title always-menus) #t) (kind-menu-applies? title with-menu)))
-(define (kind-menu-applies? title with-menu)
-  (define scope (hash-ref menu-scopes title #f))
-  (if scope
-      (and (scope) #t)
-      (any-command-usable? title with-menu)))
-(define (any-command-usable? title with-menu)
-  (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
-  (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (submenu-specs)))
-  (or (pair? subs) (for/or ([c (in-list cmds)]) (command-enabled? c))))
+;; not a Docling page. menu-model.rkt decides it; commands and submenus interleave by menu-order and
+;; group into separators by its tens digit.
 
 ;; The registries (menu-registry.rkt) say when the bar must be drawn again.
 (set-menus-changed-handler! (lambda () (rebuild-menus!)))
+
+;; The bar now, as menu-model.rkt's tree: from the command registry, the submenus, and which menus and groups
+;; apply to the current tab.
+(define (current-menu-model)
+  (menu-model
+   #:commands (for/list ([c (in-list (all-commands))] #:when (command-menu c))
+                (define checkable? (and (command-checked c) #t))
+                (list (command-name c) (command-menu c) (command-menu-order c) (command-menu-label (command-name c))
+                      checkable? (command-enabled? c) (and checkable? (command-checked? c) #t)))
+   #:submenus (for/list ([s (in-list (submenu-specs))])
+                (list (submenu-spec-title s) (submenu-spec-parent s) (submenu-spec-order s)))
+   #:order menu-titles #:always always-menus
+   #:menu-scope (lambda (t) (let ([scope (hash-ref menu-scopes t #f)]) (if scope (and (scope) #t) 'none)))
+   #:group-applies? group-applies?))
+
+;; Applying the model to a window's racket/gui bar. Each top menu and each submenu is one menu% for the life of
+;; the window, made the first time it is wanted: a menu that leaves the bar is deleted (detached) and restored
+;; later, never made again. On Windows racket/gui never destroys a menu it removes (RemoveMenu, not
+;; DestroyMenu), so a bar rebuilt from scratch leaked every menu's USER handle each time, and a reload of every
+;; built-in once reached the 10,000-handle limit and crashed (tests/menu-model-test.rkt, the Windows handle check
+;; in CI). Plain items and separators hold no handle of their own; a menu whose rows changed has them made again.
+(struct bar-state (menus submenus [shown #:mutable] signatures items) #:transparent)
+;; menus: id -> menu%; submenus: (cons menu-id submenu-id) -> menu%; shown: top-menu ids in bar order;
+;; signatures: menu id -> its rows' signature as built; items: menu id -> (listof (cons command-name menu-item%))
+(define bar-states (make-weak-hasheq))   ; menu-bar% -> bar-state
+(define (state-for bar)
+  (hash-ref! bar-states bar (lambda () (bar-state (make-hash) (make-hash) '() (make-hash) (make-hash)))))
+
 (define (rebuild-menus!)
-  (when (and menu-bar (menus-held?)) (defer-menus-rebuild!))   ; the loader rebuilds once when it is done
+  (when (and menu-bar (menus-held?)) (defer-menus-rebuild!))   ; the loader applies the model once when it is done
   (when (and menu-bar (not (menus-held?)))
     (set! built-shape (menu-shape))
-    (for ([m (send menu-bar get-items)]) (send m delete))
-    (hash-clear! menu-items)
-    (hash-clear! menu-objects)
-    (define with-menu (filter command-menu (all-commands)))
-    (define sub-parents (map submenu-spec-parent (submenu-specs)))
-    (define known (append menu-titles
-                          (remove-duplicates
-                           (filter (lambda (t) (not (member t menu-titles)))
-                                   (append (map command-menu with-menu) sub-parents)))))
-    (define titles (filter (lambda (t) (title-applies? t with-menu)) known))
-    (for ([title (in-list titles)])
-      (define cmds (filter (lambda (c) (equal? (command-menu c) title)) with-menu))
-      (define subs (filter (lambda (s) (equal? (submenu-spec-parent s) title)) (submenu-specs)))
-      (define rows (sort (filter (lambda (r) (group-applies? title (quotient (row-order r) 10)))
-                                 (append cmds subs))
-                         < #:key row-order))
-      (unless (null? rows)
-        (define m (new menu% [label title] [parent menu-bar]
-                       [demand-callback (lambda (menu) (refresh-menu-enabled!))]))
-        (hash-set! menu-objects title m)
-        (for/fold ([prev #f]) ([r (in-list rows)])
-          (define group (quotient (row-order r) 10))
-          (when (and prev (not (= group prev))) (new separator-menu-item% [parent m]))
-          (cond
-            [(command? r)
-             ;; A command with an on/off state (#:checked, #333) gets a checkable item.
-             (define item (new (if (command-checked r) checkable-menu-item% menu-item%)
-                               [label (command-menu-label (command-name r))] [parent m]
-                               [callback (lambda (i e) (run-command/safe (command-name r)))]))
-             (hash-set! menu-items (command-name r) item)]
-            [else
-             (define sm (new menu% [label (submenu-spec-title r)] [parent m]
-                             [demand-callback (lambda (menu) (populate-submenu! menu r))]))
-             (when (submenu-spec-eager? r) (populate-submenu! sm r))   ; see register-submenu!
-             (hash-set! menu-objects (submenu-spec-title r) sm)])
-          group)))))
+    (apply-menu-model! menu-bar (current-menu-model))))
+
+(define (apply-menu-model! bar model)
+  (define st (state-for bar))
+  (define want (map menu-node-id model))
+  (define shown (bar-state-shown st))
+  ;; the bar's order: keep the longest prefix that already matches; detach the rest, then attach in order
+  (define keep (let loop ([a shown] [b want] [n 0])
+                 (if (and (pair? a) (pair? b) (equal? (car a) (car b))) (loop (cdr a) (cdr b) (add1 n)) n)))
+  (for ([id (in-list (list-tail shown keep))])
+    (send (hash-ref (bar-state-menus st) id) delete))
+  (for ([node (in-list model)] [i (in-naturals)])
+    (define id (menu-node-id node))
+    (define m (hash-ref (bar-state-menus st) id #f))
+    (cond
+      [(< i keep) (void)]
+      [m (send m restore)]
+      [else (hash-set! (bar-state-menus st) id
+                       (new menu% [label (menu-node-label node)] [parent bar]
+                            [demand-callback (lambda (menu) (refresh-menu-enabled!))]))])
+    (fill-menu! st node))
+  (set-bar-state-shown! st want)
+  ;; what tests and the enabled pass read: the items and menus on the bar now
+  (hash-clear! menu-items)
+  (hash-clear! menu-objects)
+  (for ([node (in-list model)])
+    (define id (menu-node-id node))
+    (hash-set! menu-objects (menu-node-label node) (hash-ref (bar-state-menus st) id))
+    (for ([n+i (in-list (hash-ref (bar-state-items st) id '()))]) (hash-set! menu-items (car n+i) (cdr n+i)))
+    (for ([r (in-list (menu-node-rows node))] #:when (submenu-node? r))
+      (hash-set! menu-objects (submenu-node-label r) (hash-ref (bar-state-submenus st) (cons id (submenu-node-id r)))))))
+
+;; A menu's rows, made again only when they changed (a command came or went, a label or a group's scope).
+(define (fill-menu! st node)
+  (define id (menu-node-id node))
+  (define sig (menu-model-signature (list node)))
+  (unless (equal? sig (hash-ref (bar-state-signatures st) id #f))
+    (define m (hash-ref (bar-state-menus st) id))
+    (for ([i (in-list (send m get-items))]) (send i delete))   ; a submenu among them is detached, kept for restore
+    (define items
+      (for/fold ([acc '()]) ([r (in-list (menu-node-rows node))])
+        (cond
+          [(item-node? r)
+           (define name (item-node-id r))
+           ;; A command with an on/off state (#:checked, #333) gets a checkable item.
+           (define item (new (if (item-node-checkable? r) checkable-menu-item% menu-item%)
+                             [label (item-node-label r)] [parent m]
+                             [callback (lambda (i e) (run-command/safe name))]))
+           (cons (cons name item) acc)]
+          [(submenu-node? r)
+           (define key (cons id (submenu-node-id r)))
+           (define title (submenu-node-label r))
+           (define sm (hash-ref (bar-state-submenus st) key #f))
+           (cond
+             [sm (send sm restore)]
+             [else
+              (define new-sm (new menu% [label title] [parent m]
+                                  [demand-callback (lambda (menu)
+                                                     (define spec (findf (lambda (s) (equal? (submenu-spec-title s) title))
+                                                                         (submenu-specs)))
+                                                     (when spec (populate-submenu! menu spec)))]))
+              (hash-set! (bar-state-submenus st) key new-sm)])
+           (define spec (findf (lambda (s) (equal? (submenu-spec-title s) title)) (submenu-specs)))
+           (when (and spec (submenu-spec-eager? spec))   ; see register-submenu!
+             (populate-submenu! (hash-ref (bar-state-submenus st) key) spec))
+           acc]
+          [else (new separator-menu-item% [parent m]) acc])))
+    (hash-set! (bar-state-items st) id (reverse items))
+    (hash-set! (bar-state-signatures st) id sig)))
