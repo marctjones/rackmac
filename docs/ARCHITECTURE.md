@@ -114,6 +114,8 @@ matches. The keystroke budget (about 16 ms from key to screen for ordinary notes
 
 `racket/class` is used only where a host API requires it, which today means inside Rally's host code.
 
+The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.md).
+
 ## 4. Packages
 
 | Package | Contents | May require |
