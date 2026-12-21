@@ -18,6 +18,8 @@
 ;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
 ;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
 ;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
+;;             rackmac-kernel/, the new core (docs/KERNEL.md), sits here too: it may use rackmac-text only, and
+;;             the old core, rackmac/, may not use it (no adapter is written, docs/DEVELOPMENT.md).
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
 ;;   engine    rackmac/text-engine/ without its format modules, plus ui/tokens.rkt, theme.rkt (the faces and
@@ -60,7 +62,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rally"))
+(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rackmac-kernel" "rally"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -179,7 +181,7 @@
 (define layers
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
-        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text and models")
+        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
         (layer 'engine   4 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
@@ -230,7 +232,7 @@
     [(regexp-match? #rx"^rackmac-text/" rel) 'text]
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(flow|slides)/" rel) 'models]
-    [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens)/" rel) 'libs]
+    [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens|kernel)/" rel) 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
@@ -285,12 +287,17 @@
   (cond
     [(eq? lf 'ext)
      (cond
+       [(regexp-match? #rx"^rackmac-kernel/" to) "an extension of the old core does not use the new kernel (docs/DEVELOPMENT.md)"]
        [(private-module? to) "an extension may not require a module private to the app (main, app, eval, smoke, no-front, builtin-extensions)"]
        [(not (eq? lt 'ext)) #f]                                                   ; rule 1: the rest of the core is public
        [(equal? (extension-of from) (extension-of to)) #f]                         ; its own folder's modules
        [(extension-api? to) #f]                                                    ; rule 4: another extension's api.rkt
        [else "an extension may require another extension only through its api.rkt"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
+    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^rackmac-(kernel|text)/" to)))
+     "the kernel requires nothing but rackmac-text"]
+    [(and (regexp-match? #rx"^rackmac-kernel/" to) (regexp-match? #rx"^rackmac/" from))
+     "the old core does not use the new kernel: no adapter is written (docs/DEVELOPMENT.md)"]
     [(and (eq? lf 'engine) (engine-format? to) (not (engine-format? from)))
      "the engine core requires file-format code that sits in text-engine/"]
     [(> (rank-of lt) (rank-of lf))

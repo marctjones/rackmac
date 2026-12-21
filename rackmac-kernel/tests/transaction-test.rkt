@@ -169,6 +169,53 @@
              ;; and out of the workspace's own undo again
              (do! (make-transaction 'workspace (close-change ref) #:base (workspace-version (current-workspace)) #:undoable? #f))))
 
+;; A kind that is no text at all goes through the same functions (#879, #880).
+(struct tally (count)
+  #:transparent
+  #:methods gen:document [(define (document-encode t) (string->bytes/utf-8 (number->string (tally-count t)))) (define (document-summary t) "A tally")]
+  #:methods gen:presentable [(define (present-text t) (number->string (tally-count t)))])
+(struct count-up (by)
+  #:transparent
+  #:methods gen:change [(define (change-apply c t) (values (tally (+ (tally-count t) (count-up-by c))) (count-up (- (count-up-by c)))))
+                        (define (change-rebase c over) c)])
+(define tally-kind
+  (make-document-kind 'tally #:value/c tally? #:decode (lambda (bytes #:source [source #f]) (tally (string->number (bytes->string/utf-8 bytes))))
+                      #:empty (lambda () (tally 0)) #:examples (list (tally 0) (tally -5)) #:doc "A number."))
+(register! 'document-kind 'tally tally-kind)
+
+(define gen:tally (gen:map (gen:integer-in -1000 1000) tally))
+(check-law "decode after encode gives the value back: text, and a kind that is no text" many
+           (property ([t gen:tally] [v gen:text-value])
+             (check-equal? ((document-kind-decode tally-kind) (document-encode t)) t)
+             (check-equal? ((document-kind-decode text-kind) (document-encode v)) v)))
+(check-law "undo and redo of a kind that is no text" (make-config #:tests 40)
+           (property ([start gen:tally] [steps (gen:list (gen:integer-in -9 9) #:max-length 6)])
+             (define ref (open! start #:kind 'tally))
+             (define (now) (workspace-ref (current-workspace) ref))
+             (define seen
+               (for/fold ([seen (list start)]) ([by (in-list steps)])
+                 (task-commit! (make-transaction ref (count-up by) #:base (root-version (current-workspace) ref)))
+                 (cons (now) seen)))
+             (for ([was (in-list (cdr seen))])
+               (task-commit! (undo-transaction (current-workspace) ref))
+               (check-equal? (now) was))
+             (check-false (undo-transaction (current-workspace) ref))
+             (for ([was (in-list (cdr (reverse seen)))])
+               (task-commit! (redo-transaction (current-workspace) ref))
+               (check-equal? (now) was))
+             (check-false (redo-transaction (current-workspace) ref))))
+
+(test-case "a refused group leaves the text, its marks and every caret as they were"
+  (define ref (open! "hello"))
+  (open-view! ref 'refused #:selection (selection-cursor 4))
+  (task-commit! (make-transaction ref (text-change '() #:effects (list (set-field 'marks (decoration-set (list (decoration-mark 1 3 (hasheq)))))))
+                                  #:base (root-version (current-workspace) ref) #:undoable? #f))
+  (define before (current-workspace))
+  (define-values (guard _) (with-owner 'no-z 'trusted (lambda () (register! 'commit-filter 'no-z (lambda (tx w) (and (not (equal? (transaction-label tx) "z")) tx)) #:scope (in-document ref)))))
+  (check-equal? (task-commit! (list (insert ref 0 "a") (insert ref 1 "z" #:label "z"))) 'stale)
+  (check-eq? (current-workspace) before)
+  (unload guard))
+
 (test-case "undo passes over a change that is not a step, moving with it"
   (define ref (open! "abc"))
   (task-commit! (insert ref 3 "d"))

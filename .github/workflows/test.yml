@@ -155,7 +155,7 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Markdown library tests
         run: raco test rackmac-markdown
       - name: Lens-law helper tests
@@ -166,6 +166,10 @@ jobs:
         run: raco make -v rackmac-text/*.rkt rackmac-text/tests/*.rkt
       - name: Text engine model tests
         run: raco test rackmac-text
+      # the new core (docs/KERNEL.md): its tests build no window. The keystroke gate (bench/keystroke.rkt --gate) is
+      # for the reference Mac's quick check, not for a shared runner
+      - name: Kernel tests
+        run: raco test rackmac-kernel
       - name: Word core tests
         run: raco test rackmac-docx
       - name: Flowing-text model tests (rackmac-flow, #730)
@@ -264,15 +268,15 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
             rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       - name: Library tests
         run: |
-          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
+          raco test rackmac-markdown rackmac-lens rackmac-text rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do
@@ -333,16 +337,16 @@ jobs:
           # shellcheck disable=SC2086  # the globs are meant to expand
           # through racket.exe: raco.exe's launcher refuses a command line over 1,024 characters
           racket -l- raco make -v $COMPILE_GLOBS \
-            rackmac-text/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
+            rackmac-text/*.rkt rackmac-kernel/*.rkt rackmac-markdown/*.rkt rackmac-lens/*.rkt rackmac-docx/*.rkt rackmac-flow/*.rkt \
             rackmac-slides/*.rkt rackmac-mdslides/*.rkt
       # rackcheck is test-only; the format libraries are linked as the packages they are, because their Scribble docs
       # name them by collection (for-label); every dependency they name is linked here or in the distribution
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
+          raco pkg install --scope user --link --no-setup --batch --deps force --skip-installed ./rackmac-lens ./rackmac-flow ./rackmac-text ./rackmac-kernel ./rackmac-markdown ./rackmac-slides ./rackmac-mdslides
       - name: Library tests
-        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
+        run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-kernel rackmac-docx rackmac-flow rackmac-slides rackmac-mdslides
       - name: App smoke, with every built-in and with none (the core alone)
         run: |
           for b in "" none; do

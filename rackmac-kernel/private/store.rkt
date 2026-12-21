@@ -136,7 +136,9 @@
     (unless ((flat-contract-predicate (document-kind-value/c (entry-value e))) v)
       (raise-arguments-error 'commit! "the change does not give a value of the document's kind" "kind" kind "value" v)))
   (cond
-    [(docref? root) (let ([d (workspace-document w root)]) (check (document-record-kind d) (document-record-value d)))]
+    [(docref? root)
+     (define d (workspace-document w root))
+     (check (document-record-kind d) (document-record-value d))]
     [(open-change? (transaction-change tx))
      (define d (workspace-document w (treelist-last (workspace-order w))))
      (check (document-record-kind d) (document-record-value d))]

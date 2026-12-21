@@ -100,7 +100,9 @@
 (define (resolve-all kind key chain)
   (define es (entries-for (scope-chain-registry chain) kind key))
   (in-order (if (eq? kind 'setting-value) (append (person-lines key chain) es) es) chain))
-(define (resolve kind key chain) (let ([es (resolve-all kind key chain)]) (and (pair? es) (car es))))
+(define (resolve kind key chain)
+  (define es (resolve-all kind key chain))
+  (and (pair? es) (car es)))
 ;; Every entry of a kind that applies here, whatever its key, narrowest first.
 (define (resolve-every kind chain) (in-order (entries-of (scope-chain-registry chain) kind) chain))
 

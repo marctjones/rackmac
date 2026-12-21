@@ -122,7 +122,7 @@
 (define (command-asks-for c)
   (string-join (for/list ([a (in-list (command-arguments c))] #:unless (argument-from-subject? a))
                  (define noun (presentation-type-noun (argument-type a)))
-                 (string-append (if (argument-many? a) "one or more of " (if (regexp-match? #rx"^[aeiouAEIOU]" noun) "an " "a ")) noun
+                 (string-append (cond [(argument-many? a) "one or more of "] [(regexp-match? #rx"^[aeiouAEIOU]" noun) "an "] [else "a "]) noun
                                 (if (argument-optional? a) " (optional)" "")))
                ", "))
 
@@ -149,7 +149,9 @@
   (struct-copy context ctx [run run] [addresses addresses] [source source] [subject subject]))
 
 (define (context-record ctx) (and (context-document ctx) (workspace-document (context-workspace ctx) (context-document ctx))))
-(define (context-value ctx) (let ([r (context-record ctx)]) (and r (document-record-value r))))
+(define (context-value ctx)
+  (define r (context-record ctx))
+  (and r (document-record-value r)))
 (define (context-setting ctx name) (setting-ref name (context-scope ctx)))
 (define (context-argument-address ctx name) (hash-ref (context-addresses ctx) name #f))
 

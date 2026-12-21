@@ -49,7 +49,9 @@
   (registry entries index (add1 (registry-generation r)) (registry-next-id r) (make-semaphore)))
 
 (define (entries-for r kind key) (hash-ref (hash-ref (registry-index r) kind (hash)) key '()))
-(define (newest-entry r kind key) (let ([es (entries-for r kind key)]) (and (pair? es) (car es))))
+(define (newest-entry r kind key)
+  (define es (entries-for r kind key))
+  (and (pair? es) (car es)))
 (define (entries-of r kind)
   (sort (append* (hash-values (hash-ref (registry-index r) kind (hash)))) > #:key (lambda (e) (eid-n (entry-id e)))))
 (define (owner-entries-in r o)

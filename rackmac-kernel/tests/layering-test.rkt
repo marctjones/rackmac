@@ -14,7 +14,7 @@
     "place-worker" "pool" "task" "loader"))
 (define libraries
   (list->set
-   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/generic" "racket/list"
+   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/future" "racket/generic" "racket/list"
      "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/treelist"
      "setup/dirs" "syntax/parse")))
 

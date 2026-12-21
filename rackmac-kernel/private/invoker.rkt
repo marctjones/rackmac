@@ -33,9 +33,14 @@
     (cond
       [(owned? v) v]
       [(procedure? v) (owned owner role v)]
-      [(pair? v) (let ([a (walk (car v))] [d (walk (cdr v))]) (if (and (eq? a (car v)) (eq? d (cdr v))) v (cons a d)))]
+      [(pair? v)
+       (define a (walk (car v)))
+       (define d (walk (cdr v)))
+       (if (and (eq? a (car v)) (eq? d (cdr v))) v (cons a d))]
       [(and (hash? v) (immutable? v))
-       (for/fold ([h v]) ([(k x) (in-hash v)]) (let ([x* (walk x)]) (if (eq? x x*) h (hash-set h k x*))))]
+       (for/fold ([h v]) ([(k x) (in-hash v)])
+         (define x* (walk x))
+         (if (eq? x x*) h (hash-set h k x*)))]
       [(struct? v) (walk-struct v walk)]
       [else v])))
 (define (walk-struct v walk)
@@ -189,7 +194,7 @@
   (when (and limit (> elapsed limit))
     (define count (strike! (list 'slow (owner-id o)) (now-ms)))
     (report! (report 'slow o subject (format "took ~a ms" (inexact->exact (round elapsed)))
-                     (if (>= count 3) 'offer-turn-off #f)))))
+                     (and (>= count 3) 'offer-turn-off)))))
 
 ;; A setting of the kernel's own, read for everywhere: no extension's narrower value can move a limit.
 (define (kernel-setting name default)
@@ -236,7 +241,7 @@
                    (if set-aside?
                        (format "~a was set aside until the next start: ~a" (provider-name (entry-value e)) why)
                        (format "~a failed at ~a: ~a" (provider-name (entry-value e)) operation why))
-                   (if set-aside? 'set-aside #f))))
+                   (and set-aside? 'set-aside))))
 
 (define (global-service name)
   (service-ref name (global-scope-chain (current-workspace) (current-registry))))

@@ -125,6 +125,45 @@
   (define found (map command-name (commands-for (context-on ref) (list (present-root (current-workspace) ref)))))
   (check-equal? found '(rename)))
 
+(test-case "a command may be another in another scope, and applies where its condition holds"
+  (define ref (open! ""))
+  (define (hello scope word)
+    (register! 'command 'hello #:scope scope
+               (make-command 'hello #:title word #:help "Says it." #:applies (lambda (ctx) (equal? (context-setting ctx 'hello.on) #t))
+                             (lambda (ctx) (make-transaction (context-document ctx) (text-change (list (list 0 0 word))) #:base (document-record-version (context-record ctx)))))))
+  (define-values (o _)
+    (with-owner 'greeter 'trusted
+      (lambda ()
+        (register! 'setting 'hello.on (make-setting-spec 'hello.on boolean? #f #:doc "On."))
+        (hello everywhere "wide")
+        (hello (in-kind 'text) "narrow"))))
+  (check-equal? (run-command 'hello (context-on ref)) 'not-applicable)
+  (define-values (p _2) (with-owner 'switch 'trusted (lambda () (register! 'setting-value 'hello.on #t #:scope (in-document ref)))))
+  (check-equal? (run-command 'hello (context-on ref)) 'done)
+  (check-equal? (text-now ref) "narrow")
+  (unload p)
+  (unload o))
+
+(test-case "a menu for a value among 500 commands takes under 5 ms"
+  (define ref (open! ""))
+  (define-values (o _)
+    (with-owner 'many 'trusted
+      (lambda ()
+        (for ([i 500])
+          (define name (string->symbol (format "many-~a" i)))
+          (register! 'command name
+                     (make-command name void #:title (format "Many ~a" i) #:help "One of many."
+                                   #:arguments (list (make-argument 'd (if (even? i) document-type number-type) #:from-subject? #t))))))))
+  (define ctx (context-on ref))
+  (define shown (list (present-root (current-workspace) ref)))
+  (define times
+    (for/list ([_ 21])
+      (define start (current-inexact-monotonic-milliseconds))
+      (check-true (>= (length (commands-for ctx shown)) 250))
+      (- (current-inexact-monotonic-milliseconds) start)))
+  (check-true (< (list-ref (sort times <) 10) 5) (format "median ~a ms" (list-ref (sort times <) 10)))
+  (unload o))
+
 (test-case "only the loop commits directly"
   (define ref (open! "x"))
   (check-exn exn:fail:kernel:refused? (lambda () (commit! (insert ref 0 "a")))))

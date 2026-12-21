@@ -117,7 +117,9 @@
   (post! (list 'next jobs)))
 
 ;; A run in the log has ended: a loop thread killed just after that leaves nothing to undo.
-(define (in-log? id) (let ([rs (recent-runs 1)]) (and (pair? rs) (>= (run-id (car rs)) id))))
+(define (in-log? id)
+  (define rs (recent-runs 1))
+  (and (pair? rs) (>= (run-id (car rs)) id)))
 (define (undo-run! first-run)
   (when (> (kstate-next-run (current-kstate)) first-run) (roll-back-run! first-run)))
 
@@ -162,10 +164,8 @@
           [else (ask j c inv ctx slots missing answers) 'asking])])]))
 
 (define (put-answers slots answers)
-  (define-values (filled-in _left)
-    (for/fold ([acc '()] [answers answers]) ([s (in-list slots)])
-      (if (eq? s '#:missing) (values (cons (car answers) acc) (cdr answers)) (values (cons s acc) answers))))
-  (reverse filled-in))
+  (for/fold ([acc '()] [answers answers] #:result (reverse acc)) ([s (in-list slots)])
+    (if (eq? s '#:missing) (values (cons (car answers) acc) (cdr answers)) (values (cons s acc) answers))))
 
 ;; The loop goes on while the asker asks. The answers come back as the same invocation with its arguments complete.
 (define (ask j c inv ctx slots missing answers)

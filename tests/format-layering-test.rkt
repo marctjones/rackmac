@@ -21,6 +21,8 @@
     ("rackmac-flow"     ("base") ())
     ("rackmac-slides"   ("base" "rackmac-flow") ())
     ("rackmac-lens"     ("base") ())
+    ;; the new core (docs/KERNEL.md §1); rackmac-kernel/tests/layering-test.rkt holds the order of its modules
+    ("rackmac-kernel"   ("base" "rackmac-text") ())
     ("rackmac-docx"     ("base") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
     ("rackmac-markdown" ("base" "rackmac-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
