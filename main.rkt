@@ -28,6 +28,7 @@
            (only-in "rackmac/ext/move-to.rkt")
            (only-in "rackmac/ext/note-fields.rkt")
            (only-in "rackmac/ext/tags.rkt")
+           (only-in "rackmac/ext/tasks.rkt")
            (only-in "rackmac/ext/time-tracking.rkt")
            (only-in "rackmac/ext/today.rkt")))
 
