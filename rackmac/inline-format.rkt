@@ -13,7 +13,7 @@
 ;; Inline Code and headings, Word's alignment) are that feature's commands, in the same menu.
 (require racket/class "command.rkt" "editor.rkt"
          (only-in "document-kind.rkt" document-open? editable-document?)
-         (only-in "frame.rkt" register-menu-scope!))
+         (only-in "menu-registry.rkt" register-menu-scope!))
 (provide inline-formatter has-inline-format? inline-formattable?)
 
 ;; The current Language's inline formatter, or #f.

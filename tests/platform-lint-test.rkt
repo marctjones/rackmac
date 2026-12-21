@@ -30,6 +30,13 @@
    "rackmac/ext/spelling/spell-mac.rkt" "NSSpellChecker; AppKit loads with #:fail, so elsewhere no word is marked."
    "rackmac/pasteboard.rkt"        "NSPasteboard's rich types; read only under (mac?), else every rich type is absent."
    "rackmac/appearance.rkt"        "NSApplication's light or dark appearance; set only under (mac?)."
+   "rally/host/cocoa/ffi.rkt"      "Rally's macOS host backend: loaded only when RALLY_HOST is cocoa (the default on macOS); other systems load host/gtk or host/headless."
+   "rally/host/cocoa/present.rkt"  "Rally's macOS host backend (IOSurface presentation): loaded only with the cocoa host."
+   "rally/host/gtk/backend.rkt"    "Rally's GTK host backend (Linux and other Unix): loaded only when RALLY_HOST is gtk; the macOS app loads host/cocoa."
+   "rally/host/gtk/ffi.rkt"        "Rally's GTK host backend's libraries, each loaded with a handler that answers #f when missing."
+   "rally/host/native/accesskit.rkt" "Rally's optional AccessKit bridge (rally#52): RALLY_ACCESSKIT_LIB or the bundled library; without it no accessibility adapter is attached."
+   "rally/fonts.rkt" "registers the bundled Inter for the process: CoreText on macOS, fontconfig on Linux, GDI on Windows, each chosen by (system-type 'os) and each failure answering #f, when the system font is used instead."
+   "rally/host/gui/input-method-cocoa.rkt" "inline composition through the canvas view's NSTextInput calls; only when (system-type 'os) is macosx, else attach answers #f and the system's own composition window shows, as before."
    "rackmac/ui/toolbar-panel.rkt"  "the native toolbar's look; only under (mac?)."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
    "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
@@ -56,7 +63,7 @@
 
 ;; Every Racket source of the app and its libraries, not tests, tools, docs or compiled files.
 (define (sources)
-  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens" "rally"))
   (sort
    (append
     (for*/list ([d (in-list dirs)]

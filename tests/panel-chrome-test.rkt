@@ -12,9 +12,9 @@
 (require "mod-key.rkt")   ; the host's Mod key for faked shortcuts
 (require rackunit racket/class racket/gui/base racket/list racket/file racket/runtime-path
          "ui-harness.rkt"
-         "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt" "../rackmac/ui/controls/text-block.rkt"
-         (only-in "../rackmac/ui/gfx.rkt" call-with-translation ->gfx)
+         "../rackmac/panel.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/hook.rkt"
+         "../rackmac/ui/panel-view.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/controls/main.rkt" "../rally/host/gui/text-block.rkt"
+         (only-in "../rally/gfx.rkt" call-with-translation ->gfx)
          (only-in "../rackmac/ui/bench-table.rkt" bench-table%)
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file! kill-buffer!)
          (only-in "../rackmac/eval.rkt" load-extension!)

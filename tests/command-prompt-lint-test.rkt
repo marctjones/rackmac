@@ -23,7 +23,9 @@
 
 (define-runtime-path root "..")
 
-(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user))
+
+;; text-prompt: command.rkt's host prompt, the same debt in a host-neutral spelling (rackmac#758).
+(define prompt-callees '(pick get-text-from-user text-prompt get-file get-choices-from-user))
 
 ;; (file command) for every command allowed to open a prompt from its body. Empty since A7.
 (define allowed '())

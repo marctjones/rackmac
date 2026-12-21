@@ -21,7 +21,8 @@
 (require "no-front.rkt")   ; first: this process must never take keyboard focus either
 
 (module+ main
-  (require racket/class racket/gui/base "../rackmac/editor.rkt" "../rackmac/recovery.rkt" "../rackmac/settings.rkt"
+  (require racket/class racket/gui/base "../rackmac/gui-host.rkt"   ; racket/gui's loop runs the autosave timer
+           "../rackmac/editor.rkt" "../rackmac/recovery.rkt" "../rackmac/settings.rkt"
            "../rackmac/lang-plain-text.rkt"
            (only-in "../rackmac/buffer-caret.rkt" buffer-text text-model-document))
   (define (kind b) (if (text-model-document b) "engine" "text"))

@@ -71,7 +71,8 @@
   (define b (note "- one\n- "))
   (sel! b (buffer-length b))
   (run-command 'markdown-enter)
-  (check-equal? (text b) "- one\n" "the marker is removed, leaving a plain blank line"))
+  (check-equal? (text b) "- one\n\n" "the marker goes, and a blank line keeps what is typed next out of item one")
+  (check-equal? (buffer-selection-start b) (buffer-length b)))
 
 (test-case "Enter works inside a block quote"
   (define b (note "> - one"))

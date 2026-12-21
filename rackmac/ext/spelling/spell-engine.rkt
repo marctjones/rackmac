@@ -25,7 +25,7 @@
          (only-in "../../editor.rkt" all-buffers messages-buffer?)
          (only-in "../../buffer.rkt" large-file-threshold)
          (only-in "../../text-engine/document.rkt" engine-document-of)
-         (only-in "../../text-engine/view.rkt" shared-doc-state doc-dispatch!)
+         (only-in "../../text-engine/view-core.rkt" shared-doc-state doc-dispatch!)
          (only-in "../../text-engine/caret-stops.rkt" hidden-at)
          "spell-marks.rkt" "spell-worker.rkt" "../../text-engine/dirty-regions.rkt"
          "../../text-lib.rkt")

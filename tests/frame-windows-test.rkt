@@ -18,7 +18,7 @@
          (only-in "../rackmac/panel.rkt" register-panel! unregister-panel! list-view)
          (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for)
          (only-in "../rackmac/command.rkt" register-command!) (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
-         (only-in "../rackmac/toolbar.rkt" add-toolbar-item!))
+         (only-in "../rackmac/toolbar.rkt" add-toolbar-item!) "../rackmac/ui/panels-gui.rkt")
 
 (define (note text)
   (define b (new-buffer! "w.md" #:mode 'markdown-mode))

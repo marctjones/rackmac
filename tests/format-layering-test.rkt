@@ -85,7 +85,8 @@
                   (format "~a declares a dependency its row does not allow" pkg))))
 
 (test-case "every library and model beside rackmac/ has a row"
-  (for ([lib (in-list lib-roots)])
+  ;; rally/ is a library root too, but the GUI toolkit (its own repository, with its own layering test), not a format
+  (for ([lib (in-list lib-roots)] #:unless (equal? lib "rally"))
     (check-not-false (assoc lib packages) (format "~a has no row in this test" lib))))
 
 (test-case "the rule catches what it is for"

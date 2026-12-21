@@ -10,7 +10,7 @@
          "../rackmac/toolbar.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text) "../rackmac/ext/word/docx-view.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/word/docx-review.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "../rackmac/annotations.rkt" "../rackmac/ext/comments/annotation-panel.rkt" "../rackmac/headings.rkt"
-         "../rackmac/panels.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
+         "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/panel.rkt" (only-in "../rackmac/ui/panel-view.rkt" panel-list%)
          (only-in "../rackmac/ext/word/docx-lib.rkt" open-docx [document-text docx-text]))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")

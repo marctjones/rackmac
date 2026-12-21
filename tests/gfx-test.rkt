@@ -5,7 +5,7 @@
 ;; text-index-at inverts text-x-at.
 (require "no-front.rkt")
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/draw "ui-harness.rkt" "../rackmac/ui/gfx.rkt")
+(require rackunit racket/class racket/draw "ui-harness.rkt" "../rally/gfx.rkt")
 
 (define font (make-font #:size 13 #:family 'swiss))
 (define red (make-color 200 0 0))

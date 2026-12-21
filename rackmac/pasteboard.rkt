@@ -6,8 +6,10 @@
 ;; (docs/spikes/clipboard-objc.rkt). macOS only; elsewhere every rich type reads as absent and
 ;; paste stays plain text. Nothing here raises: a pasteboard that can't be read is "no rich data".
 ;;
+;; The Objective-C reads belong behind Rally's clipboard service (rally#43; tech debt rackmac#776).
+;;
 ;; `current-pasteboard-reader` is a parameter so tests supply canned pasteboards anywhere.
-(require racket/class racket/gui/base ffi/unsafe ffi/unsafe/objc "platform.rkt")
+(require ffi/unsafe ffi/unsafe/objc "platform.rkt" (only-in "host.rkt" clipboard-text))
 (provide current-pasteboard-reader pasteboard-data pasteboard-html pasteboard-text
          pasteboard-change-count)
 
@@ -41,9 +43,9 @@
   (define b (pasteboard-data "public.html"))
   (and b (positive? (bytes-length b)) (bytes->string/utf-8 b (integer->char #xFFFD))))
 
-;; Plain text comes through racket/gui on every platform: it is what text% itself pastes.
-(define (pasteboard-text [time 0])
-  (send the-clipboard get-clipboard-string time))
+;; Plain text comes through Rally's host on every platform (host.rkt): "" when the clipboard holds none.
+(define (pasteboard-text)
+  (or (clipboard-text) ""))
 
 ;; The general pasteboard's change count (it goes up whenever any app, this one included,
 ;; replaces the contents), or #f where it can't be read. Lets a paste tell "what we copied" from

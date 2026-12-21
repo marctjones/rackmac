@@ -4,7 +4,7 @@
 ;;   racket tools/build-mac-app.rkt [--work DIR] [--smoke]
 ;;   racket tools/build-mac-app.rkt --smoke-only        (test the dist/Rackmac.app already built)
 ;;
-;; 1. Installs the four packages (rackmac-markdown, rackmac-docx, rackmac-text, rackmac) as copies into a fresh, private
+;; 1. Installs the five packages (rackmac-markdown, rackmac-docx, rackmac-text, rally, rackmac) as copies into a fresh, private
 ;;    add-on directory (PLTADDONDIR=<work>/addon), never into your own Racket.
 ;; 2. `raco exe --gui` on a one-line launcher that runs rackmac/app's main submodule, with
 ;;    ++lib rackmac/api, rackmac/lang/rackmac, rackmac/lang/reader and racket/base/lang/reader
@@ -109,10 +109,10 @@
   (when (directory-exists? addon) (delete-directory/files addon))
   (make-directory* w)
 
-  (say "== Installing rackmac-markdown, rackmac-docx, rackmac-text and rackmac into ~a" addon)
+  (say "== Installing rackmac-markdown, rackmac-docx, rackmac-text, rally and rackmac into ~a" addon)
   (parameterize ([current-directory root])
     (run! #:env (with-addon addon) raco "pkg" "install" "--scope" "user" "--auto" "--copy" "--batch"
-          "./rackmac-markdown" "./rackmac-docx" "./rackmac-text" "./rackmac"))
+          "./rackmac-markdown" "./rackmac-docx" "./rackmac-text" "./rally" "./rackmac"))
 
   (say "== raco exe")
   (define launcher (build-path w "Rackmac.rkt"))

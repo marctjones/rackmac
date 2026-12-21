@@ -131,7 +131,7 @@
           ;; Attaching needs an instance; instantiate it in the app first (as a shared
           ;; registry would), so its dependencies, rackmac/api above all, stay the app's own.
           (parameterize ([current-namespace app-namespace]) (dynamic-require from-app #f))
-          (namespace-attach-module app-namespace from-app (current-namespace)))
+          (namespace-attach-module app-namespace from-app (attach-target)))
         from-app]
        [else (orig mp rel stx load?)])]))
 
@@ -162,7 +162,11 @@
   (define ns (make-empty-namespace))
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
-  (for ([m (append (list 'racket/base 'racket/class 'racket/gui/base 'racket/list 'racket/string)
+  ;; racket/gui/base only when the host loaded it: the app on Rally never does (rally-app.rkt).
+  (define gui (if (parameterize ([current-namespace src]) (module-declared? 'racket/gui/base #f))
+                  '(racket/gui/base)
+                  '()))
+  (for ([m (append (list 'racket/base 'racket/class) gui (list 'racket/list 'racket/string)
                    (map mpi->module-spec attached-core-modules))])
     (parameterize ([current-namespace src]) (dynamic-require m #f))
     (namespace-attach-module src m ns))
@@ -356,6 +360,15 @@
   (define t (module-name->path target))
   (or (core-module? t) (and (library-of t) #t) (library-path? mp)))
 
+;; The namespace an extension's shared module is attached to: the current one, unless the resolver runs while an
+;; extension's source compiles on demand (no .zo, or a stale one). A require transformer (only-in, prefix-in) expands
+;; at phase 1, where current-namespace is the load's namespace shifted to base phase 1, and namespace-attach-module
+;; refuses a source and a destination of different phases. The load's own namespace has the same registry at phase 0.
+(define current-load-namespace (make-parameter #f))
+(define (attach-target)
+  (define ns (current-namespace))
+  (if (eqv? (namespace-base-phase ns) 0) ns (or (current-load-namespace) ns)))
+
 ;; Attach the app's instance of `r` (a resolved name) to the current namespace, instantiating it in the app first.
 ;; #f when the app has no such module (a `reader` submodule probe a library lacks): the caller loads it as usual.
 (define (share-from-app! r)
@@ -372,7 +385,7 @@
                     [current-extension #f] [current-custodian app-custodian])
        (dynamic-require spec #f))
      (unless (eq? (namespace-module-registry app-namespace) (namespace-module-registry (current-namespace)))
-       (namespace-attach-module app-namespace r (current-namespace)))
+       (namespace-attach-module app-namespace r (attach-target)))
      #t]
     [else #f]))
 
@@ -404,7 +417,7 @@
         (declare-from-app! (resolved->module-path r)))
       (dynamic-require r #f))
     (unless (eq? (namespace-module-registry ons) (namespace-module-registry (current-namespace)))
-      (namespace-attach-module ons r (current-namespace)))))
+      (namespace-attach-module ons r (attach-target)))))
 
 ;; The resolver while an extension loads (and, with #:check? #f, for Run Selection): every rule above.
 (struct exn:needs-extension exn:fail (owner))
@@ -485,6 +498,7 @@
                                           (set! last-failure (exn-message e))])
                                   #f)])
        (parameterize ([current-namespace ens]
+                      [current-load-namespace ens]
                       [current-extension ext]
                       [current-custodian cust]
                       [current-module-name-resolver (extension-resolver (current-module-name-resolver))])

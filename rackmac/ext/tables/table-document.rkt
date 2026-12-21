@@ -24,7 +24,7 @@
 (require racket/class racket/list racket/string racket/gui/base
          "../../document.rkt" "../../document-view.rkt" "../../hook.rkt" (only-in "../../editor.rkt" message)
          "../../text-lib.rkt"
-         (only-in "../../text-engine/view.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
+         (only-in "../../text-engine/view-core.rkt" make-shared-doc shared-doc-state doc-dispatch! doc-watch!)
          (only-in "../../text-engine/structure.rkt" structure-field state-structure structure-tree
                   structure-provider-transaction)
          "csv-structure.rkt" "table-codec.rkt"

@@ -32,10 +32,13 @@ env:
   # start from compiled files. Every folder under rackmac/ is listed by pattern (#569): rackmac/ext and
   # rackmac/text-engine were left out, because nothing in tests/ requires them statically (extensions and
   # app.rkt load through dynamic-require), so a broken or stale one was never compiled here. A new folder
-  # under rackmac/ is covered without editing this list, down to two levels.
+  # under rackmac/ is covered without editing this list, down to two levels. Of the Rally submodule only
+  # the library folders: rally/tests and rally/tools are Rally's own, tested in its repository with its
+  # own test dependencies (rackcheck).
   COMPILE_GLOBS: >-
     rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
-    tests/*.rkt main.rkt tools/*.rkt
+    rally/*.rkt rally/controls/*.rkt rally/elements/*.rkt rally/host/*.rkt rally/host/gui/*.rkt
+    rally/icons/*.rkt rally/theme/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
   build:
@@ -45,6 +48,8 @@ jobs:
       cache-key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       # architecture: arm64 matches macos-latest (Apple silicon). The action's default is x64, which
       # ran every step of the old job under Rosetta.
       - uses: Bogdanp/setup-racket@v1.15
@@ -79,6 +84,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -132,6 +139,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -158,12 +167,18 @@ jobs:
           raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Flowing-text model tests (rackmac-flow, #730)
         run: raco test rackmac-flow
+      # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
+      - name: Rally tests
+        run: |
+          raco test rally/tests
 
   package-and-app:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -178,7 +193,7 @@ jobs:
         env:
           RACKMAC_NO_FRONT: '1'
         run: |
-          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rackmac
+          raco pkg install --scope user --auto --copy --batch ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac
           racket -e '(require rackmac-markdown)'
           racket -l rackmac/api
           racket -e "(unless (module-declared? '(submod rackmac/app main) #t) (exit 1))"
@@ -222,6 +237,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -292,6 +309,8 @@ jobs:
       # tests compare bytes (codecs, JSON, tables). Rackmac's own handling of CRLF files is tested on purpose.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}

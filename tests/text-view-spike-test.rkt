@@ -8,7 +8,7 @@
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class racket/gui/base racket/list racket/string "ui-harness.rkt"
          "../tools/text-view-spike/layout.rkt" "../tools/text-view-spike/view.rkt"
-         "../rackmac/ui/gfx.rkt" "../rackmac/ui/tokens.rkt"
+         "../rally/gfx.rkt" "../rackmac/ui/tokens.rkt"
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure editor-inset-x)
          "../rackmac-text/main.rkt")
 
