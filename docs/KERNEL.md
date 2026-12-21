@@ -31,7 +31,7 @@ Contracts are written as they go in `contract-out`. `docref?`, `owner?` and the 
 
 ## 1. The package
 
-**Name:** `rackmac-kernel` (working name; §13, question 2).
+**Name:** `rackmac-kernel` (owner, 2026-12-21).
 
 ```
 rackmac-kernel/
@@ -1189,13 +1189,12 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Formatted or Source has one home, not two copies kept equal by hand | §3.5: `view-state-presentation` |
 | A split pane keeps its own presentation | §3.5: each view has its own |
 
-## 13. Open questions for the owner
+## 13. Questions put to the owner
 
-Each goes to the owner on its own card. The recommended answer is what this page says now; the page changes if the
-owner picks another.
+All three are decided; the page follows the answers.
 
 1. **Scope order** (§8.4): decided 2026-12-21, narrower scope first, then who.
-2. **The package's name** (§1): `rackmac-kernel` (recommended), or another.
+2. **The package's name** (§1): decided 2026-12-21, `rackmac-kernel`.
 3. **Asking only before the body** (§7.3): decided 2026-12-21, a command never asks mid-run; a later answer is a
    follow-up invocation.
 

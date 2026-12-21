@@ -177,3 +177,11 @@ focus moves).
 
 **Where.** Decision card in the thread "Write the kernel specification", answered "Ask only before running",
 15:50 UTC.
+
+## 10. The kernel package is named `rackmac-kernel` (2026-12-21)
+
+**Decision.** The kernel's package keeps its working name, `rackmac-kernel`. See [KERNEL.md](KERNEL.md) §1.
+
+**Reason.** It follows the existing `rackmac-*` package names, and the kernel serves Rackmac alone.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Keep rackmac-kernel", 16:32 UTC.
