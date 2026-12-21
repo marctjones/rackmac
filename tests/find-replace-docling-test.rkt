@@ -8,11 +8,16 @@
          (only-in "../rackmac/editor.rkt" set-current-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window)
+         (only-in "../rackmac/ext/find/find-bar.rkt" find-bar-session)
+         (only-in "../rackmac/ext/find/find-session.rkt" find-session-match-count)
          (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options! replace-all!)
          "../rackmac/hook.rkt" "../rackmac/modes.rkt" "../rackmac/ext/docling/lang-docling.rkt"
          "docling-page-util.rkt")
 
 (define f (make-main-frame))
+;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state
+(set-current-bars-window! (make-bars-window))
 (define dir (make-temporary-file "rackmac-find-docling~a" 'directory))
 
 (define (item n text)

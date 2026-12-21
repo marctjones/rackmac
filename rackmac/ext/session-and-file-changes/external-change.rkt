@@ -1,8 +1,9 @@
 #lang racket/base
 ;; A file changed, deleted or renamed behind an open document's back (#79, #80, #81, epic E3
 ;; "Never lose work"). This module decides what happened and what is safe to do; ui/change-banner.rkt
-;; draws the answer, which this module registers as a bar above the document (frame.rkt's bars) along
-;; with the tab label's "(deleted)"/"(renamed)" note (the window part, at the end).
+;; holds and draws the answer, which this module registers as a bar above the document
+;; (window-bars.rkt) along with the tab label's "(deleted)"/"(renamed)" note (the window part, at the
+;; end). GUI-free: the window shell runs 'window-activated when the window comes to the front.
 ;;
 ;; Each document with a file remembers the file's *stamp* -- modify time (nanoseconds), size
 ;; and identity (device + inode) -- from the moment it was opened, reloaded or saved. When the
@@ -24,7 +25,8 @@
 (require racket/class racket/file racket/list racket/path
          "../../hook.rkt" "../../editor.rkt" "../../recovery.rkt"
          (only-in "../../command.rkt" run-command/safe call-outside-command)
-         (only-in "../../frame.rkt" register-bar! main-bar set-bar-shown! register-tab-note! refresh-tabs! focus-editor!)
+         (only-in "../../window-bars.rkt" window-bar register-bar! main-bar set-bar-shown! register-tab-note!
+                  refresh-tabs! focus-editor!)
          "ui/change-banner.rkt")
 (provide (struct-out stamp) file-stamp buffer-stamp
          (struct-out pending)
@@ -212,7 +214,7 @@
   (define banner (main-change-banner))
   (when banner
     (define b (current-buffer))
-    (set-bar-shown! 'file-change (and (not (placeholder-buffer? b)) (send banner show-for! b)))
+    (set-bar-shown! 'file-change (and (not (placeholder-buffer? b)) (change-banner-show-for! banner b)))
     (refresh-tabs!)))
 
 ;; What each button does; Compare and the two Save buttons are ordinary commands.
@@ -228,9 +230,10 @@
   (focus-editor!))
 
 (register-bar! 'file-change
-               (lambda (parent)
-                 (new change-banner% [parent parent] [message-of banner-message] [actions-of banner-actions]
-                      [on-action change-banner-action!]))
+               (lambda ()
+                 (define cb (make-change-banner #:message-of banner-message #:actions-of banner-actions
+                                                #:on-action change-banner-action!))
+                 (window-bar (change-banner-view cb) cb))
                #:where 'above #:refresh refresh-change-banner!)
 (register-tab-note! buffer-disk-note)
 (add-hook! 'external-change-changed

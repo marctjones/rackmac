@@ -1,39 +1,62 @@
 #lang racket/base
 ;; The non-modal row above the document that says its file changed, was deleted or was renamed
-;; (#80, #81): one line of text and a few buttons, like docx-banner.rkt's InfoBar (docs/UI-DESIGN.md:
-;; border 8, spacing 8). What to say and which buttons come from external-change.rkt, which builds the
-;; banner and registers it in the window's bars (frame.rkt): `message-of` and `actions-of` answer for
-;; a document; what each button does is `on-action`, given the action symbol, so tests can answer
-;; without a window. Its label and buttons are Rackmac's own controls (ui/controls/, §8 of
-;; docs/TEXT-ENGINE-DESIGN.md, "The chrome", step 2); the buttons take no keyboard focus, so a click
-;; leaves it in the document, and the banner can go away under the pointer with nothing focused in it.
-(require racket/class racket/gui/base "../../../ui/layout.rkt" "../../../ui/controls/main.rkt")
-(provide change-banner%)
+;; (#80, #81): one line of text and a few buttons (docs/UI-DESIGN.md: border 8, spacing 8). What to
+;; say and which buttons come from external-change.rkt, which builds the banner and registers it in
+;; the window's bars (window-bars.rkt): `message-of` and `actions-of` answer for a document; what
+;; each button does is `on-action`, given the action symbol, so tests can answer without a window.
+;;
+;; The banner's state is two signals, the sentence and the buttons (label . action), which
+;; change-banner-view draws on Rally: show-for! sets them, the view only reads them.
+(require racket/contract/base
+         (only-in "../../../../rally/signal.rkt" signal signal-ref signal-set! with-transaction)
+         (only-in "../../../../rally/layout.rkt" row)
+         (only-in "../../../../rally/controls/simple.rkt" text button)
+         (only-in "../../../../rally/elements/signal-view.rkt" signal-view)
+         (only-in "../../../../rally/element.rkt" element?))
 
-(define change-banner%
-  (class horizontal-panel%
-    (init-field [message-of (lambda (b) #f)] [actions-of (lambda (b) '())] [on-action void])
-;; Each control's canvas carries its focus ring's room on every side (focus-margin): the border and
-    ;; spacing give it back, keeping 8 px between the boxes.
-    (super-new [border (- bar-border focus-margin)] [spacing (- bar-spacing (* 2 focus-margin))]
-               [stretchable-height #f] [alignment '(left center)])
-    (define text (new bar-label-control% [parent this] [label ""] [stretchable-width #t]))
-    (define button-box (new horizontal-panel% [parent this] [stretchable-width #f]
-                            [spacing (- bar-spacing (* 2 focus-margin))]))
-    (define doc #f)
-    (define labels '())
-    ;; Shows the banner for `b`'s pending question; returns #t when there is one.
-    (define/public (show-for! b)
-      (set! doc b)
-      (define msg (and b (message-of b)))
-      (send text set-label (or msg ""))
-      (set! labels (if msg (actions-of b) '()))
-      (send button-box change-children (lambda (cs) '()))
-      (for ([l (in-list labels)])
-        (define act (cdr l))
-        (new button-control% [parent button-box] [label (car l)] [takes-focus? #f]
-             [callback (lambda (bt e) (do-action! act))]))
-      (and msg #t))
-    (define/public (current-labels) (map car labels))
-    (define/public (current-text) (send text get-label))
-    (define/public (do-action! act) (when doc (on-action doc act)))))
+(define action/c (cons/c string? symbol?))
+
+;; doc: the document the banner speaks of now, or #f
+(struct change-banner (message-of actions-of on-action text actions [doc #:mutable]))
+
+(provide
+ (contract-out
+  [change-banner? (-> any/c boolean?)]
+  [make-change-banner (->* () (#:message-of (-> any/c (or/c #f string?))
+                               #:actions-of (-> any/c (listof action/c))
+                               #:on-action (-> any/c symbol? any))
+                           change-banner?)]
+  [change-banner-show-for! (-> change-banner? any/c boolean?)]
+  [change-banner-current-text (-> change-banner? string?)]
+  [change-banner-current-labels (-> change-banner? (listof string?))]
+  [change-banner-do-action! (-> change-banner? symbol? void?)]
+  [change-banner-view (-> change-banner? element?)]))
+
+(define (make-change-banner #:message-of [message-of (lambda (b) #f)] #:actions-of [actions-of (lambda (b) '())]
+                            #:on-action [on-action void])
+  (change-banner message-of actions-of on-action (signal "") (signal '()) #f))
+
+;; Shows the banner for `b`'s pending question; #t when there is one.
+(define (change-banner-show-for! cb b)
+  (set-change-banner-doc! cb b)
+  (define msg (and b ((change-banner-message-of cb) b)))
+  (with-transaction
+    (signal-set! (change-banner-text cb) (or msg ""))
+    (signal-set! (change-banner-actions cb) (if msg ((change-banner-actions-of cb) b) '())))
+  (and msg #t))
+
+(define (change-banner-current-text cb) (signal-ref (change-banner-text cb)))
+(define (change-banner-current-labels cb) (map car (signal-ref (change-banner-actions cb))))
+(define (change-banner-do-action! cb act)
+  (define b (change-banner-doc cb))
+  (when b ((change-banner-on-action cb) b act))
+  (void))
+
+;; The sentence takes the room the buttons leave (it never makes the window wider), and the buttons
+;; sit at the end, one per action.
+(define (change-banner-view cb)
+  (row #:padding 8 #:gap 8 #:align 'center
+       (text (change-banner-text cb) #:grow 1 #:min-width 0)
+       (signal-view (change-banner-actions cb)
+                    (lambda (a) (button (car a) #:action (lambda () (change-banner-do-action! cb (cdr a)))))
+                    #:key car #:orientation 'horizontal #:gap 8)))

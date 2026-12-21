@@ -205,6 +205,7 @@
     ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
     ("picker.rkt" "page-up" "a key the picker's field binds") ("picker.rkt" "page-down" "a key the picker's field binds")
     ("host.rkt" "save" "the file dialog's mode, 'open or 'save")
+    ("rally-app.rkt" "find" "the extension's name: the Rally app loads it by name, as it loads base and markdown")
     ("rally-app.rkt" "page-up" "a key name: Rally spells the keymap's pageup page-up") ("rally-app.rkt" "page-down" "a key name: Rally spells the keymap's pagedown page-down")
     ("ui/controls/field-model.rkt" "word-left" "a caret move") ("ui/controls/field-model.rkt" "word-right" "a caret move")
     ("ui/controls/text-field.rkt" "word-left" "a caret move") ("ui/controls/text-field.rkt" "word-right" "a caret move")

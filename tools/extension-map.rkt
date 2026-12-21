@@ -59,6 +59,8 @@
     "app.rkt"                             ; the app's launch: window, launch points, loader
     "rally-app.rkt"                       ; the app on Rally (no racket/gui): window, menu bar, check dump
     "window-shell.rkt"                    ; the toolbar row and full screen, as the window shell installs them
+    "window-bars.rkt"                     ; the rows features register above and below the document (Find, the file-change banner)
+    "rally-bars.rkt"                      ; those rows in a Rally window
     "ui/appearance-menu.rkt"              ; View > Editor Theme on racket/gui (goes with frame.rkt)
     "appearance.rkt"                      ; light or dark, for every window
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
