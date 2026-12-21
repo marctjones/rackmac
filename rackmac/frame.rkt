@@ -822,7 +822,8 @@
 ;; The registries (menu-registry.rkt) say when the bar must be drawn again.
 (set-menus-changed-handler! (lambda () (rebuild-menus!)))
 (define (rebuild-menus!)
-  (when menu-bar
+  (when (and menu-bar (menus-held?)) (defer-menus-rebuild!))   ; the loader rebuilds once when it is done
+  (when (and menu-bar (not (menus-held?)))
     (set! built-shape (menu-shape))
     (for ([m (send menu-bar get-items)]) (send m delete))
     (hash-clear! menu-items)
