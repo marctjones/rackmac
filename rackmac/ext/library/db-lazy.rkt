@@ -1,37 +1,45 @@
 #lang racket/base
-;; The database functions the Library index uses (index.rkt), loaded on first use. db/base and db/sqlite3 cost some
-;; 170 ms and their garbage at launch (tools/bench.rkt, 2026-12-21); the index first connects on its worker thread
-;; after the window is up (enable-library-index!), so they now load there, off the launch's path.
-;; Each name is a procedure that requires its module the first time it is called and then calls the real one, keywords
-;; included. The modules are named by define-runtime-module-path-index, so raco exe still embeds them in Rackmac.app.
-;; (racket/lazy-require does the same, but in an extension's namespace it raised "a different instance is already in
-;; the destination namespace" for racket/lazy-require itself.) sql-null is a value: `the-sql-null` gives it.
+;; The database functions the Library index uses (index.rkt), loaded when the index is first enabled or opened, so a
+;; launch without one does not pay for db/base and db/sqlite3. Each name is a procedure that calls the real one
+;; (database.rkt), keywords included. database.rkt is named by define-runtime-module-path-index, so raco exe still
+;; embeds it in Rackmac.app.
+;;
+;; `load-database!` must run on the window's thread before a background thread uses any of these (enable-library-index!
+;; does). Racket does not guard a module's instantiation between threads: when the index's thread loaded db while the
+;; window's thread loaded something that shares a module with it, the window's thread linked against a module only half
+;; instantiated ("reference to a variable that is uninitialized") and the Markdown commands stayed broken (#921).
+;; (racket/lazy-require would do for one thread, but in an extension's namespace it raised "a different instance is
+;; already in the destination namespace" for racket/lazy-require itself.) sql-null is a value: `the-sql-null` gives it.
 (require racket/runtime-path (for-syntax racket/base))
-(provide query-exec query-value query-maybe-value query-rows query-list query-maybe-row
+(provide load-database!
+         query-exec query-value query-maybe-value query-rows query-list query-maybe-row
          in-query prepare call-with-transaction disconnect sql-null? exn:fail:sql? sqlite3-connect the-sql-null)
 
-;; Required in this module's own registry, whichever thread asks first and whatever its current-namespace: the worker
-;; connects and the window's thread queries, and both must reach one instance of db/base.
+;; Required in this module's own registry, whatever the caller's current-namespace: every thread must reach one
+;; instance of db/base.
 (define-namespace-anchor here)
-(define (require-here mpi name)
-  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]) (dynamic-require mpi name)))
+(define-runtime-module-path-index database "database.rkt")
+(define (database-ref name)   ; name: a symbol, or #f to instantiate only
+  (parameterize ([current-namespace (namespace-anchor->empty-namespace here)]) (dynamic-require database name)))
 
-(define-runtime-module-path-index db-base 'db/base)
-(define-runtime-module-path-index db-sqlite3 'db/sqlite3)
+;; Never instantiated: `raco make` does not follow a runtime path, so this makes it compile database.rkt too.
+(module compile-deps racket/base (require (only-in "database.rkt")))
 
-(define-syntax-rule (define-lazy mpi name ...)
+;; Instantiates the database modules (some 15 ms the first time, then nothing).
+(define (load-database!) (database-ref #f))
+
+(define-syntax-rule (define-lazy name ...)
   (begin
     (define name
       (let ([real #f])
         (procedure-rename
          (make-keyword-procedure
           (lambda (kws kw-args . rest)
-            (unless real (set! real (require-here mpi 'name)))
+            (unless real (set! real (database-ref 'name)))
             (keyword-apply real kws kw-args rest)))
          'name)))
     ...))
 
-(define-lazy db-base query-exec query-value query-maybe-value query-rows query-list query-maybe-row
-  in-query prepare call-with-transaction disconnect sql-null? exn:fail:sql?)
-(define-lazy db-sqlite3 sqlite3-connect)
-(define (the-sql-null) (require-here db-base 'sql-null))
+(define-lazy query-exec query-value query-maybe-value query-rows query-list query-maybe-row
+  in-query prepare call-with-transaction disconnect sql-null? exn:fail:sql? sqlite3-connect)
+(define (the-sql-null) (database-ref 'sql-null))

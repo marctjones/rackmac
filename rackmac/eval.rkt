@@ -520,11 +520,11 @@
 
 ;; The registries of the load batches and Run Selection's namespace (make-editor-namespace).
 (define editor-registries (make-weak-hasheq))
-;; A module an extension requires after its load (a lazy require on its worker thread, as the Library's db-lazy.rkt
-;; does) is shared from the app like one it requires while loading: without this, the default resolver loaded a
-;; second copy of racket/vector into the extension's registry, and every later module of that batch that the app
-;; shares failed to attach ("a different declaration is already in the destination namespace"). The loader's own
-;; parameterize (load-extension!) still adds the API checks.
+;; A module an extension requires after its load (as the Library's db-lazy.rkt does) is shared from the app like one
+;; it requires while loading: without this, the default resolver loaded a second copy of racket/vector into the
+;; extension's registry, and every later module of that batch that the app shares failed to attach ("a different
+;; declaration is already in the destination namespace"). The loader's own parameterize (load-extension!) still adds
+;; the API checks.
 (let ([sharing (extension-resolver app-resolver #:check? #f)])
   (current-module-name-resolver
    (case-lambda

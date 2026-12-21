@@ -107,7 +107,7 @@
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class
          (only-in "../../host.rkt" call-soon)
-         "db-lazy.rkt"                   ; db/base and db/sqlite3, loaded on the worker's first use
+         "db-lazy.rkt"                   ; db/base and db/sqlite3, loaded when the index is enabled or first opened
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../../note-source.rkt" register-note-source!)
@@ -907,6 +907,7 @@
 ;; file: where the database lives (tests pass their own, or 'memory).
 (define (enable-library-index! #:file [file (library-index-file-path)])
   (unless worker
+    (load-database!)   ; here, on the window's thread: the worker must not load modules while it does (db-lazy.rkt)
     (set-box! worker-stopping #f)
 ;; Opened by the worker, so a quick_check (or a rebuild) never holds up the window; until
     ;; then queries answer empty.
