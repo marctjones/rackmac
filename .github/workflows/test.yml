@@ -296,15 +296,15 @@ jobs:
         run: |
           # TEMPORARY bisect of a Windows-only segfault (developer-tools branch); reverted before merge.
           mine="-today,-capture,-explain,-note-fields,-move-to,-time-tracking,-developer,-note-types"
-          for v in code-languages today capture explain note-fields move-to time-tracking developer note-types library markdown base matters; do
-            b=""; export RACKMAC_SMOKE_ONLY_RELOAD=$v
+          for v in all -move-to; do
+            if [ "$v" = all ]; then b=""; else b="$v"; fi; unset RACKMAC_SMOKE_ONLY_RELOAD
             H=$(mktemp -d)
             printf '#lang rackmac\n(define-command (ci-smoke) (insert-text "x"))\n' > "$H/init.rkt"
             printf '# CI\n' > "$H/CI.md"
             echo "=== reload only $v"
             RACKMAC_BUILTINS=$b RACKMAC_HOME="$(cygpath -w "$H")" RACKMAC_SMOKE=1 RACKMAC_NO_FRONT=1 \
               racket main.rkt "$(cygpath -w "$H/CI.md")" > "$H/out.txt" 2>&1 && echo "=== exit 0" || echo "=== CRASH or fail, exit $?"
-            grep -E "smoke: .*FAIL|^ok$|^FAIL$" "$H/out.txt" | tail -5
+            grep -E "smoke-trace: (reloaded|start)|smoke: .*FAIL|^ok$|^FAIL$" "$H/out.txt" | tail -45
           done
           exit 1
       - name: App tests, one file at a time

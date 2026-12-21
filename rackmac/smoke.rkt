@@ -86,7 +86,7 @@
              #:when (let ([only (getenv "RACKMAC_SMOKE_ONLY_RELOAD")]) (or (not only) (equal? only n))))
          (eprintf "smoke-trace: reloading ~a\n" n) (flush-output (current-error-port))
          (reload-extension! n)
-         (eprintf "smoke-trace: reloaded ~a\n" n) (flush-output (current-error-port)))
+         (eprintf "smoke-trace: reloaded ~a ~a\n" n (gui-counts)) (flush-output (current-error-port)))
        (define again (unloaded))
        (if (pair? again)
            (list "builtins" #f (format "after a reload ~a registered nothing: ~a" (car again) (last-activity)))
@@ -207,8 +207,18 @@
       (list "launch-handlers" #f (string-join (for/list ([f (in-list failed)]) (format "~a on ~a: ~a" (first f) (second f) (third f)))
                                               "; "))))
 
+(define (gui-counts)   ; TEMPORARY: GDI and USER handles of this process (Windows)
+  (if (eq? (system-type 'os) 'windows)
+      (let* ([ffi-lib (dynamic-require 'ffi/unsafe 'ffi-lib)] [get-ffi-obj (dynamic-require 'ffi/unsafe 'get-ffi-obj)]
+             [_fun (dynamic-require 'ffi/unsafe '_cprocedure)] [_uint32 (dynamic-require 'ffi/unsafe '_uint32)]
+             [_pointer (dynamic-require 'ffi/unsafe '_pointer)]
+             [k32 (ffi-lib "kernel32")] [u32 (ffi-lib "user32")]
+             [cur (get-ffi-obj "GetCurrentProcess" k32 (_fun '() _pointer))]
+             [ggr (get-ffi-obj "GetGuiResources" u32 (_fun (list _pointer _uint32) _uint32))])
+        (format "GDI ~a USER ~a" (ggr (cur) 0) (ggr (cur) 1)))
+      "n/a"))
 (define-syntax-rule (traced name e)   ; TEMPORARY trace for the Windows segfault bisect
-  (begin (eprintf "smoke-trace: start ~a\n" name) (flush-output (current-error-port))
+  (begin (eprintf "smoke-trace: start ~a ~a\n" name (gui-counts)) (flush-output (current-error-port))
          (begin0 e (eprintf "smoke-trace: done ~a\n" name) (flush-output (current-error-port)))))
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
