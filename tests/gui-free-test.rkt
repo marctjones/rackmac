@@ -124,7 +124,16 @@
     "rackmac/ext/markdown/md-view.rkt"
     "rackmac/ext/markdown/outline-structure.rkt"
     "rackmac/ext/markdown/pipe-table-format.rkt"
-    "rackmac/ext/markdown/pipe-table.rkt"))
+    "rackmac/ext/markdown/pipe-table.rkt"
+    "rackmac/ext/tables/csv-structure.rkt"
+    "rackmac/ext/tables/delimited-formats.rkt"
+    "rackmac/ext/tables/delimited.rkt"
+    "rackmac/ext/tables/lang-table.rkt"
+    "rackmac/ext/tables/main.rkt"
+    "rackmac/ext/tables/paste-table.rkt"
+    "rackmac/ext/tables/table-codec.rkt"
+    "rackmac/ext/tables/table-document.rkt"
+    "rackmac/ext/tables/table-grid.rkt"))
 
 (for ([m (in-list gui-free-modules)])
   (test-case m
