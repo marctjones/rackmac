@@ -37,3 +37,11 @@
 (test-case "no picker is open once pick returns"
   (run-pick (lambda (s) (send s key! 'escape)))
   (check-false (current-picker)))
+
+(test-case "the picker shows no menu bar, also where Rally draws one (#808)"
+  (define rally-root (dynamic-require "../rally/root.rkt" 'root-element))
+  (define bar-frame? (dynamic-require "../rally/elements/menu-strip.rkt" 'menu-bar-frame?))
+  (check-false
+   (run-pick (lambda (s)
+               (check-false (bar-frame? (rally-root (send s get-root))) "the tree is the picker's own")
+               (send s key! 'escape)))))

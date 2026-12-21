@@ -51,7 +51,7 @@
          (when (and w (not (window-closed? w))) (window-close! w))
          (done d)))
      (define view (recovery-view rows #:done finish))
-     (set! w (open-window view #:title "Recover Documents" #:width 460 #:height (+ 120 (* 32 (length rows)))
+     (set! w (open-window view #:title "Recover Documents" #:menu-bar? #f #:width 460 #:height (+ 120 (* 32 (length rows)))
                           #:theme (theme-for (system-appearance)) #:follow-appearance theme-for
                           #:on-close (lambda ()
                                        (finish (for/list ([r (in-list rows)]) (cons (car r) 'restore)))))))))
