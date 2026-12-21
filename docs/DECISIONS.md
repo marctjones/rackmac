@@ -119,7 +119,7 @@ Source comments and those documents still cite the deleted files by name; the ci
 | 1R | Rally C2: Text view, text library, dock (#18) | rally |
 | 1R | Rally C3: Views as data (#19) | rally |
 
-**What was done.** 50 issues filed (rackmac #872 to #912, rally #121 to #129), labelled `core-redesign`. 68 existing
+**What was done.** 50 issues filed (rackmac #872 to #912, rally #121 to #129), labelled `core-redesign`. 70 existing
 issues moved into the new milestones. The six older architecture milestones (A2 to A7) are closed: of their 43 open
 issues, 32 moved into a Core milestone and 11 were closed as not planned with the label `superseded-by-redesign`
 (#570, #592, #620 to #624, #643, #653, #723, #780), because each describes work on internals the cut deletes.
