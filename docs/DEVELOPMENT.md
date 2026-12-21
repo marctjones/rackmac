@@ -209,6 +209,13 @@ package; the Windows and Linux packages are not built yet.
   the one library it uses). `rackmac/ui/controls/main.rkt` is Rackmac's side: it installs Rackmac's theme (tokens,
   fonts, layout metrics) as rally's theme source and adds the two controls that draw Rackmac's icons. Tested by
   `tests/controls-test.rkt`, `tests/gfx-test.rkt` and `tests/input-method-test.rkt`.
+  Rally lives in its own repository, [marctjones/rally](https://github.com/marctjones/rally), with its milestones,
+  issues, CI and its own tests (`rally/tests/`, run here by `raco test rally/tests`); `rally/` here is a git submodule
+  pinned to one of its commits. Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
+  once in an existing checkout; after pulling a commit that moves the pin, `git submodule update`. A change to Rally is
+  made and pushed in that repository (a checkout of it next to this one, or `rally/` itself), then the pin is moved
+  here with `git add rally` in a commit of its own. As a submodule, Rally finds rackmac-text as the sibling
+  `../rackmac-text`, so the app, its tests and Rally share one instance of it.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
   docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `rally/` (the widget toolkit) are the library

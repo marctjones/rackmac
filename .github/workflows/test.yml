@@ -44,6 +44,8 @@ jobs:
       cache-key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       # architecture: arm64 matches macos-latest (Apple silicon). The action's default is x64, which
       # ran every step of the old job under Rosetta.
       - uses: Bogdanp/setup-racket@v1.15
@@ -78,6 +80,8 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -131,6 +135,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -149,12 +155,17 @@ jobs:
         run: raco test rackmac-text
       - name: Word core tests
         run: raco test rackmac-docx
+      # Rally (rally/, a submodule: marctjones/rally, which has its own CI on three platforms) at the pinned commit
+      - name: Rally tests
+        run: raco test rally/tests
 
   package-and-app:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -213,6 +224,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
@@ -277,6 +290,8 @@ jobs:
       # tests compare bytes (codecs, JSON, tables). Rackmac's own handling of CRLF files is tested on purpose.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
+        with:
+          submodules: true   # rally/ is marctjones/rally
       - uses: Bogdanp/setup-racket@v1.15
         with:
           version: ${{ env.RACKET_VERSION }}
