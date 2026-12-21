@@ -13,7 +13,7 @@ struct, transactions) are specified in `KERNEL.md`; this page states what trust 
 | Who are we protecting against? | Honest code with bugs now; hostile code later, in a separate place | Owner, 2026-12-21 (§2) |
 | What layers does code run in? | Kernel, services, trusted, confined | DECISIONS.md entry 1 (§3) |
 | How does the person's own code get full power? | One approval per file, pinned to its content hash | DECISIONS.md entry 5 (§6) |
-| How is Run Selection approved? | Running it is the approval (working reading, **awaiting the owner's confirmation**) | §8 |
+| How is Run Selection approved? | Running it is the approval | Owner, 2026-12-21; DECISIONS.md entry 8 (§8) |
 | How does a confined extension get authority? | Capability values handed to it by the broker after the person approves | §9 |
 
 ## 2. The threat model for code
@@ -194,17 +194,17 @@ Built-ins are trusted because they ship inside Rackmac's installation, not becau
 
 | Path | Layer | Approval |
 |---|---|---|
-| Run Selection | Trusted | Selecting code and running it is the approval. **Working reading, awaiting the owner's confirmation** (decision card, 2026-12-21) |
+| Run Selection | Trusted | Selecting code and running it is the approval (owner, 2026-12-21) |
 | Run Document | Trusted | The document's text is approved like a file in §6, pinned to its hash; a document that is an approved file at its current hash runs with no prompt |
 | A console or REPL where the person types | Trusted | Typing is the approval |
 | `eval-string` and evaluation from code | The caller's layer | None: it is only reachable from trusted code |
 | A recorded action played back | The commands it names | None: a recording is data naming commands, never evaluated |
 | "Show as Racket" output | Code like any other | It follows Run Selection or Run Document when the person runs it |
 
-Run Selection has no file to pin. The working reading treats it like typing: the person chose the text and chose to
-run it, as with `eval-region` in Emacs. It is shown with a plain label ("Runs with full access") in the command's
-help. The alternatives put to the owner were to let trust follow the document the selection came from, or to ask
-every time.
+Run Selection has no file to pin. The owner decided (2026-12-21) that it is treated like typing: the person chose
+the text and chose to run it, as with `eval-region` in Emacs. It is shown with a plain label ("Runs with full
+access") in the command's help. Rejected: letting trust follow the document the selection came from (download tags
+are unreliable across the three systems), and asking every time (prompts that train people to click through).
 
 `eval-string` moves off the stable API. It is an internal of the trusted layer, and `#lang rackmac/extension`
 provides no `eval`, no namespace, no `dynamic-require` and no module name resolver. So a confined extension cannot

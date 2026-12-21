@@ -128,6 +128,20 @@ issues, 32 moved into a Core milestone and 11 were closed as not planned with th
 
 **Where.** Decision card in the same thread, answered "Create everything now", 15:26 UTC.
 
+## 8. Running a selection is the approval to run it (2026-12-21)
+
+**Decision.** Run Selection runs the selected code in the trusted layer, with full power and no prompt: selecting
+code and choosing Run is the approval. Run Document is approved like a file of the person's own code, pinned to the
+document's content hash. This settles the point entry 5 left to `TRUST.md`.
+
+**Reason.** Selecting and running code is as deliberate as typing it, as with `eval-region` in Emacs, and the
+operating systems' download tags are too unreliable to decide trust by.
+
+**Rejected.** Trust following the document the selection came from; asking every time.
+
+**Where.** Decision card in the thread "Write the trust and security specification", answered "Running it is the
+approval", 15:46 UTC. Specified in [TRUST.md](TRUST.md) §8.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
