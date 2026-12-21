@@ -4,9 +4,15 @@
 ;; session (a picker-session%) to the script, and has a watchdog that presses Escape in any picker
 ;; still open, so a regression fails instead of hanging. No fixed sleeps.
 ;;
+;; The polls and the watchdog go on Rally's own loop (rally/host/window.rkt's call-after), the loop
+;; the picker waits in (wait-for-answer), never through rackmac/host.rkt: when a test loads the
+;; racket/gui shell, gui-host.rkt routes host.rkt's call-after to racket/gui's timer% (set-event-loop!,
+;; rackmac#792), whose events never run while the picker's wait turns Rally's loop, so neither the
+;; script nor the watchdog would ever run (rackmac#824).
+;;
 ;;   (run-picker thunk script)          script: session -> any, run once, on the first picker
 ;;   (run-picker-stages thunk scripts)  each script runs when the picker's field label changes
-(require racket/class "../rackmac/picker.rkt" (only-in "../rackmac/host.rkt" call-after))
+(require racket/class "../rackmac/picker.rkt" (only-in "../rally/host/window.rkt" call-after))
 (provide run-picker run-picker-stages)
 
 (define (run-picker thunk script #:watchdog-ms [ms 8000])
