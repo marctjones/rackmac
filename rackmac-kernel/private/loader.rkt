@@ -2,8 +2,7 @@
 ;; Loading an extension (docs/KERNEL.md §9.3, docs/TRUST.md §5): its manifest is read as data, its owner and limits are
 ;; made, and only then is anything of it read, expanded or run, all of it as that owner.
 (require racket/match racket/path
-         "ambient.rkt" "data-reader.rkt" "errors.rkt" "register.rkt"
-         (only-in "task.rkt") (only-in "command.rkt") (only-in "presentation.rkt"))
+         "ambient.rkt" "data-reader.rkt" "errors.rkt" "register.rkt")
 (provide (struct-out manifest) (struct-out exn:fail:rackmac:manifest) read-manifest parse-manifest capability-request?
          load-unit!)
 
@@ -65,13 +64,18 @@
 
 ;; A namespace, and a module registry, of the unit's own: loading it again loads its file as it is then. The kernel and
 ;; everything it requires are attached from the running one, in their own phases, so the unit registers in this registry
-;; (#781). The modules required below only for that are the rest of the kernel.
+;; (#781), and no file of the kernel's is read or run on the unit's account, wherever the kernel is installed (#922).
+;; main.rkt, which has every public module, requires this one, so it is named here and not required.
+(define kernel-main
+  (module-path-index-join "../main.rkt" (variable-reference->module-path-index (#%variable-reference))))
 (define (unit-namespace)
   (define ours (variable-reference->empty-namespace (#%variable-reference)))
-  (define fresh (parameterize ([current-namespace ours]) (make-empty-namespace)))
-  (namespace-attach-module ours (variable-reference->module-source/name) fresh)
-  fresh)
-(define (variable-reference->module-source/name) (resolved-module-path-name (variable-reference->resolved-module-path (#%variable-reference))))
+  (define name (resolved-module-path-name (module-path-index-resolve kernel-main)))
+  (parameterize ([current-namespace ours])
+    (dynamic-require name #f)
+    (define fresh (make-empty-namespace))
+    (namespace-attach-module ours name fresh)
+    fresh))
 
 ;; file: a module file, or a folder with extension.rktd. The layer is the caller's decision, never the manifest's: a
 ;; manifest's `layer` is a request (docs/TRUST.md §7). Gives (values owner 'loaded) or (values owner (list 'failed why)).
