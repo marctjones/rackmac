@@ -19,10 +19,12 @@
 (define packages
   '(("rackmac-text"     ("base") ())
     ("rackmac-flow"     ("base") ())
+    ("rackmac-slides"   ("base" "rackmac-flow") ())
     ("rackmac-lens"     ("base") ())
     ("rackmac-docx"     ("base") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
-    ("rackmac-markdown" ("base" "rackmac-text") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))))
+    ("rackmac-markdown" ("base" "rackmac-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
+    ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))
 
 ;; Never, whatever the row says.
 (define forbidden-modules '("ffi/unsafe/objc" "ffi/objc"))

@@ -34,10 +34,11 @@
 
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
-;; What the app runs, through the loader like the app on racket/gui: the editing commands and Markdown.
-(define app-extensions '("base" "markdown"))
+;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
+;; Markdown slide decks (rackmac#740).
+(define app-extensions '("base" "markdown" "slides"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown")
+(builtin-compile-deps "base" "markdown" "slides")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?

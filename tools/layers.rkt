@@ -14,7 +14,7 @@
 ;; Layers, lowest first (a layer may require its own layer and any lower one, except where said):
 ;;
 ;;   text      rackmac-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
-;;   models    rackmac-flow/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
+;;   models    rackmac-flow/, rackmac-slides/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
 ;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
 ;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
 ;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
@@ -60,7 +60,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rally"))
+(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rally"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -178,8 +178,8 @@
 
 (define layers
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
-        (layer 'models   1 "rackmac-flow/: the shared document models; the same rule as text")
-        (layer 'libs     2 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text and models")
+        (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
+        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
         (layer 'engine   4 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
@@ -229,8 +229,8 @@
   (cond
     [(regexp-match? #rx"^rackmac-text/" rel) 'text]
     [(equal? rel "rackmac/text-lib.rkt") 'text]
-    [(regexp-match? #rx"^rackmac-flow/" rel) 'models]
-    [(regexp-match? #rx"^rackmac-(markdown|docx|lens)/" rel) 'libs]
+    [(regexp-match? #rx"^rackmac-(flow|slides)/" rel) 'models]
+    [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens)/" rel) 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/tokens.rkt")) 'engine]
     [(member rel engine-chrome) 'engine]
@@ -263,7 +263,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow|rally)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow|rackmac-slides|rackmac-mdslides|rally)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
