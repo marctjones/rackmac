@@ -147,3 +147,20 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-18 | Enter and Tab repeat as in Word | PLAN 12-18 |
 | 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
 | 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
+
+## 8. Only trusted code may replace a service (2026-12-21)
+
+**Decision.** A provider for a replaceable service (picker, keys, menus, panels, save and recovery, Explain and the
+rest of [SERVICES.md](SERVICES.md)) may be registered only by layer 1 (the shipped defaults) and layer 2 (built-ins,
+the person's own code, extensions approved by name and content hash). A confined extension contributes entries that
+services read (a matcher, a panel's view description, a status segment, menu items for its own commands); to replace
+a whole service it must first be trusted.
+
+**Reason.** A provider sees everything its service sees: every key typed, every candidate offered, every unsaved
+document. In-process confinement is accident protection, not a boundary, so a capability grant to replace a service
+would protect little. The trust step says that honestly.
+
+**Rejected.** Letting a confined extension replace a service when the person grants a capability for it.
+
+**Where.** Decision card in the project thread "Write the replaceable services specification", answered "Trusted
+code only", 15:43 UTC.

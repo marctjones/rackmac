@@ -1,6 +1,6 @@
 # Replaceable services
 
-_Status: draft for the owner's signature (#875, milestone Core 0). This is the specification of layer 1 of
+_Status: draft for the owner's signature; its one open question is decided (#875, milestone Core 0). This is the specification of layer 1 of
 [ARCHITECTURE.md](ARCHITECTURE.md) §2.6: the parts of the editor that ship with Rackmac and that a person can
 replace while it runs. Nothing here is built yet. Binding names are this document's; where a kernel binding is named,
 `KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
@@ -227,10 +227,11 @@ cannot patch a function inside a compiled module; it can put a different module 
 
 ## 5. Who may provide a service
 
-_Open: needs the owner's decision (a decision card in the thread that wrote this document)._
+_Decided by the owner, 2026-12-21: trusted code only (`DECISIONS.md`)._
 
 A provider sees everything its service sees: the keys provider sees every key typed, the picker every candidate (file
-names, note titles), the recovery provider every unsaved document. The proposal:
+names, note titles), the recovery provider every unsaved document. In-process confinement protects against
+accidents, not against hostile code, so a capability grant to replace a service would protect little. Hence:
 
 | Layer | May register a provider | May contribute entries to a service |
 |-------|-------------------------|-------------------------------------|
@@ -513,7 +514,7 @@ recording. Each service is done when its row of §9 passes headless and the walk
 
 | # | Question | State |
 |---|----------|-------|
-| 1 | Who may provide a service (§5): trusted code only, or also confined code with a grant | open, on a card |
+| 1 | Who may provide a service (§5) | decided 2026-12-21: trusted code only; confined code contributes entries |
 | 2 | The slot is a setting; registering a provider only offers it (§3.1) | this document's choice; the owner can overrule at signature |
 | 3 | Actions on a picker candidate are the commands for its presentation type, not a separate registry (§7.2) | this document's choice; follows from ARCHITECTURE.md §2.3 |
 | 4 | Stop, the shipped Explain, safe mode and atomic writes are kernel rules no provider can change (§6) | this document's choice |
