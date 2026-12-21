@@ -10,7 +10,8 @@
 ;;   racket tools/door-names.rkt write    write the record from the doors as they are (after a change on purpose)
 ;;
 ;; Read from each module's compiled code (syntax/modcode): nothing is instantiated, so no display is needed.
-(require racket/list racket/path racket/pretty racket/runtime-path syntax/modcode)
+(require racket/list racket/path racket/pretty racket/runtime-path syntax/modcode
+         (only-in "../rackmac/doors.rkt" stable-core-doors))
 (provide doors door-names recorded-door-names record-path compare-doors)
 
 (define-runtime-path root "..")
@@ -18,8 +19,8 @@
 
 ;; Repository-relative paths, in a fixed order.
 (define (doors)
-  (append '("rackmac/api.rkt" "rackmac/services-api.rkt" "rackmac/text-api.rkt" "rackmac/buffer-api.rkt"
-            "rackmac/lang/rackmac.rkt")
+  ;; the loader's list (rackmac/doors.rkt), less the reader, which provides no names of its own
+  (append (for/list ([d (in-list stable-core-doors)] #:unless (equal? d "lang/reader.rkt")) (string-append "rackmac/" d))
           (sort (for/list ([d (in-list (directory-list (build-path root "rackmac" "ext")))]
                            #:when (file-exists? (build-path root "rackmac" "ext" d "api.rkt")))
                   (format "rackmac/ext/~a/api.rkt" d))

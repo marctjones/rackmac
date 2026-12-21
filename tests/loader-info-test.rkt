@@ -4,7 +4,7 @@
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads settings
 (require rackunit racket/file racket/list racket/path racket/runtime-path
-         "../rackmac/loader-info.rkt" "../rackmac/owner.rkt" (only-in "../rackmac/eval.rkt" load-init! loaded-extensions) (only-in "../rackmac/hook.rkt" add-hook!))
+         "../rackmac/loader-info.rkt" "../rackmac/owner.rkt" (only-in "../rackmac/eval.rkt" load-init! loaded-extensions load-extension!) (only-in "../rackmac/hook.rkt" add-hook!))
 
 (define-runtime-path root "..")
 (current-library-collection-paths (cons root (current-library-collection-paths)))
@@ -45,12 +45,21 @@
   (check-not-exn (lambda () (call-as-extension one reload-extensions!)))
   (check-true (and (member "One" (map shown (extension-infos))) #t) "the person's files are loaded again"))
 
-(test-case "an init.rkt that reloads at its top level fails with that message, and launch goes on"
+(test-case "an init.rkt is refused rackmac/loader-info (internal, rule 1's tiers), and launch goes on"
   (write! "init.rkt" "#lang racket/base\n(require rackmac/loader-info)\n(reload-extensions!)\n")
   (define echoed (box ""))
   (add-hook! 'echo (lambda (m) (set-box! echoed (string-append (unbox echoed) m "\n"))))
   (check-not-exn load-init!)                          ; the failure is reported, not raised
-  (check-regexp-match #rx"cannot reload extensions while one is loading" (unbox echoed))
+  (check-regexp-match #rx"third-party extension may not require rackmac/loader-info" (unbox echoed))
   (check-true (and (member "One" (map shown (extension-infos))) #t)
               "the other extensions are loaded")
   (delete-file (build-path home "init.rkt")))
+
+(test-case "a built-in that reloads at its top level fails with that message"
+  (define p (build-path home "reloads-at-load.rkt"))
+  (display-to-file "#lang racket/base\n(require rackmac/loader-info)\n(reload-extensions!)\n" p #:exists 'truncate)
+  (define echoed (box ""))
+  (add-hook! 'echo (lambda (m) (set-box! echoed (string-append (unbox echoed) m "\n"))))
+  (check-false (load-extension! p #:builtin? #t))   ; the failure is reported, not raised
+  (check-regexp-match #rx"cannot reload extensions while one is loading" (unbox echoed))
+  (delete-file p))

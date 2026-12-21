@@ -13,7 +13,7 @@
          (only-in "../rally/element.rkt" element?)
          (only-in "../rally/signal.rkt" signal signal-ref signal-set! signal? computed)
          (only-in "document-kind.rkt" set-start-screen-probe!)
-         (only-in "owner.rkt" register-undo!))
+         (only-in "owner.rkt" register-undo! current-extension call-as-extension))
 (provide
  (contract-out
   [register-start-screen! (->* ((-> element?)) (#:focus-target (-> (or/c #f element?))) void?)]
@@ -25,13 +25,17 @@
   [start-screen-signal (-> signal?)]
   [start-screen-focus-target (-> (or/c #f element?))]))
 
-(struct registration (build focus-target))
+;; owner: the extension that registered it (current while it loaded), or #f.
+(struct registration (owner build focus-target))
+;; The pane is built when the shell first asks, after the load: it is built as its owner's work, so what the
+;; build registers (the hooks a sidebar listens to) is undone when that extension unloads (#830).
+(define (build-as-owner r) (call-as-extension (registration-owner r) (registration-build r)))
 (define current-registration #f)
 (define built #f)
 (define shown (signal #f #:name 'start-screen-shown))
 
 (define (register-start-screen! build #:focus-target [focus-target (lambda () #f)])
-  (define r (registration build focus-target))
+  (define r (registration (current-extension) build focus-target))
   (set! current-registration r)
   (set! built #f)
   (register-undo! 'start-screen
@@ -45,7 +49,7 @@
 (define (start-screen-registered?) (and current-registration #t))
 (define (start-screen-pane)
   (cond [built built]
-        [current-registration (set! built ((registration-build current-registration))) built]
+        [current-registration (set! built (build-as-owner current-registration)) built]
         [else #f]))
 
 (define (start-screen-shown?) (and (signal-ref shown) current-registration #t))

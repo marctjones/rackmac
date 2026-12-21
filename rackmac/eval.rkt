@@ -7,13 +7,16 @@
 ;; extension: main.rkt and the modules beside it) in name order; before them the built-ins (rackmac/ext/). Each is
 ;; loaded as its own "extension" so everything it registers can be unloaded again, and a reload replaces rather than
 ;; duplicates. While an extension loads, `require` follows the fast path's rules (docs/FAST-PATH-PLAN-2026-12-19.md
-;; §2): every core module is public except `private-modules` (rule 1), the core modules and libraries it requires
+;; §2): a third-party extension gets the stable doors only, a built-in the internal tier too, no one `private-modules`
+;; (rule 1); a third party also runs under its declared capabilities (capabilities.rkt, A6); the core modules and libraries it requires
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
-         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt"
+         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter! set-extension-guard!) "hook.rkt"
+         (only-in "capabilities.rkt" read-capabilities no-capabilities make-extension-guard)
          (only-in (submod "editor.rkt" for-loader) set-open-preparer!)
+         (only-in "doors.rkt" stable-core-door?)
          (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
@@ -44,8 +47,8 @@
 (define-runtime-module-path-index api-mpi "api.rkt")
 (define api-module (mpi->module-spec api-mpi))
 
-;; Rule 1, public by default: an extension may require any module of rackmac/ outside ext/ except these (core
-;; names, as `core-name` gives them), the app's launch and the loader itself. One entry a line.
+;; Rule 1's private tier: no extension may require these (core names, as `core-name` gives them), the app's launch
+;; and the loader itself. One entry a line. (A built-in may require the rest; a third party, the doors only.)
 (define private-modules
   '("main.rkt"
     "app.rkt"
@@ -217,7 +220,9 @@
 
 ;; ---- what an extension may require, and whose instance it gets ------------------------------------------
 ;; Hygiene, not a sandbox: extension code runs with the editor's full privileges. The rules (fast-path §2):
-;; - rule 1: any module of rackmac/ outside ext/ and the sibling libraries are public; `private-modules` are refused;
+;; - rule 1, three tiers (decisions §15, enforced since A6): a third-party extension gets the stable doors
+;;   (doors.rkt) and other extensions' api.rkt; built-ins also get the internal tier, every other module of rackmac/
+;;   outside ext/ and the sibling libraries; `private-modules` are refused to all;
 ;; - rule 2: a core module, a sibling library or a collection library is the app's own instance, attached from the
 ;;   app's registry on first use (instantiated there first if the app has not yet), never loaded a second time;
 ;; - rule 4: another extension's modules are refused except its api.rkt, which is that extension's own instance and
@@ -269,7 +274,8 @@
   (and (directory-exists? dir) (name-under dir p)))
 (module+ for-tests
   (provide test-builtin-root embedded-prefix core-name library-of extension-resolver compiled-builtin-names extension-dependents
-           add-dependent! share-from-extension! exn:needs-extension?))
+           add-dependent! share-from-extension! exn:needs-extension?
+           (struct-out exn:fail:internal-module)))
 (define (compiled-builtin-names) (map builtin-name compiled-builtins))
 
 ;; The core name of a resolved module name (a path, a symbol, or either with a submodule), or #f.
@@ -332,6 +338,14 @@
 
 ;; Raises when `target` (a resolved name) may not be required by `from` (the requiring module's resolved name, or
 ;; #f for the extension's entry, required by the loader). The core's own requires are never checked.
+(struct exn:fail:internal-module exn:fail (module))
+;; Whether the extension loading now is a third party's: the person's own, init.rkt, or any loaded by
+;; load-extension! without #:builtin? #t. Built-ins keep the internal tier (rule 1).
+(define third-party-records (make-weak-hasheq))
+(define (third-party-loading?)
+  (define me (current-extension))
+  (and me (hash-ref third-party-records me #f)))
+
 (define (check-require! target from)
   (define t (module-name->path target))
   (define f (and from (module-name->path from)))
@@ -346,6 +360,17 @@
       (error 'require "extensions may not require the ~a submodule of ~a: it is the app's own seam"
              (car sub) (core-name t)))
     (define tc (core-name t))
+    ;; Three tiers (rule 1, A6): a third-party extension gets the stable doors and other extensions' api.rkt only
+    ;; Only the extension's own code is held to the doors: a sibling library's requires, and a built-in's (its api.rkt
+    ;; reached through rule 4, and what that requires), are their business.
+    (when (and (third-party-loading?) f (not (library-of f)) (not (builtin-module? f)) (not (extension-module? t)))
+      (define lib (and (not tc) (library-of t)))
+      (when (or (and tc (not (stable-core-door? tc))) lib)
+        (raise (exn:fail:internal-module
+                (format "require: a third-party extension may not require ~a: it is internal to Rackmac. Use rackmac/api or another stable door (DEVELOPMENT.md rule 1); if none has what you need, ask for a door."
+                        (or (and tc (string-append "rackmac/" (regexp-replace #rx"[.]rkt$" tc ""))) lib))
+                (current-continuation-marks)
+                (or tc lib)))))
     (define owner (extension-of tc))
     (when (and owner
                (not (equal? owner (extension-of (and f (core-name f)))))
@@ -497,10 +522,26 @@
 ;; #:namespace: the batch's namespace (load-builtin-extensions!, load-init!); alone, a fresh one, so a module
 ;; loaded before is instantiated again (a namespace instantiates a module once).
 (define (load-extension! path #:module [spec path] #:name [name (extension-name-of path)]
-                         #:namespace [ens (make-editor-namespace)])
+                         #:namespace [ens (make-editor-namespace)] #:builtin? [builtin? (builtin-path? path)])
   (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
    (lambda ()
      (define ext (make-extension name path))
+     (unless builtin? (hash-set! third-party-records ext #t))
+     ;; A6: a third party loads, and later runs (call-as-extension), under the capabilities it declares
+     (define guard
+       (if builtin?
+           (current-security-guard)
+           (let* ([file (and (path? path) (file-exists? path) path)]
+                  [g (make-extension-guard name (if file (read-capabilities file) no-capabilities)
+                                           (and file (let ([d (path-only (simplify-path (path->complete-path file)))])
+                                                       (and d (simplify-path d))))
+                                           #:open-documents open-document-paths
+                                           #:code (list (if here
+                                                            (simplify-path (build-path here 'up))
+                                                            (let ([x (path-only (simplify-path (path->complete-path (find-system-path 'exec-file))))])
+                                                              (or x (current-directory))))))])
+             (set-extension-guard! ext g)
+             g)))
      (define cust (make-custodian))       ; its threads, ports and subprocesses started while loading (#407)
      (set-extension-custodian! ext cust)
      (with-handlers ([exn:fail? (lambda (e)
@@ -520,6 +561,7 @@
                       [current-load-namespace ens]
                       [current-extension ext]
                       [current-custodian cust]
+                      [current-security-guard guard]
                       [current-module-name-resolver (extension-resolver (current-module-name-resolver))])
          ;; known before it runs, so a dependent loading later in this batch finds it (rule 4)
          (hash-set! extension-modules ext (cons ens spec))
@@ -532,6 +574,16 @@
 
 ;; An extension's name from its file, without ".rkt": "init", "notes", or a folder extension's folder
 ;; ("text-tools") for its main.rkt.
+(define (builtin-path? path) (and (path? path) (builtin-module? path)))
+(define (open-document-paths) (filter path? (for/list ([b (in-list (all-buffers))]) (send b get-path))))
+;; A module of a built-in: a file of rackmac/ext/ (or of the tests' stand-in for it), or one embedded in the app under
+;; ext/. The person's ext/ folder is named "ext/..." too (rule 4), but is third-party.
+(define (builtin-module? n)
+  (define c (cond
+              [(path? n) (or (hash-ref core-names-on-disk (identity n) #f) (test-builtin-name n))]
+              [(symbol? n) (core-name n)]
+              [else #f]))
+  (and c (string-prefix? c "ext/") #t))
 (define (extension-name-of path)
   (define-values (dir file d?) (split-path path))
   (if (and (equal? (path->string file) "main.rkt") (path? dir))
@@ -713,7 +765,7 @@
   (set! left-out-dependents (filter (lambda (f) (not (equal? (car f) (car b)))) left-out-dependents))
   (set! last-failure #f)
   (define e (load-extension! (build-path (or here (current-directory)) (cadr b))
-                             #:module ((caddr b)) #:name (car b) #:namespace ns))
+                             #:module ((caddr b)) #:name (car b) #:namespace ns #:builtin? #t))
   (cond
     [e (hash-set! builtin-records e #t) e]
     [last-failure

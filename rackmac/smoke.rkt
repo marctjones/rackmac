@@ -106,8 +106,9 @@
          (list "boundary" #t "an extension requiring rackmac/app is refused")]
         [else (list "boundary" #f (format "refused for another reason: ~a" why))]))
 
-;; Rule 2, one instance (fast-path §2): a person's extension requires core modules that are not doors, by collection
-;; path; what it gets is the app's own instance. pasteboard.rkt is outside the four doors' closure, so it is attached
+;; Rule 2, one instance (fast-path §2): a built-in requires core modules that are not doors (the internal tier, rule 1),
+;; by collection path; what it gets is the app's own instance. The probe loads as a built-in would (#:builtin? #t): a
+;; third-party extension is refused these (check-tiers). pasteboard.rkt is outside the four doors' closure, so it is attached
 ;; on first use (eval.rkt's extension-resolver) and not with the doors; command.rkt is a registry the extension
 ;; writes and the app reads back. Inside Rackmac.app the names are embedded ones, a different path through eval.rkt.
 (define (check-instances)
@@ -117,7 +118,7 @@
                                   "(provide reader)\n(define reader current-pasteboard-reader)\n"
                                   "(define-command (smoke-instance-probe) #:menu #f (void))\n")
                    file)
-  (define ext (load-extension! file))
+  (define ext (load-extension! file #:builtin? #t))
   (define result
     (cond [(not ext) (list "instances" #f (format "the probe did not load: ~a" (last-activity)))]
           [(not (eq? (extension-ref ext 'reader) current-pasteboard-reader))
@@ -128,6 +129,22 @@
   (when ext (unload-extension! ext))
   (delete-directory/files dir #:must-exist? #f)
   result)
+
+;; Rule 1's tiers (A6, decisions §15): a third-party extension that requires an internal core module is refused, and
+;; the refusal names the module. Run with the boundary check, last: the refusal is logged as a failure.
+(define tiers-message "a third-party extension may not require rackmac/pasteboard")
+(define (check-tiers)
+  (define dir (make-temporary-directory "rackmac-tiers~a"))
+  (define file (build-path dir "smoke-tiers.rkt"))
+  (display-to-file "#lang racket/base\n(require rackmac/pasteboard)\n" file)
+  (define ext (load-extension! file))
+  (define why (last-activity))
+  (when ext (unload-extension! ext))
+  (delete-directory/files dir #:must-exist? #f)
+  (cond [ext (list "tiers" #f "a third-party extension requiring rackmac/pasteboard loaded")]
+        [(regexp-match? (regexp-quote tiers-message) why)
+         (list "tiers" #t "a third-party extension requiring an internal module is refused")]
+        [else (list "tiers" #f (format "refused for another reason: ~a" why))]))
 
 ;; Every folder built-in (rackmac/ext/<name>/, several modules) loaded and registered something: inside Rackmac.app
 ;; its modules are embedded ones, reached by eval.rkt's import walk (GATE's risk 1, proved with a drawn two-module
@@ -249,7 +266,7 @@
    builtin-checks
    (if at-start (list (check-handles at-start after-reload)) '())
    (check-registered)
-   (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
+   (list (check-core-alone) (check-instances) (check-tiers) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! win files [out (current-output-port)])

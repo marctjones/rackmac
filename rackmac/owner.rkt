@@ -23,8 +23,12 @@
 (define (call-as-extension e thunk)
   (cond [(not e) (thunk)]
         [(extension-unloaded? e) (error 'call-as-extension "~a was unloaded, so its code no longer runs" (extension-name e))]
-        [else (parameterize ([current-extension e] [current-custodian (or (extension-custodian e) (current-custodian))])
+        [else (parameterize ([current-extension e] [current-custodian (or (extension-custodian e) (current-custodian))]
+                             [current-security-guard (hash-ref guards e (lambda () (current-security-guard)))])
                 (thunk))]))
+;; A third-party extension's security guard (A6, capabilities.rkt): its calls run under it. Set by the loader only.
+(define guards (make-weak-hasheq))
+(define (set-extension-guard! e g) (hash-set! guards e g))
 
 ;; Called by the registries. A no-op outside extension loading (e.g. for built-ins). Registering under a record that
 ;; was unloaded raises: unload-extension! runs once per record, so what it registered now could never be undone
@@ -57,7 +61,7 @@
 (define undo-error-proc (lambda (name e) (eprintf "unloading ~a: ~a\n" name (if (exn? e) (exn-message e) e))))
 (define (undo-error-reporter) undo-error-proc)
 (define (set-undo-error-reporter! f) (set! undo-error-proc f))
-(module+ for-loader (provide set-undo-error-reporter!))
+(module+ for-loader (provide set-undo-error-reporter! set-extension-guard!))
 
 ;; Runtime half of (extension-info ...): records metadata and re-checks the API version.
 (define (declare-extension! #:name [name #f] #:version [version #f]

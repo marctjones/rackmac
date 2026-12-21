@@ -208,3 +208,36 @@ for Matters and Tags timed in fresh processes, median of 20, plus KEYSTROKE-AB's
 written in the As-built note.
 
 **Commits**, one per item as the brief lists, in its order.
+
+## 9. Tiers and capabilities for third-party extensions (A6, #656; owner 2026-12-20 and 2026-12-21)
+
+**Who is third-party.** Anything the loader loads without `#:builtin? #t`: the person's `ext/`, `init.rkt`, a file
+given to `load-extension!`. Built-ins (`rackmac/ext/`, and the tests' stand-in for it) are trusted.
+
+**Tiers (decisions §15).** A third-party extension may require the stable doors listed in `rackmac/doors.rkt`
+(`rackmac/api`, `services-api`, `text-api`, `buffer-api`, `#lang rackmac`) and another extension's `api.rkt`. An
+internal core module or a sibling library fails the load, and the Activity log names it. What a door or a built-in
+requires in turn is not checked: only the extension's own code is held to the doors.
+
+**Capabilities.** A third-party extension declares what it reaches outside Rackmac in a `capabilities` submodule of its
+main file. The loader reads it as data (nothing of the extension runs first):
+
+```racket
+(module capabilities racket/base
+  (provide files network programs)
+  (define files '("~/Documents/Invoices" (write "~/Documents/Invoices/out")))  ; a folder or file: read; (write …)
+  (define network '("api.example.com" "*.example.org"))                       ; client connections to these hosts
+  (define programs '("git")))                                                 ; a name on PATH, or a full path
+```
+
+Its load, and every call made as it (`call-as-extension`: its commands, hooks and wraps; threads it starts inherit
+it), runs under a Racket security guard (`rackmac/capabilities.rkt`). Without declaring anything it may read Racket's
+installation and Rackmac's code, read and write its own folder, the temporary folder and Rackmac's config folder, and
+open documents the person has open. Everything else is refused with a message that names the extension and the file,
+program or host. The person grants more with **Grant Extension Permission…** (Extensions), which lists the recent
+refusals; grants are kept in `<config>/extension-grants.rktd`, which a third-party extension can neither read nor
+write, and apply from the next load (the command reloads the extensions).
+
+Not covered yet (tech-debt, #825): callbacks an extension schedules through the host's timers run outside
+`call-as-extension`, so outside its guard; FFI libraries are not limited; grants have a command, not yet a page in
+Settings (that page comes with Rally's Settings).

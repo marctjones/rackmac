@@ -164,17 +164,19 @@
        (expand `(module clash-check racket/base
                   (require racket/list racket/string racket/class (file ,api) (file ,(path->string api-file)))))))))
 
-;; ---- 4. rackmac-text/ is public (rule 1) ---------------------------------------------------------------------------------------
+;; ---- 4. rackmac-text/ is internal (rule 1's tiers, A6); its door is rackmac/text-api ---------------------------------------------------------------------------------------
 (define library-main (path->string (build-path root "rackmac-text" "main.rkt")))
 (define library-rope (path->string (build-path root "rackmac-text" "rope.rkt")))
 (define private-lib (path->string (build-path root "rackmac" "text-lib.rkt")))
 
-(test-case "rackmac-text/ and its shim load in an extension (rule 1: public by default)"
-  (for ([lib (list library-main library-rope private-lib)])
+(test-case "rackmac-text/ and its shim are refused to a person's extension, naming them (rule 1's tiers, A6)"
+  (for ([lib (list library-main library-rope private-lib)]
+        [shown (list "rackmac-text" "rackmac-text" "rackmac/text-lib")])
     (clean!)
     (write-init! "#lang rackmac\n(require (file \"" lib "\"))\n(define-command (tapi-lib) (void))\n")
-    (check-regexp-match #rx"Loaded 1" (or (reload!) "") lib)
-    (check-not-false (find-command 'tapi-lib)))
+    (check-regexp-match (regexp (string-append "third-party extension may not require " (regexp-quote shown)))
+                        (or (reload!) "") lib)
+    (check-false (find-command 'tapi-lib)))
   (clean!)
   (write-init! "#lang rackmac\n(require rackmac/text-api)\n(define-command (tapi-ok) (void))\n")
   (check-regexp-match #rx"Loaded 1" (reload!) "the door itself loads, though it requires the library")

@@ -13,7 +13,8 @@
 ;;   mem-launch-mb        memory in use then
 ;;   host-ms              requiring Rally's host, the window system (tools/bench-worker.rkt)
 ;;   require-ms           requiring rackmac/app.rkt after it: the core
-;;   builtins-ms          loading every built-in extension in one batch; builtins-gc-ms the collector's share;
+;;   builtins-ms          loading the built-ins a launch loads, in one batch (those that load on first use wait, #618);
+;;                        builtins-deferred-ms loading those after the launch is ready; builtins-gc-ms the collector's share;
 ;;                        builtin:NAME-ms each one's share
 ;;   mem-core-mb          memory in use after the core; mem-builtins-mb after the built-ins
 ;;   NOTE:open-ms         reading a note, building its state and drawing the first frame
@@ -134,6 +135,7 @@
           [("documents") (record! "documents-ms" (string->number (cadr parts)))]
           [("mem-launch") (record! "mem-launch-mb" (string->number (cadr parts)))]
           [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
+          [("deferred") (record! "builtins-deferred-ms" (string->number (cadr parts)))]
           [else (void)])))))
   ;; Notes: open time, memory, keystroke latency.
   (for* ([note (in-list (if gate?

@@ -11,7 +11,8 @@
 ;; about to show it. Words that match are found in the note's own text, so a line is whatever
 ;; the person would see, and `pos` is where Enter puts the caret.
 (require racket/list racket/string racket/file
-         "index.rkt" "saved-searches.rkt" "../../fileio.rkt")
+         "index.rkt" "saved-searches.rkt" "../../fileio.rkt"
+         (only-in "../../../rackmac-markdown/outline.rkt" parse-item-line item-line-prefix))
 (provide (struct-out search-result) (struct-out search-match)
          search-library result-matches query-words search-query-problem)
 
@@ -61,6 +62,13 @@
                     (cons (search-match line (caar m) (- (cdar m) (caar m)) (string-trim (substring text start nl))) acc)
                     acc))]))]
     [else
+     ;; each task's line as written, less its marker and box (`- [ ] `, `## `): the title with its fields,
+     ;; so the due date that matched shows (the index's task text is the title alone)
      (for/list ([t (in-list (library-index-tasks #:path (search-result-path r) #:state 'open #:due? #t #:index idx))]
                 [_ (in-range limit)])
-       (search-match (index-task-line t) (index-task-pos t) 0 (index-task-text t)))]))
+       (define pos (index-task-pos t))
+       (define line (if (<= pos (string-length text))
+                        (car (regexp-match #rx"^[^\r\n]*" text pos))
+                        (index-task-text t)))
+       (define shown (string-trim (substring line (string-length (item-line-prefix (parse-item-line line))))))
+       (search-match (index-task-line t) pos 0 shown))]))

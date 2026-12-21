@@ -73,7 +73,10 @@ in `tools/extension-map.rkt`.
      needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`, `eval-string`),
      since `eval.rkt` is private.
 
-   Until the loader enforces the internal tier for third-party extensions (A6, approved), it is a rule of review.
+   The loader enforces the tiers (A6): a third-party extension (the person's `ext/`, `init.rkt`, anything not loaded
+   as a built-in) that requires an internal module fails to load, and the Activity log names the module. The stable
+   doors are listed once, in `rackmac/doors.rkt`, for the loader and for `tools/door-names.rkt`. Tests load a
+   throwaway extension that stands for a built-in with `load-extension! … #:builtin? #t`.
 2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
    instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
    built-in's imports are declared from the app's embedded modules before it is attached.

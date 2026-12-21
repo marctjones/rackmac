@@ -45,6 +45,11 @@
 (define (start!) (close-all!))
 (define (note!) (show! (new-buffer! "note.md" #:mode 'markdown-mode)))
 (define (note-source!) (define b (note!)) (set-markdown-view! b 'source) b)
+;; a Markdown note whose front matter makes it a slide deck (#740): the Slides commands light up
+(define (deck!)
+  (define b (show! (new-buffer! "talk.md" #:mode 'markdown-mode)))
+  (insert-text "---\nmarp: true\n---\n\n# One\n\n---\n\n# Two\n" b)
+  b)
 (define (text!) (show! (new-buffer! "plain.txt" #:mode 'text-mode)))
 (define (code!) (show! (new-buffer! "code.rkt" #:mode 'racket-mode)))
 (define (scribble!) (show! (new-buffer! "doc.scrbl" #:mode 'scribble-mode)))
@@ -62,7 +67,7 @@
 
 ;; name -> thunk that makes the tab, then (in the test) is current
 (define kinds
-  (list (cons 'start start!) (cons 'note note!) (cons 'note-source note-source!) (cons 'text text!)
+  (list (cons 'start start!) (cons 'note note!) (cons 'note-source note-source!) (cons 'deck deck!) (cons 'text text!)
         (cons 'code code!) (cons 'scribble scribble!) (cons 'docling docling!) (cons 'docling-json docling-json!)
         (cons 'docx docx!) (cons 'text-first settings-file!) (cons 'read-only read-only!)))
 (define (in-kind! k) (close-all!) ((cdr (assq k kinds))))
@@ -87,17 +92,17 @@
 
 ;; ---- the table -------------------------------------------------------------------------------
 
-(define all-kinds '(start note note-source text code scribble docling docling-json docx text-first read-only))
+(define all-kinds '(start note note-source deck text code scribble docling docling-json docx text-first read-only))
 (define (except . ks) (filter (lambda (k) (not (memq k ks))) all-kinds))
 (define documents (except 'start))
 (define text-documents (except 'start 'docx))         ; text behind the tab: not a .docx
 ;; a .docx takes typing since rd-view-edit (#448), so the rows below add it where typing is what lights them
 (define editable-documents (except 'start 'docling-json 'docx 'read-only))
-(define line-tool-documents '(note note-source text code scribble text-first))   ; editable, not Docling
+(define line-tool-documents '(note note-source deck text code scribble text-first))   ; editable, not Docling
 (define code-documents '(code scribble text-first))
 (define on-disk '(docling docling-json docx text-first))     ; the fixtures that have a file (so a path)
 ;; A Markdown note is in the engine.
-(define engine-notes '(note note-source))
+(define engine-notes '(note note-source deck))
 
 ;; command -> the kinds it is lit in. Commands lit in every kind, the start screen included, are
 ;; `always-on`; those that depend on the machine rather than the tab are `environment`.
@@ -121,8 +126,9 @@
     (indent-lines ,code-documents) (outdent-lines ,code-documents)
     (zoom-in ,text-documents) (zoom-out ,text-documents) (zoom-reset ,text-documents)
     (toggle-word-wrap ,text-documents)
-    (toggle-markdown-view (note note-source))
-    (collapse-section (note note-source)) (expand-section (note note-source))   ; Markdown notes only
+    (toggle-markdown-view (note note-source deck))
+    (collapse-section (note note-source deck)) (expand-section (note note-source deck))   ; Markdown notes only
+    (show-slides (deck)) (present-slides (deck)) (export-slides-pdf (deck))   ; a note whose front matter makes it a deck (#740)
     (collapse-all-sections ,engine-notes) (expand-all-sections ,engine-notes)   ; a note in the new engine only (F2)
     (toggle-comments ,documents)
     (set-language ,text-documents)
@@ -259,17 +265,28 @@
 (define edit-document-items '("Select All" "Select Line" "Find…" "Find and Replace…" "Find Next" "Find Previous"
                               "Insert Date" "Insert Date and Time" "Sort Lines"))
 
+;; the Slides items are for a deck only (#740), so they are dimmed in every other kind
+(define slides-file '("Export Slides as PDF…"))
+(define slides-view '("Show Slides" "Present Slides"))
+
+(test-case "golden: a slide deck -- a note, with the Slides items lit"
+  (define g (golden/stable 'deck))
+  (check-equal? (car g) '("File" "Edit" "Format" "View" "Tools" "Help"))
+  (check-equal? (cdr (assoc "File" (cadr g))) '())
+  (check-equal? (cdr (assoc "View" (cadr g))) '()))
+
 (test-case "golden: the start screen -- File, Edit, View, Tools and Help stay, everything about a document dims"
   (define g (golden/stable 'start))
   (check-equal? (car g) fixed)
-  (check-equal? (cdr (assoc "File" (cadr g))) '("Close Tab" "Save As…" "Export as PDF…" "Print…" "Export Slides as PDF…"))
-;; Edit's Spelling and Change Case submenus stand inline on Rally's bar until it nests them (rally#79)
+  (check-equal? (cdr (assoc "File" (cadr g))) (append '("Close Tab" "Save As…" "Export as PDF…" "Print…") slides-file))
+  ;; Edit's Spelling and Change Case submenus stand inline on Rally's bar until it nests them (rally#79)
   (check-equal? (cdr (assoc "Edit" (cadr g)))
                 (append (take edit-document-items 6) '("Go to Line…" "Check Document Now") (drop edit-document-items 6)
                         (take (remove "Go to Line…" edit-code-only) 4) '("UPPERCASE" "lowercase" "Title Case")
                         (drop (remove "Go to Line…" edit-code-only) 4)))
   (check-equal? (cdr (assoc "View" (cadr g)))
-                '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "Show Slides" "Present Slides" "Set Language…"))
+                (append '("Zoom In" "Zoom Out" "Actual Size" "Show Markdown Source" "Word Wrap" "Show Comments" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections")
+                        slides-view '("Set Language…")))
   (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Word Count" "Start Timer on This Note"))
   (check-equal? (cdr (assoc "Help" (cadr g))) '()))
 
@@ -277,25 +294,24 @@
   (for ([k '(note note-source)])
     (define g (golden/stable k))
     (check-equal? (car g) '("File" "Edit" "Format" "View" "Tools" "Help"))
-    (check-equal? (cdr (assoc "File" (cadr g))) '("Export Slides as PDF…") "a note that is not a deck")
+    (check-equal? (cdr (assoc "File" (cadr g))) slides-file)
     (check-equal? (cdr (assoc "Edit" (cadr g)))
                   edit-code-only
                   (format "~a: the Edit dimmed list" k))
     ;; Collapse All and Expand All Sections fold only a note in the new engine (F2)
     (check-equal? (cdr (assoc "View" (cadr g)))
-                  (append (if (null? engine-notes) '("Collapse All Sections" "Expand All Sections") '())
-                          '("Show Slides" "Present Slides")))
+                  (append (if (null? engine-notes) '("Collapse All Sections" "Expand All Sections") '()) slides-view))
     (check-equal? (cdr (assoc "Tools" (cadr g))) '("Run Selection" "Run Document" "Start Timer on This Note"))))
 
 (test-case "golden: plain text and code"
   (define text (golden/stable 'text))
   (check-equal? (car text) fixed)
-  (check-equal? (cdr (assoc "View" (cadr text))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "Show Slides" "Present Slides"))
+  (check-equal? (cdr (assoc "View" (cadr text))) (append '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections") slides-view))
   (check-equal? (cdr (assoc "Tools" (cadr text))) '("Run Selection" "Run Document" "Start Timer on This Note"))
   (define code (golden/stable 'code))
   (check-equal? (car code) fixed)
   (check-equal? (cdr (assoc "Edit" (cadr code))) '("Check Document Now") "code is not spell-checked")
-  (check-equal? (cdr (assoc "View" (cadr code))) '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "Show Slides" "Present Slides"))
+  (check-equal? (cdr (assoc "View" (cadr code))) (append '("Show Markdown Source" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections") slides-view))
   (check-equal? (cdr (assoc "Tools" (cadr code))) '("Start Timer on This Note")))
 
 (test-case "golden: Scribble runs through its Preview, so Run Selection and Run Document are dimmed"

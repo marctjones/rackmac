@@ -24,7 +24,7 @@
                         "(require (only-in rackmac/doc-style doc-style?) (prefix-in s: rackmac/doc-style))"
                         "(define ok (and doc-style? s:doc-style? #t))"))
   (check-false (directory-exists? (build-path dir "compiled")) "it compiles as it loads")
-  (define e (load-extension! p))
+  (define e (load-extension! p #:builtin? #t))   ; doc-style is internal: a built-in's to require (rule 1)
   (check-not-false e "loaded, not failed")
   (when e (void (unload-extension/dependents! e))))
 
