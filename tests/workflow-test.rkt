@@ -101,7 +101,12 @@
   (define xy (for*/first ([y (in-range 0 400 2)] [x (in-range 0 1200)]
                           #:when (eqv? (send v position-at x y) pos))
                (cons (+ x 1) y)))
-  (unless xy (error 'xy-of "no pixel of the engine's view is over position ~a" pos))
+  ;; when none is, say what the view looked like, so a failure on a CI machine can be read from its log
+  (unless xy
+    (define-values (w h) (send v get-client-size))
+    (error 'xy-of "no pixel of the engine's view is over position ~a; view ~ax~a, text ~s, caret ~a, positions along y=20: ~a"
+           pos w h (text b) (send v get-caret)
+           (for/list ([x (in-range 0 1200 100)]) (send v position-at x 20))))
   (values (car xy) (cdr xy)))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
   (define v (engine-view))
