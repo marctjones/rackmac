@@ -200,7 +200,11 @@
   (send watchdog start 5000 #t)
   (begin0 (thunk) (send step stop) (send watchdog stop)))
 
-(define (escape! d) (send d on-subwindow-char d (new key-event% [key-code 'escape])))
+;; The picker's dialog holds one Rally surface; keys go to it (rackmac/picker.rkt).
+(define (picker-key! d code) (send (car (send d get-children)) on-char (new key-event% [key-code code])))
+(define (escape! d) (picker-key! d 'escape))
+;; Go to Line declares its line number: the palette asks for it, then the command runs.
+(define (line-one! d) (send (car (send d get-children)) type! "1") (picker-key! d #\return))
 
 (define (segment-rect name)
   (define w (send sb get-width)) (define h (send sb get-height))
@@ -231,7 +235,7 @@
 
 (test-case "clicking Ln/Col opens Go to Line"
   (doc "hello")
-  (check-eq? (with-dialog escape! (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
+  (check-eq? (with-dialog line-one! (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
              'goto-line))
 
 (test-case "clicking Language opens the Language picker"
@@ -269,9 +273,8 @@
 ;; ---- Line Endings: an undoable, saved conversion -------------------------------------------
 
 (define (pick-next-then-enter! d)
-  (define tf (first (send d get-children)))
-  (send d on-subwindow-char tf (new key-event% [key-code 'down]))
-  (send d on-subwindow-char tf (new key-event% [key-code #\return])))
+  (picker-key! d 'down)
+  (picker-key! d #\return))
 
 (test-case "Line Endings converts LF to CRLF, and the file is rewritten on Save"
   (define b (doc "a\nb"))
@@ -315,7 +318,7 @@
   (doc "hello")
   (send sb on-char (new key-event% [key-code 'right]))       ; the first clickable segment: Ln/Col
   (check-eq? (before-command-of
-              (lambda () (with-dialog escape! (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
+              (lambda () (with-dialog line-one! (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
              'goto-line))
 
 ;; ---- nothing open (first live look, 2026-09-26: "0 words · Plain Text · 100%") ----------------

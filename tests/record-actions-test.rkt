@@ -177,9 +177,8 @@
               (run-dialog
                (lambda () (run-command 'command-palette))
                (lambda (d)
-                 (define tf (car (send d get-children)))
-                 (send tf set-value "select all")
-                 (send tf command (new control-event% [event-type 'text-field]))
-                 (send d on-subwindow-char tf (new key-event% [key-code #\return])))))))
+                 (define surface (car (send d get-children)))   ; the picker's Rally surface
+                 (send surface type! "select all")
+                 (send surface on-char (new key-event% [key-code #\return])))))))
   (check-equal? steps '(select-all))
   (check-equal? (buffer-selection-end b) (buffer-length b) "the palette did run it"))

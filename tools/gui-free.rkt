@@ -26,8 +26,9 @@
 ;; The modules m requires at phase 0, declared (loaded, not run) as needed.
 (define (imports-of m)
   (define spec (if (path? m) m `(quote ,m)))
-  (with-handlers ([exn:fail? (lambda (e) '())])
-    (module-declared? spec #t)
+  ;; a module that can't be declared (a missing collection) is an error, never "free"
+  (module-declared? spec #t)
+  (let ()
     (for*/list ([phase+mods (in-list (module->imports spec))]
                 #:when (eqv? (car phase+mods) 0)
                 [mpi (in-list (cdr phase+mods))])

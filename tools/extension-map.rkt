@@ -60,6 +60,7 @@
     "appearance.rkt"                      ; light or dark, for every window
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
     "basic-document.rkt"                  ; the document provider base every kind builds on
+    "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
     "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
     "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
     "buffer.rkt"                          ; a tab: name, file, Language, document
@@ -147,7 +148,9 @@
     "text-engine/structure.rkt"           ; a document's structure field (Markdown's provider leaves with Markdown out of the core)
     "text-engine/style-sources.rkt"       ; the view's change notifier and style sources
     "text-engine/view-kinds.rkt"          ; what the view draws for an unknown decoration
-    "text-engine/view.rkt"                ; the engine's view
+    "text-engine/view.rkt"                ; the engine's view on a racket/gui canvas
+    "text-engine/view-core.rkt"           ; the engine's view without a window system
+    "text-engine/view-rally.rkt"          ; the engine's view in a Rally element
     "text-first.rkt"                      ; reading and patching text-first files
     "text-lib.rkt"                        ; the rackmac-text library, found for the app
     "theme.rkt"                           ; colors, faces and size
