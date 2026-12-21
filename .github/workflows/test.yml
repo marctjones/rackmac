@@ -136,6 +136,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
           architecture: arm64
       - name: Markdown library tests
         run: raco test rackmac-markdown
@@ -218,6 +220,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       # GTK 3 for racket/gui, a virtual X display, fonts for the text, pandoc for Word export.
       - name: Install GTK, a virtual display, fonts and pandoc
         run: |
@@ -282,6 +286,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       - name: Install pandoc (Word export/import tests and the smoke's pandoc check)
         run: choco install pandoc -y --no-progress
       - name: Compile
