@@ -145,7 +145,24 @@ Also: an action is callable as a procedure, and views as data cover a closed voc
 **Where.** The "Amendment approved" sections on rally #120, #121, #123, #124, #126 and #127, which govern the
 detail. Recorded here from those issues and the coordinator's relay of 15:38 UTC, not from a card in this thread.
 
-## 9. Plain data on disk, prefab structs only between places (2026-12-21)
+## 9. Only trusted code may replace a service (2026-12-21)
+
+**Decision.** A provider for a replaceable service (picker, keys, menus, panels, save and recovery, Explain and the
+rest of [SERVICES.md](SERVICES.md)) may be registered only by layer 1 (the shipped defaults) and layer 2 (built-ins,
+the person's own code, extensions approved by name and content hash). A confined extension contributes entries that
+services read (a matcher, a panel's view description, a status segment, menu items for its own commands); to replace
+a whole service it must first be trusted.
+
+**Reason.** A provider sees everything its service sees: every key typed, every candidate offered, every unsaved
+document. In-process confinement is accident protection, not a boundary, so a capability grant to replace a service
+would protect little. The trust step says that honestly.
+
+**Rejected.** Letting a confined extension replace a service when the person grants a capability for it.
+
+**Where.** Decision card in the project thread "Write the replaceable services specification", answered "Trusted
+code only", 15:43 UTC.
+
+## 10. Plain data on disk, prefab structs only between places (2026-12-21)
 
 **Decision.** Files Rackmac writes and reads (settings, manifests, recovery snapshots, a value kind's saved form) are
 plain, versioned S-expressions: lists, symbols, strings, numbers, booleans and keywords, starting with their kind and

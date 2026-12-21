@@ -349,7 +349,7 @@ same answers.
 4. Prefab structs are for messages between places only, where both ends are this build of Rackmac.
 
 The owner chose plain data on disk and prefab only between places on 2026-12-21 ([DECISIONS.md](DECISIONS.md),
-entry 9).
+entry 10).
 
 ## 11. Contracts
 
