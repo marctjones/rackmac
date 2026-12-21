@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Absolute performance numbers for one tree (#617 follow-up): startup, memory, large files, keystroke latency.
 ;;
-;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md]
+;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md] [--gate]
 ;;
 ;; Every measurement runs in a fresh process with a throwaway RACKMAC_HOME; each is taken ROUNDS times (default 5)
 ;; and the median is kept. On Linux run it under a display (`xvfb-run -a racket tools/bench.rkt`).
@@ -17,11 +17,17 @@
 ;;   NOTE:open-ms         reading a note, building its state and drawing the first frame
 ;;   NOTE:mem-mb          memory in use with that note open
 ;;   NOTE:key-ms          one keystroke (insert, caret, a full frame at 1100x800 @2x), the median of 40
-;;   for NOTE in 300k-plain, 300k-formatted (the fixture notes-300k.md) and 5mb-plain, 5mb-formatted (it 17 times)
+;;   NOTE:key-alloc-kb    what one keystroke allocates, the median of 40: work counted, not time
+;;   for NOTE in 300k-plain, 300k-formatted (the fixture notes-300k.md), 512k-* (the largest normal note: the fixture
+;;   and more of it, cut at a paragraph) and 5mb-plain, 5mb-formatted (the fixture 17 times)
 ;;
 ;; Budgets are in tools/bench-budgets.rktd. A number over its budget is reported, never failed: a shared CI machine's
 ;; absolute times vary too much to gate on (tools/keystroke-ab.rkt gates relative slowdowns). The budgets are for a
 ;; fixed machine, such as the owner's Mac.
+;;
+;; --gate (owner, 2026-12-21): typing in a normal note, up to 512 KB, stays within one 60 Hz frame (16 ms). It measures
+;; only the 512k notes and fails when a budget marked `gate` is over. Those budgets are allocations, which do not vary
+;; with the machine's load as times do (#717). Huge notes (5 MB) are best effort: reported, never gated.
 (require racket/cmdline racket/file racket/list racket/math racket/port racket/pretty racket/runtime-path
          racket/string racket/system)
 
@@ -30,12 +36,14 @@
 (define rounds 5)
 (define out-file #f)
 (define summary-file (getenv "GITHUB_STEP_SUMMARY"))
+(define gate? #f)
 (command-line
  #:once-each
  [("--tree") dir "The checkout to measure (default: this one)" (set! tree (path->complete-path dir))]
  [("--rounds") n "Measurements per number (default 5)" (set! rounds (string->number n))]
  [("--out") f "Write the results here as a .rktd" (set! out-file f)]
- [("--summary") f "Append a Markdown table here (default: $GITHUB_STEP_SUMMARY)" (set! summary-file f)])
+ [("--summary") f "Append a Markdown table here (default: $GITHUB_STEP_SUMMARY)" (set! summary-file f)]
+ [("--gate") "Only the normal-note keystroke work, failing on a gated budget" (set! gate? #t)])
 
 (define racket-exe (find-executable-path (find-system-path 'exec-file)))
 (define keys 40)
@@ -88,12 +96,25 @@
     (call-with-output-file p #:exists 'truncate
       (lambda (o) (for ([i 17]) (write-string src o))))
     p))
+;; The largest normal note: the fixture and as much more of it as fits in 512 KB, cut after a paragraph.
+(define normal-note
+  (let* ([p (make-temporary-file "rackmac-bench-512k~a.md")]
+         [src (file->string (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))]
+         [both (string-append src src)]
+         [cut (let loop ([n (min (string-length both) (* 512 1024))])
+                (if (and (> n 1) (not (and (char=? (string-ref both (- n 1)) #\newline)
+                                           (char=? (string-ref both (- n 2)) #\newline))))
+                    (loop (sub1 n))
+                    n))])
+    (call-with-output-file p #:exists 'truncate (lambda (o) (write-string (substring both 0 cut) o)))
+    p))
 
 
 (for ([r (in-range rounds)])
   (eprintf "bench: round ~a of ~a\n" (add1 r) rounds)
   ;; The launch and its breakdown.
-  (let-values ([(text status ms home spawned) (run-racket (list (build-path tree "tools" "bench-worker.rkt") tree)
+  (unless gate?
+   (let-values ([(text status ms home spawned) (run-racket (list (build-path tree "tools" "bench-worker.rkt") tree)
                                                           #:env '(("RACKMAC_TEST" . "1")))])
     (unless (eqv? status 0) (fail "bench-worker" text))
     (for ([line (in-list (string-split text "\n"))])
@@ -110,9 +131,11 @@
           [("window") (record! "window-ms" (string->number (cadr parts)))]
           [("documents") (record! "documents-ms" (string->number (cadr parts)))]
           [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
-          [else (void)]))))
+          [else (void)])))))
   ;; Notes: open time, memory, keystroke latency.
-  (for* ([note (in-list (list (cons "300k" #f) (cons "5mb" big-note)))]
+  (for* ([note (in-list (if gate?
+                             (list (cons "512k" normal-note))
+                             (list (cons "300k" #f) (cons "512k" normal-note) (cons "5mb" big-note))))]
          [mode (in-list '("plain" "formatted"))])
     (define name (format "~a-~a" (car note) mode))
     (define-values (text status ms home spawned)
@@ -123,9 +146,11 @@
     (unless (and (eqv? status 0) ok) (fail name text))
     (record! (string-append name ":key-ms") (string->number (cadr ok)))
     (cond [(regexp-match #px"(?m:^open (\\S+)$)" text) => (lambda (m) (record! (string-append name ":open-ms") (string->number (cadr m))))])
-    (cond [(regexp-match #px"(?m:^mem (\\S+)$)" text) => (lambda (m) (record! (string-append name ":mem-mb") (string->number (cadr m))))])))
+    (cond [(regexp-match #px"(?m:^mem (\\S+)$)" text) => (lambda (m) (record! (string-append name ":mem-mb") (string->number (cadr m))))])
+    (cond [(regexp-match #px"(?m:^alloc (\\S+)$)" text) => (lambda (m) (record! (string-append name ":key-alloc-kb") (string->number (cadr m))))])))
 
 (delete-file big-note)
+(delete-file normal-note)
 
 (define budgets
   (let ([f (build-path tree "tools" "bench-budgets.rktd")])
@@ -163,3 +188,17 @@
         (printf "| ~a | ~a | ~a | ~a | ~a |\n" name (fmt med) (fmt lo) (fmt hi)
                 (if budget (format "~a ~a" (fmt budget) (status-of med budget)) "")))
       (newline))))
+
+;; --gate: a gated budget over fails the run; one with no measurement fails too, so a renamed measure is not
+;; silently ungated.
+(when gate?
+  (define gated (for/list ([b (in-list budgets)] #:when (memq 'gate (cddr b))) b))
+  (define problems
+    (for*/list ([b (in-list gated)]
+                [r (in-value (assoc (symbol->string (car b)) results))]
+                #:unless (and r (<= (cadr r) (cadr b))))
+      (if r
+          (format "~a is ~a, over its budget of ~a" (car b) (fmt (cadr r)) (cadr b))
+          (format "~a was not measured" (car b)))))
+  (for ([p (in-list problems)]) (eprintf "bench --gate: ~a\n" p))
+  (unless (null? problems) (exit 1)))
