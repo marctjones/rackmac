@@ -1094,7 +1094,12 @@ an extension runs before its owner and limits exist (#887).
 
 - The unit is read, expanded, compiled and run as its owner, from source, in a module registry of its own with the
   kernel's modules attached, so loading it twice gives a fresh instance and a reader or macro of its own runs under
-  its limits (#887). A failed load is unloaded whole.
+  its limits (#887). A load that fails or is stopped is unloaded whole.
+- **Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a
+  module's instantiation: a second thread sees it half made, and a thread killed meanwhile leaves it so for good. Units
+  are safe from each other, each with a module registry of its own. The kernel, which they share, is made whole by a
+  thread of the kernel's that nobody can stop, before a unit is attached to it. A unit requires what its tasks use
+  (§10.4); a program requires `rackmac-kernel` before it starts threads of its own.
 - While a confined unit loads it may read its own folder and Racket's own collections, and nothing else: it may not
   write, open a connection, start a program or load native code. The kernel's public modules are attached, so it reads no
   file of the kernel's. A link that leads
@@ -1198,6 +1203,10 @@ the document has not moved on.
 
 - **A task runs on a parallel thread** (Racket 9's `#:pool 'own`). With ordinary threads, which take turns, a busy
   background computation put the keystroke's 99th percentile at 1.0 ms; on parallel ones it is 0.2 ms.
+- **A task loads no module.** What it uses is required by the extension's modules, so that it is there before any task
+  runs; a `lazy-require` or `dynamic-require` in a task is reported by name (§9.3, #923). The report sees a module being
+  loaded, not one that was declared and is only instantiated then. Work in a place is free of this: a place has modules
+  of its own.
 - A derived value of a text kind lives in a field, so the kinds are `text` and its descendants. When its owner is
   unloaded the field is removed from every document.
 

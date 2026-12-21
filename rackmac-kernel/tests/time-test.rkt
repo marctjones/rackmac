@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The loop, Stop with rollback, limits, tasks and derived values (#885, #886).
-(require rackunit racket/list "../main.rkt" "support.rkt")
+(require rackunit racket/file racket/list "../main.rkt" "support.rkt")
 
 (define (add ctx s)
   (define r (context-record ctx))
@@ -181,3 +181,20 @@
   (sleep 0.05)
   (kill-thread asker)
   (check-equal? (place-apply 'racket/base 'add1 1) 2))
+
+(define (told-of-loading) (filter (lambda (r) (regexp-match? #rx"in the background" (report-message r))) (recent-reports 200)))
+(test-case "a task that loads a module is reported by name, once; the kernel's own background work loads none (#923)"
+  (check-equal? (told-of-loading) '() "all the tasks, timers and derived values above")
+  (define late (make-temporary-file "late-~a.rkt"))
+  (define later (make-temporary-file "later-~a.rkt"))
+  (with-output-to-file later #:exists 'truncate (lambda () (write '(module later '#%kernel))))
+  (with-output-to-file late #:exists 'truncate (lambda () (writeln `(module late '#%kernel (#%require (file ,(path->string later)))))))
+  (define-values (o _)
+    (with-owner 'lazy 'trusted
+      (lambda ()
+        (define (load-late) (parameterize ([current-namespace (make-base-empty-namespace)]) (dynamic-require late #f)))
+        (sync (task-done-evt (spawn-task (lambda (_w) (load-late)) #:name 'peek))))))
+  (define told (told-of-loading))
+  (check-equal? (map (lambda (r) (list (owner-id (report-owner r)) (report-subject r) (report-detail r))) told) (list (list 'lazy 'peek late)))
+  (unload o)
+  (for-each delete-file (list late later)))

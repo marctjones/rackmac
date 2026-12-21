@@ -151,4 +151,31 @@
   (define-values (_o status) (load-unit! (build-path dir "unit")))
   (check-regexp-match #rx"was not given access" (second status)))
 
+;; ---- one thread loads the kernel (#923) -----------------------------------------------------------
+
+(define-runtime-path loader-door "../loader.rkt")
+(test-case "the first load may be killed at any moment, or be two at once, and the kernel is whole for the next"
+  (define unit (greeting-unit "Hi "))
+  (for ([ms '(0 1 3 10 30)])
+    ;; A kernel of its own, of which only the loader is loaded yet.
+    (parameterize ([current-namespace (make-base-namespace)])
+      (define load! (dynamic-require loader-door 'load-unit!))
+      (define (load-as id) (let-values ([(_o status) (load! unit #:layer 'trusted #:id id)]) status))
+      (define killed (thread (lambda () (load-as 'killed))))
+      (sleep (/ ms 1000))
+      (kill-thread killed)
+      (define statuses (make-channel))
+      (for ([id '(one two)]) (thread (lambda () (channel-put statuses (load-as id)))))
+      (check-equal? (list (sync/timeout 20 statuses) (sync/timeout 20 statuses)) '(loaded loaded) (format "killed after ~a ms" ms)))))
+
+(test-case "a trusted unit stopped while it loads leaves nothing"
+  (define before (current-registry))
+  (define file (write-in "." "forever.rkt" "#lang racket/base" require-kernel
+                         "(register! 'undo-action 'half void)" "(let loop () (sleep 0.01) (loop))"))
+  (define t (thread (lambda () (with-handlers ([exn:break? void]) (load-unit! file #:layer 'trusted)))))
+  (check-not-false (eventually (lambda () (registry-lookup 'undo-action 'half))))
+  (break-thread t)
+  (thread-wait t)
+  (check-equal? (current-registry) before))
+
 (delete-directory/files dir)

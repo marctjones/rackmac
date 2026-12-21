@@ -68,14 +68,27 @@
 ;; main.rkt, which has every public module, requires this one, so it is named here and not required.
 (define kernel-main
   (module-path-index-join "../main.rkt" (variable-reference->module-path-index (#%variable-reference))))
+(define kernel-name (resolved-module-path-name (module-path-index-resolve kernel-main)))
+(define ours (variable-reference->empty-namespace (#%variable-reference)))
+
+;; Racket does not guard a module's instantiation: a second thread that needs the module meanwhile sees it half made, and
+;; a thread killed meanwhile leaves it so for good (#923). Units are safe from each other, each in a module registry of
+;; its own. What they share is the kernel, so one thread, which nobody can stop, sees that all of it is there first.
+(define asked (make-semaphore))
+(define whole (make-semaphore))
+(define (load-kernel)
+  (semaphore-wait asked)
+  (dynamic-wind void
+                (lambda () (parameterize ([current-namespace ours]) (dynamic-require kernel-name #f)))
+                (lambda () (semaphore-post whole))))   ; if it failed, attaching it says so
+(void (call-in-kernel (lambda () (thread load-kernel))))
+
 (define (unit-namespace)
-  (define ours (variable-reference->empty-namespace (#%variable-reference)))
-  (define name (resolved-module-path-name (module-path-index-resolve kernel-main)))
-  (parameterize ([current-namespace ours])
-    (dynamic-require name #f)
-    (define fresh (make-empty-namespace))
-    (namespace-attach-module ours name fresh)
-    fresh))
+  (semaphore-post asked)
+  (sync (semaphore-peek-evt whole))
+  (define fresh (parameterize ([current-namespace ours]) (make-empty-namespace)))
+  (namespace-attach-module ours kernel-name fresh)
+  fresh)
 
 ;; file: a module file, or a folder with extension.rktd. The layer is the caller's decision, never the manifest's: a
 ;; manifest's `layer` is a request (docs/TRUST.md §7). Gives (values owner 'loaded) or (values owner (list 'failed why)).

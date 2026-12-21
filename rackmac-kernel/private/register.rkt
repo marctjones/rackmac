@@ -106,7 +106,8 @@
   (define id (owner-id o))
   (when (newest-entry (current-registry) 'owner id) (raise-arguments-error 'load-owner! "an owner of that name is loaded" "id" id))
   (add-entry! o 'owner id o everywhere #f #f)
-  (with-handlers ([exn:fail? (lambda (e)
+  (with-handlers ([exn:break? (lambda (e) (unload! o) (raise e))]   ; stopped half-way: nothing of it stays
+                  [exn:fail? (lambda (e)
                                (unload! o)
                                (report! (report 'load-failed o id (exn-message e) e))
                                (list 'failed (exn-message e)))])
