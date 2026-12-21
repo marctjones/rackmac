@@ -83,12 +83,12 @@
                 '((text 6 12 "brief ") (date 12 26 "2026-10-15" "due"))))
 
 (test-case "heading keywords"
-  (define d (parse "# TODO Call #urgent\n\n## WAITING x\n\n### DONE\n\n# TODOx y\n\n# todo z\n\nTODO para"))
+  (define d (parse "# TODO Call #urgent\n\n## DOING x\n\n### DONE\n\n# TODOx y\n\n# todo z\n\nTODO para"))
   (define hs (filter heading? (document-children d)))
-  (check-equal? (map heading-keyword hs) '("TODO" "WAITING" #f #f #f))
+  (check-equal? (map heading-keyword hs) '("TODO" "DOING" #f #f #f) "the built-in workflow's words")
   (check-equal? (map summ (block-inlines (car hs)))
                 '((keyword 2 6 "TODO") (text 6 12 " Call ") (tag 12 19 "urgent" (tag-hash 12 13))))
-  (check-equal? (map summ (block-inlines (cadr hs))) '((keyword 24 31 "WAITING") (text 31 33 " x")))
+  (check-equal? (map summ (block-inlines (cadr hs))) '((keyword 24 29 "DOING") (text 29 31 " x")))
   (check-equal? (inl "TODO para") '((text 0 9 "TODO para")))
   (check-equal? (heading-keyword (car (document-children (parse "DONE it\n===")))) "DONE")
   ;; the lists are parameters; parse-document reads them, make-parser snapshots them

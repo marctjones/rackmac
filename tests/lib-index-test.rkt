@@ -457,13 +457,9 @@
   (check-true (library-index-wait!))
   (check-equal? (length (library-index-notes)) 6)
 
-  ;; the heading keyword setting changes nothing the index reads: tasks come from the file (decision 13)
+  ;; there is no heading-keyword setting any more: tasks come from the file (decision 13, #762)
+  (check-false (find-setting 'heading-state-keywords))
   (check-equal? (length (library-index-tasks #:path plan #:state 'open)) 2)
-  (setting-set! 'heading-state-keywords "HIRE DONE")
-  (check-true (library-index-wait!))
-  (check-equal? (map index-task-keyword (library-index-tasks #:path plan)) '(#f "TODO" #f))
-  (setting-set! 'heading-state-keywords "TODO WAITING DONE")
-  (check-true (library-index-wait!))
 
   ;; the database is damaged under the running worker: it starts over and rebuilds
   (define c (sqlite3-connect #:database (library-index-file-path)))

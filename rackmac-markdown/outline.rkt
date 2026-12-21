@@ -23,14 +23,11 @@
          (only-in "ast.rkt" heading-keywords date-keywords document-children block-start
                   heading? list-item? list-item-children list-block? list-block-children
                   block-quote? block-quote-children front-matter? front-matter-fields all-extensions)
-         (only-in "blocks.rkt" parse-blocks))
+         (only-in "blocks.rkt" parse-blocks)
+         "workflow.rkt")
 
 ;; ---- data ----------------------------------------------------------------------------------------------
 
-;; A workflow: four groups of keywords in fixed order (decision 3). `open` and `done` hold at least one.
-(struct workflow (open in-progress done cancelled) #:transparent)
-;; kind: 'open 'in-progress 'done 'cancelled
-(define kind/c (or/c 'open 'in-progress 'done 'cancelled))
 
 ;; A repeat (`every ...`). unit: 'day 'week 'month 'quarter 'year 'weekday (Monday to Friday) or a weekday
 ;; symbol ('monday ... 'sunday, then `n` is 1). from-done?: count from the day it was completed, not from
@@ -66,16 +63,11 @@
   (or/c 'due 'start 'on 'at 'done 'created 'warn 'every 'estimate 'after 'person 'tag 'priority 'id))
 
 (provide
- (struct-out workflow) (struct-out repeat) (struct-out duration) (struct-out task-ref)
+ (all-from-out "workflow.rkt")
+ (struct-out repeat) (struct-out duration) (struct-out task-ref)
  (struct-out field) (struct-out braces) (struct-out item-line) (struct-out outline-item)
- kind/c date/c field-name/c
+ date/c field-name/c
  (contract-out
-  [builtin-workflow workflow?]
-  [parse-workflow (-> string? (or/c workflow? #f))]
-  [workflow->string (-> workflow? string?)]
-  [workflow-keywords (-> workflow? (listof string?))]
-  [workflow-kind (-> workflow? string? (or/c kind/c #f))]
-  [workflow-first (-> workflow? kind/c (or/c string? #f))]
   [field-words (listof string?)]
   [parse-item-line (->* (string?) (#:workflow workflow?) item-line?)]
   [item-line->string (-> item-line? string?)]
@@ -102,52 +94,12 @@
   [next-repeat-date (-> repeat? date/c date/c (or/c date/c #f))]
   [duration-minutes (-> duration? exact-nonnegative-integer?)]
   [duration-days (-> duration? exact-nonnegative-integer?)]
-  [note-workflow (-> (listof (cons/c string? any/c)) workflow?)]
   [outline-items (-> string? (listof outline-item?))]
   [outline-tasks (-> string? (listof outline-item?))]
   [transition-item-line (-> item-line? workflow? kind/c date/c (values item-line? boolean?))]
   [change-task-state (-> string? exact-positive-integer? kind/c date/c (or/c task-change? #f))]))
 (provide task-change? task-change-line task-change-old task-change-new task-change-kind task-change-keyword
          task-change-title task-change-id task-change-repeated?)
-
-;; ---- workflows -------------------------------------------------------------------------------------------
-
-(define builtin-workflow (workflow '("TODO") '("DOING") '("DONE") '("CANCELLED")))
-
-(define keyword-rx #px"^[A-Z][A-Z0-9_-]*$")
-
-;; "TODO WAITING | DOING | DONE | CANCELLED": four groups separated by `|`, each a run of upper-case
-;; keywords; open and done hold one at least, no keyword twice. Anything else: #f.
-(define (parse-workflow s)
-  (define groups (map (lambda (g) (string-split (string-trim g))) (string-split s "|" #:trim? #f)))
-  (define all (append* groups))
-  (and (= (length groups) 4)
-       (andmap (lambda (k) (regexp-match? keyword-rx k)) all)
-       (not (check-duplicates all))
-       (pair? (first groups)) (pair? (third groups))
-       (apply workflow groups)))
-
-(define (workflow->string w)
-  (string-join (map (lambda (g) (string-join g " "))
-                    (list (workflow-open w) (workflow-in-progress w) (workflow-done w) (workflow-cancelled w)))
-               " | "))
-
-(define (workflow-keywords w)
-  (append (workflow-open w) (workflow-in-progress w) (workflow-done w) (workflow-cancelled w)))
-
-(define (workflow-group w kind)
-  (case kind
-    [(open) (workflow-open w)] [(in-progress) (workflow-in-progress w)]
-    [(done) (workflow-done w)] [(cancelled) (workflow-cancelled w)]))
-
-(define (workflow-kind w k)
-  (for/first ([kind (in-list '(open in-progress done cancelled))] #:when (member k (workflow-group w kind)))
-    kind))
-
-;; The first keyword of a kind: the one a state change writes.
-(define (workflow-first w kind)
-  (define g (workflow-group w kind))
-  (and (pair? g) (car g)))
 
 ;; ---- dates (proleptic Gregorian, no clock, no time zone) ----------------------------------------------------
 
@@ -622,10 +574,6 @@
 
 ;; ---- a whole note ------------------------------------------------------------------------------------------
 
-;; The note's workflow from its front matter fields: `workflow:` when it reads, else the built-in one.
-(define (note-workflow fields)
-  (define v (let ([p (assoc "workflow" fields)]) (and p (cdr p))))
-  (or (and (string? v) (parse-workflow v)) builtin-workflow))
 
 ;; Every heading and list item of the note `text`, in order, each with the line that starts it parsed.
 ;; Markdown decides what is a heading or a list item (so nothing in a code block counts); the parse

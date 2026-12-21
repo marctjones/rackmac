@@ -4,7 +4,7 @@
 ;; Inline nodes (mdlib-inlines, inlines.rkt) hang off paragraphs and headings through an
 ;; inline-cell (below); `block-inlines` in main.rkt is the accessor consumers use.
 (require racket/promise "../rackmac-text/edits.rkt")
-(provide (except-out (all-defined-out) configured-heading-keywords heading-keywords-listeners)
+(provide (all-defined-out)
          (struct-out edit))
 
 ;; --- Tokens -----------------------------------------------------------------------------------
@@ -126,33 +126,17 @@
 ;; The keyword lists of design §2.3, read when a document is parsed (`parse-document`) or when a
 ;; parser is made (`make-parser` snapshots them: a list changing under its memo would be unsound).
 ;; heading-keywords: a heading whose content starts with one of these and a space carries it as
-;; `heading-keyword` and a `state-keyword` inline. date-keywords: a date preceded by one of these
-;; and a space is a date-ref with that keyword (matched without regard to case).
-;;
-;; The heading list's configured value lives in a box, not in the parameter's own cell: setting a
-;; parameter by calling it changes only the calling thread's value, and the engine's colorers and
-;; workers run in threads that would never see it. `set-heading-keywords!` writes the box, which
-;; every thread reads; `parameterize` still overrides it for one extent (the Library's indexer and
-;; tests). Whoever owns the setting (the Library) pushes it in; without one the defaults hold.
-;; After the box is set, each listener is called with the new list, in the order added (the Markdown
-;; extension reparses its open notes there), so no listener can run before the list has changed.
-(define default-heading-keywords '("TODO" "WAITING" "DONE"))
-(define configured-heading-keywords (box default-heading-keywords))
-(define heading-keywords-listeners (box '()))
-(define (set-heading-keywords! keywords)
-  (unless (and (list? keywords) (andmap string? keywords))
-    (raise-argument-error 'set-heading-keywords! "(listof string?)" keywords))
-  (set-box! configured-heading-keywords keywords)
-  (for ([f (in-list (unbox heading-keywords-listeners))]) (f keywords)))
-(define (add-heading-keywords-listener! f)
-  (unless (procedure-arity-includes? f 1) (raise-argument-error 'add-heading-keywords-listener! "(-> list? any)" f))
-  (set-box! heading-keywords-listeners (append (unbox heading-keywords-listeners) (list f))))
-(define (remove-heading-keywords-listener! f)
-  (set-box! heading-keywords-listeners (remq f (unbox heading-keywords-listeners))))
+;; `heading-keyword` and a `state-keyword` inline. #f, the default, means the note's own: the
+;; keywords of its workflow (workflow.rkt: front matter `workflow:`, else the built-in TODO DOING
+;; DONE CANCELLED), read again on each parse. Which words are states is part of the note, never a
+;; setting (#762); a list fixes them for one extent (outline.rkt passes '(), tests a list).
+;; date-keywords: a date preceded by one of these and a space is a date-ref with that keyword
+;; (matched without regard to case).
 (define heading-keywords
-  (make-derived-parameter (make-parameter #f)
-                          values
-                          (lambda (v) (or v (unbox configured-heading-keywords)))))
+  (make-parameter #f (lambda (v)
+                       (unless (or (not v) (and (list? v) (andmap string? v)))
+                         (raise-argument-error 'heading-keywords "(or/c #f (listof string?))" v))
+                       v)))
 (define date-keywords (make-parameter '("due")))
 
 ;; The heading keyword a heading's content starts with, or #f.

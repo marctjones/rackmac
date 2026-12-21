@@ -5,8 +5,9 @@
 ;; Paragraphs and headings get a lazy inline-cell (ast.rkt): their inline content is parsed
 ;; (inlines.rkt) only once the block phase, and so the refmap, is complete (design §1.4).
 (require racket/string racket/list racket/match
-         "chars.rkt" "ast.rkt" "lines.rkt" "refs.rkt" "inlines.rkt")
-(provide parse-blocks parse-blocks-window)
+         "chars.rkt" "ast.rkt" "lines.rkt" "refs.rkt" "inlines.rkt"
+         (only-in "workflow.rkt" note-workflow workflow-keywords builtin-workflow))
+(provide parse-blocks parse-blocks-window source-heading-keywords)
 
 ;; ============================================================================================
 ;; Mutable parse tree (converted to immutable ast.rkt structs by `finalize` at the end).
@@ -985,13 +986,14 @@
 ;; parameters' values now.
 (define (parse-blocks source #:extensions [extensions no-extensions]
                       #:inline-parser [inline-parser #f]
-                      #:heading-keywords [hk (heading-keywords)]
+                      #:heading-keywords [given-hk (heading-keywords)]
                       #:date-keywords [dk (date-keywords)])
   (define lines (source-lines source))
   (define line-idx (lines->line-index lines))
   (define doc (make-mblk 'document 0 (list (cons 'ext extensions))))
   (define-values (fm body-lines)
     (if (extension-set-front-matter extensions) (take-front-matter source lines) (values #f lines)))
+  (define hk (or given-hk (front-matter-heading-keywords fm)))
   (for ([lr (in-list body-lines)]) (process-line! doc source lr))
   (close-all! doc)
   (touch-path! (list doc) (string-length source))
@@ -1005,6 +1007,19 @@
       (finalize-children source (reverse (mblk-children doc)) refmap)))
   (document 0 (string-length source) '() source (if fm (cons fm children) children) refmap line-idx extensions))
 
+;; A note's heading keywords when `heading-keywords` is #f: its workflow's (front matter, else built-in).
+(define (front-matter-heading-keywords fm)
+  (workflow-keywords (if fm (note-workflow (front-matter-fields fm)) builtin-workflow)))
+
+;; The same for a whole text, reading only its front matter (the parser object asks on every parse,
+;; so it never splits more than the front matter's lines).
+(define (source-heading-keywords source)
+  (define m (and (regexp-match? #rx"^---[ \t]*(\r?\n|$)" source)
+                 (regexp-match-positions #rx"\n(---|[.][.][.])[ \t]*(\r?\n|$)" source)))
+  (define end (if m (cdar m) 0))
+  (define-values (fm rest) (take-front-matter (substring source 0 end) (source-lines (substring source 0 end))))
+  (front-matter-heading-keywords fm))
+
 ;; The top-level blocks of the lines of [from, to) of `source`, parsed as if they were a document
 ;; of their own but with positions in `source` (parser.rkt's incremental reparse: `from` and `to`
 ;; are line starts, or `to` the source's end). No front matter: a window never starts at 0. Leaf
@@ -1014,8 +1029,11 @@
 (define (parse-blocks-window source from to refmap
                              #:extensions [extensions no-extensions]
                              #:inline-parser [inline-parser #f]
-                             #:heading-keywords [hk (heading-keywords)]
+                             #:heading-keywords [given-hk (heading-keywords)]
                              #:date-keywords [dk (date-keywords)])
+  (define hk (or given-hk (if (extension-set-front-matter extensions)
+                              (source-heading-keywords source)
+                              (workflow-keywords builtin-workflow))))
   (define lines (source-lines source from to))
   (define doc (make-mblk 'document from (list (cons 'ext extensions))))
   (for ([lr (in-list lines)]) (process-line! doc source lr))

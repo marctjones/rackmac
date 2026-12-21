@@ -84,8 +84,6 @@
 ;;     makes backlinks live without waiting for the watcher's debounce. Same idempotence.
 ;;   * 'library-changed carries no paths, and every file it covers already had its own
 ;;     'library-file-changed, so the index ignores it (a rescan per batch would be wasted work).
-;;   * 'setting-changed 'heading-state-keywords: every note is re-read, since which headings are
-;;     tasks depends on that list.
 ;; A folder that disappears (an unmounted drive) reads as empty: its rows go, as watch.rkt reports
 ;; its files 'removed, and come back when it does. Indexed files are the kinds `library-files`
 ;; lists (.md .markdown .txt .rkt .py); only Markdown is parsed, the rest are title (file name)
@@ -110,8 +108,6 @@
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
          db/base db/sqlite3
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
-         "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
-         (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../../note-source.rkt" register-note-source!)
          (only-in "../../owner.rkt" register-undo!))
@@ -341,7 +337,7 @@
 
 ;; Writes one file's rows (replacing any it had). stamp: (cons modify-time-ns size) or #f to stat.
 ;; A file that cannot be read, or is gone, loses its rows. Must run inside a transaction.
-(define (write-file-rows! idx key keywords [stamp #f])
+(define (write-file-rows! idx key [stamp #f])
   (define st (or stamp (file-stamp key)))
   (remove-row! idx key)
   (when st
@@ -411,14 +407,13 @@
 
 ;; One file, now: re-index it if it is new or changed (or `force?`), drop it if it is gone or not
 ;; an indexed kind. Returns #t if its rows changed.
-(define (library-index-update-file! idx p #:heading-keywords [keywords (heading-keywords)]
-                                    #:force? [force? #f])
+(define (library-index-update-file! idx p #:force? [force? #f])
   (define key (key-of p))
   (define st (and (library-index-indexed-path? key) (file-stamp key)))
   (cond
     [(not st) (library-index-remove-file! idx key)]
     [(and (not force?) (equal? st (stored-stamp idx key))) #f]
-    [else (call-with-transaction (library-index-writer idx) (lambda () (write-file-rows! idx key keywords st))) #t]))
+    [else (call-with-transaction (library-index-writer idx) (lambda () (write-file-rows! idx key st))) #t]))
 
 ;; Returns #t if the file had rows.
 (define (library-index-remove-file! idx p)
@@ -430,8 +425,7 @@
 ;; Brings the index in line with `folders` on disk (see header). Returns the paths written and the
 ;; paths removed. `stop?` is polled before each file, so a stopping worker never waits for a
 ;; whole build: the batch in progress rolls back, earlier batches stay committed.
-(define (library-index-reconcile! idx folders #:heading-keywords [keywords (heading-keywords)]
-                                  #:force? [force? #f] #:stop? [stop? (lambda () #f)])
+(define (library-index-reconcile! idx folders #:force? [force? #f] #:stop? [stop? (lambda () #f)])
   (define disk (make-hash))
   (for ([f (in-list folders)] #:when (directory-exists? f))
     (for ([(k v) (in-hash (scan-library-folder f))]
@@ -450,14 +444,13 @@
     (for ([batch (in-list (chunk changed batch-size))])
       (call-with-transaction w (lambda () (for ([k (in-list batch)])
                                             (when (stop?) (stop (void)))
-                                            (write-file-rows! idx k keywords (hash-ref disk k))))))
+                                            (write-file-rows! idx k (hash-ref disk k))))))
     (set-library-index-built?! idx #t))
   (values changed removed))
 
 ;; Every file re-read, whatever its stamp.
-(define (library-index-rebuild! idx folders #:heading-keywords [keywords (heading-keywords)]
-                                #:stop? [stop? (lambda () #f)])
-  (library-index-reconcile! idx folders #:heading-keywords keywords #:force? #t #:stop? stop?))
+(define (library-index-rebuild! idx folders #:stop? [stop? (lambda () #f)])
+  (library-index-reconcile! idx folders #:force? #t #:stop? stop?))
 
 (define (chunk xs n)
   (if (null? xs) '()
@@ -733,17 +726,17 @@
 (define (send-job! msg) (when worker (thread-send worker msg #f)))
 
 ;; Messages carry the settings they need, read here on the GUI thread.
-(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) (heading-keywords) force?))
+(define (reconcile-job [force? #f]) (list 'reconcile (library-folder-paths) force?))
 
 (define (run-job idx msg)
   (define stop? (lambda () (unbox worker-stopping)))
   (case (car msg)
     [(reconcile)
      (define-values (changed removed)
-       (library-index-reconcile! idx (cadr msg) #:heading-keywords (caddr msg) #:force? (cadddr msg) #:stop? stop?))
+       (library-index-reconcile! idx (cadr msg) #:force? (caddr msg) #:stop? stop?))
      (announce! (append changed removed))]
     [(update)
-     (when (library-index-update-file! idx (cadr msg) #:heading-keywords (caddr msg)) (announce! (list (cadr msg))))]
+     (when (library-index-update-file! idx (cadr msg)) (announce! (list (cadr msg))))]
     [(remove)
      (when (library-index-remove-file! idx (cadr msg)) (announce! (list (cadr msg))))]
     [(sync) (semaphore-post (cadr msg))]))
@@ -768,7 +761,7 @@
                                (with-handlers ([exn:fail? report!])
                                  (reset-library-index! idx report!)
                                  (thread-send (current-thread)
-                                              (list 'reconcile (library-folder-paths*) (heading-state-keyword-list*) #f) #f))
+                                              (list 'reconcile (library-folder-paths*) #f) #f))
                                'reset]))]
                          [exn:fail? (lambda (e) (report! e) 'ok)])
            (run-job idx msg)
@@ -779,11 +772,9 @@
 
 ;; The worker's copy of the last settings it was sent (a reset needs them off the GUI thread).
 (define last-folders '())
-(define last-keywords '("TODO" "WAITING" "DONE"))
 (define (library-folder-paths*) last-folders)
-(define (heading-state-keyword-list*) last-keywords)
 (define (remember-settings! msg)
-  (when (eq? (car msg) 'reconcile) (set! last-folders (cadr msg)) (set! last-keywords (caddr msg))))
+  (when (eq? (car msg) 'reconcile) (set! last-folders (cadr msg))))
 
 ;; Blocks until the worker has handled everything sent before this call. For tests: never from
 ;; the GUI thread while a build may be running (it would hold the window for that long). #f on
@@ -813,17 +804,16 @@
   (define key (key-of path))
   (case kind
     [(removed) (send-job! (list 'remove key))]
-    [else (when (library-index-indexed-path? key) (send-job! (list 'update key (heading-keywords))))]))
+    [else (when (library-index-indexed-path? key) (send-job! (list 'update key)))]))
 
 (define (on-after-save b)
   (define p (send b get-path))
   (define key (and p (under-library-key p)))
-  (when key (send-job! (list 'update key (heading-keywords)))))
+  (when key (send-job! (list 'update key))))
 
 (define (on-setting-changed name . _)
   (case name
-    [(library-folders) (send-job! (remember (reconcile-job)))]
-    [(heading-state-keywords) (send-job! (remember (reconcile-job #t)))]))
+    [(library-folders) (send-job! (remember (reconcile-job)))]))
 
 (define (remember msg) (remember-settings! msg) msg)
 

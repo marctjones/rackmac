@@ -35,12 +35,14 @@
          (only-in "../../text-engine/mark-style.rkt" mark-style?)
          (only-in "md-doc.rkt" current-md-document apply-md-edits!)
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
-                  heading-keyword-style-role)
+                  heading-keyword-style-role document-workflow)
          (only-in "../../../rackmac-markdown/links.rkt" link-target-at resolve-link)
          ;; the outline grammar (docs/OUTLINE-FORMAT.md): a task's state change on a note's text, contracted there
          (only-in "../../../rackmac-markdown/outline.rkt" change-task-state task-change? task-change-line task-change-old
                   task-change-new task-change-kind task-change-keyword task-change-title task-change-id
                   task-change-repeated?)
+         ;; a note's workflow (docs/OUTLINE-FORMAT.md, decision 3), contracted there
+         (only-in "../../../rackmac-markdown/workflow.rkt" workflow? workflow-keywords workflow-kind)
          ;; the two pure modules the door re-exports as they are (docs/MARKDOWN-API-DESIGN.md §5): their own files
          ;; stay uncontracted, so md-tables.rkt's calls cost what they cost; the contracts are on this provide
          (only-in "md-outline.rkt" outline-heading? outline-heading-level outline-heading-start outline-heading-end
@@ -116,6 +118,8 @@
  ;; the workflow that applies there; repeats advance on the same line. Contracted there; the result's readers bare
  change-task-state task-change? task-change-line task-change-old task-change-new task-change-kind
  task-change-keyword task-change-title task-change-id task-change-repeated?
+ ;; a note's workflow (rackmac-markdown/workflow.rkt): its keywords, and the group of one
+ workflow? workflow-keywords workflow-kind
  ;; ---- the heading outline and the pipe-table model (md-outline.rkt, md-table-model.rkt) ----------------------
  ;; the two structs' readers and predicates (the constructors stay in their files) are bare like the nodes
  outline-heading? outline-heading-level outline-heading-start outline-heading-end
@@ -138,7 +142,9 @@
   ;; heading keywords (md-heading-state.rkt): the Mark Done cycle and the colour of a keyword run
   [cycle-heading-keyword-edits (-> document? nat (listof edit?))]
   [heading-line-at? (-> document? nat boolean?)]
-  [heading-keyword-style-role (-> any/c symbol?)]
+  [heading-keyword-style-role (-> any/c workflow? symbol?)]
+  ;; the workflow a parsed note uses: its front matter `workflow:`, else the built-in one (#762)
+  [document-workflow (-> document? workflow?)]
   ;; links (rackmac-markdown/links.rkt): the link under a position as written, and where a target points for a note at a path
   [link-target-at (-> document? nat (or/c string? #f))]
   [resolve-link (-> string? (or/c path-string? #f) (values symbol? (or/c string? path?)))]
