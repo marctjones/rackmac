@@ -348,9 +348,8 @@ same answers.
    `(decode (encode v))` is `equal?` to `v`.
 4. Prefab structs are for messages between places only, where both ends are this build of Rackmac.
 
-_Pending owner decision: whether prefab structs may also go to disk, as ARCHITECTURE.md §3 now allows. This
-section is written for the recommended answer (plain data on disk). If the owner keeps prefab on disk, rules 2 to 4
-change and §3 of ARCHITECTURE.md stays as it is._
+The owner chose plain data on disk and prefab only between places on 2026-12-21 ([DECISIONS.md](DECISIONS.md),
+entry 9).
 
 ## 11. Contracts
 
