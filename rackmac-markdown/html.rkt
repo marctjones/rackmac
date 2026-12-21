@@ -230,9 +230,10 @@
 ;; code-first item still gets "<li>\n...".
 (define (render-list-item source item tight? unsafe? out)
   (write-string "<li>" out)
-  (case (list-item-task item) ; GFM's rendering; ours, cancelled, is marked with a class
+  (case (list-item-task item) ; GFM's rendering; ours, in progress and cancelled, are marked with a class
     [(open) (write-string "<input disabled=\"\" type=\"checkbox\"> " out)]
     [(done) (write-string "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " out)]
+    [(in-progress) (write-string "<input class=\"in-progress\" disabled=\"\" type=\"checkbox\"> " out)]
     [(cancelled) (write-string "<input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> " out)]
     [else (void)])
   ;; Reference definitions render nothing and take no separator: cmark deletes a paragraph of

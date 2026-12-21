@@ -311,6 +311,7 @@
   (check-equal? (tt "text" 2) "text")
   (check-equal? (toggle-task-edits (parse "- [ ] a") 6) (list (edit 3 4 "x")) "one character, inside the marker")
   (check-equal? (apply-edits "- [ ] a" (set-task-edits (parse "- [ ] a") 0 'cancelled)) "- [-] a")
+  (check-equal? (apply-edits "- [ ] a" (set-task-edits (parse "- [ ] a") 0 'in-progress)) "- [/] a")
   (check-equal? (apply-edits "- a" (set-task-edits (parse "- a") 0 'done)) "- [x] a"))
 
 (test-case "toggle-task-edits (extensions off)" (task-cases))

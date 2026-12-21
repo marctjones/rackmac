@@ -204,7 +204,10 @@
              (define ink (token (if (eq? (cadr spec) 'cancelled) 'text-disabled 'text-2)))
              (stroke-rounded-rect! g ink 1 (+ bx 0.5) (+ by 0.5) (- box 1) (- box 1) 3)
              (when (eq? (cadr spec) 'cancelled)
-               (stroke-line! g ink 2 (+ bx 4) (+ by (/ box 2)) (+ bx (- box 4)) (+ by (/ box 2))))])
+               (stroke-line! g ink 2 (+ bx 4) (+ by (/ box 2)) (+ bx (- box 4)) (+ by (/ box 2))))
+             ;; in progress (`[/]`): the box's left half filled
+             (when (eq? (cadr spec) 'in-progress)
+               (fill-rounded-rect! g (token 'accent) (+ bx 3) (+ by 3) (/ (- box 6) 2) (- box 6) 1))])
           (gfx-set-smoothing! g 'aligned))
  #:click (lambda (spec from to s)
            ;; the one character between the brackets: the decoration survives the edit (its ends do not

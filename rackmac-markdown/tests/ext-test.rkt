@@ -168,6 +168,7 @@
   (check-equal? (list-item-task (item "- [x] a")) 'done)
   (check-equal? (list-item-task (item "- [X] a")) 'done)
   (check-equal? (list-item-task (item "- [-] a")) 'cancelled)
+  (check-equal? (list-item-task (item "- [/] a")) 'in-progress "the fourth kind (docs/OUTLINE-FORMAT.md)")
   (check-equal? (list-item-task (item "1. [x] a")) 'done)
   (check-false (list-item-task (item "- [ ]")))
   (check-false (list-item-task (item "- [ ]a")))
@@ -217,7 +218,9 @@
                 (string-append "<h1><span class=\"keyword\">TODO</span> a <span class=\"tag\">#t</span></h1>\n"
                                "<p><a class=\"wiki\" href=\"note:T#H\">x</a> <a class=\"wiki\" href=\"note:U\">U</a> "
                                "<time datetime=\"2026-09-30\">due 2026-09-30</time> <del>s</del></p>\n"))
-  (check-equal? (document->html (parse "- [-] c")) "<ul>\n<li><input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n"))
+  (check-equal? (document->html (parse "- [-] c")) "<ul>\n<li><input class=\"cancelled\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n")
+  (check-equal? (document->html (parse "- [/] c")) "<ul>\n<li><input class=\"in-progress\" disabled=\"\" type=\"checkbox\"> c</li>\n</ul>\n")
+  (check-equal? (document->markdown (parse "- [/] c\n")) "- [/] c\n"))
 
 (test-case "no-extensions: the corpus is plain CommonMark"
   (for ([s (in-list ext-corpus)])
