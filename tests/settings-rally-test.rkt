@@ -9,7 +9,9 @@
          "../rackmac/ui/settings-rally.rkt"
          "../rally/element.rkt" "../rally/root.rkt" "../rally/geom.rkt" "../rally/a11y.rkt"
          "../rally/controls/simple.rkt" "../rally/controls/text-input.rkt" "../rally/controls/chooser.rkt"
-         "../rally/controls/scroll.rkt" "../rally/theme/default.rkt" "../rally/host/headless.rkt")
+         "../rally/controls/scroll.rkt" "../rally/controls/menu.rkt"
+         "../rally/theme/default.rkt" "../rally/host/headless.rkt"
+         (only-in "../rackmac/definition-site.rkt" definition-opener first-definition-site set-site! restore-site!))
 
 (define-setting st-rally-bool #:contract boolean? #:default #f #:category "Dialog Test" #:doc "A checkbox row.")
 (define-setting st-rally-choice #:contract (lambda (v) (and (memq v '(a b c)) #t)) #:default 'a
@@ -130,3 +132,39 @@
     (define tree (settings-view #:close void #:edit-as-code void))
     (define hl (make-headless tree #:width 520 #:height 600 #:theme t #:scale scale))
     (check-true (> (headless-frames hl) 0))))
+
+(test-case "a right-click on a row offers Show Definition, which opens the setting's definition"
+  (define-values (tree hl) (open))
+  (define r (headless-root hl))
+  (define field (row tree 'st-rally-string))
+  (define loc (first-definition-site (list (cons 'setting 'st-rally-string))))
+  (check-not-false loc "define-setting records where the setting is defined")
+  (define opened #f)
+  (scroll-into-view! hl field)
+  (define b (element-absolute-bounds field))
+  (parameterize ([definition-opener (lambda (l) (set! opened l))])
+    (headless-right-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))
+    (define m (car (root-overlays r)))
+    (check-true (menu? m))
+    (check-equal? (map menu-item-label (prop-ref m 'items)) '("Show Definition"))
+    (headless-key! hl 'down) (headless-key! hl 'enter))
+  (check-equal? opened loc)
+  (check-equal? (root-overlays r) '()))
+
+(test-case "the row's label offers the same menu; a setting with no recorded definition offers none"
+  (define-values (tree hl) (open))
+  (define r (headless-root hl))
+  (define lbl (findf (lambda (e) (and (label? e) (equal? (prop-ref e 'text) "St Rally String"))) (element-descendants tree)))
+  (check-not-false lbl)
+  (scroll-into-view! hl lbl)
+  (let ([b (element-absolute-bounds lbl)])
+    (headless-right-click! hl (+ (rect-x b) 4) (+ (rect-y b) (/ (rect-h b) 2))))
+  (check-true (menu? (car (root-overlays r))))
+  (headless-key! hl 'escape)
+  (define old (set-site! 'setting 'st-rally-number #f))
+  (define field (row tree 'st-rally-number))
+  (scroll-into-view! hl field)
+  (define b (element-absolute-bounds field))
+  (headless-right-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))
+  (check-equal? (root-overlays r) '() "nothing to show: no menu")
+  (restore-site! 'setting 'st-rally-number old))

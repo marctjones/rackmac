@@ -8,8 +8,9 @@
 ;; a scrolling body with the buttons below it; a #:choices setting is a chooser, a boolean a
 ;; checkbox, anything else a text field applied on Return (a number parsed first; a bad value
 ;; reported and the field put back); a value set by code is shown read-only with "Set by ..." and
-;; Show; Edit as Code and Close (Return closes, Escape closes). Not yet here: the right-click
-;; Show Definition menu (context menus come with Rally M2).
+;; Show; Edit as Code and Close (Return closes, Escape closes); a right-click on a row's label or
+;; control (or Shift-F10, or the Menu key) offers Show Definition when the setting has a recorded
+;; definition, as settings-dialog.rkt's rows do.
 ;;
 ;; RACKMAC_RALLY_SETTINGS=1 makes the Settings… command open this one instead.
 (require racket/class racket/gui/base racket/list
@@ -18,12 +19,18 @@
          (only-in "settings-dialog.rkt" settings-dialog-height-cap edit-settings-as-code!)
          "../../rally/obs.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
          "../../rally/controls/simple.rkt" "../../rally/controls/text-input.rkt"
-         "../../rally/controls/chooser.rkt" "../../rally/controls/scroll.rkt"
+         "../../rally/controls/chooser.rkt" "../../rally/controls/scroll.rkt" "../../rally/controls/menu.rkt"
          "../../rally/host/gui/surface.rkt" "../../rally/theme/default.rkt"
          (only-in "../../rally/input.rkt" ev-key ev-type) (only-in "tokens.rkt" current-appearance))
 (provide settings-view make-settings-dialog/rally)
 
 (define (label-for s) (or (setting-label s) (default-title (setting-name s))))
+
+;; A row's right-click menu: Show Definition for the setting's recorded definition, or none.
+(define (definition-context-menu name)
+  (lambda (el e)
+    (define loc (first-definition-site (list (cons 'setting name))))
+    (and loc (menu (list (menu-item "Show Definition" (lambda () ((definition-opener) loc))))))))
 (define (format-value v) (if (string? v) v (format "~a" v)))
 
 ;; The text a field holds, applied: a number parsed when the default is one; then the field shows
@@ -75,9 +82,12 @@
         (append*
          (for/list ([s (in-list rows)] [r (in-naturals)])
            (define boolean-row? (and (not (setting-choices s)) (eq? (setting-contract s) boolean?)))
+           (define on-menu (definition-context-menu (setting-name s)))
            (list (and (not boolean-row?)
-                      (label (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center))
-                 (let ([c (control-for s)]) (set-prop! c 'grid-row r) (set-prop! c 'grid-column 1) c)))))
+                      (label (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center #:context-menu on-menu))
+                 (let ([c (control-for s)])
+                   (set-prop! c 'grid-row r) (set-prop! c 'grid-column 1) (set-prop! c 'context-menu on-menu)
+                   c)))))
       (stack #:gap 6 #:name category
              (label category #:style-class 'heading)
              (apply grid #:columns (list auto (fr 1)) #:rows (for/list ([_ rows]) auto)
