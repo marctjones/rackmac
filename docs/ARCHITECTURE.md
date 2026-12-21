@@ -91,6 +91,7 @@ entries. A wrap of an entry is itself an entry, so it is always visible.
 
 Confinement inside the process protects against mistakes, and is described that way. Code assumed hostile runs in
 a separate process (a place), which comes later (owner, 2026-12-21).
+The specification is [TRUST.md](TRUST.md).
 
 ### 2.7 Time
 
