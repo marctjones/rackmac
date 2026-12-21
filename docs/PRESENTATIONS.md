@@ -538,8 +538,8 @@ ones and the old ones are deleted at the cut.
 
 Issues this specification feeds: #879 (value conventions), #883 (commands and arguments), #894 (Panels service),
 #844 (the surface test), rally #120 (semantics), rally #137 (rows), rally #127 (views as data), rally #141 (tests by
-role and name), rally #43 (rich clipboard). Filed with it: the kernel module for presentations and presentation
-types (Core 1), and presents on Rally's virtual rows (Rally C1).
+role and name), rally #43 (rich clipboard). Filed with it: #914 (the kernel modules for presentations and
+presentation types, Core 1) and rally #145 (presents and text on virtual rows, select by key, Rally C1).
 
 ## 14. Open decisions
 
