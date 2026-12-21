@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Outline section's data (#298 outline-panel; docs/UI-DESIGN.md §2.1, §2.5): the current
+;; The Outline section's data (#298 outline-panel; the old UI design §2.1 and §2.5 (git history)): the current
 ;; document's headings, turned into rows (rows.rkt) for the sidebar (ui/sidebar.rkt), and what
 ;; activating one does. The fifth section of the Library sidebar, in its lower half, below
 ;; Folders; the future Backlinks panel (#305/E16.M1) shares that lower half beside it.
@@ -27,7 +27,7 @@
 (define (heading-label h) (define t (doc-heading-text h)) (if (string=? t "") "(untitled heading)" t))
 
 ;; The current outline rows for buffer `b`: one heading-row per heading, in document order, or a
-;; single unselectable empty-state row (docs/UI-DESIGN.md §2.5's empty-state copy).
+;; single unselectable empty-state row (the old UI design §2.5 (git history) empty-state copy).
 (define (outline-rows-for b)
   (define hs (buffer-headings b))
   (if (null? hs)
@@ -36,7 +36,7 @@
 
 ;; The last heading `b`'s caret is at or past -- i.e. the section it is in -- or #f before the
 ;; first heading (or when there are none). Used to keep the Outline's selection on the caret's
-;; section (docs/UI-DESIGN.md §2.5), the same idea as Recent/Folders following the open document.
+;; section (the old UI design §2.5 (git history)), the same idea as Recent/Folders following the open document.
 (define (heading-at-caret b pos)
   (for/fold ([best #f]) ([h (in-list (buffer-headings b))] #:when (<= (doc-heading-start h) pos))
     h))

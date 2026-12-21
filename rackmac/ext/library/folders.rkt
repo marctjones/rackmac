@@ -2,7 +2,7 @@
 ;; The Library (#272 lib-folders): an ordered list of folders the person chose, persisted as
 ;; the `library-folders` setting (rackmac/settings.rkt). A folder is a folder: a plain one, or
 ;; one a sync client keeps up to date (OneDrive, SharePoint under OneDrive, iCloud Drive) --
-;; Rackmac reads and writes files, the sync client does the syncing (docs/UI-DESIGN.md S2.1).
+;; Rackmac reads and writes files, the sync client does the syncing (the old UI design §2.1 (git history)).
 ;;
 ;; Paths are stored as strings, not `path?` values: put-preferences writes under
 ;; `with-pref-params`, which turns off `print-struct`, and a `path?` (like a struct) prints
@@ -55,7 +55,7 @@
 ;; ---- Add Folder… suggestions ------------------------------------------------------------
 ;; `home` is a parameter so a test can point this at a fake tree instead of the real
 ;; ~/Library/CloudStorage. Only folders that exist and are not already in the Library are
-;; offered (docs/UI-DESIGN.md S2.1: Documents, OneDrive-*, OneDrive-SharedLibraries-* under
+;; offered (the old UI design §2.1 (git history): Documents, OneDrive-*, OneDrive-SharedLibraries-* under
 ;; CloudStorage, and iCloud Drive).
 (define (onedrive-candidates cloud-storage)
   (if (directory-exists? cloud-storage)
@@ -120,7 +120,7 @@
   (message "Removed ~a from your Library." choice))
 
 ;; ---- lib-quick-open (#290): every note the Library holds, and its title -------------------
-;; The same file kinds the Folders tree will show (docs/UI-DESIGN.md S2.1); the same directory
+;; The same file kinds the Folders tree will show (the old UI design §2.1 (git history)); the same directory
 ;; skip-list rackmac/commands.rkt's project-root Quick Open already uses.
 (define library-file-extensions '(#".md" #".markdown" #".txt" #".rkt" #".py"))
 (define skip-library-dirs '(".git" "node_modules" "compiled" ".svn" ".hg" "__pycache__"))

@@ -62,7 +62,7 @@
   ;; not API exports: api.rkt's context-menu provider, and the tab a view shows (docling-kinds.rkt's click)
   [region-menu-groups (-> object? list?)]
   [view-buffer (-> any/c (or/c object? #f))]
-  ;; ---- the view (VIEW-API-A; docs/VIEW-API-DESIGN.md; the section at the end of this file) ----
+  ;; ---- the view (VIEW-API-A; docs/PRESENTATIONS.md §13; the section at the end of this file) ----
   [rename register-replace-kind!* register-replace-kind!
           (->* (symbol? #:draw (procedure-arity-includes/c 7))
                (#:width (or/c #f (procedure-arity-includes/c 2)) #:size (or/c #f (procedure-arity-includes/c 3))
@@ -899,7 +899,7 @@
 (define (reinstall-structure-providers!)
   (for ([b (in-list (all-buffers))]) (install-structure-provider! b)))
 
-;; ---- the view: kinds, engine extensions, handlers, drawing (VIEW-API-A; docs/VIEW-API-DESIGN.md) -------
+;; ---- the view: kinds, engine extensions, handlers, drawing (VIEW-API-A; docs/PRESENTATIONS.md §13) -------
 ;; What a decoration draws when the view does not know it (a replace kind, a widget kind), what a
 ;; document's state carries for it (an engine field, an engine provider, registered for a document kind),
 ;; what a Command-click and the pointer over the text do, and the words a kind draws with. Everything an

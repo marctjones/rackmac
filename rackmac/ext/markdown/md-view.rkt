@@ -1,5 +1,5 @@
 #lang racket/base
-;; The two views of a Markdown document (#269, docs/UI-DESIGN.md §2.2.1): Formatted and Markdown
+;; The two views of a Markdown document (#269, docs/PRODUCT.md, "Two views of a Markdown document"): Formatted and Markdown
 ;; Source. Both are a styling layer over the same text: switching changes styles, never a
 ;; character, and nothing enters undo. A note is in the engine, where the view is a field of its
 ;; state (text-engine/md-engine-view.rkt, md-engine-styles.rkt); this module holds the choice

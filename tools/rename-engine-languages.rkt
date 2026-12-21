@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Wave 3, R: the text engine's Languages take the old names. The mechanical half of the rename, kept
-;; so it can run again on a newer `main` (docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md, R's row):
+;; so it can run again on a newer `main` (the old 2026-12-13 plan, R's row):
 ;;
 ;;   plain-text-engine-mode -> text-mode       markdown-engine-mode -> markdown-mode
 ;;   <name>-engine-mode     -> <name>-mode      (each code Language's engine child, the tests' own too)

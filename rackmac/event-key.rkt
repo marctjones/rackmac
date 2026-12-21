@@ -2,7 +2,7 @@
 ;; Pure (no GUI): a GUI key event as a normalized key (`event->key`). It only `send`s to the event
 ;; (no GUI import), so synthetic events exercise it in tests, and the text engine's document view can
 ;; use it without reaching up into the app's input dispatch (input.rkt, which re-exports it). Moved
-;; out of input.rkt by SEAMS (docs/PLAN-2026-12-18-BEYOND-EMACS.md).
+;; out of input.rkt by SEAMS (the old 2026-12-18 plan).
 (require racket/class "keymap.rkt" "platform.rkt")
 (provide event->key)
 

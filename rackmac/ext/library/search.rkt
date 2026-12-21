@@ -1,5 +1,5 @@
 #lang racket/base
-;; Search Library, the part with no window (#306 lib-search; docs/UI-DESIGN.md §2.1, §7.3): one
+;; Search Library, the part with no window (#306 lib-search; the old UI design §2.1 and §7.3 (git history)): one
 ;; query over every note in the Library -- words and "phrases" through the index's full-text
 ;; search, narrowed by `tag:`/`#tag`, `folder:`, `due:` and `TODO`/`DONE`, the same language as
 ;; Saved Searches (rackmac/saved-searches.rkt `parse-query`) -- answered as the notes that match,

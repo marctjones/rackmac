@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Run Selection/Run Document bound in code Languages only (#288 run-code-only): the keys are
 ;; not merely disabled in a note, they are unbound there -- lookup-key finds nothing at all, so
-;; ⌘Return really does nothing (docs/REPLAN.md S8: "⌘Return in a note does nothing"). Toggle
+;; ⌘Return really does nothing (the old re-plan S8: "⌘Return in a note does nothing"). Toggle
 ;; Comment and Indent/Outdent Lines are #:when code, and a document with nothing open shows the
 ;; start screen, never a Racket Scratch Pad.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop

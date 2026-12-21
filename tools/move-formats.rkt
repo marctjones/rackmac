@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Wave 5, MOVE: file-format code leaves rackmac/text-engine/. The mechanical half of the move, kept
-;; so it can run again on a newer `main` (docs/PLAN-2026-12-18-BEYOND-EMACS.md, MOVE's row), as R's
+;; so it can run again on a newer `main` (the old 2026-12-18 plan, MOVE's row), as R's
 ;; tools/rename-engine-languages.rkt was:
 ;;
 ;;   text-engine/docling-document.rkt  -> docling-document.rkt         (rackmac/, beside docling-view.rkt)

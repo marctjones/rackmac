@@ -1,5 +1,5 @@
 #lang racket/base
-;; Following a link (#338, docs/UI-DESIGN.md §2.2): buffer% runs the 'follow-link hook on ⌘-click
+;; Following a link (#338, docs/PRODUCT.md, "Two views of a Markdown document"): buffer% runs the 'follow-link hook on ⌘-click
 ;; (Ctrl+click on Windows); this opens the target. Web and mail links go to the browser or mail
 ;; app, Markdown files open in Rackmac, other files and folders open in their default app.
 ;; Relative paths resolve against the note's folder (rackmac-markdown/links.rkt). The core's link openers

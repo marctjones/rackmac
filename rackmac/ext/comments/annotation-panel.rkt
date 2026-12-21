@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Comments panel (DESIGN.md §1, Shared foundations item 6; docs/TEXT-FIRST-SURFACES-DESIGN.md
+;; The Comments panel (DESIGN.md §1, Shared foundations item 6; #916, old text-first surfaces design
 ;; §7): the one native panel, in the window's right-hand slot, that shows the comments and
 ;; suggestions of the current document, whatever stores them (rackmac/annotations.rkt). It is a
 ;; panel description like any extension's (rackmac/panel.rkt): threads are rows, replies are rows

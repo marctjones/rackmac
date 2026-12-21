@@ -2,7 +2,7 @@
 ;; Appearance (#254, macOS part): which theme the editor uses, and when it changes. The
 ;; `editor-theme` setting is System (follow macOS), Light or Dark; RACKMAC_THEME still forces
 ;; one. The system appearance is re-read when the window is activated, so switching macOS
-;; to Dark while Rackmac is in the background restyles it once on return. docs/UI-DESIGN.md §5.3.
+;; to Dark while Rackmac is in the background restyles it once on return. the old UI design §5.3 (git history).
 ;;
 ;; The whole app follows the one choice (the owner, 2026-10-20: "the whole app is either dark or light
 ;; theme based on the automatic setting or the manual setting"): what Rackmac paints from the tokens

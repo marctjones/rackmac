@@ -625,7 +625,7 @@ on macOS, Windows and Linux. What this changes:
   accessibility: a Japanese or Chinese user cannot type without it. The gap is in `racket/gui`'s Cocoa event handling
   (§2), not in the drawing library, so no renderer choice fixes it; missing it means Phase 3 waits for it.
 - **Skia, if it is ever needed.** The owner's earlier bindings are in `~/Documents/GitHub/skiaracket` (`racket-skia`,
-  `skia-natipkgs`); on 2026-09-25 (UI-DESIGN §5.1) their binaries were macOS-arm64 and iOS only. Not re-checked.
+  `skia-natipkgs`); on 2026-09-25 (the old UI design §5.1 (git history)) their binaries were macOS-arm64 and iOS only. Not re-checked.
 - **Measured** (Phase 2, 2026-12-13; numbers and method in §8): `racket/draw` through the layer passes criteria 1 and 2
   on an Apple M5 at 2x, when the view draws only what changed: a scroll moves the last frame, an edit draws the rows it
   changed. Typing at the end of 100 MB: 6.5 to 14 ms. The exception is scrolling a page a frame through a wrapped
@@ -1275,7 +1275,7 @@ and focus described below.
   can change after it is made (`set-role!`). `label-control%` sets its width from its text on every `set-label`; in a
   banner, that brings back the bug `docx-banner.rkt` records (a long sentence widened the window).
 - **Spacing.** Each control's canvas has `focus-margin` (3 px) round its box, so these rows take that much off their
-  border and spacing to keep UI-DESIGN's 8 px between boxes.
+  border and spacing to keep the old UI design's 8 px between boxes.
 - `tools/window-render.rkt --find QUERY` draws a window with the Find and Replace row open and Advanced shown.
 
 *What was decided on the way:*
@@ -1424,7 +1424,7 @@ they moved together; Search Library has its own dialog (`make-search-dialog`) on
   the focused field as step 2 settled for the find row, from gui-lib's source); Tab moves between field and list on
   `control.rkt`'s order. The first focus is in the field: `(queue-callback (lambda () (send tf focus)))` before `show`,
   as the recovery dialog gives its OK button the focus, which is where it is known to work (the recovery dialog does this). Cmd-C and Cmd-A on the list (the projection copy of §4 of
-  TEXT-FIRST-SURFACES-DESIGN) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
+  docs/PRESENTATIONS.md) are the dialog's, as before; `picker-list%` is now a `list-control%` that implements
   `list-projection<%>`.
 - **One bug closed on the way.** Library search's list asked for `'list-box-dbclick`, which `list-box%` never sent, so a
   double click did nothing; the control's `'list-box-dclick` (Return or a double click) now chooses.
@@ -1678,7 +1678,7 @@ out, as on a `text%` tab, and the highlights follow typing.
   change of marks alone redraws exactly the rows whose marks changed. Under the text: a `match` wash; the **current
   match**, the one the selection is exactly on (as `find-highlight.rkt` tells it on `text%`), gets the
   `match-current` wash and a 2 px outline in `warning` (ochre ink), its top and bottom inside the row's band, its
-  sides just outside the match so no letter is cut, so it is told by shape as well as color (UI-DESIGN 1.2). The
+  sides just outside the match so no letter is cut, so it is told by shape as well as color (the old UI design §1.2 (git history)). The
   current match is drawn as the match, not as a selection (no `selection` fill there); any other selection is
   drawn as before. A `mark` with another spec is drawn as a `match` wash for now. No `gfx.rkt` function was added:
   `fill-rect!` does all of it.
@@ -2063,7 +2063,7 @@ checkboxes become `replace` decorations with a click handler, image previews bec
 become `mark` decorations from the parser. Then `buffer%` stops being a `text%`, and the derived-text tabs of the `.docx` and
 CSV models read the state instead of a mirror. **Done when** the setting is removed.
 
-**Phase 4, F0, built 2026-12-16 on branch `claude/charming-torvalds-4ccdac` (Wave F, PLAN-2026-12-13 §2.3): the view
+**Phase 4, F0, built 2026-12-16 on branch `claude/charming-torvalds-4ccdac` (Wave F, the old 2026-12-13 plan §2.3): the view
 draws `replace` decorations, widgets and text in several sizes.** A design and a working spike, behind Settings →
 Experimental. With the setting off nothing changes: Markdown opens in `text%`, and a plain-text engine view lays out
 and draws as before (below, "Plain text unchanged").
@@ -2444,7 +2444,7 @@ in the `'markdown` range (F1 200 to 209, F3 210 to 219, F2 220 to 229).
 - **F3 brief.** Own `rackmac/text-engine/md-engine-inline.rkt`. Checkboxes for every task state `md-checkbox.rkt`
   knows (done, cancelled), read from the structure field's list items; image previews for any image node (not only one
   alone on its line; `text%` has no image preview today, so F0's sizing, the measure and 280 px, is the rule
-  until UI-DESIGN says otherwise), remote images not fetched; links (`md-links.rkt`, `md-links-open.rkt`): set
+  until docs/PRODUCT.md, "The interface" says otherwise), remote images not fetched; links (`md-links.rkt`, `md-links-open.rkt`): set
   `set-view-command-click-handler!` to open a link (note, file or URL) under the pointer, and a hover state if the core
   adds a hover route (ask for it). Do not edit `view.rkt`, `layout.rkt` or `document.rkt`. **Done when** what
   `tests/checkbox-test.rkt` and `tests/md-links-test.rkt` check on `text%` is checked on the engine, through the
@@ -2515,7 +2515,7 @@ that survive edits and decorations for extensions (Phase 4).
 ### Wave G map (2026-12-16): who still needs `text%`, and which piece moves it
 
 _A read-only classification by the session `claude/objective-rhodes-850f78`, on `main` at `91a6b02`, for
-PLAN-2026-12-13 §2.3 Wave G (the owner made engine adoption the priority path on 2026-12-16). Nothing was built or
+The old 2026-12-13 plan §2.3 Wave G (the owner made engine adoption the priority path on 2026-12-16). Nothing was built or
 run; every row is from reading the module, and `grep` and a regular expression for the editor methods found the
 rest. Where a row says "not checked", it was not._
 
@@ -2652,7 +2652,7 @@ folds but not as editing commands. `table-document.rkt` (CSV's tab, `erase`/`ins
 
 | Piece | What | Files | Depends on | Model |
 |---|---|---|---|---|
-| **G1** | **Print, zoom and PDF export from the engine.** The engine's view zooms (`'zoom` capability) and prints; PDF export lays the copy out from the state on a printer DC, with no hidden `editor-canvas%`. The 4 `text%-document?` gates become capability checks and `text%-document?` is deleted. Tests on and off. **Built 2026-12-16:** the as-built note is under G1 in PLAN-2026-12-13's "Priority path" table | `commands.rkt` (the 4 commands), `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt` (zoom only), `text-engine/layout.rkt` | none; **not beside E2** (`view.rkt`) | Opus (a layout on a printer DC) |
+| **G1** | **Print, zoom and PDF export from the engine.** The engine's view zooms (`'zoom` capability) and prints; PDF export lays the copy out from the state on a printer DC, with no hidden `editor-canvas%`. The 4 `text%-document?` gates become capability checks and `text%-document?` is deleted. Tests on and off. **Built 2026-12-16:** the as-built note is under G1 in the old 2026-12-13 plan's "Priority path" table | `commands.rkt` (the 4 commands), `pdf-export.rkt`, `document-kind.rkt`, `text-engine/view.rkt` (zoom only), `text-engine/layout.rkt` | none; **not beside E2** (`view.rkt`) | Opus (a layout on a printer DC) |
 | **G2** | **Generated tabs and direct sends.** `new-buffer!` can make an engine tab (Compare, notes, Messages, templates); the direct `(send b …)` calls of `compare`, `lang-pollen` (`show-note!`), `lang-scribble` (`scribble-newline`), `templates`, `recovery`, `show-definition`, `projection-commands`, `annotation-panel`, `patch` (`apply-edits!`: it writes into the empty `text%` of an engine tab) go through the seam. Done when each runs on an engine tab in a test | `editor.rkt`, `patch.rkt`, `compare.rkt`, `lang-pollen.rkt`, `lang-scribble.rkt`, `templates.rkt`, `recovery.rkt`, `show-definition.rkt`, `projection-commands.rkt`, `annotation-panel.rkt` | none for the seam calls; the engine for `new-buffer!` waits for the owner's week (#541) | Sonnet for the seam calls, Opus for `new-buffer!` and `recovery.rkt` |
 | **G3** | **Markdown's editing commands through the seam.** `md-doc`, `md-links`, `md-lists`, `md-tables`, `md-view`'s `get-start-position`, `set-position`, `begin-edit-sequence`, `position-paragraph` become seam calls, which work on a `text%` tab and an engine tab alike. It runs *before* F0, and makes F1 to F3 smaller, since the commands no longer care which engine they touch | `md-doc.rkt`, `md-links.rkt`, `md-lists.rkt`, `md-tables.rkt`, `md-view.rkt` | none; not beside F1 to F3 (`md-view.rkt`) | Sonnet |
 | **F5b** | **The Docling Edit mode on the engine** (F5 narrowed to the Reading view). `docling-edit.rkt`'s head and source snips become widgets or `replace` decorations; `editor-blocks` reads the state, not the `text%`; `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt` and `annotations.rkt`'s Docling fill follow | `docling-edit.rkt`, `doc-text.rkt`, `docling-source-page.rkt`, `lang-docling.rkt`, `annotations.rkt` | F0, F5 | Opus |
@@ -2681,7 +2681,7 @@ patch to the empty `text%`).
 
 1. ~~Approve the order: the seam (Phase 0) and the model (Phase 1) before any renderer work?~~ **Decided 2026-12-12
    (owner): yes, seam first, the model package alongside, the renderer last.** Phase 0 started the same day (§8, Phase 0a).
-2. ~~Is a renderer drawn by Rackmac (A) acceptable under `docs/UI-DESIGN.md`'s scope rule?~~ **Decided 2026-12-13
+2. ~~Is a renderer drawn by Rackmac (A) acceptable under the old UI design's scope rule?~~ **Decided 2026-12-13
    (owner): yes, drawn with `racket/draw`** (§6).
 3. ~~Which matters more: VoiceOver and the system's text services (B), or full control (A)?~~ **Decided 2026-12-13
    (owner): full control; "the accessibility features are not worth it"** (§6).

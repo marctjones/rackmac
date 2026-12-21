@@ -1,5 +1,5 @@
 #lang racket/base
-;; Selection actions (#125-#129, docs/REPLAN.md E7.M3 "Selection actions", sub-milestone
+;; Selection actions (#125-#129, the old re-plan E7.M3 "Selection actions", sub-milestone
 ;; "Text tools"): Change Case, Sort Lines, Swap Words/Lines, Wrap to Width and Trim Trailing
 ;; Whitespace. Unlike md-format.rkt's commands these are plain text transforms with no
 ;; Markdown-tree awareness -- they read and rewrite characters and lines the same way in a note

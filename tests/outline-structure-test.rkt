@@ -1,6 +1,6 @@
 #lang racket/base
-;; Promote/Demote heading (⌘[ / ⌘]) and Move Section Up/Down (⌥↑ / ⌥↓) (#299, docs/UI-DESIGN.md
-;; "Promote / Demote heading", "Move Section Up / Down"; docs/REPLAN.md E17.M2 outline-structure):
+;; Promote/Demote heading (⌘[ / ⌘]) and Move Section Up/Down (⌥↑ / ⌥↓) (#299, docs/PRODUCT.md, "Shortcuts":
+;; "Promote / Demote heading", "Move Section Up / Down"; the old re-plan E17.M2 outline-structure):
 ;; each is one undo step and falls through to the plain Outdent/Indent Lines and Move Line Up/Down
 ;; elsewhere, the same way md-lists.rkt's Enter/Tab/Shift-Tab fall through outside a list item.
 ;; Driven through the real registry and real (hidden) keymaps, plus direct unit tests of

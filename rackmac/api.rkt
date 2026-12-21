@@ -51,7 +51,7 @@
          ;; here (no default to current-buffer, so calling setting-ref for a global setting
          ;; never has the side effect of creating a Scratch Pad document).
          define-setting setting-set!
-         ;; panels (rackmac/panel.rkt, docs/TEXT-FIRST-SURFACES-DESIGN.md §6): descriptions an
+         ;; panels (rackmac/panel.rkt, docs/PRESENTATIONS.md §9.1): descriptions an
          ;; extension registers, drawn by Rackmac's native renderer; the view and row names carry
          ;; a panel- prefix so they never collide with an existing extension's own definitions
          define-panel register-panel! panel-action
@@ -103,7 +103,7 @@
          ;; decoration set whose style names it (decoration-style #:region, with #:click, #:command-click
          ;; and #:hover). Keys bind to it with bind-key! #:region. Contracts are in buffer-api.rkt.
          register-region-provider! buffer-regions-at
-         ;; the view (buffer-api.rkt; docs/VIEW-API-DESIGN.md, VIEW-API-A): what a decoration the view does not
+         ;; the view (buffer-api.rkt; docs/PRESENTATIONS.md §13, VIEW-API-A): what a decoration the view does not
          ;; know draws (replace and widget kinds, with what their style source restyles), what a document's
          ;; state carries for it (engine fields and providers, registered for a document kind), Command-click
          ;; and hover given the tab, a structure's last change, and the words a kind draws with inside the box

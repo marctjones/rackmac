@@ -125,7 +125,7 @@ Block order is reading order, a depth-first walk from `body`. The view puts one 
 item (or per inline group) and draws everything else as **decoration snips**, which `rackmac/doc-text.rkt` already
 separates from text: they contribute nothing to `document-text` (`doc-text.rkt:36-39`).
 
-**Positions are not file offsets here.** UI-DESIGN §5.3 (`docs/UI-DESIGN.md:734-742`) promises that a `text%`
+**Positions are not file offsets here.** The old UI design §5.3 (git history, lines 734-742) promises that a `text%`
 position is always a source offset, which is why the Markdown parser, find, Go to Line, clickbacks and the index need
 no offset map. A Docling document breaks that promise: a position is an offset in the rendering, and the file is
 JSON. So anything that turns a position into a place in the file goes through the Language: find, spelling and the
@@ -293,8 +293,8 @@ What the person sees is what the Docling file says, which is not always what the
 
 ## 8. Phases, checks and issues
 
-Epic **E24 Docling mode** (the number is free). Sizes as in REPLAN: `S` under half a day, `M` one to two days, `L`
-three to five. Each phase lists the checks that decide it, in the PASS/FAIL style of `docs/spikes/webview-embed.md`:
+Epic **E24 Docling mode** (the number is free). Sizes as in the old re-plan: `S` under half a day, `M` one to two days, `L`
+three to five. Each phase lists the checks that decide it, in the PASS/FAIL style of the old spike `webview-embed.md`:
 one line per check, nothing judged by looking.
 
 **Phase 1, read-only viewer** (about 2 to 3 weeks). Checks:
@@ -919,7 +919,7 @@ a second setting.
 **Opt-in added for `.docx` on 2026-10-20:** the owner first asked for a dark mode for every mode "including the docx
 mode", then decided: **make it a setting, white by default**. Rule C stands as the default. **Settings ▸ Appearance ▸ Dark
 Word pages in Dark Mode** (`docx-page-follows-theme`, off) gives the `.docx` page the dark surface in Dark Mode, with the
-file's own colors kept when readable and lightened when not (`rackmac/docx-theme.rkt`, docs/UI-DESIGN.md §1.6). Always Use
+file's own colors kept when readable and lightened when not (`rackmac/docx-theme.rkt`, docs/PRODUCT.md, "Look"). Always Use
 a Light Page still wins over it.
 
 ### 11.8 Decisions for the owner (all decided 2026-10-19)

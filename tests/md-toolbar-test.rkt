@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Format toolbar group for notes (#336, docs/UI-DESIGN.md §2.3), as registered: Bold, Italic, Link, a
+;; The Format toolbar group for notes (#336, docs/PRODUCT.md, "The toolbar"), as registered: Bold, Italic, Link, a
 ;; Heading popup (Heading 1-3, Body Text), Bulleted, Numbered, Checklist, an Export popup (Word,
 ;; PDF) and the Formatted/Source toggle, for Markdown only (the same #:mode scoping that shows Run only for
 ;; Racket). The row that draws them is #836.

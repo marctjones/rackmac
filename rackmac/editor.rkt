@@ -162,7 +162,7 @@
 ;; leaves focus where it is. For tests, and for running a command against a tab.
 (define (call-with-current-buffer b thunk) (call-with-command-context b thunk))
 
-;; What commands edit (document.rkt's document<%>, REPLAN §6): the current tab's document
+;; What commands edit (document.rkt's document<%>, the old re-plan §6): the current tab's document
 ;; (document-view.rkt): the engine's, or one a model owns.
 (define (current-document) (buffer-document (current-buffer)))
 

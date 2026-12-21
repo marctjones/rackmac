@@ -1,5 +1,5 @@
 #lang racket/base
-;; What one entry of a `#lang rackmac/keymap` file is (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.2,
+;; What one entry of a `#lang rackmac/keymap` file is (#916 (old text-first surfaces design §3.2),
 ;; `tfs-keymap-lang`): ("keys" command) for everywhere, or ("keys" command language) for one
 ;; Language, the keys written as bind-key! takes them ("Mod-Shift-i", "Ctrl-x Ctrl-s"). Shared by
 ;; the grammar (rackmac/settings/grammar.rkt, which reads both #langs) and the module language

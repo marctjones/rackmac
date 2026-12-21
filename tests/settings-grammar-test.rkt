@@ -1,5 +1,5 @@
 #lang racket/base
-;; The `#lang rackmac/settings` grammar (rackmac/settings/grammar.rkt; TEXT-FIRST-SURFACES-DESIGN
+;; The `#lang rackmac/settings` grammar (rackmac/settings/grammar.rkt; #916, old text-first surfaces design
 ;; §2, §3.1): entries with positions, which comments go with an entry, problems that never stop the
 ;; parse, a file that cannot be read whole, and the lens laws on generated files (rackmac-lens):
 ;; parsing is deterministic, setting a value to itself changes no character, a patch then a parse is

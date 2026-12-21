@@ -1,5 +1,5 @@
 #lang racket/base
-;; Headings as a Language capability (rackmac/headings.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md §8):
+;; Headings as a Language capability (rackmac/headings.rkt; #916 (old text-first surfaces design §8)):
 ;; Markdown's headings are its structure's outline (no provider of its own, S4 #561) and still
 ;; drive the Outline; another Language's provider
 ;; is found through its chain, its own refresh hook rebuilds the Outline through

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Enter, Tab and Shift+Tab in Markdown lists (#337, docs/UI-DESIGN.md §2.2 and §2.4): Enter
+;; Enter, Tab and Shift+Tab in Markdown lists (#337, docs/PRODUCT.md, "Two views of a Markdown document" and "Shortcuts"): Enter
 ;; continues the current bullet, number (renumbering) or checklist item, and ends the list on an
 ;; empty item; Tab and Shift+Tab indent and outdent a list item.
 ;;
@@ -20,7 +20,7 @@
          (only-in "../../keymap.rkt" keymap-bind!)
          "../../../rackmac-markdown/main.rkt")
 
-;; Enter in Formatted, where a heading's `## ` and a quote's `> ` are hidden (UI-DESIGN §5.3), as a
+;; Enter in Formatted, where a heading's `## ` and a quote's `> ` are hidden (the old UI design §5.3 (git history)), as a
 ;; word processor does: at a heading's text start an empty paragraph goes above (the heading
 ;; stays); in the middle the heading splits into two headings; at its end, the plain Newline (a
 ;; paragraph). In a quote the new line is in the quote; on an empty quote line, the quote ends.

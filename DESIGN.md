@@ -64,7 +64,7 @@ Rackmac keeps the architecture and replaces the surface:
 
 _Principle 5 applied to documents. Three tracks build on these and none builds its own: Track 1, the `.docx`
 editor (`docs/RICH-DOCUMENTS-DESIGN.md`); Track 2, the Docling editor (`docs/DOCLING-MODE-DESIGN.md`); Track 3,
-text-first surfaces and small languages (`docs/TEXT-FIRST-SURFACES-DESIGN.md`). Track 0 is this section plus the
+text-first surfaces and small languages (docs/PRESENTATIONS.md). Track 0 is this section plus the
 one small change that builds items 2 to 4 and 7._
 
 1. **One owner per document.** Every open document has exactly one in-memory owner of its state. Undo lives with
@@ -93,7 +93,7 @@ one small change that builds items 2 to 4 and 7._
 
 3. **Names.** `document<%>` is the interface commands use to edit the current document: selection, insert,
    delete, undo, find, copy, word count, save, modified state, focus. `buffer%` implements it first and the `.docx`
-   view later; it is the interface behind REPLAN §6's `current-document` (`docs/REPLAN.md:223`).
+   view later; it is the interface behind the old re-plan §6's `current-document` (the old re-plan, line 223).
    `text-projection<%>` is the read-only text that a surface which is not a document (the picker, Library lists, the
    outline) gives to Copy, Select All, Find and Open as Document. "Surface" stays the name of the paper color token.
 
@@ -897,7 +897,7 @@ email is Outlook; practice focus is transactional; PDF engine is one cross-platf
 ## 14. Office-friendly vocabulary, interface and workflow
 
 > The visual design (layout, color tokens, native vs painted surfaces, wireframes) is in
-> [docs/UI-DESIGN.md](docs/UI-DESIGN.md). Native `racket/gui` controls throughout; no custom widget toolkit for now.
+> `docs/UI-DESIGN.md` (deleted 2026-12-21; its product decisions are in [docs/PRODUCT.md](docs/PRODUCT.md)). Native `racket/gui` controls throughout; no custom widget toolkit for now.
 
 **Goal:** the same core, presented so that someone who lives in Word, Outlook and Excel can be productive in ten
 minutes and still grow into the full power. Nothing here changes the command registry, keymaps, modes, hooks, undo or

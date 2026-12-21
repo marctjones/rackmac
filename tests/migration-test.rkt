@@ -1,5 +1,5 @@
 #lang racket/base
-;; The fast path's checks, F1-F10 (docs/FAST-PATH-PLAN-2026-12-19.md §1; F9 and F10: decisions §10), and rule 6's grep: the migration is done
+;; The fast path's checks, F1-F10 (the old fast-path plan §1; F9 and F10: decisions §10), and rule 6's grep: the migration is done
 ;; when every number below is at its target. Each is a ratchet: it may only fall. A Feature moves lane lowers its
 ;; numbers HERE, in `ratchets`, one number a check, in the commit that lowers the count; a conflict between two lanes
 ;; is two numbers: take the lower, then run this test.

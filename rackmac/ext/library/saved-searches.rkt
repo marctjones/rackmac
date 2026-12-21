@@ -1,5 +1,5 @@
 #lang racket/base
-;; Saved searches (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.3, `tfs-saved-searches`): a note a lawyer
+;; Saved searches (#916 (old text-first surfaces design §3.3), `tfs-saved-searches`): a note a lawyer
 ;; can read, reorder and sync, "Saved searches.md" in the first Library folder.
 ;;
 ;;   # Saved searches

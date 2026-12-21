@@ -1,5 +1,5 @@
 #lang racket/base
-;; The grammar of `#lang rackmac/settings` (docs/TEXT-FIRST-SURFACES-DESIGN.md §2, §3.1): a pure
+;; The grammar of `#lang rackmac/settings` (docs/PRESENTATIONS.md §3.6 and #916 (old text-first surfaces design §3.1)): a pure
 ;; function from a settings file's text to its entries, each with positions, and the patches that
 ;; change one entry and nothing else. Nothing here evaluates the file, looks at the registry or
 ;; touches the disk; rackmac/settings.rkt does that, and the module language

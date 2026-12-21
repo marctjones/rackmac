@@ -1,5 +1,5 @@
 #lang racket/base
-;; The one settings system (docs/REPLAN.md S6, "settings-core" #270): `define-setting`
+;; The one settings system (the old re-plan S6, "settings-core" #270): `define-setting`
 ;; registers a name with a contract, default, doc, category and scope; `setting-ref` resolves
 ;; document -> Language -> global, matching the office pattern of "this document" overriding
 ;; "this file type" overriding "everywhere". Pure (no GUI): it knows nothing about buffer% or
@@ -9,7 +9,7 @@
 ;; #:locals onto it later without a require cycle.
 ;;
 ;; The global value persists to <config>/settings.rkt, a `#lang rackmac/settings` file
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §3.1; the owner's decision of 2026-10-17 reversing REPLAN §6's
+;; (#916 (old text-first surfaces design §3.1); the owner's decision of 2026-10-17 reversing the old re-plan §6's
 ;; put-preferences for settings). It is parsed, never evaluated (rackmac/settings/grammar.rkt), and
 ;; changed only by patching the value that changed, so a person's comments, blank lines and order
 ;; survive; an entry for a setting no extension registers now is left exactly as it is. A file that
@@ -233,7 +233,7 @@
 ;; A #:document or #:language on a #:scope 'global setting, an unknown name, or a value that
 ;; fails the contract is reported to the Activity log and leaves the setting unchanged --
 ;; never raised, so a bad value from a script or a hand-edited init file cannot crash the
-;; editor (docs/REPLAN.md: "contract violations report to Activity").
+;; editor (the old re-plan: "contract violations report to Activity").
 ;; save?: #f for a value that holds for this session only, which is what code in init.rkt or an
 ;; extension gets (rackmac/api's setting-set!): code sets it again at every launch, so writing it
 ;; would only make the dialog's own changes to it revert.

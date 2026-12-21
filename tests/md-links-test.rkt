@@ -1,5 +1,5 @@
 #lang racket/base
-;; Links in notes (#338, docs/UI-DESIGN.md §2.2): ⌘-click (Ctrl+click on Windows) follows a link,
+;; Links in notes (#338, docs/PRODUCT.md, "Two views of a Markdown document"): ⌘-click (Ctrl+click on Windows) follows a link,
 ;; a plain click only places the caret, hover names the target in the status message. Web links
 ;; go to the browser, Markdown files open in Rackmac, other files in their default app; relative
 ;; paths resolve against the note's folder. Opening is a parameter, so nothing is launched.

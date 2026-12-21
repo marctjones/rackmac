@@ -58,7 +58,7 @@
     ("Edit" "Undo" "Redo" "Repeat" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "Search Library…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
-     ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/UI-DESIGN.md §2.10.1)
+     ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/PRODUCT.md, "Menus")
      "Insert Date" "Insert Date and Time" "New Comment…" "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"
@@ -91,7 +91,7 @@
     ("Edit" "Undo" "Redo" "Repeat" "---" "Cut" "Copy" "Paste" "Select All" "Select Line" "---"
      "Find…" "Find and Replace…" "Find Next" "Find Previous" "Go to Line…" "Search Library…" "---"
      ("Spelling" "Check Spelling While Typing" "Check Document Now") "---"
-     ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/UI-DESIGN.md §2.10.1)
+     ;; (Edit > Track Changes, group 60, is a .docx's own: absent here, docs/PRODUCT.md, "Menus")
      "Insert Date" "Insert Date and Time" "New Comment…" "---"
      "Sort Lines" "Wrap to Width" "Trim Trailing Whitespace" "Swap Words" "Swap Lines"
      ("Change Case" "UPPERCASE" "lowercase" "Title Case") "---"

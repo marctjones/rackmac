@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Library sidebar's model and actions (#273 lib-sidebar; docs/UI-DESIGN.md S2.1): its settings, the
+;; The Library sidebar's model and actions (#273 lib-sidebar; the old UI design §2.1 (git history)): its settings, the
 ;; folder tree as data, what a row is labelled, which row the right-click actions act on, and the actions
 ;; themselves (New Note Here, New Folder, Rename, Move to Trash, Reveal, Copy Path), plus View > Show
 ;; Library (⌥⌘S). GUI-free: the sidebar itself is a Rally element (ui/sidebar.rkt), which the window
@@ -43,7 +43,7 @@
 
 ;; ---- the folder tree, as data -------------------------------------------------------------
 
-;; The file kinds the Folders tree shows (docs/UI-DESIGN.md S2.1); a setting shows all files.
+;; The file kinds the Folders tree shows (the old UI design §2.1 (git history)); a setting shows all files.
 (define library-tree-extensions '(#".md" #".markdown" #".txt" #".rkt" #".py" #".json" #".yaml" #".csv"))
 
 (define (hidden-name? name) (regexp-match? #rx"^[.]" name))

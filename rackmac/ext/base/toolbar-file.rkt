@@ -1,5 +1,5 @@
 #lang racket/base
-;; <config>/toolbar.rkt, in `#lang rackmac/toolbar` (docs/TEXT-FIRST-SURFACES-DESIGN.md §11,
+;; <config>/toolbar.rkt, in `#lang rackmac/toolbar` (the old text-first surfaces design §11 (git history),
 ;; `tfs-toolbar-layout`): the buttons a person added to the toolbar and the ones they took off.
 ;;
 ;;   #lang rackmac/toolbar

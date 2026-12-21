@@ -1,5 +1,5 @@
 #lang racket/base
-;; G1 (docs/TEXT-ENGINE-DESIGN.md §8, Wave G map; PLAN-2026-12-13 "Priority path"): print, zoom and
+;; G1 (docs/TEXT-ENGINE-DESIGN.md §8, Wave G map; the old 2026-12-13 plan "Priority path"): print, zoom and
 ;; Export as PDF on a tab in the new text engine. Zoom In, Out and Actual Size are enabled by the
 ;; document's `zoom` capability and change the font the engine's view draws in, Markdown's heading
 ;; sizes with it; Export as PDF draws the engine's own state on the pages (no hidden canvas), in dark

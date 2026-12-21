@@ -3,7 +3,7 @@
 ;; commands, with Word's names, for moving through a document's tracked changes and resolving them, in a
 ;; toolbar group shown only on a .docx tab, an Edit ▸ Track Changes submenu, and the palette. Docling has
 ;; no tracked changes in its format, so its pages get no such group. The group is not called "Review":
-;; that word names the read-only toggle for code (docs/UI-DESIGN.md §2.7).
+;; that word names the read-only toggle for code (docs/PRODUCT.md, "Code documents").
 ;;
 ;; - Next Change and Previous Change select a change and scroll to it; they work on a read-only tab.
 ;; - Accept and Reject resolve the change at the selection (every change it touches, or the one around
@@ -236,7 +236,7 @@
 (add-toolbar-item! 'toggle-comments #:group 'track-changes #:mode 'docx-mode)
 
 ;; Edit ▸ Track Changes ▸, in a group of its own (60) after Insert Date and New Comment…, on the bar only
-;; for a Word document: a group that belongs to one kind (docs/UI-DESIGN.md §2.10.1, #528).
+;; for a Word document: a group that belongs to one kind (docs/PRODUCT.md, "Menus", #528).
 (define menu-groups
   '((docx-track-changes)
     (docx-next-change docx-previous-change)

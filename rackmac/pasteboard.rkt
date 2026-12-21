@@ -1,5 +1,5 @@
 #lang racket/base
-;; Reading the rich flavors of the system pasteboard (docs/UI-DESIGN.md §2.6). racket/gui's
+;; Reading the rich flavors of the system pasteboard (docs/PRODUCT.md, "Two views of a Markdown document"). racket/gui's
 ;; clipboard only ever sees plain text (every other type name is rewritten to
 ;; `org.racket-lang.<name>`), so the formats other apps put there -- a spreadsheet's or Word's
 ;; `public.html` -- are read through the Objective-C runtime, as the #282 spike did

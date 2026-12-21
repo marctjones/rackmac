@@ -1,6 +1,6 @@
 # Commands that ask for what they need (ARGS, written 2026-12-18)
 
-_Piece ARGS of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4 wave 6, §10's brief). Read on `main` at `b4b540d`.
+_Piece ARGS of the old 2026-12-18 plan (§4 wave 6, §10's brief). Read on `main` at `b4b540d`.
 A design note before the code: the lead read it and approved it on 2026-12-18, with conditions (a) to (h), which are
 folded in below and marked "(lead, a)" and so on. The owner decided three things: (1) prompts live in the palette's
 own field ("Go to Line: "), one argument after another; (2) Escape cancels the whole command; (3) no Repeat command here._

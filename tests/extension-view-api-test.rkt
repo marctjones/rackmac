@@ -1,5 +1,5 @@
 #lang racket/base
-;; The view's registries as public API (VIEW-API-A; docs/VIEW-API-DESIGN.md): an extension registers a
+;; The view's registries as public API (VIEW-API-A; docs/PRESENTATIONS.md §13): an extension registers a
 ;; replace kind, a widget kind, a style source and an engine extension (a field and a provider) through
 ;; rackmac/api, in a tab that was open before it loaded; they draw at once (checked by pixels); a click
 ;; on the replaced range is given the tab; unloading takes them away and the tab shows the text plain

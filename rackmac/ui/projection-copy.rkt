@@ -1,5 +1,5 @@
 #lang racket/base
-;; Copy from a surface that is not a document (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): a
+;; Copy from a surface that is not a document (docs/PRESENTATIONS.md §3): a
 ;; list-projection<%>'s selected rows (or all of them after Select All), a plain projection's
 ;; whole text, one line per row and a tab between columns, so a paste into Word or Excel makes a
 ;; table. Writing the clipboard is a parameter, so tests never touch the real one.

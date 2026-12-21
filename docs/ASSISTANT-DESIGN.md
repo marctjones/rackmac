@@ -2,8 +2,8 @@
 
 _Status: design proposal for the owner (2026-09-26), answering the direction "add LLM support to Rackmac that
 automates the control of Rackmac and can be used to automate or review or control or edit any content in Rackmac."
-It follows [PRODUCT.md](PRODUCT.md) (lawyers writing confidential notes; an office app), [REPLAN.md](REPLAN.md)
-(releases and epics), [DEVELOPMENT.md](DEVELOPMENT.md) (rules) and [UI-DESIGN.md](UI-DESIGN.md) (native controls,
+It follows [PRODUCT.md](PRODUCT.md) (lawyers writing confidential notes; an office app), the old re-plan
+(releases and epics), [DEVELOPMENT.md](DEVELOPMENT.md) (rules) and UI-DESIGN.md (deleted 2026-12-21; native controls,
 Skeptical Engineering). It proposes epic **E21 Assistant** in a new release **v0.6 Assistant** (§8). Nothing here
 touches v0.3. API facts come from the Claude API reference current on 2026-09-26; items marked **verify** are the
 first things the implementing session checks._
@@ -376,7 +376,7 @@ what the key can use. Model ids are settings, so a new model needs no release.
 8. **Bundle check (#286)**: **verify** that `raco distribute` ships the `openssl` native libraries so HTTPS works
    from `Rackmac.app` on a Mac without Racket.
 9. `compare-view` (#314) is optional: `diff-preview.rkt` stands in and becomes a wrapper when #314 lands.
-10. **UI-DESIGN.md** follow-up: the window tree (§2) gains the right-hand Assistant panel and the module list (§5.2)
+10. The old UI design follow-up: the window tree (§2) gains the right-hand Assistant panel and the module list (§5.2)
     gains `assistant-panel.rkt` and `diff-preview.rkt`; the `as-panel` issue carries that edit.
 
 ## 8. Epic E21 Assistant, release v0.6
@@ -390,7 +390,7 @@ or v0.4, so v0.3 First notes is untouched. Why not later: the owner's direction,
 something a person uses. The pure modules of M1 (transport, SSE, keychain, redact, fake server, recordings) have no
 GUI or Library dependency and can be built in their own lane during v0.5 without collisions.
 
-REPLAN §1 table, revised rows:
+The old re-plan §1 table, revised rows:
 
 | Tag | Theme | Epics |
 |---|---|---|

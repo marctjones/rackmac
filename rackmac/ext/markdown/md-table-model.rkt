@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The pure model behind #343 (pipe-table alignment on Tab), #414 (row/column insert-delete and
-;; cell navigation) and #415 (sort table by column), docs/REPLAN.md E14.M3 Tables. Pure (no GUI,
+;; cell navigation) and #415 (sort table by column), the old re-plan E14.M3 Tables. Pure (no GUI,
 ;; no buffer dependency, the same shape as md-outline.rkt) so rackmac/md-tables.rkt's commands --
 ;; and this module's own tests -- share ONE "find the table at a position, and rebuild its text"
 ;; implementation instead of three. That sharing is the whole reason the three issues are one

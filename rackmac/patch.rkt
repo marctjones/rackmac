@@ -1,5 +1,5 @@
 #lang racket/base
-;; The one patch library (DESIGN.md §1, Shared foundations item 5; docs/TEXT-FIRST-SURFACES-DESIGN.md
+;; The one patch library (DESIGN.md §1, Shared foundations item 5; #916, old text-first surfaces design
 ;; §2.4). A patch is a list of `edit`s, each replacing [start, end) of the OLD text by its text,
 ;; sorted and non-overlapping. They come from rackmac-text (edits.rkt), which knows no format; this
 ;; module is where the rest of the app gets them, so a text-first grammar (settings, annotations)

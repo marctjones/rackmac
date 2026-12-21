@@ -1,5 +1,5 @@
 #lang racket/base
-;; The app's shared services, public (SERVICES, PLAN-2026-12-18-BEYOND-EMACS.md §10, wave 9's first piece): what a
+;; The app's shared services, public (SERVICES, the old 2026-12-18 plan §10, wave 9's first piece): what a
 ;; feature takes from the shell for the same few jobs, so a feature that moves to an extension requires public
 ;; modules only. Require it beside rackmac/api:
 ;;

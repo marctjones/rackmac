@@ -1,5 +1,5 @@
 #lang racket/base
-;; Markdown's public library (MD-LIB, docs/MARKDOWN-API-DESIGN.md; PLAN-2026-12-18-BEYOND-EMACS.md §4, wave 7):
+;; Markdown's public library (MD-LIB, docs/MARKDOWN-API-DESIGN.md; the old 2026-12-18 plan §4, wave 7):
 ;; the one door an extension uses to read and edit a Markdown note. Require it beside rackmac/api:
 ;;
 ;;   (require rackmac/api rackmac/ext/markdown/api)

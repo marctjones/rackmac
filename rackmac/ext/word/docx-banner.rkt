@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The Word document's banner (docs/RICH-DOCUMENTS-DESIGN.md §8, rd-banner; §2.4): an InfoBar row
-;; above the view (docs/UI-DESIGN.md: border 8, spacing 8, one line of text) that says why the
+;; above the view (the old UI design: border 8, spacing 8, one line of text) that says why the
 ;; document is read-only and what in it is not shown as editable text -- the content report's
 ;; warnings (charts, equations, embedded objects, hidden text, restrictions) -- so nobody works on a
 ;; document unaware of what it holds. Show Details lists each item and where it is, and choosing one

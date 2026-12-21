@@ -1,5 +1,5 @@
 #lang racket/base
-;; Show Definition (docs/TEXT-FIRST-SURFACES-DESIGN.md §5.2): open the file a command, setting,
+;; Show Definition (#916 (old text-first surfaces design §5.2)): open the file a command, setting,
 ;; toolbar item, status segment or panel was defined in, at its line, with the definition
 ;; selected. It has exactly two outcomes. The file is on disk: it opens, and Rackmac's own source
 ;; opens read-only, with that as its reason (init.rkt and ext/*.rkt are always on disk and open as

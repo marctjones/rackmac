@@ -1,5 +1,5 @@
 #lang racket/base
-;; The API backlog, found by a tool and not by guess (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, BACKLOG).
+;; The API backlog, found by a tool and not by guess (the old 2026-12-18 plan, wave 4, BACKLOG).
 ;;
 ;; Its rows are the extension map (tools/extension-map.rkt, below); private still means the old doors (api.rkt, the
 ;; two *-api.rkt, lang/*: `door-module?`), though rule 1 made every core module public (layers.rkt `public-module?`).

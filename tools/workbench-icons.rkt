@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Vendors the Workbench icons Rackmac uses from the Skeptical Engineering design repository
-;; into rackmac/ui/workbench-icons.rktd (docs/UI-DESIGN.md section 1.5).
+;; into rackmac/ui/workbench-icons.rktd (the old UI design §1.5 (git history)).
 ;;   racket tools/workbench-icons.rkt [path/to/skepticalengineering-design]
 ;; The default path is the sibling checkout ../skepticalengineering-design. Only the outlined
 ;; ("filled") form of each icon is copied: it is the 1.5-unit stroke already expanded to shapes,

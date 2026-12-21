@@ -5,7 +5,7 @@
 ;; clicks, drags) and the shared document's dispatch (doc-dispatch!) agree.
 ;;
 ;; A run of hidden characters on one line (a cluster: `**` and `*` that meet are one) is drawn at
-;; one x, so its two ends look like one place. The rules (UI-DESIGN §2.2.1, "Editing in Formatted"):
+;; one x, so its two ends look like one place. The rules (docs/PRODUCT.md, "Two views of a Markdown document", "Editing in Formatted"):
 ;;   - the caret never stops strictly inside a cluster;
 ;;   - arriving by a move (an arrow, a click, Home or End, a word move, a line up or down), it stops
 ;;     before a cluster, with the text on its left: at the end of a bold word, inside the `**`, so

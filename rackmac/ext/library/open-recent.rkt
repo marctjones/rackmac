@@ -8,7 +8,7 @@
          "recents.rkt" "../../command.rkt" "../../editor.rkt")
 (provide open-recent-items)
 
-;; The sidebar's own Recent list shows the last 10 (docs/UI-DESIGN.md); Open Recent matches it.
+;; The sidebar's own Recent list shows the last 10 (the old UI design); Open Recent matches it.
 ;; The store itself keeps up to 50 for that list, the start screen and search to draw on.
 (define shown-count 10)
 

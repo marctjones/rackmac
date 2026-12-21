@@ -6,7 +6,7 @@ A modern, programmable editor and platform for office-worker apps that you can p
 Windows and Linux are equal targets; today Rackmac is built and tested on macOS only (see Platforms). Native shortcuts (Cmd on macOS, Ctrl on Windows and Linux), a command
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
-design, [docs/UI-DESIGN.md](docs/UI-DESIGN.md) for the visual design and
+design, [docs/PRODUCT.md](docs/PRODUCT.md) ("The interface") for the visual design and
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how to contribute. This file covers what is built.
 
 ## Run
@@ -301,7 +301,7 @@ tab lookups (`find-buffer-by-path`, `visible-buffers`, `buffer-text`, `reload-bu
 (`store-ref`, `store-set!`) and the extension handles (`make-extension`, `unload-extension!`, `register-undo!`).
 Functions are under contracts; setters of the shell's globals are not exported.
 
-**Drawing inside a note** (text engine; `docs/VIEW-API-DESIGN.md`). A *decoration* is a range of the text with a
+**Drawing inside a note** (text engine, old core; the new design is `docs/PRESENTATIONS.md` §9.2). A *decoration* is a range of the text with a
 spec, a list headed by a kind's name. A **replace kind** draws in place of its range (a checkbox drawn over `[ ]`); a
 **widget kind** draws a block below the row holding its position (a picture's preview). The text stays the text:
 Copy and Save see `[ ]`, not the drawing. A document's state carries the decorations: an **engine field**

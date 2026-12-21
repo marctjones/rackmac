@@ -1,5 +1,5 @@
 #lang racket/base
-;; Links in a Markdown note (#338, docs/UI-DESIGN.md §2.2): which link is under a position, and
+;; Links in a Markdown note (#338, docs/PRODUCT.md, "Two views of a Markdown document"): which link is under a position, and
 ;; where it points. Pure; the app's md-links-open.rkt does the opening, and the note's Language
 ;; (lang-markdown-engine.rkt) answers ⌘-click and hover with `link-target-at` over the engine's parse.
 ;; Moved here from rackmac/md-links.rkt (Markdown out of the core). Not re-exported by main.rkt:

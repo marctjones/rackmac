@@ -1,5 +1,5 @@
 #lang racket/base
-;; The fast path's extension map (docs/FAST-PATH-PLAN-2026-12-19.md §1; the Feature moves lanes' file lists, lead fp):
+;; The fast path's extension map (the old fast-path plan §1; the Feature moves lanes' file lists, lead fp):
 ;; every module of rackmac/ outside ext/ either moves (`extension-map`: to which extension) or stays (`core-modules`,
 ;; F8's list). tests/migration-test.rkt and tools/api-backlog.rkt read both; nothing else keeps a copy.
 ;;

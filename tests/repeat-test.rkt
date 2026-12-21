@@ -1,5 +1,5 @@
 #lang racket/base
-;; Repeat (docs/PLAN-2026-12-18-BEYOND-EMACS.md §6 question 6, §10): Edit > Repeat, F4 (and Cmd-Y on the
+;; Repeat (the old 2026-12-18 plan §6 question 6, §10): Edit > Repeat, F4 (and Cmd-Y on the
 ;; Mac), runs the last command that changed the document again, among those Record Actions would record,
 ;; with the values it was given, and asks nothing. Motions, Save and a tab switch never become the step;
 ;; typing or Undo after it turns Repeat off; a command picked in the palette is the step, not the palette.

@@ -1,7 +1,7 @@
 # Fable (gate): two decisions, and corrections to the fast-path plan (2026-12-19)
 
 _For lead w7c and the coordinator. Read on `main` at `e6c7bc8` (stability train 2 merged). Nothing was run. The plan
-is `docs/FAST-PATH-PLAN-2026-12-19.md`; the owner answered A yes, B yes, and kept the gate per brief (`2722179`)._
+is the old fast-path plan; the owner answered A yes, B yes, and kept the gate per brief (`2722179`)._
 
 ## 1. ARGS-SWEEP batch 2: keep the work, park the branch, do not hold stage 1
 
@@ -202,7 +202,7 @@ engine's edit operations) and moved to `f10-not-feature` with their reasons.
 ## 11. Restarting after the stop (owner, Fable restart plan, coordinator, 2026-12-19 evening)
 
 The restart plan is `fable-restart-plan-2026-12-19.md` in the coordinator's notes folder: the first merge, tomorrow's
-sessions and the charter for the code still to write. `docs/HANDOFF-2026-12-19-FAST-PATH.md` has the state at the stop.
+sessions and the charter for the code still to write. The old fast-path hand-off has the state at the stop.
 
 | Question | Decision |
 |---|---|
@@ -247,7 +247,7 @@ The owner asked for the plans to be updated with the review's recommendations. T
 | Rules for new work (also in `docs/DEVELOPMENT.md`) | (1) No new native view. New UI is drawn with `racket/draw`, on the engine or as an own-drawn control. (2) A system service goes behind one interface, with an implementation or a fallback on each system, and a test that exercises the fallback runs in the Linux CI job. (3) Specs, help and docs say `Mod`, or ⌘/Ctrl, and "the file manager", not ⌘ and Finder alone. (4) Until Windows CI gates, a change to the GUI or to a system service is also checked by hand in the Linux VM, and the commit or as-built note says so (or says that it was not checked) |
 | What "done" means for a feature until 12a lands | Works on macOS, passes the Linux CI job, and has a recorded Windows path: either code that uses no system service, or a fallback named in `tests/platform-lint-test.rkt`. Anything else is `platform:windows` work tied to 12b, never "later" |
 | The rework list (12b), in order | 1. **Rich clipboard** (`rackmac/pasteboard.rkt`): Paste from Word and Copy as Rich Text need HTML/RTF on the Windows clipboard and `text/html` on Linux. Today every rich type is absent there, so the Word handoff (PRODUCT job 4) is plain text. 2. **Word view** (`ext/word/docx-view.rkt`, NSTextView, off elsewhere): onto the engine (F5b). 3. **Table grid** (`ext/tables/table-view.rkt`, NSTableView, off elsewhere): a grid drawn by the engine. 4. **Spelling** (`ext/spelling/spell-mac.rkt`): today it marks no word on Windows or Linux. It needs the Windows spell-checking API and Hunspell or Enchant on Linux, behind Spelling's existing interface. 5. **Packaging**: `tools/build-mac-app.rkt` makes only `Rackmac.app`. Add a Windows installer and a Linux package, each with its bundle smoke in CI. 6. **Recovery's process check** (`rackmac/recovery.rkt`, `kill -0`): on Windows the answer is always "not running". Recovery still works, but another running Rackmac's backups can be offered to a second window. It needs a Windows process check. 7. **Small ones:** Trash (`ext/library/sidebar.rkt`, osascript; Recycle Bin on Windows, `gio trash` on Linux, otherwise the current "delete permanently" question); Reveal after export (`ext/export/office.rkt`: Explorer's `/select`, the Linux file manager); dark mode (`theme.rkt`, `appearance.rkt`: Windows' app theme, the desktop portal on Linux); paper size (`ext/export/pdf-export.rkt`); the Scribble build's memory check (`ext/publishing/scribble-build.rkt`, `ps`); the toolbar's native look (`ui/toolbar-panel.rkt`). 8. **Designed, not built:** the assistant's key in the Keychain (`docs/ASSISTANT-DESIGN.md`) is designed with Credential Manager on Windows and libsecret on Linux from the start. Pages through osascript stays a Mac-only extra with a recorded fallback |
-| The Skia work in the sibling repos | Not on Rackmac's path now: Rackmac draws with `racket/draw` (UI-DESIGN §5.1). It is recorded so that it is not forgotten: before racket-gui's `skia` platform could carry Rackmac on all three systems, it needs a Win32 host (it has Cocoa, GTK, iOS, Android and headless) and a GPU path other than Metal |
+| The Skia work in the sibling repos | Not on Rackmac's path now: Rackmac draws with `racket/draw` (the old UI design §5.1 (git history)). It is recorded so that it is not forgotten: before racket-gui's `skia` platform could carry Rackmac on all three systems, it needs a Win32 host (it has Cocoa, GTK, iOS, Android and headless) and a GPU path other than Metal |
 | `docs/PRODUCT.md` | The product description is made system-neutral: a note that ⌘ means Ctrl on Windows and Linux, "the system's file manager", the print dialog, sync folders "on this computer", and the audience being mostly on Windows |
 
 ## 13. Architecture first: a better-designed Emacs (owner, 2026-12-20)
@@ -321,7 +321,7 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   A2: every function a door exports is under a contract (R3 is 11: a value, classes and struct accessors, each with
   its reason; the lint now also checks `buffer-api`, Library's and Code languages' `api.rkt`). Rule 4 now holds between
   a person's own extensions: their files had no name, so one could require any file of another, unrecorded. The
-  bundle boundary (#642) was already done on 2026-12-18 (`docs/BUNDLE-BUILD-NOTE.md`). A3: Stop (`rackmac/stop.rkt`;
+  bundle boundary (#642) was already done on 2026-12-18 (the old bundle build note). A3: Stop (`rackmac/stop.rkt`;
   a command past a second gets a Stop window in its own event loop, and its document is rolled back) and a
   keystroke-latency CI job against main (fails only past 25% slower beyond the A/A spread). Loading Word, Docling and
   Publishing on first use is put to the owner: the three are 27% of the built-ins' load here, Library 21% and Base 12%,

@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Formatted view hides Markdown's markup (UI-DESIGN §2.2.1, decided 2026-12-18): what is hidden
+;; The Formatted view hides Markdown's markup (docs/PRODUCT.md, "Two views of a Markdown document", decided 2026-12-18): what is hidden
 ;; (md-engine-styles.rkt's hidden-spans), where the caret stops (caret-stops.rkt), and editing as a
 ;; word processor edits (md-engine-edit.rkt): typing at a styled word's edges, Backspace and Delete
 ;; next to hidden markup, deleting a selection, undo. Through the engine's view (headless, a fixed

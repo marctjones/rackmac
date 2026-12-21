@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The restyled command palette and the searchable shortcut cheat sheet: picker.rkt (a Rally window) dressed
-;; up with a Category column, a help footer and a helpful empty state (docs/UI-DESIGN.md §2, §7.3; issues #257, #30, #31, #39).
+;; up with a Category column, a help footer and a helpful empty state (docs/PRODUCT.md, "The window" and the old UI design §7.3 (git history); issues #257, #30, #31, #39).
 ;;
 ;; It is also where a command asks for its arguments (docs/COMMAND-ARGS-DESIGN.md): in the palette's
 ;; own field, one argument after another, in one dialog (picker.rkt's stages). From the palette the
@@ -14,7 +14,7 @@
          palette-pick cheat-sheet-pick command-site-label
          ask-in-palette argument-stage)
 
-;; Pure placement math (docs/UI-DESIGN.md §2), for the palette as an overlay over the main window
+;; Pure placement math (docs/PRODUCT.md, "The window"), for the palette as an overlay over the main window
 ;; (rackmac#773): center the dialog horizontally on the frame;
 ;; its top sits 15% of the way down from the frame's top ("over the top third"). Takes plain
 ;; numbers, not a frame object, so it needs no window to test.
@@ -30,7 +30,7 @@
 (define last-hint "⏎ run · esc cancel")
 
 ;; Where a command was defined, as "rackmac/commands.rkt, line 479", or #f: set by commands.rkt
-;; from show-definition.rkt's site-label (docs/TEXT-FIRST-SURFACES-DESIGN.md §5), which this module,
+;; from show-definition.rkt's site-label (#916 (old text-first surfaces design §5)), which this module,
 ;; being below the editor, does not require.
 (define command-site-label (make-parameter (lambda (name) #f)))
 

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Open as Document, and finding the surface Copy, Select All and Find should act on
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §4). The lists that are not documents (the Library's,
+;; (docs/PRESENTATIONS.md §3). The lists that are not documents (the Library's,
 ;; the Outline, panels, the picker) implement list-projection<%>; `current-projection` is the one
 ;; with the keyboard, or the one that had it last (the palette takes the keyboard to run a
 ;; command). Routing Copy, Select All, Find and Save to it belongs in those commands, which are

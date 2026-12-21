@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Comments and suggestions, one model for every kind of document (DESIGN.md §1, Shared foundations
-;; item 6; docs/TEXT-FIRST-SURFACES-DESIGN.md §7). The .docx and Docling modes show comments, and
+;; item 6; #916 (old text-first surfaces design §7)). The .docx and Docling modes show comments, and
 ;; the assistant offers suggestions; all of them use this model and the one native panel
 ;; (rackmac/annotation-panel.rkt), and none builds its own.
 ;;

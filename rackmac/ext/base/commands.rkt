@@ -209,7 +209,7 @@
   #:icon "save"
   #:aliases ("save everything" "save all documents")
   #:help "Save every open document that has unsaved changes."
-  #:title "Save All" #:menu "File" #:menu-order 24   ; ⌥⌘S is Show Library now (#273, REPLAN S9)
+  #:title "Save All" #:menu "File" #:menu-order 24   ; ⌥⌘S is Show Library now (#273, the old re-plan S9)
   (define bs (unsaved-buffers))
   (define saved (for/sum ([b bs]) (if (save-buffer! b) 1 0)))
   (message (if (null? bs) "Nothing to save." (format "Saved ~a of ~a document~a." saved (length bs) (if (= 1 (length bs)) "" "s")))))
@@ -623,7 +623,7 @@ TEMPLATE
   (when choice (show-text-buffer! "Help" (command-description choice))))
 
 ;; Menu items cannot carry a right-click menu, so this is a command's Show Definition
-;; (docs/TEXT-FIRST-SURFACES-DESIGN.md §5): pick a command, open the file it was defined in at its
+;; (#916 (old text-first surfaces design §5)): pick a command, open the file it was defined in at its
 ;; line (Rackmac's own source read-only), or say where it is built in.
 (define-command (show-command-definition)
   #:icon "help"

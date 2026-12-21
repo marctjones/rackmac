@@ -1,5 +1,5 @@
 #lang racket/base
-;; Several selections as pure operations (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, SEL-MODEL).
+;; Several selections as pure operations (the old 2026-12-18 plan, wave 4, SEL-MODEL).
 ;;
 ;; What the layers below already gave (markers.rkt, state.rkt, history.rkt), so none of it is here:
 ;; a selection is already several ranges, sorted and merged by make-selection (a caret merges with a

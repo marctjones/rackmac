@@ -106,7 +106,7 @@
              (lambda () (let ([f (stack->fx roles)]) (cons (fx->text-style f) (fx->mark-style f))))))
 
 ;; ---- hidden markup --------------------------------------------------------------------------------
-;; The Formatted view shows the rendered note: no Markdown markup (UI-DESIGN §2.2.1, decided
+;; The Formatted view shows the rendered note: no Markdown markup (docs/PRODUCT.md, "Two views of a Markdown document", decided
 ;; 2026-12-18). The markup's characters stay in the text, styled with a hidden-style
 ;; (view-kinds.rkt): no width, not drawn, the caret never stops strictly inside them. What is
 ;; hidden, read from the parse's tokens and nodes, never from a scan of the text of its own:
@@ -511,7 +511,7 @@
 (register-style-source! 'md-styles md-styles-dirty #:kinds '(mark))
 
 ;; ---- list and quote indents, markers, quote rules, code boxes, rules --------------------------------
-;; The Formatted view's paragraph margins (UI-DESIGN §2.2): every line of a block inside quotes and
+;; The Formatted view's paragraph margins (docs/PRODUCT.md, "Two views of a Markdown document"): every line of a block inside quotes and
 ;; list items is indented indent-step px per level. The markup is hidden (above), so what it showed
 ;; is drawn (view-kinds.rkt's line-layout/painted): a list item's bullet (•, ◦, ▪ by list level) or
 ;; number (as written: `3.`, `2)`) right-aligned in the margin left of its first line, whose text

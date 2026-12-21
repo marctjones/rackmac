@@ -1,5 +1,5 @@
 #lang racket/base
-;; Export as PDF (#279, docs/REPLAN.md E18.M1 `export-pdf-native`): File > Export as PDF… draws
+;; Export as PDF (#279, the old re-plan E18.M1 `export-pdf-native`): File > Export as PDF… draws
 ;; the note as the Formatted view shows it onto Letter or A4 paper with Racket's own `pdf-dc%`;
 ;; no pandoc. Print… (⌘P) keeps the native print dialog, whose "Save as PDF" also works.
 ;;

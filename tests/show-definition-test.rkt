@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Show Definition (rackmac/show-definition.rkt;
-;; docs/TEXT-FIRST-SURFACES-DESIGN.md §5.2): short labels for a site, Rackmac's own source opened
+;; #916 (old text-first surfaces design §5.2)): short labels for a site, Rackmac's own source opened
 ;; read-only at the definition, a person's own file opened as a document, the built-in fallback
 ;; when the file is not on disk.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop

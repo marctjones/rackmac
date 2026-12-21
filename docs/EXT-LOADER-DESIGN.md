@@ -1,6 +1,6 @@
 # EXT-LOADER: design note (2026-12-19, on `train/w7-services` `c11f3aa`)
 
-The brief is §10's EXT-LOADER (`docs/PLAN-2026-12-18-BEYOND-EMACS.md`) and hard-parts §3.2. This note settles the six
+The brief is §10's EXT-LOADER (the old 2026-12-18 plan) and hard-parts §3.2. This note settles the six
 questions the brief asks, and four things reading the code turned up that the brief does not mention (§7). Items
 marked **Lead:** need an answer before code.
 

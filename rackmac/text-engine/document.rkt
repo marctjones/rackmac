@@ -104,7 +104,7 @@
   (and (is-a? d engine-document%) d))
 
 ;; Every engine document not yet collected. When an extension registers or unregisters an engine
-;; extension (engine-extensions.rkt; VIEW-API-A, docs/VIEW-API-DESIGN.md §4), each document whose kind takes
+;; extension (engine-extensions.rkt; VIEW-API-A, docs/PRESENTATIONS.md §13), each document whose kind takes
 ;; that kind's extensions is reconfigured to the list now (engine-extensions-changed!): its fields kept, a
 ;; new one started from its init, a removed one dropped; each pane keeps its own view and selection.
 (define live-engine-docs (make-weak-hasheq))

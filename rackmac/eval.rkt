@@ -6,7 +6,7 @@
 ;; Extension files: <config>/init.rkt, then every <config>/ext/*.rkt and <config>/ext/*/main.rkt (a folder
 ;; extension: main.rkt and the modules beside it) in name order; before them the built-ins (rackmac/ext/). Each is
 ;; loaded as its own "extension" so everything it registers can be unloaded again, and a reload replaces rather than
-;; duplicates. While an extension loads, `require` follows the fast path's rules (docs/FAST-PATH-PLAN-2026-12-19.md
+;; duplicates. While an extension loads, `require` follows the fast path's rules (the old fast-path plan
 ;; §2): a third-party extension gets the stable doors only, a built-in the internal tier too, no one `private-modules`
 ;; (rule 1), except that the person's own files get the internal tier when they turn on own-extensions-use-internals
 ;; (#843, decisions §15); a third party also runs under its declared capabilities (capabilities.rkt, A6); the core modules and libraries it requires

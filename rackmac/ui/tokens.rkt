@@ -4,7 +4,7 @@
 ;; ("Bench"). Native controls keep the OS look and are not colored from here. The values
 ;; come from the Skeptical Engineering design system (skepticalengineering-design,
 ;; tokens/tokens.json); the comment on each light value names its source token, and the
-;; dark value is the same token's dark variant. See docs/UI-DESIGN.md section 1.2.
+;; dark value is the same token's dark variant. See the old UI design §1.2 (git history).
 (require racket/class racket/draw racket/list)
 (provide token token-hex roles current-appearance set-appearance!
          hex->color color->hex contrast-ratio)

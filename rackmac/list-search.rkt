@@ -1,5 +1,5 @@
 #lang racket/base
-;; Finding in a list that is not a document (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): the Library's
+;; Finding in a list that is not a document (docs/PRESENTATIONS.md §3): the Library's
 ;; lists, the outline, a panel. Copy, Select All, Find and Save act on the list that has the keyboard
 ;; when one has; Find asks for the words and selects the next row with them, and Find Next and Find
 ;; Previous step on with the same words. Core (fast path §4): Base's commands (commands.rkt) and

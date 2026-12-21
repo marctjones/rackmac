@@ -3,7 +3,7 @@
 ;; occurrence gets a light background wash (`match`); the one the caret is on (the active
 ;; match, which also carries the ordinary text selection) gets the stronger `match-current`
 ;; wash plus a thicker outline, so it is never distinguished by color alone
-;; (docs/UI-DESIGN.md section 1.2). A document in the text engine gets its matches as `mark`
+;; (the old UI design §1.2 (git history)). A document in the text engine gets its matches as `mark`
 ;; decorations in its state (set-find-highlights!), which its view draws (mark-style.rkt's 'match).
 (require racket/class
          ;; Find's matches in the engine: the field, its provider and the 'match mark kind register there

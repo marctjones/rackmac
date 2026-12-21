@@ -1,6 +1,6 @@
 # TEXT-API: the text model becomes public API (design note, 2026-12-19)
 
-_Piece TEXT-API of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§10's brief, wave 7). Part 1 follows MD-LIB's pattern
+_Piece TEXT-API of the old 2026-12-18 plan (§10's brief, wave 7). Part 1 follows MD-LIB's pattern
 (`docs/MARKDOWN-API-DESIGN.md`); part 2 (the view a state is shown in) is the section this note exists for, agreed
 with the lead before code. Base: `main` at `c4171af`._
 

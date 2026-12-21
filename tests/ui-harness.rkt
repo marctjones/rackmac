@@ -1,5 +1,5 @@
 #lang racket/base
-;; Headless UI harness (#255, docs/UI-DESIGN.md §5.4): render painted surfaces to bitmaps at 1x
+;; Headless UI harness (#255, the old UI design §5.4 (git history)): render painted surfaces to bitmaps at 1x
 ;; and 2x in light and dark, read pixels back, and measure what a person would see (background,
 ;; ink, contrast). No window is ever shown. Set RACKMAC_TOUR_DIR to also write each rendering
 ;; as a PNG for a person to look at (the "scripted tour"); tests never compare against

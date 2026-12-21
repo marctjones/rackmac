@@ -14,7 +14,7 @@ changes: cues are one plain line in the centre instead of quiet lines at the edg
 needs no model; the tool keeps a private record so it can learn what helps; the tool holds the "when" of a plan;
 avoided items that someone is waiting on are handed back instead of set down._
 
-_Priority: under the owner's priority path of 2026-12-16 (text engine first, TRACKS.md "Start here"), this waits.
+_Priority: under the owner's priority path of 2026-12-16 (text engine first, the old tracks board "Start here"), this waits.
 Pieces that are pure logic (the parked store, the capture parser) can be written as a built-in extension, like
 `ext/matters.rkt`, when the owner says to start._
 

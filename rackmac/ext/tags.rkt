@@ -1,5 +1,5 @@
 #lang racket/base
-;; Tags: the Library sidebar's Tags section (#296; docs/UI-DESIGN.md §2.1), as a built-in extension
+;; Tags: the Library sidebar's Tags section (#296; the old UI design §2.1 (git history)), as a built-in extension
 ;; (docs/PLATFORM-DESIGN.md §3, G3, step 3). Every tag in the Library with the number of notes that
 ;; carry it; choosing one opens its note, or asks which when several carry it.
 ;;

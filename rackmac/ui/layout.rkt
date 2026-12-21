@@ -1,5 +1,5 @@
 #lang racket/base
-;; Layout metrics on a 4 px grid (docs/UI-DESIGN.md section 1.4). One place, so the
+;; Layout metrics on a 4 px grid (the old UI design §1.4 (git history)). One place, so the
 ;; window, dialogs and later surfaces stay consistent.
 (require "../platform.rkt")
 (provide (all-defined-out))
@@ -12,12 +12,12 @@
 (define bar-spacing 8)
 (define dialog-border 16)
 (define dialog-spacing 12)
-;; The toolbar's sizes and gaps live in ui/toolbar-panel.rkt (docs/UI-DESIGN.md §2.3.1).
+;; The toolbar's sizes and gaps live in ui/toolbar-panel.rkt (docs/PRODUCT.md, "The toolbar").
 (define status-bar-height (if (eq? (system-type 'os) 'macosx) 22 24))
 (define prose-measure 80)           ; characters per line for prose Languages
 (define prose-inset-y 48)           ; space above a note's first line (space-12): a page, not a pane
 
-;; Shape and focus, from the design system's tokens (docs/UI-DESIGN.md section 1.0): square by
+;; Shape and focus, from the design system's tokens (docs/PRODUCT.md, "Look"): square by
 ;; default, radius-sm on inputs, radius-md on buttons, nothing pill-shaped; a 2 px focus outline
 ;; on everything. Windows 11 rounds in-page controls at 4 px and macOS fields at about the same,
 ;; so the brand's radii serve both platforms.

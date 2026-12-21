@@ -30,7 +30,7 @@ The rules below describe the old core where they name its modules; they stay in 
   "yank", `*starred*` names). Use office words ("Document/Tab", "Language", "Activity log", "Cut", "Paste").
   Never rename a command's symbol;
   `tests/vocab-test.rkt` pins them (add new names there).
-- **Native controls, modern layout.** Follow `docs/UI-DESIGN.md`. Colors come from `rackmac/ui/tokens.rkt`
+- **Modern layout.** Follow `docs/PRODUCT.md`, "The interface". Colors come from `rackmac/ui/tokens.rkt`
   (roles, light and dark); spacing from `rackmac/ui/layout.rkt`; icons from `rackmac/ui/icons.rkt`.
 - **Fully cross-platform.** macOS, Windows and Linux are equal targets (owner, 2026-12-19); releases are to cover all
   three. A call that exists on one system only lives in a module `tests/platform-lint-test.rkt` lists, behind one
@@ -65,6 +65,8 @@ The rules below describe the old core where they name its modules; they stay in 
   `confirm-discard-changes` in `rackmac/ext/base/commands.rkt`) so tests can answer them.
 - Painted widgets keep drawing in a pure function of their inputs so they can be tested on a `bitmap-dc%`.
 - No new dependencies beyond the standard Racket distribution without asking.
+- Security rules (data files, subprocesses, documents that run nothing) are in [SECURITY.md](../SECURITY.md),
+  "Rules for anyone changing Rackmac"; extension trust is in [TRUST.md](TRUST.md).
 
 ## Architecture and extensions
 
@@ -250,7 +252,7 @@ package; the Windows and Linux packages are not built yet.
   PNG tiles without a window, for before-and-after images.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
-- `rackmac-lens/` (docs/TEXT-FIRST-SURFACES-DESIGN.md §9) is a tiny sibling package, `racket/base` only: the
+- `rackmac-lens/` (docs/PRESENTATIONS.md §3.6) is a tiny sibling package, `racket/base` only: the
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.
 - `rally/` (Rally, named by the owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or

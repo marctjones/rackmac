@@ -2,7 +2,7 @@
 
 _Since Markdown's move (fast path, 2026-12-20) the module is `rackmac/ext/markdown/api.rkt`, the Markdown extension's door (rule 4), and `md-outline`, `md-table-model`, `md-doc` and `md-heading-state` moved with it into `rackmac/ext/markdown/`. eval.rkt no longer pre-attaches it, and `rackmac-markdown/` is no longer refused (rule 1). The note below is the design as written then._
 
-_Piece MD-LIB of `docs/PLAN-2026-12-18-BEYOND-EMACS.md` (§4, wave 7). Cut from `main` at `da839df`. This note is the
+_Piece MD-LIB of the old 2026-12-18 plan (§4, wave 7). Cut from `main` at `da839df`. This note is the
 design the lead answers before any code is written. Numbers are from `racket tools/api-backlog.rkt --modules` run on
 this worktree today (R1 = 53; 75 identifiers through `markdown-lib.rkt`, 49 through `rackmac-markdown/main.rkt` by
 its own path, 3 from `md-doc.rkt`, 4 from `md-heading-state.rkt`, 2 from `md-links.rkt`)._
@@ -261,6 +261,6 @@ The lead agreed the note (PLAN §10, "Wave 7's briefs"): bare struct accessors a
 the attached and refused lists as data; the front-matter functions in `rackmac-markdown/edits.rkt` and exported
 from `main.rkt` under `contract-out` (so `markdown-api.rkt` only re-exports); `md-outline` and `md-table-model` not
 re-exported through `markdown-api.rkt` with the contracts on its provide, and listed as `door-fronted-modules` so R1 stops counting them (53 → 51; the lead's second answer on point 3); `document-with-children`, `document->html` and
-`document->markdown` are open asks in `EXTENSION-API-BACKLOG.md`; the README paragraph is in. The As-built note is in
+`document->markdown` are open asks in the old extension API backlog; the README paragraph is in. The As-built note is in
 the plan's MD-LIB row. The module has 168 exports: 52 under a contract, 113 struct accessors and predicates, 3
 extension-set values, 0 other (`racket tests/api-contract-lint-test.rkt` prints them on their own line; R3 stays 58).

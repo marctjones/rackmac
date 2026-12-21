@@ -1,5 +1,5 @@
 #lang racket/base
-;; Drop a file into a note to link to it (#411 lib-drop-link; docs/UI-DESIGN.md §2.1 Actions:
+;; Drop a file into a note to link to it (#411 lib-drop-link; the old UI design §2.1 (git history) Actions:
 ;; "Drag a file into the editor to insert a link to it"). A file dropped on the open Markdown
 ;; note's editor canvas inserts a link at the drop point instead of opening: a Library note
 ;; becomes `[[Title]]` (wiki.rkt's text, which resolves), any other file a relative Markdown link

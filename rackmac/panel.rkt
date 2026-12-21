@@ -1,5 +1,5 @@
 #lang racket/base
-;; Panel descriptions (docs/TEXT-FIRST-SURFACES-DESIGN.md §6; DESIGN.md §1, Shared foundations
+;; Panel descriptions (docs/PRESENTATIONS.md §9.1; DESIGN.md §1, Shared foundations
 ;; item 6): an extension or a Language describes a panel as data -- a title, where it goes, a view
 ;; of rows, and actions on the selected row -- and the window shell draws it (panels.rkt; none on
 ;; Rally yet, rackmac#774). The description is the API, not the widgets.

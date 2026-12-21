@@ -14,7 +14,7 @@
 ;;  - every image node (`![alt](path)`, a reference image, one inside a link or mid-paragraph) gets a
 ;;    widget of kind 'image with the spec (list 'image dest) at its last character, so the picture is
 ;;    drawn below the row that holds the image's end: scaled to fit the measure and at most 280 px
-;;    tall (F0's rule, until UI-DESIGN says otherwise). A path that does not load, or a picture on
+;;    tall (F0's rule, until docs/PRODUCT.md, "The interface" says otherwise). A path that does not load, or a picture on
 ;;    the web (never fetched), is a quiet box that says so.
 ;;  - a Command-click on a link (an inline, reference or autolink, or a wiki link) runs the
 ;;    'follow-link hook with the tab and the target, as buffer%'s link-click-at! does on text%, so
@@ -179,7 +179,7 @@
     (list (decoration-from d) (cadr (decoration-spec d)))))
 
 ;; ---- the checkbox ------------------------------------------------------------------------------------
-;; md-checkbox.rkt's look (UI-DESIGN §2.2): a 14 px box, 5 px before the text that follows it.
+;; md-checkbox.rkt's look (docs/PRODUCT.md, "Two views of a Markdown document"): a 14 px box, 5 px before the text that follows it.
 
 (define box 14)
 (define gap 5)

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatting commands for notes (#335, docs/UI-DESIGN.md §2.3-2.4): each toggles/wraps
+;; Formatting commands for notes (#335, docs/PRODUCT.md, "The toolbar" and "Shortcuts"): each toggles/wraps
 ;; correctly, including across existing markup, in one undo step, identically in the Formatted
 ;; and Markdown Source views, only for prose documents (#:when, and the Format menu itself), and
 ;; dispatches through the real keymaps.

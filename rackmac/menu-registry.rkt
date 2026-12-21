@@ -3,7 +3,7 @@
 ;; submenus a feature adds. A format or a feature registers here; rally-app.rkt, which draws the bar,
 ;; reads them. They sit
 ;; in the shell, beside the command registry and the toolbar's, so that a format (docx-format,
-;; docx-review) can register a menu group without requiring the window (docs/PLAN-2026-12-18-BEYOND-EMACS.md,
+;; docx-review) can register a menu group without requiring the window (the old 2026-12-18 plan,
 ;; SEAMS). Undoable like every registry here: an extension's group or submenu leaves with it.
 (require racket/contract/base "owner.rkt"
          (only-in "command.rkt" find-command command-title command-checked command-checked-title

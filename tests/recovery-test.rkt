@@ -30,7 +30,7 @@
 (void (putenv "RACKMAC_HOME" (path->string dir)))
 
 ;; A separate tree, well away from the config dir, standing in for "the user's own folders"
-;; (docs/REPLAN.md S3: synced folders must never see the recovery store).
+;; (the old re-plan S3: synced folders must never see the recovery store).
 (define docs-dir (build-path dir "notes"))
 (make-directory* docs-dir)
 (define (doc-path n) (build-path docs-dir (format "note-~a.md" n)))

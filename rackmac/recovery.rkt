@@ -2,7 +2,7 @@
 ;; Recovery store (#74): a snapshot of every modified document's text plus enough metadata to
 ;; reopen it (original path or its display name, the time, its Language and its cursor), kept
 ;; under <config dir>/recovery/ -- never next to the user's own files, so a folder synced by
-;; iCloud/Dropbox never picks it up (docs/REPLAN.md S3, "the recovery store lives in the
+;; iCloud/Dropbox never picks it up (the old re-plan S3, "the recovery store lives in the
 ;; config dir"). Written atomically (temp file, then rename, via fileio.rkt's
 ;; safe-write-bytes!, the same mechanism a real Save uses).
 ;;

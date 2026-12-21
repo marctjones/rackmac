@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The registry of the extensions (state fields, decoration providers, filters) a new-engine document's
-;; editor-state starts with (docs/TEXT-ENGINE-DESIGN.md §4.4; PLAN-2026-12-13 §2.3, D0 #550). A feature
+;; editor-state starts with (docs/TEXT-ENGINE-DESIGN.md §4.4; the old 2026-12-13 plan §2.3, D0 #550). A feature
 ;; adds its field from its own file, by calling `register-engine-extension!` at module level, so no list
 ;; in text-engine/document.rkt is edited (two branches each adding to that list made Wave C's one code
 ;; conflict).
@@ -24,7 +24,7 @@
 ;; `require`s every registering module, and tests/text-engine-extensions-test.rkt checks the list.
 ;; A new feature adds ONE require there, never an entry in a list.
 ;;
-;; Live load (VIEW-API-A, docs/VIEW-API-DESIGN.md §4): while an extension loads, a registration records an
+;; Live load (VIEW-API-A, docs/PRESENTATIONS.md §13): while an extension loads, a registration records an
 ;; owner.rkt undo that puts back what the name held before (or removes it), so unloading the extension
 ;; removes its fields and providers. Each registration, and each undo, calls the handlers added with
 ;; on-engine-extensions-changed! with the kind; text-engine/document.rkt's reconfigures every open

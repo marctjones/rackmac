@@ -1,5 +1,5 @@
 #lang racket/base
-;; Enter, Tab and Shift+Tab in Markdown lists (#337, docs/UI-DESIGN.md §2.2 and §2.4): Enter
+;; Enter, Tab and Shift+Tab in Markdown lists (#337, docs/PRODUCT.md, "Two views of a Markdown document" and "Shortcuts"): Enter
 ;; continues a bullet, a renumbering ordered item and a task item; Enter on an empty item ends
 ;; the list; Tab/Shift+Tab indent and outdent a list item; all three fall through to the plain
 ;; editor commands outside a list item (and outside Markdown), and work inside a block quote.

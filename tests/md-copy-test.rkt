@@ -1,5 +1,5 @@
 #lang racket/base
-;; Copy and Cut (#334, docs/UI-DESIGN.md §2.2.1; changed 2026-12-18): in Formatted the clipboard gets
+;; Copy and Cut (#334, docs/PRODUCT.md, "Two views of a Markdown document"; changed 2026-12-18): in Formatted the clipboard gets
 ;; what shows and Rackmac keeps the Markdown for Paste into a note; in Source it gets the source. A real
 ;; round trip through the system clipboard from the Edit commands, on a hidden window. The
 ;; clipboard holds plain text only (no styled editor data), so pasting into a code document gets

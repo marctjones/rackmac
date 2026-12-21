@@ -1,5 +1,5 @@
 #lang racket/base
-;; The find bar's state and what it does, with no window (docs/UI-DESIGN.md section 2, section 7.4):
+;; The find bar's state and what it does, with no window (docs/PRODUCT.md, "The window" and the old UI design §7.4 (git history)):
 ;; the query and the replacement, the options, the matches, the count the bar shows, and Find Next,
 ;; Find Previous, Replace and Replace All over the current document. find-bar-view.rkt draws it on
 ;; Rally; tests drive it here. Matching, stepping and Replace All are delegated to the pure
@@ -167,7 +167,7 @@
 ;; ---- stepping -----------------------------------------------------------------------------------
 
 ;; stepped?: an explicit Next, Previous or Return ("3 of 12") rather than typing or an option
-;; change ("12 matches"), per docs/UI-DESIGN.md section 7.4.
+;; change ("12 matches"), per the old UI design §7.4 (git history).
 (define (step! fs dir anchor stepped?)
   (recompute-matches! fs)
   (define ms (find-session-matches fs))

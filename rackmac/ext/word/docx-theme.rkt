@@ -1,5 +1,5 @@
 #lang racket/base
-;; The .docx page in light and dark (docs/UI-DESIGN.md §1.6). A Word file stores its own colors, chosen
+;; The .docx page in light and dark (docs/PRODUCT.md, "Look"). A Word file stores its own colors, chosen
 ;; for white paper, so a dark page cannot just swap the background: dark-blue headings, black text and
 ;; yellow highlights would turn unreadable or glaring. Like Word's own dark page, the surface and the
 ;; text Word calls "automatic" follow the appearance, and every color the file *chose* is kept when it

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Reading and patching a text-first file (docs/TEXT-FIRST-SURFACES-DESIGN.md §2): the file is the
+;; Reading and patching a text-first file (docs/PRESENTATIONS.md §3.6): the file is the
 ;; truth, but when it is open in a tab, the tab is the text a change is computed from and the place
 ;; the patch goes, as one undo step, so a change from a dialog or a panel never fights an edit the
 ;; person is making there. A tab with no unsaved changes is saved at once, so the change applies

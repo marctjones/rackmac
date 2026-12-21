@@ -1,5 +1,5 @@
 #lang racket/base
-;; The menus follow the document (docs/UI-DESIGN.md §2.10, "Menus follow the document"): which menus
+;; The menus follow the document (docs/PRODUCT.md, "Menus", "Menus follow the document"): which menus
 ;; are on the bar and which items are lit, for each kind of tab -- the start screen, a Markdown note
 ;; (Formatted and Source), plain text, code, a Docling page (Reading and JSON), a .docx, the
 ;; text-first files, a read-only file, and a list that has the keyboard. Everything goes through the

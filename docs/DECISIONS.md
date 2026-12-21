@@ -128,6 +128,87 @@ issues, 32 moved into a Core milestone and 11 were closed as not planned with th
 
 **Where.** Decision card in the same thread, answered "Create everything now", 15:26 UTC.
 
+## 8. Three corrections to the Rally changes (2026-12-21)
+
+**Decision.** The Rally redesign review corrected three points, and the owner approved them:
+
+1. The dock is apart from kernel transactions. It takes a layout value, reports each change as a `dock-edit`, and
+   `dock-apply` is a pure function. Rally stores no layout; Rackmac wraps each edit in a transaction.
+2. Semantics is a per-element hook (`#:semantics`, returning an immutable `semantics` struct), not per-type data in
+   the descriptor. The presented value is opaque to Rally, which never requires the kernel's `gen:presentable`.
+3. The text view is rebuilt in Rally, not moved. This amends entry 4: the view's core
+   (`rackmac/text-engine/view-core.rkt`) is a `racket/class` mixin, which may not live outside `host/`. Only the
+   pure layout module moves as it is. The text library still moves, and entry 4's destination stands.
+
+Also: an action is callable as a procedure, and views as data cover a closed vocabulary.
+
+**Where.** The "Amendment approved" sections on rally #120, #121, #123, #124, #126 and #127, which govern the
+detail. Recorded here from those issues and the coordinator's relay of 15:38 UTC, not from a card in this thread.
+
+## 9. Only trusted code may replace a service (2026-12-21)
+
+**Decision.** A provider for a replaceable service (picker, keys, menus, panels, save and recovery, Explain and the
+rest of [SERVICES.md](SERVICES.md)) may be registered only by layer 1 (the shipped defaults) and layer 2 (built-ins,
+the person's own code, extensions approved by name and content hash). A confined extension contributes entries that
+services read (a matcher, a panel's view description, a status segment, menu items for its own commands); to replace
+a whole service it must first be trusted.
+
+**Reason.** A provider sees everything its service sees: every key typed, every candidate offered, every unsaved
+document. In-process confinement is accident protection, not a boundary, so a capability grant to replace a service
+would protect little. The trust step says that honestly.
+
+**Rejected.** Letting a confined extension replace a service when the person grants a capability for it.
+
+**Where.** Decision card in the project thread "Write the replaceable services specification", answered "Trusted
+code only", 15:43 UTC.
+
+## 10. Plain data on disk, prefab structs only between places (2026-12-21)
+
+**Decision.** Files Rackmac writes and reads (settings, manifests, recovery snapshots, a value kind's saved form) are
+plain, versioned S-expressions: lists, symbols, strings, numbers, booleans and keywords, starting with their kind and
+a version. One kernel reader refuses everything else, and each persisted kind decodes into its structs through a
+contract. `#:prefab` structs are used only for messages between places. This amends the data-structures table of
+[ARCHITECTURE.md](ARCHITECTURE.md) §3, which allowed prefab on disk. Detail: [DATA-IDIOMS.md](DATA-IDIOMS.md) §10.
+
+**Reason.** On Racket 9.3 plain `read` builds a prefab struct from `#s(...)`, and no reader parameter turns that
+off, so a file written by someone else (a confined extension's manifest, a shared note) could build kernel structs
+without a check. Prefab also ties the file format to field order. The cost is a small encode and decode pair per
+persisted kind.
+
+**Rejected.** Prefab for both disk and places, as first adopted.
+
+**Where.** Decision card in the thread "Write the data idioms specification", answered "Plain data on disk, prefab
+for places", 15:44 UTC.
+
+## 11. Running a selection is the approval to run it (2026-12-21)
+
+**Decision.** Run Selection runs the selected code in the trusted layer, with full power and no prompt: selecting
+code and choosing Run is the approval. Run Document is approved like a file of the person's own code, pinned to the
+document's content hash. This settles the point entry 5 left to `TRUST.md`.
+
+**Reason.** Selecting and running code is as deliberate as typing it, as with `eval-region` in Emacs, and the
+operating systems' download tags are too unreliable to decide trust by.
+
+**Rejected.** Trust following the document the selection came from; asking every time.
+
+**Where.** Decision card in the thread "Write the trust and security specification", answered "Running it is the
+approval", 15:46 UTC. Specified in [TRUST.md](TRUST.md) §8.
+
+## 12. Edit as Text applies explicitly (2026-12-21)
+
+**Decision.** When a value is edited through its text presentation (Edit as Text: a file list, the settings, a task
+list), nothing changes until the person runs Apply or Save in that tab. The edit then becomes one undoable
+transaction. See [PRESENTATIONS.md](PRESENTATIONS.md) §7.5.
+
+**Reason.** Applying can rename files and rewrite settings; doing it on a pause in typing would act on half-finished
+text and fill the undo history with partial steps.
+
+**Rejected.** Applying after each pause in typing when the text reads cleanly. It may return later per kind, as a
+new decision.
+
+**Where.** Decision card in the project thread "Write the presentations specification", answered "Apply
+explicitly", 15:49 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

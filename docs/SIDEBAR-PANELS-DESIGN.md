@@ -12,7 +12,7 @@ form._
 
 | Place | What it is today | Built from |
 |---|---|---|
-| **Library sidebar** (left, 240 px, the dark bench) | navigation: Recent, Folders, Outline; Tags and Backlinks planned (UI-DESIGN §2) | `library/sidebar.rkt`, `ui/bench-table.rkt`; panel descriptions with `#:place 'sidebar` register but the host that draws them is still to land (TEXT-FIRST-SURFACES §13.3) |
+| **Library sidebar** (left, 240 px, the dark bench) | navigation: Recent, Folders, Outline; Tags and Backlinks planned (docs/PRODUCT.md, "The window") | `library/sidebar.rkt`, `ui/bench-table.rkt`; panel descriptions with `#:place 'sidebar` register but the host that draws them is still to land (the old text-first surfaces design §13.3 (git history)) |
 | **Right slot** (right of the page) | the Comments panel (View ▸ Show Comments); the Assistant panel is planned at 320 px | `panels.rkt`, `ui/panel-view.rkt`; a panel is *data*: a title, a place and a view (list, table, tree, **form** of check/choice/text/number fields, or a document view) with actions on the selected row |
 | **Below the page** | the find row, the InfoBar, the `.docx` banner, the Docling source-page strip | per surface |
 | **Status bar** | Language, read-only reason, zoom, counts | `ui/status-bar.rkt` |
@@ -44,7 +44,7 @@ Other rules the decisions below follow:
   properties, never the only place to set them.
 - **Live, undoable, no OK button.** A change applies as you make it and is one step in the document's own undo
   (`.docx` ops, Docling patches, Markdown text edits), exactly as the matching menu command would be.
-- **Native and themed.** Controls are native (follow the OS in light and dark, §1.6 of UI-DESIGN); anything painted
+- **Native and themed.** Controls are native (follow the OS in light and dark, docs/PRODUCT.md, "Look"); anything painted
   uses tokens. The left bench stays navigation only: no property editing on the dark sidebar.
 
 ## 3. One inspector, not many panels
@@ -191,7 +191,7 @@ Built: panel registry, the right slot, the Comments panel, native list/table/tre
 
 ## 7. Proposed follow-up issues (append only)
 
-Issue numbers are GitHub's; docs/roadmap.rktd keeps issues filed after #329 on GitHub only (its header says adding
+Issue numbers are GitHub's; the old roadmap data file keeps issues filed after #329 on GitHub only (its header says adding
 them there would renumber RM-N), so these are proposals for the lead to file, epic E9 unless noted. The
 `sp-` prefix is this page's.
 

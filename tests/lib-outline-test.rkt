@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Outline (#298 outline-panel; docs/UI-DESIGN.md §2.1, §2.5): heading extraction and
+;; The Outline (#298 outline-panel; the old UI design §2.1 and §2.5 (git history)): heading extraction and
 ;; indentation (rackmac/headings.rkt), and the sidebar section on Rally (ext/library/ui/sidebar.rkt,
 ;; ext/library/outline.rkt) -- it nests headings by level, updates live as the text changes (the
 ;; `headings-changed` hook), a click (or Return) jumps the caret, its selection follows the caret's
@@ -97,7 +97,7 @@
   b)
 
 ;; Where a jump to heading h lands. In Formatted view (a note's default) the `## ` prefix is
-;; hidden, and the caret stops at the first character that shows, as Home does (UI-DESIGN §5.3);
+;; hidden, and the caret stops at the first character that shows, as Home does (the old UI design §5.3 (git history));
 ;; in Source view it is the line's start. The headings here are ATX with one space after the `#`s.
 (define (jump-target h) (+ (doc-heading-start h) (doc-heading-level h) 1))
 

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Code files in the new text engine (E1; docs/PLAN-2026-12-13-MERGE-AND-ARCHITECTURE.md "Finishing the
+;; Code files in the new text engine (E1; the old 2026-12-13 plan "Finishing the
 ;; engine"; TEXT-ENGINE-DESIGN §8): a file of a code Language (prog-mode and its children: Racket,
 ;; Scribble, Pollen, an extension's) opens in an engine document of kind 'code, shown in the code face,
 ;; unwrapped and scrolled sideways (or wrapped at the view's width, for Scribble and Pollen, which are

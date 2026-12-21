@@ -74,7 +74,7 @@
   (replace-current!)                         ; now "one" at 8 is selected: replaced
   (check-equal? (buffer-string b) "one two 1"))
 
-;; ---- find row: count, Advanced, whole word, regex, in-selection, Esc (docs/UI-DESIGN.md 7.4) --
+;; ---- find row: count, Advanced, whole word, regex, in-selection, Esc (the old UI design §7.4 (git history)) --
 
 
 (test-case "find bar: typing updates the count live, colored, never 'K of N' until a step"

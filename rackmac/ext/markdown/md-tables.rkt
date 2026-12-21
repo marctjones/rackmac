@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Pipe-table editing commands (#343 md-tables, #414 md-table-editing, #415 md-table-sort,
-;; docs/REPLAN.md E14.M3 Tables): Tab/Shift-Tab/Enter act on a table the way md-lists.rkt's do on
+;; the old re-plan E14.M3 Tables): Tab/Shift-Tab/Enter act on a table the way md-lists.rkt's do on
 ;; a list item -- realign or restructure it, then fall through BY NAME to the plain list-or-editor
 ;; command outside one -- and Insert/Delete Row/Column and Sort Table by Column are `#:when`-
 ;; gated commands for the palette and the Format menu. rackmac/modes.rkt's markdown-keymap binds

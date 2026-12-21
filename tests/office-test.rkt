@@ -2,7 +2,7 @@
 ;; Word export and import through pandoc (#280, #281): a note survives Markdown → Word →
 ;; Markdown with its headings, lists, task lists, tables and links; pandoc's errors reach the
 ;; user as its own words; the commands grey out without pandoc and never overwrite a note.
-;; Tests that need pandoc skip cleanly when it is not installed (docs/UI-DESIGN.md §5.4).
+;; Tests that need pandoc skip cleanly when it is not installed (the old UI design §5.4 (git history)).
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it

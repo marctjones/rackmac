@@ -1,5 +1,5 @@
 #lang racket/base
-;; The layers are a test (docs/PLAN-2026-12-18-BEYOND-EMACS.md, wave 4, LINT; ratchet R2).
+;; The layers are a test (the old 2026-12-18 plan, wave 4, LINT; ratchet R2).
 ;;
 ;; tools/layers.rkt holds the layer table and a walker that reads each module's requires from its compiled
 ;; form (`module-compiled-imports`), so a require a macro expands to counts and a word in a comment does
@@ -19,7 +19,7 @@
 
 ;; ---------------------------------------------------------------------------------------------
 ;; The allow-list: (list from to piece), from and to relative to the checkout. `to` is 'placement for a
-;; module that is in the wrong directory. Pieces are those of docs/PLAN-2026-12-18-BEYOND-EMACS.md:
+;; module that is in the wrong directory. Pieces are those of the old 2026-12-18 plan:
 ;;   MOVE   wave 5: format code leaves text-engine/ (docling-*, csv-structure, code-*); the engine's
 ;;          three upward requires of editor.rkt go.
 ;;   MD-1   wave 7: md-engine-inline.rkt and md-links-open.rkt become an extension.

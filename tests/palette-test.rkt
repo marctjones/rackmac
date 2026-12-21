@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Drives the restyled command palette and the shortcut cheat sheet through picker-driver.rkt, as
 ;; picker-test.rkt does: no fixed sleeps, and a watchdog closes the picker so a regression fails
-;; instead of hanging. docs/UI-DESIGN.md §2, §7.3;
+;; instead of hanging. docs/PRODUCT.md, "The window" and the old UI design §7.3 (git history);
 ;; issues #257, #30, #31, #39.
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
 (require "no-front.rkt")   ; then: GUI tests must never take keyboard focus

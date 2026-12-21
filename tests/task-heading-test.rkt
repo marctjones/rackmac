@@ -1,5 +1,5 @@
 #lang racket/base
-;; Heading keyword states (#294 task-heading-states, docs/REPLAN.md E17.M1): a heading line
+;; Heading keyword states (#294 task-heading-states, the old re-plan E17.M1): a heading line
 ;; starting with a keyword of the note's workflow and a space is colored by its state (bold in
 ;; error/warning/success by the word's group: open, in progress, done) and cycled by Mark Done (⇧⌘U),
 ;; the heading-level sibling of the task checkbox (#293). The words are the note's own (#762): its

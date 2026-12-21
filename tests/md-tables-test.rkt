@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Pipe-table editing (#343 md-tables, #414 md-table-editing, #415 md-table-sort,
-;; docs/REPLAN.md E14.M3 Tables): Tab/Shift-Tab realign and navigate, Enter adds/removes a row,
+;; the old re-plan E14.M3 Tables): Tab/Shift-Tab realign and navigate, Enter adds/removes a row,
 ;; Insert/Delete Row/Column restructure the table (header and alignment row always handled), and
 ;; Sort Table by Column sorts the data rows only. Driven through the real (hidden) window and
 ;; keymaps, the same way tests/md-lists-test.rkt drives list editing -- md-lists.rkt is required

@@ -125,7 +125,7 @@ an extension.
   from them. An extension cannot add "Export as ... for the firm".
 - **G6, hook coverage for a document's life is unchecked.** About 28 hook names fire (`text-changed`, `mode-changed`,
   `library-changed`, `external-change-changed`, ...). I did not verify that open, save, close and rename each have one.
-- **G7, no packaging, enable and disable, or docs.** Extensions load from a folder or not at all. `REPLAN.md` planned this
+- **G7, no packaging, enable and disable, or docs.** Extensions load from a folder or not at all. The old re-plan planned this
   for v0.7 (E10, E11). There is no extension manifest beyond `declare-extension!` with an API number.
 - **G8, no promise of stability.** API version 1 exists, but nothing says what changes it.
 
@@ -182,7 +182,7 @@ G5 (an export registry: Word, PDF, Markdown become entries of it), then G6, G7 a
 ### Step 6: say it in the docs
 
 Rewrite the README opening and the repository description (still "Emacs-style desktop editor"), `PRODUCT.md`'s
-"flexibility stays underneath" paragraph, and `docs/TRACKS.md` to describe two layers. Keep "nothing named after
+"flexibility stays underneath" paragraph, and the old tracks board to describe two layers. Keep "nothing named after
 Emacs" in the product text.
 
 ## 6. What a professional extension pack would hold (candidates, not commitments)
@@ -309,7 +309,7 @@ the user-extension check in `lang-test.rkt` is unchanged and passes.
 in the namespace, so a second call registers nothing. A reload is `load-init!`, which also drops the namespace.
 That is right, but nothing says it. `loaded-extensions` now includes the built-ins, so code that assumed it listed only the
 user's files had to change (`tests/lang-test.rkt` now filters with `builtin-extension-names`). Loading from inside
-`Rackmac.app` was checked in a built bundle by BUNDLE (`0273310`): before, Matters and Tags failed there ("instantiate: unknown module"), and now their declarations are attached from the app's registry and the `--smoke` "builtins" check holds it (`docs/BUNDLE-BUILD-NOTE.md`).
+`Rackmac.app` was checked in a built bundle by BUNDLE (`0273310`): before, Matters and Tags failed there ("instantiate: unknown module"), and now their declarations are attached from the app's registry and the `--smoke` "builtins" check holds it (the old bundle build note).
 
 ### 9.3 Awkward or undocumented, not blocking
 
@@ -367,7 +367,7 @@ Neither gap is a missing mechanism. Each is a mechanism that core uses and an ex
   One view per document, kept while the tab is open, released when it closes. The CSV grid (`lang-table.rkt`,
   `table-document%`) and the `.docx` view use exactly this. **What is closed** is everything around it, in §10.3.
 
-Neither host needs a new drawing technology. A self-drawn toolkit (Skia, `docs/UI-DESIGN.md` §5.1, #249 iceboxed) would
+Neither host needs a new drawing technology. A self-drawn toolkit (Skia, the old UI design §5.1 (git history), #249 iceboxed) would
 not close either gap: a surface with nowhere to be placed is as stuck as a native one. (That still holds after the
 owner's 2026-12-13 decision to move to custom controls drawn with `racket/draw`, `docs/TEXT-ENGINE-DESIGN.md` §6: the
 hosts are needed whatever draws them.)
@@ -418,7 +418,7 @@ behaviour is the most coupled.
 collapses with its state saved, refreshes on its hook, runs its default action on Return, appears in Tab order, and
 disappears with nothing left behind after `unload-all-extensions!`.
 
-**Accessibility, stated plainly.** Hosted sections are painted, like the sections they sit beside. `docs/UI-DESIGN.md`
+**Accessibility, stated plainly.** Hosted sections are painted, like the sections they sit beside. The old UI design
 (the accessibility note under §2.1, #399) records that racket/gui's Cocoa `canvas%` publishes no accessibility tree, so
 VoiceOver does not read the Library's lists today. This proposal makes that neither better nor worse. It does make it
 **one** problem: once every section goes through `bench-table%`, one NSAccessibility bridge for that class (the E10 work)
@@ -467,7 +467,7 @@ file), which is a different thing.
      slot is. Native `list-box%` rows are VoiceOver-readable; the bench's painted rows (§10.2) are not.
    - **painted** (the escape hatch): `make-view` returns a `canvas%` subclass the extension paints with `racket/draw`,
      with colors from `ui/tokens.rkt`, which would have to be exported. **This is an owner decision (§7 question 6):**
-     `docs/UI-DESIGN.md`'s scope rule keeps custom painting to "surfaces that are ours anyway".
+     the old UI design's scope rule keeps custom painting to "surfaces that are ours anyway".
 5. First user: move the CSV grid to the exported names only, as Matters was moved for panels. It is the smallest native
    view, and `table-document%` already implements everything in point 1. The `.docx` view moves last, as step 4 says.
 
