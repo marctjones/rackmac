@@ -50,7 +50,7 @@
 ;; HIG's order for the standard items (Close before Save, Export before Revert/Print; Show
 ;; Toolbar, Show Library and Full Screen in View), with Rackmac's own items grouped around them.
 (define golden-prose
-  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
+  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" "Open Recent…" "Clear Recent Files"
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
@@ -85,7 +85,7 @@
 
 ;; A code document: the same menus without Format.
 (define golden-code
-  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
+  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" "Open Recent…" "Clear Recent Files"
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
