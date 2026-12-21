@@ -102,7 +102,7 @@
 ;; the Library's launch function, enabling records `disable-library-index!` as an undo, so unloading the Library stops
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
-         db/base db/sqlite3
+         "db-lazy.rkt"                   ; db/base and db/sqlite3, loaded on the worker's first use
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
          "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
          (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
@@ -329,7 +329,7 @@
              (lambda () (prepare (library-index-writer idx) (cdr (assq name statements))))))
 
 (define (w-exec idx name . args) (apply query-exec (library-index-writer idx) (stmt idx name) args))
-(define (nullable v) (if v v sql-null))
+(define (nullable v) (if v v (the-sql-null)))
 (define (sym v) (and v (symbol->string v)))
 
 (define (library-index-indexed-path? p)

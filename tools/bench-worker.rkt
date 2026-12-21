@@ -1,10 +1,12 @@
 #lang racket/base
 ;; The in-process half of tools/bench.rkt: run as `racket tools/bench-worker.rkt TREE` in a fresh process, with a
 ;; throwaway RACKMAC_HOME. It loads the app the way main.rkt does and prints one line per measurement:
-;;   require MS          requiring rackmac/app.rkt (the core and what it names), compiled code only
+;;   gui MS              requiring racket/gui/base (Racket's own GUI library, before any of Rackmac)
+;;   require MS          requiring rackmac/app.rkt after it (the core and the libraries it names), compiled code only
 ;;   mem-core MB         memory in use after that, after a major collection
-;;   builtin NAME MS     each built-in extension's load, one at a time, in load order
-;;   builtins MS         all of them
+;;   builtins MS         loading every built-in extension, in one batch as a launch does
+;;   builtin NAME MS     each one's share of that (eval.rkt's builtin-load-times), in load order
+;;   builtins-gc MS      of which the garbage collector's time (a major collection lands on whichever built-in is loading)
 ;;   mem-builtins MB     memory in use after the built-ins, after a major collection
 (require "../tests/no-front.rkt")   ; first: never take keyboard focus
 (require racket/path)
@@ -16,6 +18,9 @@
 (define (mb) (collect-garbage) (collect-garbage)
   (real->decimal-string (/ (current-memory-use) 1048576.0) 1))
 
+(define g0 (current-inexact-milliseconds))
+(dynamic-require 'racket/gui/base #f)
+(printf "gui ~a\n" (ms-since g0))
 (define t0 (current-inexact-milliseconds))
 (dynamic-require (build-path tree "rackmac" "app.rkt") #f)
 (printf "require ~a\n" (ms-since t0))
@@ -23,13 +28,13 @@
 
 (define eval.rkt (build-path tree "rackmac" "eval.rkt"))
 (define load-builtin-extensions! (dynamic-require eval.rkt 'load-builtin-extensions!))
-(define names ((dynamic-require eval.rkt 'builtin-extension-names)))
 (define all-t0 (current-inexact-milliseconds))
-(for ([n (in-list names)])
-  (define t (current-inexact-milliseconds))
-  (load-builtin-extensions! #:only (list n))
-  (printf "builtin ~a ~a\n" n (ms-since t)))
+(define gc0 (current-gc-milliseconds))
+(void (load-builtin-extensions!))   ; one batch, as a launch loads them (a batch per built-in would build 18 namespaces)
 (printf "builtins ~a\n" (ms-since all-t0))
+(for ([t (in-list ((dynamic-require eval.rkt 'builtin-load-times)))])
+  (printf "builtin ~a ~a\n" (car t) (real->decimal-string (cdr t) 1)))
+(printf "builtins-gc ~a\n" (- (current-gc-milliseconds) gc0))
 (printf "mem-builtins ~a\n" (mb))
 
 ;; The rest of a launch, as app.rkt's main does it: the window (built, never shown) and one note opened.

@@ -9,8 +9,10 @@
 ;; What it measures:
 ;;   launch-ms            process start to the window built (not shown) and a short note open, as app.rkt's main
 ;;                        does it: require-ms + builtins-ms + window-ms + documents-ms + Racket's own start
-;;   require-ms           requiring rackmac/app.rkt (tools/bench-worker.rkt)
-;;   builtins-ms          loading every built-in extension, and builtin:NAME for each one
+;;   gui-ms               requiring racket/gui/base, Racket's own (tools/bench-worker.rkt)
+;;   require-ms           requiring rackmac/app.rkt after it: the core
+;;   builtins-ms          loading every built-in extension in one batch; builtins-gc-ms the collector's share;
+;;                        builtin:NAME-ms each one's share
 ;;   mem-core-mb          memory in use after the core; mem-builtins-mb after the built-ins
 ;;   NOTE:open-ms         reading a note, building its state and drawing the first frame
 ;;   NOTE:mem-mb          memory in use with that note open
@@ -98,9 +100,11 @@
       (define parts (string-split line))
       (when (pair? parts)
         (case (car parts)
+          [("gui") (record! "gui-ms" (string->number (cadr parts)))]
           [("require") (record! "require-ms" (string->number (cadr parts)))]
           [("mem-core") (record! "mem-core-mb" (string->number (cadr parts)))]
           [("builtins") (record! "builtins-ms" (string->number (cadr parts)))]
+          [("builtins-gc") (record! "builtins-gc-ms" (string->number (cadr parts)))]
           [("mem-builtins") (record! "mem-builtins-mb" (string->number (cadr parts)))]
           [("builtin") (record! (format "builtin:~a-ms" (cadr parts)) (string->number (caddr parts)))]
           [("window") (record! "window-ms" (string->number (cadr parts)))]

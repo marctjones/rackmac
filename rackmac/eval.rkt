@@ -15,6 +15,7 @@
          (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
+         builtin-load-times
          builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
          loaded-extensions eval-namespace extension-ref)
@@ -630,7 +631,16 @@
               [e (in-value (load-builtin! b batch))]
               #:when e)
     e))
+;; How long each built-in's last load took, in ms, oldest first: (list (cons name ms) ...). Measured inside the batch, so
+;; it counts the extension's own modules and what they bring, not the batch's namespace (tools/bench.rkt).
+(define load-times '())
+(define (builtin-load-times) load-times)
 (define (load-builtin! b ns)
+  (define t0 (current-inexact-milliseconds))
+  (begin0 (load-builtin/untimed! b ns)
+    (set! load-times (append (filter (lambda (t) (not (equal? (car t) (car b)))) load-times)
+                             (list (cons (car b) (- (current-inexact-milliseconds) t0)))))))
+(define (load-builtin/untimed! b ns)
   (set! failed (filter (lambda (f) (not (equal? (car f) (car b)))) failed))
   (set! left-out-dependents (filter (lambda (f) (not (equal? (car f) (car b)))) left-out-dependents))
   (set! last-failure #f)
