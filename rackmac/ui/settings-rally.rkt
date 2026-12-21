@@ -15,7 +15,7 @@
 (require racket/class racket/gui/base racket/list
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt"
          "../definition-site.rkt" "../show-definition.rkt"
-         (only-in "settings-dialog.rkt" settings-dialog-height-cap)
+         (only-in "settings-dialog.rkt" settings-dialog-height-cap edit-settings-as-code!)
          "../../rally/obs.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
          "../../rally/controls/simple.rkt" "../../rally/controls/text-input.rkt"
          "../../rally/controls/chooser.rkt" "../../rally/controls/scroll.rkt"
@@ -100,8 +100,6 @@
                    [width 520] [height (settings-dialog-height-cap)] [style '(resize-border)]))
   (define (close) (send dlg show #f))
   (define tree (settings-view #:close close
-                              #:edit-as-code (lambda () (close)
-                                               (when (find-command 'customize-with-code)
-                                                 (run-command/safe 'customize-with-code)))))
+                              #:edit-as-code (lambda () (close) (edit-settings-as-code!))))
   (define surface (new rally-surface% [parent dlg] [tree tree] [theme theme]))
   (values dlg surface))

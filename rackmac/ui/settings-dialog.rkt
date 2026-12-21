@@ -17,13 +17,16 @@
 (require racket/class racket/gui/base racket/list racket/string racket/runtime-path
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
          "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt" "controls/main.rkt")
-(provide make-settings-dialog settings-dialog-height-cap)
+(provide make-settings-dialog settings-dialog-height-cap edit-settings-as-code!)
 
 ;; ---- settings.rkt open in a tab ----------------------------------------------------------------
 ;; The settings file is text first (rackmac/settings.rkt): when it is open in a tab, the tab is the
 ;; text a change is computed from and where its patch goes (rackmac/text-first.rkt).
 (settings-text-reader (lambda (path) (text-first-read path)))
 (settings-file-writer (lambda (path old-text new-text edits) (text-first-write! path new-text edits)))
+
+;; Edit as Code: runs the existing Customize with Code command (both Settings dialogs' button).
+(define (edit-settings-as-code!) (when (find-command 'customize-with-code) (run-command/safe 'customize-with-code)))
 
 (define (friendly-title name) (default-title name))
 ;; A setting's own plain-word label (#424) when it gave one, else its name title-cased.
@@ -123,7 +126,7 @@
   (define buttons (new horizontal-panel% [parent dlg] [alignment '(right center)] [stretchable-height #f]
                        [border (- dialog-border focus-margin)] [spacing (- dialog-spacing (* 2 focus-margin))]))
   (new button-control% [label "Edit as Code"] [parent buttons]
-       [callback (lambda (b e) (send dlg show #f) (when (find-command 'customize-with-code) (run-command/safe 'customize-with-code)))])
+       [callback (lambda (b e) (send dlg show #f) (edit-settings-as-code!))])
   (new button-control% [label "Close"] [parent buttons] [default? #t]
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))

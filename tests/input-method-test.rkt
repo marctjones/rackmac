@@ -84,3 +84,45 @@
   (send v composition-changed! "かな" 0 0)
   (send v on-focus #f)
   (check-equal? (send v get-composition) ""))
+
+;; macOS only: the input method's own calls, sent to the real view as the system would send them,
+;; with Japanese text (the opening of Japanese Wikipedia's article on the language). This checks
+;; the Cocoa half without a person typing: each clause is composed (setMarkedText:selectedRange:,
+;; reading back hasMarkedText, markedRange and the candidate window's rectangle), then committed
+;; (insertText:). Committed text reaches the field as characters, as the test above checks.
+(require ffi/unsafe ffi/unsafe/objc)
+(define-cstruct _NSRange ([location _ulong] [length _ulong]))
+(define-cstruct _NSPoint ([x _double] [y _double]))
+(define-cstruct _NSSize ([width _double] [height _double]))
+(define-cstruct _NSRect ([origin _NSPoint] [size _NSSize]))
+(define (ns s) (tell (objc_lookUpClass "NSString") stringWithUTF8String: #:type _string s))
+(define (settle) (yield) (sleep/yield 0.05) (yield))
+(when (eq? (system-type 'os) 'macosx)
+  (test-case "macOS: the input method's calls compose inline in the field, clause by clause"
+    (define f (new frame% [label "ime"] [width 400] [height 100]))
+    (define tf (new text-field-control% [parent f] [init-value ""]))
+    (check-true (input-method-attached? tf))
+    (define view (send tf get-client-handle))
+    (for ([clause (in-list '(("にほんご" . "日本語") ("は" . "は") ("にほんでつかわれている" . "日本で使われている")
+                             ("げんご" . "言語") ("である" . "である")))])
+      (define reading (car clause))
+      (tellv view setMarkedText: (ns reading) selectedRange: #:type _NSRange (make-NSRange (string-length reading) 0))
+      (settle)
+      (check-equal? (send tf get-composition) reading (format "composing ~a" reading))
+      (check-true (tell #:type _BOOL view hasMarkedText))
+      (define mr (tell #:type _NSRange view markedRange))
+      (check-equal? (NSRange-length mr) (utf16-length reading))
+      (define r (tell #:type _NSRect view firstRectForCharacterRange: #:type _NSRange (make-NSRange 0 1)))
+      (check-true (> (NSSize-height (NSRect-size r)) 0) "the candidate window has somewhere to go")
+      (tellv view insertText: (ns (cdr clause)))
+      (settle)
+      (check-equal? (send tf get-composition) "" (format "committed ~a" (cdr clause)))
+      (check-false (tell #:type _BOOL view hasMarkedText)))
+    ;; Backspace through a composition to nothing: the composition ends, nothing is committed
+    (define before (send tf get-value))
+    (tellv view setMarkedText: (ns "か") selectedRange: #:type _NSRange (make-NSRange 1 0))
+    (settle)
+    (tellv view setMarkedText: (ns "") selectedRange: #:type _NSRange (make-NSRange 0 0))
+    (settle)
+    (check-equal? (send tf get-composition) "")
+    (check-equal? (send tf get-value) before)))
