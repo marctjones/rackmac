@@ -1,4 +1,4 @@
-# Runs the whole test suite on every push and pull request (#284) on macOS and on Linux (GTK, a virtual
+# Runs the whole test suite, started by hand (see `on:` below; it ran on every push until 2026-12-21, #284), on macOS and on Linux (GTK, a virtual
 # display), both gating, and on Windows, which reports and does not gate until it is green
 # (decisions §12, hardening item 12a). macOS, Windows and Linux are equal targets.
 #
@@ -13,9 +13,10 @@
 # anything stale instead of failing with "instantiate-linklet: mismatch".
 name: test
 
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
+# quick check on the laptop, and the full suites run there daily and before develop moves to main.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 # A newer push to the same ref supersedes the older run.
 concurrency:
