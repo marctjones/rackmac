@@ -56,6 +56,8 @@
 ;;       #:open/#:close (default "[" "]").
 ;;   (library-index-search-paths text #:limit #:phrase?)
 ;;                                        -> (listof string?)            ; the same notes, best first, no snippets
+;;   (library-index-skipped)              -> (listof (cons/c string? symbol?)) ; files indexed by
+;;       name only and why: 'cloud-only (never read, #766), 'too-large, 'binary, 'unreadable; by path
 ;;   (library-index-ready?)               -> boolean?                    ; the first pass is done
 ;;
 ;; index-link: path kind target heading resolved pos line context. kind 'wiki, 'file (a Markdown
@@ -87,7 +89,8 @@
 ;; A folder that disappears (an unmounted drive) reads as empty: its rows go, as watch.rkt reports
 ;; its files 'removed, and come back when it does. Indexed files are the kinds `library-files`
 ;; lists (.md .markdown .txt .rkt .py); only Markdown is parsed, the rest are title (file name)
-;; and full text. A file over `library-index-max-bytes` is indexed by name only.
+;; and full text. A file over `library-index-max-bytes`, binary, unreadable or cloud-only
+;; (`library-index-cloud-only?`) is indexed by name only, and `library-index-skipped` says why.
 ;;
 ;; ---- Where, and when it breaks -----------------------------------------------------------------
 ;; The database is <config dir>/library-index.sqlite (platform.rkt's `config-dir`, beside
@@ -126,11 +129,17 @@
          library-index-was-reset? library-index-in-memory?
          library-index-reconcile! library-index-rebuild! library-index-update-file!
          library-index-remove-file! library-index-indexed-path?
-         library-index-schema-version library-index-max-bytes)
+         library-index-schema-version library-index-max-bytes library-index-cloud-only?
+         library-index-skipped)
 
 (define library-index-schema-version 3)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
                                             ; 3: tasks by the outline grammar, every field (#765)
 (define library-index-max-bytes (make-parameter (* 4 1024 1024)))
+;; Whether a file's contents live only in the cloud (a sync client's placeholder); such a file is
+;; indexed by name only and never read. The worker takes the value it had when it started. Until
+;; Rackmac requires rally-platform, nothing here can tell, so the default answers #f (tech-debt
+;; #804: the default becomes rally/platform/files `cloud-only?`).
+(define library-index-cloud-only? (make-parameter (lambda (p) #f)))
 (define batch-size 250)                     ; files per transaction in a reconcile
 
 (define (library-index-file-path) (build-path (config-dir) "library-index.sqlite"))
@@ -165,7 +174,7 @@
 (define schema
   '("CREATE TABLE files (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
        stem TEXT NOT NULL COLLATE NOCASE, title TEXT NOT NULL COLLATE NOCASE,
-       mtime INTEGER NOT NULL, size INTEGER NOT NULL)"
+       mtime INTEGER NOT NULL, size INTEGER NOT NULL, skipped TEXT)"
     "CREATE INDEX files_title ON files(title)"
     "CREATE INDEX files_stem ON files(stem)"
     "CREATE INDEX files_name ON files(name COLLATE NOCASE)"
@@ -303,7 +312,7 @@
   '((delete-fts . "DELETE FROM fts WHERE rowid IN (SELECT id FROM files WHERE path = ?)")
     (delete-file . "DELETE FROM files WHERE path = ?")
     ;; not RETURNING: that needs SQLite 3.35, newer than some macOS releases' system library
-    (insert-file . "INSERT INTO files (path, name, stem, title, mtime, size) VALUES (?, ?, ?, ?, ?, ?)")
+    (insert-file . "INSERT INTO files (path, name, stem, title, mtime, size, skipped) VALUES (?, ?, ?, ?, ?, ?, ?)")
     (last-id . "SELECT last_insert_rowid()")
     (insert-heading . "INSERT INTO headings VALUES (?, ?, ?, ?, ?)")
     (insert-tag . "INSERT INTO tags VALUES (?, ?, ?, ?)")
@@ -338,16 +347,21 @@
   (when st
     (define name (path->string (file-name-from-path key)))
     (define stem (path->string (path-replace-extension (string->path name) #"")))
-    (define text
-      (and (<= (cdr st) (library-index-max-bytes))
-           (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
-             (define-values (t enc eol note) (decode-file (file->bytes key)))
-             (and (not (eq? enc 'binary)) t))))
+    ;; The text, or why it was not read (a cloud-only file is never opened: reading it would
+    ;; make the sync client download it, #766).
+    (define-values (text skipped)
+      (cond
+        [((library-index-cloud-only?) key) (values #f 'cloud-only)]
+        [(> (cdr st) (library-index-max-bytes)) (values #f 'too-large)]
+        [else
+         (with-handlers ([exn:fail:filesystem? (lambda (e) (values #f 'unreadable))])
+           (define-values (t enc eol note) (decode-file (file->bytes key)))
+           (if (eq? enc 'binary) (values #f 'binary) (values t #f)))]))
     (define facts
       (cond [(and text (markdown-path? key))
              (extract-note-facts text (string->path key) name)]
             [else (plain-note-facts name)]))
-    (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st))
+    (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st) (nullable (sym skipped)))
     (define id (query-value (library-index-writer idx) (stmt idx 'last-id)))
     (for ([h (in-list (note-facts-headings facts))])
       (w-exec idx 'insert-heading id (heading-fact-level h) (heading-fact-text h) (heading-fact-pos h) (heading-fact-line h)))
@@ -472,6 +486,12 @@
   (reading idx #f (lambda (r)
                     (define v (query-maybe-row r (string-append "SELECT " note-cols " FROM files f WHERE f.path = ?") (key-of p)))
                     (and v (row->note v)))))
+
+(define (library-index-skipped #:index [idx (current-library-index)])
+  (reading idx '()
+           (lambda (r)
+             (for/list ([v (in-list (query-rows r "SELECT path, skipped FROM files WHERE skipped IS NOT NULL ORDER BY path"))])
+               (cons (vector-ref v 0) (string->symbol (vector-ref v 1)))))))
 
 (define (library-index-notes #:index [idx (current-library-index)])
   (reading idx '() (lambda (r) (map row->note (query-rows r (string-append "SELECT " note-cols " FROM files f ORDER BY f.title, f.path"))))))

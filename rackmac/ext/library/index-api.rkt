@@ -63,6 +63,8 @@
   [library-folders (-> (listof string?))]
   ;; the first pass over the Library is done (before it, queries may answer short)
   [library-index-ready? (-> boolean?)]
+  ;; files indexed by name only, and why ('cloud-only 'too-large 'binary 'unreadable), by path
+  [library-index-skipped (-> (listof (cons/c string? symbol?)))]
   ;; notes: every indexed file, by title; one by path
   [library-index-notes (-> (listof index-note?))]
   [library-index-note (-> path-string? (or/c index-note? #f))]
@@ -98,6 +100,7 @@
 ;; The same queries without #:index: an extension reads the app's index only.
 (define (library-folders) (library-folder-paths))
 (define (library-index-ready?) (i:library-index-ready?))
+(define (library-index-skipped) (i:library-index-skipped))
 (define (library-index-notes) (i:library-index-notes))
 (define (library-index-note p) (i:library-index-note p))
 (define (library-index-headings p) (i:library-index-headings p))

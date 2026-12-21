@@ -306,6 +306,33 @@
 (close-library-index big-idx)
 (delete-directory/files big)
 
+;; ---- files read by name only (#766) -----------------------------------------------------------
+
+(test-case "a cloud-only file is indexed by name and never read; skipped files say why"
+  (define d (normalize (make-temporary-file "rackmac-cloud~a" 'directory)))
+  (define cloud (p d "In the cloud.md"))
+  (define big-note (p d "Big.md"))
+  (define bin (p d "Blob.txt"))
+  (define local (p d "Local.md"))
+  (write! cloud "# Downloaded title\n\n#secret\n")
+  (write! big-note (string-append "# Big\n\n#big\n" (make-string 200 #\x)))
+  (call-with-output-file bin #:exists 'truncate (lambda (o) (write-bytes (bytes 0 1 2 0 255 0) o)))
+  (write! local "# Local\n\n#here\n")
+  (define asked '())
+  (define i (open-library-index 'memory))
+  (parameterize ([library-index-cloud-only? (lambda (f) (set! asked (cons f asked)) (equal? f cloud))]
+                 [library-index-max-bytes 100])
+    (library-index-reconcile! i (list d)))
+  (check-not-false (member cloud asked) "the predicate is asked before a file is read")
+  (check-equal? (library-index-note cloud #:index i) (index-note cloud "In the cloud.md" "In the cloud.md"))
+  (check-equal? (library-index-note-tags cloud #:index i) '())
+  (check-equal? (library-index-note-tags local #:index i) '("here"))
+  (check-equal? (library-index-skipped #:index i)
+                (sort (list (cons cloud 'cloud-only) (cons big-note 'too-large) (cons bin 'binary))
+                      string<? #:key car))
+  (close-library-index i)
+  (delete-directory/files d))
+
 ;; ---- corruption -> rebuild ----------------------------------------------------------------------
 
 (test-case "a garbage file is thrown away and rebuilt, never fatal"
