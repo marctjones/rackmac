@@ -17,9 +17,9 @@
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt"
          "../definition-site.rkt" "../show-definition.rkt"
          (only-in "settings-dialog.rkt" settings-dialog-height-cap edit-settings-as-code!)
-         "../../rally/obs.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
-         "../../rally/controls/simple.rkt" "../../rally/controls/text-input.rkt"
-         "../../rally/controls/chooser.rkt" "../../rally/controls/scroll.rkt" "../../rally/controls/menu.rkt"
+         "../../rally/signal.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
+         "../../rally/controls/simple.rkt" "../../rally/elements/text-input.rkt"
+         "../../rally/controls/chooser.rkt" "../../rally/elements/scroll.rkt" "../../rally/controls/menu.rkt"
          "../../rally/host/gui/surface.rkt" "../../rally/theme/default.rkt"
          (only-in "../../rally/input.rkt" ev-key ev-type) (only-in "tokens.rkt" current-appearance))
 (provide settings-view make-settings-dialog/rally)
@@ -35,14 +35,14 @@
 
 ;; The text a field holds, applied: a number parsed when the default is one; then the field shows
 ;; the value that holds (the new one, or the old one when it was refused).
-(define (commit-text! s text-obs raw)
+(define (commit-text! s text-signal raw)
   (define name (setting-name s))
   (cond
     [(number? (setting-default s))
      (define n (string->number raw))
      (if n (setting-set! name n) (report-error! name (format "~a: ~v is not a number" name raw)))]
     [else (setting-set! name raw)])
-  (:= text-obs (format-value (setting-ref name))))
+  (signal-set! text-signal (format-value (setting-ref name))))
 
 ;; One setting's control, for the grid's second column.
 (define (control-for s)
@@ -62,10 +62,10 @@
        (checkbox label #:checked? (and (setting-ref name) #t) #:enabled? enabled? #:key name
                  #:on-change (lambda (on?) (setting-set! name on?)))]
       [else
-       (define text (obs (format-value (setting-ref name))))
+       (define text (signal (format-value (setting-ref name))))
        ;; one-way binding: the field shows `text`, so typing is stored there as it happens
        (text-input text #:enabled? enabled? #:name label #:key name #:grow 1
-                   #:on-change (lambda (raw) (:= text raw))
+                   #:on-change (lambda (raw) (signal-set! text raw))
                    #:on-enter (lambda (raw) (commit-text! s text raw)))]))
   (if code-site
       (stack #:orientation 'horizontal #:gap 8 #:align 'center

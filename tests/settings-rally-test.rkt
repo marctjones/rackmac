@@ -8,8 +8,8 @@
          "../rackmac/editor.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/appearance.rkt"
          "../rackmac/ui/settings-rally.rkt"
          "../rally/element.rkt" "../rally/root.rkt" "../rally/geom.rkt" "../rally/a11y.rkt"
-         "../rally/controls/simple.rkt" "../rally/controls/text-input.rkt" "../rally/controls/chooser.rkt"
-         "../rally/controls/scroll.rkt" "../rally/controls/menu.rkt"
+         "../rally/controls/simple.rkt" "../rally/elements/text-input.rkt" "../rally/controls/chooser.rkt"
+         "../rally/elements/scroll.rkt" "../rally/controls/menu.rkt" (only-in "../rally/elements/pressable.rkt" pressable-text)
          "../rally/theme/default.rkt" "../rally/host/headless.rkt"
          (only-in "../rackmac/definition-site.rkt" definition-opener first-definition-site set-site! restore-site!))
 
@@ -101,7 +101,7 @@
 (test-case "Edit as Code and Close; Return and Escape close when nothing else takes them"
   (define closed 0) (define edited 0)
   (define-values (tree hl) (open #:close (lambda () (set! closed (add1 closed))) #:edit (lambda () (set! edited (add1 edited)))))
-  (define (button-named s) (findf (lambda (e) (and (button? e) (equal? (prop-ref e 'text) s))) (element-descendants tree)))
+  (define (button-named s) (findf (lambda (e) (and (button? e) (equal? (pressable-text e) s))) (element-descendants tree)))
   (click! hl (button-named "Edit as Code"))
   (check-equal? edited 1)
   (click! hl (button-named "Close"))
@@ -115,7 +115,7 @@
 (test-case "the body scrolls and the buttons stay below it, in a short window"
   (define-values (tree hl) (open #:height 260))
   (define sv (findf scroll-view? (element-descendants tree)))
-  (define close (findf (lambda (e) (and (button? e) (equal? (prop-ref e 'text) "Close"))) (element-descendants tree)))
+  (define close (findf (lambda (e) (and (button? e) (equal? (pressable-text e) "Close"))) (element-descendants tree)))
   (check-true (<= (rect-bottom (element-absolute-bounds close)) 260) "Close is on screen")
   (check-false (memq sv (element-ancestors close)) "Close is outside the scroller")
   ;; Tab through every control: each one the focus reaches is shown
@@ -146,7 +146,7 @@
     (headless-right-click! hl (+ (rect-x b) 8) (+ (rect-y b) (/ (rect-h b) 2)))
     (define m (car (root-overlays r)))
     (check-true (menu? m))
-    (check-equal? (map menu-item-label (prop-ref m 'items)) '("Show Definition"))
+    (check-equal? (map menu-item-label (menu-entries m)) '("Show Definition"))
     (headless-key! hl 'down) (headless-key! hl 'enter))
   (check-equal? opened loc)
   (check-equal? (root-overlays r) '()))
