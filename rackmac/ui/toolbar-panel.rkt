@@ -20,7 +20,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic 
          "../toolbar.rkt" "../command.rkt" "../hook.rkt" "../platform.rkt" "icons.rkt" "layout.rkt"
-         "context-menu.rkt" "definition-menu.rkt" "controls/main.rkt")
+         "context-menu.rkt" "definition-menu.rkt" "controls/main.rkt" "controls/popup-pool.rkt")
 (provide toolbar-panel% toolbar-hint)
 
 (define (toolbar-hint name)
@@ -292,7 +292,7 @@
     (define/public (button-menu name [it #f])
       (define m (or (definition-menu (list (cons 'command name)
                                            (cons 'toolbar-item (cons name (and it (toolbar-item-mode it))))))
-                    (new popup-menu%)))
+                    (fresh-popup-menu)))
       (define remove! (toolbar-remove-handler))
       (when remove!
         (new menu-item% [parent m] [label "Remove from Toolbar"]

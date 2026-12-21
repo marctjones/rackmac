@@ -7,7 +7,7 @@
 ;; control changes the class it makes and little else; callbacks get (control event) with the event
 ;; types racket/gui uses: 'button, 'check-box, 'choice.
 (require racket/class racket/gui/base racket/list racket/math
-         "../gfx.rkt" "../layout.rkt" "look.rkt" "control.rkt")
+         "../gfx.rkt" "../layout.rkt" "look.rkt" "control.rkt" "popup-pool.rkt")
 (provide label-control% button-control% checkbox-control% chooser-control%
          draw-label draw-button draw-checkbox draw-chooser
          label-size button-size checkbox-size chooser-layout
@@ -229,7 +229,7 @@
     (define/override (hit? x y) (>= x bx))
     (define/override (press!)
       (unless (null? items)
-        (define m (new popup-menu%))
+        (define m (fresh-popup-menu))
         (for ([s (in-list items)] [i (in-naturals)])
           (new checkable-menu-item% [label s] [parent m] [checked (eqv? i sel)]
                [callback (lambda (item e) (choose! i))]))

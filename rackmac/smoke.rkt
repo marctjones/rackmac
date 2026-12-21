@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does. Each feature's own
 ;; check is registered by the feature (smoke-registry.rkt; hardening item 11) and runs after the core's.
 (require racket/class racket/list racket/string racket/file ffi/unsafe
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" find-mode)
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" find-mode) (only-in "ui/context-menu.rkt" build-popup-menu editor-menu-groups) (only-in "ui/controls/popup-pool.rkt" popup-closed!)
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -194,8 +194,8 @@
 ;; Windows handles stay flat (#286's smoke, run in CI's windows job). Windows gives a process at most 10,000 USER and
 ;; 10,000 GDI handles; racket/gui never frees a native menu it removes, so a bar rebuilt per change once leaked until a
 ;; reload of every built-in crashed the app. The bar is now updated in place (frame.rkt, menu-model.rkt). Counted after
-;; startup, after the reload of each built-in (check-builtins), and around 100 tab switches: the switches must add
-;; none, and the reload only a few. Elsewhere there is no such limit and no line is printed.
+;; startup, after the reload of each built-in (check-builtins), and around 100 tab switches, each with its right-click
+;; menu (popups are used again, #725): the switches must add none, and the reload only a few. Elsewhere there is no such limit and no line is printed.
 (define (gui-handle-counts)                  ; (cons gdi user), or #f off Windows
   (and (eq? (system-type) 'windows)
        (let ([process ((get-ffi-obj "GetCurrentProcess" (ffi-lib "kernel32") (_fun -> _pointer)))]
@@ -207,7 +207,10 @@
   (define kinds (filter values (list (and (find-mode 'markdown-mode) 'markdown-mode) 'text-mode)))
   (define tabs (for/list ([k (in-list kinds)] [i (in-naturals)])
                  (new-buffer! (format "handles-~a.~a" i (if (eq? k 'markdown-mode) "md" "txt")) #:mode k)))
-  (define (switch!) (for ([b (in-list tabs)]) (set-current-buffer! b)))
+  (define (switch!)                          ; each tab, and its right-click menu built and closed as the GUI does
+    (for ([b (in-list tabs)])
+      (set-current-buffer! b)
+      (popup-closed! (build-popup-menu (editor-menu-groups (send b get-mode))))))
   (switch!)                                  ; warm up
   (define before (gui-handle-counts))
   (for ([_ (in-range 100)]) (switch!))
