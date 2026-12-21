@@ -125,7 +125,7 @@
                    (length (regexp-match-positions* (regexp (string-append "[(]" (regexp-quote c) "[ )]")) text)))))
 
 ;; ---- F7: the lint's ext rule, and rule 4's order ---------------------------------------------------------------------
-(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority)
+(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority opens)
 (define (rank name) (index-where builtins-in-order (lambda (b) (equal? (car b) name))))
 
 ;; The built-ins whose modules `b`'s modules require (another extension's api.rkt, rule 4), lowest load order first:

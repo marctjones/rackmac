@@ -17,6 +17,11 @@
 ;;   (module load-order racket/base (provide priority) (define priority 50))
 ;; Default: priority 100.
 ;;
+;; An extension that is heavy to load and only needed for some files may wait until it is used (#618): it lists the
+;; file extensions it opens, and the app loads it when such a file opens or once the window is up, whichever is
+;; first (eval.rkt's load-deferred-builtins!, ensure-builtin-for-path!):
+;;   (module load-order racket/base (provide priority opens) (define priority 40) (define opens '("docx")))
+;;
 ;; `raco make` does not notice a new file in a directory or a changed priority: a compiled list can be stale in a
 ;; checkout. eval.rkt therefore also lists rackmac/ext/ at run time in a checkout (`scan-extensions`) and loads what
 ;; is on disk; Rackmac.app's build compiles afresh.
@@ -36,7 +41,10 @@
 
   ;; The priority from a source file's `load-order` submodule; the defaults when it has none or
   ;; cannot be read (a file that does not read fails later, at load, with its own message).
-  (define (read-load-order file)
+  (define (read-load-order file) (car (load-order-literals file)))
+  ;; A scan entry's fourth item: the file extensions a deferred extension opens ("docx", no dot), from its `load-order`
+  ;; submodule's `opens`; #f for one that loads at start (#618).
+  (define (load-order-literals file)
     (define forms
       (with-handlers ([exn:fail? (lambda (e) '())])
         (call-with-input-file file
@@ -61,7 +69,11 @@
                                        (ok? (caddr f))))
                  (list (caddr f))))
           (list default)))
-    (car (literal 'priority real? default-priority)))
+    (list (car (literal 'priority real? default-priority))
+          (let ([o (car (literal 'opens (lambda (v) (and (pair? v) (eq? (car v) 'quote) (pair? (cdr v)) (list? (cadr v))
+                                                        (andmap string? (cadr v))))
+                                 #f))])
+            (and o (cadr o)))))
 
   ;; Every extension in directory `ext`: (list name rel priority) in load order, rel relative to ext's
   ;; parent ("ext/matters.rkt", "ext/markdown-inline/main.rkt"). A folder without main.rkt is not an extension.
@@ -79,7 +91,9 @@
                                (string-append (path->string p) "/main.rkt")]
                               [else #f]))]
                       #:when rel)
-            (list (extension-entry-name rel) (string-append "ext/" rel) (read-load-order (build-path ext rel))))
+            ;; (name rel priority opens): one read of the file gives both literals
+            (let ([lits (load-order-literals (build-path ext rel))])
+              (list (extension-entry-name rel) (string-append "ext/" rel) (car lits) (cadr lits))))
           '()))
     (sort entries
           (lambda (a b)
@@ -91,7 +105,8 @@
 
 ;; name: "matters" or "text-tools"; rel: "ext/matters.rkt" (beside the module using the macro);
 ;; mpi: its module path index (a file in a checkout, an embedded name in Rackmac.app).
-(struct builtin (name rel mpi priority) #:transparent)
+;; opens: the file extensions a deferred one opens, or #f (it loads at start).
+(struct builtin (name rel mpi priority opens) #:transparent)
 
 (begin-for-syntax
   ;; rackmac/ext/ beside the module the macro is used in.
@@ -108,10 +123,12 @@
        (with-syntax ([(mpi ...) mpis]
                      [(rel ...) (map (lambda (e) (datum->syntax stx (cadr e))) entries)]
                      [(name ...) (map car entries)]
-                     [(priority ...) (map caddr entries)])
+                     [(priority ...) (map caddr entries)]
+                     [(opens ...) (for/list ([e (in-list entries)])
+                                    (let ([o (cadddr e)]) (if o #`(quote #,o) #'#f)))])
          #'(begin
              (define-runtime-module-path-index mpi rel) ...
-             (define id (list (builtin name rel mpi priority) ...)))))]))
+             (define id (list (builtin name rel mpi priority opens) ...)))))]))
 
 (define-syntax (builtin-compile-deps stx)
   (syntax-case stx ()
