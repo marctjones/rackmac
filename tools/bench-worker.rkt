@@ -60,6 +60,6 @@
 (printf "ready-at ~a\n" (real->decimal-string (current-inexact-milliseconds) 1))
 (printf "mem-launch ~a\n" (mb))
 (define l0 (current-inexact-milliseconds))
-((dynamic-require eval.rkt 'load-deferred-builtins!))
+(void ((dynamic-require eval.rkt 'load-deferred-builtins!)))
 (printf "deferred ~a\n" (ms-since l0))
 (delete-file note)
