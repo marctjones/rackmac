@@ -39,7 +39,7 @@
          (only-in "../../../../rally/elements/text.rkt" text)
          (only-in "../../../../rally/elements/button.rkt" button)
          (only-in "../../../../rally/elements/image.rkt" image)
-         (only-in "../../../../rally/elements/signal-view.rkt" signal-view)
+         (only-in "../../../../rally/elements/signal-view.rkt" keyed-view)
          (only-in "../../../../rally/elements/list-view.rkt" list-view list-view-expand! list-view-scroll-to!)
          (only-in "../../../../rally/controls/menu.rkt" menu menu-item menu-separator))
 (provide (contract-out
@@ -347,7 +347,7 @@
             filter-row
             (header 'recent "Recent") recent-list
             (header 'folders "Folders") folders-list
-            (signal-view sections hosted-element #:key hosted-panel #:gap 2)
+            (keyed-view sections hosted-element #:key hosted-panel #:gap 2)
             (header 'outline "Outline") outline-list
             (header 'linked-from "Linked From") linked-list))
 

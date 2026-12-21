@@ -11,7 +11,7 @@
          (only-in "../../../../rally/signal.rkt" signal signal-ref signal-set! with-transaction)
          (only-in "../../../../rally/layout.rkt" row)
          (only-in "../../../../rally/controls/simple.rkt" text button)
-         (only-in "../../../../rally/elements/signal-view.rkt" signal-view)
+         (only-in "../../../../rally/elements/signal-view.rkt" keyed-view)
          (only-in "../../../../rally/element.rkt" element?))
 
 (define action/c (cons/c string? symbol?))
@@ -57,6 +57,6 @@
 (define (change-banner-view cb)
   (row #:padding 8 #:gap 8 #:align 'center
        (text (change-banner-text cb) #:grow 1 #:min-width 0)
-       (signal-view (change-banner-actions cb)
-                    (lambda (a) (button (car a) #:action (lambda () (change-banner-do-action! cb (cdr a)))))
-                    #:key car #:orientation 'horizontal #:gap 8)))
+       (keyed-view (change-banner-actions cb)
+                   (lambda (a) (button (car a) #:action (lambda () (change-banner-do-action! cb (cdr a)))))
+                   #:key car #:orientation 'horizontal #:gap 8)))
