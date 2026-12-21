@@ -42,7 +42,7 @@
       (define ch (make-channel))
       (thread (lambda () (channel-put ch (note-facts-title
                                           (call-in-worker facts 'extract-note-facts/job (format "# N~a\n" i)
-                                                          (string->path "/n.md") "n"))))))
+                                                          (string->path "/n.md") "n")))))
       ch))
   (check-equal? (map channel-get results) (for/list ([i 6]) (format "N~a" i))))
 
