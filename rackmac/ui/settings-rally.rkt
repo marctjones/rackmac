@@ -1,0 +1,107 @@
+#lang racket/base
+;; The Settings dialog on Rally (the proving slice's port, issue #666): the same rows as
+;; settings-dialog.rkt, built as one Rally tree in one canvas instead of a racket/gui panel tree
+;; with a canvas per control. The view is a function of the registry (`settings-view`), so tests
+;; drive it headless, by keys and clicks, and compare its semantic tree.
+;;
+;; Behaviour kept from settings-dialog.rkt: one row per registered setting, grouped by category in
+;; a scrolling body with the buttons below it; a #:choices setting is a chooser, a boolean a
+;; checkbox, anything else a text field applied on Return (a number parsed first; a bad value
+;; reported and the field put back); a value set by code is shown read-only with "Set by ..." and
+;; Show; Edit as Code and Close (Return closes, Escape closes). Not yet here: the right-click
+;; Show Definition menu (context menus come with Rally M2).
+;;
+;; RACKMAC_RALLY_SETTINGS=1 makes the Settings… command open this one instead.
+(require racket/class racket/gui/base racket/list
+         "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt"
+         "../definition-site.rkt" "../show-definition.rkt"
+         (only-in "settings-dialog.rkt" settings-dialog-height-cap)
+         "../../rally/obs.rkt" "../../rally/element.rkt" "../../rally/layout.rkt"
+         "../../rally/controls/simple.rkt" "../../rally/controls/text-input.rkt"
+         "../../rally/controls/chooser.rkt" "../../rally/controls/scroll.rkt"
+         "../../rally/host/gui/surface.rkt" "../../rally/theme/default.rkt"
+         (only-in "../../rally/input.rkt" ev-key ev-type) (only-in "tokens.rkt" current-appearance))
+(provide settings-view make-settings-dialog/rally)
+
+(define (label-for s) (or (setting-label s) (default-title (setting-name s))))
+(define (format-value v) (if (string? v) v (format "~a" v)))
+
+;; The text a field holds, applied: a number parsed when the default is one; then the field shows
+;; the value that holds (the new one, or the old one when it was refused).
+(define (commit-text! s text-obs raw)
+  (define name (setting-name s))
+  (cond
+    [(number? (setting-default s))
+     (define n (string->number raw))
+     (if n (setting-set! name n) (report-error! name (format "~a: ~v is not a number" name raw)))]
+    [else (setting-set! name raw)])
+  (:= text-obs (format-value (setting-ref name))))
+
+;; One setting's control, for the grid's second column.
+(define (control-for s)
+  (define name (setting-name s))
+  (define label (label-for s))
+  (define code-site (definition-site 'setting-value name))
+  (define enabled? (not code-site))
+  (define control
+    (cond
+      [(setting-choices s)
+       (define pairs (setting-choices s))
+       (define vals (map car pairs))
+       (chooser (map cdr pairs) #:selection (or (index-of vals (setting-ref name)) 0) #:enabled? enabled?
+                #:name label #:key name
+                #:on-change (lambda (el i) (setting-set! name (list-ref vals i))))]
+      [(eq? (setting-contract s) boolean?)
+       (checkbox label #:checked? (and (setting-ref name) #t) #:enabled? enabled? #:key name
+                 #:on-change (lambda (el on?) (setting-set! name on?)))]
+      [else
+       (define text (obs (format-value (setting-ref name))))
+       (text-input text #:enabled? enabled? #:name label #:key name #:grow 1
+                   #:on-enter (lambda (el raw) (commit-text! s text raw)))]))
+  (if code-site
+      (stack #:orientation 'horizontal #:gap 8 #:align 'center
+             control
+             (label (format "Set by ~a" (site-label code-site)) #:style-class 'secondary)
+             (button "Show" #:on-click (lambda (el e) (show-definition! code-site))))
+      control))
+
+;; The whole dialog's content. close: what Close and Escape do; edit-as-code: the other button.
+(define (settings-view #:close close #:edit-as-code edit-as-code)
+  (define categories (sort (remove-duplicates (map setting-category (all-settings))) string<?))
+  (define sections
+    (for/list ([category (in-list categories)])
+      (define rows (filter (lambda (s) (equal? (setting-category s) category)) (all-settings)))
+      (define cells
+        (append*
+         (for/list ([s (in-list rows)] [r (in-naturals)])
+           (define boolean-row? (and (not (setting-choices s)) (eq? (setting-contract s) boolean?)))
+           (list (and (not boolean-row?)
+                      (label (label-for s) #:grid-row r #:grid-column 0 #:align-self 'center))
+                 (let ([c (control-for s)]) (set-prop! c 'grid-row r) (set-prop! c 'grid-column 1) c)))))
+      (stack #:gap 6 #:name category
+             (label category #:style-class 'heading)
+             (apply grid #:columns (list auto (fr 1)) #:rows (for/list ([_ rows]) auto)
+                    #:column-gap 12 #:row-gap 4 (filter values cells)))))
+  (stack #:padding 16 #:gap 12
+         #:on-key (lambda (el e)
+                    (case (and (eq? (ev-type e) 'key-down) (ev-key e))
+                      [(enter escape) (close) #t]
+                      [else #f]))
+         (scroll-view #:grow 1 (apply stack #:gap 16 #:padding 4 sections))
+         (stack #:orientation 'horizontal #:gap 8 #:align 'center
+                (stack #:grow 1)
+                (button "Edit as Code" #:on-click (lambda (el e) (edit-as-code)))
+                (button "Close" #:style-class 'accent #:on-click (lambda (el e) (close))))))
+
+;; Builds the dialog, unshown, as make-settings-dialog does: (values dialog surface).
+(define (follow-appearance) (if (eq? current-appearance 'dark) dark-theme light-theme))
+(define (make-settings-dialog/rally #:theme [theme follow-appearance])
+  (define dlg (new dialog% [label "Settings…"] [parent (ui-parent)]
+                   [width 520] [height (settings-dialog-height-cap)] [style '(resize-border)]))
+  (define (close) (send dlg show #f))
+  (define tree (settings-view #:close close
+                              #:edit-as-code (lambda () (close)
+                                               (when (find-command 'customize-with-code)
+                                                 (run-command/safe 'customize-with-code)))))
+  (define surface (new rally-surface% [parent dlg] [tree tree] [theme theme]))
+  (values dlg surface))

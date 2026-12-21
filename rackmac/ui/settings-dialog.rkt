@@ -14,7 +14,7 @@
 ;; chrome", #536), drawn through the drawing layer: no native control is left. The dialog, its
 ;; layout panels and its scrolling stay racket/gui's; Tab, Return (Close) and Escape are the
 ;; controls' own.
-(require racket/class racket/gui/base racket/list racket/string
+(require racket/class racket/gui/base racket/list racket/string racket/runtime-path
          "../settings.rkt" "../command.rkt" "../editor.rkt" "../hook.rkt" "../text-first.rkt" "layout.rkt"
          "../definition-site.rkt" "../show-definition.rkt" "definition-menu.rkt" "controls/main.rkt")
 (provide make-settings-dialog settings-dialog-height-cap)
@@ -128,11 +128,17 @@
        [callback (lambda (b e) (send dlg show #f))])
   (values dlg (lambda (name) (hash-ref controls name #f))))
 
+(define-runtime-path settings-rally-module "settings-rally.rkt")
+
 (define-command (open-settings)
   #:icon "settings"
   #:aliases ("settings" "preferences" "options" "settings dialog")
   #:help "Open the Settings dialog."
   #:title "Settings…" #:menu "File" #:menu-order 40 #:keys ("Mod-,")
   #:doc "Open the Settings dialog, generated from every registered setting."
-  (define-values (dlg control-for) (make-settings-dialog))
+  ;; RACKMAC_RALLY_SETTINGS=1: the Rally port (settings-rally.rkt, issue #666), to compare
+  (define-values (dlg control-for)
+    (if (getenv "RACKMAC_RALLY_SETTINGS")
+        ((dynamic-require settings-rally-module 'make-settings-dialog/rally))
+        (make-settings-dialog)))
   (send dlg show #t))
