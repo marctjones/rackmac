@@ -102,6 +102,21 @@
   (check-true (front-matter? fm))
   (check-equal? (front-matter-fields fm) '(("matter" . "Roe v. Doe"))))
 
+(test-case "setting a key that holds a block list or a nested map replaces its lines, and only them (#763)"
+  (define t "---\ntags:\n  - a\n  - b\nauthor:\n  name: Ana\n# kept\n\ntitle: T\n---\nbody\n")
+  (check-equal? (apply-edits t (list (front-matter-field-edit t "tags" "x")))
+                "---\ntags: x\nauthor:\n  name: Ana\n# kept\n\ntitle: T\n---\nbody\n")
+  (check-equal? (apply-edits t (list (front-matter-field-edit t "author" "Bo")))
+                "---\ntags:\n  - a\n  - b\nauthor: Bo\n# kept\n\ntitle: T\n---\nbody\n"))
+
+(test-case "a value YAML would read as another type is quoted, so it reads back as the same text (#763)"
+  (define (written v) (apply-edits "body\n" (list (front-matter-field-edit "body\n" "f" v))))
+  (for ([v (in-list '("true" "No" "null" "~" "42" "-1.5" "1e3" "0x1F" ".inf" "a: b" "#x" "[a]" ""))])
+    (check-regexp-match #px"\nf: \"" (written v) v)
+    (check-equal? (front-matter-field (written v) "f") (if (string=? v "") #f v) v))
+  (for ([v (in-list '("Acme" "2027-01-08" "Roe v. Doe" "14:00" "https://example.com/a"))])
+    (check-equal? (written v) (string-append "---\nf: " v "\n---\nbody\n") v)))
+
 (test-case "the contracts refuse a non-string"
   (check-exn exn:fail:contract? (lambda () (front-matter-field 'x "matter")))
   (check-exn exn:fail:contract? (lambda () (front-matter-field-edit "" "matter" 5))))

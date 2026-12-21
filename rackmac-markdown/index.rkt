@@ -16,8 +16,8 @@
 ;; (inline, reference, autolinks, autolink literals) and `wiki-link`s; an image is not a link.
 ;; Tasks are the list items with a task state; a heading with a keyword (TODO/WAITING/DONE)
 ;; is a task too, and a caller finds those among the headings by `heading-keyword`. Front
-;; matter's fields are as its reader left them: #f with no front matter or YAML beyond the
-;; reader; splitting a `tags:` field into tags is the caller's choice. (Design §6.2 calls the
+;; matter's fields are as its reader left them: #f with no front matter, else the entries it
+;; understood (keys it could not read are skipped, never the whole block); splitting a `tags:` field into tags is the caller's choice. (Design §6.2 calls the
 ;; document-level function `front-matter-fields`, but that is already the front-matter
 ;; struct's field accessor, exported by `main.rkt`, so here it is `document-front-matter`.)
 (require racket/contract/base "ast.rkt" "inlines.rkt")

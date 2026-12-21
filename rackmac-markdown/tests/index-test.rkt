@@ -45,7 +45,7 @@
 (test-case "front matter: none, and beyond the reader"
   (check-false (document-front-matter (parse-document "# x\n" #:extensions all-extensions)))
   (check-false (document-front-matter (parse-document "---\na: 1\n---\n" #:extensions no-extensions)))
-  (check-false (document-front-matter (parse-document "---\nnot yaml at all {\n---\n" #:extensions all-extensions)))
+  (check-equal? (document-front-matter (parse-document "---\nnot yaml at all {\n---\n" #:extensions all-extensions)) '())
   (check-equal? (document-front-matter (parse-document "---\na: 1\n---\nbody" #:extensions all-extensions))
                 '(("a" . "1"))))
 

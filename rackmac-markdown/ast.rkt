@@ -43,7 +43,8 @@
 (struct html-block block (kind lines) #:transparent)                      ; leaf
 (struct block-quote block (children) #:transparent)                      ; container
 (struct list-block block (ordered? start-number delimiter tight? children) #:transparent) ; container
-;; task: #f, 'open, 'done, or 'cancelled (the tasks extension: `[ ]`, `[x]`/`[X]`, `[-]`).
+;; task: #f, 'open, 'in-progress, 'done, or 'cancelled (the tasks extension: `[ ]`, `[/]`, `[x]`/`[X]`,
+;; `[-]`; the four kinds of state of docs/OUTLINE-FORMAT.md).
 (struct list-item block (marker-end content-indent task children) #:transparent) ; container
 (struct link-ref-def block (label dest title) #:transparent)             ; leaf, kept in the tree
 
@@ -51,10 +52,13 @@
 ;; per column; `head` a list of table-cells, `rows` a list of lists of table-cells (every row
 ;; padded or cut to the header's width; a padding cell is empty, at its row's end). A table-cell
 ;; is a leaf with inline content, like a paragraph (its `inlines` an inline-cell). Front
-;; matter's `fields` is an alist of string keys, or #f when the YAML is beyond the tiny reader.
+;; matter's `fields` is an alist of string keys to a string or a list of strings, in order: the
+;; entries the small YAML reader understood (#763, decision 18). `skipped` lists the keys of the
+;; entries it did not (a nested map, a multi-line value), or the line itself when it has no key;
+;; they stay in the file as written and cost the note none of its other fields.
 (struct table block (alignments head rows) #:transparent)
 (struct table-cell block (segments inlines) #:transparent)               ; leaf
-(struct front-matter block (fields) #:transparent)
+(struct front-matter block (fields skipped) #:transparent)
 
 ;; --- Inlines ------------------------------------------------------------------------------------
 ;; Spans and tokens as in design §1.2. link/image `kind`: 'inline 'full 'collapsed 'shortcut

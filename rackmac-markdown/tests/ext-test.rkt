@@ -110,13 +110,31 @@
   (check-equal? (front-matter-fields fm) '(("title" . "Matter review") ("tags" "client" "draft") ("attendees" "Ana" "Bo")))
   (check-equal? (front-matter-fields (car (document-children (parse "---\na: \"q\"\nb: []\nc:\n# comment\n...\nx"))))
                 '(("a" . "q") ("b") ("c" . "")))
-  (check-false (front-matter-fields (car (document-children (parse "---\nnot yaml {\n---\n")))))
+  (let ([fm (car (document-children (parse "---\nnot yaml {\n---\n")))])
+    (check-equal? (front-matter-fields fm) '())
+    (check-equal? (front-matter-skipped fm) '("not yaml {")))
   (check-false (front-matter? (car (document-children (parse "---\nunterminated\n")))))
   (check-false (front-matter? (car (document-children (parse "text\n---\na: 1\n---\n")))))
   (check-true (thematic-break? (car (document-children (parse "---\na: 1\n---\n" no-extensions)))))
   (check-equal? (roles-at d 1) '(front-matter markup))
   (check-equal? (roles-at d 10) '(front-matter))
   (check-equal? (document->html (parse "---\na: 1\n---\nbody")) "<p>body</p>\n"))
+
+(test-case "front matter: one key the reader cannot take costs the note no other field (#763)"
+  (define (fm text) (car (document-children (parse text))))
+  (define nested "---\ntype: Matter\nauthor:\n  name: Ana\n  email: a@b.c\ntags: [client, draft]\nsummary: |\n  two\n  lines\nworkflow: TODO WAITING | DOING | DONE | CANCELLED\n---\nbody")
+  (check-equal? (front-matter-fields (fm nested))
+                '(("type" . "Matter") ("tags" "client" "draft") ("workflow" . "TODO WAITING | DOING | DONE | CANCELLED")))
+  (check-equal? (front-matter-skipped (fm nested)) '("author" "summary"))
+  ;; a multi-line plain value, a flow map, an anchor and a list of maps are skipped too
+  (check-equal? (front-matter-skipped (fm "---\na: one\n  two\nb: {x: 1}\nc: &anchor v\nd:\n  - k: v\ne: ok\n---\n"))
+                '("a" "b" "c" "d"))
+  (check-equal? (front-matter-fields (fm "---\na: one\n  two\nb: {x: 1}\nc: &anchor v\nd:\n  - k: v\ne: ok\n---\n"))
+                '(("e" . "ok")))
+  ;; a list at column 0 under its key, quoted values with comments, and a value holding `: `
+  (check-equal? (front-matter-fields (fm "---\ntags:\n- a\n- \"b c\"\nt: \"q\" # note\nu: 'it''s'\n---\n"))
+                '(("tags" "a" "b c") ("t" . "q") ("u" . "it's")))
+  (check-equal? (front-matter-skipped (fm "---\ntitle: Re: lunch\n---\n")) '("title")))
 
 (test-case "tables"
   (define d (parse "| Party | Due |\n| :--- | ---: |\n| Ana | 2026-09-30 |\n| Bo \\| Co |\n"))

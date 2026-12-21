@@ -351,7 +351,8 @@
                  (kids-eq? (table-head o) (table-head n) d)
                  (= (length (table-rows o)) (length (table-rows n)))
                  (for/and ([ro (in-list (table-rows o))] [rn (in-list (table-rows n))]) (kids-eq? ro rn d)))]
-           [(front-matter? o) (and (front-matter? n) (equal? (front-matter-fields o) (front-matter-fields n)))]
+           [(front-matter? o) (and (front-matter? n) (equal? (front-matter-fields o) (front-matter-fields n))
+                                     (equal? (front-matter-skipped o) (front-matter-skipped n)))]
            [(link-ref-def? o)
             (and (link-ref-def? n)
                  (equal? (link-ref-def-label o) (link-ref-def-label n))
@@ -644,5 +645,5 @@
                                (kids (list-item-children b)))]
     [(link-ref-def? b) (link-ref-def s e tk (link-ref-def-label b) (link-ref-def-dest b) (link-ref-def-title b))]
     [(table? b) (table s e tk (table-alignments b) (kids (table-head b)) (map kids (table-rows b)))]
-    [(front-matter? b) (front-matter s e tk (front-matter-fields b))]
+    [(front-matter? b) (front-matter s e tk (front-matter-fields b) (front-matter-skipped b))]
     [else (error 'shift-block "unexpected block ~a" b)]))

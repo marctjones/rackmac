@@ -81,7 +81,7 @@
  list-item? list-item-marker-end list-item-content-indent list-item-task list-item-children
  link-ref-def? link-ref-def-label link-ref-def-dest link-ref-def-title
  table? table-alignments table-head table-rows table-cell?
- front-matter? front-matter-fields
+ front-matter? front-matter-fields front-matter-skipped
  ;; inline nodes
  inline? inline-start inline-end inline-tokens
  ;; the inline text node's predicate is `md-text?`: `text?` is rackmac/text-api's (the immutable text)
