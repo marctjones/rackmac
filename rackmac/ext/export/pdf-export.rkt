@@ -11,7 +11,7 @@
 ;;
 ;; Not done: pdf-dc% writes no /Title, and its cairo surface is private, so the note's title is
 ;; not in the PDF's metadata (the file name carries it).
-(require racket/class racket/gui/base racket/port racket/system racket/string (only-in "../../buffer-caret.rkt" buffer-text)
+(require racket/class racket/draw (only-in "../../host.rkt" choose-file/modal) racket/port racket/system racket/string (only-in "../../buffer-caret.rkt" buffer-text)
          "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "../../theme.rkt"
          "../../ui/tokens.rkt" "../../document-kind.rkt"
          (only-in "office.rkt" reveal-after-export)
@@ -136,7 +136,10 @@
 ;; ---- the command ----------------------------------------------------------------------------
 
 (define ask-pdf-path
-  (make-parameter (lambda (suggested dir) (put-file "Export as PDF" (ui-parent) dir (path->string suggested) "pdf"))))
+  (make-parameter (lambda (suggested dir)
+                    (define ps (choose-file/modal 'save #:title "Export as PDF" #:directory dir #:name (path->string suggested)
+                                                  #:filters (list (list "PDF" (list "*.pdf")))))
+                    (and ps (car ps)))))
 
 (define (docs-dir-of b)
   (define p (send b get-path))

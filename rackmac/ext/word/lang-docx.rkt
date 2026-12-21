@@ -13,7 +13,7 @@
 ;; The tab's own text% holds nothing (G5: no mirror of the document's text); the document claims the
 ;; `own-text` capability, so what reads a buffer's words (word count, the Library's index) goes through
 ;; buffer-caret.rkt's buffer-text to the model. The tab stays locked: nothing is typed into it.
-(require racket/class racket/file racket/list racket/path racket/string "../../mode.rkt" "../../document-view.rkt" "docx-document.rkt" "docx-view.rkt"
+(require racket/class racket/file racket/list racket/path racket/string "../../mode.rkt" "../../document-view.rkt" "docx-document.rkt"
          "docx-comments.rkt"                ; the Comments panel's provider for this Language
          "docx-review.rkt"                  ; Track Changes: the toolbar group, Edit ▸ Track Changes
          "docx-format.rkt"                  ; Bold, Italic, Underline, alignment, lists, styles, links (#449)
@@ -149,8 +149,6 @@
                      (structure-heading-text h)))))
 (register-headings-provider! 'docx-mode docx-headings #:refresh-on 'docx-reprojected)
 
-(when docx-view-available?
-  (docx-view-maker (lambda (doc parent) (new docx-view% [parent parent] [document doc]))))
 
 (define-mode docx-mode
   #:label "Word Document"

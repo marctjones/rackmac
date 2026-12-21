@@ -12,10 +12,10 @@
 ;; it with call-with-answers) and {{cursor}} (removed from the text; the caret lands where it was). Any
 ;; other {{...}} is left exactly as typed -- render-template only ever substitutes the four
 ;; known names.
-(require racket/class racket/gui/base racket/string racket/path racket/file racket/format
+(require racket/class racket/string racket/path racket/file racket/format
          "../../command.rkt" "../../editor.rkt" "../../settings.rkt" "../../platform.rkt" "insert-date.rkt"
          (only-in "../../text-engine/note-view.rkt" set-buffer-note-view!)   ; the note opens Formatted, with Markdown loaded
-         "../../hook.rkt" "../../frame.rkt"
+         "../../hook.rkt" "../../menu-registry.rkt"
          "../library/api.rkt"                 ; the Library's door: the folder, the add-folder question, safe names
          (only-in "../../buffer-api.rkt" buffer-length set-buffer-selection!))
 (provide edit-templates-folder!
@@ -203,22 +203,18 @@ TEXT
 ;; ---- File > New from Template (a submenu, like Open Recent: rebuilt fresh every time it
 ;; opens, so adding or removing a .md file in the folder shows up the next time someone looks) --
 
-(define (populate-templates-menu! m)
+(define (templates-entries)
   (define paths (scan-templates))
-  (cond
-    [(null? paths)
-     (define none (new menu-item% [label "No templates yet."] [parent m] [callback void]))
-     (send none enable #f)]
-    [else
-     (for ([p (in-list paths)])
-       (new menu-item% [label (template-title-for p)] [parent m]
-            [callback (lambda (i e) (create-note-from-template! p))]))]))
+  (if (null? paths)
+      (list (menu-entry "No templates yet." void #:enabled? #f))
+      (for/list ([p (in-list paths)])
+        (menu-entry (template-title-for p) (lambda () (create-note-from-template! p))))))
 
-;; Order 10, the same as New Note: rebuild-menus! (frame.rkt) sorts commands and submenus
+;; Order 10, the same as New Note: the menu bar (rally-app.rkt) sorts commands and submenus
 ;; together by menu-order with a stable sort, and always appends submenus after commands
 ;; within the append it sorts, so at equal order this submenu lands right after the New Note
 ;; command rather than needing an order number of its own.
-(register-submenu! "New from Template" #:menu "File" #:menu-order 10 populate-templates-menu!)
+(register-submenu! "New from Template" #:menu "File" #:menu-order 10 templates-entries)
 
 ;; ---- the palette/start-screen path: pick a template, then the same creation function -----
 

@@ -11,7 +11,7 @@
 ;; and Reject All by Author resolve the selected change's author's. View > Show Comments shows the panel, Edit > New Comment… adds a comment on
 ;; the selection, and Save Review as Note keeps the review on record as a Markdown note beside
 ;; the document (the only way a Markdown note's comments outlive the session).
-(require racket/class racket/gui/base racket/list racket/string racket/path racket/file
+(require racket/class racket/list racket/string racket/path racket/file
          "../../annotations.rkt" "../../panel.rkt" "../../panels.rkt" "../../command.rkt" "../../editor.rkt" "../../hook.rkt"
          "../../fileio.rkt" (only-in "../../date-text.rkt" date-time-string) "../../document-kind.rkt"
          (only-in "../../buffer-api.rkt" replace-range! set-buffer-selection!))
@@ -21,10 +21,10 @@
 ;; Dialogs that ask something are parameters, so tests answer them. (New Comment declares its
 ;; argument instead: tests answer it through `call-with-answers`.)
 (define ask-reply-text
-  (make-parameter (lambda (title) (get-text-from-user title "Reply:" (ui-parent) ""))))
+  (make-parameter (lambda (title) (text-prompt title "Reply:" ""))))
 ;; (title current-text) -> the new text, or #f
 (define ask-edit-text
-  (make-parameter (lambda (title current) (get-text-from-user title "Comment:" (ui-parent) current))))
+  (make-parameter (lambda (title current) (text-prompt title "Comment:" current))))
 
 ;; The document the panel shows: the current one, or #f when none is open (asking for the
 ;; current buffer then would make a placeholder document).

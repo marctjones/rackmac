@@ -5,8 +5,8 @@
 ;; gathers Customize with Code, Reload Extensions and List Extensions out of File and Help
 ;; (docs/REPLAN.md §8), rebuilt from the command registry every time it opens like every other
 ;; submenu here (rackmac/library/open-recent.rkt is the existing example).
-(require racket/class racket/gui/base
-         "../../command.rkt" "../../editor.rkt" "../../frame.rkt")
+(require racket/class
+         "../../command.rkt" "../../editor.rkt" "../../menu-registry.rkt")
 
 (define (find-scratch-pad)
   (for/first ([b (in-list (all-buffers))] #:when (equal? (send b get-name) "Scratch Pad")) b))
@@ -29,12 +29,6 @@
 ;; the menu opens (these three commands have no #:when, so this always matches command-enabled?).
 (define extension-command-names '(customize-with-code reload-init list-extensions))
 
-(define (populate-extensions! m)
-  (for ([name (in-list extension-command-names)])
-    (define c (find-command name))
-    (when c
-      (define item (new menu-item% [label (command-menu-label name)] [parent m]
-                        [callback (lambda (i e) (run-command/safe name))]))
-      (send item enable (command-enabled? c)))))
+(define (extensions-entries) (filter values (map command-menu-entry extension-command-names)))
 
-(register-submenu! "Extensions" #:menu "Tools" #:menu-order 30 populate-extensions!)
+(register-submenu! "Extensions" #:menu "Tools" #:menu-order 30 #:eager? #t extensions-entries)

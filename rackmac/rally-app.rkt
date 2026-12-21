@@ -24,7 +24,9 @@
          "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
          (only-in "text-engine/document.rkt" engine-document-of)
          (only-in "document-view.rkt" document-view<%> buffer-document)
-         (only-in "menu-registry.rkt" menu-scope)
+         (only-in "menu-registry.rkt" menu-scope submenu-specs submenu-spec-title submenu-spec-parent
+                  submenu-spec-order submenu-spec-entries submenu-spec-eager? menu-entry-label
+                  menu-entry-action menu-entry-enabled? menu-entry-checked?)
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
@@ -72,26 +74,47 @@
       (command-checked-title c)
       (command-title c)))
 
-;; Each menu's commands by #:menu-order, a separator where the tens digit (the group) changes.
+;; Each menu's commands by #:menu-order, a separator where the tens digit (the group) changes. An eager
+;; submenu's entries are a group of their own at the submenu's order, until Rally's bar has submenus
+;; (rally#79, rackmac#820); a submenu that is not eager is left off.
+(define (command-item c)
+  (menu-command (label-of c)
+                (let ([n (command-name c)]) (lambda () (run-command/safe n)))
+                #:shortcut (shortcut-of (command-name c))
+                #:enabled? (command-enabled? c)
+                #:checked? (command-checked? c)))
+(define (entry-item e)
+  (if (eq? e 'separator)
+      menu-separator
+      (menu-command (menu-entry-label e) (menu-entry-action e)
+                    #:enabled? (menu-entry-enabled? e) #:checked? (menu-entry-checked? e))))
+
 (define (rally-app-menu-bar)
+  ;; each row: (list order group items), commands one item each, a submenu its entries
   (define by-menu
     (for/fold ([h (hash)]) ([c (in-list (all-commands))]
                             #:when (member (command-menu c) menu-order)
                             ;; a menu scoped to a kind of document (Table) is on the bar only for it
                             #:when (let ([applies? (menu-scope (command-menu c))]) (or (not applies?) (applies?))))
-      (hash-update h (command-menu c) (lambda (l) (cons c l)) '())))
+      (define o (or (command-menu-order c) 99))
+      (hash-update h (command-menu c) (lambda (l) (cons (list o (quotient o 10) (list (command-item c))) l)) '())))
+  (define with-submenus
+    (for/fold ([h by-menu]) ([sm (in-list (submenu-specs))]
+                             #:when (submenu-spec-eager? sm)
+                             #:when (hash-ref h (submenu-spec-parent sm) #f))
+      (define items (map entry-item ((submenu-spec-entries sm))))
+      (if (null? items)
+          h
+          (hash-update h (submenu-spec-parent sm)
+                       (lambda (l) (cons (list (submenu-spec-order sm) (list 'submenu (submenu-spec-title sm)) items) l))))))
   (apply menu-bar
-         (for/list ([title (in-list menu-order)] #:when (hash-ref by-menu title #f))
-           (define cs (sort (hash-ref by-menu title) < #:key (lambda (c) (or (command-menu-order c) 99))))
+         (for/list ([title (in-list menu-order)] #:when (hash-ref with-submenus title #f))
+           (define rows (sort (reverse (hash-ref with-submenus title)) < #:key car))
            (apply bar-menu title
-                  (for/fold ([items '()] [group #f] #:result (reverse items)) ([c (in-list cs)])
-                    (define g (quotient (or (command-menu-order c) 99) 10))
-                    (define item (menu-command (label-of c)
-                                               (let ([n (command-name c)]) (lambda () (run-command/safe n)))
-                                               #:shortcut (shortcut-of (command-name c))
-                                               #:enabled? (command-enabled? c)
-                                               #:checked? (command-checked? c)))
-                    (values (if (and group (not (= g group))) (list* item menu-separator items) (cons item items))
+                  (for/fold ([items '()] [group #f] #:result (reverse items)) ([r (in-list rows)])
+                    (define g (cadr r))
+                    (values (append (reverse (caddr r))
+                                    (if (and group (not (equal? g group))) (cons menu-separator items) items))
                             g))))))
 
 ;; ---- the check dump --------------------------------------------------------------------------------

@@ -242,19 +242,10 @@
     (docx-next-change docx-previous-change)
     (docx-accept-change docx-reject-change docx-accept-all docx-reject-all)
     (docx-markup-all docx-markup-simple docx-markup-none docx-markup-original)))
-(define (populate-track-changes! m)
-  (for ([g (in-list menu-groups)] [i (in-naturals)])
-    (when (> i 0) (new separator-menu-item% [parent m]))
-    (for ([name (in-list g)])
-      (define c (find-command name))
-      (define item
-        (if (command-checked c)
-            (new checkable-menu-item% [label (command-menu-label name)] [parent m] [checked (command-checked? c)]
-                 [callback (lambda (i e) (run-command/safe name))])
-            (new menu-item% [label (command-menu-label name)] [parent m]
-                 [callback (lambda (i e) (run-command/safe name))])))
-      (send item enable (command-enabled? c)))))
-(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 #:eager? #t populate-track-changes!)
+(define (track-changes-entries)
+  (add-between (for/list ([g (in-list menu-groups)]) (filter values (map command-menu-entry g)))
+               '(separator) #:splice? #t))
+(register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 #:eager? #t track-changes-entries)
 (register-menu-group-scope! "Edit" 6 docx-document?)
 
-(require (only-in racket/gui/base separator-menu-item% menu-item% checkable-menu-item%))
+

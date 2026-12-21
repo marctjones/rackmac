@@ -12,7 +12,12 @@
 ;; `source-page-info` is the pure part (a document and an item's reference in, a page number, its
 ;; size, its picture and the boxes out); `draw-source-page!` paints one onto any dc, so both are
 ;; tested without a window.
-(require racket/class racket/gui/base racket/list racket/string net/base64
+(require racket/class racket/draw racket/list racket/string net/base64
+         (only-in "../../../rally/host/window.rkt" open-window window-closed?)
+         (only-in "../../../rally/elements/image.rkt" canvas)
+         (only-in "../../../rally/signal.rkt" signal signal-set!)
+         (only-in "../../../rally/gfx.rkt" ->gfx gfx-set-smoothing! fill-rect! stroke-rect! draw-image! text-extent draw-text!)
+         (only-in "../../theme.rkt" ui-font)
          "model/json.rkt" "model/model.rkt" "model/sync.rkt" "docling-edit.rkt" "docling-view.rkt" "../../hook.rkt" "../../editor.rkt"
          (rename-in "../../ui/tokens.rkt" [token color-token]))
 (provide (struct-out page-info) source-page-info source-page-info-at draw-source-page!
@@ -83,18 +88,18 @@
                 (define bm (read-bitmap (open-input-bytes (base64-decode (string->bytes/latin-1 uri (char->integer #\?) (string-length (car m)))))))
                 (and (send bm ok?) bm))))))
 
-;; Paints `info` (or the reason there is none) on `dc`, `w` by `h` pixels. Returns the rectangle the
-;; page took, (list x y width height), so tests can find the box.
-(define (draw-source-page! dc w h info #:note [note #f])
+;; Paints `info` (or the reason there is none) on surface g (a Rally gfx, or a racket/draw dc a test
+;; hands in), `w` by `h` pixels. Returns the rectangle the page took, (list x y width height), so tests
+;; can find the box.
+(define (draw-source-page! g0 w h info #:note [note #f])
+  (define g (->gfx g0))
   (define margin 12)
-  (send dc set-smoothing 'smoothed)
-  (send dc set-brush (color-token 'line-highlight) 'solid)
-  (send dc set-pen (color-token 'line-highlight) 1 'transparent)
-  (send dc draw-rectangle 0 0 w h)
+  (define font (ui-font))
+  (gfx-set-smoothing! g 'smoothed)
+  (fill-rect! g (color-token 'line-highlight) 0 0 w h)
   (define (say text)
-    (send dc set-text-foreground (color-token 'text-2))
-    (define-values (tw th td ta) (send dc get-text-extent text))
-    (send dc draw-text text (max margin (/ (- w tw) 2)) (/ (- h th) 2)))
+    (define-values (tw th td ta) (text-extent g text font))
+    (draw-text! g text (max margin (/ (- w tw) 2)) (/ (- h th) 2) font (color-token 'text-2)))
   (cond
     [(not info) (say (or note "Put the cursor in a paragraph that came from a page."))
                 #f]
@@ -108,65 +113,49 @@
      (define sh (* scale ph))
      (define x0 (/ (- w sw) 2))
      (define y0 (/ (- h sh) 2))
-     (send dc set-brush "white" 'solid)
-     (send dc set-pen (color-token 'stroke) 1 'solid)
-     (send dc draw-rectangle x0 y0 sw sh)
+     (fill-rect! g (make-object color% 255 255 255) x0 y0 sw sh)
+     (stroke-rect! g (color-token 'stroke) 1 x0 y0 sw sh)
      (cond
-       [bm (send dc draw-bitmap (let ([small (make-bitmap (max 1 (inexact->exact (round sw))) (max 1 (inexact->exact (round sh))))])
-                                  (define sdc (new bitmap-dc% [bitmap small]))
-                                  (send sdc set-smoothing 'smoothed)
-                                  (send sdc set-scale (/ sw (send bm get-width)) (/ sh (send bm get-height)))
-                                  (send sdc draw-bitmap bm 0 0)
-                                  (send sdc set-bitmap #f)
-                                  small)
-                 x0 y0)]
+       [bm (draw-image! g bm x0 y0 #:size (cons sw sh))]
        [else
-        (send dc set-text-foreground (color-token 'text-disabled))
-        (send dc draw-text (format "Page ~a (no page picture in this document)" (page-info-page info)) (+ x0 8) (+ y0 6))])
-     (send dc set-pen (color-token 'accent) 2 'solid)
-     (send dc set-brush (let ([c (make-object color% (send (color-token 'accent) red) (send (color-token 'accent) green) (send (color-token 'accent) blue) 0.18)]) c) 'solid)
+        (draw-text! g (format "Page ~a (no page picture in this document)" (page-info-page info)) (+ x0 8) (+ y0 6)
+                    font (color-token 'text-disabled))])
+     (define accent (color-token 'accent))
+     (define tint (make-object color% (send accent red) (send accent green) (send accent blue) 0.18))
      (for ([bx (in-list (page-info-boxes info))])
-       (send dc draw-rectangle
-             (+ x0 (* scale (vector-ref bx 0))) (+ y0 (* scale (vector-ref bx 1)))
-             (* scale (- (vector-ref bx 2) (vector-ref bx 0))) (* scale (- (vector-ref bx 3) (vector-ref bx 1)))))
+       (define bx0 (+ x0 (* scale (vector-ref bx 0))))
+       (define by0 (+ y0 (* scale (vector-ref bx 1))))
+       (define bw (* scale (- (vector-ref bx 2) (vector-ref bx 0))))
+       (define bh (* scale (- (vector-ref bx 3) (vector-ref bx 1))))
+       (fill-rect! g tint bx0 by0 bw bh)
+       (stroke-rect! g accent 2 bx0 by0 bw bh))
      (list x0 y0 sw sh)]))
 
 ;; ---- the window -------------------------------------------------------------------------------------
+;; A Rally window of its own, its canvas drawing through draw-source-page!. Each
+;; refresh gives the canvas a new drawing, which repaints it.
 
-(define source-frame #f)
-(define source-canvas #f)
-(define last-info #f)
-(define last-note #f)
+(define source-window #f)
+(define drawing (signal (lambda (g w h look) (void))))
 
 (define (current-docling-buffer)
   (define b (current-buffer))
   (and b (docling-document-of b) b))
 
 (define (refresh!)
-  (when (and source-canvas source-frame (send source-frame is-shown?))
+  (when (source-page-open?)
     (define b (current-docling-buffer))
-    (set! last-info (and b (source-page-info-at b)))
-    (set! last-note (cond [(not b) "Open a Docling document."]
-                          [(not last-info) "This paragraph has no position on a page."]
-                          [else #f]))
-    (when b (send source-frame set-label (format "Source Page — ~a" (send b get-name))))
-    (send source-canvas refresh)))
+    (define info (and b (source-page-info-at b)))
+    (define note (cond [(not b) "Open a Docling document."]
+                       [(not info) "This paragraph has no position on a page."]
+                       [else #f]))
+    (signal-set! drawing (lambda (g w h look) (draw-source-page! g w h info #:note note)))))
 
-(define source-page-canvas%
-  (class canvas%
-    (super-new [style '(no-autoclear)])
-    (define/override (on-paint)
-      (define dc (send this get-dc))
-      (define-values (w h) (send this get-client-size))
-      (draw-source-page! dc w h last-info #:note last-note))))
-
-(define (source-page-open?) (and source-frame (send source-frame is-shown?)))
+(define (source-page-open?) (and source-window (not (window-closed? source-window))))
 
 ;; Shows (or brings forward) the source page window for the document in front.
 (define (show-source-page!)
-  (unless source-frame
-    (set! source-frame (new frame% [label "Source Page"] [width 520] [height 700]))
-    (set! source-canvas (new source-page-canvas% [parent source-frame]))
-    (add-hook! 'status-changed refresh!))
-  (send source-frame show #t)
+  (unless (source-page-open?)
+    (set! source-window (open-window (canvas drawing) #:title "Source Page" #:width 520 #:height 700)))
   (refresh!))
+(add-hook! 'status-changed (lambda _ (refresh!)))

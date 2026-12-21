@@ -14,9 +14,9 @@
 ;; fake one and no OS service. It finds nothing until the app turns on the system checker
 ;; (`enable-spell-checking!`, on the launch-enable launch point; macOS's NSSpellChecker, spell-mac.rkt).
 ;; Tests run no launch point, so they never start it.
-(require racket/class racket/gui/base racket/list racket/lazy-require racket/runtime-path
+(require racket/class racket/list racket/lazy-require racket/runtime-path
          "../../command.rkt" "../../editor.rkt" "../../hook.rkt" "../../settings.rkt" "../../platform.rkt"
-         "../../context-menu.rkt" "../../frame.rkt" "../../document-kind.rkt"
+         "../../context-menu.rkt" "../../menu-registry.rkt" "../../document-kind.rkt"
          (only-in "../../smoke-registry.rkt" register-smoke-check!)
          "spell-checker.rkt" "spell-engine.rkt")
 (provide (struct-out spell-checker) null-spell-checker current-spell-checker
@@ -179,17 +179,8 @@
 
 ;; Edit > Spelling ▸ Check Spelling While Typing (checked while on), Check Document Now.
 (define (spelling-menu-items) '(check-spelling-while-typing check-document-now))
-(define (populate! m)
-  (for ([name (in-list (spelling-menu-items))])
-    (define c (find-command name))
-    (define item
-      (if (command-checked c)
-          (new checkable-menu-item% [label (command-menu-label name)] [parent m]
-               [checked (command-checked? c)] [callback (lambda (i e) (run-command/safe name))])
-          (new menu-item% [label (command-menu-label name)] [parent m]
-               [callback (lambda (i e) (run-command/safe name))])))
-    (send item enable (command-enabled? c))))
+(define (spelling-entries) (filter values (map command-menu-entry (spelling-menu-items))))
 
 ;; Menu-order 40: its own group right after Find, where the HIG's Edit menu puts Spelling and
 ;; Grammar (the code editor's line commands follow at 80+, commands.rkt).
-(register-submenu! "Spelling" #:menu "Edit" #:menu-order 40 populate!)
+(register-submenu! "Spelling" #:menu "Edit" #:menu-order 40 #:eager? #t spelling-entries)

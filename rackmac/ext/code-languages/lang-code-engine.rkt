@@ -21,13 +21,14 @@
 ;; `idle-delay` ms with an edit) a request takes the dirty lines and the snapshot they are in; the worker
 ;; (code/worker.rkt) colors them with the Language's colorer (code/colorers.rkt:
 ;; racket-lexer here, Scribble's and Pollen's scanners in their own modules) and builds the new set of
-;; marks; its batches come back through queue-callback and are mapped through the edits made meanwhile.
+;; marks; its batches come back through host.rkt's call-soon and are mapped through the edits made meanwhile.
 ;; So typing never waits on a lexer. Unlike text%, which colors nothing above large-file-threshold, the
 ;; engine colors files of any size. On a 5 MB Racket file (182k colored tokens; tests/code-engine-test.rkt,
 ;; 2026-12-17) the whole file is colored about 3.3 s after typing begins, with 40 keystrokes 50 ms apart
 ;; meanwhile; once colored, a keystroke costs 12 to 15 ms (median; mostly the view's runs copied past
 ;; the edit, layout.rkt) and its line is colored again about 37 ms after it, 20 of them the idle delay.
-(require racket/class racket/gui/base
+(require racket/class
+         (only-in "../../host.rkt" call-soon call-after)
          syntax-color/racket-lexer
          "../../mode.rkt" "../../hook.rkt" "../../lang-plain-text.rkt"
          (only-in "../../backup-restorers.rkt" register-backup-restorer!)
@@ -141,7 +142,7 @@
     [(not d) (void)]
     ;; inside an edit group the state is pending: all of it waits for the group's end (cancelling the
     ;; job now, with no reset, left its token in flight and every later request refused)
-    [(send d in-edit-group?) (queue-callback (lambda () (colors-changed! b)) #f)]
+    [(send d in-edit-group?) (call-after 0 (lambda () (colors-changed! b)))]   ; after the events that end the group
     [else
      (define job (hash-ref jobs d #f))
      (when job (cancel-code-job! job) (hash-remove! jobs d))
@@ -166,12 +167,10 @@
      (cond
        [(not s1) #f]
        [else
-        (define es (current-eventspace))
         (define job
           (make-code-job (editor-state-text s1) regions (state-code-marks s1) colorer
                          #:post! (lambda (set windows final?)     ; on the worker's thread
-                                   (parameterize ([current-eventspace es])
-                                     (queue-callback (lambda () (deliver! d token set windows final?)))))))
+                                   (call-soon (lambda () (deliver! d token set windows final?))))))
         (hash-set! jobs d job)
         (hash-set! job-tokens d token)
         (submit-code-job! job)])]))
@@ -184,7 +183,7 @@
 (define applied (make-weak-hasheq))       ; document -> (cons token windows-applied)
 (define (deliver! d token set windows final?)
   (cond
-    [(send d in-edit-group?) (queue-callback (lambda () (deliver! d token set windows final?)) #f)]
+    [(send d in-edit-group?) (call-after 0 (lambda () (deliver! d token set windows final?)))]
     ;; the document is no longer a code document (its tab changed Language): nothing to color
     [(not (state-has-code-colors? (state-of d))) (void)]
     [else
@@ -199,12 +198,12 @@
        (hash-remove! jobs d)
        (unless (null? (state-code-dirty (state-of d))) (code-colors-schedule!)))]))
 
-;; One timer for every code document, started again by each edit.
+;; One timer for every code document, started again by each edit: the pending tick is cancelled.
 (define idle-delay 20)
-(define timer #f)
+(define cancel-tick #f)
 (define (code-colors-schedule! [delay idle-delay])
-  (unless timer (set! timer (new timer% [notify-callback tick!])))
-  (send timer start delay #t))
+  (when cancel-tick (cancel-tick))
+  (set! cancel-tick (call-after delay (lambda () (set! cancel-tick #f) (tick!)))))
 (define (tick!) (for ([b (in-list (all-buffers))]) (code-colors-request! b)))
 
 (define (maybe-schedule! b) (when (code-doc b) (code-colors-schedule!)))

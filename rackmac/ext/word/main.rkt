@@ -8,7 +8,6 @@
          "docx-render.rkt"
          "docx-review.rkt"
          "docx-theme.rkt"
-         "docx-view.rkt"
          "lang-docx.rkt"
          "docx-lib.rkt")
 (module load-order racket/base (provide priority) (define priority 40))

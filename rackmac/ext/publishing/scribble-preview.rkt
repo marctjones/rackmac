@@ -8,12 +8,12 @@
 ;; a file outside every Library folder asks first. Declining runs nothing. A yes is remembered
 ;; for that file until Rackmac quits, so rebuilding does not ask again; it is never saved.
 ;;
-;; The build runs on a thread; its result comes back to the GUI thread with queue-callback.
+;; The build runs on a thread; its result comes back to the GUI thread with host.rkt's call-soon.
 ;; Failures go to the Activity log through report-error!, never raised into the UI.
 ;;
 ;; For now Preview applies to any document whose file ends in .scrbl; the Scribble Language
 ;; (#419) will be how people reach it.
-(require racket/class racket/gui/base racket/path racket/file racket/string
+(require racket/class (only-in "../../host.rkt" call-soon) racket/path racket/file racket/string
          "../../command.rkt" "../../editor.rkt" "../../hook.rkt" (only-in "../library/api.rkt" library-folder-paths) "scribble-build.rkt")
 (provide preview-document! confirm-run-untrusted-preview preview-building?
          enclosing-library-folder forget-preview-approvals! format-preview-failure)
@@ -22,13 +22,13 @@
 (define confirm-run-untrusted-preview
   (make-parameter
    (lambda (path)
-     (eq? 1 (message-box/custom
-             "Rackmac"
-             (format (string-append "“~a” is not in your Library.\n\n"
-                                    "Preview runs the code in this document to build it. "
-                                    "Only preview documents you trust.")
-                     (file-name-from-path path))
-             "Run Preview" "Cancel" #f (ui-parent) '(caution default=2) 2)))))
+     (confirm-prompt
+      "Rackmac"
+      (format (string-append "“~a” is not in your Library.\n\n"
+                             "Preview runs the code in this document to build it. "
+                             "Only preview documents you trust.")
+              (file-name-from-path path))
+      "Run Preview" "Cancel"))))
 
 ;; Resolves links on both sides (on macOS the temporary folder is itself behind a link), falling
 ;; back to the plain complete path for a folder that does not exist.
@@ -115,7 +115,7 @@
              (with-handlers ([(lambda (e) #t)
                               (lambda (e) (scribble-failed 'setup (if (exn? e) (exn-message e) (format "~e" e)) #f #f))])
                (build-scribble p #:read-roots (if lib (list lib) '()))))
-           (queue-callback (lambda () (report! key name r stale?)))))])]))
+           (call-soon (lambda () (report! key name r stale?)))))])]))
 
 (define-command (preview-document)
   #:when (lambda () (scrbl-path? (send (current-buffer) get-path)))

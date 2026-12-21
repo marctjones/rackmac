@@ -10,7 +10,7 @@
 ;;                goes to the worker (text-engine/spell-worker.rkt) with the checker and the words
 ;;                ignored, captured here on the GUI thread
 ;;   the worker   checks the snapshot in chunks of whole lines and posts batches, which come back
-;;                here through queue-callback, so they are applied on the GUI thread, between events
+;;                here through host.rkt's call-soon, so they are applied on the GUI thread, between events
 ;;   a batch      an effect: the field maps it through every edit made since the snapshot and
 ;;                replaces the marks in the lines it checked; the view draws them (a wavy underline)
 ;;
@@ -20,7 +20,8 @@
 ;;
 ;; Check Document Now runs the same check on the GUI thread, all at once (an explicit command,
 ;; which then selects the next misspelling and says how many there are).
-(require racket/class racket/gui/base racket/list
+(require racket/class racket/list
+         (only-in "../../host.rkt" call-soon call-after)
          "spell-checker.rkt" "../../hook.rkt" "../../mode.rkt" "../../settings.rkt"
          (only-in "../../editor.rkt" all-buffers messages-buffer?)
          (only-in "../../buffer.rkt" large-file-threshold)
@@ -106,13 +107,11 @@
      (cond
        [(not s1) #f]
        [else
-        (define es (current-eventspace))
         (define snap (editor-state-text s1))
         (define job
           (make-job d snap regions
                     (lambda (rs found final?)   ; on the worker's thread
-                      (parameterize ([current-eventspace es])
-                        (queue-callback (lambda () (deliver! d token snap rs found final?)))))
+                      (call-soon (lambda () (deliver! d token snap rs found final?))))
                     (language-mask-for b snap)))
         (hash-set! jobs d job)
         (submit-spell-job! job)])]))
@@ -123,7 +122,7 @@
 (define (deliver! d token snap rs found final?)
   (cond
     [(send d in-edit-group?)
-     (queue-callback (lambda () (deliver! d token snap rs found final?)) #f)]
+     (call-after 0 (lambda () (deliver! d token snap rs found final?)))]   ; after the events that end the group
     [else
      (define s (state-of d))
      (define ignored (hash-ref ignored-words d (hash)))
@@ -157,11 +156,11 @@
 ;; ---- the timer: one for every engine document, first after typing pauses -------------------------
 
 (define idle-delay 300)
-(define timer #f)
+(define cancel-tick #f)
 (define (engine-spell-schedule! [delay idle-delay])
   (when (typing-check?)
-    (unless timer (set! timer (new timer% [notify-callback tick!])))
-    (send timer start delay #t)))
+    (when cancel-tick (cancel-tick))
+    (set! cancel-tick (call-after delay (lambda () (set! cancel-tick #f) (tick!))))))
 (define (tick!)
   (when (typing-check?)
     (for ([b (in-list (all-buffers))]) (engine-spell-request! b))))
