@@ -1,7 +1,8 @@
 # Rackmac's architecture
 
 _Status: adopted by the owner on 2026-12-21 ([DECISIONS.md](DECISIONS.md), entry 1). This is the target
-architecture. The code on `develop` does not have it yet: today's core (`rackmac/*.rkt`) is the old design and is
+architecture. Its kernel is built beside the old core, as the package `rackmac-kernel` (Core 1); the app does not use it
+yet: today's core (`rackmac/*.rkt`) is the old design and is
 replaced stage by stage (§8). Where this page and an older design document disagree, this page wins._
 
 _The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, transactions, registry, scope, commands,
@@ -122,7 +123,7 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | Package | Contents | May require |
 |---------|----------|-------------|
 | the text package (in Rally's repository; name open) | rope, changes, history, markers, decorations | `racket/base` libraries only |
-| `rackmac-kernel` (working name) | the seven concepts | the text package |
+| `rackmac-kernel` | the seven concepts | the text package |
 | `rackmac-services` | the default services | the kernel, Rally |
 | `rackmac` | the shell (a view of the workspace value) and the built-in extensions | all of the above |
 | format libraries (`rackmac-markdown`, `rackmac-docx`, ...) | readers, writers and models | no part of the editor |

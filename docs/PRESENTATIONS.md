@@ -1,11 +1,13 @@
 # Presentations
 
-_Status: signed by the owner on 2026-12-21, 15:52 UTC (issue #873, milestone Core 0). Part of the adopted
-architecture ([ARCHITECTURE.md](ARCHITECTURE.md) §2.3, [DECISIONS.md](DECISIONS.md) entry 1). Nothing here is built.
-It replaced `TEXT-FIRST-SURFACES-DESIGN.md` and `VIEW-API-DESIGN.md`, deleted when it was signed (DECISIONS.md
-entry 6); git history keeps both. Its siblings:
-`KERNEL.md` (values, transactions, registry, scope, commands, time), `TRUST.md`, `SERVICES.md`, `DATA-IDIOMS.md`,
-and Rally's `docs/DESIGN.md`. Where this page and an older design document disagree, this page wins._
+_Status: signed by the owner on 2026-12-21, 15:52 UTC (issue #873, milestone Core 0). Part of the adopted architecture
+([ARCHITECTURE.md](ARCHITECTURE.md) §2.3, [DECISIONS.md](DECISIONS.md) entry 1). The kernel's half (§3, §4, §5, §8.2,
+§9's data and §11's first three rules) is built, as `rackmac-kernel` (Core 1); where building it changed a name the
+page is corrected, and KERNEL.md §15 has the reasons. The rest is not built. It replaced
+`TEXT-FIRST-SURFACES-DESIGN.md` and `VIEW-API-DESIGN.md`, deleted when it was signed (DECISIONS.md entry 6); git
+history keeps both. Its siblings: `KERNEL.md` (values, transactions, registry, scope, commands, time), `TRUST.md`,
+`SERVICES.md`, `DATA-IDIOMS.md`, and Rally's `docs/DESIGN.md`. Where this page and an older design document disagree,
+this page wins._
 
 ## 1. What this specifies
 
@@ -182,8 +184,15 @@ types go with it.
   #:noun       "file"               ; prompts: "Choose a file", "No file here"
   #:read       string->file-ref     ; optional: typed text -> value or #f
   #:candidates open-and-recent-files ; optional: context -> sequence of presented values
-  #:default    open-file)           ; optional: the command a click or Return runs on it
+  #:default    open-file            ; optional: the command a click or Return runs on it
+  #:reference   file-ref->string    ; optional: (value workspace) -> a datum a recording can write, or #f
+  #:dereference string->file-ref*   ; optional: (datum workspace) -> the value, or #f
+  #:examples   (list a-file)        ; values of the type; each must pass the parent's contract
+  #:doc        "A file in the Library or on disk.")
+;; binds file-type, and registers it under the name file
 ```
+
+The form binds `file-type`, not `file`, because `file` or `task` is often already the struct's name.
 
 `presentation-type` is an immutable struct with those fields and a `name` (symbol). The kernel needs only
 `presentation-type?`, `presentation-type-name` and `presentation-type-accepts?` (`KERNEL.md`, commands).
@@ -206,10 +215,11 @@ types go with it.
 
 ### 4.2 The built-in types
 
-The kernel registers only what it needs for its own commands: `value` (anything presentable, the root of the
-forest), `text` (a string or rope), `text-range` (a range in a text-kind document), `document` (a docref),
-`command`, `number`, `string`, `boolean`. Every other type (file, folder, task, heading, table row, link, setting,
-key binding, extension) belongs to the extension or service that defines its kind.
+The kernel registers only what it needs for its own commands: `value` (anything presentable, the root of the forest),
+`text` (a string or rope), `text-range` (a range in a text-kind document), `document` (a document's record: what a
+command needs of a document is its version and value, and the docref is in the record), `number`, `string`, `boolean`,
+`symbol`. Each is bound with `-type` (`document-type`). Every other type (file, folder, task, heading, table row,
+link, setting, key binding, extension) belongs to the extension or service that defines its kind.
 
 ## 5. The element-to-value link
 
@@ -244,7 +254,8 @@ Roots are `KERNEL.md`'s: a transaction names a root, never a path. The settings 
 docref (`settings-docref`), not a root of their own. Paths are this page's: a kind that changes something at a path
 builds that change itself, as its home (§7.5). A path step is a `present-key` of a part, so an address survives
 reordering and insertion. A text range is not addressed by a path: the `text-range` type's value is
-`(text-range docref start end)` with markers from the text package, so it moves with edits (`KERNEL.md`, markers).
+`(text-range docref from to)`, plain positions in the version it was taken from; a command's transaction is against that
+version, so `change-rebase` moves it past later edits (`KERNEL.md` §4.1).
 
 Values that are not stored anywhere (a search result list, an Explain page, a command's output) live in the
 workspace under the surface that shows them: their root is `'workspace` and the path names the surface. They can be
@@ -252,7 +263,7 @@ copied, found and used as arguments; they cannot be edited, because nothing owns
 
 ### 5.3 Resolving an address
 
-`(resolve-address store a) -> (or/c presentable? #f)` walks the root's current value by `present-parts` and
+`(resolve-address workspace a) -> (or/c presentable? #f)` walks the root's current value by `present-parts` and
 `present-key`. A command that receives a stale `presented` resolves its address and works on the current value; if
 the address no longer resolves (the row was deleted), the command's argument is missing and it is asked for again
 or refused with "This item no longer exists". Recordings replay through the same function (§10).
@@ -384,9 +395,9 @@ row of the Today view are the same command receiving a `task`.
 
 A command's argument of type `T` that the caller did not supply is filled in this order:
 
-1. **The subject.** If one argument is the command's subject (by default its first argument; `define-command`'s
-   `#:subject` names another), it takes `focus` when `focus` is accepted by `T`. An argument of type
-   `(listof T)` takes `selection` when every selected value is accepted, else `(list focus)`.
+1. **The subject.** An argument declared `#:from-subject` takes `focus` when `T` accepts it (or `range`, for a
+   `text-range`). One declared `#:many` as well takes `selection` when every selected value is accepted, else
+   `(list focus)`.
 2. **Ask, offering the screen first.** The picker opens for the argument with the noun as its prompt. Its first
    candidates are the presented values **visible on screen** that `T` accepts, nearest the focus first; then the
    type's `#:candidates`; then typed text read by `#:read`. So "Move to Folder" offers the folder visible in the
@@ -401,12 +412,11 @@ Gathering the visible candidates reads the semantics of the elements in view (ro
 
 Right-clicking a value lists the commands whose subject type accepts it and whose condition holds in that context,
 grouped by owner, with the type's `#:default` first. The same list is the palette filtered to "commands for this
-item". A selection of several values lists the commands that take `(listof T)`, or that take `T` and can run once
-per value (`#:each? #t` in `define-command`).
+item" (`commands-for`). A selection of several values lists the commands that take `#:many` of a type that accepts each.
 
 For speed, the registry keeps an index from type name to the commands whose subject has that type; applicability
 walks the value's types up the parent chain and tests each command's condition. Target: the menu for a value with
-500 registered commands is built in under 5 ms (measured in stage 1, issue #883).
+500 registered commands is built in under 5 ms (held by a test of the kernel, #883).
 
 A click on an inline value (a link, a checkbox) and Return on a row run the type's `#:default` command with the
 value as its subject.
@@ -499,9 +509,9 @@ All of it is exported with `contract-out`, has a Scribble entry with a running e
 | Module | Package | Provides |
 |--------|---------|----------|
 | `presentation.rkt` | `rackmac-kernel` | `gen:presentable`, `presentable?`, `presentable-implements?`, the seven methods, `presented-text/c`, `presented-text->string`, `parts->text`, `text-problem`, the stand-in text |
-| `presentation-type.rkt` | `rackmac-kernel` | `define-presentation-type`, `presentation-type`, `presentation-type?`, `presentation-type-name`, `presentation-type-accepts?`, `presentation-type-parent`, the built-in types |
-| `presented.rkt` | `rackmac-kernel` | `presented`, `address`, `resolve-address`, `subject` |
-| `presentations.rkt` | `rackmac-kernel` | `define-presentation`, `define-inline-presentation` as registry kinds (data only: the kernel stores the procedures and never calls Rally) |
+| `presentation-type.rkt` | `rackmac-kernel` | `define-presentation-type`, `presentation-type`, `presentation-type?`, `presentation-type-name`, `presentation-type-accepts?`, `presentation-type-parent`, `presentation-type-ancestors`, the built-in types |
+| `presented.rkt` | `rackmac-kernel` | `presented`, `present-root`, `refresh-presented`, `address`, `resolve-address`, `subject`, `text-range` |
+| `presentations.rkt` | `rackmac-kernel` | `define-presentation`, `define-inline-presentation` as registry kinds, `presentations-for` (data only: the kernel stores the procedures and never calls Rally) |
 | `surface-commands.rkt` | `rackmac-services` | Copy, Select All, Find, Open as Document, Edit as Text, Apply, the default context menu and the "act on" palette |
 | `presentation-bridge.rkt` | `rackmac` (the shell) | `presented->semantics`, building the `subject` from Rally's focus, `find-presenting` for tests |
 
@@ -517,7 +527,7 @@ Main signatures:
 (present-part-ref v key)         (-> presentable? any/c (or/c presentable? #f))
 (parts->text parts)              (-> (sequence/c presentable?) string?)
 (presentation-type-accepts? t v) (-> presentation-type? any/c boolean?)
-(resolve-address store a)        (-> store? address? (or/c presentable? #f))
+(resolve-address w a)            (-> workspace? address? (or/c presentable? #f))
 (presented->semantics p #:role r ...)  (->* (presented? #:role symbol?) (...) semantics?)
 ```
 

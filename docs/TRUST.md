@@ -1,10 +1,12 @@
 # Trust: layers, the manifest, consent and the capability broker
 
-_Status: signed by the owner on 2026-12-21 at 15:52 UTC (#874), together with [SECURITY.md](../SECURITY.md). It specifies concept 6 of [ARCHITECTURE.md](ARCHITECTURE.md),
-"Layers of trust", for the new kernel. Nothing here is built yet; the old core's guard (`rackmac/capabilities.rkt`)
-is not this design and is not a security boundary ([SECURITY.md](../SECURITY.md), "Known gaps"). The kernel's own
-pieces this page relies on (the owner record, `current-owner`, `call-as-owner`, load and unload, the `capability?`
-struct, transactions) are specified in `KERNEL.md`; this page states what trust requires of them._
+_Status: signed by the owner on 2026-12-21 at 15:52 UTC (#874), together with [SECURITY.md](../SECURITY.md). It
+specifies concept 6 of [ARCHITECTURE.md](ARCHITECTURE.md), "Layers of trust", for the new kernel. The kernel's part
+is built (`rackmac-kernel`, Core 1: owners, the one invoker, limits, the manifest reader, the loader); consent and
+the broker are not. The old core's guard (`rackmac/capabilities.rkt`) is not this design and is not a security
+boundary ([SECURITY.md](../SECURITY.md), "Known gaps"). The kernel's own pieces this page relies on (the owner record,
+`current-owner`, `call-as-owner`, load and unload, the `capability?` struct, transactions) are specified in
+`KERNEL.md`; this page states what trust requires of them._
 
 ## 1. What this page decides
 

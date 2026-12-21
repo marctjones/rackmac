@@ -252,6 +252,13 @@ package; the Windows and Linux packages are not built yet.
   PNG tiles without a window, for before-and-after images.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
+- `rackmac-kernel/` (docs/KERNEL.md, Core 1) is the new core: values, transactions, presentations, commands, the registry
+  and scope, layers of trust, and time, with no window and no other dependency than rackmac-text. Nothing in `rackmac/`
+  may require it, nor it `rackmac/` (`tools/layers.rkt`). `raco test rackmac-kernel` runs its tests; they need rackcheck
+  and `rackmac-lens`. Two of them are gates: every export has a contract and a manual entry with a running example
+  (`rackmac-kernel/tests/interface-test.rkt`), and the order of the modules and the three boxes of state are fixed
+  (`rackmac-kernel/tests/layering-test.rkt`). `racket rackmac-kernel/bench/keystroke.rkt --gate` is the 1 ms keystroke gate, for the
+  reference Mac's quick check. The manual: `raco scribble --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`.
 - `rackmac-lens/` (docs/PRESENTATIONS.md §3.6) is a tiny sibling package, `racket/base` only: the
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.

@@ -1,10 +1,12 @@
 # The kernel
 
 _Status: signed by the owner on 2026-12-21 (issue #872, milestone Core 0). It specifies the kernel that
-[ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Nothing here is built yet. Where
-this page and an older design note disagree, this page wins. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
-`COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted;
-§12 carries every condition of theirs that outlives the old core, and git history keeps them._
+[ARCHITECTURE.md](ARCHITECTURE.md) adopts ([DECISIONS.md](DECISIONS.md), entry 1). Stage 1 (milestone Core 1) built it
+as `rackmac-kernel/`, and this page was corrected where building it showed a gap; §15 lists those corrections with
+their reasons. Its manual, `rackmac-kernel/scribblings/`, has every public binding with a running example. Where this
+page and an older design note disagree, this page wins. The five notes it replaced (`COMMAND-ARGS-DESIGN.md`,
+`COMMAND-CONTEXT-DESIGN.md`, `REGION-KEYMAP-DESIGN.md`, `EXT-LOADER-DESIGN.md`, `TEXT-API-DESIGN.md`) are deleted; §12
+carries every condition of theirs that outlives the old core, and git history keeps them._
 
 The kernel is the seven concepts of ARCHITECTURE.md §2 as code: one package, no GUI, a contract on every public
 binding. This page gives each public binding its contract, with Racket sketches. The sketches are the shape, not the
@@ -36,18 +38,25 @@ Contracts are written as they go in `contract-out`. `docref?`, `owner?` and the 
 ```
 rackmac-kernel/
   info.rkt
-  main.rkt            ; re-exports the E and S bindings of the seven modules
+  main.rkt            ; re-exports the public modules
   value.rkt           ; 1  Value: docref, gen:document, document kinds, documents, the workspace, the text kind
-  transaction.rkt     ; 2  Transaction: gen:change, transactions, the store, commit, the stream, history
-  presentation.rkt    ; 3  Presentation: the kernel's half of PRESENTATIONS.md
+  transaction.rkt     ; 2  Transaction, the pure half: gen:change, transactions, applying one, history
+  store.rkt           ; 2  Transaction, the running half: the store, commit!, the stream
+  presentation.rkt    ; 3  Presentation: gen:presentable (PRESENTATIONS.md)
+  presented.rkt       ; 3  presented, address, subject
+  presentation-type.rkt ; 3  presentation types
+  presentations.rkt   ; 3  richer presentations, as registry data
   command.rkt         ; 4  Command: define-command, arguments, context, invocation, recording steps
-  registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps
-  scope.rkt           ; 5  Scope: scopes, the scope chain, resolve
-  owner.rkt           ; 6  Layers of trust: owners, call-as-owner, load and unload, capability?
+  registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
+  scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
+  owner.rkt           ; 6  Layers of trust: owners, unloading, limits, exceptions, capability?
+  loader.rkt          ; 6  the manifest, and loading a unit
+  hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
-  private/            ; helpers shared by the seven modules
-  scribblings/        ; one Scribble manual, a section per module
+  private/            ; the implementation, with plain provides; the public modules put the contracts on
+  scribblings/        ; one Scribble manual, a section per concept
   tests/              ; rackunit and rackcheck, headless
+  bench/              ; keystroke.rkt, the gate of §10.2
 ```
 
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
@@ -56,9 +65,10 @@ rackmac-kernel/
 repository under a neutral name). **It never requires** Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
-**Module order.** `value` < `transaction` < `presentation` < `registry` < `scope` < `owner` < `command` < `time`.
-A module requires only modules before it. `registry.rkt` needs owners only as opaque ids, so it takes `owner?`
-from `private/owner-id.rkt`.
+**Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
+modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
+presentable, value, transaction, registry, resolve, invoker, register, kinds, presentation type, store, hook, command,
+loop, task, loader. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -69,17 +79,23 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
    TEXT-API's three text readers were (§12.5). Struct predicates and accessors are exported through
    `struct-out` inside `contract-out` with field contracts; constructors are never bare.
 2. **Values are immutable.** Structs are immutable and `#:transparent` unless they hide a representation (then
-   `#:authentic`, with `gen:equal+hash` where equality matters). No mutable struct field and no `set!` outside the
-   three boxes of §2.3.
+   `#:authentic`, with `gen:equal+hash` where equality matters). **A struct whose fields say who did something, or what
+   someone may do, is opaque and `#:sealed`** (`origin`, `transaction`, `context`): `struct-info` on a transparent one,
+   or a subtype of an open one, hands any code a constructor. No mutable struct field and no `set!` outside the three
+   boxes of rule 3.
 3. **The kernel holds exactly three pieces of mutable state:** the store's box (§4.4), the registry's box (§6.1)
-   and the log's ring of recent commits and runs (§4.6, §10.1). Owners hold no mutable state: what an owner
-   registered is found in the registry by its owner field (§9.3). The contract test reads the expanded modules and fails on any other `set!`,
-   `box`, mutable hash or mutable struct field.
-4. **Ambient context is a parameter**: `current-owner`, `current-run`, `current-answers`. Never a module-level
-   variable.
+   and the invoker's log of strikes and recent reports (§9.2, §7.6). The recent commits and runs (§4.6, §10.1) are in
+   the store's value, so one update changes them with the workspace. Owners hold no mutable state: what an owner
+   registered is found in the registry by its owner field (§9.3). `tests/layering-test.rkt` reads the modules and fails
+   on any other `set!`, `box`, mutable hash or mutable struct field. (The loop's queue is the argument of a thread's
+   loop, §10.1.)
+4. **Ambient context is a parameter**: the owner, the run, the answers a test supplies. The parameters are private; what
+   is public reads them (`current-owner`, `current-run-id`) or binds one for a call (`call-with-answers`). Never a
+   module-level variable.
 5. **Errors** are raised with `raise-argument-error` and its relatives, or by contracts. The kernel defines
-   `exn:fail:kernel` and three subtypes: `exn:fail:kernel:stale` (a commit against a moved-on version),
-   `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter or the trust layer refused).
+   `exn:fail:kernel` and four subtypes: `exn:fail:kernel:stale` (a commit against a moved-on version),
+   `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter or the trust layer refused),
+   `exn:fail:kernel:owner` (an owner's code failed; it holds the owner and the cause).
    Cancel and Stop are not `exn:fail` (§7.3, §9.3).
 6. **Every public binding has a Scribble entry with a running `@examples` block**, and a test checks that each
    export of each module has one (#878).
@@ -108,8 +124,10 @@ A **root** is something a transaction can name: one open document, or the worksp
 | `root?` | `(-> any/c boolean?)` | E | `(or/c docref? 'workspace)` |
 | `settings-docref` | `docref?` | E | the person's settings document, always open (§3.6) |
 
-A docref is made only by the kernel, when a document opens (§3.5), and is never reused in one run. It does not
-survive a restart; recovery and recordings name a document by its source path (`SERVICES.md`, recovery).
+A docref is made only by the kernel, when a document opens (§3.5), and is never reused in one run. It does not survive
+a restart; recovery and recordings name a document by its source path (`SERVICES.md`, recovery).
+`workspace-next-docref` gives the docref the next opened document will have, so a list of transactions can open a
+document and change it.
 
 ### 3.2 `gen:document`
 
@@ -146,13 +164,17 @@ A document kind is a registry entry of the built-in kind `document-kind` (§6.4)
    empty         ; (-> value/c): a new, empty document
    files         ; (listof string?): glob patterns this kind opens, e.g. '("*.md" "*.markdown")
    examples      ; (non-empty-listof value/c): for the one test over every kind
-   doc)          ; string?: one paragraph for Explain
+   doc           ; string?: one paragraph for Explain
+   round-trip    ; (or/c 'exact 'lossy)
+   type          ; (or/c #f symbol?): the presentation type its values have; default 'document's
+   generator     ; #f, or a rackcheck generator the one test also uses
+   place-message) ; (or/c #f (-> value/c any/c)): the value as a place message (§10.4)
   #:transparent)
 ```
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `make-document-kind` | `(->* (symbol? #:value/c flat-contract? #:decode (->* (bytes?) (#:source (or/c #f path?)) any/c) #:empty (-> any/c) #:examples (non-empty-listof any/c) #:doc string?) (#:parent (or/c #f symbol?) #:files (listof string?)) document-kind?)` | E |
+| `make-document-kind` | `(->* (symbol? #:value/c flat-contract? #:decode (->* (bytes?) (#:source (or/c #f path?)) any/c) #:empty (-> any/c) #:examples (non-empty-listof any/c) #:doc string?) (#:parent (or/c #f symbol?) #:files (listof string?) #:round-trip (or/c 'exact 'lossy) #:type (or/c #f symbol?) #:generator any/c #:place-message (or/c #f (-> any/c any/c))) document-kind?)` | E |
 | `document-kind?` and its accessors | through `struct-out` | E |
 | `kind-ancestors` | `(-> symbol? registry? (listof symbol?))` | E |
 
@@ -176,7 +198,9 @@ A **document** is the record the workspace keeps for one open value.
    value         ; the kind's value/c
    source        ; (or/c #f path?): where it was read from and is saved to
    version       ; exact-nonnegative-integer?: +1 for every committed transaction on it
-   saved-version ; (or/c #f exact-nonnegative-integer?): the version on disk, #f if never saved
+   content-version ; exact-nonnegative-integer?: the version of the last change that was not neutral (§4.1)
+   saved-version ; (or/c #f exact-nonnegative-integer?): the content version on disk, #f if never saved
+   modes         ; (listof symbol?): the modes on in it, most recently turned on first (§8.3)
    history)      ; history? (§4.7)
   #:transparent)
 ```
@@ -200,14 +224,17 @@ The workspace is one immutable value holding everything that is open.
    focus         ; (or/c #f view-id?): the focused view
    views         ; (immutable-hash/c view-id? view-state?)
    messages      ; (treelist/c message?): bounded, newest last
-   version)      ; exact-nonnegative-integer?
+   version       ; exact-nonnegative-integer?
+   history       ; history?: the workspace's own (§4.7)
+   next)         ; exact-nonnegative-integer?: the next docref's number
   #:transparent)
 
 (struct view-state
   (ref           ; docref?: the document shown
    presentation  ; symbol?: which presentation of the kind ('text, 'formatted, 'grid ...)
    selection     ; any/c satisfying the presentation's selection contract (PRESENTATIONS.md)
-   scroll)       ; any/c, the presentation's own
+   scroll        ; any/c, the presentation's own
+   modes)        ; (listof symbol?): the modes on in this view
   #:transparent)
 ```
 
@@ -218,7 +245,9 @@ The workspace is one immutable value holding everything that is open.
 | `view-id?` | `(-> any/c boolean?)` | E |
 | `workspace-document` | `(-> workspace? docref? (or/c #f document-record?))` | E |
 | `workspace-ref` | `(-> workspace? root? any/c)` | E: the root's value, a document's value or the workspace itself |
-| `message` | `(->* (string?) (#:level (or/c 'info 'warning 'error) #:owner (or/c #f owner?)) message?)` | E |
+| `make-view-state` | `(->* (docref?) (#:presentation symbol? #:selection any/c #:scroll any/c #:modes (listof symbol?)) view-state?)` | E |
+| `make-message` | `(->* (string?) (#:level (or/c 'info 'warning 'error)) message?)` | E: its owner is the running one, never an argument |
+| `message?` and accessors | `struct-out` | E |
 
 **Selections live in views, not in documents.** Two panes on one note are two views with two carets on one value.
 A text change maps every view's selection on that document through the change (§4.4, step 5). This replaces the
@@ -231,15 +260,19 @@ which closes the two-copies problem TEXT-API found (§12.5).
 ### 3.6 Settings are a document
 
 The person's settings file (`settings.rkt` in `#lang rackmac/settings`, parsed and never evaluated, as decided on
-2026-10-17) is a document of kind `settings`, opened at start and never closed. Its docref is `settings-docref`.
-A settings change is a transaction on it, so it has undo, recording, the stream and save like any edit. Setting
-definitions (name, contract, default, scope it may take) are registry entries of kind `setting` (§6.4). Resolution
-of a setting's value is §8.4.
+2026-10-17) is a document of kind `settings`, opened at start and never closed. Its docref is `settings-docref`. It is
+in the workspace from the first moment (it is in `documents`, not in `order`), and cannot be closed. The kind is the
+kernel's own, since the kernel resolves settings (§8.4): `(settings-lines v)` gives its lines, each a `setting-line`
+with a name, a value, a scope and a line number, and `setting-change` and `setting-removal` make the changes. The
+kernel writes the kind as plain data, `(rackmac-settings 1 ...)`; the settings service reads and writes the person's
+`#lang` file (Core 2). A settings change is a transaction on it, so it has undo, recording, the stream and save like
+any edit. Setting definitions (name, contract, default, scope it may take) are registry entries of kind `setting`
+(§6.4). Resolution of a setting's value is §8.4.
 
 ### 3.7 The text kind
 
-The kernel ships exactly one document kind, `text`. Every other kind, `markdown` included, is registered by an
-extension or service.
+The kernel ships one document kind for people's documents, `text`. Every other kind, `markdown` included, is
+registered by an extension or service.
 
 ```racket
 (struct text-value
@@ -252,7 +285,7 @@ extension or service.
 
 (struct text-change
   (edits         ; (listof (list/c natural? natural? string?)): from, to, inserted, in the old text
-   effects)      ; (listof effect?): typed messages (fold this range, set a property)
+   effects)      ; (listof effect?): typed messages (`set-field`, `remove-field`, the text package's own)
   #:transparent
   #:methods gen:change [...])
 ```
@@ -283,9 +316,13 @@ A change is a described edit of one value.
   (change-apply change value)          ; -> (values new-value inverse-change)
   (change-rebase change over)          ; -> (or/c #f change?): this change moved past `over`, or #f
   (change-merge change later)          ; -> (or/c #f change?): one change doing both, for undo grouping
+  (change-neutral? change)             ; -> boolean?: it leaves what a save would write as it was
+  (change-map-selection change selection) ; -> a view's selection, moved through the change
   #:fallbacks
   [(define (change-rebase c over) #f)
-   (define (change-merge c later) #f)])
+   (define (change-merge c later) #f)
+   (define (change-neutral? c) #f)
+   (define (change-map-selection c selection) selection)])
 ```
 
 | Binding | Contract | Tier |
@@ -294,6 +331,9 @@ A change is a described edit of one value.
 | `change-apply` | `(-> change? any/c (values any/c change?))` | E |
 | `change-rebase` | `(-> change? change? (or/c #f change?))` | E |
 | `change-merge` | `(-> change? change? (or/c #f change?))` | E |
+| `change-neutral?` | `(-> change? boolean?)` | E: a derived field's, for one; it does not make a document modified |
+| `change-map-selection` | `(-> change? any/c any/c)` | E |
+| `change-sequence` | `(-> (listof change?) change?)` | E: several changes as one |
 
 `change-apply` returns the inverse with the new value, computed against the value it was applied to, so undo never
 needs the kind to invert after the fact. `change-rebase` lets a worker's result land after the person typed
@@ -311,6 +351,8 @@ The kernel defines the workspace's own changes:
 | `(layout-change layout)` | replaces the layout value |
 | `(message-change message)` | appends a message (not in undo) |
 | `(saved-change ref version)` | records that `version` is on disk (not in undo) |
+| `(source-change ref source)` | records where the document is read from and saved to |
+| `(mode-change ref-or-view-id mode on?)` | turns a mode on or off (§8.3) |
 
 ### 4.2 Transactions
 
@@ -322,14 +364,14 @@ The kernel defines the workspace's own changes:
    label         ; (or/c #f string?): the Undo menu's words, e.g. "Typing", "Rename Heading"
    undoable?     ; boolean?: #f for derived data, messages, saved marks
    origin)       ; origin?
-  #:transparent)
+  #:sealed)      ; and opaque, as origin is (§2 rule 2)
 
 (struct origin
   (owner         ; owner?: whose code built it
    event         ; (or/c #f 'person): a command run that a person's key, click or menu started
    command       ; (or/c #f symbol?): the command it came from
-   run)          ; (or/c #f run-id?): the command run it is part of
-  #:transparent)
+   run)          ; (or/c #f exact-nonnegative-integer?): the id of the command run it is part of
+  #:sealed)
 ```
 
 | Binding | Contract | Tier |
@@ -338,9 +380,10 @@ The kernel defines the workspace's own changes:
 | `transaction?` and accessors | `struct-out` | E |
 | `origin?` and accessors | `struct-out` | E |
 
-**The origin is never given by extension code.** The constructor fills it from `current-owner` and `current-run`
-(§7, §9), which only the kernel sets (§9.2). TRUST.md relies on this: a person's own edits of `init.rkt` are told
-apart from an extension's by `origin-event`.
+**The origin is never given by extension code.** The constructor fills it from the running owner and run (§7, §9),
+which only the kernel sets (§9.2). When a filter rewrites a transaction, the root, base and origin stay the first
+one's. TRUST.md relies on this: a person's own edits of `init.rkt` are told apart from an extension's by
+`origin-event`.
 
 ### 4.3 Applying is pure
 
@@ -374,6 +417,9 @@ The store is one box holding the current workspace. It is the only way the runni
    the compare-and-set never loses; it is there so a violation fails loudly in a test, not silently.
 7. The commit is appended to the log, joined to its run's undo group (§4.7), and the listeners run (§4.6).
 
+**A confined owner's authority.** Its commits are refused unless every transaction is on the document its run was
+given, or is a `message-change` whose message is its own (TRUST.md).
+
 A worker never calls `commit!` directly: `task-commit!` sends the transaction to the loop (§10.3). Calling `commit!`
 from any thread but the loop's raises.
 
@@ -394,6 +440,9 @@ Both are registry entries (§6.4), so unloading their owner removes them, and bo
 (struct commit (seq transaction inverse before after time) #:transparent)
 ```
 
+A filter that raises, or gives something that is not a transaction, is reported and passed over: one broken extension
+must not make every document read-only.
+
 | Binding | Contract | Tier |
 |---|---|---|
 | `commit?` and accessors | `struct-out` | E |
@@ -406,20 +455,23 @@ Both are registry entries (§6.4), so unloading their owner removes them, and bo
 - **Listeners** run after the box has the new value, in registration order, on the loop thread, each under its
   owner. A listener that raises is reported (§7.6, reporter) and skipped; the others still run. A listener that
   needs to change something commits a new transaction; it never mutates.
-- **The log** is a ring of the last N commits (setting `kernel.commit-log-size`, default 10,000). It serves
-  `change-rebase` (step 2) and services that started late. Recording keeps its own copy (`SERVICES.md`).
-- **Typed hooks** (#884) are a registry kind `hook` whose entries declare a name and a contract on the hook's
-  arguments; running one calls each entry under its owner. A hook is for events that are not commits (the app
-  started, a file changed on disk). A hook name that is not declared when an entry registers is refused, and an entry
-  may register before the declaring extension loads only by naming the declaring owner (#722).
+- **The log** is a ring of the last N commits (setting `kernel.commit-log-size`, default 10,000), in the store's
+  value. It serves `change-rebase` (step 2) and services that started late. Recording keeps its own copy
+  (`SERVICES.md`).
+- **Typed hooks** (#884, `hook.rkt`) are two registry kinds: `hook`, a declaration (`hook-spec?`: a name and a
+  contract for each argument), and `hook-entry`, a function added to one. `(define-hook file-changed [path path?]
+  #:doc "...")` declares, `add-hook!` adds and `run-hook` calls each function under its owner. A function that cannot
+  take the arguments is refused when it is added, and a hook is run only by the owner that declared it, a service, the
+  person or the kernel. A hook is for events that are not commits (the app started, a file changed on disk). A hook
+  name that is not declared when an entry registers is refused, and an entry may register before the declaring
+  extension loads only by naming the declaring owner (`#:declared-by`, #722).
 
 ### 4.7 History, undo and groups
 
 Each root has a history: a tree of undo steps, as the text package's is, with Redo along the newest branch.
 
 ```racket
-(struct step (inverse-transactions label run time) #:transparent)
-(struct history (steps current) #:authentic)   ; an immutable tree; current is a path
+(struct history (...) #:authentic)   ; an immutable tree of steps; opaque outside the kernel
 ```
 
 | Binding | Contract | Tier |
@@ -453,7 +505,11 @@ The contract is `PRESENTATIONS.md`'s. The kernel's half is what the other kernel
 - Presentation types are a registry kind, `presentation-type` (§6.4), so an extension adds one without a kernel
   change.
 
-Nothing about drawing, Rally elements or addresses is in the kernel.
+- `presented`, `address`, `subject` and `text-range` are plain data here, with `present-root`, `resolve-address` and
+  `refresh-presented`, because the context, the recording and the filling of arguments use them.
+
+Nothing about drawing or Rally elements is in the kernel; a rich presentation's `#:view` and `#:draw` are procedures it
+holds and never calls.
 
 ## 6. Registry (`registry.rkt`)
 
@@ -495,9 +551,11 @@ The registry is in its own box because a registration is code arriving, not a do
 
 ```racket
 (struct registry-kind
-  (name key/c value/c combine doc)
+  (name key/c value/c combine doc role prepare)
   #:transparent)
 ;; combine: 'resolve (one entry wins by scope, §8), or 'all (every entry applies, e.g. listeners, menu items)
+;; role: 'callback, 'command, 'service, 'data or 'task: the budget the procedures in its values run under (§10.2)
+;; prepare: #f, or (key value) -> value, run by register! after the contract: what a kind checks or completes
 ```
 
 | Binding | Contract | Tier |
@@ -522,14 +580,14 @@ removes the kind; entries of a removed kind are removed with it, and their owner
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `register!` (syntax over `register!*`, whose contract this is) | `(->* (symbol? any/c any/c) (#:scope scope? #:doc (or/c #f string?)) entry-id?)` | E |
+| `register!` (syntax, for the site) | as `(->* (symbol? any/c any/c) (#:scope scope? #:doc (or/c #f string?)) entry-id?)`; at a module's level it prints nothing | E |
 | `unregister!` | `(-> entry-id? void?)` | E: only the entry's owner, or the kernel |
 | `registry-entries` | `(->* (symbol?) (any/c) (listof entry?))` | E: newest first |
 | `registry-lookup` | `(-> symbol? any/c (or/c #f entry?))` | E: ignoring scope, newest |
 
 - `register!` checks the key against the kind's `key/c` and the value against `value/c`, and raises naming the
   kind, the key and the owner. It takes the owner from `current-owner` and the site from the caller's
-  `srcloc` (a macro wrapper, `register!` being syntax over `register!*`). **No public binding takes an owner
+  `srcloc`, which is why it is syntax. **No public binding takes an owner
   argument** (TRUST.md's first property).
 - It records the entry on its owner, so the owner's unload removes it (§9.3).
 - Procedures in values are wrapped as owned procedures at registration (§9.2), so whoever calls them later runs them
@@ -550,7 +608,9 @@ The kernel registers these kinds at start. Services and extensions add more.
 | `key-binding` | key chord (`key-chord?`, §8.5) | `invocation-template?` (§7.7) | resolve |
 | `region-provider` | symbol (the region's name) | `(-> any/c exact-nonnegative-integer? (or/c #f (cons/c natural? natural?)))` | all |
 | `mode` | symbol | `mode-spec?` (§8.3) | resolve |
-| `hook` | symbol | `hook-spec?` or an owned procedure | all |
+| `hook` | symbol | `hook-spec?` | resolve |
+| `hook-entry` | symbol (the hook's name) | an owned procedure | all |
+| `presentation`, `inline-presentation` | symbol | PRESENTATIONS.md §9 | all |
 | `commit-filter` | symbol | owned `(-> transaction? workspace? (or/c #f transaction?))` | all |
 | `commit-listener` | symbol | owned `(-> commit? void?)` | all |
 | `derived` | symbol | `derived-spec?` (§10.4) | all |
@@ -595,9 +655,11 @@ removes exactly that wrap.
 - In the body, `ctx` is bound to the context (§7.4); the arguments are bound by name.
 - Every argument is `[id type option ...]`, where `type` is an expression giving a `presentation-type?`. An
   argument without a type is a syntax error (`syntax-parse`, naming the argument).
-- The body returns a list of transactions, or `(void)` for none. The kernel commits them as part of the run (§9.4).
-  A body may also call `commit!` itself, mid-run, when it must see its own change before going on; those commits
-  join the same run.
+- `#:title` and `#:help` are required. `#:repeatable? #f` keeps the command out of `last-run`; `#:scope` registers it
+  in a scope.
+- The body returns a transaction, a list of transactions and follow-up invocations, or `(void)` for none. The kernel
+  commits them as part of the run (§9.4). A body may also call `commit!` itself, mid-run, when it must see its own
+  change before going on; those commits join the same run.
 - `define-command` also binds `name` to a plain procedure `(name ctx arg ...)` returning the transactions, which
   runs no hooks, records nothing and commits nothing: the form for tests and for one command calling another
   (§7.8).
@@ -607,7 +669,9 @@ removes exactly that wrap.
 | `define-command` | syntax | E |
 | `command?` and accessors (`command-name`, `-title`, `-help`, `-arguments`, `-applies`, `-procedure`) | `struct-out` | E |
 | `argument?` and accessors (`argument-name`, `-type`, `-prompt`, `-default`, `-optional?`) | `struct-out` | E |
+| `make-command`, `make-argument` | what the form expands to, for a command made from data | E |
 | `command-asks-for` | `(-> command? string?)` | E: "a line number, a heading" |
+| `commands-for` | `(-> context? (listof presented?) (listof command?))` | E: what a context menu lists (PRESENTATIONS.md §8.3) |
 
 ### 7.2 Arguments by presentation type
 
@@ -623,6 +687,7 @@ Options:
 | `#:prompt string` | the field's label; default the type's noun, capitalised |
 | `#:default (ctx -> value)` | a proposed answer, computed when asking |
 | `#:optional` | the argument may be absent; the body sees `#f` |
+| `#:many` | the argument is a non-empty list of values of the type: "Move the selected files" |
 | `#:from-subject` | taken from the context's subject (the value under the pointer, or the selection) when one fits the type, and never asked; asked otherwise |
 
 `#:from-subject` generalises ARGS's `the-selection`: a command over "the heading under the caret" or "the selected
@@ -635,7 +700,10 @@ A run's arguments are complete before its body starts. The body never asks a per
 1. Given values fill the arguments in order. A given value is checked with `presentation-type-accepts?`; a wrong one
    raises naming the command, the argument and the type. More values than arguments raises.
 2. `#:from-subject` arguments are taken from the subject when it holds a value the type accepts.
-3. The rest are asked: from `current-answers` when it is a list (tests), else by the **asker** service (§7.6).
+3. The rest are asked: from the answers of `call-with-answers` inside one (tests), else by the **asker** service (§7.6).
+
+   A caller that knows some later argument and not an earlier one gives `'#:subject` (take it from the subject) or
+   `'#:none` (leave the optional one absent) in the earlier one's place; recorded steps use both.
 4. The asker answers asynchronously. While it asks, the loop goes on running other invocations (typing in another
    view, a click). When the answers come, the invocation is queued with them, and the context captured at step 0 is
    used (§7.4).
@@ -650,7 +718,6 @@ a person, and "typing never waits" holds for commands as it does for workers. Th
 | Binding | Contract | Tier |
 |---|---|---|
 | `cancelled`, `cancelled?` | the cancel value and its predicate | E |
-| `current-answers` | `(parameter/c (or/c #f list?))` | E: tests only, `#f` asks a person |
 | `call-with-answers` | `(-> list? (-> any) any)` | E: fails when answers are left over |
 
 Answers are values, not typed text (`12`, not `"12"`), each checked against its type; running out raises "no answer
@@ -666,16 +733,24 @@ left for Line". A test never opens anything.
    subject       ; subject? (PRESENTATIONS.md): what is under the pointer and selected
    scope         ; scope-chain? (§8.2): resolved once, for this invocation
    source        ; (or/c 'key 'menu 'palette 'toolbar 'context-menu 'script 'replay 'follow-up)
+   extend?       ; boolean?: made with Shift held, so a motion extends the selection
    capabilities  ; (listof capability?): what the command's owner was handed (TRUST.md)
-   run)          ; run-id?
-  #:transparent)
+   run           ; (or/c #f exact-nonnegative-integer?): the run's id, once there is one
+   addresses)    ; argument name -> the address its value was taken from; read by context-argument-address
+  #:sealed)      ; and opaque (§2 rule 2)
 ```
 
 | Binding | Contract | Tier |
 |---|---|---|
 | `context?` and accessors | `struct-out` | E |
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
+| `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
+| `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
+| `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |
+
+- **`source` cannot be claimed.** A context made by code that is neither the kernel nor a service gets `'script`,
+  whatever it asked for, since `origin-event` says "a person did this" on its strength (§4.2).
 
 - **The context is captured when the invocation is made**, before asking, from the view the person acted in. A
   command the palette asks for gets the view from before the palette opened. There is no global "current document"
@@ -760,8 +835,9 @@ make one.
 
 | Binding | Contract | Tier |
 |---|---|---|
+| `make-invocation` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) invocation?)` | E: a follow-up (§7.3) |
 | `invoke` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) void?)` | E: queues it; returns at once |
-| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped))` | S: runs it on the loop and waits; for scripts and tests |
+| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped))` | S: runs it on the loop and waits until its last follow-up has ended; raises what the command raised; for scripts and tests |
 | `make-context` | `(->* (workspace?) (#:view (or/c #f view-id?) #:subject subject? #:source symbol?) context?)` | S: the shell makes contexts; tests too |
 
 ### 7.8 One command calling another
@@ -782,10 +858,22 @@ A run is recorded (by the recording service, from the run log, §10.1) as a read
 | `(key "Tab")` | a command a region's key binding started (§12.3): a replay resolves the key again at the caret |
 | `(extend-selection step)` | the step with Shift held |
 
+An argument in a `(run ...)` step is one of:
+
+| Form | The argument is |
+|---|---|
+| a string, number, symbol or `#t` | itself |
+| `(#:value v)` | `v`, where it could be read as one of these forms, or is `#f` |
+| `#:subject` | read from the subject at replay |
+| `(#:ref type datum)` | what the type's `#:dereference` makes of the datum |
+| `(#:at type root key ...)` | what is at that address, found again (PRESENTATIONS.md §5.3) |
+| `(#:document datum)` | an open document, by its path or its place in the order |
+| `(#:list a ...)` | a `#:many` argument's values |
+
 Values in a step are those a recording can `write` and `read` back: strings, symbols, numbers, booleans other than
-`#f`, and lists of these. A presentation type whose values are not such data supplies a reference form
-(PRESENTATIONS.md); a path is written as a string. `#:from-subject` values are re-read from the subject at replay,
-never stored. Old saved steps (`name`, `(extend-selection name)`) still read.
+`#f`, and lists of these. A presentation type whose values are not such data supplies a reference form, `#:reference`
+and `#:dereference` (PRESENTATIONS.md §4); a path is written as a string. `#:from-subject` values are re-read from the
+subject at replay, never stored. Old saved steps (`name`, `(extend-selection name)`) still read.
 
 | Binding | Contract | Tier |
 |---|---|---|
@@ -833,6 +921,7 @@ A context's scope chain is the list of scopes that hold at the place it was made
 |---|---|---|
 | `scope-chain?` | | E |
 | `scope-chain` | `(-> workspace? registry? (or/c #f view-id?) scope-chain?)` | S: built once per invocation |
+| `root-scope-chain` | `(-> workspace? registry? root? scope-chain?)` | S: a document's or the workspace's own chain, with no view |
 | `scope-chain-levels` | `(-> scope-chain? (listof scope?))` | E |
 
 ### 8.3 Modes
@@ -856,7 +945,9 @@ One function resolves every `'resolve` kind: settings, keys, commands, services,
 |---|---|---|
 | `resolve` | `(-> symbol? any/c scope-chain? (or/c #f entry?))` | E |
 | `resolve-all` | `(-> symbol? any/c scope-chain? (listof entry?))` | E: every matching entry in resolution order, for Explain ("shadowed by") |
+| `resolve-every` | `(-> symbol? scope-chain? (listof entry?))` | E: the entry that wins for each key of a kind (every shortcut here) |
 | `setting-ref` | `(-> symbol? scope-chain? any/c)` | E |
+| `setting-change`, `setting-removal` | `(->* (symbol? any/c) (#:scope scope?) change?)`, `(->* (symbol?) (#:scope scope?) change?)` | E: changes of the settings document |
 | `setting-spec?` and `make-setting-spec` | `(->* (symbol? flat-contract? any/c #:doc string?) (#:scopes (listof symbol?)) setting-spec?)` | E |
 
 **The rule.** Among entries of the kind with the key, take the one whose scope is earliest in the chain. Among entries
@@ -867,7 +958,9 @@ first, then who; DECISIONS.md, entry 13). Explain shows every entry the winner s
 **Settings.** `setting-ref` resolves among: the person's settings document (each entry in `settings.rkt` may carry a
 scope, `#:in markdown`), `setting-value` entries registered by extensions (a mode setting its own line width), and the
 spec's default, which is the last resort at `everywhere` with built-in rank. The value is checked against the spec's
-contract; a person's bad value is reported once and the next candidate is used.
+contract; a person's bad value is reported once and the next candidate is used. A `setting-value` for a setting nobody
+declared is refused, and so is one for `kernel.*` or `services.*` from anyone but the person or the kernel: they are
+the limits an extension runs under and the services it talks to.
 
 ### 8.5 Keys
 
@@ -925,6 +1018,8 @@ The policy is `TRUST.md`'s. This module is the mechanism every other module goes
 | `current-owner` | `(-> owner?)` | E: read-only; there is no exported parameter to set it |
 | `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: person 3 > trusted 2 > service 1 > built-in or kernel 0 |
 | `person-owner` | `owner?` | S |
+| `limits?`, `default-limits` | memory in bytes, and milliseconds for a callback, a command and a load | S |
+| `turned-off?` | `(-> symbol? boolean?)` | S: the reporter or the memory limit turned this owner off |
 | `make-owner` | `(-> symbol? (or/c 'service 'trusted 'confined) (or/c #f path? module-path?) limits? owner?)` | K: the loader only |
 | `capability?` | `(-> any/c boolean?)` | E: an opaque, `#:authentic` struct; only the broker (TRUST.md) makes one, and it is not a place message |
 
@@ -935,7 +1030,8 @@ The kernel guarantees TRUST.md's properties:
 2. **Every procedure in the registry is owned**, and one invoker calls it.
 3. **A confined owner's code runs on its own thread** under its custodian, which has a memory limit; the caller waits
    with a deadline; Stop or the deadline ends it with `kill-thread`, so disabling breaks cannot stop it. Trusted
-   owners run on the calling thread.
+   owners run on the calling thread. What confined code calls that is not its own (an entry of a trusted owner) runs on
+   the thread that waits for it, as that owner, so confined limits never end trusted work half-way.
 4. **`capability?` cannot be forged**: its constructor is not exported, and it cannot cross a place channel.
 5. **Every transaction records its origin** (§4.2).
 6. **Unloading is the kernel's, a service's, or the owner's own act.** One extension cannot unload another.
@@ -989,6 +1085,19 @@ what a failed built-in shows the person, folder extensions, and the rule that on
 are `TRUST.md`'s loader section, carrying EXT-LOADER's settled points (§12.4). The kernel guarantees that nothing of
 an extension runs before its owner and limits exist (#887).
 
+**Loading a unit** (`loader.rkt`).
+
+| Binding | Contract | Tier |
+|---|---|---|
+| `read-manifest` | `(-> path-string? manifest?)` | S: `extension.rktd`, as data; raises `exn:fail:rackmac:manifest`, naming the field |
+| `load-unit!` | `(->* (path-string?) (#:layer (or/c 'service 'trusted 'confined) #:limits limits? #:id (or/c #f symbol?)) (values owner? (or/c 'loaded (list/c 'failed string?))))` | S: only the kernel and services may call it |
+
+- The unit is read, expanded, compiled and run as its owner, from source, in a module registry of its own with the
+  kernel's modules attached, so loading it twice gives a fresh instance and a reader or macro of its own runs under
+  its limits (#887). A failed load is unloaded whole.
+- While a confined unit loads it may read its own folder and the libraries it requires, and nothing else: it may not
+  write, open a connection, start a program or load native code.
+
 ## 10. Time (`time.rkt`)
 
 ### 10.1 The command loop
@@ -996,8 +1105,11 @@ an extension runs before its owner and limits exist (#887).
 The kernel runs one loop thread. Every invocation is queued to it, and every commit happens on it.
 
 ```racket
-(struct run (id invocation owner started) #:transparent)
+(struct run (id invocation owner started repeatable?) #:transparent)
 ```
+
+The loop runs from the moment the package is instantiated: loading an extension already commits (its settings, its
+messages), so there is no time when a commit has nowhere to go.
 
 For each invocation, in order of arrival:
 
@@ -1013,8 +1125,8 @@ For each invocation, in order of arrival:
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `start-kernel!` | `(-> void?)` | S: starts the loop; idempotent |
-| `current-run` | `(-> (or/c #f run?))` | E: read-only |
+| `start-kernel!` | `(-> void?)` | S: everything is loaded: runs the hook `kernel-started` once and starts computing derived values; idempotent |
+| `current-run-id` | `(-> (or/c #f exact-nonnegative-integer?))` | E |
 | `run?` and accessors | | E |
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
@@ -1054,9 +1166,10 @@ Stop is a person's act to get control back. It always works.
   loop thread and starts a fresh one. That is safe because all state is in the store's immutable value and the
   registry's: the old thread holds nothing that the new one needs. A confined body runs on its own thread and is
   killed at once.
-- **Rollback:** transactions the run committed mid-run are rolled back as one transaction of their inverses
-  (`undoable? #f`, label "Stop"); returned transactions were never committed. The document is never left
-  half-changed. The run is not recorded and leaves no undo step.
+- **Rollback:** transactions the run committed mid-run are taken back by committing their inverses, newest first
+  (label "Stop"), and each root gets back the history it had before the run, so neither Undo nor Redo knows of it. A
+  run whose body raises is rolled back the same way. Returned transactions were never committed. The document is never
+  left half-changed. The run is not recorded and leaves no undo step.
 - The reporter says what was stopped, and its owner.
 
 ### 10.4 Tasks and derived values
@@ -1066,7 +1179,8 @@ the document has not moved on.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `spawn-task` | `(->* ((-> workspace? any)) (#:name symbol? #:place? boolean?) task?)` | E |
+| `spawn-task` | `(->* ((-> workspace? any)) (#:name symbol?) task?)` | E |
+| `place-apply` | `(-> (or/c module-path? path?) symbol? place-message-allowed? any/c)` | E: runs a module's function in a place of the pool and waits; from a task. Refused to confined code, which has no limits in a place |
 | `task-commit!` | `(-> (or/c transaction? (listof transaction?)) (or/c 'committed 'stale 'gone))` | E: from a task; sent to the loop, waits for its answer |
 | `task-cancel!`, `task-done-evt`, `task?` | | E |
 | `schedule-after` | `(-> exact-nonnegative-integer? (-> any) task?)` | E: a timer owned by the caller |
@@ -1080,15 +1194,21 @@ the document has not moved on.
   #:debounce 150)                                              ; ms after the last change
 ```
 
+- **A task runs on a parallel thread** (Racket 9's `#:pool 'own`). With ordinary threads, which take turns, a busy
+  background computation put the keystroke's 99th percentile at 1.0 ms; on parallel ones it is 0.2 ms.
+- A derived value of a text kind lives in a field, so the kinds are `text` and its descendants. When its owner is
+  unloaded the field is removed from every document.
+
 - A task runs as its owner, under its custodian, so unloading the owner stops it, and Stop stops a run's tasks.
 - `task-commit!` checks `base` as `commit!` does; with a kind that rebases (text does), a word count computed before
   three keystrokes still lands, mapped. Otherwise it is `'stale` and the scheduler runs the derived value again on
   the new snapshot.
 - A derived value's commit is `undoable? #f` and is never a step.
-- `#:place? #t` runs the computation in a place from a pool the kernel owns (one per core, at most a setting). The
-  input is the value converted with the kind's `place-message` form, which a kind supplies only if it wants place
-  work. Markdown parsing, the Library index and spelling share this pool (#616). The pool's places belong to the
-  kernel's custodian, not their first caller's (#866).
+- `#:compute (list module-path 'function)` runs the computation in a place from a pool the kernel owns (one per core,
+  at most a setting); a place cannot be given a closure. The input is the value converted with the kind's
+  `place-message` form, which a kind supplies only if it wants place work. Markdown parsing, the Library index and
+  spelling share this pool (#616). The pool's places belong to the kernel's custodian, not their first caller's
+  (#866).
 - Synchronous derived fields, those that must be current on the same keystroke (the structure tree for the caret's
   region), are the text kind's own fields, updated inside `change-apply`, and count against the keystroke gate.
 
@@ -1214,3 +1334,29 @@ All three are decided; the page follows the answers.
 | #887 | load and unload; nothing runs before its owner and limits exist | §9.3, TRUST.md |
 
 The presentation half (§5) is built with #879 and #883, against PRESENTATIONS.md.
+
+## 15. What building it changed (Core 1, 2026-12-21)
+
+The sections above are corrected; this is the list, with the reasons. No decision of §13 changed. The manual's
+contracts are the exact ones.
+
+| Was | Is | Why |
+|---|---|---|
+| `transaction`, `origin`, `context` transparent | opaque and `#:sealed` (§2 rule 2) | `struct-info` of a transparent struct, or a subtype of an open one, let any extension sign a change as another owner or as the person |
+| the commit log's ring a box of its own | in the store's value (§2 rule 3) | the workspace and its log change in one step; the third box is the invoker's strikes and reports |
+| `message` took `#:owner` | `make-message` does not (§3.5) | no public binding takes an owner |
+| changes had no word for "leaves the file as it was" | `change-neutral?`, `content-version` (§3.4, §4.1) | a word count must not mark a note as modified |
+| modes "added to a view's or document's modes" | fields, and `mode-change` (§3.4, §3.5, §4.1) | they had no place to live |
+| the settings kind left open | in the kernel, as data; the `#lang` file is the service's (§3.6) | `setting-ref` reads it, so it cannot come from an extension |
+| a hook was one kind | `hook` and `hook-entry` (§4.6) | a declaration resolves; its functions all run |
+| `current-answers` public | only `call-with-answers` (§7.3) | an extension could have answered for the person |
+| the first argument was the subject by default (PRESENTATIONS.md §8.2) | `#:from-subject` says it (§7.2) | a command changed what it asked for when its arguments were reordered |
+| `(listof T)` and `#:each?` | `#:many` (§7.2) | a presentation type is a named value, and `listof` of one is a contract |
+| `start-kernel!` started the loop | the loop always runs; it says "everything is loaded" (§10.1) | loading commits |
+| Stop's rollback one transaction | a commit per inverse, histories restored (§10.3) | a run may have changed several roots |
+| `#:place? #t` | `#:compute (list module 'function)`, `place-apply` (§10.4) | a closure cannot be sent to a place |
+| tasks on ordinary threads | on parallel threads (§10.4) | measured: 1.0 ms against 0.2 ms at the 99th percentile |
+
+**Not built in Core 1:** `write-file-atomically` (§7.6.2, #865), and the services themselves (Core 2). The kernel calls
+the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
+(`recent-reports`) and uses the system's clock.
