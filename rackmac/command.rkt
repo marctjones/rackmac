@@ -315,8 +315,10 @@
 ;; (a command it runs is a top-level one: its own hooks, cancel and recording), and no test's
 ;; answers. frame.rkt runs every event the event loop dispatches under it, so what arrives while a
 ;; command waits on a dialog or a yield (a tab click, a timer, a callback) is not that command's.
+;; started-values is bound only inside a top-level command's context, so command-context covers it: not read here,
+;; since this runs for every event (tests/command-context-test.rkt holds the dispatcher under 1 µs an event).
 (define (call-outside-command thunk)
-  (if (or (command-context) (inside-command?) (inside-recorded-command?) (current-answers) (started-values))
+  (if (or (command-context) (inside-command?) (inside-recorded-command?) (current-answers))
       (parameterize ([command-context #f] [inside-command? #f] [inside-recorded-command? #f]
                      [current-answers #f] [started-values #f])
         (thunk))
