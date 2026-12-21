@@ -29,7 +29,7 @@
          unfold-effect unfold-hits? decoration-set-unfold   ; F2
          prose-wrap-width
          ;; Phase 4, F0
-         state-replaces state-text-styles text-style-runs->vector state-widgets lay-font-metrics seg-ascent
+         state-replaces state-text-styles text-style-runs->vector text-style-runs=? state-widgets lay-font-metrics seg-ascent
          lay-replace-spec widget-gap
          ;; F0b
          text-style-runs-update state-line-decorations state-line-layout-sets line-margins label-font label-width margin-gap
@@ -142,6 +142,8 @@
                  d))))
 (define (runs->rangeset rs) (sorted-list->rangeset (for/list ([r (in-list rs)]) (ent (vector-ref r 0) (vector-ref r 1) (vector-ref r 2)))))
 ;; The runs as a sorted vector of (vector from to style): for tests and for reading them all.
+;; Two run sets with the same runs (a tree's shape is not compared: equal? on a rangeset is eq?).
+(define (text-style-runs=? a b) (or (eq? a b) (equal? (rangeset->list a) (rangeset->list b))))
 (define (text-style-runs->vector rs)
   (for/vector ([e (in-list (rangeset->list rs))]) (vector (ent-from e) (ent-to e) (ent-value e))))
 ;; The runs of marks ms (text-style marks, any order): a sorted list of disjoint (vector from to style).

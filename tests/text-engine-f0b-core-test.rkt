@@ -225,7 +225,7 @@
 ;; Markdown's heading styles (md-engine-styles.rkt, a line field: 'lines) after random edits: the
 ;; runs kept by mapping equal a sweep of every mark, in the view and in text-style-runs-update.
 (test-case "the runs kept through random edits equal a sweep of every mark"
-  (define words '("# " "## " "Heading" "\n" "text " "### x\n" "#" " " "\n\n" "word"))
+  (define words '("# " "## " "Heading" "\n" "text " "### x\n" "#" " " "\n\n" "word" "**" "*" "`" "**b**" "_i_" "[l](u)"))
   (for ([seed (in-range 6)])
     (random-seed (+ 17 seed))
     (define d (make-shared-doc (make-engine-state "# Title\n\nBody text.\n\n## Part\nmore\n" #:kind 'markdown)))

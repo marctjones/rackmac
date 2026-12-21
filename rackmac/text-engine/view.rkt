@@ -794,7 +794,7 @@
         (cond
           [(not (and L-key (= (vector-ref L-key 2) w) (eqv? (vector-ref L-key 5) ww)
                      (equal? (car (vector-ref L-key 1)) folds)
-                     (or (list? runs-where) (equal? (cdr (vector-ref L-key 1)) styles))))
+                     (or (list? runs-where) (text-style-runs=? (cdr (vector-ref L-key 1)) styles))))
            (set! rows-cache (make-row-index))]
           [(list? runs-where)
            (for ([wn (in-list runs-where)]) (row-index-drop! rows-cache (car wn) (cdr wn)))])
