@@ -1,0 +1,47 @@
+# Decisions
+
+The owner's decisions about Rackmac's architecture and plan, newest last. Append only: a decision that changes an
+earlier one gets a new entry that names it. Each entry has the date (UTC), the decision, the reason and where it
+was made.
+
+Decisions made before this log began are in `FAST-PATH-DECISIONS-2026-12-19.md` and the dated plans; they move here
+when those files are retired.
+
+## 1. Adopt the seven-concept architecture (2026-12-21)
+
+**Decision.** Rackmac's core is rebuilt on seven concepts (value, transaction, presentation, command, registry and
+scope, layers of trust, time) as a kernel with no GUI, replaceable services, and a shell that is a view of the
+workspace value. No backwards compatibility with the current core or extension API. See
+[ARCHITECTURE.md](ARCHITECTURE.md).
+
+**Reason.** It keeps what makes Emacs loved (one uniform model, late binding, self-description) and removes the
+weaknesses the research named (structure re-parsed from text, global mutable state, a blocking interface, packages
+with full authority). "Everything is a buffer" becomes "everything is a typed immutable value that can always be
+presented as text".
+
+**Also settled by it.** From the evaluation of 2026-12-21 (#871): adopt the four layers; adopt the service model
+(a contract, a slot and a default), with the picker first.
+
+**Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
+"Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
+
+**Still open from the same proposal.** What happens at the cut to extensions that are not ported; moving the text
+view and the text package into Rally's repository; the layer of Run Selection and the person's own code; which
+design documents to delete; the new milestones and issues.
+
+## 2. Freeze the old core now and build the new one beside it (2026-12-21)
+
+**Decision.** From now, no new feature and no further port lands on the old core or its extension API; only fixes
+that unblock the tests on `develop`. The new kernel and shell are built as new packages and a second entry point on
+`develop`, next to the old core, with no adapter between the two. The old core is deleted in one commit ("the cut")
+once Base, Find, the Library and Tables run on the new API. The rule is stated in
+[DEVELOPMENT.md](DEVELOPMENT.md).
+
+**Reason.** Work on the old API is thrown away at the cut. Building on `develop` keeps the merge and laptop-test
+threads working and avoids a long-lived branch. The format libraries, `rackmac-text`, the tools and the `rally`
+repository are not frozen.
+
+**Rejected.** Building beside without a freeze (every feature written twice); a separate long-lived branch (drifts,
+and the laptop tests would not see the new core until it merged).
+
+**Where.** Decision card in the same thread, answered "Freeze now, build beside", 15:14 UTC.

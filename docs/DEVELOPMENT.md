@@ -2,6 +2,24 @@
 
 Rules for anyone (person or agent) changing this repository.
 
+## The old core is frozen (owner, 2026-12-21)
+
+Rackmac's core is being rebuilt on the architecture in [ARCHITECTURE.md](ARCHITECTURE.md)
+([DECISIONS.md](DECISIONS.md), entries 1 and 2). Until the old core is deleted ("the cut"):
+
+- **No new feature and no further port lands on the old core or its extension API**: `rackmac/*.rkt`, the modules
+  under `rackmac/` outside `ext/`, and `rackmac/ext/` as written against them. The only changes allowed there are
+  fixes that unblock the tests on `develop`.
+- **The new core is built beside the old one, on `develop`**, as new packages and a second entry point. No adapter
+  or compatibility layer between the old API and the new one is written. An extension is ported to the new API or
+  deleted.
+- **Not frozen**: the format libraries (`rackmac-markdown`, `rackmac-docx`, `rackmac-flow`, `rackmac-lens`, the
+  slides libraries), `rackmac-text`, the tools, and everything in the `rally` repository (native hosts, host
+  services, `rally-platform`).
+- The cut happens when Base, Find, the Library and Tables run on the new API.
+
+The rules below describe the old core where they name its modules; they stay in force for the fixes it still gets.
+
 ## Product rules
 
 - **Modern shortcuts only.** Defaults follow macOS, Windows, Microsoft Office and Chrome conventions.
