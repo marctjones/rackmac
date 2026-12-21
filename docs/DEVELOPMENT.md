@@ -326,9 +326,8 @@ package; the Windows and Linux packages are not built yet.
   Rally's headless host (`tests/rally-window.rkt`: `open-test-window!`, `window-press!` with `#:mods '(mod)` for
   Command on the Mac and Control elsewhere, `window-type!`, `pump-for!`; `tests/md-view-test.rkt` shows how), and
   assert through hooks and state.
-- Generated docs have drift tests: the README shortcut table (`rackmac/cheatsheet.rkt`),
-  `ROADMAP.md` (`racket tools/roadmap.rkt`). Regenerate them when they change. `tests/no-emacs-test.rkt` guards the default
-  registry against Emacs vocabulary.
+- Generated docs have drift tests: the README shortcut table (`rackmac/cheatsheet.rkt`). Regenerate it when it
+  changes. `tests/no-emacs-test.rkt` guards the default registry against Emacs vocabulary.
 - GUI test files `(require "rally-window.rkt")` (or `"headless-host.rkt"`) FIRST, so Rally's host is the headless one:
   nothing reaches the screen or takes keyboard focus, and racket/gui is never loaded.
 - Never launch the GUI (`racket main.rkt`), send keystrokes, or take screenshots from an automated agent.
@@ -402,7 +401,8 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
   `Co-Authored-By: <model> <noreply@anthropic.com>`.
 - Push to `origin main`. Close each finished issue with `gh issue close N --repo marctjones/rackmac
   --reason completed --comment "Done in <sha>. Tests: <file>."`; comment instead if only partly done.
-- GitHub issues are the source of truth for status. `ROADMAP.md` is the initial plan.
+- GitHub issues and milestones are the plan and the source of truth for status. (The generated roadmap file, its data
+  file and its tools were removed on 2026-12-21; git history has them.)
 - Work is organized in **phases**. Each phase ends with an annotated tag `v0.N.0` on `main` and a GitHub
   pre-release with notes, made by the maintainer after a review. Before a major change of direction, tag
   the current state first so it can always be returned to. Tags so far: `v0.1.0` foundation, `v0.2.0` native
@@ -411,6 +411,7 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
   `v0.N.0-alpha.K` on `main` (N = the release being built, K counting up from 1), pushed, with a GitHub
   pre-release whose notes name the milestone and its issues. The phase still ends in `v0.N.0`. Versions
   stay v0.x.
-- **Handoff.** Long sessions keep `docs/TRACKS.md` ("Start here") current after every merge: the branch and CI state,
-  what is in flight, what waits on the owner and the next work, so a fresh session can pick up. (`docs/HANDOFF.md`, the
-  older per-tag file, was removed on 2026-12-10; `git log -- docs/HANDOFF.md` has it.)
+- **Handoff.** No dated plan, hand-off note or status board is committed. An owner decision goes into
+  `docs/DECISIONS.md`; the architecture is `docs/ARCHITECTURE.md`; the state of the work is the GitHub milestones.
+  (The tracks board, the hand-off notes and the dated plans up to 2026-12-19 were removed on 2026-12-21, and
+  `docs/HANDOFF.md`, the older per-tag file, on 2026-12-10; `git log -- docs/HANDOFF.md` has it.)

@@ -2,7 +2,7 @@
 
 _Owner's direction of 2026-09-25, with the audience widened on 2026-12-20 and architecture made the first priority
 ([PLAN-2026-12-20-BETTER-EMACS.md](PLAN-2026-12-20-BETTER-EMACS.md)). This supersedes earlier product framing in `DESIGN.md` §1 and §10 where they
-differ. The roadmap that follows from it is [REPLAN.md](REPLAN.md); the interface is [UI-DESIGN.md](UI-DESIGN.md)._
+differ. The architecture is [ARCHITECTURE.md](ARCHITECTURE.md); the plan is the GitHub milestones; the interface is [UI-DESIGN.md](UI-DESIGN.md)._
 
 ## Who it is for
 

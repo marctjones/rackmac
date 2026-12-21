@@ -4,8 +4,9 @@ The owner's decisions about Rackmac's architecture and plan, newest last. Append
 earlier one gets a new entry that names it. Each entry has the date (UTC), the decision, the reason and where it
 was made.
 
-Decisions made before this log began are in `FAST-PATH-DECISIONS-2026-12-19.md` and the dated plans; they move here
-when those files are retired.
+Decisions made before this log began are in `FAST-PATH-DECISIONS-2026-12-19.md` and
+`PLAN-2026-12-20-BETTER-EMACS.md`; they move here when those files are retired. The ones found in the documents
+deleted on 2026-12-21 are under "Carried over" at the end.
 
 ## 1. Adopt the seven-concept architecture (2026-12-21)
 
@@ -25,7 +26,7 @@ presented as text".
 **Where.** Decision card in the project thread "Redesign Rackmac's core architecture from scratch", answered
 "Adopt as proposed", 15:13 UTC. Proposal: <https://claude.ai/artifact/3nTkq9suX7Hnw4jRWzKwJ1>.
 
-**Still open from the same proposal.** Which design documents to delete; the new milestones and issues.
+**Still open from the same proposal.** The new milestones and issues.
 
 ## 2. Freeze the old core now and build the new one beside it (2026-12-21)
 
@@ -87,3 +88,39 @@ nothing.
 selecting code and running it is itself the person's approval, so it runs trusted.
 
 **Where.** Decision card in the same thread, answered "Approve once, by content", 15:20 UTC.
+
+## 6. Delete the finished plans, hand-offs, snapshots and work orders (2026-12-21)
+
+**Decision.** Deleted: the five `HANDOFF-*` notes; the plans of 2026-12-13, 2026-12-18 and 2026-12-19 (fast path and
+hard parts); `REPLAN.md`; `TRACKS.md`; `ROADMAP.md` with `docs/roadmap.rktd`, `tools/roadmap.rkt`,
+`tools/github-sync.rkt` and `tests/roadmap-test.rkt`; `FEATURE-INVENTORY-2026-12-19.md`;
+`EXTENSION-API-BACKLOG.md`; `BUNDLE-BUILD-NOTE.md`; `docs/pieces/`; `docs/spikes/`. Git history keeps all of them.
+
+**Reason.** New sessions read them as current instructions. The only plan in the repository is the current one.
+
+**Not deleted yet.** Thirteen documents that are replaced by a specification still to be written (`DESIGN.md`,
+`PLATFORM-DESIGN.md`, `PLAN-2026-12-20-BETTER-EMACS.md`, `FAST-PATH-DECISIONS-2026-12-19.md`, the loader, command,
+region, text API, view API, text-first surfaces, Markdown API and UI design notes) go when their replacement lands.
+Source comments and those documents still cite the deleted files by name; the citations are history.
+
+**Where.** Decision card in the same thread, answered "Delete all of them", 15:24 UTC.
+
+## Carried over from the deleted documents
+
+Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
+attributed to the owner, not by reading every line; the behaviour of each is also held by the code and its tests.
+
+| Date | Decision | Was in |
+|------|----------|--------|
+| 2026-10-10 | No Emacs compatibility preset ships | REPLAN §8 (also a product rule in DEVELOPMENT.md) |
+| 2026-10-17 | Settings are a text-first file, `settings.rkt` in `#lang rackmac/settings`, parsed and never evaluated | REPLAN §6 |
+| 2026-12-13 | Rackmac draws its own controls with `racket/draw`, not native controls; Skia stays possible later behind the drawing layer | HANDOFF 12-12 |
+| 2026-12-13 | No rename of API names: "no Emacs names" covers only names and labels a person sees | PLAN 12-13 |
+| 2026-12-13 | A CSV or TSV grid is a view over the tab's text | PLAN 12-13 |
+| 2026-12-13 | Undo works across both panes of a split | PLAN 12-13 |
+| 2026-12-16 | Fold triangles beside headings show on hover only; a folded section keeps its "…" chip | TRACKS |
+| 2026-12-17 | A binary file opens no tab; a message says Rackmac can't open it | PLAN 12-13 |
+| 2026-12-18 | Text pasted from another app appears exactly as pasted: Markdown-active characters are escaped; only Rackmac's own copy keeps its Markdown | PLAN 12-13 |
+| 2026-12-18 | Enter and Tab repeat as in Word | PLAN 12-18 |
+| 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
+| 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
