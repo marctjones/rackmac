@@ -6,7 +6,7 @@
 ;; (from the context-item registry) and the tab strip's fixed menu. A tab in the new text engine
 ;; gets the same menu from its view (text-engine/view.rkt's set-view-context-handler!, set below).
 (require racket/class racket/gui/base
-         "../command.rkt" "../context-menu.rkt" "../platform.rkt" "../hook.rkt"
+         "../command.rkt" "../context-menu.rkt" "../platform.rkt" "../hook.rkt" "controls/popup-pool.rkt"
          (only-in "../editor.rkt" all-buffers)
          (only-in "../text-engine/document.rkt" engine-document-of)
          (only-in "../text-engine/view-core.rkt" set-view-context-handler!))
@@ -22,7 +22,7 @@
 ;; groups: a list of (list entry ...); a separator sits between non-empty groups. An entry is a
 ;; command name or, from a context provider, (label . thunk).
 (define (build-popup-menu groups)
-  (define menu (new popup-menu%))
+  (define menu (fresh-popup-menu))
   (let loop ([gs (filter pair? groups)] [first? #t])
     (unless (null? gs)
       (unless first? (new separator-menu-item% [parent menu]))

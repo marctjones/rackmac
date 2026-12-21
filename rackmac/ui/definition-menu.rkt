@@ -3,7 +3,7 @@
 ;; toolbar's buttons, the status bar's segments and the Settings dialog's rows. The item opens the
 ;; recorded site through definition-site.rkt's `definition-opener`; showing the popup goes through
 ;; a parameter, so tests see the menu a right-click would have shown.
-(require racket/class racket/gui/base "../definition-site.rkt")
+(require racket/class racket/gui/base "../definition-site.rkt" "controls/popup-pool.rkt")
 (provide definition-menu popup-definition-menu! definition-popup-shower)
 
 ;; A popup-menu% with Show Definition for the first of candidates ((cons kind name) ...) that has
@@ -11,7 +11,7 @@
 (define (definition-menu candidates)
   (define loc (first-definition-site candidates))
   (and loc
-       (let ([m (new popup-menu%)])
+       (let ([m (fresh-popup-menu)])
          (new menu-item% [parent m] [label "Show Definition"]
               [callback (lambda (item e) ((definition-opener) loc))])
          m)))

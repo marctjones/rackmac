@@ -16,7 +16,7 @@
          (only-in "../../rally/geom.rkt" rect rect-w rect-h size)
          "../../rally/input.rkt")
 (provide text-view-rally%
-         (contract-out [text-view-element (-> (is-a?/c text-view-rally%) any/c)]))
+         (contract-out [text-view-element (->* ((is-a?/c text-view-rally%)) (#:grow (>=/c 0)) any/c)]))
 
 ;; ---- racket/gui-style events, read by the view with send ----------------------------------------
 
@@ -32,6 +32,12 @@
     (define/public (get-control-down) (mods-has? mods 'control))
     (define/public (get-alt-down) (mods-has? mods 'alt))
     (define/public (get-shift-down) (mods-has? mods 'shift))
+    ;; The other key codes racket/gui offers for a layout's shifted or AltGr character: Rally's key
+    ;; event already carries the character typed, so there is none (input.rkt's event->key asks).
+    (define/public (get-other-shift-key-code) #f)
+    (define/public (get-other-altgr-key-code) #f)
+    (define/public (get-other-shift-altgr-key-code) #f)
+    (define/public (get-other-caps-key-code) #f)
     (define/public (get-x) 0)
     (define/public (get-y) 0)))
 
@@ -150,7 +156,7 @@
   #:hit (lambda (el x y) #t)
   #:role 'text-input)
 
-(define (text-view-element v)
-  (define el (text-view v))
+(define (text-view-element v #:grow [grow 0])
+  (define el (text-view v #:grow grow))
   (send v set-element! el)
   el)

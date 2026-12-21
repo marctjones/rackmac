@@ -81,7 +81,7 @@
   (define b (note "- one\n- "))
   (sel! b (end-of b))
   (run-command 'markdown-enter)
-  (check-equal? (text b) "- one\n"))
+  (check-equal? (text b) "- one\n\n" "a blank line keeps what is typed next out of item one"))
 
 (test-case "lists: Enter works inside a block quote"
   (define b (note "> - one"))

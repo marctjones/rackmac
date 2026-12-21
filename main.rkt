@@ -21,8 +21,15 @@
 ;; when a rackmac/ext/*.rkt is not named.
 (module compile-deps racket/base
   (require (only-in "rackmac/app.rkt")
+           (only-in "rackmac/ext/capture.rkt")
+           (only-in "rackmac/ext/developer.rkt")
+           (only-in "rackmac/ext/explain.rkt")
            (only-in "rackmac/ext/matters.rkt")
-           (only-in "rackmac/ext/tags.rkt")))
+           (only-in "rackmac/ext/move-to.rkt")
+           (only-in "rackmac/ext/note-fields.rkt")
+           (only-in "rackmac/ext/tags.rkt")
+           (only-in "rackmac/ext/time-tracking.rkt")
+           (only-in "rackmac/ext/today.rkt")))
 
 ((dynamic-require (build-path here "rackmac" "app.rkt") 'main)
  (vector->list (current-command-line-arguments)))

@@ -12,7 +12,7 @@
 ;;     whose fix is that such commands declare the text as an argument for the palette
 ;;   - the drawn panels (panels.rkt's set-panel-shell!): the right-hand slot and panel dialogs on Rally,
 ;;     rackmac#774
-;;   - the list with the keyboard (list-search.rkt's set-focus-reader!): Rally's lists are not
+;;   - the object with the keyboard (projection.rkt's set-focused-object-reader!): Rally's lists are not
 ;;     projections yet, so Find in a list falls back to the find bar, rackmac#775
 (require (only-in "host.rkt" system-appearance)
          (only-in "theme.rkt" set-system-appearance-reader!)
