@@ -6,7 +6,7 @@
 ;; own (document-view.rkt), shown in the tab panel; the view handles its own keys and menus reach it
 ;; as for any document. A blank canvas stands in only when there is none.
 (require racket/class racket/gui/base racket/list racket/string
-         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "platform.rkt" "owner.rkt"
+         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "menu-registry.rkt" "theme.rkt" "gui-host.rkt" "platform.rkt" "owner.rkt"
          "document-view.rkt" "document-kind.rkt" (only-in "input.rkt" dispatch-key-event)
          (only-in "saving.rkt" confirm-close-buffer? quit-app!)
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
@@ -756,20 +756,12 @@
 ;; A whole top menu that belongs to a kind of document: on the bar while `applies?` is true, even
 ;; when every item is dimmed (a read-only note keeps its Format menu), and off it otherwise. A menu
 ;; with no scope is on the bar while any of its items is usable (Paragraph, an extension's menu).
-(define menu-scopes (make-hash))      ; title -> thunk
-(define (register-menu-scope! title applies?)
-  (define old (hash-ref menu-scopes title #f))
-  (hash-set! menu-scopes title applies?)
-  (register-undo! 'menu-scope
-                  (lambda ()
-                    (if old (hash-set! menu-scopes title old) (hash-remove! menu-scopes title))
-                    (rebuild-menus!)))
-  (rebuild-menus!))
+;; (menu-registry.rkt keeps them: register-menu-scope!, menu-scope, menu-scope-titles)
 ;; What decides the shape of the bar, for refresh-menu-shape!: the tab's kind and view, whether it is
 ;; read-only, and where each kind-scoped group stands.
 (define (menu-shape)
   (list (kind-signature)
-        (for/list ([t (in-list (sort (hash-keys menu-scopes) string<?))]) (list t (and ((hash-ref menu-scopes t)) #t)))
+        (for/list ([t (in-list (sort (menu-scope-titles) string<?))]) (list t (and ((menu-scope t)) #t)))
         (for/list ([k (in-list (sort (group-scope-keys) string<? #:key (lambda (k) (format "~a/~a" (car k) (cdr k)))))])
           (list k (group-applies? (car k) (cdr k))))))
 (define built-shape #f)
@@ -810,7 +802,7 @@
 (define (title-applies? title with-menu)
   (or (and (member title always-menus) #t) (kind-menu-applies? title with-menu)))
 (define (kind-menu-applies? title with-menu)
-  (define scope (hash-ref menu-scopes title #f))
+  (define scope (menu-scope title))
   (if scope
       (and (scope) #t)
       (any-command-usable? title with-menu)))

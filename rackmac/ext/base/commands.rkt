@@ -2,7 +2,8 @@
 ;; Built-in commands. They use exactly the public `define-command` that init files use.
 ;; Bindings follow current desktop conventions, with per-platform layers where macOS
 ;; and Windows differ (#:keys/mac, #:keys/windows).
-(require racket/class racket/gui/base racket/list racket/string racket/file racket/path
+(require racket/class racket/list racket/string racket/file racket/path
+         (only-in "../../../rally/host/window.rkt" choose-file set-clipboard-text!)
          "../../command.rkt" "../../keymap.rkt" "../../mode.rkt" "../../hook.rkt" "../../editor.rkt" "../../input.rkt"
          "../../theme.rkt" "../../picker.rkt" "../../frame.rkt" "../../saving.rkt" "../../loader-info.rkt" "../../list-search.rkt" "../../quick-open.rkt" "../../platform.rkt" "../../modes.rkt" "../../owner.rkt" "../../fuzzy.rkt"
          "../../fileio.rkt" "../../ui/palette.rkt" "../../settings.rkt" "../../appearance.rkt"
@@ -91,9 +92,9 @@
   #:help "Choose a file on your computer to open in a tab."
   #:title "Open…" #:menu "File" #:menu-order 11 #:keys ("Mod-o")
   #:doc "Choose one or more files to open."
-  (define ps (get-file-list "Open" (ui-parent)))
-  (when ps
-    (for ([p ps]) (set-current-buffer! (open-file! p)))))
+  ;; the host's open panel; it does not block, so the files open when it answers
+  (choose-file #f 'open #:title "Open" #:multiple? #t
+               (lambda (ps) (when ps (for ([p ps]) (set-current-buffer! (open-file! p)))))))
 
 (define-command (quick-open)
   #:icon "search"
@@ -164,7 +165,7 @@
   #:title "Copy Path"
   (define p (send (t) get-path))
   (when p
-    (send the-clipboard set-clipboard-string (path->string p) (current-milliseconds))
+    (set-clipboard-text! (path->string p))
     (message "Copied path: ~a" (path->string p))))
 
 (define-command (reveal-in-file-manager)
@@ -205,9 +206,8 @@
 (define confirm-discard-changes
   (make-parameter
    (lambda (b)
-     (eq? 1 (message-box/custom "Rackmac"
-                                (format "Discard your changes to ~a and reload it from disk?" (send b get-name))
-                                "Reload" "Cancel" #f (ui-parent) '(caution default=2) 2)))))
+     (confirm-prompt "Rackmac" (format "Discard your changes to ~a and reload it from disk?" (send b get-name))
+                     "Reload" "Cancel"))))
 
 (define-command (reload-from-disk)
   #:when (lambda () (and (document-open?) (send (t) get-path) #t))
@@ -472,16 +472,13 @@ TEMPLATE
 
 ;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).
-(define-command (goto-line)
+(define-command (goto-line [n (ask-number "Line number" #:min 1 #:describe "a line number")])
   #:when code-language?
   #:icon "goto"
   #:aliases ("jump to line" "line number" "go to line")
   #:help "Move the cursor to a line number."
   #:title "Go to Line…" #:menu "Edit" #:menu-order 34 #:keys ("Ctrl-g")
-  (define s (get-text-from-user "Go to line" "Line number:" (ui-parent)))
-  (define n (and s (string->number (string-trim s))))
-  (when (and n (exact-positive-integer? n))
-    (goto-line! n)))
+  (goto-line! n))
 
 ;; Lines --------------------------------------------------------------------
 ;; The code editor's line commands. They are the last group of the Edit menu (menu-order 80+),

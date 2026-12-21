@@ -36,7 +36,7 @@
          (only-in "../../editor.rkt" register-tab-engine! all-buffers log-message)
          (only-in "../../modes.rkt" code-keymap)
          (only-in "../../text-engine/document.rkt" engine-document-of)
-         (only-in "../../text-engine/view.rkt" shared-doc-state doc-dispatch!)
+         (only-in "../../text-engine/view-core.rkt" shared-doc-state doc-dispatch!)
          "colors.rkt" "colorers.rkt" "worker.rkt"
          "../../text-lib.rkt")
 (provide code-engine-language? code-colors-idle? code-color-spans code-color-job

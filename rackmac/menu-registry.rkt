@@ -6,7 +6,8 @@
 ;; docx-review) can register a menu group without requiring the window (docs/PLAN-2026-12-18-BEYOND-EMACS.md,
 ;; SEAMS). Undoable like every registry here: an extension's group or submenu leaves with it.
 (require "owner.rkt")
-(provide register-menu-group-scope! group-applies? group-scope-keys
+(provide register-menu-scope! menu-scope menu-scope-titles
+         register-menu-group-scope! group-applies? group-scope-keys
          register-submenu! (struct-out submenu-spec) submenu-specs
          set-menus-changed-handler!)
 
@@ -14,6 +15,21 @@
 ;; first) a change draws nothing, and the bar is built from the registries when it is made.
 (define menus-changed (lambda () (void)))
 (define (set-menus-changed-handler! proc) (set! menus-changed proc))
+
+;; A whole top menu that belongs to a kind of document: on the bar while `applies?` is true, even
+;; when every item is dimmed (a read-only note keeps its Format menu), and off it otherwise. A menu
+;; with no scope is on the bar while any of its items is usable (Paragraph, an extension's menu).
+(define menu-scopes (make-hash))      ; title -> thunk
+(define (register-menu-scope! title applies?)
+  (define old (hash-ref menu-scopes title #f))
+  (hash-set! menu-scopes title applies?)
+  (register-undo! 'menu-scope
+                  (lambda ()
+                    (if old (hash-set! menu-scopes title old) (hash-remove! menu-scopes title))
+                    (menus-changed)))
+  (menus-changed))
+(define (menu-scope title) (hash-ref menu-scopes title #f))   ; its applies? thunk, or #f
+(define (menu-scope-titles) (hash-keys menu-scopes))
 
 ;; A group inside an always-present menu that belongs to one kind of document (a .docx's Track
 ;; Changes in Review, say) is hidden, separator included, while `applies?` is false. A group is the

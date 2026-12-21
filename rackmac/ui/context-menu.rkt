@@ -9,7 +9,7 @@
          "../command.rkt" "../context-menu.rkt" "../platform.rkt" "../hook.rkt"
          (only-in "../editor.rkt" all-buffers)
          (only-in "../text-engine/document.rkt" engine-document-of)
-         (only-in "../text-engine/view.rkt" set-view-context-handler!))
+         (only-in "../text-engine/view-core.rkt" set-view-context-handler!))
 (provide build-popup-menu popup-menu-at! editor-menu-groups context-click-event?
          engine-view-menu-groups)
 

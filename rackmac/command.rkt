@@ -5,7 +5,8 @@
          racket/list racket/string syntax/location
          "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt" "definition-site.rkt"
          (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms))
-(provide (struct-out command) define-command register-command!
+(provide text-prompt set-text-prompt! confirm-prompt set-confirm-prompt!
+         (struct-out command) define-command register-command!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
@@ -355,6 +356,19 @@
 
 (define (resolve v) (if (procedure? v) (v) v))
 (define (arg-spec-option s key [default #f]) (resolve (hash-ref (arg-spec-options s) key default)))
+
+;; A text asked for in the middle of a command, now: (text-prompt title label initial) -> a string, or
+;; #f when cancelled. The host installs its dialog (gui-host.rkt: racket/gui's get-text-from-user); with
+;; none it answers #f. A command should declare its text as an argument (ask-text) instead: the few
+;; that still ask in their middle are rackmac#758's.
+(define the-text-prompt (lambda (title label initial) #f))
+(define (text-prompt title label initial) (the-text-prompt title label initial))
+(define (set-text-prompt! ask) (set! the-text-prompt ask))
+;; A yes-or-no asked in the middle of a command, now: (confirm-prompt title message yes no) -> #t for
+;; yes. Installed by the host as text-prompt is; with none it answers #f (no). Same debt (rackmac#758).
+(define the-confirm-prompt (lambda (title message yes no) #f))
+(define (confirm-prompt title message yes no) (the-confirm-prompt title message yes no))
+(define (set-confirm-prompt! ask) (set! the-confirm-prompt ask))
 
 (define (ask-text prompt #:initial [initial ""] #:allow-empty? [allow-empty? #f] #:describe [d "text"])
   (arg-spec 'text prompt d (hasheq 'initial initial 'allow-empty? allow-empty?)))

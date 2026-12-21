@@ -22,7 +22,7 @@
 ;; The field's decorations are mapped through every change like any `replace`: a fold survives an
 ;; edit inside it, and Undo and Redo map it as any edit does.
 (require racket/class racket/list racket/string
-         "../../text-lib.rkt" "../../text-engine/layout.rkt" "../../text-engine/view-kinds.rkt" (only-in "../../text-engine/view.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
+         "../../text-lib.rkt" "../../text-engine/layout.rkt" "../../text-engine/view-kinds.rkt" (only-in "../../text-engine/view-core.rkt" doc-dispatch! shared-doc-state add-view-hover-handler!)
          "../../text-engine/engine-extensions.rkt" "../../text-engine/structure.rkt"
          "../../../rally/gfx.rkt" "../../ui/tokens.rkt"
          (prefix-in md: "../../../rackmac-markdown/main.rkt")

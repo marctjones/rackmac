@@ -200,8 +200,8 @@
 ;; Read by hand: the symbol is the same word but names no feature (file, name, what it is).
 (define f10-not-feature
   '(("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
-    ("text-engine/caret-stops.rkt" "replace" "a decoration kind") ("text-engine/view.rkt" "replace" "a decoration kind")
-    ("text-engine/view.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
+    ("text-engine/caret-stops.rkt" "replace" "a decoration kind") ("text-engine/view-core.rkt" "replace" "a decoration kind")
+    ("text-engine/view-core.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
     ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
     ("ui/controls/field-model.rkt" "word-left" "a caret move") ("ui/controls/field-model.rkt" "word-right" "a caret move")
     ("ui/controls/text-field.rkt" "word-left" "a caret move") ("ui/controls/text-field.rkt" "word-right" "a caret move")
