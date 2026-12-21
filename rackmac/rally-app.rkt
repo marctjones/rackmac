@@ -1,11 +1,9 @@
 #lang racket/base
-;; Rackmac on Rally, with racket/gui never loaded (rally#20's proof of concept, rackmac#703): one
-;; window holding the current document's view and a status line: the engine view
-;; (text-engine/view-rally.rkt) for text, or a document-view<%>'s own Rally element (a table's grid),
-;; the menu bar built from the command registry, and the core and Markdown loaded without the window
-;; system. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
-;;
-;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE        on macOS (gtk on Linux, headless in tests)
+;; The app's window shell, on Rally: one window holding the current document's view and a status line:
+;; the engine view (text-engine/view-rally.rkt) for text, or a document-view<%>'s own Rally element (a
+;; table's grid), and the menu bar built from the command and submenu registries. app.rkt's main loads
+;; the built-ins and the person's files and opens it. No module it requires reaches racket/gui
+;; (tests/gui-free-test.rkt).
 ;;
 ;; RACKMAC_CHECK_DUMP=path: after every command and when the window closes, the document's text and
 ;; its Markdown view (formatted or source) are written there, for checks that drive the app from
@@ -30,30 +28,30 @@
          (only-in "text-lib.rkt" editor-state-text text->string)
          "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
          (only-in "builtin-extensions.rkt" builtin-compile-deps)
-         (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions builtin-extension-names))
+         (only-in "eval.rkt" load-builtin-extensions! failed-builtin-extensions))
 (provide (contract-out
-          [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
+          [open-rally-app (->* ((or/c #f path-string?)) (#:width real? #:height real?) any)]
           [rally-app-menu-bar (-> menu-bar*?)]
           [rally-app-dump (-> string?)]
-          [main (-> path-string? any)]))
+          [load-app-extensions! (-> any)]
+          [run-rally-app! (-> any)]))
 
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
-;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
-;; Markdown slide decks (rackmac#740), and Tables (CSV and TSV files in Rally's data grid).
-(define app-extensions '("base" "markdown" "slides" "tables"))
+;; Every built-in extension, through the loader, but those still being rebuilt on Rally (eval.rkt's
+;; builtins-awaiting-rally). RACKMAC_BUILTINS still applies.
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "slides" "tables")
+;; One name for each built-in not awaiting its port; tests/main-compile-deps-test.rkt checks the list.
+(builtin-compile-deps "base" "clipboard-history" "code-languages" "comments" "developer" "docling" "explain"
+                      "markdown" "move-to" "note-fields" "slides" "spelling" "tables" "text-tools" "word")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
-    (load-builtin-extensions! #:only app-extensions)
-    ;; a failure leaves the app without menus or Markdown: say so where the person launching it looks
+    (load-builtin-extensions!)
+    ;; a failure leaves the app without that extension's commands: say so where the person launching it looks
     (for ([f (in-list (failed-builtin-extensions))])
-      (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))
-    (for ([name (in-list app-extensions)] #:unless (member name (builtin-extension-names)))
-      (eprintf "rackmac: no built-in extension named ~a\n" name))))
+      (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))))
 
 ;; ---- the menu bar, from the command registry ------------------------------------------------------
 
@@ -150,12 +148,17 @@
 (define (status-of b)
   (string-append (send b get-name) (if (send b is-modified?) " — edited" "")))
 
-;; Opens file in a new window (made when missing), and returns the window.
+;; Opens file in a new window (made when missing), and returns the window. #f: the current tab, or a new
+;; untitled one.
 (define (open-rally-app file #:width [w 760] #:height [h 560])
   (load-app-extensions!)
-  (define p (path->complete-path file))
-  (unless (file-exists? p) (call-with-output-file p void))
-  (define b (open-file! p))
+  (define b
+    (cond
+      [file
+       (define p (path->complete-path file))
+       (unless (file-exists? p) (call-with-output-file p void))
+       (open-file! p)]
+      [else (or (current-buffer) (new-buffer! "Untitled"))]))
   (set-current-buffer! b)
   ;; the document's view: the engine's for text; a document-view<%>'s object answers get-element (what
   ;; the window shows) and get-focus-element (what takes the keyboard)
@@ -170,7 +173,7 @@
       [(and doc (is-a? doc document-view<%>))
        (define view (send doc make-view #f))
        (values (send view get-element) (send view get-focus-element) void)]
-      [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" p)]))
+      [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" (or file "untitled"))]))
   (define status (signal (status-of b)))
   (define tree (column editor
                        ;; the status line, inset from the window's edge and rounded corners
@@ -190,13 +193,7 @@
   (refresh!)
   win)
 
-(define (main file)
-  (open-rally-app file)
+;; Runs the windows until the last one closes (app.rkt's main), then writes the check dump once more.
+(define (run-rally-app!)
   (wait-for-windows)
   (write-dump!))
-
-(module+ main
-  (define args (current-command-line-arguments))
-  (unless (= 1 (vector-length args))
-    (raise-user-error 'rackmac "usage: RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE"))
-  (main (vector-ref args 0)))

@@ -243,8 +243,8 @@
     (docx-accept-change docx-reject-change docx-accept-all docx-reject-all)
     (docx-markup-all docx-markup-simple docx-markup-none docx-markup-original)))
 (define (track-changes-entries)
-  (add-between (for/list ([g (in-list menu-groups)]) (filter values (map command-menu-entry g)))
-               '(separator) #:splice? #t))
+  (append* (add-between (for/list ([g (in-list menu-groups)]) (filter values (map command-menu-entry g)))
+                        '(separator))))
 (register-submenu! "Track Changes" #:menu "Edit" #:menu-order 60 #:eager? #t track-changes-entries)
 (register-menu-group-scope! "Edit" 6 docx-document?)
 

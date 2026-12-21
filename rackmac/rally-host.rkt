@@ -1,11 +1,9 @@
 #lang racket/base
-;; What the app on Rally takes from Rally's host, installed into the GUI-free modules that need it:
-;; the Rally counterpart of gui-host.rkt, so with this one loaded racket/gui never is (rally#20's
-;; PoC). rally-app.rkt requires it before it opens its window, then calls host.rkt's set-host-window!
-;; with that window.
+;; What the app takes from Rally's host, installed into the GUI-free modules that need it. rally-app.rkt
+;; requires it before it opens its window, then calls host.rkt's set-host-window! with that window.
 ;;
-;; Installed here: the text engine's view class (text-view-rally%, a Rally element) and the system
-;; appearance (Rally's host reads it from the OS on every host). Not yet, and so off on Rally:
+;; Installed here: the text engine's view class (text-view-rally%, a Rally element), the system
+;; appearance (Rally's host reads it from the OS on every host) and the yes-or-no prompt. Not yet:
 ;;   - the OS control font (theme.rkt keeps racket/draw's default UI font): Rally's host fonts, rally#41
 ;;   - printing (text-engine/document.rkt's printer): Rally has no printing yet, rackmac#777
 ;;   - a text asked for in the middle of a command (command.rkt's text-prompt answers #f): rackmac#758,
@@ -14,10 +12,16 @@
 ;;     rackmac#774
 ;;   - the object with the keyboard (projection.rkt's set-focused-object-reader!): Rally's lists are not
 ;;     projections yet, so Find in a list falls back to the find bar, rackmac#775
-(require (only-in "host.rkt" system-appearance)
+(require (only-in "host.rkt" system-appearance ask-choice/modal)
+         (only-in "command.rkt" set-confirm-prompt!)
          (only-in "theme.rkt" set-system-appearance-reader!)
          (only-in "text-engine/view-core.rkt" set-text-view-class!)
          (only-in "text-engine/view-rally.rkt" text-view-rally%))
 
 (set-text-view-class! text-view-rally%)
 (set-system-appearance-reader! system-appearance)
+;; A yes-or-no asked in the middle of a command (command.rkt's confirm-prompt): Rally's alert, the
+;; cautious answer (no) the default.
+(set-confirm-prompt!
+ (lambda (title message yes no)
+   (eqv? 0 (ask-choice/modal message (list yes no) #:title title #:default 1))))

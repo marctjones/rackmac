@@ -49,7 +49,7 @@
          "../text-lib.rkt")
 (provide (struct-out shared-doc) make-shared-doc doc-dispatch! doc-watch! doc-unwatch!
          open-state string->state
-         text-view-mixin text-view-class set-text-view-class! default-text-view-class! view-font view-context-handler set-view-context-handler!
+         text-view-mixin text-view-class set-text-view-class! view-font view-context-handler set-view-context-handler!
          paint-state-pages!   ; Print and Export as PDF (G1)
          ;; F0b, for F3's links and checkboxes; several, each undone with its extension (#571, REGIONS)
          add-view-command-click-handler! remove-view-command-click-handler!
@@ -59,16 +59,13 @@
 
 ;; ---- the view class the host installs ----------------------------------------------------------
 ;; The class a document makes its views with (document.rkt's make-view): text-view-mixin over the
-;; host's surface. view.rkt installs its racket/gui canvas view; the app on Rally installs its own.
+;; host's surface: the app installs Rally's (rally-host.rkt, view-rally.rkt).
 (define the-view-class #f)
 (define (text-view-class)
   (or the-view-class
       (raise-arguments-error 'text-view-class "no host has installed a text view class"
-                             "expected" "view.rkt (racket/gui) or the Rally view to be loaded")))
+                             "expected" "rally-host.rkt to be loaded")))
 (define (set-text-view-class! c) (set! the-view-class c))
-;; Installs c unless a host already chose: view.rkt's canvas view is the default, and loading it
-;; (through an extension that still reaches racket/gui) must not replace the Rally view.
-(define (default-text-view-class! c) (unless the-view-class (set! the-view-class c)))
 
 ;; ---- the shared document ----------------------------------------------------------------------
 

@@ -16,6 +16,7 @@
          (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
+         builtin-awaiting-rally?
          builtin-load-times
          builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
@@ -162,11 +163,7 @@
   (define ns (make-empty-namespace))
   ;; #f (instantiate), not (void) (visit only): attaching an uninstantiated module leaves
   ;; the extension with a second, empty copy of the registries.
-  ;; racket/gui/base only when the host loaded it: the app on Rally never does (rally-app.rkt).
-  (define gui (if (parameterize ([current-namespace src]) (module-declared? 'racket/gui/base #f))
-                  '(racket/gui/base)
-                  '()))
-  (for ([m (append (list 'racket/base 'racket/class) gui (list 'racket/list 'racket/string)
+  (for ([m (append (list 'racket/base 'racket/class 'racket/list 'racket/string)
                    (map mpi->module-spec attached-core-modules))])
     (parameterize ([current-namespace src]) (dynamic-require m #f))
     (namespace-attach-module src m ns))
@@ -374,7 +371,11 @@
 (define (share-from-app! r)
   (define spec (resolved->module-path r))
   (cond
-    [(module-declared? r #f) #t]
+    ;; Declared here is not enough: attaching a module brings the declarations of what it requires for syntax, with
+    ;; no instance, and an extension that then required one at run time got an instance of its own. A module that
+    ;; required the app's instance later could not be attached ("a different instance is already in the
+    ;; destination namespace"): code-languages, Docling and Markdown loaded together hit it on racket/vector. So
+    ;; the app's instance is attached whenever the app has the module; attaching one already here does nothing.
     ;; by module path: given a resolved name, (module-declared? r #t) declares nothing and answers #f, so a module the
     ;; app had not loaded yet was loaded a second time, the extension's (GATE part 2 found it)
     [(parameterize ([current-namespace app-namespace] [current-module-name-resolver app-resolver])
@@ -630,21 +631,34 @@
 (define (left-out-builtin-extensions) left-out-dependents)
 (define last-failure #f)
 
+;; The built-ins whose screens were racket/gui's and are being rebuilt on Rally (#793): never loaded with the
+;; others until their port lands, because each still reaches racket/gui (or one that does), which Rally's macOS
+;; host can't run beside. #:only still loads one by name. Each line names the port's issue; delete it when the
+;; port is in.
+(define builtins-awaiting-rally
+  '(("library" "#782")
+    ("find" "#783") ("session-and-file-changes" "#791")
+    ;; they require the Library's api.rkt
+    ("templates" "#782") ("export" "#782") ("publishing" "#782") ("note-types" "#782") ("capture" "#782")
+    ("matters" "#782") ("tags" "#782") ("tasks" "#782") ("time-tracking" "#782") ("today" "#782")))
+(define (builtin-awaiting-rally? name) (and (assoc name builtins-awaiting-rally) #t))
+
 ;; The built-in extensions, in load order, through the same loader as the user's. Returns the extensions loaded (a
 ;; failed one is reported, recorded and left out). Called by app.rkt's main before the window is made, and by
 ;; load-init! for any not loaded. #:only, a list of names (strings or symbols: "matters", 'text-tools), loads just
 ;; those (tests/with-builtin-extensions.rkt), whatever RACKMAC_BUILTINS says.
 (define (load-builtin-extensions! #:only [only #f])
-  (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
+  (call-with-menus-held   ; one menu rebuild for the whole load
    (lambda ()
      (define wanted (builtins-wanted))
      (define (wanted? name)
        (if only
            (for/or ([w (in-list only)]) (equal? name (if (symbol? w) (symbol->string w) w)))
-           (case wanted
-             [(all) #t]
-             [(none) #f]
-             [else (not (member name (cdr wanted)))])))
+           (and (not (assoc name builtins-awaiting-rally))
+                (case wanted
+                  [(all) #t]
+                  [(none) #f]
+                  [else (not (member name (cdr wanted)))]))))
      (define batch (make-editor-namespace))
      (for*/list ([b (in-list (builtin-extensions))]
                  #:when (wanted? (car b))

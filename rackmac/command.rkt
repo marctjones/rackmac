@@ -251,7 +251,7 @@
 ;; Stop (A3, #615; Emacs's C-g): the outermost command running, as (vector thread name started-ms stopping?),
 ;; or #f. request-stop! breaks its thread; the command's run catches that break (and only that one), runs
 ;; 'command-stopped so the document it started in goes back to how it was (stop.rkt), and returns as a cancel
-;; does. Pure: stop.rkt shows the Stop window, since the window's own event loop is the one that is busy.
+;; does. Pure: nothing asks for a stop on Rally yet (#821).
 (define running #f)
 (define (running-command) (let ([r running]) (and r (vector-ref r 1))))
 ;; The outermost run itself, an opaque value that is eq? only to itself: one run of a command, not its name.
