@@ -20,7 +20,7 @@
          (except-in "../rackmac/ext/markdown/md-engine-styles.rkt" stack->fx fx->text-style fx->mark-style) (only-in "../rackmac/ext/markdown/api.rkt" stack->fx fx->text-style fx->mark-style) "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac-markdown/tests/notes-gen.rkt" "../rackmac-markdown/tests/reparse-check.rkt"
          (prefix-in md: "../rackmac-markdown/main.rkt")
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define (md-state str)
   (define s (make-engine-state str #:kind 'markdown))

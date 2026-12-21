@@ -106,7 +106,7 @@
 ;; writer never holds one large string (a pause for the collector) and yields between slices.
 (define backup-slice-chars 65536)
 
-;; Writes s's datum (format filled in, text "") and then `text` (a rackmac-text text, immutable) as
+;; Writes s's datum (format filled in, text "") and then `text` (a rally-text text, immutable) as
 ;; UTF-8 to a new temporary file in the recovery folder, private (0600) before any text goes in.
 ;; -> the temporary file's path. Runs on the worker thread; touches no tab, state or GUI object.
 (define (write-payload-temp! s text)

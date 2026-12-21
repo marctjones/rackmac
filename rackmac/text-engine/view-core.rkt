@@ -5,14 +5,14 @@
 ;; key and mouse events; the host draws it with paint-on! and may override the host hooks below.
 ;;
 ;; The view (docs/TEXT-ENGINE-DESIGN.md §5, §6, §8 Phase 3): one canvas% that draws a
-;; rackmac-text editor-state through the drawing layer (rackmac/ui/gfx.rkt), plain text, wrapped at
+;; rally-text editor-state through the drawing layer (rackmac/ui/gfx.rkt), plain text, wrapped at
 ;; the prose measure, at the view's width, or not at all (then scrolled sideways to follow the
 ;; caret), with folds the caret steps over; and a shared document several views show at once, each
 ;; with its own scroll position, so editing in one is followed by the others.
 ;;
 ;; Promoted from the Phase 2 spike (tools/text-view-spike/, which now re-exports this module) and
 ;; given the editing it lacked: selecting with the mouse and with Shift, by word and by line,
-;; the clipboard, Undo and Redo through rackmac-text's history (typing within 500 ms joins one
+;; the clipboard, Undo and Redo through rally-text's history (typing within 500 ms joins one
 ;; step), a sideways scroll when unwrapped, and `appearance-changed!` for a light or dark change.
 ;; Not here: input-method composition shown inline (criterion 3 of §6), several selections.
 ;;

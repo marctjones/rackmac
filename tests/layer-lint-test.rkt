@@ -122,13 +122,13 @@
   (define (reqs rel) (module-requires (build-path repo-root rel)))
   (check-not-false (member (simple-form-path (build-path repo-root "rackmac" "keymap.rkt")) (reqs "rackmac/command.rkt"))
                    "command.rkt requires keymap.rkt")
-  (check-not-false (member (simple-form-path (build-path repo-root "rackmac-text" "main.rkt")) (reqs "rackmac/text-lib.rkt"))
-                   "text-lib.rkt's macro-made require of rackmac-text is seen")
+  (check-not-false (member (simple-form-path (build-path repo-root "rally" "rally-text" "main.rkt")) (reqs "rackmac/text-lib.rkt"))
+                   "text-lib.rkt's require of rally-text is seen")
   (check-true (> (length (source-files)) 200) "the walk finds the code base")
   (check-true (ormap gui-library? (reqs "rally/gfx.rkt")) "the drawing layer does use racket/draw"))
 
 (test-case "the rules say what the table says"
-  (check-not-false (edge-rule "rackmac-text/state.rkt" "rackmac/command.rkt") "text may not require the app")
+  (check-not-false (edge-rule "rally/rally-text/state.rkt" "rackmac/command.rkt") "text may not require the app")
   (check-not-false (edge-rule "rackmac/command.rkt" "rackmac/editor.rkt") "pure may not require the shell")
   (check-not-false (edge-rule "rackmac/text-engine/layout.rkt" "rackmac/editor.rkt") "the engine may not require the shell")
   (check-not-false (edge-rule "rackmac/text-engine/layout.rkt" "rackmac/text-engine/md-engine-inline.rkt")

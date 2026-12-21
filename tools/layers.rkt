@@ -13,12 +13,12 @@
 ;;
 ;; Layers, lowest first (a layer may require its own layer and any lower one, except where said):
 ;;
-;;   text      rackmac-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
+;;   text      rally/rally-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
 ;;   models    rackmac-flow/, rackmac-slides/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
 ;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
 ;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
 ;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
-;;             rackmac-kernel/, the new core (docs/KERNEL.md), sits here too: it may use rackmac-text only, and
+;;             rackmac-kernel/, the new core (docs/KERNEL.md), sits here too: it may use rally-text only, and
 ;;             the old core, rackmac/, may not use it (no adapter is written, docs/DEVELOPMENT.md).
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
@@ -62,7 +62,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rackmac-kernel" "rally"))
+(define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-lens" "rackmac-kernel" "rally"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -179,7 +179,7 @@
 (struct layer (name rank doc) #:transparent)
 
 (define layers
-  (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
+  (list (layer 'text     0 "rally/rally-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
         (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
@@ -229,7 +229,7 @@
 ;; matches decides; a module nothing matches is a feature.
 (define (layer-of rel)
   (cond
-    [(regexp-match? #rx"^rackmac-text/" rel) 'text]
+    [(regexp-match? #rx"^rally/rally-text/" rel) 'text]   ; before rally/ below
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(flow|slides)/" rel) 'models]
     [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens|kernel)/" rel) 'libs]
@@ -265,7 +265,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow|rally)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-docx|rackmac-lens|rackmac-flow|rally)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
@@ -294,8 +294,8 @@
        [(extension-api? to) #f]                                                    ; rule 4: another extension's api.rkt
        [else "an extension may require another extension only through its api.rkt"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
-    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^rackmac-(kernel|text)/" to)))
-     "the kernel requires nothing but rackmac-text"]
+    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^(rackmac-kernel|rally/rally-text)/" to)))
+     "the kernel requires nothing but rally-text"]
     [(and (regexp-match? #rx"^rackmac-kernel/" to) (regexp-match? #rx"^rackmac/" from))
      "the old core does not use the new kernel: no adapter is written (docs/DEVELOPMENT.md)"]
     [(and (eq? lf 'engine) (engine-format? to) (not (engine-format? from)))
@@ -303,11 +303,11 @@
     [(> (rank-of lt) (rank-of lf))
      (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
     [(and (eq? lf 'text) (not (eq? lt 'text)))
-     "rackmac-text requires nothing of the app"]
-    [(and (regexp-match? #rx"^rally/" from) (not (regexp-match? #rx"^(rally|rackmac-text)/" to)))
-     "rally, the widget toolkit, requires nothing of the app (only itself and rackmac-text)"]
+     "rally-text requires nothing of the app, nor of the rest of Rally"]
+    [(and (regexp-match? #rx"^rally/" from) (not (regexp-match? #rx"^rally/" to)))
+     "rally, the widget toolkit, requires nothing of the app (only itself)"]
     [(and (eq? lf 'models) (not (memq lt '(text models))))
-     "a shared model requires nothing but rackmac-text and other models"]
+     "a shared model requires nothing but rally-text and other models"]
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))

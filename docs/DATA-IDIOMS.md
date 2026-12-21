@@ -166,7 +166,7 @@ vector is fine inside one function and inside the text package's rope, which own
 **When.** The content of any document that is edited as text, and any text that can be large (a log, a file being
 read). A `string` is for a name, a label, a single line in a message.
 
-The text package (today `rackmac-text`, moving to Rally's repository under a neutral name, DECISIONS.md entry 4,
+The text package (`rally-text`, in Rally's repository; DECISIONS.md entry 4,
 rally #122) supplies the pieces, all immutable:
 
 | Piece | Type | What it is |
@@ -189,7 +189,7 @@ rally #122) supplies the pieces, all immutable:
 **Example: one edit, with a position mapped through it.**
 
 ```racket
-(require rackmac-text)                 ; the text package; renamed when it moves to Rally
+(require rally/rally-text/main)        ; the text package, in Rally's repository
 (define t (string->text "hello world"))
 (define c (changes (text-length t) (list (list 5 5 ","))))   ; insert "," at 5
 (text->string (changes-apply c t))     ; => "hello, world"

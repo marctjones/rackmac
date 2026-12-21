@@ -165,7 +165,7 @@
     "text-engine/view-core.rkt"           ; the engine's view without a window system
     "text-engine/view-rally.rkt"          ; the engine's view in a Rally element
     "text-first.rkt"                      ; reading and patching text-first files
-    "text-lib.rkt"                        ; the rackmac-text library, found for the app
+    "text-lib.rkt"                        ; the rally-text library, found for the app
     "theme.rkt"                           ; colors, faces and size
     "toolbar.rkt"                         ; the toolbar registry (no GUI)
     "toolbar/lang/reader.rkt"             ; reader for #lang rackmac/toolbar

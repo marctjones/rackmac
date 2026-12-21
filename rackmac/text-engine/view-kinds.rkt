@@ -29,7 +29,7 @@
 ;;     size   (spec ctx max-w) -> (values w h)   a block below the row that holds its position
 ;;     draw   (g spec x y w h ctx) -> any
 ;;
-;; F0b: `line` decorations (rackmac-text's decoration-line: a position, drawn on the line holding
+;; F0b: `line` decorations (rally-text's decoration-line: a position, drawn on the line holding
 ;; it) are drawn by the view on that line's first row, two ways:
 ;;
 ;;   a line-style        (line-style above label label-color): space above the row, in body lines
@@ -54,7 +54,7 @@
 ;; A click result, what a replace kind's or a gutter kind's click returns (click-result->transaction):
 ;;   #f or '()           not taken
 ;;   a list              of edits (list from to string), in the state's coordinates, and effects
-;;                       (rackmac-text `effect`s: an unfold), in any order: ONE transaction. With edits
+;;                       (rally-text `effect`s: an unfold), in any order: ONE transaction. With edits
 ;;                       it is one undo step (user event 'toggle) and the selection maps through them;
 ;;                       effects alone change no text and are no undo step. The caret does not move.
 ;;   a transaction       made by the kind itself on the state it was given: dispatched as it is

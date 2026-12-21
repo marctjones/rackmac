@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Changes, transactions and undo as values (#879, #880), and undo on the running store.
 (require rackunit racket/list rackcheck "../main.rkt" "support.rkt" "generators.rkt"
-         (only-in "../../rackmac-text/main.rkt" selection-cursor selection-main sel-range-head property-set-put empty-property-set property-set->list decoration-set decoration-mark decoration-set->list decoration-from))
+         (only-in "../../rally/rally-text/main.rkt" selection-cursor selection-main sel-range-head property-set-put empty-property-set property-set->list decoration-set decoration-mark decoration-set->list decoration-from))
 
 (define many (make-config #:tests 300))
 (define-syntax-rule (check-law name config body) (test-case name (check-property config body)))

@@ -93,7 +93,7 @@
 
 ;; Every Racket source of the app and its libraries, not tests, tools, docs or compiled files.
 (define (sources)
-  (define dirs '("rackmac" "rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens" "rally"))
+  (define dirs '("rackmac" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rally"))
   (sort
    (append
     (for*/list ([d (in-list dirs)]

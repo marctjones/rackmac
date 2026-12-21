@@ -17,7 +17,7 @@
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          (only-in "../rackmac/ui/tokens.rkt" token) (only-in "ui-harness.rkt" with-appearance)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define dir (make-temporary-file "f3-inline-~a" 'directory))
 (define (write-file! name content)

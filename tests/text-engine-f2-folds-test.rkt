@@ -18,7 +18,7 @@
          "../rackmac/text-engine/layout.rkt" "../rackmac/ext/markdown/md-engine-folds.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define dir (make-temporary-file "f2-folds-~a" 'directory))
 (define (write-file! name content)

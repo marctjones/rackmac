@@ -20,7 +20,7 @@
 ;; they were, and a file with no final line ending still has none after rows are appended or moved.
 ;;
 ;; Every edit function returns a list of replacements `(list from to string)`, sorted and not overlapping
-;; (rackmac-text's `changes` takes them as they are), or '() for no change, or a string: why it was refused.
+;; (rally-text's `changes` takes them as they are), or '() for no change, or a string: why it was refused.
 (require racket/list racket/string
          "../../fileio.rkt" "../../text-lib.rkt" "csv-structure.rkt"
          (only-in "delimited.rkt" needs-quotes? quote-text numeric? sniff-style)

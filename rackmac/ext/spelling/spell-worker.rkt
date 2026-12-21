@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The spell-check worker (docs/TEXT-ENGINE-DESIGN.md §8 Phase 3, step 4): one Racket thread that
-;; checks regions of an immutable text (a rackmac-text rope, an editor-state's text) and posts what it
+;; checks regions of an immutable text (a rally-text rope, an editor-state's text) and posts what it
 ;; finds in batches. It reads the text with no lock: nothing can change a rope. It never touches a
 ;; state, a view or the GUI; `post!` (from the caller, rackmac/spell-engine.rkt) carries each batch
 ;; to the GUI thread, which maps it forward through the edits made meanwhile (spell-marks.rkt).
@@ -14,7 +14,7 @@
 (provide (struct-out spell-job) make-spell-job submit-spell-job! cancel-spell-job! spell-job-done?
          run-spell-check spell-worker-thread chunk-size)
 
-;; text: a rackmac-text text. regions: sorted (from . to) to check. misspellings: string -> list of
+;; text: a rally-text text. regions: sorted (from . to) to check. misspellings: string -> list of
 ;; (start . end) (the checker, captured on the GUI thread when the job was made). mask: string ->
 ;; string of the same length, blanking what must not be checked (spell-checker.rkt's
 ;; check-text-mask). ignored?: word -> boolean. post!: (regions ranges final?) -> any, called on the

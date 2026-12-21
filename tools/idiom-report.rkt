@@ -27,7 +27,7 @@
 
 (define (modules)
   (sort
-   (for*/list ([top (in-list '("rackmac" "rackmac-text" "rackmac-markdown"))]
+   (for*/list ([top (in-list '("rackmac" "rackmac-markdown"))]
                [p (in-directory (build-path tree top) (lambda (d) (not (equal? (file-name-from-path d) (string->path "compiled")))))]
                #:when (equal? (path-get-extension p) #".rkt"))
      (path->string (find-relative-path tree p)))

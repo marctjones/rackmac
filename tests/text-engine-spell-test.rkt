@@ -30,7 +30,7 @@
          (only-in "../rackmac/owner.rkt" make-extension unload-extension! current-extension)
          (only-in "../rackmac/text-engine/layout.rkt" fold-extension)
          "../rackmac/ext/spelling/spell-marks.rkt" "../rackmac/ext/spelling/spell-worker.rkt" "../rackmac/text-engine/dirty-regions.rkt"
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 ;; Loaded only when the macOS test runs: spell-mac.rkt cannot be instantiated elsewhere.
 (lazy-require ["../rackmac/ext/spelling/spell-mac.rkt" (mac-spell-available? mac-misspellings)])

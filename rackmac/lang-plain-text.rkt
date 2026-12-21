@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Plain text in the text engine (docs/TEXT-ENGINE-DESIGN.md §8, Phase 3; PLATFORM-DESIGN §10.3): a
 ;; file that would open as plain text (no Language claims it, and it is not binary) opens in this
-;; Language, text-mode, whose codec reads the bytes into a rackmac-text state (text-engine/document.rkt)
+;; Language, text-mode, whose codec reads the bytes into a rally-text state (text-engine/document.rkt)
 ;; shown in the engine's own view. Every tab starts with an empty one (editor.rkt's make-tab!).
 ;; text-mode is the root of the prose Languages: Markdown, Word, tables and Docling are its children
 ;; (each of those has a codec of its own), and an extension's child of it holds plain text's document.

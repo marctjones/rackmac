@@ -10,7 +10,7 @@
                     [line+col->offset line+col->offset/index]))
 
 (provide (all-from-out "ast.rkt")
-         ;; rackmac-text's patch functions (edits.rkt there), contracted there, re-exported unchanged
+         ;; rally-text's patch functions (edits.rkt there), contracted there, re-exported unchanged
          apply-edits normalize-edits map-position
          leaf-block?
          parser? parse-memo? (struct-out change-report)

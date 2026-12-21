@@ -14,7 +14,7 @@
          "../rally/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/text-engine/mark-style.rkt" make-mark-style)
          (only-in "../rackmac/ext/find/find-marks.rkt")   ; Find's 'match mark kind (not printed)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define hidden #f)
 (define font (engine-view-font #:size 15))

@@ -7,7 +7,7 @@
 ;; rules makes the rest of the file one field (a rescan to the end), then the quote that closes it.
 ;;   racket tools/csv-structure-bench.rkt [N] [MB]
 (require racket/list racket/string
-         "../rackmac-text/main.rkt"
+         "../rally/rally-text/main.rkt"
          "../rackmac/text-engine/structure.rkt"
          "../rackmac/ext/tables/csv-structure.rkt")
 

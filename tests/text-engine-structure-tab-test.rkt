@@ -14,7 +14,7 @@
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/structure.rkt"
          "../rackmac/text-engine/structure-install.rkt"
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define f (open-test-window!))                ; hidden: show is never called
 (define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))

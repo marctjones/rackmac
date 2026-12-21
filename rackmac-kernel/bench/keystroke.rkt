@@ -4,7 +4,7 @@
 ;;
 ;;   racket rackmac-kernel/bench/keystroke.rkt            prints the percentiles
 ;;   racket rackmac-kernel/bench/keystroke.rkt --gate     and fails when the 99th is over the budget
-(require racket/cmdline racket/list "../main.rkt" (only-in "../../rackmac-text/main.rkt" selection-cursor selection-main sel-range-head))
+(require racket/cmdline racket/list "../main.rkt" (only-in "../../rally/rally-text/main.rkt" selection-cursor selection-main sel-range-head))
 
 (define budget-ms 1.0)
 (define gate? #f)

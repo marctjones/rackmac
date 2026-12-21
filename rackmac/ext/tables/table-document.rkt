@@ -4,7 +4,7 @@
 ;; No window here: the grid is made by table-grid.rkt (Rally's data grid) through `table-view-maker`, so
 ;; everything below (selection, every edit, undo, copy and paste, Save) runs and is tested without one.
 ;;
-;; The text is the one truth. The document holds a rackmac-text editor-state (in a shared document, view.rkt's
+;; The text is the one truth. The document holds a rally-text editor-state (in a shared document, view.rkt's
 ;; `shared-doc`, which a text view could show too) whose text is the file's characters exactly, and whose
 ;; structure field holds the CSV tree (table/csv-structure.rkt: records and fields with their ranges).
 ;; The grid keeps no model of its own: it reads cells from the tree and the text, and every command is a list

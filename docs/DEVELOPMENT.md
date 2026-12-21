@@ -14,7 +14,7 @@ Rackmac's core is being rebuilt on the architecture in [ARCHITECTURE.md](ARCHITE
   or compatibility layer between the old API and the new one is written. An extension is ported to the new API or
   deleted.
 - **Not frozen**: the format libraries (`rackmac-markdown`, `rackmac-docx`, `rackmac-flow`, `rackmac-lens`, the
-  slides libraries), `rackmac-text`, the tools, and everything in the `rally` repository (native hosts, host
+  slides libraries), the tools, and everything in the `rally` repository (native hosts, host
   services, `rally-platform`).
 - The cut happens when Base, Find, the Library and Tables run on the new API.
 
@@ -221,7 +221,7 @@ package; the Windows and Linux packages are not built yet.
 
 ## Tests
 
-- Compile: `raco make -j 2 rackmac-text/*.rkt rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/*/*/*/*.rkt tools/*.rkt tests/*.rkt main.rkt`
+- Compile: `raco make -j 2 rally/*.rkt rally/*/*.rkt rally/*/*/*.rkt rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/*/*/*/*.rkt tools/*.rkt tests/*.rkt main.rkt`
   (the deeper levels reach folders such as `rackmac/ext/library/ui/`). After a change that adds or removes an `ext/`
   folder or file, delete the three stale built-in lists first (Architecture, rule 3).
 - **Green means an exit code.** One file: `raco test tests/<file>.rkt`, never `racket tests/<file>.rkt`, which prints a
@@ -253,7 +253,7 @@ package; the Windows and Linux packages are not built yet.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
 - `rackmac-kernel/` (docs/KERNEL.md, Core 1) is the new core: values, transactions, presentations, commands, the registry
-  and scope, layers of trust, and time, with no window and no other dependency than rackmac-text. Nothing in `rackmac/`
+  and scope, layers of trust, and time, with no window and no other dependency than rally-text. Nothing in `rackmac/`
   may require it, nor it `rackmac/` (`tools/layers.rkt`). `raco test rackmac-kernel` runs its tests; they need rackcheck
   and `rackmac-lens`. Two of them are gates: every export has a contract and a manual entry with a running example
   (`rackmac-kernel/tests/interface-test.rkt`), and the order of the modules and the three boxes of state are fixed
@@ -266,7 +266,7 @@ package; the Windows and Linux packages are not built yet.
   on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls: the drawing layer
   (`rally/gfx.rkt`), the theme (`rally/theme.rkt`, colours, fonts and metrics as one immutable value), the shared
   look, the elements and the native hosts (`rally/host/`: Cocoa, GTK, Windows and a headless one for tests). Nothing
-  in `rally/` may require `rackmac/` (the layer lint's rule; rackmac-text is the one library it uses), and Rackmac
+  in `rally/` may require `rackmac/` (the layer lint's rule), and Rackmac
   never loads racket/gui (`tests/gui-free-test.rkt`, #793). Rackmac's side is `rackmac/rally-app.rkt` (the window
   shell) and `rackmac/rally-host.rkt` (the host services it installs). Tested by `tests/gfx-test.rkt`, the tests on
   `tests/rally-window.rkt` and Rally's own `rally/tests/`.
@@ -275,8 +275,8 @@ package; the Windows and Linux packages are not built yet.
   pinned to one of its commits. Clone with `git clone --recurse-submodules`, or run `git submodule update --init`
   once in an existing checkout; after pulling a commit that moves the pin, `git submodule update`. A change to Rally is
   made and pushed in that repository (a checkout of it next to this one, or `rally/` itself), then the pin is moved
-  here with `git add rally` in a commit of its own. As a submodule, Rally finds rackmac-text as the sibling
-  `../rackmac-text`, so the app, its tests and Rally share one instance of it.
+  here with `git add rally` in a commit of its own. The text model, `rally/rally-text/`, is part of that repository
+  (rally #122); Rackmac's modules require it by that path, so the app, its tests and Rally share one instance of it.
 - `rackmac-flow/` (#730) is the flowing-text model every flowing document shares (blocks, runs, comment and revision
   layers, operations that return their exact inverse, and the lens interface formats join through), `racket/base`
   only. Its reference is Scribble (`rackmac-flow/scribblings/`); its property tests use rackcheck, a test-only
@@ -295,9 +295,9 @@ package; the Windows and Linux packages are not built yet.
   test in the commit that adds it; `tools/layers.rkt` puts models in the `models` layer, below the libraries.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
-  docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `rally/` (the widget toolkit) are the library
-  packages it depends on; tests/, tools/ and docs/ are never installed. Install all five in one command from the checkout root, all copied or all
-  linked: `raco pkg install --auto ./rackmac-markdown ./rackmac-docx ./rackmac-text ./rally ./rackmac` (or with `--link`);
+  docs/RICH-DOCUMENTS-DESIGN.md), and `rally/` (the widget toolkit, with the text model in `rally/rally-text/`) are the library
+  packages it depends on; tests/, tools/ and docs/ are never installed. Install all four in one command from the checkout root, all copied or all
+  linked: `raco pkg install --auto ./rackmac-markdown ./rackmac-docx ./rally ./rackmac` (or with `--link`);
   `commonmark-lib` is an optional build-only oracle dependency of the library, fetched by `--auto`.
   Then `(require rackmac/api)` and `#lang rackmac` resolve anywhere, and
   `racket -l- rackmac/app [file ...]` launches the installed app. Do not install `.` itself: a

@@ -24,7 +24,7 @@
          "../rackmac/lang-plain-text.rkt"
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt"
          "../rackmac/ext/find/find-marks.rkt"
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define f (open-test-window!))                ; hidden: show is never called
 ;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state

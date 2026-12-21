@@ -57,7 +57,7 @@ core. The cost is accepted: features such as Word and export are missing from th
 
 ## 4. The multi-line text view and the text library move into Rally's repository (2026-12-21)
 
-**Decision.** The text library (the rope and edit model, today `rackmac-text`) becomes a neutrally named package in
+**Decision.** The text library (the rope and edit model, then `rackmac-text`, `rally-text` since rally #122) becomes a neutrally named package in
 the `rally` repository, and the general part of the multi-line editor view (layout, caret, selection, drawing,
 input; today under `rackmac/text-engine/`) becomes a Rally element. Rackmac keeps grammar, structure, Markdown
 styling and link opening. The moved code keeps `contract-out`, its Scribble documentation and its rackunit tests.

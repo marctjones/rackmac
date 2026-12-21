@@ -203,7 +203,7 @@ belong to the app: main, app, eval, smoke, no-front and builtin-extensions. Requ
 error that names it, however the path is spelled.
 
 - Any other core module by its own path, such as `rackmac/pasteboard` or `rackmac/command`; the libraries
-  `rackmac-markdown`, `rackmac-text`, `rackmac-docx` and `rackmac-lens`; and Racket's own libraries.
+  `rackmac-markdown`, `rackmac-docx`, `rally` and `rackmac-lens`; and Racket's own libraries.
 - You get the app's own instance of each module, never a second copy: a command you register through
   `rackmac/command` is the command the app runs.
 - Your own folder's files are yours. A built-in extension's files are refused, except its `api.rkt` (next paragraph).
@@ -355,7 +355,7 @@ Rackmac's own features moved out of the core into extensions under `rackmac/ext/
 - **The Library's index is the Library extension's.** `library-folders`, the `library-index-*` queries and
   `new-note!` no longer come from `rackmac/api`: require `rackmac/ext/library/api`.
 - **The core is public.** Any module of `rackmac/` outside `rackmac/ext/` may be required, except the six private
-  ones; so may `rackmac-markdown` and `rackmac-text` directly. Before, only `rackmac/api`, `rackmac/text-api`,
+  ones; so may `rackmac-markdown` and `rally/rally-text` directly. Before, only `rackmac/api`, `rackmac/text-api`,
   `rackmac/services-api` and a few doors were allowed.
 - **New loader functions.** `reload-extensions!` and `extension-infos` come from `rackmac/loader-info`. The loader
   module itself is private: use `eval-string` from `rackmac/api`.
@@ -384,7 +384,7 @@ The core borrows a handful of proven editor ideas, implemented fresh in Racket, 
 | Layered keymaps: a Language's keys over the global ones; key chords | `rackmac/keymap.rkt`, `rackmac/input.rkt` |
 | Languages (modes) with inheritance, per-document settings, hooks | `rackmac/mode.rkt`, `rackmac/hook.rkt`, `rackmac/buffer.rkt` |
 | A live extension language, with ownership and unloading | `rackmac/eval.rkt`, `rackmac/owner.rkt`, `rackmac/api.rkt`, `rackmac/lang/` |
-| Its own text engine: an immutable rope, change sets, an undo tree and decorations, drawn by its own view | `rackmac-text/`, `rackmac/text-engine/` |
+| Its own text engine: an immutable rope, change sets, an undo tree and decorations, drawn by its own view | `rally/rally-text/`, `rackmac/text-engine/` |
 | Self-documenting: every command has a title, help and aliases; a searchable shortcut list | `rackmac/command.rkt`, `rackmac/ui/palette.rkt` |
 
 Several of these ideas (the command registry, layered keymaps, per-document state, a live extension language) trace

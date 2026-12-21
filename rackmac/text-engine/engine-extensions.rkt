@@ -28,7 +28,7 @@
 ;; owner.rkt undo that puts back what the name held before (or removes it), so unloading the extension
 ;; removes its fields and providers. Each registration, and each undo, calls the handlers added with
 ;; on-engine-extensions-changed! with the kind; text-engine/document.rkt's reconfigures every open
-;; document of that kind (rackmac-text's state-reconfigure, as a Language change does): a field added
+;; document of that kind (rally-text's state-reconfigure, as a Language change does): a field added
 ;; starts from its init on the state as it is (one build), a field removed is dropped. Nothing is
 ;; looked up per transaction: the state's configuration holds the fields themselves.
 ;;
@@ -73,5 +73,5 @@
 (define (engine-extensions kind #:with [also '()]) (map entry-ext (sorted kind also)))
 (define (engine-extension-names kind) (map entry-name (sorted kind)))
 
-;; Undo is the first extension of every plain-text state; it lives in rackmac-text, so it registers here.
+;; Undo is the first extension of every plain-text state; it lives in rally-text, so it registers here.
 (register-engine-extension! 'plain-text 'history (history-extension) #:priority 0)

@@ -7,6 +7,8 @@ about Racket's own GUI library were checked in its source **(read, gui-lib)**. N
 run. Related: `DESIGN.md` §4 (the core data model planned in 2026) and §8 (rendering); `docs/PLATFORM-DESIGN.md` §10
 (the document-provider interface this engine arrives through)._
 
+_Since 2026-12-21 the model this document calls `rackmac-text/` is `rally/rally-text/`, in Rally's repository (rally #122)._
+
 ## 1. Why, and why not first
 
 Every capability that would make Rackmac an editor in Emacs's class sits **below** the public API, in the text

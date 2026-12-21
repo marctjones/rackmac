@@ -5,7 +5,7 @@
 ;;
 ;; A colorer is a procedure
 ;;     (colorer text regions old emit!) -> any
-;;   text  the snapshot's text (a rackmac-text text: immutable, read with no lock)
+;;   text  the snapshot's text (a rally-text text: immutable, read with no lock)
 ;;   regions   what to color again: sorted (from . to), whole lines holding what changed since the
 ;;             last coloring
 ;;   old   the marks the snapshot holds (a decoration set of code/colors.rkt's text-style marks), so a

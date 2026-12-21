@@ -15,7 +15,7 @@
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          (prefix-in md: "../rackmac-markdown/main.rkt")
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define hidden-frame #f)
 (define font (engine-view-font))

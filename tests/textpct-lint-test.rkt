@@ -105,7 +105,7 @@
 
 ;; ---- the files ----------------------------------------------------------------------------------
 
-(define app-dirs '("rackmac" "rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rackmac-flow" "tools"))
+(define app-dirs '("rackmac" "rackmac-markdown" "rackmac-docx" "rackmac-lens" "rackmac-flow" "tools"))
 
 (define (rkt-files dir)
   (for/list ([p (in-directory (build-path root dir)
@@ -178,7 +178,7 @@
 (test-case "no text% family class in the app, its libraries or the tools (code, strings included)"
   (check-no-hits
    "The old editor's classes are back in code"
-   "A comment may name text%; code may not. Use the text engine (rackmac-text/) and the seam in buffer-api.rkt."
+   "A comment may name text%; code may not. Use the text engine (rally/rally-text/) and the seam in buffer-api.rkt."
    (append (append-map (lambda (p) (banned-hits (car p) (cdr p) #t)) app-infos)
            ;; tests: a message may say text%, an identifier may not
            (append-map (lambda (p) (banned-hits (car p) (cdr p) #f)) test-infos))))

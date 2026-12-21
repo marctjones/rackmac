@@ -25,6 +25,8 @@
       (error 'keystroke-ab-worker "none of ~a in ~a" rels tree)))
 ;; A binding of a module that moved, taken from where tree-module finds it.
 (define (tree-ref* rels name) (tree-ref (tree-module rels) name))
+;; A binding of the text model: in Rally's repository now (rally #122), rackmac-text/ in a tree from before that.
+(define (text-ref file name) (tree-ref* (list (string-append "rally/rally-text/" file) (string-append "rackmac-text/" file)) name))
 (define note-path   ; KAB_NOTE names another note (tools/bench.rkt's large files); the A/B leaves it unset
   (cond [(getenv "KAB_NOTE") => string->path]
         [else (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md")]))
@@ -72,7 +74,7 @@
             (and (eq? mode 'formatted) (tree-ref "rackmac/text-engine/structure.rkt" 'structure-provider-transaction))
             (and (eq? mode 'formatted) (tree-ref* '("rackmac/ext/markdown/md-structure.rkt" "rackmac/md-structure.rkt" "rackmac/text-engine/structure.rkt")   ; Markdown out of the core
                                                       'markdown-structure-provider))))
-  (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
+  (define apply-transaction (text-ref "state.rkt" 'apply-transaction))
   ;; Find's matches and the misspellings are fields of every note's state in the app; since ENGINE-CUT the engine no
   ;; longer loads them itself, so both trees load the features' own modules and their states carry the same fields.
   ;; Each is looked up at its path before its move into rackmac/ext/ and after it; it prints the path it loaded ("loaded
@@ -111,15 +113,15 @@
 
 (define (run-carets)
   (define text (note-text))
-  (define make-editor-state (tree-ref "rackmac-text/state.rkt" 'make-editor-state))
-  (define apply-transaction (tree-ref "rackmac-text/state.rkt" 'apply-transaction))
-  (define multi-insert (tree-ref "rackmac-text/multi.rkt" 'multi-insert-transaction))
-  (define make-selection (tree-ref "rackmac-text/markers.rkt" 'make-selection))
-  (define caret (tree-ref "rackmac-text/markers.rkt" 'caret))
+  (define make-editor-state (text-ref "state.rkt" 'make-editor-state))
+  (define apply-transaction (text-ref "state.rkt" 'apply-transaction))
+  (define multi-insert (text-ref "multi.rkt" 'multi-insert-transaction))
+  (define make-selection (text-ref "markers.rkt" 'make-selection))
+  (define caret (text-ref "markers.rkt" 'caret))
   (define len (string-length text))
   (define sel (make-selection (for/list ([i n]) (caret (quotient (* (+ i 1) len) (+ n 2)))) 0))
   (define s0 (let ([s (make-editor-state text)])
-               (apply-transaction s ((tree-ref "rackmac-text/state.rkt" 'make-transaction) s #:selection sel))))
+               (apply-transaction s ((text-ref "state.rkt" 'make-transaction) s #:selection sel))))
   (define (key! s) (apply-transaction s (multi-insert s "x")))
   (define s5 (for/fold ([s s0]) ([i 5]) (key! s)))
   (define times

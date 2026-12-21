@@ -23,7 +23,7 @@
          "../rackmac/text-engine/view-core.rkt" "../rackmac/text-engine/view-rally.rkt" "../rackmac/text-engine/document.rkt"
          (only-in "../rackmac/text-engine/structure.rkt" structure-provider-transaction)
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 ;; Isolated config dir (like settings-test.rkt/settings-dialog-test.rkt): setting-set! below
 ;; never touches the real settings.rktd.

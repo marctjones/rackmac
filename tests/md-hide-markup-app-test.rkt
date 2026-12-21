@@ -19,7 +19,7 @@
          (only-in "../rackmac/ext/find/find-highlight.rkt" find-highlight-ranges)
          "../rackmac/text-engine/document.rkt" "../rackmac/text-engine/view-core.rkt"
          (only-in "../rackmac/ext/markdown/md-engine-edit.rkt" md-copy-text md-visible-text)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define f (open-test-window!))                ; hidden: show is never called
 ;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state

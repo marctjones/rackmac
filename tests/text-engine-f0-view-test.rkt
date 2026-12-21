@@ -18,7 +18,7 @@
          (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
          "../rally/gfx.rkt" (only-in "../rackmac/ui/tokens.rkt" token)
          (only-in "../rackmac/ui/layout.rkt" centered-inset prose-measure)
-         "../rackmac-text/main.rkt")
+         "../rally/rally-text/main.rkt")
 
 (define dir (make-temporary-file "f0-view-~a" 'directory))
 (define (write-file! name content)

@@ -92,7 +92,7 @@
               (and (not (regexp-match? #rx"[.]" p)) (exists? (string-append p "/main.rkt"))))]))
 
 ;; Paths worth checking in a backticked span: each word that starts rackmac/, tests/, tools/, docs/, .github/ or a
-;; sibling library's folder (rackmac-text/) and holds no
+;; sibling library's folder (rackmac-markdown/) and holds no
 ;; placeholder (<file>) and no build output (compiled/, which a fresh checkout does not have).
 (define (span-paths span)
   (for/list ([w (in-list (string-split span))]
