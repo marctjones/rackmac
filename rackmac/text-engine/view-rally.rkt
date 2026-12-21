@@ -32,6 +32,12 @@
     (define/public (get-control-down) (mods-has? mods 'control))
     (define/public (get-alt-down) (mods-has? mods 'alt))
     (define/public (get-shift-down) (mods-has? mods 'shift))
+    ;; The other key codes racket/gui offers for a layout's shifted or AltGr character: Rally's key
+    ;; event already carries the character typed, so there is none (input.rkt's event->key asks).
+    (define/public (get-other-shift-key-code) #f)
+    (define/public (get-other-altgr-key-code) #f)
+    (define/public (get-other-shift-altgr-key-code) #f)
+    (define/public (get-other-caps-key-code) #f)
     (define/public (get-x) 0)
     (define/public (get-y) 0)))
 
