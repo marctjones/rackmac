@@ -31,7 +31,8 @@
                     [(lambda (_) #t)
                      (lambda (e) (report! (report 'error o name (if (exn? e) (exn-message e) (format "~s" e)) e)))])
       (sleep (/ ms 1000))
-      (parameterize ([current-run r]) (then (call-as-owner o thunk #:role 'task #:subject name)))))
+      (parameterize ([current-run r] [current-load/use-compiled (reporting-loads o name (current-load/use-compiled))])
+        (then (call-as-owner o thunk #:role 'task #:subject name)))))
   (define (watch)
     (define worker (parameterize ([current-custodian (owner-custodian o)]) (thread work #:pool 'own)))
     (sync (thread-dead-evt worker)
@@ -41,6 +42,14 @@
     (semaphore-post (task-done t)))
   (call-in-kernel (lambda () (thread watch)))
   t)
+
+;; A module loaded in the background may be half made when another thread uses it, or for good if the task is ended just
+;; then (#923), so it is told to whoever can require it in time. It is not refused: a library that loads a part of itself
+;; when first needed would keep the refusal. What a module loads in turn is not told again.
+(define ((reporting-loads o name default) path expected)
+  (unless (and (pair? expected) (not (car expected)))   ; only asking whether it is there
+    (report! (report 'error o name (format "loaded ~a in the background; require it in the extension, so that it is loaded before" path) path)))
+  (parameterize ([current-load/use-compiled default]) (default path expected)))
 
 ;; ---- derived values -------------------------------------------------------------------------------
 

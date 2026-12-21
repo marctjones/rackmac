@@ -1546,6 +1546,10 @@ started it, and ends with them, with the command it was started from if that is 
 cancelled. It commits with @racket[task-commit!], which waits for the loop; the answer
 @racket['stale] means that the document moved on in a way the change cannot follow.
 
+A task loads no module: require what it uses in a module of the extension's, not lazily in the task. Racket
+does not guard loading between threads, so a module first needed in the background can be seen half made. One
+that is loaded there anyway is reported by name.
+
 @examples[#:eval ev
 (define t
   (spawn-task #:name 'measure
@@ -1644,7 +1648,7 @@ are what the extension asks for; whoever loads it decides.
          (values owner? (or/c 'loaded (list/c 'failed string?)))]{
 Loads a folder with a manifest, or one module, as an owner of its own. Reading, expanding and running it
 all happen as that owner and inside its limits. Only its source is read, so loading again after an edit
-runs what the file says now. A unit that fails leaves nothing behind. Only the kernel and services may
+runs what the file says now. A unit that fails, or is stopped, leaves nothing behind. Only the kernel and services may
 call this.
 
 @examples[#:eval ev
