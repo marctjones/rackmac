@@ -1130,7 +1130,7 @@
 ;; than this text (#763): a structure, a comment, a boolean, null or a number. A date stays plain, since
 ;; the date fields (due, created) are dates; a text field holding one reads back as the same text.
 (define (fm-value v)
-  (if (or (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},?:-]|[:#]\\s|:$|\\s$|^\\s|^$" v)
+  (if (or (regexp-match? #px"^[\"'#&*!|>%@`\\[\\]{},?:-]|[:#]\\s|:$|\\s$|^\\s" v)
           (regexp-match? #px"^(?i:true|false|yes|no|on|off|y|n|null|~)$" v)
           (regexp-match? #px"^[-+]?(\\d[\\d_]*(\\.\\d*)?|\\.\\d+)([eE][-+]?\\d+)?$|^0[xob][0-9a-fA-F_]+$|^[-+]?\\.(?i:inf|nan)$" v))
       (string-append "\"" (regexp-replace* #px"([\"\\\\])" v "\\\\\\1") "\"")

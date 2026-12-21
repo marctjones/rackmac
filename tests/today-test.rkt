@@ -52,11 +52,11 @@
 
     (test-case "open tasks are grouped Overdue, Today, Next 7 days, Later, No date; done tasks are left out"
       (check-equal? (panel-tree)
-                    '(("Overdue (1)" (("Call J. Roe due 2026-12-18" "2026-12-18" "Calls")))
-                      ("Today (2)" (("Send the draft due 2026-12-20" "2026-12-20" "Calls")
-                                    ("TODO Draft the letter due 2026-12-20" "2026-12-20" "Letter")))
-                      ("Next 7 days (1)" (("Book the room due 2026-12-24" "2026-12-24" "Calls")))
-                      ("Later (1)" (("File the brief due 2027-02-01" "2027-02-01" "Calls")))
+                    '(("Overdue (1)" (("Call J. Roe" "2026-12-18" "Calls")))
+                      ("Today (2)" (("Send the draft" "2026-12-20" "Calls")
+                                    ("TODO Draft the letter" "2026-12-20" "Letter")))
+                      ("Next 7 days (1)" (("Book the room" "2026-12-24" "Calls")))
+                      ("Later (1)" (("File the brief" "2027-02-01" "Calls")))
                       ("No date (1)" (("Read the file" "" "Calls")))))))
 
   (test-case "Open goes to the task's line; a group row has nothing to open"

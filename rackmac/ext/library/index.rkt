@@ -35,9 +35,12 @@
 ;;   (library-index-resolve-wiki target)  -> (listof index-note?)        ; notes a [[target]] names
 ;;       (same matching; more than one = ambiguous, #304 asks). Titles are matched at query
 ;;       time, never stored resolved, because a title changes when its note is edited.
-;;   (library-index-tasks #:path #:state #:due-from #:due-to #:due?)
+;;   (library-index-tasks #:path #:state #:due-from #:due-to #:due? #:tag #:person #:id #:started-by)
 ;;                                        -> (listof index-task?)        ; path kind state keyword
-;;       text due pos line. kind 'checkbox or 'heading; state 'open 'done 'cancelled. Filters are
+;;       text due pos line, then every field of the outline grammar (index-task below). kind
+;;       'checkbox or 'heading; state 'open 'in-progress 'done 'cancelled. #:tag and #:person match
+;;       own or inherited ones (no "#" or "@"); #:id the task's ^id; #:started-by D drops tasks
+;;       whose start date is after D. Filters are
 ;;       optional and combine: #:state a state or a list of them; #:due-from/#:due-to inclusive
 ;;       (either implies a due date); #:due? #t only tasks with a due date, #f only without.
 ;;       Ordered by due date (undated last), then path, then position. "Due on or before Z" is
@@ -125,7 +128,8 @@
          library-index-remove-file! library-index-indexed-path?
          library-index-schema-version library-index-max-bytes)
 
-(define library-index-schema-version 2)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
+(define library-index-schema-version 3)   ; 2: front-matter fields (PLATFORM-DESIGN G3, M2)
+                                            ; 3: tasks by the outline grammar, every field (#765)
 (define library-index-max-bytes (make-parameter (* 4 1024 1024)))
 (define batch-size 250)                     ; files per transaction in a reconcile
 
@@ -136,7 +140,13 @@
 (struct index-note (path title name) #:transparent)
 (struct index-heading (path level text pos line) #:transparent)
 (struct index-link (path kind target heading resolved pos line context) #:transparent)
-(struct index-task (path kind state keyword text due pos line) #:transparent)
+;; The first eight fields are the original ones; the rest are the outline grammar's (#765), as task-fact
+;; holds them (index-facts.rkt): start on at done created priority id every warn estimate after people
+;; tags inherited-tags inherited-people workflow section fields mismatch?.
+(struct index-task (path kind state keyword text due pos line
+                    start on at done created priority id every warn estimate after
+                    people tags inherited-tags inherited-people workflow section fields mismatch?)
+  #:transparent)
 (struct index-date (path date keyword pos line context) #:transparent)
 (struct index-hit (path title snippet) #:transparent)
 
@@ -166,9 +176,18 @@
     "CREATE TABLE links (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        kind TEXT NOT NULL, target TEXT COLLATE NOCASE, heading TEXT, resolved TEXT,
        pos INTEGER, line INTEGER, context TEXT)"
-    "CREATE TABLE tasks (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    "CREATE TABLE tasks (id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        kind TEXT NOT NULL, state TEXT NOT NULL, keyword TEXT, text TEXT, due TEXT,
-       pos INTEGER, line INTEGER)"
+       pos INTEGER, line INTEGER,
+       start TEXT, on_date TEXT, at_time TEXT, done_date TEXT, created TEXT, priority INTEGER, task_id TEXT,
+       every TEXT, warn_days INTEGER, estimate_min INTEGER, workflow TEXT, section TEXT, mismatch INTEGER NOT NULL)"
+    ;; a task's many-valued parts, one row each, in order (seq): kind 'after 'person 'tag 'inherited-tag
+    ;; 'inherited-person, or 'field (key = the braces' key)
+    "CREATE TABLE task_parts (task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+       kind TEXT NOT NULL, key TEXT, value TEXT NOT NULL COLLATE NOCASE, seq INTEGER NOT NULL)"
+    "CREATE INDEX task_parts_task ON task_parts(task)"
+    "CREATE INDEX task_parts_value ON task_parts(kind, value)"
+    "CREATE INDEX tasks_task_id ON tasks(task_id)"
     "CREATE TABLE dates (file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
        date TEXT NOT NULL, keyword TEXT, pos INTEGER, line INTEGER, context TEXT)"
     ;; one row per value: a list field has a row per item (is_list 1), in order (seq)
@@ -289,7 +308,8 @@
     (insert-heading . "INSERT INTO headings VALUES (?, ?, ?, ?, ?)")
     (insert-tag . "INSERT INTO tags VALUES (?, ?, ?, ?)")
     (insert-link . "INSERT INTO links VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    (insert-task . "INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    (insert-task . "INSERT INTO tasks VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    (insert-task-part . "INSERT INTO task_parts VALUES (?, ?, ?, ?, ?)")
     (insert-date . "INSERT INTO dates VALUES (?, ?, ?, ?, ?, ?)")
     (insert-field . "INSERT INTO fields VALUES (?, ?, ?, ?, ?)")
     (insert-fts . "INSERT INTO fts (rowid, title, body) VALUES (?, ?, ?)")
@@ -325,7 +345,7 @@
              (and (not (eq? enc 'binary)) t))))
     (define facts
       (cond [(and text (markdown-path? key))
-             (extract-note-facts text (string->path key) name #:heading-keywords keywords)]
+             (extract-note-facts text (string->path key) name)]
             [else (plain-note-facts name)]))
     (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st))
     (define id (query-value (library-index-writer idx) (stmt idx 'last-id)))
@@ -338,7 +358,20 @@
               (nullable (link-fact-resolved l)) (link-fact-pos l) (link-fact-line l) (link-fact-context l)))
     (for ([t (in-list (note-facts-tasks facts))])
       (w-exec idx 'insert-task id (sym (task-fact-kind t)) (sym (task-fact-state t)) (nullable (task-fact-keyword t))
-              (task-fact-text t) (nullable (task-fact-due t)) (task-fact-pos t) (task-fact-line t)))
+              (task-fact-text t) (nullable (task-fact-due t)) (task-fact-pos t) (task-fact-line t)
+              (nullable (task-fact-start t)) (nullable (task-fact-on t)) (nullable (task-fact-at t))
+              (nullable (task-fact-done t)) (nullable (task-fact-created t)) (nullable (task-fact-priority t))
+              (nullable (task-fact-id t)) (nullable (task-fact-every t)) (nullable (task-fact-warn t))
+              (nullable (task-fact-estimate t)) (task-fact-workflow t) (task-fact-section t)
+              (if (task-fact-mismatch? t) 1 0))
+      (define tid (query-value (library-index-writer idx) (stmt idx 'last-id)))
+      (for ([part (in-list (list (cons "after" (task-fact-after t)) (cons "person" (task-fact-people t))
+                                 (cons "tag" (task-fact-tags t)) (cons "inherited-tag" (task-fact-inherited-tags t))
+                                 (cons "inherited-person" (task-fact-inherited-people t))))])
+        (for ([v (in-list (cdr part))] [seq (in-naturals)])
+          (w-exec idx 'insert-task-part tid (car part) sql-null v seq)))
+      (for ([kv (in-list (task-fact-fields t))] [seq (in-naturals)])
+        (w-exec idx 'insert-task-part tid "field" (car kv) (cdr kv) seq)))
     (for ([d (in-list (note-facts-dates facts))])
       (w-exec idx 'insert-date id (date-fact-date d) (nullable (date-fact-keyword d)) (date-fact-pos d)
               (date-fact-line d) (date-fact-context d)))
@@ -550,24 +583,53 @@
                                                           ORDER BY f.path") t t t)))))
 
 (define (library-index-tasks #:path [p #f] #:state [state #f] #:due-from [from #f] #:due-to [to #f]
-                             #:due? [due? 'any] #:index [idx (current-library-index)])
+                             #:due? [due? 'any] #:tag [tag #f] #:person [person #f] #:id [task-id #f]
+                             #:started-by [started-by #f] #:index [idx (current-library-index)])
   (define states (cond [(not state) #f] [(symbol? state) (list state)] [else state]))
+  (define (part-filter kinds v)
+    (list (string-append "EXISTS (SELECT 1 FROM task_parts q WHERE q.task = t.id AND q.kind IN ("
+                         (string-join (map (lambda (k) "?") kinds) ", ") ") AND q.value = ?)")
+          kinds v))
   (define-values (where args)
-    (conds (and p (list "f.path = ?" (key-of p)))
-           (and states (cons (string-append "t.state IN (" (string-join (map (lambda (s) "?") states) ", ") ")")
-                             (map symbol->string states)))
-           (and from (list "t.due >= ?" from))
-           (and to (list "t.due <= ?" to))
-           (and (eq? due? #t) (list "t.due IS NOT NULL"))
-           (and (eq? due? #f) (list "t.due IS NULL"))))
+    (apply conds
+           (list (and p (list "f.path = ?" (key-of p)))
+                 (and states (cons (string-append "t.state IN (" (string-join (map (lambda (s) "?") states) ", ") ")")
+                                   (map symbol->string states)))
+                 (and from (list "t.due >= ?" from))
+                 (and to (list "t.due <= ?" to))
+                 (and (eq? due? #t) (list "t.due IS NOT NULL"))
+                 (and (eq? due? #f) (list "t.due IS NULL"))
+                 (and tag (let ([f (part-filter '("tag" "inherited-tag") (regexp-replace #rx"^#" tag ""))])
+                            (list* (car f) (append (cadr f) (list (caddr f))))))
+                 (and person (let ([f (part-filter '("person" "inherited-person") (regexp-replace #rx"^@" person ""))])
+                               (list* (car f) (append (cadr f) (list (caddr f))))))
+                 (and task-id (list "t.task_id = ?" (regexp-replace #rx"^\\^" task-id "")))
+                 (and started-by (list "(t.start IS NULL OR t.start <= ?)" started-by)))))
   (reading idx '()
            (lambda (r)
-             (for/list ([v (in-list (apply query-rows r (string-append "SELECT f.path, t.kind, t.state, t.keyword, t.text, t.due, t.pos, t.line
-                                                                         FROM tasks t JOIN files f ON f.id = t.file_id" where
-                                                                        " ORDER BY t.due IS NULL, t.due, f.path, t.pos")
-                                           args))])
+             (define rows
+               (apply query-rows r (string-append "SELECT f.path, t.kind, t.state, t.keyword, t.text, t.due, t.pos, t.line,
+                                                          t.start, t.on_date, t.at_time, t.done_date, t.created, t.priority,
+                                                          t.task_id, t.every, t.warn_days, t.estimate_min, t.workflow, t.section,
+                                                          t.mismatch, t.id
+                                                   FROM tasks t JOIN files f ON f.id = t.file_id" where
+                                                  " ORDER BY t.due IS NULL, t.due, f.path, t.pos")
+                      args))
+             (for/list ([v (in-list rows)])
+               (define parts (query-rows r "SELECT kind, key, value FROM task_parts WHERE task = ? ORDER BY kind, seq"
+                                         (vector-ref v 21)))
+               (define (of kind) (for/list ([q (in-list parts)] #:when (equal? (vector-ref q 0) kind)) (vector-ref q 2)))
                (index-task (vector-ref v 0) (->sym (vector-ref v 1)) (->sym (vector-ref v 2)) (false (vector-ref v 3))
-                           (vector-ref v 4) (false (vector-ref v 5)) (vector-ref v 6) (vector-ref v 7))))))
+                           (vector-ref v 4) (false (vector-ref v 5)) (vector-ref v 6) (vector-ref v 7)
+                           (false (vector-ref v 8)) (false (vector-ref v 9)) (false (vector-ref v 10))
+                           (false (vector-ref v 11)) (false (vector-ref v 12)) (false (vector-ref v 13))
+                           (false (vector-ref v 14)) (false (vector-ref v 15)) (false (vector-ref v 16))
+                           (false (vector-ref v 17)) (of "after") (of "person") (of "tag")
+                           (of "inherited-tag") (of "inherited-person")
+                           (vector-ref v 18) (vector-ref v 19)
+                           (for/list ([q (in-list parts)] #:when (equal? (vector-ref q 0) "field"))
+                             (cons (vector-ref q 1) (vector-ref q 2)))
+                           (= 1 (vector-ref v 20)))))))
 
 (define (library-index-dates #:path [p #f] #:from [from #f] #:to [to #f] #:keyword [kw #f]
                              #:index [idx (current-library-index)])

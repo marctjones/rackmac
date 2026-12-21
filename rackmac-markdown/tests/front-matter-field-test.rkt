@@ -111,9 +111,10 @@
 
 (test-case "a value YAML would read as another type is quoted, so it reads back as the same text (#763)"
   (define (written v) (apply-edits "body\n" (list (front-matter-field-edit "body\n" "f" v))))
-  (for ([v (in-list '("true" "No" "null" "~" "42" "-1.5" "1e3" "0x1F" ".inf" "a: b" "#x" "[a]" ""))])
+  (for ([v (in-list '("true" "No" "null" "~" "42" "-1.5" "1e3" "0x1F" ".inf" "a: b" "#x" "[a]"))])
     (check-regexp-match #px"\nf: \"" (written v) v)
-    (check-equal? (front-matter-field (written v) "f") (if (string=? v "") #f v) v))
+    (check-equal? (front-matter-field (written v) "f") v v))
+  (check-equal? (written "") "---\nf: \n---\nbody\n" "an empty value stays empty, as note types write it")
   (for ([v (in-list '("Acme" "2027-01-08" "Roe v. Doe" "14:00" "https://example.com/a"))])
     (check-equal? (written v) (string-append "---\nf: " v "\n---\nbody\n") v)))
 
