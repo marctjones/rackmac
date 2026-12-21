@@ -209,6 +209,44 @@ new decision.
 **Where.** Decision card in the project thread "Write the presentations specification", answered "Apply
 explicitly", 15:49 UTC.
 
+## 13. A narrower scope wins before the person's rank (2026-12-21)
+
+**Decision.** When entries compete (key bindings, settings, region behaviour, services), the kernel's one resolver
+takes the entry whose scope is narrowest in the context's chain (region, document, mode, kind, folder, everywhere).
+Only at the same scope does who registered it decide: the person, then trusted code, then services, then built-ins;
+then the newest. See [KERNEL.md](KERNEL.md) §8.4.
+
+**Reason.** It is today's region and mode lookup, so nothing a person sees changes, and modes and regions keep
+working (Tab still indents list items when the person binds Tab everywhere). A person overrides by giving their own
+entry the narrower scope; Explain shows what was shadowed.
+
+**Rejected.** The person's entries first at any scope.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Narrower scope first", 15:44 UTC.
+
+## 14. Commands ask only before they run (2026-12-21)
+
+**Decision.** All of a command's questions to the person are asked before its body starts, while the kernel's loop
+goes on running other work. A body never stops to ask. A command that needs a later answer (Quit asking about each
+unsaved document) returns a follow-up command that asks it. See [KERNEL.md](KERNEL.md) §7.3.
+
+**Reason.** The loop never waits on a person, so typing never waits on a dialog and Stop always has a free loop. It
+removes the class of bugs the old core's command-context design had to patch (a command waiting on a dialog while
+focus moves).
+
+**Rejected.** Letting a body suspend to ask while the loop waits.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Ask only before running",
+15:50 UTC.
+
+## 15. The kernel package is named `rackmac-kernel` (2026-12-21)
+
+**Decision.** The kernel's package keeps its working name, `rackmac-kernel`. See [KERNEL.md](KERNEL.md) §1.
+
+**Reason.** It follows the existing `rackmac-*` package names, and the kernel serves Rackmac alone.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Keep rackmac-kernel", 16:32 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
