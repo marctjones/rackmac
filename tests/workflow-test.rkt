@@ -104,9 +104,17 @@
   ;; when none is, say what the view looked like, so a failure on a CI machine can be read from its log
   (unless xy
     (define-values (w h) (send v get-client-size))
-    (error 'xy-of "no pixel of the engine's view is over position ~a; view ~ax~a, text ~s, caret ~a, positions along y=20: ~a"
+    (error 'xy-of "no pixel of the engine's view is over position ~a; view ~ax~a, text ~s, caret ~a, positions along y=20: ~a; ~s"
            pos w h (text b) (send v get-caret)
-           (for/list ([x (in-range 0 1200 100)]) (send v position-at x 20))))
+           (for/list ([x (in-range 0 1200 100)]) (send v position-at x 20))
+           ;; where the view sits: is it the window's shown view, in the tabs, and how big is each container up
+           (list 'shown? (eq? v (main-document-view)) 'start-screen? (start-screen-shown?)
+                 'parents (let up ([w (send v get-parent)])
+                            (if w
+                                (cons (let-values ([(cw ch) (send w get-client-size)])
+                                        (list (object-name w) cw ch (length (send w get-children))))
+                                      (up (send w get-parent)))
+                                '())))))
   (values (car xy) (cdr xy)))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
   (define v (engine-view))
