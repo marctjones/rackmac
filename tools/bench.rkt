@@ -1,0 +1,161 @@
+#lang racket/base
+;; Absolute performance numbers for one tree (#617 follow-up): startup, memory, large files, keystroke latency.
+;;
+;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md]
+;;
+;; Every measurement runs in a fresh process with a throwaway RACKMAC_HOME; each is taken ROUNDS times (default 5)
+;; and the median is kept. On Linux run it under a display (`xvfb-run -a racket tools/bench.rkt`).
+;;
+;; What it measures:
+;;   launch-ms            process start to the window built (not shown) and a short note open, as app.rkt's main
+;;                        does it: require-ms + builtins-ms + window-ms + documents-ms + Racket's own start
+;;   require-ms           requiring rackmac/app.rkt (tools/bench-worker.rkt)
+;;   builtins-ms          loading every built-in extension, and builtin:NAME for each one
+;;   mem-core-mb          memory in use after the core; mem-builtins-mb after the built-ins
+;;   NOTE:open-ms         reading a note, building its state and drawing the first frame
+;;   NOTE:mem-mb          memory in use with that note open
+;;   NOTE:key-ms          one keystroke (insert, caret, a full frame at 1100x800 @2x), the median of 40
+;;   for NOTE in 300k-plain, 300k-formatted (the fixture notes-300k.md) and 5mb-plain, 5mb-formatted (it 17 times)
+;;
+;; Budgets are in tools/bench-budgets.rktd. A number over its budget is reported, never failed: a shared CI machine's
+;; absolute times vary too much to gate on (tools/keystroke-ab.rkt gates relative slowdowns). The budgets are for a
+;; fixed machine, such as the owner's Mac.
+(require racket/cmdline racket/file racket/list racket/math racket/port racket/pretty racket/runtime-path
+         racket/string racket/system)
+
+(define-runtime-path here ".")
+(define tree (simplify-path (build-path here 'up)))
+(define rounds 5)
+(define out-file #f)
+(define summary-file (getenv "GITHUB_STEP_SUMMARY"))
+(command-line
+ #:once-each
+ [("--tree") dir "The checkout to measure (default: this one)" (set! tree (path->complete-path dir))]
+ [("--rounds") n "Measurements per number (default 5)" (set! rounds (string->number n))]
+ [("--out") f "Write the results here as a .rktd" (set! out-file f)]
+ [("--summary") f "Append a Markdown table here (default: $GITHUB_STEP_SUMMARY)" (set! summary-file f)])
+
+(define racket-exe (find-executable-path (find-system-path 'exec-file)))
+(define keys 40)
+
+;; Runs racket with ARGS and EXTRA environment in a fresh throwaway home; the output and the wall time in ms.
+(define (run-racket args #:env [extra '()])
+  (define home (make-temporary-file "rackmac-bench~a" 'directory))
+  (with-output-to-file (build-path home "init.rkt")
+    (lambda () (printf "#lang rackmac\n(define-command (bench-smoke) (insert-text \"x\"))\n")))
+  (define env (environment-variables-copy (current-environment-variables)))
+  (for ([kv (in-list (append `(("RACKMAC_HOME" . ,(path->string home)) ("RACKMAC_NO_FRONT" . "1")) extra))])
+    (environment-variables-set! env (string->bytes/utf-8 (car kv)) (string->bytes/utf-8 (cdr kv))))
+  (define t0 (current-inexact-milliseconds))
+  (define-values (proc out in err)
+    (parameterize ([current-environment-variables env] [current-directory tree])
+      (apply subprocess #f #f 'stdout racket-exe (map (lambda (a) (if (path? a) (path->string a) a)) args))))
+  (close-output-port in)
+  (define text (port->string out))
+  (close-input-port out)
+  (subprocess-wait proc)
+  (define ms (- (current-inexact-milliseconds) t0))
+  (delete-directory/files home #:must-exist? #f)
+  (values text (subprocess-status proc) ms home t0))
+
+(define (median xs) (list-ref (sort xs <) (quotient (length xs) 2)))
+
+;; name -> list of samples
+(define samples (make-hash))
+(define order '())
+(define (record! name v)
+  (unless (hash-ref samples name #f) (set! order (cons name order)))
+  (hash-update! samples name (lambda (l) (cons v l)) '()))
+
+(define (fail what text)
+  (eprintf "bench: ~a failed:\n~a\n" what text)
+  (exit 1))
+
+;; Each "key value" (or "key name value") line of a worker's output, recorded under PREFIX.
+(define (record-lines! text prefix keep)
+  (for ([line (in-list (string-split text "\n"))])
+    (define parts (string-split line))
+    (cond [(and (= (length parts) 2) (member (car parts) keep) (string->number (cadr parts)))
+           (record! (string-append prefix (car parts)) (string->number (cadr parts)))]
+          [(and (= (length parts) 3) (member (car parts) keep) (string->number (caddr parts)))
+           (record! (string-append prefix (car parts) ":" (cadr parts)) (string->number (caddr parts)))])))
+
+(define big-note
+  (let ([p (make-temporary-file "rackmac-bench-5mb~a.md")]
+        [src (file->string (build-path tree "rackmac-markdown" "tests" "fixtures" "notes-300k.md"))])
+    (call-with-output-file p #:exists 'truncate
+      (lambda (o) (for ([i 17]) (write-string src o))))
+    p))
+
+
+(for ([r (in-range rounds)])
+  (eprintf "bench: round ~a of ~a\n" (add1 r) rounds)
+  ;; The launch and its breakdown.
+  (let-values ([(text status ms home spawned) (run-racket (list (build-path tree "tools" "bench-worker.rkt") tree)
+                                                          #:env '(("RACKMAC_TEST" . "1")))])
+    (unless (eqv? status 0) (fail "bench-worker" text))
+    (for ([line (in-list (string-split text "\n"))])
+      (define parts (string-split line))
+      (when (pair? parts)
+        (case (car parts)
+          [("require") (record! "require-ms" (string->number (cadr parts)))]
+          [("mem-core") (record! "mem-core-mb" (string->number (cadr parts)))]
+          [("builtins") (record! "builtins-ms" (string->number (cadr parts)))]
+          [("mem-builtins") (record! "mem-builtins-mb" (string->number (cadr parts)))]
+          [("builtin") (record! (format "builtin:~a-ms" (cadr parts)) (string->number (caddr parts)))]
+          [("window") (record! "window-ms" (string->number (cadr parts)))]
+          [("documents") (record! "documents-ms" (string->number (cadr parts)))]
+          [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
+          [else (void)]))))
+  ;; Notes: open time, memory, keystroke latency.
+  (for* ([note (in-list (list (cons "300k" #f) (cons "5mb" big-note)))]
+         [mode (in-list '("plain" "formatted"))])
+    (define name (format "~a-~a" (car note) mode))
+    (define-values (text status ms home spawned)
+      (run-racket (list (build-path tree "tools" "keystroke-ab-worker.rkt") tree mode (number->string keys))
+                  #:env (append '(("RACKMAC_TEST" . "1"))
+                                (if (cdr note) `(("KAB_NOTE" . ,(path->string (cdr note)))) '()))))
+    (define ok (regexp-match #px"(?m:^ok (\\S+) \\S+$)" text))
+    (unless (and (eqv? status 0) ok) (fail name text))
+    (record! (string-append name ":key-ms") (string->number (cadr ok)))
+    (cond [(regexp-match #px"(?m:^open (\\S+)$)" text) => (lambda (m) (record! (string-append name ":open-ms") (string->number (cadr m))))])
+    (cond [(regexp-match #px"(?m:^mem (\\S+)$)" text) => (lambda (m) (record! (string-append name ":mem-mb") (string->number (cadr m))))])))
+
+(delete-file big-note)
+
+(define budgets
+  (let ([f (build-path tree "tools" "bench-budgets.rktd")])
+    (if (file-exists? f) (call-with-input-file f read) '())))
+
+(define results
+  (for/list ([name (in-list (reverse order))])
+    (define xs (hash-ref samples name))
+    (list name (median xs) (apply min xs) (apply max xs)
+          (cond [(assoc (string->symbol name) budgets) => cadr] [else #f]))))
+
+(define (fmt x) (real->decimal-string x 1))
+(define (status-of med budget) (cond [(not budget) ""] [(<= med budget) "within"] [else "OVER"]))
+
+(printf "~a\n" (string-join (list "measure" "median" "min" "max" "budget" "") "\t"))
+(for ([r (in-list results)])
+  (define-values (name med lo hi budget) (apply values r))
+  (printf "~a\t~a\t~a\t~a\t~a\t~a\n" name (fmt med) (fmt lo) (fmt hi) (if budget (fmt budget) "-") (status-of med budget)))
+
+(when out-file
+  (with-output-to-file out-file #:exists 'truncate
+    (lambda ()
+      (pretty-write
+       `((racket ,(version)) (system ,(system-type 'os*) ,(system-type 'arch)) (rounds ,rounds)
+         (results ,@(for/list ([r (in-list results)]) (list (car r) (cadr r) (caddr r) (cadddr r)))))))))
+
+(when (and summary-file (not (string=? summary-file "")))
+  (with-output-to-file summary-file #:exists 'append
+    (lambda ()
+      (printf "### Benchmarks (~a ~a, Racket ~a, median of ~a)\n\n" (system-type 'os*) (system-type 'arch) (version) rounds)
+      (printf "Absolute times on a shared CI machine vary; budgets are for a fixed machine and are reported, not enforced.\n\n")
+      (printf "| Measure | Median | Min | Max | Budget |\n|---|---:|---:|---:|---|\n")
+      (for ([r (in-list results)])
+        (define-values (name med lo hi budget) (apply values r))
+        (printf "| ~a | ~a | ~a | ~a | ~a |\n" name (fmt med) (fmt lo) (fmt hi)
+                (if budget (format "~a ~a" (fmt budget) (status-of med budget)) "")))
+      (newline))))

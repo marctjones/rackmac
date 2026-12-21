@@ -358,6 +358,17 @@ jobs:
             xvfb-run -a racket tools/keystroke-ab.rkt --mode $m --rounds 7 --keys 40 --floor 25 \
               "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"
           done
+      # Absolute numbers for this commit (tools/bench.rkt): startup, memory, large files, keystrokes. Reported in the
+      # run's summary and as an artifact; budgets are for a fixed machine, so this step never fails the job on them.
+      - name: Benchmarks (reported, not gating)
+        continue-on-error: true
+        run: xvfb-run -a racket tools/bench.rkt --rounds 3 --out bench-linux.rktd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-linux
+          path: bench-linux.rktd
+          if-no-files-found: ignore
 
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
