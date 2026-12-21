@@ -7,7 +7,8 @@
          (only-in "../rally/signal.rkt" signal-ref)
          (only-in "../rally/element.rkt" property element-children element-visible?)
          (only-in "../rally/elements/list-view.rkt" list-view-rows list-view?)
-         (only-in "../rally/item-source.rkt" rows-count rows-ref source-label source-row-item source-key))
+         (only-in "../rally/item-source.rkt" rows-count rows-ref source-label source-row-item source-key)
+         (only-in "../rally/host/window.rkt" run-host-step!))
 (provide (contract-out
           [test-sidebar (-> library-sidebar?)]
           [refresh-sidebar! (-> void?)]
@@ -20,7 +21,8 @@
           [select-row! (-> symbol? (-> string? any/c) void?)]
           [selected-label (-> symbol? (or/c #f string?))]
           [shown-list-names (-> (listof string?))]
-          [press-named! (-> string? void?)]))
+          [press-named! (-> string? void?)]
+          [run-event-loops! (-> void?)]))
 
 (define the-sidebar #f)
 (define (test-sidebar)
@@ -87,4 +89,14 @@
   (define b (for/first ([e (in-list (elements (library-sidebar-element (test-sidebar))))] #:when (equal? (named e) name)) e))
   (unless b (raise-arguments-error 'press-named! "no such element" "name" name))
   ((property b 'action))
+  (void))
+
+;; One turn of each event loop that can hold the Library's call-soon work: Rally's host, and racket/gui's
+;; while it is loaded. tests/builtins.rkt loads the built-ins as plain modules, and the base extension's
+;; gui-host.rkt then routes host.rkt's call-soon to racket/gui (set-event-loop!). That route goes with
+;; racket/gui itself (#793); then this is run-host-step! alone. racket/gui is never loaded here.
+(define (run-event-loops!)
+  (run-host-step! #:timeout 0)
+  (when (module-declared? 'racket/gui/base #f)
+    ((dynamic-require 'racket/gui/base 'yield)))
   (void))

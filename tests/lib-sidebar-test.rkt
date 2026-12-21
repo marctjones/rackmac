@@ -17,7 +17,7 @@
          "../rackmac/settings.rkt" "../rackmac/editor.rkt"
          (only-in "../rackmac/sidebar-slot.rkt" sidebar-shown?)
          (only-in "../rackmac/buffer-api.rkt" insert-text)
-         (only-in "../rally/host/window.rkt" clipboard-text)
+         (only-in "../rackmac/host.rkt" clipboard-text)
          "../rackmac/command.rkt" "../rackmac/hook.rkt"
          (only-in "../rackmac/ui/palette.rkt" ask-in-palette))
 

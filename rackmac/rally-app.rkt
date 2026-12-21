@@ -162,8 +162,10 @@
 ;; points around loading the extensions and opening the file: the Library's index, folder watching and
 ;; recent files start there, and its "skip the start screen" setting reads launch-documents-opened.
 (define (open-rally-app file #:width [w 760] #:height [h 560] #:launch-points? [launch-points? #f])
-  (when launch-points? (run-launch-point! 'launch-enable) (run-launch-point! 'launch-before-extensions))
+  ;; As app.rkt: the built-ins load first, then launch-enable ("the built-ins have loaded"); run before them, a
+  ;; launch hook declares modules the loader then cannot attach (Markdown and Tables failed to load).
   (load-app-extensions!)
+  (when launch-points? (run-launch-point! 'launch-enable) (run-launch-point! 'launch-before-extensions))
   (define b
     (cond
       [file

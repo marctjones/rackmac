@@ -6,7 +6,7 @@
 ;; are read from that instance (tests/tags-ext-loader-test.rkt unloads and reloads Tags through the loader).
 (require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements; no racket/gui
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require (only-in "../rally/host/window.rkt" run-host-step!) "library-sidebar-harness.rkt")
+(require "library-sidebar-harness.rkt")
 (require rackunit racket/class racket/file racket/list racket/string racket/path racket/runtime-path
          "../rackmac/ext/library/index.rkt" "../rackmac/ext/library/linked-from.rkt" "../rackmac/eval.rkt" "../rackmac/panel.rkt"
          "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/folders.rkt"
@@ -109,7 +109,7 @@
   (let loop ()
     (cond [(pred) #t]
           [(> (current-inexact-milliseconds) deadline) #f]
-          [else (run-host-step! #:timeout 0) (sleep 0.01) (loop)])))
+          [else (run-event-loops!) (sleep 0.01) (loop)])))
 
 (test-case "live after save, through the app: saving a linking note updates the open note's Linked From"
   (set-current-buffer! (open-file! (path-of "Smith Matter.md")))
