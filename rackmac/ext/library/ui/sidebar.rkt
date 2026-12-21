@@ -44,6 +44,7 @@
          (only-in "../../../../rally/controls/menu.rkt" menu menu-item menu-separator))
 (provide (contract-out
           [make-library-sidebar (-> library-sidebar?)]
+          [current-library-sidebar (-> (or/c #f library-sidebar?))]
           [struct library-sidebar ([element element?] [recent signal?] [folders signal?] [expanded signal?]
                                    [outline signal?] [linked signal?] [sections signal?]
                                    [refresh! (-> any)] [lists (-> symbol? (or/c #f element?))])]
@@ -158,13 +159,15 @@
 ;; The right-click menu: the registry's `library` group, as Rally menu items, separated as Finder's is.
 (define (library-menu)
   (and (library-target)
-       (menu (add-between
-              (for/list ([group (in-list (library-context-groups))])
-                (for*/list ([name (in-list group)] [c (in-value (find-command name))] #:when c)
-                  (menu-item (command-menu-label name) (lambda () (run-command/safe name))
-                             #:enabled? (and (command-enabled? c) #t))))
-              (list menu-separator)
-              #:splice? #t))))
+       (menu (append*
+              (add-between
+               (for*/list ([group (in-list (library-context-groups))]
+                           [items (in-value (for*/list ([name (in-list group)] [c (in-value (find-command name))] #:when c)
+                                              (menu-item (command-menu-label name) (lambda () (run-command/safe name))
+                                                         #:enabled? (and (command-enabled? c) #t))))]
+                           #:unless (null? items))
+                 items)
+               (list menu-separator))))))
 
 (define (make-library-sidebar)
   (define collapsed (signal (setting-ref 'library-collapsed-sections)))
@@ -177,7 +180,7 @@
   ;; a section's header: a chevron and its title; a click collapses or opens the section
   (define (header name title)
     (define o (open? name))
-    (button #:style-class 'subtle #:name title #:action (lambda () (toggle-section! name))
+    (button #:style-class 'subtle #:name (string-append title " section") #:action (lambda () (toggle-section! name))
             ;; two chevrons, one shown: an image's look comes from the button, its parent
             (image 'chevron-down #:size 12 #:look-from 'parent #:visible? o)
             (image 'chevron-right #:size 12 #:look-from 'parent #:visible? (signal-map not o))
@@ -352,6 +355,7 @@
     (list (cons 'library-changed (lambda () (refresh-all!)))
           (cons 'window-activated (lambda () (refresh-all!)))
           (cons 'after-save (lambda (b) (refresh-all!)))
+          (cons 'after-open-file (lambda (b) (refresh-recent!)))
           (cons 'buffers-changed (lambda () (refresh-modified!)))
           (cons 'buffer-modified-changed (lambda (b) (refresh-modified!)))
           (cons 'current-buffer-changed (lambda (b) (refresh-outline!) (refresh-linked!) (follow-current!)))
@@ -364,7 +368,7 @@
                                      [(library-folders library-show-all-files) (refresh-all!)]
                                      [(library-collapsed-sections) (signal-set! collapsed (setting-ref name))]
                                      [else (void)])))))
-  (for ([h+p (in-list hooks)]) (add-hook! (car h+p) (cdr h+p) #:priority (if (eq? (car h+p) 'after-save) -5 0)))
+  (for ([h+p (in-list hooks)]) (add-hook! (car h+p) (cdr h+p) #:priority (if (memq (car h+p) '(after-save after-open-file)) -5 0)))
   (register-undo! 'library-sidebar
                   (lambda ()
                     (for ([h+p (in-list hooks)]) (remove-hook! (car h+p) (cdr h+p)))
@@ -390,7 +394,8 @@
 
 ;; ---- registration with the window's side-panel slot ----------------------------------------------------
 
-(define the-sidebar #f)
+(define the-sidebar #f)            ; the one the window shell built, once it asked
+(define (current-library-sidebar) the-sidebar)
 (register-sidebar!
  (lambda () (set! the-sidebar (make-library-sidebar)) (library-sidebar-element the-sidebar))
  #:focus-target (lambda () (and the-sidebar ((library-sidebar-lists the-sidebar) 'filter)))

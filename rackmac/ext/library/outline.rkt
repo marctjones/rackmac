@@ -58,8 +58,8 @@
 ;; ---- the Outline as a panel description -------------------------------------------------------
 ;; For the day the Library sidebar draws its sections with the panel renderers (docs/TEXT-FIRST-
 ;; SURFACES-DESIGN.md §6, `tfs-panels`): the same headings as a tree-view, each heading under the
-;; nearest one above it with a lower level. Not registered as a panel: library/sidebar.rkt still
-;; draws the Outline with ui/outline.rkt, and a registered copy would show it twice.
+;; nearest one above it with a lower level. Not registered as a panel: the Library sidebar
+;; (ui/sidebar.rkt) draws the Outline itself, and a registered copy would show it twice.
 
 ;; hs: headings in document order -> rows. A row's key is its level, label and how many earlier
 ;; headings share both, so it stays the same across edits that leave the headings alone (and the
