@@ -181,7 +181,7 @@
         (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
         (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   4 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
+        (layer 'engine   4 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  6 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 7 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
@@ -263,7 +263,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow|rackmac-slides|rackmac-mdslides|rally)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow|rally)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
@@ -297,10 +297,10 @@
      (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
     [(and (eq? lf 'text) (not (eq? lt 'text)))
      "rackmac-text requires nothing of the app"]
-    [(and (eq? lf 'models) (not (memq lt '(text models))))
-     "a shared model requires nothing but rackmac-text and other models"]
     [(and (regexp-match? #rx"^rally/" from) (not (regexp-match? #rx"^(rally|rackmac-text)/" to)))
      "rally, the widget toolkit, requires nothing of the app (only itself and rackmac-text)"]
+    [(and (eq? lf 'models) (not (memq lt '(text models))))
+     "a shared model requires nothing but rackmac-text and other models"]
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))

@@ -98,11 +98,27 @@
 ;; A mouse event at the canvas pixel over document position `pos` (a little below the line top).
 ;; The engine's view maps only pixels to positions, so its pixel is found by asking it.
 (define (xy-of b pos)
+  ;; the frame is never shown, so nothing lays out a view placed in it later: do it here, as at the start
+  (send f reflow-container)
   (define v (engine-view))
   (define xy (for*/first ([y (in-range 0 400 2)] [x (in-range 0 1200)]
                           #:when (eqv? (send v position-at x y) pos))
                (cons (+ x 1) y)))
-  (unless xy (error 'xy-of "no pixel of the engine's view is over position ~a" pos))
+  ;; when none is, say what the view looked like, so a failure on a CI machine can be read from its log
+  (unless xy
+    (define-values (w h) (send v get-client-size))
+    (error 'xy-of "no pixel of the engine's view is over position ~a; view ~ax~a, text ~s, caret ~a, positions along y=20: ~a, along x=1: ~a; ~s"
+           pos w h (text b) (send v get-caret)
+           (for/list ([x (in-range 0 1200 100)]) (send v position-at x 20))
+           (for/list ([y (in-range 0 120 6)]) (send v position-at 1 y))
+           ;; where the view sits: is it the window's shown view, in the tabs, and how big is each container up
+           (list 'shown? (eq? v (main-document-view)) 'start-screen? (start-screen-shown?)
+                 'parents (let up ([w (send v get-parent)])
+                            (if w
+                                (cons (let-values ([(cw ch) (send w get-client-size)])
+                                        (list (object-name w) cw ch (length (send w get-children))))
+                                      (up (send w get-parent)))
+                                '())))))
   (values (car xy) (cdr xy)))
 (define (mouse! type x y #:left [left? #f] #:time [t 0])
   (define v (engine-view))

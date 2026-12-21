@@ -61,11 +61,19 @@ in `tools/extension-map.rkt`.
 
 **The rules.**
 
-1. **Public by default.** An extension may require any module of `rackmac/` outside `ext/`, and the sibling
-   libraries, except six: main, app, eval, smoke, no-front and builtin-extensions. `rackmac/eval.rkt` refuses them
-   and `tools/layers.rkt` lints them; the two lists are the same. No new `*-api.rkt` doors are written for the core.
-   Core code that needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`,
-   `eval-string`), since `eval.rkt` is private.
+1. **Three tiers (owner, 2026-12-21, decisions §15).** What an extension may require depends on whose it is.
+   - **Stable doors**, for every extension: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`,
+     `#lang rackmac`, and each extension's own `api.rkt`. They are contracted, documented and listed in
+     `tools/door-names.rktd`; a name is removed only with notice. A third-party extension may require these and
+     nothing else of Rackmac's. When a door is missing, the answer is a new door, not a reach past it.
+   - **Internal**: every other module of `rackmac/` outside `ext/`, and the sibling libraries. Built-in extensions
+     (`rackmac/ext/`) may require them; they change without notice.
+   - **Private**, refused to every extension: main, app, eval, smoke, no-front and builtin-extensions.
+     `rackmac/eval.rkt` refuses them and `tools/layers.rkt` lints them; the two lists are the same. Core code that
+     needs the loader's reads uses `rackmac/loader-info.rkt` (`extension-infos`, `reload-extensions!`, `eval-string`),
+     since `eval.rkt` is private.
+
+   Until the loader enforces the internal tier for third-party extensions (A6, approved), it is a rule of review.
 2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
    instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
    built-in's imports are declared from the app's embedded modules before it is attached.
@@ -108,8 +116,10 @@ in `tools/extension-map.rkt`.
    `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
    commit message what changed; a removed name breaks the extensions that use it.
 
-Single slots stay single while they have one user. Only slots two features fight over became lists with owner undo:
-the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
+A place an extension fills is a chain, never a single slot (hardening item 3): `make-chain` and `chain-add!` in
+`rackmac/owner.rkt` keep the entries newest first and remove each at its own extension's unload, so unloading one
+extension never drops or brings back another's entry. The sidebar, the start screen and the file-drop handlers
+(`rackmac/frame.rkt`) are chains. Other places that are lists with owner undo: the edit planners and clipboard filters keyed by document kind, the bars and tab notes (`register-bar!`,
 `register-tab-note!` in `rackmac/frame.rkt`), note sources (`rackmac/note-source.rkt`), smoke checks
 (`rackmac/smoke-registry.rkt`) and table formats (`rackmac/table/formats.rkt`).
 
@@ -160,6 +170,17 @@ is suspended until hardening. F10 falls to zero in hardening, with the document-
 **Startup.** Loading the built-ins at launch has a 50 ms budget. It is not met yet; the owner accepted the miss until
 hardening.
 
+**Benchmarks.** `xvfb-run -a racket tools/bench.rkt` (no `xvfb-run` on macOS) prints absolute numbers for this tree:
+launch, the core's require, each built-in's load, memory, and opening and typing in a 300 KB and a 5 MB note, plain
+and formatted. Budgets are in `tools/bench-budgets.rktd`, for a fixed machine; CI's latency job reports them in the
+run's summary and never fails on them. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
+
+**Idiomatic Racket.** CI's `idiom` job reports and never fails (owner, 2026-12-21): `raco review` over every module,
+compared with `tools/review-baseline.rktd` by `tools/idiom-report.rkt`, and Resyntax on the modules a push changed. A
+change should not add findings above the baseline in the files it touches. After fixing findings, regenerate the
+baseline with `racket tools/idiom-report.rkt --write-baseline`; never regenerate it to hide new ones. review's
+"provided but not defined" (re-exports, struct-out) and some "potentially unused require" are false positives.
+
 **The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
 through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use
 `define-runtime-path`. `racket tools/build-mac-app.rkt --smoke` checks the bundle, F4 included. It is the macOS
@@ -201,18 +222,6 @@ package; the Windows and Linux packages are not built yet.
 - `rackmac-lens/` (docs/TEXT-FIRST-SURFACES-DESIGN.md §9) is a tiny sibling package, `racket/base` only: the
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.
-- `rackmac-flow/` (#730) is the flowing-text model every flowing document shares (blocks, runs, comment and revision
-  layers, operations that return their exact inverse, and the lens interface formats join through), `racket/base`
-  only. Its reference is Scribble (`rackmac-flow/scribblings/`); its property tests use rackcheck, a test-only
-  dependency (`raco pkg install rackcheck-lib` once), and `raco test rackmac-flow` runs them.
-- **Format libraries and shared models stand alone** (#726, #727). A format library (`rackmac-docx`,
-  `rackmac-markdown` and the packages the format split adds) and a shared model (`rackmac-flow`) are usable by any
-  Racket program: each requires only the packages its row in `tests/format-layering-test.rkt` names, never
-  `gui-lib`, `ffi/unsafe/objc` or anything of `rackmac/`, and `draw-lib` only where its row says so; its
-  `info.rkt` declares no more. A format joins its model through a lens over its own tree (owner decision D1),
-  whose laws (GetPut, PutGet, the byte round trip) `rackmac-lens/state.rkt` checks; `tests/format-round-trip-test.rkt`
-  states each library's round trip. A new library gets a row in the layering test and a corpus in the round-trip
-  test in the commit that adds it; `tools/layers.rkt` puts models in the `models` layer, below the libraries.
 - `rally/` (Rally, named by the owner 2026-12-20: the widget toolkit is its own package, with no dependency on Rackmac or
   on Skia; it draws through racket/draw) is the toolkit grown from Rackmac's own controls: the drawing layer
   (`rally/gfx.rkt`), the theme (`rally/theme.rkt`, colours, fonts and metrics as one immutable value), the shared
@@ -228,6 +237,22 @@ package; the Windows and Linux packages are not built yet.
   made and pushed in that repository (a checkout of it next to this one, or `rally/` itself), then the pin is moved
   here with `git add rally` in a commit of its own. As a submodule, Rally finds rackmac-text as the sibling
   `../rackmac-text`, so the app, its tests and Rally share one instance of it.
+- `rackmac-flow/` (#730) is the flowing-text model every flowing document shares (blocks, runs, comment and revision
+  layers, operations that return their exact inverse, and the lens interface formats join through), `racket/base`
+  only. Its reference is Scribble (`rackmac-flow/scribblings/`); its property tests use rackcheck, a test-only
+  dependency (`raco pkg install rackcheck-lib` once), and `raco test rackmac-flow` runs them.
+- `rackmac-slides/` (#740) is the slide model (decks, slides, frames of flowing text, builds, layouts, invertible
+  operations, the slides lens), in the `models` layer; `rackmac-mdslides/` (#741) reads pandoc and Marp Markdown decks
+  into it and writes a new slide order back into the note's text. Both are documented in Scribble and tested with
+  `raco test rackmac-slides rackmac-mdslides`; `rackmac/ext/slides/` draws, presents and exports them on Rally.
+- **Format libraries and shared models stand alone** (#726, #727). A format library (`rackmac-docx`,
+  `rackmac-markdown` and the packages the format split adds) and a shared model (`rackmac-flow`) are usable by any
+  Racket program: each requires only the packages its row in `tests/format-layering-test.rkt` names, never
+  `gui-lib`, `ffi/unsafe/objc` or anything of `rackmac/`, and `draw-lib` only where its row says so; its
+  `info.rkt` declares no more. A format joins its model through a lens over its own tree (owner decision D1),
+  whose laws (GetPut, PutGet, the byte round trip) `rackmac-lens/state.rkt` checks; `tests/format-round-trip-test.rkt`
+  states each library's round trip. A new library gets a row in the layering test and a corpus in the round-trip
+  test in the commit that adds it; `tools/layers.rkt` puts models in the `models` layer, below the libraries.
 - Packages (#285): the checkout root is not a package. `rackmac/` is the app package (single
   collection `rackmac`, `rackmac/info.rkt`); `rackmac-markdown/`, `rackmac-docx/` (the Word core,
   docs/RICH-DOCUMENTS-DESIGN.md), `rackmac-text/` (the text engine's model) and `rally/` (the widget toolkit) are the library

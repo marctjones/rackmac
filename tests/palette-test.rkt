@@ -154,12 +154,12 @@
 
 ;; ---- existing pick callers still work with the extended picker.rkt ---------
 
-(test-case "the Language picker still works (2 columns, no footer)"
+(test-case "Set Language asks for its Language in the palette's argument stage (with its footer)"
   (void
    (run-dialog
     (lambda () (run-command 'set-language))
     (lambda (d)
-      (check-false (send d has-footer?) "no footer line when #:footer is not given")
+      (check-true (send d has-footer?) "the field, the list and the footer saying what it asks for")
       (send d key! 'escape)))))
 
 (test-case "the Line Endings picker still works"

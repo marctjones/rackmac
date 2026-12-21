@@ -12,7 +12,7 @@
          "ui/layout.rkt" "ui/toolbar-panel.rkt" "ui/status-bar.rkt" "ui/context-menu.rkt")
 (provide make-main-frame set-file-drop-handler!
          focus-editor! main-frame main-canvas main-tabs
-         tab-strip-style editor-menu-popper set-editor-menu-popper!
+         tab-strip-style
          register-bar! unregister-bar! main-bar bar-shown? set-bar-shown! registered-bars
          register-tab-note! refresh-tabs!
          main-toolbar toolbar-shown? set-toolbar-shown! main-status-bar
@@ -60,13 +60,10 @@
 (define (main-body) body)
 (define sidebar #f)
 (define (main-sidebar) sidebar)
-(define sidebar-builder #f)
-;; One slot (rule 8): a second registration replaces the first. Registered while an extension loads, it
-;; goes back to what it was when the extension unloads (owner.rkt), unless something replaced it since.
-(define (register-sidebar! builder)
-  (define old sidebar-builder)
-  (set! sidebar-builder builder)
-  (register-undo! 'sidebar (lambda () (when (eq? sidebar-builder builder) (set! sidebar-builder old)))))
+;; A chain (owner.rkt, hardening 3): the newest registration builds it; each goes at its own extension's
+;; unload, so the one registered before it (another extension's) builds the next window.
+(define sidebar-builders (make-chain 'sidebar))
+(define (register-sidebar! builder) (chain-add! sidebar-builders builder))
 (define show-sidebar? #f)
 (define (sidebar-shown?) (and sidebar show-sidebar?))
 (define (set-sidebar-shown! on?)
@@ -180,17 +177,13 @@
 ;; A painted surface that takes the tabs/canvas's spot when there is no document open, built by
 ;; rackmac/library/start-screen.rkt (which owns New Note/Add Folder/Recent/Get Started --
 ;; frame.rkt only decides when to show it). `register-start-screen!` is called once,
-;; like register-submenu!, but a builder rather than a registry: there is exactly one start
-;; screen. A test that never requires that module gets an empty placeholder instead, so
+;; like register-submenu!, but a builder rather than a registry: there is one start screen, the
+;; newest registration's (a chain, as for the sidebar). A test that never requires that module gets an empty placeholder instead, so
 ;; existing frame tests are unaffected.
 (define start-panel #f)
 (define (main-start-panel) start-panel)
-(define start-screen-builder #f)
-(define (register-start-screen! builder)        ; one slot, with owner undo, like register-sidebar!
-  (define old start-screen-builder)
-  (set! start-screen-builder builder)
-  (register-undo! 'start-screen
-                  (lambda () (when (eq? start-screen-builder builder) (set! start-screen-builder old)))))
+(define start-screen-builders (make-chain 'start-screen))
+(define (register-start-screen! builder) (chain-add! start-screen-builders builder))
 
 (define show-start-screen? #f)
 ;; Set by the `show-start-screen` command below; stays #t (even with documents open) until a
@@ -253,8 +246,8 @@
         (set-current-buffer! (list-ref tab-buffers i))
         ;; Core: closing a tab asks to save whatever Base's commands are present.
         (let ([b (current-buffer)]) (when (confirm-close-buffer? b) (kill-buffer! b)))))
-    (define/override (on-new-request)   ; #276: "+" makes a note (nothing, with the command absent)
-      (when (find-command 'new-note) (run-command/safe 'new-note)))
+    (define/override (on-new-request)   ; #276: "+" runs the tab-strip-new role (Library's New Note), or nothing
+      (run-role-command! 'tab-strip-new))
     ;; A click on tab i (the strip's callback): the person's focus move. It arrives through the event
     ;; loop, so it is outside any command that waits (install-event-dispatcher!).
     (define/public (select-tab! i)
@@ -280,18 +273,20 @@
           (send this popup-menu menu (send e get-x) (send e get-y))))
       (super on-subwindow-event receiver e))))
 
-;; The link-on-drop hook (#411): (buffer path position) -> boolean. Set from rackmac/library/, which
-;; this module cannot require.
-(define file-drop-handler #f)
-(define (set-file-drop-handler! f)              ; one slot, with owner undo, like register-sidebar!
-  (define old file-drop-handler)
-  (set! file-drop-handler f)
-  (register-undo! 'file-drop (lambda () (when (eq? file-drop-handler f) (set! file-drop-handler old)))))
+;; The link-on-drop handlers (#411): (buffer path position) -> boolean, #t when it took the drop. Added from
+;; rackmac/library/ (which this module cannot require) and any other extension: a chain, the newest asked
+;; first, until one takes it (hardening 3).
+(define file-drop-handlers (make-chain 'file-drop))
+(define (set-file-drop-handler! f) (chain-add! file-drop-handlers f))
+(define (file-drop-handler?) (pair? (chain-values file-drop-handlers)))
+(define (run-file-drop-handlers b path pos)
+  (for/or ([h (in-list (chain-values file-drop-handlers))]) (h b path pos)))
 
-;; What the three single slots hold, for tests (tests/frame-slots-test.rkt). Not public.
+;; What the three chains hold, innermost first, for tests (tests/frame-slots-test.rkt). Not public.
 (module+ for-test
   (provide slot-values)
-  (define (slot-values) (list sidebar-builder start-screen-builder file-drop-handler)))
+  (define (slot-values)
+    (map chain-values (list sidebar-builders start-screen-builders file-drop-handlers))))
 
 ;; Where the pointer is, on the screen, when a file is dropped: (-> (values x y)), #f each when it is not
 ;; known. Tests replace it, as nothing moves a pointer in them.
@@ -326,7 +321,7 @@
               [prev (and (object-method-arity-includes? doc 'set-active-view! 1) (send doc current-view))]
               [switch? (and prev (not (eq? prev v)))])
          (when switch? (send doc set-active-view! v))
-         (or (file-drop-handler b path pos)
+         (or (run-file-drop-handlers b path pos)
              (begin (when switch? (send doc set-active-view! prev)) #f)))))
 
 (define main-frame%
@@ -345,19 +340,13 @@
     ;; the start screen there is no note to link in, whatever is behind it.
     (define/override (on-drop-file path)
       (select-main-frame! this)
-      (unless (and file-drop-handler canvas (not show-start-screen?) (not (no-document-open?))
+      (unless (and (file-drop-handler?) canvas (not show-start-screen?) (not (no-document-open?))
                    (link-dropped! path))
         (set-current-buffer! (open-file! path))))
     ;; #254: the system appearance may have changed while we were in the background.
     (define/override (on-activate on?)
       (super on-activate on?)
       (when on? (select-main-frame! this) (run-hook 'window-activated)))))
-
-;; How a view's right-click menu is shown: (canvas menu x y) -> any. Tests replace it, so nothing
-;; pops up in them. A plain variable, as text-engine/view.rkt's context handler is.
-(define popper (lambda (canvas menu x y) (send canvas popup-menu menu x y)))
-(define (editor-menu-popper) popper)
-(define (set-editor-menu-popper! f) (set! popper f))
 
 ;; What the tab panel shows when the current document has no view: a blank surface that passes keys to
 ;; the keymaps, so the global shortcuts still work (wave 3, K: it was the old editor's canvas).
@@ -384,8 +373,10 @@
                   [callback (lambda (tp e) (unless syncing? (send tp select-tab! (send tp get-selection))))]))
   (set! canvas (new blank-canvas% [parent tabs]))
   (for ([s (in-list bar-specs)]) (build-bar! frame bars s))
+  (define start-screen-builder (chain-first start-screen-builders))
   (set! start-panel (if start-screen-builder (start-screen-builder body)
                         (new trivial-start-panel% [parent body])))     ; no start-screen module loaded
+  (define sidebar-builder (chain-first sidebar-builders))
   (when sidebar-builder
     (define-values (panel shown?) (sidebar-builder body))
     (set! sidebar panel)
@@ -511,12 +502,15 @@
 (define views (make-hasheq))          ; document -> (cons buffer view), the current window's
 (define shown-view #f)
 (define (main-document-view) shown-view)
-(define (multi-view? doc) (object-method-arity-includes? doc 'release-one-view! 1))
+(define (one-view-reason doc)
+  (and (object-method-arity-includes? doc 'one-view-reason 0) (send doc one-view-reason)))
+(define (multi-view? doc)
+  (and (object-method-arity-includes? doc 'release-one-view! 1) (not (one-view-reason doc))))
 (define (view-for! b doc)
   (cdr (or (hash-ref views doc #f)
            (begin
-             ;; a Docling page's edit guard and Backspace handler are made for one view (as for splits)
-             (unless (and (multi-view? doc) (not (docling-page? b))) (take-only-view! doc))
+             ;; a document that keeps one view (its one-view-reason) moves it here, as for splits
+             (unless (multi-view? doc) (take-only-view! doc))
              (let ([v (cons b (send doc make-view tabs))])
                (hash-set! views doc v)
                v)))))
@@ -650,8 +644,8 @@
 ;; scroll and Formatted or Source (the document keeps which is active: the one last clicked, typed
 ;; in or focused, text-engine/document.rkt). View > Close Pane closes the focused pane and leaves
 ;; the other. The tab strip shows the document once. Only a document that keeps several views
-;; splits (the engine's); a Docling page is refused, its edit guard and Backspace handler being
-;; made for one view. splits: document -> (cons panel second-view), the first view staying the
+;; splits (the engine's); one whose one-view-reason says why it keeps one view (a Docling page) is
+;; refused with that reason. splits: document -> (cons panel second-view), the first view staying the
 ;; one `views` holds until it is closed.
 (define splits (make-hasheq))
 (define (splittable-document? [doc (current-document)])
@@ -670,7 +664,7 @@
   (define b (current-buffer))
   (define doc (buffer-document b))
   (cond
-    [(docling-page? b) (message "A Docling page can't be split.")]
+    [(one-view-reason doc) => message]
     [(or (not (splittable-document? doc)) (hash-ref splits doc #f) (not shown-view)) (void)]
     [else
      (define v1 shown-view)

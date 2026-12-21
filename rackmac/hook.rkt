@@ -4,7 +4,7 @@
 ;; and, if it took longer than the budget, named by its extension (extension-budget.rkt, once per
 ;; extension, hook and interval); built-in functions are not timed. Nothing is stopped or limited.
 (require racket/list "owner.rkt" "extension-budget.rkt")
-(provide add-hook! remove-hook! run-hook error-reporter report-error! launch-points failed-launch-handlers
+(provide add-hook! remove-hook! run-hook error-reporter report-error! launch-points failed-launch-handlers hook-contributors
          set-launch-rank! hook-entry-count
          run-launch-point! launch-points-passed run-passed-launch-points! launch-finished? set-launch-finished!)
 (module+ for-tests (provide run-launch-handlers-of forget-launch!))
@@ -41,6 +41,11 @@
   (hash-set! hooks name (sort (cons (hook-entry priority proc (loading-extension-name) (current-extension) next-seq) others)
                               > #:key hook-entry-priority))
   (register-undo! 'hook (lambda () (remove-hook! name proc))))
+
+;; Who added a function to hook NAME, in the order they run: (list who priority) each, who an extension's name or #f
+;; (Rackmac's own). Read-only, for "What does this do?" (describe.rkt, A4).
+(define (hook-contributors name)
+  (for/list ([e (in-list (hash-ref hooks name '()))]) (list (hook-entry-who e) (hook-entry-priority e))))
 
 ;; How many functions are on all hooks: read-only, for migration-test's F6 (a registry back at its count).
 (define (hook-entry-count) (for/sum ([l (in-hash-values hooks)]) (length l)))

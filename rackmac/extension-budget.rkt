@@ -7,8 +7,11 @@
 ;;   - WRAP (a command wrap) and VIEW-API (a view-side callback) call the same
 ;;     `report-extension-problem!` when they land, so one budget and one throttle cover them all.
 ;; It requires nothing of the app, so hook.rkt (pure core) and the engine can both sit above it.
-;; No limit is enforced and nothing is stopped: a slow extension is only named.
+;; A callback over the budget is named. One that held typing up (over `blocking-ms`) is also a strike against its
+;; extension (stage A3, "typing never waits"): the slow-extension handler hears of each strike, and loader-info.rkt
+;; offers to turn the extension off for the session, or turns a person's extension off at the third.
 (provide extension-reporter set-extension-reporter!
+         blocking-ms set-blocking-ms! slow-strikes reset-slow-strikes!
          transaction-budget-ms set-transaction-budget-ms!
          report-interval-ms set-report-interval-ms! reset-report-throttle!
          report-extension-problem! report-slow-hook-function!
@@ -36,9 +39,32 @@
 
 (define (monotonic-ms) (current-inexact-monotonic-milliseconds))
 
+;; A callback this slow held up typing: a keystroke shows within about 50 ms or the person notices the wait.
+(define blocking 50.0)
+(define (blocking-ms) blocking)
+(define (set-blocking-ms! ms) (set! blocking ms))
+(define strikes (make-hash))   ; extension name -> how many times it held typing up this session
+(define (slow-strikes who) (hash-ref strikes who 0))
+(define (reset-slow-strikes!) (hash-clear! strikes))
+(define strike-handler (lambda (who n item ms) (void)))   ; (who strikes item ms) -> any
+;; Set once, by the loader (loader-info.rkt), which decides what a strike does. A second call raises: whoever set it
+;; first would silently stop hearing of strikes. In for-loader, so no extension sees it by requiring this module.
+(define strike-handler-set? #f)
+(define (set-slow-extension-handler! f)
+  (when strike-handler-set? (raise-arguments-error 'set-slow-extension-handler! "the handler is already set"))
+  (set! strike-handler-set? #t)
+  (set! strike-handler f))
+(module+ for-loader (provide set-slow-extension-handler!))
+
 ;; Reports unless the same kind, extension and item was reported within the interval. 'refused is
-;; never throttled: it answers what the person just did.
-(define (report-extension-problem! kind who item text)
+;; never throttled: it answers what the person just did. A 'slow report with #:ms over `blocking-ms` is a strike,
+;; counted every time, throttled or not.
+(define (report-extension-problem! kind who item text #:ms [ms #f])
+  (when (and (eq? kind 'slow) ms who (> ms blocking))
+    (define n (add1 (slow-strikes who)))
+    (hash-set! strikes who n)
+    (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac extensions: the slow-extension handler failed: ~a" (exn-message e)))])
+      (strike-handler who n item ms)))
   (define key (list kind who item))
   (define t (monotonic-ms))
   (define last (hash-ref last-reported key #f))
@@ -53,7 +79,7 @@
   (and (> ms budget-ms)
        (begin
          (report-extension-problem!
-          'slow who (format "hook ~a" name)
+          #:ms ms 'slow who (format "hook ~a" name)
           (format "~a: its hook function for ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
                   who name (real->decimal-string ms 1) (real->decimal-string budget-ms 1)))
          #t)))

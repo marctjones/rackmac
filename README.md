@@ -398,7 +398,7 @@ which also rejects Emacs-style key sequences, Option+letter on macOS, Ctrl+Alt+l
 OS-reserved keys). This table is generated from the command registry; the command palette lists
 everything, including commands without a shortcut.
 
-| Menu | Command | macOS | Windows |
+| Menu | Command | macOS | Windows and Linux |
 |---|---|---|---|
 | File | New Note | ⌘N, ⌘T | Ctrl+N, Ctrl+T |
 | File | Open… | ⌘O | Ctrl+O |
@@ -465,15 +465,6 @@ everything, including commands without a shortcut.
 | Tools | Run Selection | ⌘↩ | Ctrl+Enter |
 | Tools | Run Document | ⇧⌘↩ | Ctrl+Shift+Enter |
 | Help | Keyboard Shortcuts | — | F1 |
-| Editing | Go to Tab 1 | ⌘1 | Ctrl+1 |
-| Editing | Go to Tab 2 | ⌘2 | Ctrl+2 |
-| Editing | Go to Tab 3 | ⌘3 | Ctrl+3 |
-| Editing | Go to Tab 4 | ⌘4 | Ctrl+4 |
-| Editing | Go to Tab 5 | ⌘5 | Ctrl+5 |
-| Editing | Go to Tab 6 | ⌘6 | Ctrl+6 |
-| Editing | Go to Tab 7 | ⌘7 | Ctrl+7 |
-| Editing | Go to Tab 8 | ⌘8 | Ctrl+8 |
-| Editing | Go to Last Tab | ⌘9 | Ctrl+9 |
 | Editing | Insert Indent | ⇥ | Tab |
 | Editing | Newline and Indent | ↩ | Enter |
 | Editing | Word Left | ⌥← | Ctrl+Left |
@@ -487,6 +478,15 @@ everything, including commands without a shortcut.
 | Editing | Delete Word Back | ⌥⌫ | Ctrl+Backspace |
 | Editing | Delete Word Forward | ⌥⌦ | Ctrl+Delete |
 | Editing | Delete to Line Start | ⌘⌫ | — |
+| Editing | Go to Tab 1 | ⌘1 | Ctrl+1 |
+| Editing | Go to Tab 2 | ⌘2 | Ctrl+2 |
+| Editing | Go to Tab 3 | ⌘3 | Ctrl+3 |
+| Editing | Go to Tab 4 | ⌘4 | Ctrl+4 |
+| Editing | Go to Tab 5 | ⌘5 | Ctrl+5 |
+| Editing | Go to Tab 6 | ⌘6 | Ctrl+6 |
+| Editing | Go to Tab 7 | ⌘7 | Ctrl+7 |
+| Editing | Go to Tab 8 | ⌘8 | Ctrl+8 |
+| Editing | Go to Last Tab | ⌘9 | Ctrl+9 |
 | Editing | Next Expression | ⌃⌥→ | Ctrl+Alt+Right |
 | Editing | Previous Expression | ⌃⌥← | Ctrl+Alt+Left |
 | Editing | Up to Enclosing Form | ⌃⌥↑ | Ctrl+Alt+Up |

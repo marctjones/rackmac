@@ -5,12 +5,13 @@
 ;; and the entry goes when it unloads. tests/seam-test.rkt checks both against every `(run-hook '...)`.
 ;; "Public" hooks are for extensions; the rest are how the core's parts talk, and may change without notice.
 (require "owner.rkt")
-(provide core-hooks hook-names hook-description hook-public? hook-owner declare-hook!)   ; rackmac/api adds contracts
+(provide core-hooks hook-names hook-description hook-public? hook-owner hook-argument-count declare-hook!)   ; rackmac/api adds contracts
 
 ;; name, arguments, public?, when it runs
 (define core-hooks
   '((after-command (name) #t "after a command runs (name: the command's symbol)")
     (before-command (name) #t "before a command runs")
+    (command-stopped (name) #t "a command was stopped (the Stop window): its document goes back to how it was before it ran")
     (after-open-file (buffer) #t "after a file opens in a tab")
     (after-reload (buffer) #t "after a tab is reloaded from its file")
     (reload-refused (buffer) #f "a tab's file could not be reloaded: it is no longer a file Rackmac can show; the tab keeps its text")
@@ -71,3 +72,5 @@
   (define e (entry name))
   (and e (format "~a: ~a" (cadr e) (cadddr e))))
 (define (hook-public? name) (let ([e (entry name)]) (and e (caddr e) #t)))
+;; How many arguments the hook's functions are called with, or #f for a name nobody declared.
+(define (hook-argument-count name) (let ([e (entry name)]) (and e (length (cadr e)))))

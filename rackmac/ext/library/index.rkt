@@ -102,15 +102,18 @@
 ;; the Library's launch function, enabling records `disable-library-index!` as an undo, so unloading the Library stops
 ;; the worker between files before its custodian is shut down (a killed worker can leave the database locked).
 (require racket/list racket/string racket/path racket/file racket/class racket/gui/base
-         db/base db/sqlite3
+         "db-lazy.rkt"                   ; db/base and db/sqlite3, loaded on the worker's first use
          "../../hook.rkt" "../../platform.rkt" "../../fileio.rkt"
          "heading-keywords.rkt"          ; the setting; it pushes the list into rackmac-markdown
          (only-in "../../../rackmac-markdown/ast.rkt" heading-keywords)
          "folders.rkt" "watch.rkt" "index-facts.rkt"
          (only-in "../../note-source.rkt" register-note-source!)
-         (only-in "../../owner.rkt" register-undo!))
+         (only-in "../../owner.rkt" register-undo!)
+         (only-in "../../worker.rkt" call-in-worker)
+         (only-in racket/runtime-path define-runtime-module-path-index) (for-syntax racket/base))
+(define-runtime-module-path-index facts-module "index-facts.rkt")
 (provide (struct-out index-note) (struct-out index-heading) (struct-out index-link)
-         (struct-out index-task) (struct-out index-date) (struct-out index-hit)
+         (struct-out index-task) (struct-out index-date) (struct-out index-hit) library-index-fts?
          library-index-note library-index-notes library-index-headings
          library-index-note-tags library-index-all-tags library-index-notes-with-tag
          library-index-note-fields library-index-note-field library-index-notes-with-field library-index-field-values
@@ -189,6 +192,19 @@
 
 (define fts-schema
   "CREATE VIRTUAL TABLE fts USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2')")
+;; Racket's own libsqlite3 on Windows (3.36, built with FTS3 only: #627) has no FTS5, so the index uses FTS4
+;; there, with the same tokenizer; its queries differ a little (fts-query, library-index-search).
+(define fts4-schema
+  "CREATE VIRTUAL TABLE fts USING fts4(title, body, tokenize=unicode61 \"remove_diacritics=2\")")
+;; Where a libsqlite3 has no full-text search at all (some Linux builds): each note's title and text, searched with
+;; LIKE. Slower, ranked by how often the words occur, without diacritics folding, but every word is found.
+(define bodies-schema "CREATE TABLE bodies (id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE, title TEXT, body TEXT)")
+;; Tests: RACKMAC_LIBRARY_NO_FTS=5 makes a new index as if this libsqlite3 had no FTS5 (as on Windows), =all as if
+;; it had no full-text search (tests/lib-search-fts4-test.rkt, lib-search-no-fts-test.rkt).
+(define (fts-wanted? n)
+  (define v (getenv "RACKMAC_LIBRARY_NO_FTS"))
+  (not (or (equal? v "all") (and (equal? v "5") (= n 5)))))
+(define (try-schema c sql) (with-handlers ([exn:fail:sql? (lambda (e) #f)]) (query-exec c sql) #t))
 
 (define (table-exists? c name)
   (and (query-maybe-value c "SELECT 1 FROM sqlite_master WHERE name = ?" name) #t))
@@ -214,8 +230,10 @@
        (call-with-transaction c
          (lambda ()
            (for ([s (in-list schema)]) (query-exec c s))
-           ;; FTS5 is in macOS's libsqlite3 (verified on 3.51); without it, search falls back
-           (with-handlers ([exn:fail:sql? void]) (query-exec c fts-schema))
+           ;; FTS5 is in macOS's libsqlite3 (verified on 3.51); without it, search reads the bodies table
+           (unless (or (and (fts-wanted? 5) (try-schema c fts-schema))
+                       (and (fts-wanted? 4) (try-schema c fts4-schema)))
+             (query-exec c bodies-schema))
            (query-exec c (format "PRAGMA user_version = ~a" library-index-schema-version))))]
       [else (error 'library-index "schema version ~a, this Rackmac uses ~a" version library-index-schema-version)])
     c))
@@ -259,7 +277,19 @@
   (set-library-index-writer! idx w)
   (set-library-index-reader! idx r)
   (set-library-index-stmts! idx (make-hasheq))
-  (set-library-index-fts?! idx (table-exists? w "fts")))
+  ;; an index made with no full-text table and no bodies table (before #627: Windows): make one, and start the rows
+  ;; over so every note's text is read again
+  (unless (or (table-exists? w "fts") (table-exists? w "bodies"))
+    (call-with-transaction w (lambda ()
+                               (unless (or (and (fts-wanted? 5) (try-schema w fts-schema))
+                                           (and (fts-wanted? 4) (try-schema w fts4-schema)))
+                                 (query-exec w bodies-schema))
+                               (query-exec w "DELETE FROM files"))))
+  ;; fts?: 'fts5, 'fts4 or #f, by what the table was made with
+  (set-library-index-fts?! idx (and (table-exists? w "fts")
+                                    (if (regexp-match? #rx"(?i:using fts5)"
+                                                       (or (query-maybe-value w "SELECT sql FROM sqlite_master WHERE name = 'fts'") ""))
+                                        'fts5 'fts4))))
 
 (define (close-library-index idx)
   (define w (library-index-writer idx))
@@ -293,6 +323,8 @@
     (insert-date . "INSERT INTO dates VALUES (?, ?, ?, ?, ?, ?)")
     (insert-field . "INSERT INTO fields VALUES (?, ?, ?, ?, ?)")
     (insert-fts . "INSERT INTO fts (rowid, title, body) VALUES (?, ?, ?)")
+    (delete-body . "DELETE FROM bodies WHERE id IN (SELECT id FROM files WHERE path = ?)")
+    (insert-body . "INSERT INTO bodies (id, title, body) VALUES (?, ?, ?)")
     (stamp . "SELECT mtime, size FROM files WHERE path = ?")))
 
 (define (stmt idx name)
@@ -300,14 +332,14 @@
              (lambda () (prepare (library-index-writer idx) (cdr (assq name statements))))))
 
 (define (w-exec idx name . args) (apply query-exec (library-index-writer idx) (stmt idx name) args))
-(define (nullable v) (if v v sql-null))
+(define (nullable v) (if v v (the-sql-null)))
 (define (sym v) (and v (symbol->string v)))
 
 (define (library-index-indexed-path? p)
   (and (member (path-get-extension p) '(#".md" #".markdown" #".txt" #".rkt" #".py")) #t))
 
 (define (remove-row! idx key)
-  (when (library-index-fts? idx) (w-exec idx 'delete-fts key))
+  (w-exec idx (if (library-index-fts? idx) 'delete-fts 'delete-body) key)
   (w-exec idx 'delete-file key))
 
 ;; Writes one file's rows (replacing any it had). stamp: (cons modify-time-ns size) or #f to stat.
@@ -325,7 +357,8 @@
              (and (not (eq? enc 'binary)) t))))
     (define facts
       (cond [(and text (markdown-path? key))
-             (extract-note-facts text (string->path key) name #:heading-keywords keywords)]
+             ;; parsed in the shared worker place, so a pass over a folder never takes the window's time (A3, #616)
+             (call-in-worker facts-module 'extract-note-facts/job text (string->path key) name keywords)]
             [else (plain-note-facts name)]))
     (w-exec idx 'insert-file key name stem (note-facts-title facts) (car st) (cdr st))
     (define id (query-value (library-index-writer idx) (stmt idx 'last-id)))
@@ -347,8 +380,7 @@
       (if (list? v)
           (for ([item (in-list v)]) (w-exec idx 'insert-field id (car kv) item 1 seq))
           (w-exec idx 'insert-field id (car kv) v 0 seq)))
-    (when (library-index-fts? idx)
-      (w-exec idx 'insert-fts id (note-facts-title facts) (or text "")))))
+    (w-exec idx (if (library-index-fts? idx) 'insert-fts 'insert-body) id (note-facts-title facts) (or text ""))))
 
 (define (file-stamp p)
   (with-handlers ([exn:fail:filesystem? (lambda (e) #f)])
@@ -591,22 +623,27 @@
           (append-map cdr live)))
 
 ;; Plain words to an FTS5 query: each word a quoted string (so no word is ever FTS syntax), the
-;; last one a prefix. #f when there are no words.
-(define (fts-query text [phrase? #f])
+;; last one a prefix. #f when there are no words. FTS4 (fts4? #t) takes the prefix star inside the quotes.
+(define (fts-query text [phrase? #f] #:fts4? [fts4? #f])
   (define words (string-split text))
   (and (pair? words)
        (if phrase?
            (string-append "\"" (string-replace (string-join words " ") "\"" "\"\"") "\"")   ; one phrase, words in order
        (string-join (for/list ([w (in-list words)] [i (in-naturals 1)])
-                      (string-append "\"" (string-replace w "\"" "\"\"") "\"" (if (= i (length words)) "*" "")))
+                      (define last? (= i (length words)))
+                      (string-append "\"" (string-replace w "\"" "\"\"") (if (and last? fts4?) "*" "") "\""
+                                     (if (and last? (not fts4?)) "*" "")))
                     " "))))
+;; FTS4 has no bm25: the notes with the most matches first (offsets() lists four numbers a match).
+(define fts4-order "(length(offsets(fts)) - length(replace(offsets(fts), ' ', ''))) DESC")
 
 (define (library-index-search text #:limit [limit 50] #:open [open "["] #:close [close "]"] #:phrase? [phrase? #f]
                               #:index [idx (current-library-index)])
-  (define q (fts-query text phrase?))
+  (define fts (and idx (library-index-fts? idx)))
+  (define q (fts-query text phrase? #:fts4? (eq? fts 'fts4)))
   (cond
     [(not q) '()]
-    [(and idx (library-index-fts? idx))
+    [(eq? fts 'fts5)
      (reading idx '()
               (lambda (r)
                 (for/list ([v (in-list (query-rows r "SELECT f.path, f.title, snippet(fts, 1, ?, ?, '…', 12)
@@ -614,24 +651,73 @@
                                                       WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?"
                                                    open close q limit))])
                   (index-hit (vector-ref v 0) (vector-ref v 1) (string-normalize-spaces (vector-ref v 2))))))]
-    [else ; no FTS5 in this libsqlite3: titles only
+    [(eq? fts 'fts4)
      (reading idx '()
               (lambda (r)
-                (for/list ([v (in-list (query-rows r "SELECT path, title FROM files WHERE title LIKE ? ORDER BY title LIMIT ?"
-                                                   (string-append "%" (string-trim text) "%") limit))])
-                  (index-hit (vector-ref v 0) (vector-ref v 1) ""))))]))
+                (for/list ([v (in-list (query-rows r (string-append "SELECT f.path, f.title, snippet(fts, ?, ?, '…', 1, 12)
+                                                                     FROM fts JOIN files f ON f.id = fts.rowid
+                                                                     WHERE fts MATCH ? ORDER BY " fts4-order ", f.title LIMIT ?")
+                                                   open close q limit))])
+                  (index-hit (vector-ref v 0) (vector-ref v 1) (string-normalize-spaces (vector-ref v 2))))))]
+    [idx ; no FTS5 in this libsqlite3: the bodies table
+     (reading idx '()
+              (lambda (r)
+                (define-values (where args) (like-where text phrase?))
+                (define-values (score score-args) (like-score text phrase?))
+                ;; best first: the most occurrences of the words, then by title (counted by SQLite, which is quick)
+                (define rows (apply query-rows r (string-append "SELECT f.path, f.title, b.body FROM bodies b
+                                                                 JOIN files f ON f.id = b.id WHERE " where
+                                                                " ORDER BY " score " DESC, f.title LIMIT ?")
+                                    (append args score-args (list limit))))
+                (for/list ([v (in-list rows)])
+                  (index-hit (vector-ref v 0) (vector-ref v 1)
+                             (like-snippet (vector-ref v 2) text phrase? open close)))))]
+    [else '()]))
+
+;; Without FTS5: every word (or the phrase) somewhere in the title or the text, ignoring ASCII case, as SQL and its
+;; arguments. % and _ in a word are matched as themselves.
+(define (like-where text phrase?)
+  (define words (if phrase? (list (string-normalize-spaces text)) (string-split text)))
+  (define (pattern w) (string-append "%" (regexp-replace* #rx"[%_\\\\]" w "\\\\&") "%"))
+  (values (string-join (for/list ([w (in-list words)]) "(f.title || ' ' || b.body) LIKE ? ESCAPE '\\'") " AND ")
+          (map pattern words)))
+;; How many times the words (or the phrase) occur in the title and text, ignoring ASCII case, as an SQL expression
+;; and its arguments: (length - length with the word taken out) / the word's length, summed.
+(define (like-score text phrase?)
+  (define words (if phrase? (list (string-normalize-spaces text)) (string-split text)))
+  (define one "((length(f.title || ' ' || b.body) - length(replace(lower(f.title || ' ' || b.body), ?, ''))) / ?)")
+  (values (string-append "(" (string-join (for/list ([w (in-list words)]) one) " + ") ")")
+          (append* (for/list ([w (in-list words)]) (list (string-downcase w) (max 1 (string-length w)))))))
+;; A dozen words around the first match, the match between open and close, as FTS5's snippet() gives.
+(define (like-snippet body text phrase? open close)
+  (define first-word (if phrase? (string-normalize-spaces text) (car (string-split text))))
+  (define m (regexp-match-positions (regexp (string-append "(?i:" (regexp-quote first-word) ")")) body))
+  (cond
+    [(not m) ""]
+    [else
+     (define s (caar m)) (define e (cdar m))
+     (define from (max 0 (- s 60))) (define to (min (string-length body) (+ e 60)))
+     (string-normalize-spaces
+      (string-append (if (> from 0) "…" "") (substring body from s) open (substring body s e) close
+                     (substring body e to) (if (< to (string-length body)) "…" "")))]))
 
 ;; The paths of the notes whose text has `text`, best first -- `library-index-search` without the
 ;; snippets, which cost more than the matching when thousands of notes match.
 (define (library-index-search-paths text #:limit [limit 50] #:phrase? [phrase? #f] #:index [idx (current-library-index)])
-  (define q (fts-query text phrase?))
+  (define fts (and idx (library-index-fts? idx)))
+  (define q (fts-query text phrase? #:fts4? (eq? fts 'fts4)))
   (cond
     [(not q) '()]
-    [(and idx (library-index-fts? idx))
+    [(eq? fts 'fts5)
      (reading idx '()
               (lambda (r)
                 (query-list r "SELECT f.path FROM fts JOIN files f ON f.id = fts.rowid
                                WHERE fts MATCH ? ORDER BY bm25(fts) LIMIT ?" q limit)))]
+    [(eq? fts 'fts4)
+     (reading idx '()
+              (lambda (r)
+                (query-list r (string-append "SELECT f.path FROM fts JOIN files f ON f.id = fts.rowid
+                                              WHERE fts MATCH ? ORDER BY " fts4-order ", f.title LIMIT ?") q limit)))]
     [else (map index-hit-path (library-index-search text #:limit limit #:phrase? phrase? #:index idx))]))
 
 ;; ---- the app's index: a worker thread ----------------------------------------------------------

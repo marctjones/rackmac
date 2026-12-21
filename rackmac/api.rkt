@@ -10,10 +10,24 @@
          (only-in "document-view.rkt" document-view<%> [attach-document! core:attach-document!]
                   [detach-document! core:detach-document!] [buffer-document core:buffer-document])
          (only-in "buffer.rkt" buffer% region-keymap region-keymap-ref)
+         "describe.rkt" (only-in "show-definition.rkt" site-label)
          "basic-document.rkt"
          (only-in "smoke-registry.rkt" [register-smoke-check! register-smoke-check!*])
-         (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner [declare-hook! declare-hook!*]))
+         (only-in "hook-names.rkt" hook-names hook-description hook-public? hook-owner hook-argument-count
+                  [declare-hook! declare-hook!*]))
 ;; An answer a recording can `write` and read back; #f is refused, since an answer of #f means cancel.
+;; add-hook! (idiom review E6): the hook must exist, the core's or one a loaded extension declared (an extension
+;; that adds to another's hook requires that extension's api.rkt, which declares it), and the function must take the
+;; hook's arguments. A misspelt name or a wrong arity is the extension's error at the call, not a silent no-op later.
+(define known-hook/c
+  (flat-named-contract '(and/c symbol? (lambda (n) (memq n (hook-names))))
+                       (lambda (n) (and (symbol? n) (memq n (hook-names)) #t))))
+(define (hook-function/c name)
+  (define n (hook-argument-count name))
+  (flat-named-contract (format "a function of ~a argument~a, for the hook ~a" n (if (eqv? n 1) "" "s") name)
+                       (lambda (p) (and (procedure? p) n (procedure-arity-includes? p n)))))
+
+(define tab/c (is-a?/c buffer%))
 (define arg-value/c (or/c string? symbol? real? #t))
 (define arg-item/c (or/c string? (list/c string? arg-value/c) (list/c string? string? arg-value/c)))
 (define arg-bound/c (or/c #f real? (-> (or/c #f real?))))
@@ -24,15 +38,13 @@
          ;; the kind of document the current tab is (document-kind.rkt): 'start, a built-in kind ('markdown,
          ;; 'text, 'code, 'docx, 'table, 'docling, 'text-first), or the one its Language names with
          ;; `define-mode #:kind` (#560), for a command's #:when and a menu that belongs to that kind
-         active-kind
-         (rename-out [api-set-theme! set-theme!] [api-toggle-theme! toggle-theme!])
          bind-key! unbind-key!
          ;; changing what a command does, reversibly (below)
          wrap-command!
          declare-extension! (rename-out [api-version rackmac-api-version])
          ;; toolbar, status bar and UI helpers
          add-toolbar-item! add-status-segment! add-context-item!
-         command-enabled? command-title command-icon command-help
+         command-title command-icon command-help
          pick
          ;; settings (rackmac/settings.rkt): name/contract/default/doc/category/scope,
          ;; resolved document -> Language -> global; #:document and #:language are explicit
@@ -47,7 +59,7 @@
                      [form-view panel-form-view] [document-view panel-document-view]
                      [row panel-row] [row-key panel-row-key] [row-cells panel-row-cells]
                      [row-data panel-row-data] [row-children panel-row-children])
-         panel-field panel-shown?
+         panel-field
          ;; the buffer functions (rackmac/buffer-api.rkt; docs/TEXT-ENGINE-DESIGN.md, Phase 0): read and
          ;; change a document's text by position, without any text% method. Of buffer%'s own methods,
          ;; only these are public and kept: get-name, get-path, get-mode, local-ref, local-set!,
@@ -112,16 +124,32 @@
          ;; a document that is not a document-view<%>, naming the methods it lacks.
          document<%> document-view<%> basic-document%
          ;; the hooks the core runs and the ones loaded extensions declare (rackmac/hook-names.rkt; hardening 2)
-         hook-names hook-description hook-public? hook-owner
          ;; the functions below carry contracts (Phase 0b): a wrong argument is reported against the
          ;; caller. The rest of the exports are macros, constructors with many keywords, or values
          ;; whose arguments are checked where they are used.
+         ;; "What does this do?" and the settings and Languages as data (A4, #619, #653: rackmac/describe.rkt)
+         what-does contribution? contribution-role contribution-who contribution-what contribution-site
+         setting-names setting-info language-names language-info
          (contract-out
+          [rename site-label source-label (-> (or/c srcloc? #f) string?)]
+          [active-kind (-> symbol?)]
+          [rename api-set-theme! set-theme! (-> (or/c 'light 'dark 'system) any)]
+          [rename api-toggle-theme! toggle-theme! (-> any)]
+          [command-enabled? (-> command? boolean?)]
+          [panel-shown? (-> symbol? boolean?)]
+          ;; the hooks the core runs and the ones loaded extensions declare (rackmac/hook-names.rkt; hardening 2)
+          [hook-names (-> (listof symbol?))]
+          [hook-description (-> symbol? (or/c string? #f))]
+          [hook-public? (-> symbol? boolean?)]
+          [hook-owner (-> symbol? (or/c string? #f))]
           ;; a check the startup smoke runs for this extension (RACKMAC_SMOKE=1): a thunk -> (list ok? detail)
           [rename register-smoke-check!* register-smoke-check! (-> string? (-> any) void?)]
           [rename declare-hook!* declare-hook! (->* (symbol? (listof symbol?) string?) (#:public? boolean?) void?)]
           ;; runs a thunk as that extension's work: a timer's or a callback's registrations are then undone at its unload
           [call-as-extension (-> (or/c extension? #f) (-> any) any)]
+          ;; fills one of the app's own places (app-about, tab-strip-new, palette, edit-settings) with a command
+          [register-command-role! (-> symbol? symbol? void?)]
+          [role-command (-> symbol? (or/c symbol? #f))]
           ;; (run-command name v ...): the values fill the arguments the command asks for, in order; the
           ;; rest are asked (docs/COMMAND-ARGS-DESIGN.md §4)
           [run-command (->* (symbol?) () #:rest list? any)]
@@ -133,8 +161,10 @@
           [ask-number (->* (string?) (#:min arg-bound/c #:max arg-bound/c #:integer? any/c
                                       #:initial arg-bound/c #:describe string?) arg-spec?)]
           [ask-choice (->* (string? (or/c (listof arg-item/c) (-> (listof arg-item/c))))
-                           (#:allow-new? any/c #:describe string?) arg-spec?)]
-          [ask-file (->* (string?) (#:describe string?) arg-spec?)]
+                           (#:allow-new? any/c #:describe string? #:detail-heading string?
+                            #:rank (-> string? list? list?) #:empty (or/c #f string? (-> string?))) arg-spec?)]
+          [earlier-answer (-> exact-nonnegative-integer? any/c)]
+          [ask-file (->* (string?) (#:describe string? #:extension (or/c #f string?)) arg-spec?)]
           [ask-note (->* (string?) (#:describe string?) arg-spec?)]
           [the-selection (-> arg-spec?)]
           [arg-spec? (-> any/c boolean?)]
@@ -146,21 +176,22 @@
           [call-with-answers (-> list? (-> any) any)]
           [find-command (-> symbol? any)]
           [all-commands (-> any)]
-          [add-hook! (->* (symbol? procedure?) (#:priority real?) any)]
+          [add-hook! (->i ([name known-hook/c] [proc (name) (hook-function/c name)]) (#:priority [priority real?]) any)]
           [remove-hook! (-> symbol? procedure? any)]
           [run-hook (->* (symbol?) () #:rest list? any)]
-          [current-buffer (-> any)]
-          [set-current-buffer! (-> any/c any)]
-          [all-buffers (-> any)]
-          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c #:text string?) any)]
-          [open-file! (-> path-string? any)]
-          [kill-buffer! (-> any/c any)]
+          ;; tabs (idiom review E3): a tab is a buffer%, stated in and out
+          [current-buffer (-> tab/c)]
+          [set-current-buffer! (-> (or/c tab/c #f) any)]      ; #f: open-file! made no tab, nothing changes
+          [all-buffers (-> (listof tab/c))]
+          [new-buffer! (->* () (string? #:mode symbol? #:shown? any/c #:text string?) tab/c)]
+          [open-file! (-> path-string? (or/c tab/c #f))]       ; #f: a file Rackmac cannot show
+          [kill-buffer! (-> tab/c any)]
           [message (->* (string?) () #:rest list? any)]
           [log-message (->* (string?) () #:rest list? any)]
           [show-messages! (-> any)]
-          [buffer-string (->* () (any/c) string?)]
-          [selection-string (->* () (any/c) string?)]
-          [buffer-modified? (->* () (any/c) any)]
+          [buffer-string (->* () (tab/c) string?)]
+          [selection-string (->* () (tab/c) string?)]
+          [buffer-modified? (->* () (tab/c) boolean?)]
           [eval-string (-> string? any)]
           [set-font-size! (-> real? any)]
           [command-shortcut (-> symbol? any)]
@@ -225,7 +256,6 @@
 (add-context-provider! region-menu-groups)
 
 (define (bind-key!* seq cmd #:mode [mode-name #f] #:region [region #f] #:site [site #f])
-  (unless (or (not region) (symbol? region)) (raise-argument-error 'bind-key! "(or/c symbol? #f)" region))
   (cond
     [region
      ;; a region's keys (buffer.rkt): the Keyboard Shortcuts dialog lists them, under where they apply (cheatsheet.rkt)
@@ -236,7 +266,11 @@
      (record-code-site! 'binding (cons seq mode-name) site)
      ;; the same site by the keys parsed, so "Mod-b" and "Cmd-b" find it (rackmac/shortcuts-file.rkt)
      (record-code-site! 'shortcut (cons (parse-key-sequence seq) mode-name) site)]))
-(define-site-alias bind-key! bind-key!*)
+;; Contracted under the macro (idiom review E4), as wrap-command! is: the caller is blamed.
+(define-module-boundary-contract bind-key!/c bind-key!*
+  (->* (string? symbol?) (#:mode (or/c symbol? #f) #:region (or/c symbol? #f) #:site (or/c srcloc? #f)) void?)
+  #:name-for-blame bind-key!)
+(define-site-alias bind-key! bind-key!/c)
 
 
 ;; (wrap-command! 'save (lambda (next . args) (apply next args)) #:priority 0 #:name 'my-check)
@@ -266,7 +300,10 @@
     (record-code-site! 'setting-value name site
                        ;; when the extension unloads, the value it set ends with it
                        #:then (lambda () (restore-global-from-file! name)))))
-(define-site-alias setting-set! setting-set!*)
+(define-module-boundary-contract setting-set!/c setting-set!*
+  (->* (symbol? any/c) (#:document any/c #:language (or/c symbol? #f) #:site (or/c srcloc? #f)) void?)
+  #:name-for-blame setting-set!)
+(define-site-alias setting-set! setting-set!/c)
 
 (define (setting-save! name val) (settings:setting-set! name val))
 
@@ -295,6 +332,5 @@
 ;; toolbar, sidebar, panels and menus: rackmac/appearance.rkt), as View > Editor Theme does. theme.rkt's own
 ;; set-theme! recolours only what Rackmac paints, which would leave the native controls behind.
 (define (api-set-theme! name)
-  (unless (memq name '(light dark system)) (raise-argument-error 'set-theme! "(or/c 'light 'dark 'system)" name))
   (settings:setting-set! 'editor-theme name #:save? #f))   ; for this session, as the API's setting-set! is
 (define (api-toggle-theme!) (api-set-theme! (if (eq? (current-theme-name) 'dark) 'light 'dark)))

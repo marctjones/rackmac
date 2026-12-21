@@ -286,6 +286,19 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
 - **Item 9, done.** `tools/door-names.rktd` records each door's names (rackmac/api, the core's other `*-api` modules,
   `#lang rackmac` less racket/base, and each built-in's `api.rkt`), read from compiled code. `tests/door-names-test.rkt`
   fails on a name added or gone; `racket tools/door-names.rkt write` records a change made on purpose.
+- **A3, part 1: an extension that holds typing up.** A callback over `blocking-ms` (50 ms) is a strike against its
+  extension (`rackmac/extension-budget.rkt`). The first strike offers Turn Off Extension in the status bar (a new Base
+  command); at the third, a person's own extension is turned off until restart or Reload Extensions. A built-in is only
+  offered (decisions in the plan's §8, point 2). `tests/slow-extension-test.rkt`.
+- **Item 7, done.** The app's own places run roles (`register-command-role!` in `rackmac/command.rkt`, also in
+  `rackmac/api`): app-about, tab-strip-new, palette and edit-settings. Base and Library fill them with About, New Note,
+  Command Palette and Customize with Code, so the core calls no feature's command by name. F10 is 3 places (the heading
+  roles in `doc-style.rkt`). `tests/command-role-test.rkt`.
+- **Item 1's last places.** `doc-style.rkt`'s heading-1 to heading-3 are the shared style sheet's roles, which every
+  kind maps its headings to, as it does heading-4 to heading-6; they share a name with Markdown's commands and now sit
+  on F10's not-a-feature list with that reason. F10 has no recorded places left. `quick-open.rkt` (project file
+  search, used by Base and Library) and `cheatsheet.rkt` (the shortcut table from the command registry, used by the
+  palette and `rackmac/api`) name no feature and stay as shared services.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
 - **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of
@@ -300,6 +313,25 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
     saved-searches, lib-linked-tags), a loaded extension's file cannot be deleted (ext-loader: an open port?), a
     rename reported as a delete (change-banner), and the Scribble and Pollen builds.
 
+- **2026-12-21, A5 finished, A2 and two A3 pieces (same branch).** Item 4: the window asks a document why it keeps one
+  view (`one-view-reason`; Docling's page answers) instead of naming Docling. Item 3: `owner.rkt`'s `make-chain` and
+  `chain-add!`; the sidebar, the start screen and the file-drop handlers are chains, so unloading one extension never
+  drops or brings back another's entry; the menu popper slot had no users and is gone. Item 6: `eval.rkt` finds the
+  sibling libraries (each directory beside `rackmac/` whose `info.rkt` names it its own collection) when it compiles.
+  A2: every function a door exports is under a contract (R3 is 11: a value, classes and struct accessors, each with
+  its reason; the lint now also checks `buffer-api`, Library's and Code languages' `api.rkt`). Rule 4 now holds between
+  a person's own extensions: their files had no name, so one could require any file of another, unrecorded. The
+  bundle boundary (#642) was already done on 2026-12-18 (`docs/BUNDLE-BUILD-NOTE.md`). A3: Stop (`rackmac/stop.rkt`;
+  a command past a second gets a Stop window in its own event loop, and its document is rolled back) and a
+  keystroke-latency CI job against main (fails only past 25% slower beyond the A/A spread). Loading Word, Docling and
+  Publishing on first use is put to the owner: the three are 27% of the built-ins' load here, Library 21% and Base 12%,
+  and until A7 their commands and settings would be missing before first use.
+- **2026-12-21, Windows product bugs found and fixed.** Library search found nothing on Windows: Racket's own
+  libsqlite3 there (3.36) has FTS3 and FTS4 but not FTS5; the index uses FTS4 there and LIKE where there is no
+  full-text search at all. A deleted file was reported renamed: Windows' stat has inode 0 for every file; rename
+  detection uses `file-or-directory-identity`. The Scribble preview's memory ceiling read `/bin/ps`, which Windows
+  lacks (tasklist there). ext-loader's Windows failure was its own cleanup deleting the open Library index.
+
 ## 14. No limit on the core's size; Rally is the widget framework's name (owner, 2026-12-20)
 
 **Owner:** "Remove the limits on the size of rackmac core. [We aren't] going to arbitrarily limit its size. It should be
@@ -312,3 +344,46 @@ as large as it needs to be to be a better emacs than emacs. Rally is a good name
   the core grows by what a better Emacs needs from its platform (registries, isolation, contracts, workers).
 - **Rally** names the modern widgets and GUI framework: the own-drawn controls on racket/draw that the architecture
   plan proposes pulling out into a reusable library.
+
+## 15. The core's last mile: tiers, native formats, performance, idiom (owner, 2026-12-20 and 2026-12-21)
+
+- **Three require tiers (owner, decision card, 2026-12-21: "Stable doors only").** Third-party extensions may require
+  only the stable doors: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`, `#lang rackmac` and each
+  extension's `api.rkt`. Built-ins keep full access to the internal modules. The private modules are refused to all.
+  This replaces "public by default" in `docs/DEVELOPMENT.md` rule 1 for third parties. Enforcing it in the loader is
+  part of A6 and is approved; until then it is a rule of review. The stable doors must grow to cover what extensions
+  need: a missing door is filed, not worked around.
+- **Formats are native (owner, 2026-12-20).** Every file format Rackmac reads or writes is implemented in Racket.
+  pandoc, LibreOffice, Apple's apps and excise are reference renderers for tests and benchmarks only (milestone 106),
+  never a runtime path. In-process FFI to a C library is decided case by case; it is approved for PDF rendering.
+- **Rally is its own repository** (`marctjones/rally`), included in Rackmac as the submodule `rally/`. Rackmac's
+  own-drawn controls are to move there, so there is one widget set, not two.
+- **Finish the core, with a performance pass (owner, 2026-12-21).** Absolute benchmarks in `tools/bench.rkt`
+  (start-up phases, memory, opening and typing in 300 KB and 5 MB notes), budgets in `tools/bench-budgets.rktd`,
+  reported on every CI run and never gating, since shared machines vary; the relative keystroke check (25% against
+  main) does gate. Then the order: the shared worker (A3, #616), A4, #618, A6.
+- **Load on first use (#618) comes after A7 (owner, 2026-12-21).** A7 is done (R4 is 0), so it is unblocked.
+- **Idiomatic Racket is measured (owner, 2026-12-21).** CI's `idiom` job runs `raco review` against
+  `tools/review-baseline.rktd` and Resyntax on the changed modules. It reports only; making it gate is the owner's
+  call once the baseline is worked down.
+- **The extension API's release gates (owner, decision cards, 2026-12-21).**
+  - A Scribble reference for the stable doors is a release gate for the extension API (#699).
+  - rackcheck is a test-only dependency, for property tests (#700).
+  - Extensions use tabs through plain functions over a contracted tab value, not `buffer%` objects; classes stay
+    only for providers of a new kind of document, and the built-ins migrate to the functions (#701).
+
+## 16. Typing speed: normal notes gate, huge notes are best effort (owner, 2026-12-21)
+
+Owner: "Don't block on laggines[s] for huge files but do it for small files or normal size files."
+
+- **Normal note:** up to 512 KB. Typing in one stays within 16 ms a key, keystroke to frame (one 60 Hz refresh).
+  A change that breaks this does not merge.
+- **How it is gated:** CI's `latency` job runs `tools/bench.rkt --gate` on a 512 KB note (the 300 KB fixture and
+  more of it), plain and formatted. It checks what one keystroke allocates against `tools/bench-budgets.rktd`'s
+  `gate` entries, not its time: allocation does not change with a shared machine's load (#717). The budgets are
+  calibrated so that they sit just under 16 ms at the measured rate (Linux, 2026-12-21: 512 KB plain 1185 KB and about
+  4 ms a key, formatted 6470 KB and about 10 ms).
+- **Huge notes** (the 5 MB benchmark): best effort. Their numbers are reported on every run and never block a
+  merge or a stage. #698 step 2 and the A3 worker still aim to bring them down.
+- Times stay reported against their 16 ms budget, and the A/B check against main still fails a change that makes
+  typing more than 25% slower.
