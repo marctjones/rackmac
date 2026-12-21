@@ -712,6 +712,10 @@
         (set! views '())
         (hash-clear! view-modes)
         (set! view #f)))
+    ;; Why this document keeps one view though the engine could show several, or #f: a subclass whose
+    ;; view handlers are made for one view says so (Docling's page), and the window neither gives it a
+    ;; second window's view nor splits it, showing this reason instead (frame.rkt; hardening 4).
+    (define/public (one-view-reason) #f)
     ;; One view goes (a split's pane closed). When it was the active one, another becomes active
     ;; first, with its own selection. Refused (#f) while an edit group is open: the switch waits for
     ;; none (set-active-view!), and the active view must not be the one released.

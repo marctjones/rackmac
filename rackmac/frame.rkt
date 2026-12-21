@@ -502,12 +502,15 @@
 (define views (make-hasheq))          ; document -> (cons buffer view), the current window's
 (define shown-view #f)
 (define (main-document-view) shown-view)
-(define (multi-view? doc) (object-method-arity-includes? doc 'release-one-view! 1))
+(define (one-view-reason doc)
+  (and (object-method-arity-includes? doc 'one-view-reason 0) (send doc one-view-reason)))
+(define (multi-view? doc)
+  (and (object-method-arity-includes? doc 'release-one-view! 1) (not (one-view-reason doc))))
 (define (view-for! b doc)
   (cdr (or (hash-ref views doc #f)
            (begin
-             ;; a Docling page's edit guard and Backspace handler are made for one view (as for splits)
-             (unless (and (multi-view? doc) (not (docling-page? b))) (take-only-view! doc))
+             ;; a document that keeps one view (its one-view-reason) moves it here, as for splits
+             (unless (multi-view? doc) (take-only-view! doc))
              (let ([v (cons b (send doc make-view tabs))])
                (hash-set! views doc v)
                v)))))
@@ -641,8 +644,8 @@
 ;; scroll and Formatted or Source (the document keeps which is active: the one last clicked, typed
 ;; in or focused, text-engine/document.rkt). View > Close Pane closes the focused pane and leaves
 ;; the other. The tab strip shows the document once. Only a document that keeps several views
-;; splits (the engine's); a Docling page is refused, its edit guard and Backspace handler being
-;; made for one view. splits: document -> (cons panel second-view), the first view staying the
+;; splits (the engine's); one whose one-view-reason says why it keeps one view (a Docling page) is
+;; refused with that reason. splits: document -> (cons panel second-view), the first view staying the
 ;; one `views` holds until it is closed.
 (define splits (make-hasheq))
 (define (splittable-document? [doc (current-document)])
@@ -661,7 +664,7 @@
   (define b (current-buffer))
   (define doc (buffer-document b))
   (cond
-    [(docling-page? b) (message "A Docling page can't be split.")]
+    [(one-view-reason doc) => message]
     [(or (not (splittable-document? doc)) (hash-ref splits doc #f) (not shown-view)) (void)]
     [else
      (define v1 shown-view)
