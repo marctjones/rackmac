@@ -9,7 +9,8 @@
 (require "isolated-home.rkt")
 (require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt"
+         (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window) "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/docx-banner.rkt" "../rackmac/ext/word/docx-render.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/status-defaults.rkt" "../rackmac/headings.rkt"
@@ -26,6 +27,8 @@
 (define contract (build-path corpus "pandoc-contract.docx"))
 
 (define f (make-main-frame))                ; hidden: show is never called
+;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state (#831)
+(set-current-bars-window! (make-bars-window))
 (set-appearance! 'light)                    ; attribute values below are the file's own, not adapted for dark
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define copied '())

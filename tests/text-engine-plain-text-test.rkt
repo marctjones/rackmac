@@ -13,7 +13,8 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class racket/gui/base racket/file racket/string racket/system racket/port
          racket/runtime-path
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt"
+         (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window) "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
          "../rackmac/ext/base/status-defaults.rkt" "../rackmac/status.rkt" "../rackmac/hook.rkt"
@@ -26,6 +27,8 @@
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called
+;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state (#831)
+(set-current-bars-window! (make-bars-window))
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define dir (make-temporary-file "text-engine-~a" 'directory))
 (define (write-file! name content)
