@@ -1,9 +1,9 @@
 #lang racket/base
 ;; CONTEXT (docs/COMMAND-CONTEXT-DESIGN.md): a command edits the tab it started in, even when the person
-;; moves focus while it waits (a dialog, a yield). The event loop steps out of any command (frame.rkt's
-;; dispatcher), so a tab click, the close box or a timer then moves the focus, not the command's tab, and
-;; a command such an event starts is a top-level one. A command's own switch (New Note's way, or a hook
-;; it runs) carries it. Hidden windows; the one modal dialog is closed by a timer.
+;; moves focus while it waits (a dialog, a turn of the loop). The host's loop steps out of any command (Rally's
+;; event wrapper, installed by rally-host.rkt), so a tab click, the close box or a timer then moves the focus,
+;; not the command's tab, and a command such an event starts is a top-level one. A command's own switch (New
+;; Note's way, or a hook it runs) carries it. On Rally's headless host; the one modal wait ends on a timer.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: nothing here may touch the person's settings
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
@@ -11,7 +11,9 @@
 (require rackunit racket/class  racket/list
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt" "../rackmac/editor.rkt" "../rackmac/hook.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt"
-         ;; frame.rkt installs nothing until a window is made: the first test runs with none, as before CONTEXT
+         (only-in "../rackmac/saving.rkt" confirm-close-buffer?)
+         (only-in "../rally/host/window.rkt" call-soon call-after wait-for-answer set-event-wrapper!)
+         (only-in "../rally/root.rkt" root-focused)
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring set-buffer-selection!)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (define (note name text)
@@ -26,31 +28,32 @@
 (define pending 0)
 (define (queue! thunk)
   (set! pending (add1 pending))
-  (queue-callback (lambda () (set! pending (sub1 pending)) (thunk)) #f))
+  (call-soon (lambda () (set! pending (sub1 pending)) (thunk))))
 ;; Runs every event waiting, as a dialog's loop or a yield in a command does: until the queued ones
 ;; have run (5 s at most), then whatever else is ready.
 (define (drain!)
   (define give-up (+ (current-inexact-milliseconds) 5000))
   (let loop () (when (and (> pending 0) (< (current-inexact-milliseconds) give-up)) (pump-for! 0.002) (loop)))
-  (let loop () (when (pump!) (loop))))
+  (pump!))
 (define (tab-index b) (index-of (visible-buffers) b))
-;; The person clicks b's tab: the tab strip's own path.
-(define (click-tab! b) (send (main-tabs) select-tab! (tab-index b)))
-;; The person clicks b's close box.
-(define (close-box! b) (send (main-tabs) on-close-request (tab-index b)))
+;; The person clicks b's tab: an event that makes it current, as the Rally window's tab strip will (#836).
+(define (click-tab! b) (set-current-buffer! b))
+;; The person clicks b's close box: the tab strip's way, asking to save first.
+(define (close-box! b)
+  (set-current-buffer! b)
+  (let ([b (current-buffer)]) (when (confirm-close-buffer? b) (kill-buffer! b))))
+;; The window shows b's document: its view has the keyboard
+(define (showing? b) (memq (shown-element) (map (lambda (v) (send v get-element)) (send (engine-document-of b) get-views))))
 (define (close-all!) (for ([b (in-list (visible-buffers))]) (kill-buffer! b)))
 
 ;; ---- commands under test --------------------------------------------------------------------------
 ;; Waits (events run), then edits the tab it acts on.
 (define-command (cc-wait-edit) #:help "Test." (drain!) (append! (current-buffer) "X"))
-;; Waits on a modal dialog that a timer closes, then edits.
+;; Waits on a modal answer (a dialog's loop) that a timer gives, then edits.
 (define dialog-timer-action #f)
 (define-command (cc-dialog-edit) #:help "Test."
-  (define d (new dialog% [label "CONTEXT test"] [width 10] [height 10]))
-  (define tm (new timer% [notify-callback (lambda () (when dialog-timer-action (dialog-timer-action))
-                                            (send d show #f))]
-                  [interval 30] [just-once? #t]))
-  (send d show #t)
+  (wait-for-answer (lambda (done)
+                     (call-after 30 (lambda () (when dialog-timer-action (dialog-timer-action)) (done #t)))))
   (append! (current-buffer) "D"))
 ;; Runs a hook of its own, whose handler may switch tabs (the command's own code), then edits.
 (define-command (cc-hook-edit) #:help "Test." (run-hook 'cc-test-hook) (append! (current-buffer) "H"))
@@ -70,7 +73,7 @@
 (define seen-by-callback #f)
 (define-command (cc-leaves-work) #:help "Test."
   (set! later-thread (thread (lambda () (semaphore-wait later-sema) (set! seen-by-thread (current-buffer)))))
-  (queue-callback (lambda () (set! seen-by-callback (current-buffer))) #f))
+  (call-soon (lambda () (set! seen-by-callback (current-buffer)))))
 ;; Keeps its parameterization, as a thread it made would inherit it.
 (define kept-pz #f)
 (define-command (cc-keeps-pz) #:help "Test." (set! kept-pz (current-parameterization)))
@@ -80,43 +83,25 @@
 (define kept-box #f)
 (define-command (cc-fails) #:help "Test." (set! kept-box (current-command-context)) (error 'cc-fails "on purpose"))
 (define-command (cc-asks [s (ask-text "Words")]) #:help "Test." (append! (current-buffer) s))
+;; Only waits.
+(define-command (cc-probe) #:help "Test." (drain!))
 ;; Changes nothing; for the cost.
 (define-command (cc-cheap) #:help "Test." (void))
 
-;; ---- before any window: no dispatcher, as before CONTEXT -------------------------------------------
-(test-case "with no window made, an event during a command is still that command's, as before"
-  (define dispatch-before (event-dispatch-handler))
-  (define a (note "cc-nowin-a.md" "a"))
-  (define b (note "cc-nowin-b.md" "b"))
-  (set-current-buffer! a)
-  (queue! (lambda () (set-current-buffer! b)))
-  (run-command 'cc-wait-edit)
-  (check-equal? (text a) "a" "with no dispatcher the queued switch is the command's own")
-  (check-equal? (text b) "bX")
-  (check-eq? (current-buffer) b)
-  (check-eq? (event-dispatch-handler) dispatch-before "nothing is installed without a window")
-  (close-all!))
+(void (open-test-window!))
 
-;; A handler of our own, there before the first window: the dispatcher must chain to it.
-(define events-seen 0)
-(define prior-handler (let ([h (event-dispatch-handler)]) (lambda (es) (set! events-seen (add1 events-seen)) (h es))))
-(event-dispatch-handler prior-handler)
-(define f (open-test-window!))   ; hidden: show is never called
-(define installed-handler (event-dispatch-handler))
-
-(test-case "the dispatcher is installed once, with the first window, and chains to the one before"
-  (check-not-eq? installed-handler prior-handler)
-  (define n events-seen)
-  (queue-callback void #f)
+;; ---- the loop's wrapper ------------------------------------------------------------------------------
+(test-case "an event in a command's wait runs outside it; with no command, as it is"
+  (define in-command '())
+  (queue! (lambda () (set! in-command (cons (current-command-context) in-command))))
+  (run-command 'cc-probe)
+  (check-equal? in-command '(#f) "the queued event saw no command's context")
+  (queue! (lambda () (set! in-command (cons 'ran in-command))))
   (drain!)
-  (check-true (> events-seen n) "the handler that was there before still dispatches")
-  (define f2 (open-test-window!))
-  (check-eq? (event-dispatch-handler) installed-handler "a second window installs nothing more")
-  (close-main-frame! f2)
-  (check-eq? (main-frame) f))
+  (check-equal? (car in-command) 'ran))
 
 ;; ---- the row's test: focus moves the event loop's way, the edit lands in the first tab --------------
-(test-case "a tab clicked while a command waits: the edit lands in its tab; the strip and the view follow the click"
+(test-case "a tab clicked while a command waits: the edit lands in its tab; the view follows the click"
   (define a (note "cc-a.md" "a"))
   (define b (note "cc-b.md" "b"))
   (set-current-buffer! a)
@@ -125,9 +110,7 @@
   (check-equal? (text a) "aX")
   (check-equal? (text b) "b")
   (check-eq? (current-buffer) b "focus is where the person put it")
-  (check-equal? (send (main-tabs) get-selection) (tab-index b) "the tab strip shows the click")
-  (check-not-false (memq (main-document-view) (send (engine-document-of b) get-views)) "the shown tab is b's")
-  (check-regexp-match #rx"cc-b" (send f get-label))
+  (check-not-false (showing? b) "the shown tab is b's")
   (close-all!))
 
 (test-case "a timer firing in a modal dialog the command opened: the same"
@@ -140,7 +123,7 @@
   (check-equal? (text a) "aD")
   (check-equal? (text b) "b")
   (check-eq? (current-buffer) b)
-  (check-equal? (send (main-tabs) get-selection) (tab-index b))
+  (check-not-false (showing? b))
   (close-all!))
 
 (test-case "while the command waits, the chrome already shows the focused tab"
@@ -149,12 +132,9 @@
   (set-current-buffer! a)
   (define during #f)
   (queue! (lambda () (click-tab! b)))
-  (queue! (lambda () (set! during (list (send (main-tabs) get-selection) (main-document-view)
-                                                 (send f get-label)))))
+  (queue! (lambda () (set! during (and (showing? b) #t))))
   (run-command 'cc-wait-edit)
-  (check-equal? (car during) (tab-index b))
-  (check-not-false (memq (cadr during) (send (engine-document-of b) get-views)))
-  (check-regexp-match #rx"cc-cb" (caddr during))
+  (check-true during)
   (check-equal? (text a) "aX")
   (close-all!))
 
@@ -318,7 +298,7 @@
   (check-equal? (text b) "bE")
   (check-equal? (text a) "a")
   (check-eq? (current-buffer) a "focus did not move")
-  (check-equal? (send (main-tabs) get-selection) (tab-index a))
+  (check-not-false (showing? a))
   (check-equal? (command-contexts) '())
   (close-all!))
 
@@ -358,26 +338,18 @@
   (check-true (< (median diffs) 1.0) (format "~a µs" (median diffs)))
   (close-all!))
 
-(test-case "one event through the new dispatcher costs under 1 µs more than through the one before (lead's a)"
+(test-case "one event through the wrapper costs under 1 µs more than without it (lead's a)"
   (define n 2000)
-  (define (µs-per-event handler)
-    (event-dispatch-handler handler)
+  (define (µs-per-event wrap)
+    (set-event-wrapper! wrap)
     (collect-garbage 'minor)
-    (for ([_ (in-range n)]) (queue-callback void #f))
+    (for ([_ (in-range n)]) (call-soon void))
     (define t0 (current-inexact-monotonic-milliseconds))
-    (drain!)
+    (pump! 1)
     (begin0 (/ (* 1000.0 (- (current-inexact-monotonic-milliseconds) t0)) n)
-            (event-dispatch-handler installed-handler)))
-  (for ([_ 3]) (µs-per-event prior-handler) (µs-per-event installed-handler))
-  (define diffs (for/list ([_ 31]) (- (µs-per-event installed-handler) (µs-per-event prior-handler))))
-  (printf "command-context-test: the dispatcher adds ~a µs an event (median of 31 paired rounds of ~a)\n"
-          (median diffs) n)
-  (check-true (< (median diffs) 1.0) (format "~a µs an event" (median diffs)))
-  ;; the rarer path: an event while a command waits, which steps out (a parameterize); reported, not held
-  (define a (note "cc-cost3.md" "a"))
-  (define busy
-    (call-with-current-buffer a
-      (lambda () (for/list ([_ 31]) (- (µs-per-event installed-handler) (µs-per-event prior-handler))))))
-  (printf "command-context-test: while a command waits, the dispatcher adds ~a µs an event (median of 31)\n"
-          (median busy))
-  (close-all!))
+            (set-event-wrapper! call-outside-command)))
+  (define (plain thunk) (thunk))
+  (for ([_ 3]) (µs-per-event plain) (µs-per-event call-outside-command))
+  (define diffs (for/list ([_ 31]) (- (µs-per-event call-outside-command) (µs-per-event plain))))
+  (printf "command-context-test: the wrapper adds ~a µs an event (median of 31)\n" (median diffs))
+  (check-true (< (median diffs) 1.0) (format "~a µs" (median diffs))))

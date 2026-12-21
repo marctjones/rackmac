@@ -193,7 +193,7 @@
   (define memo-item (findf (lambda (i) (equal? (send i get-label) "Memo")) (send m get-items)))
   (parameterize ([current-clock (lambda () fixed)])
     (call-with-answers '("Clicked")
-                       (lambda () (send memo-item command (new control-event% [event-type 'menu])))))
+                       (lambda () (send memo-item command))))
   (check-equal? (send (current-buffer) get-name) "Clicked.md"))
 
 (test-case "the menu updates when a template is added or removed: rescanned on open, not cached"

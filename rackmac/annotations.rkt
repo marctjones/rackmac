@@ -21,7 +21,7 @@
 (require racket/class racket/list racket/string
          "document.rkt" "settings.rkt" "hook.rkt" "owner.rkt" "mode.rkt" "date-text.rkt"
          "patch.rkt"
-         (only-in "buffer-caret.rkt" text-model-document)
+         (only-in "buffer-caret.rkt" text-model-document buffer-selection-or-false)
          (only-in "text-lib.rkt" changes-replacements))
 (provide (struct-out annotation) (struct-out reply) make-annotation make-reply
          annotation-capabilities
@@ -108,7 +108,7 @@
 ;; comment has no replies, resolved state or suggestions); the panel offers only those. Default:
 ;; all of them. editable stays the overall read-only reason.
 ;; ids-at-selection: doc -> the ids of the annotations under the selection, for the panel to
-;; follow; the default reads an offset-range selection (get-start-position, get-end-position).
+;; follow; the default reads an offset-range selection (buffer-caret.rkt's buffer-selection-or-false).
 ;; quote: doc annotation -> the text the annotation is on, or #f; for a document a model owns,
 ;; whose locators are not offset ranges (a .docx's (block-id . offset) pairs), so the panel can
 ;; say "Replace X with Y". #f, the default, quotes an offset range from the document's text.
@@ -118,7 +118,7 @@
 ;; suggestion by author at once (a .docx does it as one operation, one undo step); #f, the default,
 ;; accepts or rejects them one by one.
 ;; selection: doc -> (start . end), the selected text in the same positions an offset-range anchor
-;; uses; the default reads the document's get-start-position and get-end-position. A .docx tab's
+;; uses, or #f when it has none; the default is buffer-caret.rkt's buffer-selection-or-false. A .docx tab's
 ;; selection lives in its native view, not in the tab's text, so its provider says where it is.
 (struct annotation-provider (list add! update! editable reveal! accept! reject! capabilities ids-at-selection
                                   quote resolve-author! delete! selection))
@@ -139,7 +139,7 @@
   (annotation-provider lister add! update! editable reveal! accept! reject! capabilities
                        (or ids-at-selection (lambda (doc) (default-ids-at-selection lister doc)))
                        quote resolve-author! delete!
-                       (or selection (lambda (doc) (let ([t (text-of doc)]) (cons (send t get-start-position) (send t get-end-position)))))))
+                       (or selection buffer-selection-or-false)))
 
 (define (default-reveal! doc a)
   (define-values (s e) (annotation-range a))
@@ -286,18 +286,20 @@
   (and (pair? hits)
        (argmin (lambda (a) (let-values ([(s e) (annotation-range a)]) (- e s))) hits)))
 
-;; The open annotations under an offset selection (or the caret), narrowest first.
+;; The open annotations under an offset selection (or the caret), narrowest first; none in a
+;; document with no offset selection (a model owns it: a CSV grid).
 (define (default-ids-at-selection lister doc)
-  (define s (send (text-of doc) get-start-position))
-  (define e (send (text-of doc) get-end-position))
+  (define sel (buffer-selection-or-false doc))
+  (define s (and sel (car sel)))
+  (define e (and sel (cdr sel)))
   (define hits
-    (for/list ([a (in-list (lister doc))]
+    (for/list ([a (in-list (if sel (lister doc) '()))]
                #:when (eq? (annotation-state a) 'open)
                #:when (let-values ([(as ae) (annotation-range a)]) (and as (<= as s) (<= e ae))))
       a))
   (map annotation-id (sort hits < #:key (lambda (a) (let-values ([(as ae) (annotation-range a)]) (- ae as))))))
 
-;; The selected text of doc, (start . end), as its provider reads it.
+;; The selected text of doc, (start . end), as its provider reads it; #f when doc has no offset selection.
 (define (annotation-selection doc) ((annotation-provider-selection (annotation-provider-for doc)) doc))
 
 (define (annotation-ids-at-selection doc)

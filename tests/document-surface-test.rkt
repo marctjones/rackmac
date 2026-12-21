@@ -2,7 +2,7 @@
 ;; rd-surface (docs/RICH-DOCUMENTS-DESIGN.md §4.2, §8): commands act on `current-document`, which
 ;; need not be text. A stub document that is not one stands in for a .docx or a table: the
 ;; Edit commands reach it through document<%> and document-view<%>, the text-only commands do not
-;; apply and the palette leaves them out, the window shows its view in the canvas's place and
+;; apply and the palette leaves them out, the window shows its view in the text view's place and
 ;; releases it when the tab closes. Also Track 3's requests in commands.rkt: Copy, Select All, Find
 ;; and Save go to a focused list first; Go to Tab and the palette say where a command was defined.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
@@ -14,7 +14,16 @@
          "../rackmac/document.rkt" "../rackmac/document-view.rkt" "../rackmac/projection.rkt"
          "../rackmac/ui/projection-copy.rkt" "../rackmac/definition-site.rkt" "../rackmac/hook.rkt"
          "../rackmac/ui/palette.rkt"
-         (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
+         (only-in "../rackmac/text-engine/document.rkt" engine-document-of)
+         (only-in "../rally/elements/text-field.rkt" text-field))
+
+;; Its view: one focusable Rally element, as a table's grid is.
+(define stub-view%
+  (class object%
+    (super-new)
+    (define el (text-field))
+    (define/public (get-element) el)
+    (define/public (get-focus-element) el)))
 
 ;; A document a model owns, with a selection that is not an offset range (a list of cell names).
 (define stub-document%
@@ -42,7 +51,7 @@
     (define/public (take-focus!) (note! 'focus))
     (define/public (edit-version) 0)
     (define/public (read-only-reason) read-only)
-    (define/public (make-view parent) (set! view (new panel% [parent parent])) view)
+    (define/public (make-view parent) (set! view (new stub-view%)) view)
     (define/public (release-view!) (set! released (add1 released)))
     (define/public (select-all) (set! selection '(A1 B1 A2 B2)) (note! 'select-all))
     (define/public (print-document!) (note! 'print))
@@ -117,25 +126,23 @@
   (check-not-false (memq 'toggle-comment (map caddr (palette-items))) "a code tab still lists every command")
   (kill-buffer! plain))
 
-(test-case "the window shows a document's own view in the canvas's place, and releases it on close"
-  (define tabs (main-tabs))
+(test-case "the window shows a document's own view in the text view's place, and releases it on close"
   (define-values (b d) (open-stub!))
   (define view (get-field view d))
-  (check-true (is-a? view panel%))
-  (check-equal? (send tabs get-children) (list view))
-  (check-eq? (main-document-view) view)
-  (check-not-false (member '(focus) (get-field calls d)) "the view takes the focus")
+  (check-true (is-a? view stub-view%))
+  (check-eq? (shown-element) (send view get-focus-element) "the view is shown and takes the keyboard")
   (define plain (new-buffer! "note"))      ; an engine tab shows its own view
   (set-current-buffer! plain)
-  (check-equal? (send tabs get-children) (list (send (engine-document-of plain) current-view)))
-  (check-eq? (main-document-view) (send (engine-document-of plain) current-view))
+  (pump!)
+  (check-eq? (shown-element) (send (send (engine-document-of plain) current-view) get-element))
   (set-current-buffer! b)
+  (pump!)
   (check-eq? (get-field view d) view "the view is kept while its tab is open")
-  (check-equal? (send tabs get-children) (list view))
+  (check-eq? (shown-element) (send view get-focus-element))
   (check-equal? (get-field released d) 0)
   (kill-buffer! b)
   (check-equal? (get-field released d) 1 "closing the tab releases the view")
-  (check-false (memq view (send tabs get-children)))
+  (check-not-eq? (shown-element) (send view get-focus-element))
   (kill-buffer! plain))
 
 (test-case "a reloaded tab shows its new document's view"
@@ -143,8 +150,9 @@
   (define d2 (new stub-document%))
   (attach-document! b d2)
   (run-hook 'buffers-changed)
+  (pump!)
   (check-equal? (get-field released d) 1)
-  (check-equal? (send (main-tabs) get-children) (list (get-field view d2)))
+  (check-eq? (shown-element) (send (get-field view d2) get-focus-element))
   (kill-buffer! b))
 
 ;; ---- Track 3's requests ------------------------------------------------------------------------

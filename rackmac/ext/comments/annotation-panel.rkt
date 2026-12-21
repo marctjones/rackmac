@@ -249,7 +249,7 @@
   #:title "New Comment…" #:menu "Edit" #:menu-order 55
   #:when (lambda ()
            (define d (panel-document))
-           (and d (let ([sel (annotation-selection d)]) (< (car sel) (cdr sel))) (can? d 'add)))
+           (and d (let ([sel (annotation-selection d)]) (and sel (< (car sel) (cdr sel)))) (can? d 'add)))
   (define d (panel-document))
   (when (not (string=? (string-trim s) ""))      ; a blank comment does nothing
     (define sel (annotation-selection d))

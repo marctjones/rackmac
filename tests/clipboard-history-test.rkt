@@ -6,6 +6,7 @@
 ;; `enable-clipboard-history!` is called (matches recents.rkt's own inert-until-enabled test
 ;; shape in tests/recents-test.rkt).
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require (only-in "../rackmac/host.rkt" clipboard-text set-clipboard-text!))   ; the headless host's clipboard, in memory
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
@@ -117,7 +118,6 @@
 ;; through the actual Copy/Cut commands, the user's clipboard content restored afterwards.
 
 (define f (open-test-window!))                     ; hidden: show is never called
-(define saved (send the-clipboard get-clipboard-string 0))
 (enable-clipboard-history!)
 
 ;; A note opens in the text engine, so the test drives it through rackmac/api.
@@ -163,4 +163,3 @@
   (run-command 'copy)
   (check-equal? (clipboard-history-count) 0))
 
-(send the-clipboard set-clipboard-string (or saved "") 0)

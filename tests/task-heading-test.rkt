@@ -8,6 +8,7 @@
 ;; workflow, an open note following an edit of its workflow line, and that save/export round-trips
 ;; the word intact.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require (only-in "../rackmac/host.rkt" clipboard-text set-clipboard-text!))   ; the headless host's clipboard, in memory
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class  racket/file racket/string
          "ui-harness.rkt"
@@ -171,9 +172,7 @@
   (check-equal? (send (buffer-document b) document-text) source "back to the original word, unchanged"))
 
 (test-case "the keyword is never a snip: it is plain colored text, so copy yields the word too (what shows: Formatted hides the `# `)"
-  (define saved (send the-clipboard get-clipboard-string 0))
-  (define b (note source))
+    (define b (note source))
   (pos! b 0 (string-length "# TODO Renew the lease"))
   (run-command 'copy)
-  (check-equal? (send the-clipboard get-clipboard-string 0) "TODO Renew the lease")
-  (send the-clipboard set-clipboard-string saved 0))
+  (check-equal? (clipboard-text) "TODO Renew the lease"))

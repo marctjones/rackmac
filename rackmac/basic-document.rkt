@@ -10,8 +10,8 @@
 ;; The view is described, not drawn (owner, 2026-12-13, PLATFORM-DESIGN §10.5 question 6): the
 ;; extension overrides `describe-view` to return a panel view (panel-table-view, panel-list-view,
 ;; panel-tree-view or panel-form-view, over its model) and `view-actions` to return panel-actions;
-;; the window shell draws it (panels.rkt's make-panel-view; ui/panel-view.rkt on racket/gui), as it draws a
-;; registered panel.
+;; the window shell draws it (panels.rkt's make-panel-view), as it draws a registered panel. The Rally
+;; window draws none yet (rackmac#774): such a document says it does not open here.
 ;;
 ;; The defaults: no selection and no text editing (the selection is the view's row); no undo; the
 ;; visible text is the view's rows, one per line, cells joined by a tab (what the word count and Find

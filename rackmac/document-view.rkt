@@ -7,8 +7,8 @@
 ;; which the codec's load half attaches. `current-document` (editor.rkt) returns it. The tab holds
 ;; no text of its own.
 ;;
-;; `document-view<%>` is what frame.rkt and commands.rkt need beyond document<%>: a view to put
-;; where the canvas goes, released natively when the tab closes, plus Select All and Print, which
+;; `document-view<%>` is what the window (rally-app.rkt) and commands.rkt need beyond document<%>: a
+;; view to put where the text view goes, released when the tab closes, plus Select All and Print, which
 ;; document<%> does not have. Nothing here assumes the selection is an offset range: a
 ;; table selects cells, and its commands go through these methods, never through positions.
 (require racket/class "document.rkt" (only-in "hook.rkt" run-hook))
@@ -16,8 +16,9 @@
 
 (define document-view<%>
   (interface (document<%>)
-    make-view          ; parent area -> the panel frame.rkt shows in place of the canvas
-    release-view!      ; frees what the view holds natively (the tab closed)
+    make-view          ; #f -> the view the window shows in the document area: an object answering get-element
+                       ;    (its Rally element) and get-focus-element (the element that takes the keyboard)
+    release-view!      ; frees what the view holds (the tab closed, or a reload replaced the document)
     select-all         ; selects the whole document, in its own terms
     print-document!    ; prints the document as its view shows it
     document-outline)) ; -> its headings (TEXT-ENGINE-DESIGN §4.5 item 5; #560): a list of structure-heading

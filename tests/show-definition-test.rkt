@@ -1,18 +1,15 @@
 #lang racket/base
-;; Show Definition (rackmac/show-definition.rkt, rackmac/ui/definition-menu.rkt;
+;; Show Definition (rackmac/show-definition.rkt;
 ;; docs/TEXT-FIRST-SURFACES-DESIGN.md §5.2): short labels for a site, Rackmac's own source opened
 ;; read-only at the definition, a person's own file opened as a document, the built-in fallback
-;; when the file is not on disk, and the right-click item on toolbar buttons, status-bar segments
-;; and Settings rows, through the real (hidden) window.
+;; when the file is not on disk.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require rackunit racket/class  racket/file racket/path racket/string
-         "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt" "../rackmac/ui/definition-menu.rkt"
+         "../rackmac/show-definition.rkt" "../rackmac/definition-site.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt" "../rackmac/hook.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
-         "../rackmac/ui/settings-dialog.rkt" "../rackmac/ext/text-tools/selection-tools.rkt"
-         (only-in "../rackmac/ui/status-bar.rkt" seg-view-name)
+         "../rackmac/ext/base/commands.rkt"
          "../rackmac/settings.rkt" (only-in "../rackmac/lang-plain-text.rkt")
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-selection buffer-substring
                   buffer-line-start buffer-line-count))
@@ -71,52 +68,5 @@
   (check-not-false (member "Built into Rackmac (rackmac/commands.rkt, line 479)." seen))
   (check-false (show-definition-of 'command 'no-such-command-anywhere)))
 
-;; ---- the right-click item -------------------------------------------------------------------
-
-(define shown #f)
-(define (capture! window menu x y) (set! shown menu))
-(define (show-definition-item menu)
-  (and menu (for/first ([i (in-list (send menu get-items))] #:when (equal? (send i get-label) "Show Definition")) i)))
-(define (choose! item) (send item command (new control-event% [event-type 'menu])))
-(define (right-down) (new fake-mouse-event% [event-type 'right-down] [x 2] [y 2]))
-
-(test-case "a toolbar button's right-click opens the command it runs"
-  (set! shown #f)
-  (define tb (main-toolbar))
-  (define undo-button (send tb button-for 'undo))
-  (check-not-false undo-button)
-  (parameterize ([definition-popup-shower capture!])
-    (check-true (send tb on-subwindow-event undo-button (right-down))))
-  (define item (show-definition-item shown))
-  (check-not-false item)
-  (choose! item)
-  (check-regexp-match #rx"^[(]define-command [(]undo[)]" (selected (current-buffer))))
-
-(test-case "a status-bar segment's right-click opens the line that added it"
-  (set! shown #f)
-  (define sb (main-status-bar))
-  (set-current-buffer! (new-buffer! "status"))   ; a document, so the bar shows its segments
-  (send f reflow-container)                      ; geometry only; the frame is never shown
-  (define (has-site? x)
-    (define s (send sb hit-test x 5))
-    (and s (definition-site 'status-segment (seg-view-name s))))
-  (define x (for/first ([x (in-range 0 1100 2)] #:when (has-site? x)) x))
-  (check-not-false x "some point of the bar has a segment under it")
-  (when x
-    (parameterize ([definition-popup-shower capture!])
-      (send sb on-event (new fake-mouse-event% [event-type 'right-down] [x x] [y 5])))
-    (define item (show-definition-item shown))
-    (check-not-false item "the segment under the click has a recorded site")
-    (choose! item)
-    (check-regexp-match #rx"[(]add-status-segment! " (selected (current-buffer)))))
-
-(test-case "a Settings row's right-click opens its define-setting"
-  (set! shown #f)
-  (define-values (dlg control-for) (make-settings-dialog))
-  (parameterize ([definition-popup-shower capture!])
-    (send dlg on-subwindow-event (control-for 'wrap-width) (right-down)))
-  (define item (show-definition-item shown))
-  (check-not-false item)
-  (choose! item)
-  (check-regexp-match #rx"selection-tools[.]rkt$" (path-of (current-buffer)))
-  (check-regexp-match #rx"^[(]define-setting wrap-width" (selected (current-buffer))))
+;; The right-click item on a Settings row is checked in settings-dialog-test.rkt; on toolbar buttons and status
+;; segments it waits for their Rally views (#836).

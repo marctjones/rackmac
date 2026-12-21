@@ -4,8 +4,8 @@
 ;; the patch goes, as one undo step, so a change from a dialog or a panel never fights an edit the
 ;; person is making there. A tab with no unsaved changes is saved at once, so the change applies
 ;; immediately and the tab does not suddenly show as unsaved; one with unsaved edits waits for the
-;; person's Save. Used by the settings file (rackmac/ui/settings-dialog.rkt) and panels' document
-;; views (rackmac/ui/panel-view.rkt).
+;; person's Save. Used by the settings file (rackmac/ui/settings-dialog.rkt) and by panels' document
+;; views once the window draws them (rackmac#774).
 (require racket/class racket/file "editor.rkt" "patch.rkt" (only-in "buffer-caret.rkt" buffer-text))
 (provide text-first-read text-first-write! text-first-tab)
 

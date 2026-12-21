@@ -268,14 +268,16 @@
   (pump))
 
 (test-case "default shortcuts dispatch through the real keymaps"
-  (parameterize ([current-platform 'mac])
+  (let ()   ; Mod is Command on the Mac, Ctrl elsewhere: the keys below are the same on every system
     (define b (note "hello world"))
     (sel! b 6 11)
     (key! b (kev #\b #:cmd #t))
     (check-equal? (text b) "hello **world**" "Cmd+B")
     (sel! b 0 0)
-    (key! b (kev #\1 #:cmd #t #:alt #t))
-    (check-equal? (text b) "# hello **world**" "Cmd+Option+1")
+    ;; Heading 1's key is the Mac's alone (Ctrl+Alt+1 is AltGr+1 on Windows and Linux)
+    (when (mac?)
+      (key! b (kev #\1 #:cmd #t #:alt #t))
+      (check-equal? (text b) "# hello **world**" "Cmd+Option+1"))
     (define b2 (note "x"))
     (sel! b2 0 1)
     (key! b2 (kev #\l #:cmd #t #:shift #t))

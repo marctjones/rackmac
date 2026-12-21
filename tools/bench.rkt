@@ -4,12 +4,14 @@
 ;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md] [--gate]
 ;;
 ;; Every measurement runs in a fresh process with a throwaway RACKMAC_HOME; each is taken ROUNDS times (default 5)
-;; and the median is kept. On Linux run it under a display (`xvfb-run -a racket tools/bench.rkt`).
+;; and the median is kept. RALLY_HOST picks the window system as for the app (cocoa on macOS, gtk on Linux under a
+;; display: `xvfb-run -a racket tools/bench.rkt`; RALLY_HOST=headless measures everything but the window system).
 ;;
 ;; What it measures:
-;;   launch-ms            process start to the window built (not shown) and a short note open, as app.rkt's main
-;;                        does it: require-ms + builtins-ms + window-ms + documents-ms + Racket's own start
-;;   gui-ms               requiring racket/gui/base, Racket's own (tools/bench-worker.rkt)
+;;   launch-ms            process start to the window open on a short note, as app.rkt's main does it:
+;;                        host-ms + require-ms + builtins-ms + window-ms + documents-ms + Racket's own start
+;;   mem-launch-mb        memory in use then
+;;   host-ms              requiring Rally's host, the window system (tools/bench-worker.rkt)
 ;;   require-ms           requiring rackmac/app.rkt after it: the core
 ;;   builtins-ms          loading every built-in extension in one batch; builtins-gc-ms the collector's share;
 ;;                        builtin:NAME-ms each one's share
@@ -121,7 +123,7 @@
       (define parts (string-split line))
       (when (pair? parts)
         (case (car parts)
-          [("gui") (record! "gui-ms" (string->number (cadr parts)))]
+          [("host") (record! "host-ms" (string->number (cadr parts)))]
           [("require") (record! "require-ms" (string->number (cadr parts)))]
           [("mem-core") (record! "mem-core-mb" (string->number (cadr parts)))]
           [("builtins") (record! "builtins-ms" (string->number (cadr parts)))]
@@ -130,6 +132,7 @@
           [("builtin") (record! (format "builtin:~a-ms" (cadr parts)) (string->number (caddr parts)))]
           [("window") (record! "window-ms" (string->number (cadr parts)))]
           [("documents") (record! "documents-ms" (string->number (cadr parts)))]
+          [("mem-launch") (record! "mem-launch-mb" (string->number (cadr parts)))]
           [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
           [else (void)])))))
   ;; Notes: open time, memory, keystroke latency.

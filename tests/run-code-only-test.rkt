@@ -60,7 +60,7 @@
 
 (test-case "opening the app with no files shows the start screen, not a Racket document"
   (for ([b (all-buffers)] #:unless (messages-buffer? b)) (kill-buffer! b))
-  (define f (or (main-frame) (open-test-window!)))
+  (define f (open-test-window!))
   (check-true (no-document-open?))
   (check-false (eq? (send (current-buffer) get-mode) 'racket-mode))
   (check-true (placeholder-buffer? (current-buffer))))

@@ -3,8 +3,8 @@
 ;; `text-projection<%>` (rackmac/document.rkt) gives Copy, Find and Open as Document a surface's
 ;; whole text and title; a list also has a selection, so `list-projection<%>` adds the selected
 ;; rows, Select All and Find. Kept here rather than in document.rkt so that file stays as Track 0
-;; landed it. Panels (rackmac/ui/panel-view.rkt) implement it; so will the picker, the Library
-;; lists and the outline (tfs-projection).
+;; landed it. The picker implements it; Rally's lists will (rackmac#775), as will the outline
+;; (tfs-projection).
 (require racket/class "document.rkt" "hook.rkt")
 (provide text-projection<%> list-projection<%> note-projection-focus! last-focused-projection
          focused-object set-focused-object-reader!)
@@ -24,8 +24,8 @@
   (run-hook 'keyboard-focus-changed))     ; the toolbar re-asks Copy, Find and Save
 (define (last-focused-projection) (weak-box-value last-focused #f))
 
-;; The object with the keyboard in the frontmost window, or #f. The host installs the reader
-;; (gui-host.rkt: racket/gui's focus object); with none, nothing has the keyboard.
+;; The object with the keyboard in the frontmost window, or #f. The host installs the reader; Rally's
+;; window has none yet (rackmac#775), so nothing has the keyboard here.
 (define focused-object-reader (lambda () #f))
 (define (set-focused-object-reader! read) (set! focused-object-reader read))
 (define (focused-object) (focused-object-reader))

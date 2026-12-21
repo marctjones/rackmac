@@ -5,10 +5,18 @@
 ;; used and racket/gui is never loaded, so a test runs the same on macOS, Linux and Windows (#795).
 ;; A helper, not a test (its empty test submodule is at the end).
 (require "headless-host.rkt")   ; first: Rally's host is chosen when rally/host/window.rkt loads
-(require racket/class racket/contract/base
-         (only-in "../rally/host/window.rkt" run-host-step! window-run-frame! window-closed? window-close!)
+(require racket/class racket/contract/base racket/list
+         (only-in "../rally/host/window.rkt" run-host-step! window-run-frame! window-closed? window-close! window-root
+                  headless-window-key! headless-window-type! headless-activate!)
+         (only-in "../rally/root.rkt" root-focused)
          (only-in "../rackmac/editor.rkt" current-buffer new-buffer! set-current-buffer!)
-         (only-in "../rackmac/rally-app.rkt" open-rally-app))
+         (only-in "../rackmac/rally-app.rkt" open-rally-app rally-app-menu-bar)
+         (only-in "../rackmac/command.rkt" find-command command-menu command-title command-checked-title command-checked
+                  command-checked? command-enabled? run-command/safe)
+         (only-in "../rackmac/menu-registry.rkt" submenu-specs submenu-spec-title submenu-spec-entries
+                  menu-entry-label menu-entry-action menu-entry-enabled? menu-entry-checked?)
+         (only-in "../rally/menu-bar.rkt" menu-bar*-menus bar-menu*-label bar-menu*-items menu-command*?
+                  menu-command*-label menu-command*-action menu-command*-enabled? menu-command*-checked?))
 (provide
  (contract-out
   [open-test-window! (->* () (#:width real? #:height real?) any)]
@@ -16,7 +24,15 @@
   [test-window (-> any)]
   [pump! (->* () (exact-nonnegative-integer?) void?)]
   [pump-for! (-> (>=/c 0) void?)]
-  [pump-until! (->* ((-> any)) (#:timeout (>=/c 0)) any)])
+  [pump-until! (->* ((-> any)) (#:timeout (>=/c 0)) any)]
+  [menu-for-title (-> string? any)]
+  [test-menu-bar (-> list?)]
+  [menu-item-for (-> symbol? any)]
+  [checkable-item? (-> any/c boolean?)]
+  [shown-element (-> any)]
+  [window-press! (->* ((or/c char? symbol?)) (#:mods (listof (or/c 'mod 'shift 'control 'alt 'meta))) void?)]
+  [window-type! (-> string? void?)]
+  [window-activate! (-> boolean? void?)])
  fake-key-event% fake-mouse-event%)
 
 ;; The app's window (rally-app.rkt) on the current tab, made once per test module, with no built-in
@@ -58,6 +74,25 @@
 ;; with it is a Command-click (view-core.rkt's command-down?). [mod-down #t] on an event below holds it, so a
 ;; test reads the same on every system.
 (define mac? (eq? (system-type 'os) 'macosx))
+
+;; ---- the window as the person uses it -----------------------------------------------------------------
+
+;; The element that has the keyboard in the window: the shown document's view (its get-element), a bar's field
+(define (shown-element) (root-focused (window-root (test-window))))
+;; A key pressed in the window, as the keyboard sends it: the window's menu shortcuts first, then the element with
+;; the keyboard. 'mod in #:mods is the host's Mod key.
+(define (window-press! key #:mods [mods '()])
+  (headless-window-key! (test-window) key
+                        #:mods (for/list ([m (in-list mods)]) (if (eq? m 'mod) (if mac? 'meta 'control) m)))
+  (pump!))
+;; The window comes to the front (#t) or goes behind another (#f), as a click would
+(define (window-activate! on?)
+  (headless-activate! (test-window) on?)
+  (pump!))
+;; Text typed in the window, as the system's text input commits it to the element with the keyboard
+(define (window-type! text)
+  (headless-window-type! (test-window) text)
+  (pump!))
 
 ;; A key as the text engine reads one (view-core.rkt's handle-key-event!, input.rkt's dispatch-key-event): the
 ;; fields racket/gui's key-event% had, made by hand, and mod-down.
@@ -119,5 +154,83 @@
     (define/public (moving?) (eq? event-type 'motion))
     (define/public (entering?) (eq? event-type 'enter))
     (define/public (leaving?) (eq? event-type 'leave))))
+
+;; ---- the menu bar, as the window shows it (rally-app-menu-bar) ----------------------------------------
+;; A menu, or a submenu by its title (menu-registry.rkt's register-submenu!), as an object: get-label, get-items
+;; (menu items and #f for a separator). #f when the bar has no such menu now (a scoped menu, Format for a Racket
+;; tab), and for a submenu when its entries are empty.
+(define test-menu%
+  (class object%
+    (init-field label make-items)   ; make-items: -> the items as the menu would show them now
+    (super-new)
+    (define items (make-items))
+    (define/public (get-label) label)
+    (define/public (get-items) items)
+    ;; opening a menu reads its items again, as the host does each time it shows one
+    (define/public (on-demand) (set! items (make-items)))))
+;; An item: get-label, is-enabled?, is-checked?, and command, which runs it as a click on it would.
+(define test-menu-item%
+  (class object%
+    (init-field label action enabled? checked?)
+    (super-new)
+    (define/public (get-label) label)
+    (define/public (get-plain-label) label)
+    (define/public (is-enabled?) enabled?)
+    (define/public (is-checked?) checked?)
+    (define/public (command . _) (action))))
+(define (item-of i)
+  (and (menu-command*? i)
+       (new test-menu-item% [label (menu-command*-label i)] [action (menu-command*-action i)]
+            [enabled? (menu-command*-enabled? i)] [checked? (menu-command*-checked? i)])))
+
+;; Every menu on the bar now, in order.
+(define (test-menu-bar)
+  (for/list ([m (in-list (menu-bar*-menus (rally-app-menu-bar)))])
+    (new test-menu% [label (bar-menu*-label m)] [make-items (lambda () (map item-of (bar-menu*-items m)))])))
+
+(define (menu-for-title title)
+  (or (for/first ([m (in-list (menu-bar*-menus (rally-app-menu-bar)))] #:when (equal? (bar-menu*-label m) title))
+        (new test-menu% [label title]
+             [make-items (lambda ()
+                           (define now (for/first ([m (in-list (menu-bar*-menus (rally-app-menu-bar)))]
+                                                   #:when (equal? (bar-menu*-label m) title))
+                                         m))
+                           (if now (map item-of (bar-menu*-items now)) '()))]))
+      (for/first ([sm (in-list (submenu-specs))] #:when (equal? (submenu-spec-title sm) title))
+        (and (pair? ((submenu-spec-entries sm)))
+             (new test-menu% [label title]
+                  [make-items (lambda ()
+                                (for/list ([e (in-list ((submenu-spec-entries sm)))])
+                                  (and (not (eq? e 'separator))
+                                       (new test-menu-item% [label (menu-entry-label e)] [action (menu-entry-action e)]
+                                            [enabled? (menu-entry-enabled? e)]
+                                            [checked? (menu-entry-checked? e)]))))])))))
+
+;; The item that runs the command named `name`, when its menu on the bar has it now, or #f. It follows the
+;; command as the bar does each time it is rebuilt: its label (the checked title while on), whether it is lit and
+;; whether it is checked are read when asked.
+(define command-item%
+  (class object%
+    (init-field name)
+    (super-new)
+    (define (c) (find-command name))
+    (define/public (get-label)
+      (if (and (command-checked (c)) (command-checked-title (c)) (command-checked? (c)))
+          (command-checked-title (c))
+          (command-title (c))))
+    (define/public (get-plain-label) (get-label))
+    (define/public (is-enabled?) (command-enabled? (c)))
+    (define/public (is-checked?) (command-checked? (c)))
+    (define/public (checkable?) (and (command-checked (c)) #t))
+    (define/public (command . _) (run-command/safe name))))
+(define (menu-item-for name)
+  (define c (find-command name))
+  (define m (and c (command-menu c) (menu-for-title (command-menu c))))
+  (define labels (and c (filter values (list (command-title c) (command-checked-title c)))))
+  (and m
+       (for/or ([i (in-list (send m get-items))]) (and i (member (send i get-label) labels)))
+       (new command-item% [name name])))
+;; Whether an item has an on/off state (a command's #:checked): racket/gui's checkable-menu-item%.
+(define (checkable-item? i) (and (is-a? i command-item%) (send i checkable?)))
 
 (module test racket/base)

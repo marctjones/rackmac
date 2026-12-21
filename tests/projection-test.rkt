@@ -1,15 +1,15 @@
 #lang racket/base
 ;; Lists that are not documents as text (rackmac/projection.rkt; docs/TEXT-FIRST-SURFACES-DESIGN.md
-;; §4): the painted bench list, a panel's list and the picker each give their rows
+;; §4): a list (the Library's, a panel's) and the picker each give their rows
 ;; as text (indented by depth, a tab between columns), their selection, Select All and Find; the
 ;; picker's own ⌘C and ⌘A; the last list with the keyboard; and Open as Document, in the palette
 ;; and the Library's right-click menu.
 (require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
-(require rackunit racket/class  racket/list "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
+(require rackunit racket/class racket/list racket/string "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/ext/base/projection-commands.rkt"
-         "../rackmac/ui/bench-list.rkt" "../rackmac/picker.rkt"
+ "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
          "../rackmac/platform.rkt"
          (only-in "../rackmac/buffer-api.rkt" text-engine-buffer? buffer-length buffer-substring))
@@ -18,45 +18,31 @@
 (define copied '())
 (projection-clipboard-writer (lambda (s time) (set! copied (cons s copied))))
 
-(test-case "the Library's painted list: rows as text, folder contents indented"
-  (define lst (new bench-list% [parent fr] [title "Folders"]))
-  (define alpha (add-bench-row! lst "Alpha.md" 'alpha))
-  (define clients (add-bench-row! lst "Clients" 'clients #:folder? #t))
-  (define acme (add-bench-row! clients "Acme.md" 'acme))
-  (send clients open)
-  (check-true (is-a? lst list-projection<%>))
-  (check-equal? (send lst projection-title) "Folders")
-  (check-equal? (send lst projection-text) "Alpha.md\nClients\n  Acme.md")
-  (check-false (send lst projection-selected-text))
-  (send lst select-quietly! alpha)
-  (check-equal? (send lst projection-selected-text) "Alpha.md")
-  (send lst projection-select-all!)
-  (check-equal? (send lst projection-selected-text) (send lst projection-text) "Select All, then Copy takes every row")
-  (check-true (send lst projection-find! "acme"))
-  (check-eq? (send lst get-selected) acme)
-  (check-equal? (send lst projection-selected-text) "  Acme.md" "Find ends Select All")
-  (check-true (send lst projection-find! "ALPHA"))
-  (check-eq? (send lst get-selected) alpha "wraps around, ignoring case")
-  (check-false (send lst projection-find! "zebra"))
-  (send lst on-focus #t)
-  (check-eq? (last-focused-projection) lst))
+;; A plain list that has the keyboard, as the Library's or a panel's: rows as text, and its selection
+(define rows-list%
+  (class* object% (list-projection<%>)
+    (super-new)
+    (init-field title rows)
+    (field [sel #f])
+    (define/public (projection-text) (string-join rows "\n"))
+    (define/public (projection-title) title)
+    (define/public (projection-selected-text) sel)
+    (define/public (projection-select-all!) (set! sel (projection-text)))
+    (define/public (projection-find! s forward?) #f)))
 
-(test-case "Copy from a projection: the selection, or the whole text of a plain one"
-  (define lst (new bench-list% [parent fr] [title "Recent"]))
-  (define r (add-bench-row! lst "Memo.md" 'memo))
-  (send lst select-quietly! r)
+(test-case "Copy from a projection: the selection, or nothing"
+  (define lst (new rows-list% [title "Recent"] [rows '("Memo.md")]))
+  (set-field! sel lst "Memo.md")
   (set! copied '())
   (check-equal? (copy-projection! lst) "Memo.md")
   (check-equal? copied '("Memo.md"))
-  (send lst select-quietly! #f)
+  (set-field! sel lst #f)
   (check-false (copy-projection! lst) "nothing selected: nothing copied")
   (check-equal? copied '("Memo.md")))
 
 (test-case "Open as Document: the projection's text in a new document named after it"
-  (define lst (new bench-list% [parent fr] [title "Recent"]))
-  (add-bench-row! lst "One.md" 1)
-  (add-bench-row! lst "Two.md" 2)
-  (send lst on-focus #t)
+  (define lst (new rows-list% [title "Recent"] [rows '("One.md" "Two.md")]))
+  (note-projection-focus! lst)   ; the list had the keyboard, as a click in it gives it
   (check-true (command-enabled? (find-command 'open-as-document)))
   (run-command 'open-as-document)
   (define b (current-buffer))

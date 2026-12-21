@@ -26,7 +26,7 @@
 ;; Waits run both loops: the frame's (racket/gui, until #795 ports this test to Rally's host) and
 ;; Rally's, where the Library's call-soon runs.
 (define f (open-test-window!))
-(send f reflow-container)
+(pump!)
 
 (define dir (make-temporary-directory "rackmac-wiki-app~a"))
 (display-to-file "---\ntitle: Engagement letter\n---\ntext\n" (build-path dir "Engagement Letter.md"))
@@ -54,7 +54,7 @@
     (define b (note-with "See ["))
     (replace-range! 5 5 "[" b)                   ; typed: one character after a [
     (set-buffer-selection! 6 6 b)
-    (let loop ([n 0]) (when (and (not offered) (< n 100)) (yield (alarm-evt (+ (current-inexact-milliseconds) 20))) (run-host-step! #:timeout 0) (loop (add1 n))))
+    (let loop ([n 0]) (when (and (not offered) (< n 100)) (sync (alarm-evt (+ (current-inexact-milliseconds) 20))) (run-host-step! #:timeout 0) (loop (add1 n))))
     (check-equal? (sort offered string<?) '("Budget" "Engagement letter"))
     (check-equal? (buffer-text b) "See [[Engagement letter]]")))
 

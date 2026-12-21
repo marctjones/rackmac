@@ -11,7 +11,7 @@
 (require "isolated-home.rkt")
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require rackunit racket/class  racket/file racket/string racket/system racket/port
-         racket/runtime-path
+         racket/runtime-path (only-in "../rackmac/platform.rkt" mac?)
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
          "../rackmac/settings.rkt" "../rackmac/document-view.rkt" "../rackmac/document.rkt"
          "../rackmac/buffer-caret.rkt" "../rackmac/text-first.rkt"
@@ -46,9 +46,8 @@
   (define d (current-document))
   (check-true (is-a? d engine-document%))
   (check-true (is-a? d text-model<%>))
-  (check-eq? (main-document-view) (send d current-view) "the window shows the engine's view")
-  (check-true (is-a? (main-document-view) text-view-rally%))
-  (check-equal? (send (main-tabs) get-children) (list (main-document-view)))
+  (check-true (is-a? (send d current-view) text-view-rally%))
+  (check-eq? (shown-element) (send (send d current-view) get-element) "the window shows the engine's view")
   (check-equal? (buffer-text b) "Dear Sir,\nThank you for your letter.\n")
   (check-equal? (buffer-string b) "Dear Sir,\nThank you for your letter.\n")
   (check-false (send b is-modified?))
@@ -195,7 +194,7 @@
   (define d2 (doc-of b))
   (check-not-eq? d2 d1 "a new document")
   (check-equal? (buffer-text b) "after")
-  (check-eq? (send d2 current-view) (main-document-view) "the window shows the new document's view")
+  (check-eq? (shown-element) (send (send d2 current-view) get-element) "the window shows the new document's view")
   ;; a backup: what recovery.rkt keeps and restores
   (type! d2 "!")
   (define backup (send b backup-contents))
@@ -251,15 +250,12 @@
     (run-hook 'current-buffer-changed b)          ; the menus, toolbar and status bar rebuild for the tab
     (pump))
   (check-equal? errors '() "nothing raised or was reported")
-  ;; a key as racket/gui delivers it: the frame first, then the canvas if the frame did not take it
-  (define v (send d current-view))
+  ;; keys as the window gets them: its menu shortcuts first, then the view with the keyboard
   (send d set-position 0)
-  (define ev (key-event #\Z))
-  (unless (send (main-frame) on-subwindow-char v ev) (send v on-char ev))
+  (window-type! "Z")
   (pump)
   (check-equal? (buffer-text b) "Zsome words here\nline two\n" "typed once")
-  (define undo-ev (key-event #\z #:cmd #t))
-  (unless (send (main-frame) on-subwindow-char v undo-ev) (send v on-char undo-ev))
+  (window-press! #\z #:mods '(mod))
   (pump)
   (check-equal? (buffer-text b) "some words here\nline two\n" "⌘Z undid it once, not twice")
   (kill-buffer! b))
@@ -287,7 +283,7 @@
 (define (sel v) (call-with-values (lambda () (send v get-selection)) list))
 (define (text-of d) (editor-state-string (shared-doc-state d)))
 
-(test-case "Shift extends the selection; Option moves by word; Command by line"
+(test-case "Shift extends the selection; Option moves by word; Command (End off the Mac) by line"
   (define-values (d v) (fresh-view "The quick brown fox\njumps"))
   (send v set-caret! 4)
   (send v handle-key-event! (key-event 'right #:shift #t))
@@ -296,14 +292,18 @@
   (check-equal? (sel v) '(4 9) "to the end of the word")
   (send v handle-key-event! (key-event 'left))
   (check-equal? (sel v) '(4 4) "Left collapses to the selection's start")
-  (send v handle-key-event! (key-event 'right #:cmd #t))
-  (check-equal? (sel v) '(19 19) "Command-Right: the end of the line")
+  ;; the line's end: Command-Right on the Mac; End elsewhere (Ctrl-Right moves by word there)
+  (send v handle-key-event! (if (mac?) (key-event 'right #:cmd #t) (key-event 'end)))
+  (check-equal? (sel v) '(19 19) "the end of the line")
   (send v handle-key-event! (key-event 'left #:alt #t))
   (check-equal? (sel v) '(16 16))
   (send v handle-key-event! (key-event #\backspace #:alt #t))
   (check-equal? (text-of d) "The quick fox\njumps" "Option-Delete deletes the word before the caret")
-  (send v handle-key-event! (key-event 'down #:cmd #t #:shift #t))
-  (check-equal? (sel v) (list 10 (string-length "The quick fox\njumps")) "Command-Shift-Down: to the end"))
+  ;; to the end: Command-Shift-Down is the view's own on the Mac; elsewhere Ctrl-Shift-End is a keymap command
+  ;; (edit-commands.rkt's Document End), which this bare view has no keymap for
+  (when (mac?)
+    (send v handle-key-event! (key-event 'down #:cmd #t #:shift #t))
+    (check-equal? (sel v) (list 10 (string-length "The quick fox\njumps")) "Command-Shift-Down: to the end")))
 
 (test-case "the mouse: a click places the caret, a drag selects, a double click a word"
   (define-values (d v) (fresh-view "alpha beta gamma\nsecond line"))

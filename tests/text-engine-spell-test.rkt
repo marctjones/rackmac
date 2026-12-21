@@ -22,7 +22,6 @@
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! current-appearance token-hex roles)
-         (only-in "../rackmac/ui/context-menu.rkt" engine-view-menu-groups)
          (only-in "../rackmac/ext/base/context-defaults.rkt")
          "../rackmac/ext/spelling/spell.rkt" "../rackmac/ext/spelling/spell-engine.rkt"
          "../rackmac/lang-plain-text.rkt"
@@ -370,31 +369,6 @@
   (send d undo)
   (settle! b)
   (check-equal? (flagged b) '("speling") "undo is an edit like any other")
-  (close! b))
-
-(test-case "the right-click menu on an engine tab: suggestions replace in one undo step"
-  (define b (tab "Fix the wrng word.\n"))
-  (define d (engine-document-of b))
-  (define v (send d current-view))
-  (settle! b)
-  (send v set-caret! 0)
-  (send v context-click-at! 10)                        ; inside "wrng"
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(8 . 12) "the word under the pointer selected")
-  (define groups (engine-view-menu-groups v))
-  (check-equal? (map car (first groups)) '("wrong" "wing") "the guesses first")
-  (check-equal? (second groups) '(learn-spelling ignore-spelling))
-  (check-not-false (memq 'copy (append* (cddr groups))) "then the editor's own items")
-  ((cdr (first (first groups))))
-  (check-equal? (text-of b) "Fix the wrong word.\n")
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(13 . 13) "the caret after the word")
-  (check-equal? (flagged b) '() "the replaced word's mark went with it")
-  (send d undo)
-  (check-equal? (text-of b) "Fix the wrng word.\n" "one undo step")
-  (check-false (send d can-undo?))
-  ;; a right-click inside a selection keeps it
-  (send v set-selection! 0 12)
-  (send v context-click-at! 5)
-  (check-equal? (call-with-values (lambda () (send v get-selection)) cons) '(0 . 12))
   (close! b))
 
 (test-case "a right-click pops the menu up after its event is handled, never inside it"

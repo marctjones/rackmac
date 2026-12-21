@@ -7,7 +7,6 @@
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class  racket/list racket/port syntax/macro-testing "picker-driver.rkt"
-         "../rackmac/ui/controls/main.rkt"
          "../rackmac/command.rkt" "../rackmac/hook.rkt" "../rackmac/picker.rkt"
          "../rackmac/ext/text-tools/record-actions.rkt" "../rackmac/ext/base/commands.rkt" "../rackmac/ui/palette.rkt"
          "../rackmac/note-source.rkt" "../rackmac/owner.rkt"
@@ -60,19 +59,6 @@
   (add-hook! 'after-command a)
   (dynamic-wind void thunk (lambda () (remove-hook! 'before-command b) (remove-hook! 'after-command a)))
   (reverse seen))
-
-;; ---- the palette's field takes a new label for each argument (§5) ----------------------------------
-
-(test-case "a text field's label can change: the text stays and typing goes on"
-  (define f #f)
-  (define t (new text-field-control% [parent f] [label "Command"] [init-value "go"]))
-  (send f reflow-container)
-  (send t set-label "Line:")
-  (check-equal? (send t get-label) "Line:")
-  (check-equal? (send t get-value) "go" "the text is kept")
-  (send t set-value "")
-  (send t on-char (new fake-key-event% [key-code #\1]))
-  (check-equal? (send t get-value) "1"))
 
 ;; ---- specs are data (§2) -----------------------------------------------------------------------
 

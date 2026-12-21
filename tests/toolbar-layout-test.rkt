@@ -1,15 +1,14 @@
 #lang racket/base
 ;; <config>/toolbar.rkt in #lang rackmac/toolbar (rackmac/toolbar-file.rkt, rackmac/toolbar/): the
 ;; entry shape, the #lang as a module, the layout as an overlay on the registry (added and hidden
-;; buttons, per Language), patches that keep comments, Add to Toolbar…, and Remove from Toolbar on
-;; a button's right-click.
+;; buttons, per Language), patches that keep comments, Add to Toolbar…, and Remove from Toolbar.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")
 (require rackunit racket/class  racket/file racket/list racket/string racket/runtime-path
          "../rackmac/ext/base/toolbar-file.rkt" "../rackmac/toolbar.rkt" "../rackmac/settings/grammar.rkt"
          "../rackmac/toolbar/shape.rkt" "../rackmac/owner.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/platform.rkt"
-         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ui/definition-menu.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt"
          "../rackmac/ext/markdown/md-toolbar.rkt" (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))
 
 (define (view-of p) (for/list ([e (parsed-entries p)]) (cons (entry-name e) (entry-value e))))
@@ -80,7 +79,6 @@
   (delete-file (toolbar-file-path))
   (load-toolbar-layout!)
   (set-current-buffer! (new-buffer! "Toolbar test"))
-  (define f (open-test-window!))   ; hidden: show is never called
   (check-equal? (command-asks-for (find-command 'add-to-toolbar)) "a command")
   (call-with-answers '(duplicate-line) (lambda () (run-command 'add-to-toolbar)))
   (check-equal? (file->string (toolbar-file-path)) (string-append toolbar-file-header "(duplicate-line add)\n"))
@@ -88,13 +86,9 @@
   (check-exn exn:fail? (lambda () (run-command 'add-to-toolbar 'no-such-command)) "the spec refuses a value that is no row")
   (call-with-answers '(undo) (lambda () (run-command 'add-to-toolbar)))
   (check-false (regexp-match? #rx"undo" (file->string (toolbar-file-path))) "already on the bar: nothing written")
-  ;; right-click > Remove from Toolbar: a built-in button is hidden, an added one forgotten
-  (define tb (main-toolbar))
-  (define shown #f)
-  (define (remove-item) (for/first ([i (send shown get-items)] #:when (equal? (send i get-label) "Remove from Toolbar")) i))
-  (parameterize ([definition-popup-shower (lambda (w m x y) (set! shown m))])
-    (send tb on-subwindow-event (send tb button-for 'redo) (new fake-mouse-event% [event-type 'right-down] [x 2] [y 2])))
-  (send (remove-item) command (new control-event% [event-type 'menu]))
+  ;; Remove from Toolbar (a button's right-click, once the Rally window has the row, #836): a built-in button
+  ;; is hidden, an added one forgotten
+  (remove-from-toolbar! 'redo)
   (check-false (memq 'redo (shown-commands)))
   (check-regexp-match #rx"\\(redo hide\\)" (file->string (toolbar-file-path)))
   (remove-from-toolbar! 'duplicate-line)

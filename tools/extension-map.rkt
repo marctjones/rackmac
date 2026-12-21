@@ -38,7 +38,7 @@
                "docling/check.rkt" "docling/floats.rkt" "docling/format.rkt" "docling/json.rkt" "docling/markers.rkt"
                "docling/model.rkt" "docling/structure.rkt" "docling/sync.rkt" "table/docling.rkt")
     ("word" "docx-banner.rkt" "docx-comments.rkt" "docx-document.rkt" "docx-format.rkt" "docx-render.rkt"
-            "docx-review.rkt" "docx-theme.rkt" "docx-view.rkt" "lang-docx.rkt"
+            "docx-review.rkt" "docx-theme.rkt" "lang-docx.rkt"
             ;; the rackmac-docx shim (Parser ruling: formats are extensions); rackmac-docx/ stays Word's library
             "docx-lib.rkt")
     ("comments" "annotation-panel.rkt")
@@ -61,11 +61,10 @@
     "window-shell.rkt"                    ; the toolbar row and full screen, as the window shell installs them
     "window-bars.rkt"                     ; the rows features register above and below the document (Find, the file-change banner)
     "rally-bars.rkt"                      ; those rows in a Rally window
-    "ui/appearance-menu.rkt"              ; View > Editor Theme on racket/gui (goes with frame.rkt)
+    "ui/appearance-menu.rkt"              ; View > Editor Theme, as menu-registry entries
     "appearance.rkt"                      ; light or dark, for every window
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
     "basic-document.rkt"                  ; the document provider base every kind builds on
-    "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
     "host.rkt"                            ; Rally's host services for the core: clipboard, timers, the OS's dialogs
     "rally-host.rkt"                      ; what the app on Rally takes from Rally's host (the text view, appearance)
     "sidebar-slot.rkt"                    ; the window's side panel: a feature registers it (the Library), the shell places it
@@ -90,7 +89,6 @@
     "event-key.rkt"                       ; a GUI key event as a normalized key
     "extension-budget.rkt"                ; says which extension is slow or failed
     "fileio.rkt"                          ; file bytes to text and back, lossless
-    "frame.rkt"                           ; the main window
     "fuzzy.rkt"                           ; fuzzy matching for the picker
     "headings.rkt"                        ; the outline's heading providers (Markdown's parse leaves with Markdown out of the core)
     "hook-names.rkt"                      ; the core's hooks and the ones loaded extensions declare (hardening item 2)
@@ -162,7 +160,6 @@
     "text-engine/structure.rkt"           ; a document's structure field (Markdown's provider leaves with Markdown out of the core)
     "text-engine/style-sources.rkt"       ; the view's change notifier and style sources
     "text-engine/view-kinds.rkt"          ; what the view draws for an unknown decoration
-    "text-engine/view.rkt"                ; the engine's view on a racket/gui canvas
     "text-engine/view-core.rkt"           ; the engine's view without a window system
     "text-engine/view-rally.rkt"          ; the engine's view in a Rally element
     "text-first.rkt"                      ; reading and patching text-first files
@@ -172,26 +169,13 @@
     "toolbar/lang/reader.rkt"             ; reader for #lang rackmac/toolbar
     "toolbar/language.rkt"                ; the toolbar file's language
     "toolbar/shape.rkt"                   ; one entry of the toolbar file
-    "ui/bench-list.rkt"                   ; the painted list
-    "ui/bench-table.rkt"                  ; the painted table
-    "ui/context-menu.rkt"                 ; builds right-click menus
-    "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/controls/main.rkt"                ; Rackmac's theme over rally's controls (rally/, 2026-12-20)
-    "ui/controls/popup-pool.rkt"          ; popup menus used again, not one per click (#725)
-    "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
-    "ui/definition-menu.rkt"              ; the Show Definition item
     "ui/icons.rkt"                        ; the line icons
     "ui/layout.rkt"                       ; layout metrics
     "ui/palette.rkt"                      ; the command palette and cheat sheet
-    "ui/panel-view.rkt"                   ; draws panel descriptions
-    "ui/panels-gui.rkt"                   ; the window's right-hand slot and panel dialogs, on racket/gui
     "ui/projection-copy.rkt"              ; Copy from a list that is not a document
     "ui/recovery-dialog.rkt"              ; Recover Documents, on Rally
     "ui/settings-dialog.rkt"              ; the Settings dialog
-    "ui/settings-rally.rkt"               ; the Settings dialog, on Rally (rally#10, rally#20)
-    "ui/status-bar.rkt"                   ; the status bar
     "ui/tokens.rkt"                       ; design tokens
-    "ui/toolbar-panel.rkt"                ; the toolbar row
     "version.rkt"))                       ; the public API's version
 
 ;; Every module named in the map, with its extension: (list file extension).

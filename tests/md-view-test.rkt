@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Formatted / Markdown Source (#269, docs/UI-DESIGN.md §2.2.1): one command reached from the View
-;; menu, ⌥⌘U, the status segment and a toolbar button, all in sync; Source is the mono, uncentered,
+;; menu, ⌥⌘U and the status segment, all in sync (the toolbar button returns with the toolbar row, #836); Source is the mono, uncentered,
 ;; regex-colored look; switching keeps the text, selection, scroll, modified flag and undo; the
 ;; default view is a setting; each note's view is remembered in recents.rktd; long notes open in
 ;; Source; a 5,000-line note switches in under a second. Driven through the real hidden window.
@@ -10,7 +10,7 @@
          "../rackmac/ext/base/commands.rkt" "../rackmac/command.rkt"
          "../rackmac/editor.rkt" "../rackmac/buffer.rkt" "../rackmac/hook.rkt" "../rackmac/theme.rkt"
          "../rackmac/settings.rkt" "../rackmac/platform.rkt" "../rackmac/toolbar.rkt"
-         "../rackmac/ext/base/status-defaults.rkt" "../rackmac/ui/status-bar.rkt" "../rackmac/ui/layout.rkt"
+         "../rackmac/ext/base/status-defaults.rkt" "../rackmac/status.rkt"
          "../rackmac/ext/markdown/md-view.rkt" "../rackmac/ext/markdown/md-view-commands.rkt"
          "../rackmac/ext/library/recents.rkt"
          ;; VIEW-API-A's public names that view.rkt and view-kinds.rkt hold in their own (internal) forms
@@ -28,8 +28,6 @@
 
 ;; Notes open in the engine. Its Formatted and Source looks are tested in text-engine-f1-styles-test.rkt.
 (define f (open-test-window!))
-(send f reflow-container)                             ; geometry only; the frame is never shown
-(define sb (main-status-bar))
 
 (define (pump [n 5]) (for ([i n]) (pump-for! 0.01)))
 (define (doc b) (engine-document-of b))
@@ -42,6 +40,7 @@
         (text-style-size (decoration-spec d)))
       1.0))
 (define (view-of b) (engine-markdown-view (doc b)))
+(define (view-of-buffer b) (send (doc b) current-view))
 
 (define sample "# Minutes\n\nSome **bold** words and `code`.\n\n- first item\n- second item\n")
 (define (note [text sample] #:name [name "view.md"])
@@ -51,9 +50,10 @@
   (unless (doc b) (error 'note "~a did not open in the engine" name))
   b)
 
+(define (segment name) (findf (lambda (s) (eq? (status-segment-name s) name)) (status-segments)))
 (define (seg-text name)
-  (define s (findf (lambda (s) (eq? (seg-view-name s) name)) (send sb current-model)))
-  (and s (seg-view-text s)))
+  (define s (segment name))
+  (and s ((status-segment-thunk s))))
 (define (menu-checked?)
   (send (menu-for-title "View") on-demand)
   (send (menu-item-for 'toggle-markdown-view) is-checked?))
@@ -61,52 +61,33 @@
 
 ;; ---- entry points ---------------------------------------------------------------------------
 
-(test-case "the command switches the view; menu, segment and a toolbar button follow"
+(test-case "the command switches the view; menu and segment follow"
   (define b (note))
-  (add-toolbar-item! 'toggle-markdown-view #:group 'format-probe #:end? #t)
-  (define tb (main-toolbar))
-  (send tb rebuild!)
   (check-false (in-source? b) "notes open Formatted")
-  (check-true (is-a? (menu-item-for 'toggle-markdown-view) checkable-menu-item%))
+  (check-true (checkable-item? (menu-item-for 'toggle-markdown-view)))
   (check-false (menu-checked?))
   (check-equal? (seg-text 'markdown-view) "Formatted")
-  (check-false (send tb button-shows-checked? 'toggle-markdown-view))
   (run-command 'toggle-markdown-view)
-  (send tb refresh-enabled!)
   (check-true (in-source? b))
   (check-true (menu-checked?))
   (check-equal? (seg-text 'markdown-view) "Markdown")
-  (check-true (send tb button-shows-checked? 'toggle-markdown-view) "the button offers Show Formatted")
   (run-command 'toggle-markdown-view)
-  (send tb refresh-enabled!)
   (check-false (in-source? b))
   (check-false (menu-checked?))
-  (check-equal? (seg-text 'markdown-view) "Formatted")
-  (check-false (send tb button-shows-checked? 'toggle-markdown-view))
-  (remove-toolbar-item! 'toggle-markdown-view))
+  (check-equal? (seg-text 'markdown-view) "Formatted"))
 
-(test-case "clicking the status segment runs the same command"
+;; The segment names the command a click runs; drawing and clicking the segment is the status row's
+;; (#836).
+(test-case "the status segment runs the same command"
   (define b (note))
-  (define ran #f)
-  (define (spy n) (set! ran n))
-  (add-hook! 'before-command spy)
-  (define w (send sb get-width)) (define h (send sb get-height))
-  (define m (send sb current-model))
-  (define dc (send sb get-dc))
-  (send dc set-font (font-for-width w))
-  (define r (list-ref (layout-segments m w dc h) (index-of (map seg-view-name m) 'markdown-view)))
-  (check-not-false r "the segment is on screen")
-  (define x (inexact->exact (round (+ (first r) (/ (third r) 2)))))
-  (define y (inexact->exact (round (+ (second r) (/ (fourth r) 2)))))
-  (send sb on-event (new fake-mouse-event% [event-type 'left-down] [x x] [y y]))
-  (remove-hook! 'before-command spy)
-  (check-eq? ran 'toggle-markdown-view)
+  (check-eq? (status-segment-command (segment 'markdown-view)) 'toggle-markdown-view)
+  (run-command (status-segment-command (segment 'markdown-view)))
   (check-true (in-source? b))
   (check-equal? (seg-text 'markdown-view) "Markdown"))
 
 (test-case "the segment sits right after the Language and only shows for Markdown"
   (note)
-  (define names (map seg-view-name (send sb current-model)))
+  (define names (for/list ([s (in-list (status-segments))] #:when ((status-segment-thunk s))) (status-segment-name s)))
   (check-equal? (cadr (member 'language names)) 'markdown-view)
   (set-current-buffer! (new-buffer! "plain" #:mode text-mode-name))
   (check-false (seg-text 'markdown-view))
@@ -119,11 +100,23 @@
                 "Ctrl+Alt+letter is AltGr and Ctrl+U is Underline")
   (when (mac?)
     (define b (note))
-    (define key (new fake-key-event% [key-code #\u] [meta-down #t] [alt-down #t]))
+    (define key (new fake-key-event% [key-code #\u] [mod-down #t] [alt-down #t]))
     (send key set-other-altgr-key-code #\u)
     (send (send (doc b) current-view) on-char key)
     (pump)
     (check-true (in-source? b))
+    (check-equal? (text b) sample "the key typed nothing")))
+
+;; Keys as the window gets them (#835, from the old workflow test): its menu shortcuts first, then the view
+(test-case "through the window: Home goes to the line's start, and ⌥⌘U (on the Mac) switches the view"
+  (define b (note))
+  (pump!)
+  (send (doc b) set-position 15)   ; in "Some **bold** words", which starts at 11
+  (window-press! 'home)
+  (check-equal? (call-with-values (lambda () (send (view-of-buffer b) get-selection)) list) '(11 11))
+  (when (mac?)
+    (window-press! #\u #:mods '(mod alt))
+    (check-true (in-source? b) "⌥⌘U")
     (check-equal? (text b) sample "the key typed nothing")))
 
 ;; ---- what each view looks like --------------------------------------------------------------
@@ -189,7 +182,7 @@
 (test-case "the scroll position is kept: the line at the top stays at the top"
   (define t (string-append* (for/list ([i 400]) (format "Line ~a with **some** words.\n\n" i))))
   (define b (note t))
-  (send f reflow-container)
+  (pump!)
   (define v (send (doc b) current-view))
   (send v scroll-by! 3000)
   (define before (send v get-top))

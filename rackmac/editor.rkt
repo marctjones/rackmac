@@ -9,7 +9,7 @@
          (only-in "owner.rkt" register-undo! current-extension)
          (only-in "buffer-caret.rkt" text-model-document buffer-text buffer-selection-or-false))
 (provide prepare-open! current-buffer set-current-buffer! call-with-current-buffer current-document current-view all-buffers visible-buffers messages-buffer?
-         no-document-open? placeholder-buffer?
+         no-document-open? placeholder-buffer? focused-buffer
          reopen-closed-tab! closed-tab-paths reload-buffer! set-tab-order!
          new-buffer! known-mode? register-tab-engine! tab-engine-for generated-tab-mode open-file! kill-buffer! find-buffer-by-path unique-name
          message log-message messages-buffer show-messages!

@@ -1,186 +1,35 @@
 #lang racket/base
-;; Rackmac on Rally with racket/gui never loaded (the proof of concept, rackmac#703 and rally#20).
-;; A ratchet: no module listed here has a require chain to racket/gui/base or mred. A module that
-;; gains one fails with the chain. When a module moves off racket/gui, add it here.
-(require rackunit racket/runtime-path "../tools/gui-free.rkt")
+;; Rackmac with racket/gui never loaded (#793: no racket/gui, no fallback). Every module of the app
+;; (main.rkt, rackmac/ and its extensions) and every tool has no require chain to racket/gui/base or
+;; mred; a module that gains one fails with the chain. New modules are covered without an edit here.
+(require rackunit racket/file racket/path racket/runtime-path "../tools/gui-free.rkt")
 
 (define-runtime-path root "..")
 
-(define gui-free-modules
-  '(
-    "rackmac/annotations.rkt"
-    "rackmac/api.rkt"
-    "rackmac/backup-restorers.rkt"
-    "rackmac/basic-document.rkt"
-    "rackmac/buffer-api.rkt"
-    "rackmac/buffer-caret.rkt"
-    "rackmac/buffer.rkt"
-    "rackmac/builtin-extensions.rkt"
-    "rackmac/cheatsheet.rkt"
-    "rackmac/command.rkt"
-    "rackmac/context-menu.rkt"
-    "rackmac/date-text.rkt"
-    "rackmac/definition-site.rkt"
-    "rackmac/doc-style.rkt"
-    "rackmac/document-kind.rkt"
-    "rackmac/document-view.rkt"
-    "rackmac/document.rkt"
-    "rackmac/editor.rkt"
-    "rackmac/eval.rkt"
-    "rackmac/event-key.rkt"
-    "rackmac/extension-budget.rkt"
-    "rackmac/fileio.rkt"
-    "rackmac/fuzzy.rkt"
-    "rackmac/headings.rkt"
-    "rackmac/hook-names.rkt"
-    "rackmac/hook.rkt"
-    "rackmac/host.rkt"
-    "rackmac/info.rkt"
-    "rackmac/inline-format.rkt"
-    "rackmac/input.rkt"
-    "rackmac/keymap.rkt"
-    "rackmac/lang-plain-text.rkt"
-    "rackmac/list-search.rkt"
-    "rackmac/loader-info.rkt"
-    "rackmac/menu-registry.rkt"
-    "rackmac/mode.rkt"
-    "rackmac/modes.rkt"
-    "rackmac/no-front.rkt"
-    "rackmac/note-source.rkt"
-    "rackmac/owner.rkt"
-    "rackmac/panel.rkt"
-    "rackmac/panels.rkt"
-    "rackmac/paste-dispatch.rkt"
-    "rackmac/pasteboard.rkt"
-    "rackmac/patch.rkt"
-    "rackmac/picker.rkt"
-    "rackmac/platform.rkt"
-    "rackmac/projection.rkt"
-    "rackmac/quick-open.rkt"
-    "rackmac/rally-app.rkt"
-    "rackmac/ext/base/main.rkt"
-    "rackmac/appearance.rkt"
-    "rackmac/window-shell.rkt"
-    "rackmac/rally-host.rkt"
-    "rackmac/recovery.rkt"
-    "rackmac/saving.rkt"
-    "rackmac/search.rkt"
-    "rackmac/services-api.rkt"
-    "rackmac/settings.rkt"
-    "rackmac/show-definition.rkt"
-    "rackmac/smoke-registry.rkt"
-    "rackmac/status.rkt"
-    "rackmac/store.rkt"
-    "rackmac/text-api.rkt"
-    "rackmac/text-first.rkt"
-    "rackmac/text-lib.rkt"
-    "rackmac/theme.rkt"
-    "rackmac/toolbar.rkt"
-    "rackmac/version.rkt"
-    "rackmac/lang/rackmac.rkt"
-    "rackmac/text-engine/caret-stops.rkt"
-    "rackmac/text-engine/dirty-regions.rkt"
-    "rackmac/text-engine/document.rkt"
-    "rackmac/text-engine/edit-planners.rkt"
-    "rackmac/text-engine/engine-extensions.rkt"
-    "rackmac/text-engine/ext-marks.rkt"
-    "rackmac/text-engine/ext-transactions.rkt"
-    "rackmac/text-engine/layout.rkt"
-    "rackmac/text-engine/line-decorations.rkt"
-    "rackmac/text-engine/link-openers.rkt"
-    "rackmac/text-engine/live-docs.rkt"
-    "rackmac/text-engine/mark-style.rkt"
-    "rackmac/text-engine/note-view.rkt"
-    "rackmac/text-engine/role-styles.rkt"
-    "rackmac/text-engine/state-kind.rkt"
-    "rackmac/text-engine/structure-install.rkt"
-    "rackmac/text-engine/structure.rkt"
-    "rackmac/text-engine/style-sources.rkt"
-    "rackmac/text-engine/view-core.rkt"
-    "rackmac/text-engine/view-kinds.rkt"
-    "rackmac/text-engine/view-rally.rkt"
-    "rackmac/ui/palette.rkt"
-    "rackmac/ui/projection-copy.rkt"
-    "rackmac/ui/recovery-dialog.rkt"
-    "rackmac/ext/markdown/api.rkt"
-    "rackmac/ext/markdown/lang-markdown-engine.rkt"
-    "rackmac/ext/markdown/md-doc.rkt"
-    "rackmac/ext/markdown/md-engine-edit.rkt"
-    "rackmac/ext/markdown/md-engine-folds.rkt"
-    "rackmac/ext/markdown/md-engine-inline.rkt"
-    "rackmac/ext/markdown/md-engine-styles.rkt"
-    "rackmac/ext/markdown/md-engine-view.rkt"
-    "rackmac/ext/markdown/md-fold.rkt"
-    "rackmac/ext/markdown/md-format.rkt"
-    "rackmac/ext/markdown/md-heading-state.rkt"
-    "rackmac/ext/markdown/md-lists.rkt"
-    "rackmac/ext/markdown/md-outline.rkt"
-    "rackmac/ext/markdown/md-spell-mask.rkt"
-    "rackmac/ext/markdown/md-structure.rkt"
-    "rackmac/ext/markdown/md-table-model.rkt"
-    "rackmac/ext/markdown/md-tables.rkt"
-    "rackmac/ext/markdown/md-toolbar.rkt"
-    "rackmac/ext/markdown/md-view-commands.rkt"
-    "rackmac/ext/markdown/md-view.rkt"
-    "rackmac/ext/markdown/outline-structure.rkt"
-    "rackmac/ext/markdown/pipe-table-format.rkt"
-    "rackmac/ext/markdown/pipe-table.rkt"
-    "rackmac/ext/tables/csv-structure.rkt"
-    "rackmac/ext/tables/delimited-formats.rkt"
-    "rackmac/ext/tables/delimited.rkt"
-    "rackmac/ext/tables/lang-table.rkt"
-    "rackmac/ext/tables/main.rkt"
-    "rackmac/ext/tables/paste-table.rkt"
-    "rackmac/ext/tables/table-codec.rkt"
-    "rackmac/ext/tables/table-document.rkt"
-    "rackmac/ext/tables/table-grid.rkt"
-    ;; the flowing-text model (#730); tests/format-layering-test.rkt holds its stricter package rule
-    "rackmac-flow/main.rkt"
-    ;; the Library on Rally (#782)
-    "rackmac/sidebar-slot.rkt"
-    "rackmac/start-slot.rkt"
-    "rackmac/ext/library/api.rkt"
-    "rackmac/ext/library/drop-link.rkt"
-    "rackmac/ext/library/folders.rkt"
-    "rackmac/ext/library/index-api.rkt"
-    "rackmac/ext/library/index-facts.rkt"
-    "rackmac/ext/library/index.rkt"
-    "rackmac/ext/library/linked-from.rkt"
-    "rackmac/ext/library/main.rkt"
-    "rackmac/ext/library/new-note.rkt"
-    "rackmac/ext/library/open-recent.rkt"
-    "rackmac/ext/library/outline.rkt"
-    "rackmac/ext/library/recents.rkt"
-    "rackmac/ext/library/rows.rkt"
-    "rackmac/ext/library/saved-searches.rkt"
-    "rackmac/ext/library/search-ui.rkt"
-    "rackmac/ext/library/search.rkt"
-    "rackmac/ext/library/sidebar.rkt"
-    "rackmac/ext/library/start-screen.rkt"
-    "rackmac/ext/library/ui/sidebar.rkt"
-    "rackmac/ext/library/ui/start-screen.rkt"
-    "rackmac/ext/library/watch.rkt"
-    "rackmac/ext/library/wiki-ui.rkt"
-    "rackmac/ext/library/wiki.rkt"
-    ;; Find, Session and file changes on Rally
-    "rackmac/window-bars.rkt"
-    "rackmac/rally-bars.rkt"
-    "rackmac/ext/find/main.rkt"
-    "rackmac/ext/find/find-bar.rkt"
-    "rackmac/ext/find/find-bar-view.rkt"
-    "rackmac/ext/find/find-session.rkt"
-    "rackmac/ext/find/find-highlight.rkt"
-    "rackmac/ext/find/find-marks.rkt"
-    "rackmac/ext/session-and-file-changes/main.rkt"
-    "rackmac/ext/session-and-file-changes/external-change.rkt"
-    "rackmac/ext/session-and-file-changes/compare.rkt"
-    "rackmac/ext/session-and-file-changes/session.rkt"
-    "rackmac/ext/session-and-file-changes/ui/change-banner.rkt"))
+(define (rkt-files dir)
+  (sort (for/list ([p (in-directory (build-path root dir)
+                                    (lambda (d) (not (member (path->string (file-name-from-path d)) '("compiled")))))]
+                   #:when (regexp-match? #rx"[.]rkt$" (path->string p)))
+          (path->string (find-relative-path (simplify-path root) (simplify-path p))))
+        string<?))
 
-(for ([m (in-list gui-free-modules)])
+(define app-modules
+  (append '("main.rkt")
+          (rkt-files "rackmac")
+          ;; tools/module-map.rkt needs drracket-tool-lib (check-syntax), which the app does not depend on
+          (remove "tools/module-map.rkt"
+                  (filter (lambda (f) (regexp-match? #rx"^tools/[^/]+[.]rkt$" f)) (rkt-files "tools")))))
+
+(for ([m (in-list app-modules)])
   (test-case m
     (check-false (gui-chain (build-path root m)) m)))
 
-;; The check itself finds a known chain, so an empty walk can't pass silently.
-(test-case "the walk finds racket/gui through the racket/gui app"
-  (check-pred pair? (gui-chain (build-path root "rackmac/app.rkt"))))
+;; The check itself finds a known chain, so an empty walk can't pass silently (only where racket/gui is
+;; installed: nothing of Rackmac needs it).
+(when (with-handlers ([exn:fail? (lambda (_) #f)]) (collection-file-path "base.rkt" "racket" "gui"))
+  (test-case "the walk finds racket/gui through a module that requires it"
+    (define dir (make-temporary-directory))
+    (define f (build-path dir "reaches-gui.rkt"))
+    (with-output-to-file f (lambda () (write-string "#lang racket/base\n(require racket/gui/base)\n")))
+    (check-pred pair? (gui-chain f))
+    (delete-directory/files dir)))

@@ -28,8 +28,8 @@
   (define m (menu-for-title title))
   (and m (begin (send m on-demand)
                 (for/list ([i (in-list (send m get-items))])
-                  (if (is-a? i separator-menu-item%) "---" (send i get-label))))))
-(define (top-menu-titles) (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))]) (send m get-label)))
+                  (if (not i) "---" (send i get-label))))))
+(define (top-menu-titles) (for/list ([m (in-list (test-menu-bar))]) (send m get-label)))
 
 (define paragraph-menu
   '("Title" "Heading 1" "Heading 2" "Heading 3" "Heading 4" "Heading 5" "Heading 6" "Text" "List Item" "---"

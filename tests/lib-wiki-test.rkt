@@ -21,12 +21,12 @@
 (define (pump! [ms 20])
   (define until (+ (current-inexact-milliseconds) ms))
   (let loop ()
-    (yield (alarm-evt (+ (current-inexact-milliseconds) 2)))
+    (sync (alarm-evt (+ (current-inexact-milliseconds) 2)))
     (run-host-step! #:timeout 0)
     (when (< (current-inexact-milliseconds) until) (loop))))
 
 (define f (open-test-window!))
-(send f reflow-container)
+(pump!)
 
 (define dir (make-temporary-file "rackmac-wiki~a" 'directory))
 (define (write! rel s)

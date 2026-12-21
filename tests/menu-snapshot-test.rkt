@@ -4,14 +4,17 @@
 ;; tests/shortcuts-test.rkt does), so every menu item that exists is in it. A drift test -- when
 ;; an issue changes what either document type shows, this fails and the golden snapshots below
 ;; are the thing to update, deliberately, alongside it. They differ by the Format menu, which
-;; only prose documents show (md-format.rkt's #:when; frame.rkt hides an empty top menu).
+;; only prose documents show (md-format.rkt's #:when; menu-model.rkt leaves an empty top menu off).
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require rackunit racket/class  racket/string racket/file
          "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt"
          "../rackmac/command.rkt"
          "../rackmac/app.rkt"   ; every feature module, so their menu items are in the snapshot
-         "builtins.rkt")        ; every built-in extension (Publishing, Export, Text tools, Tables, Comments…): no longer in app.rkt
+         "builtins.rkt"         ; every built-in extension (Publishing, Export, Text tools, Tables, Comments…): no longer in app.rkt
+         (only-in "../rackmac/rally-app.rkt" current-menu-model)
+         "../rackmac/menu-model.rkt"
+         (only-in "../rackmac/menu-registry.rkt" submenu-specs submenu-spec-title submenu-spec-entries menu-entry-label))
 
 ;; File > New from Template (#353) rescans its Templates folder every time it opens, and seeds
 ;; a fresh default location with three examples -- and snapshotting every submenu below opens
@@ -22,35 +25,30 @@
 
 (define f (open-test-window!))                ; hidden: show is never called
 
-;; Menu items carry their shortcut baked into the label (command-menu-label, frame.rkt): four
-;; spaces then the key on macOS, a tab then the key on Windows. Stripped so the snapshot reads
-;; as plain menu structure regardless of platform.
-(define (strip-shortcut s)
-  (regexp-replace #px"(\t.*|  .*)$" s ""))
-
-;; A submenu (Editor Theme, Open Recent, Extensions) is a nested menu%; everything else is a
-;; leaf item or a separator. Recurses so any depth of submenu is captured.
-(define (snapshot-menu m)
-  (send m on-demand)
-  (for/list ([item (in-list (send m get-items))]
-             ;; File > Open with Docling… exists only on a Mac that has the docling command
-             ;; (rackmac/docling-open.rkt), so the snapshot leaves it out
-             #:unless (and (not (is-a? item separator-menu-item%)) (not (is-a? item menu%))
-                           (regexp-match? #rx"^Open with Docling" (send item get-label))))
-    (cond
-      [(is-a? item separator-menu-item%) "---"]
-      [(is-a? item menu%) (cons (send item get-label) (snapshot-menu item))]
-      [else (strip-shortcut (send item get-label))])))
+;; The bar as menu-model.rkt's tree: a submenu (Editor Theme, Spelling, Extensions) is a nested list of
+;; its entries, an item its label, a separator "---". The tree is what every host draws, so the snapshot
+;; does not depend on whether a host's bar nests submenus yet (Rally's does not: rally#79).
+(define (submenu-snapshot title)
+  (define spec (for/first ([s (in-list (submenu-specs))] #:when (equal? (submenu-spec-title s) title)) s))
+  (cons title (for/list ([e (in-list ((submenu-spec-entries spec)))])
+                (if (eq? e 'separator) "---" (menu-entry-label e)))))
 
 (define (snapshot-menu-bar)
-  (for/list ([m (in-list (send (send (main-frame) get-menu-bar) get-items))])
-    (cons (send m get-label) (snapshot-menu m))))
+  (for/list ([m (in-list (current-menu-model))])
+    (cons (menu-node-label m)
+          (for/list ([r (in-list (menu-node-rows m))]
+                     ;; File > Open with Docling… exists only on a Mac that has the docling command
+                     ;; (rackmac/docling-open.rkt), so the snapshot leaves it out
+                     #:unless (and (item-node? r) (regexp-match? #rx"^Open with Docling" (item-node-label r))))
+            (cond [(item-node? r) (item-node-label r)]
+                  [(submenu-node? r) (submenu-snapshot (submenu-node-label r))]
+                  [else "---"])))))
 
 ;; A prose (Markdown) document: every menu, the Format menu included. File and View follow the
 ;; HIG's order for the standard items (Close before Save, Export before Revert/Print; Show
 ;; Toolbar, Show Library and Full Screen in View), with Rackmac's own items grouped around them.
 (define golden-prose
-  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
+  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" "Open Recent…" "Clear Recent Files"
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
@@ -74,7 +72,7 @@
      "Delete Row" "Delete Column" "Sort Table by Column")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "Show Slides" "Present Slides" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")
@@ -85,7 +83,7 @@
 
 ;; A code document: the same menus without Format.
 (define golden-code
-  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" ("Open Recent" "Files you open appear here.")
+  '(("File" "New Note" ("New from Template" "Call note" "Meeting note" "Memo") "Open…" "Quick Open…" "Open Recent…" "Clear Recent Files"
      "Import Word Document…" "Add Folder…" "Quick Capture…" "New Note of Kind…" "Remove Folder…" "---"
      "Close Tab" "Reopen Closed Tab" "Save" "Save As…" "Save All"
      "Export to Word…" "Export as PDF…" "Reload from Disk" "Print…" "Export Slides as PDF…" "---"
@@ -101,7 +99,7 @@
      "Indent Lines" "Outdent Lines")
     ("View" "Zoom In" "Zoom Out" "Actual Size" "---"
      "Show Toolbar" "Show Library" "Show Markdown Source" "Word Wrap" "Show Comments" "Show Structure" "Collapse Section" "Expand Section" "Collapse All Sections" "Expand All Sections" "---"
-     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "Split" "Close Pane" "---"
+     ("Editor Theme" "Use System Setting" "Light" "Dark") "Toggle Full Screen" "---"
      "Show Activity Log" "Show Slides" "Present Slides" "Today" "Note Fields" "Notes by Kind" "---" "Command Palette…" "Set Language…")
     ("Tools" "Run Selection" "Run Document" "---" "Scratch Pad" "Edit Templates" "New Code File…" "---"
      ("Extensions" "Customize with Code" "Reload Extensions" "List Extensions")

@@ -7,6 +7,7 @@
 ;; a code document) pastes exactly as before. The rich pasteboard is a parameter here, so
 ;; these run with canned Excel/Sheets fragments; plain text goes through the real clipboard.
 (require "rally-window.rkt")   ; first: Rally's headless host, the app's window on it and its loop
+(require (only-in "../rackmac/host.rkt" clipboard-text set-clipboard-text!))   ; the headless host's clipboard, in memory
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/code-languages/lang-code-engine.rkt"))   ; the code Languages, so a code file opens in its own
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
@@ -34,7 +35,7 @@
 
 ;; Pastes into `b` with `plain` as the clipboard's text and `html` (or nothing) as its HTML.
 (define (paste! b plain #:html [html #f])
-  (send the-clipboard set-clipboard-string plain 0)
+  (set-clipboard-text! plain)
   (parameterize ([current-pasteboard-reader
                   (lambda (type) (and html (equal? type "public.html") (string->bytes/utf-8 html)))])
     (run-command 'paste)))

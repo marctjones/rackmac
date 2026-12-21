@@ -10,13 +10,11 @@
 ;;   encoded as the file is, as buffer.rkt's backup-contents did for an engine tab, and written);
 ;; - worker: rackmac/recovery.rkt's autosave-buffer! on the real tab: how long the call holds the GUI
 ;;   thread, how long the worker takes, and the longest gap between the GUI thread's turns meanwhile
-;;   (a loop of 1 ms sleep/yield standing in for the event loop), with the collector's share;
+;;   (a loop of 1 ms sleeps standing in for the host's loop), with the collector's share;
 ;; - place: what handing the same text to a place costs the sender, the whole string at once (a
 ;;   place gets a copy: a rope cannot cross a place channel shared).
 ;; The pass criterion, set before measuring: the longest gap stays under one frame at 60 Hz (16 ms).
-(require racket/class racket/gui/base racket/file racket/place racket/runtime-path racket/string
-         "../rackmac/no-front.rkt")
-(void (enable-no-front!))
+(require racket/class racket/file racket/place racket/runtime-path racket/string)
 
 (module echo racket/base
   (require racket/place)
@@ -76,7 +74,7 @@
       (let loop ([last (current-inexact-milliseconds)] [acc '()])
         (cond
           [(in-flight? b)
-           (sleep/yield 0.001)
+           (sleep 0.001)
            (define now (current-inexact-milliseconds))
            (loop now (cons (- now last) acc))]
           [else acc])))
