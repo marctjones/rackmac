@@ -11,6 +11,7 @@
  ;; Mac-only key rule (Cmd+Option+1, Command-Right) only on the Mac, with the Windows and Linux rule elsewhere.
  ("find-row-test.rkt" "faked Command key: Command-G")
  ("lib-search-test.rkt" "expects the Mac's shortcut label ⇧⌘F; Linux shows Ctrl+Shift+F")
+ ("lib-search-fts4-test.rkt" "runs lib-search-test.rkt's checks, so expects the Mac's shortcut label ⇧⌘F; Linux shows Ctrl+Shift+F")
  ("md-format-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
  ("md-engine-commands-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
  ("md-toolbar-test.rkt" "expects the Mac's shortcut labels (⌥⌘1) in the Heading popup")
