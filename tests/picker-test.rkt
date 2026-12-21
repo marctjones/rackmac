@@ -33,21 +33,21 @@
    (run-pick (lambda (d s)
                (send s type! "sela")
                (check-equal? (send s get-row-count) 1 "only Select All matches")
-               (send d on-subwindow-char s (enter))))
+               (send s on-char (enter))))
    'select-all))
 
 (test-case "Down moves the selection"
   (check-equal?
    (run-pick (lambda (d s)
-               (send d on-subwindow-char s (new key-event% [key-code 'down]))
-               (send d on-subwindow-char s (enter))))
+               (send s on-char (new key-event% [key-code 'down]))
+               (send s on-char (enter))))
    'save-as))
 
 (test-case "Escape cancels"
-  (check-false (run-pick (lambda (d s) (send d on-subwindow-char s (new key-event% [key-code 'escape]))))))
+  (check-false (run-pick (lambda (d s) (send s on-char (new key-event% [key-code 'escape]))))))
 
 (test-case "no match then Enter returns #f"
   (check-false
    (run-pick (lambda (d s)
                (send s type! "zzzz")
-               (send d on-subwindow-char s (enter))))))
+               (send s on-char (enter))))))

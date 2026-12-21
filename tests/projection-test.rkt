@@ -107,9 +107,9 @@
   (run-pick (lambda (d lb)
               (set! seen (list (is-a? lb list-projection<%>) (send lb projection-title) (send lb projection-text)))
               (send lb focus-list!)                    ; ⌘C and ⌘A copy the list when it has the keyboard
-              (send d on-subwindow-char lb (key #\c))
-              (send d on-subwindow-char lb (key #\a))
-              (send d on-subwindow-char lb (key #\c))
+              (send lb on-char (key #\c))
+              (send lb on-char (key #\a))
+              (send lb on-char (key #\c))
               (send lb projection-find! "undo")
               (set! seen (append seen (list (send lb projection-selected-text))))))
   (check-equal? seen (list #t "Commands" "Save\t⌘S\nSave As…\t⇧⌘S\nUndo\t⌘Z" "Undo\t⌘Z"))

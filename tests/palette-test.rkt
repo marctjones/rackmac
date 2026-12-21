@@ -106,10 +106,10 @@
       (check-regexp-match #rx"move.*run.*close" (footer d))
       (type! d "zoom")
       (define before (footer d))
-      (send d on-subwindow-char (tf-of d) (key 'down))
+      (send (tf-of d) on-char (key 'down))
       (define after (footer d))
       (check-not-equal? before after "moving the selection changes the footer")
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 ;; FIX-LIVE-1: the palette dims what does not apply instead of only ordering it last.
 (test-case "an inapplicable command's item says so, and an applicable one's does too"
@@ -135,7 +135,7 @@
       (type! d "zoom in")
       (check-false (send (tf-of d) row-dimmed? 0) "an applicable command is lit")
       (check-false (regexp-match? #rx"Does not apply here" (footer d)))
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 (test-case "the footer updates on a mouse selection too"
   (void
@@ -147,7 +147,7 @@
       (send (tf-of d) select-row! 1)
       (define after (footer d))
       (check-not-equal? before after "a mouse selection change updates the footer too")
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 (test-case "no-results state: a helpful row, and Enter does nothing (returns #f)"
   (check-false
@@ -157,7 +157,7 @@
       (type! d "zzzzqqqqnomatch")
       (check-regexp-match #rx"No commands match 'zzzzqqqqnomatch'" (send (tf-of d) get-empty-text))
       (check-regexp-match #rx"Check the spelling" (footer d))
-      (send d on-subwindow-char (tf-of d) (key #\return))))))
+      (send (tf-of d) on-char (key #\return))))))
 
 (test-case "Enter in the palette runs the highlighted command"
   (define b (new-buffer! "palette-enter-test"))
@@ -168,7 +168,7 @@
    (lambda () (run-command 'command-palette))
    (lambda (d)
      (type! d "select all")
-     (send d on-subwindow-char (tf-of d) (key #\return))))
+     (send (tf-of d) on-char (key #\return))))
   (check-equal? (buffer-selection-start b) 0)
   (check-equal? (buffer-selection-end b) (buffer-length b)))
 
@@ -180,14 +180,14 @@
     (lambda () (run-command 'set-language))
     (lambda (d)
       (check-false (send (tf-of d) has-footer?) "no footer line when #:footer is not given")
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 (test-case "the Line Endings picker still works"
   (void
    (run-dialog
     (lambda () (run-command 'set-line-endings))
     (lambda (d)
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 ;; ---- the shortcut cheat sheet (#39) -----------------------------------------
 
@@ -205,7 +205,7 @@
       (check-equal? (send s get-row-count) 1)
       (check-equal? (car (string-split (send s get-row 0) "\t")) "Paste")
       (check-true (> before 1) "more than one shortcut is listed before filtering")
-      (send d on-subwindow-char (tf-of d) (key 'escape))))))
+      (send (tf-of d) on-char (key 'escape))))))
 
 (test-case "Enter in the cheat sheet runs the selected command"
   (check-eq?
@@ -213,5 +213,5 @@
     (lambda () (cheat-sheet-pick))
     (lambda (d)
       (type! d "select all")
-      (send d on-subwindow-char (tf-of d) (key #\return))))
+      (send (tf-of d) on-char (key #\return))))
    'select-all))

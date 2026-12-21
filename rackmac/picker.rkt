@@ -6,9 +6,9 @@
 ;; none of that (Quick Open, Language, Line Endings) are unaffected.
 ;;
 ;; The window is a racket/gui `dialog%` holding one Rally surface (rally issue #20): a text field, a
-;; list-view with columns and headings, and a footer line, drawn by Rally. Up, Down, Page Up, Page
-;; Down, Return and Escape are the dialog's, taken before the surface sees them, so they work from
-;; the field and from the list alike. The surface is the list's list-projection<%> (Copy, Select
+;; list-view with columns and headings, and a footer line, drawn by Rally. The field's own key
+;; bindings move the list (Up, Down, Page Up, Page Down) and choose (Return), as a search field over a
+;; list does; Escape anywhere cancels. The surface is the list's list-projection<%> (Copy, Select
 ;; All, Find), and answers tests' questions about what the dialog shows.
 ;;
 ;; Stages (docs/COMMAND-ARGS-DESIGN.md §5): `pick-stages` keeps one dialog and changes what is in it
@@ -19,14 +19,10 @@
 (require racket/class racket/gui/base racket/list racket/string "fuzzy.rkt" "editor.rkt"
          (only-in "command.rkt" current-answers take-answer!)
          "platform.rkt" "projection.rkt" "ui/projection-copy.rkt" (only-in "ui/tokens.rkt" current-appearance)
-         "../rally/signal.rkt" (only-in "../rally/element.rkt" property) "../rally/layout.rkt" "../rally/root.rkt" "../rally/item-source.rkt"
+         "../rally/signal.rkt" (only-in "../rally/element.rkt" property) (only-in "../rally/input.rkt" shortcut-mod) "../rally/layout.rkt" "../rally/root.rkt" "../rally/item-source.rkt"
          "../rally/elements/text.rkt" "../rally/elements/text-field.rkt" "../rally/elements/list-view.rkt"
          "../rally/host/gui/surface.rkt" "../rally/theme/default.rkt")
 (provide pick pick-item-fields pick-stages make-stage stage? picker-surface%)
-
-(define (shortcut? ev ch)
-  (and (eqv? (send ev get-key-code) ch)
-       (if (mac?) (send ev get-meta-down) (send ev get-control-down))))
 
 (define (follow-appearance) (if (eq? current-appearance 'dark) dark-theme light-theme))
 
@@ -246,9 +242,13 @@
                  #:label (lambda (p) (car (cdr p)))
                  #:cells (lambda (p) (if (or (typed-row? (cdr p)) (not (stage-columns s))) '() ((stage-cells s) (cdr p))))
                  #:dimmed? (lambda (p) (and (stage-dim? s) (not (typed-row? (cdr p))) ((stage-dim? s) (cdr p)) #t))))
+  (define (cancel!) (set! pending 'cancel) (send dlg show #f))
   (define field
     (text-field query #:grow 0 #:name prompt
-                #:on-change type!))
+                #:on-change type!
+                #:keys (hash 'up (lambda () (move! -1)) 'down (lambda () (move! 1))
+                             'page-up (lambda () (move! -8)) 'page-down (lambda () (move! 8))
+                             'enter accept!)))
   (define lv
     (list-view #:source (signal-map source-of shown st)
                #:columns (signal-map columns-of st)
@@ -260,9 +260,12 @@
                #:selected sel
                #:on-select (lambda (p) (set! all-selected? #f) (signal-set! sel (car p)) (update-footer!))
                #:on-activate (lambda (p) (signal-set! sel (car p)) (accept!))
-               #:grow 1 #:name prompt))
+               #:grow 1 #:name prompt
+               ;; the list's rows as text, for a paste into Word or Excel (projection-copy.rkt)
+               #:keys (hash (list shortcut-mod #\c) (lambda () (copy-projection! surface))
+                            (list shortcut-mod #\a) (lambda () (set! all-selected? #t)))))
   (define view
-    (column #:padding 8 #:gap 6
+    (column #:padding 8 #:gap 6 #:keys (hash 'escape cancel!)
             (text (signal-map (lambda (s) (or (stage-label s) "")) st)
                   #:visible? (signal-map (lambda (s) (and (stage-label s) #t)) st))
             field
@@ -297,25 +300,7 @@
     (when surface (root-focus! (send surface get-root) field)))
 
   (define (build-dialog!)
-    (set! dlg
-          (new (class dialog%
-                 (define/override (on-subwindow-char receiver ev)
-                   (define on-list? (and surface (send surface list-focused?)))
-                   (cond
-                     [(and on-list? (shortcut? ev #\c)) (copy-projection! surface (send ev get-time-stamp)) #t]
-                     [(and on-list? (shortcut? ev #\a)) (send surface projection-select-all!) #t]
-                     [else (keys receiver ev)]))
-                 (define/private (keys receiver ev)
-                   (case (send ev get-key-code)
-                     [(escape) (set! pending 'cancel) (send this show #f) #t]
-                     [(down) (move! 1) #t]
-                     [(up) (move! -1) #t]
-                     [(next) (move! 8) #t]
-                     [(prior) (move! -8) #t]
-                     [(#\return #\newline numpad-enter) (accept!) #t]
-                     [else (super on-subwindow-char receiver ev)]))
-                 (super-new))
-               [label prompt] [parent (ui-parent)] [width width] [height height] [style extra-style]))
+    (set! dlg (new dialog% [label prompt] [parent (ui-parent)] [width width] [height height] [style extra-style]))
     (cond [(and placement (placement width height)) => (lambda (pos) (send dlg move (car pos) (cdr pos)))]
           [placement (send dlg center)])
     (set! surface (new picker-surface% [parent dlg] [tree view] [theme theme] [session session])))

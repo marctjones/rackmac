@@ -256,7 +256,7 @@
 ;; The dialog holds one Rally surface (picker-surface%), which answers what it shows.
 (define (tf-of d) (car (send d get-children)))
 (define (type! d q) (send (tf-of d) type! q))
-(define (return! d) (send d on-subwindow-char (tf-of d) (key #\return)))
+(define (return! d) (send (tf-of d) on-char (key #\return)))
 
 (test-case "the palette asks both arguments in its own field, in one dialog"
   (define seen '())
@@ -293,7 +293,7 @@
           (type! d "Acme")
           (return! d)
           (check-equal? (send (tf-of d) get-field-label) "Copies:")
-          (send d on-subwindow-char (tf-of d) (key 'escape)))))))
+          (send (tf-of d) on-char (key 'escape)))))))
   (check-equal? (ran!) '())
   (check-equal? hooks '()))
 
@@ -304,7 +304,7 @@
    (lambda (d)
      (type! d "Zebra Quokka File")
      (set! footer (send (tf-of d) get-footer))
-     (send d on-subwindow-char (tf-of d) (key 'escape))))
+     (send (tf-of d) on-char (key 'escape))))
   (check-regexp-match #rx"Asks for: a matter, a whole number[.]" footer)
   (check-equal? (ran!) '()))
 
@@ -327,7 +327,7 @@
    (lambda () (run-command 'args-note))
    (lambda (d)
      (set! label (send (tf-of d) get-field-label))
-     (send d on-subwindow-char (tf-of d) (key 'escape))))
+     (send (tf-of d) on-char (key 'escape))))
   (check-equal? label "Note:")
   (check-equal? (ran!) '()))
 
@@ -341,7 +341,7 @@
      (lambda () (run-command 'args-note))
      (lambda (d)
        (set! text (send (tf-of d) projection-text))
-       (send d on-subwindow-char (tf-of d) (key 'escape))))
+       (send (tf-of d) on-char (key 'escape))))
     text)
   (check-regexp-match #rx"Quokka Brief" (listed))
   (unload-extension! ext)
