@@ -68,7 +68,6 @@
    "rally/rally-platform/rally/platform/private/sqlite-ffi.rkt"
    "rally-platform search's SQLite: loads the bundled library by its path, only when search is used (rally #90)."
    "rally/fonts.rkt" "registers the bundled Inter for the process: CoreText on macOS, fontconfig on Linux, GDI on Windows, each chosen by (system-type 'os) and each failure answering #f, when the system font is used instead."
-   "rally/host/gui/input-method-cocoa.rkt" "inline composition through the canvas view's NSTextInput calls; only when (system-type 'os) is macosx, else attach answers #f and the system's own composition window shows, as before."
    "rackmac/theme.rkt"             "/usr/bin/defaults for dark mode; only when (system-type 'os) is macosx, else the theme setting."
    "rackmac/ext/export/pdf-export.rkt"        "/usr/bin/defaults for the paper size from the locale; only under (mac?), else Letter or A4 from the setting."
    "rackmac/ext/markdown/md-links-open.rkt""/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."

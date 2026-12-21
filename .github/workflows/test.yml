@@ -37,7 +37,7 @@ env:
   # own test dependencies (rackcheck).
   COMPILE_GLOBS: >-
     rackmac/*.rkt rackmac/*/*.rkt rackmac/*/*/*.rkt rackmac/app.rkt
-    rally/*.rkt rally/controls/*.rkt rally/elements/*.rkt rally/host/*.rkt rally/host/gui/*.rkt
+    rally/*.rkt rally/controls/*.rkt rally/elements/*.rkt rally/host/*.rkt
     rally/icons/*.rkt rally/theme/*.rkt tests/*.rkt main.rkt tools/*.rkt
 
 jobs:
