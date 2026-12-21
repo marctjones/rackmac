@@ -154,7 +154,7 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --skip-installed ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Flowing-text model tests (rackmac-flow, #730)
         run: raco test rackmac-flow
 
@@ -239,7 +239,7 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --skip-installed ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Compile
         run: |
           raco make -v $COMPILE_GLOBS \
@@ -309,7 +309,7 @@ jobs:
       - name: Install test dependencies
         run: |
           raco pkg install --scope user --auto --batch --skip-installed rackcheck-lib
-          raco pkg install --scope user --link --no-setup --batch --skip-installed ./rackmac-flow
+          raco pkg install --scope user --link --no-setup --batch --auto --skip-installed ./rackmac-lens ./rackmac-flow
       - name: Library tests
         run: raco test rackmac-markdown rackmac-lens rackmac-text rackmac-docx rackmac-flow
       - name: App smoke, with every built-in and with none (the core alone)
