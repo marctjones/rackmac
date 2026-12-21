@@ -14,8 +14,10 @@
 ;; Layers, lowest first (a layer may require its own layer and any lower one, except where said):
 ;;
 ;;   text      rackmac-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
+;;   models    rackmac-flow/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
+;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
 ;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
-;;             could use without Rackmac: the same GUI rule as `text`.
+;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
 ;;   pure      the pure core: every rackmac/ module whose header comment says "Pure (no GUI)", plus
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
 ;;   engine    rackmac/text-engine/ without its format modules, plus ui/gfx.rkt and ui/tokens.rkt, theme.rkt
@@ -56,11 +58,11 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-text" "rackmac-markdown" "rackmac-docx" "rackmac-lens"))
+(define lib-roots '("rackmac-text" "rackmac-flow" "rackmac-markdown" "rackmac-docx" "rackmac-lens"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
-;; Every module of the code base as a complete path, sorted: `rackmac/`, the four libraries, and
+;; Every module of the code base as a complete path, sorted: `rackmac/`, the libraries, and
 ;; main.rkt. No tests, benchmarks, compiled files, or info.rkt (a `#lang info` file, not a module of the app).
 (define (source-files)
   (sort
@@ -174,13 +176,14 @@
 
 (define layers
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
-        (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
-        (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/")
-        (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
-        (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
-        (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
-        (layer 'ext      7 "rackmac/ext/: any core module but the private list, its own folder, another extension's api.rkt")))
+        (layer 'models   1 "rackmac-flow/: the shared document models; the same rule as text")
+        (layer 'libs     2 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text and models")
+        (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
+        (layer 'engine   4 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/")
+        (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
+        (layer 'formats  6 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
+        (layer 'features 7 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
+        (layer 'ext      8 "rackmac/ext/: any core module but the private list, its own folder, another extension's api.rkt")))
 
 (define (rank-of name)
   (layer-rank (findf (lambda (l) (eq? (layer-name l) name)) layers)))
@@ -224,6 +227,7 @@
   (cond
     [(regexp-match? #rx"^rackmac-text/" rel) 'text]
     [(equal? rel "rackmac/text-lib.rkt") 'text]
+    [(regexp-match? #rx"^rackmac-flow/" rel) 'models]
     [(regexp-match? #rx"^rackmac-(markdown|docx|lens)/" rel) 'libs]
     [(regexp-match? #rx"^rackmac/text-engine/" rel) 'engine]   ; format files too: see `misplaced`
     [(member rel '("rackmac/ui/gfx.rkt" "rackmac/ui/tokens.rkt")) 'engine]
@@ -252,7 +256,7 @@
     "rackmac/builtin-extensions.rkt"))
 (define (private-module? rel) (and (member rel private-modules) #t))
 (define (public-module? rel)
-  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens)/" rel)
+  (and (regexp-match? #rx"^(rackmac|rackmac-markdown|rackmac-text|rackmac-docx|rackmac-lens|rackmac-flow)/" rel)
        (not (regexp-match? #rx"^rackmac/ext/" rel))
        (not (private-module? rel))))
 ;; The extension a module under rackmac/ext/ belongs to ("tags" for ext/tags.rkt, "text-tools" for
@@ -286,6 +290,8 @@
      (format "~a (layer ~a) requires ~a (layer ~a), which is higher" from lf to lt)]
     [(and (eq? lf 'text) (not (eq? lt 'text)))
      "rackmac-text requires nothing of the app"]
+    [(and (eq? lf 'models) (not (memq lt '(text models))))
+     "a shared model requires nothing but rackmac-text and other models"]
     [else #f]))
 
 (define (edge-allowed? from to) (not (edge-rule from to)))
