@@ -1,66 +1,52 @@
 #lang racket/base
-;; The heading keyword list's configured value (ast.rkt): `set-heading-keywords!` writes a box every
-;; thread reads, so a thread that already exists (the engine's colorers, a worker) parses with the
-;; new list; `parameterize` still overrides it for one extent; without a setter the defaults hold.
-(require rackunit "../main.rkt")
+;; Which words are heading states is part of the note (#762, docs/OUTLINE-FORMAT.md): the keywords of
+;; its front matter `workflow:`, else the built-in TODO DOING DONE CANCELLED. No setting and no
+;; other thread changes them. A parser object reads them again on each parse, so editing the
+;; `workflow:` line re-reads every heading, and editing elsewhere keeps the incremental path.
+(require rackunit racket/string "../main.rkt" (only-in "../blocks.rkt" source-heading-keywords))
 
-(define (keyword-of text)
-  (heading-keyword (car (document-blocks (parse-document text #:extensions all-extensions)))))
+(define (keywords-of doc) (map heading-keyword (filter heading? (document-children doc))))
+(define (parse s) (parse-document s #:extensions all-extensions))
 
-(define (in-thread thunk)
-  (define ch (make-channel))
-  (thread (lambda () (channel-put ch (thunk))))
-  ch)
+(define plain "# TODO a\n\n# WAITING b\n\n# CANCELLED c\n")
+(define custom (string-append "---\nworkflow: TODO WAITING | DOING | DONE | CANCELLED\n---\n" plain))
 
-(test-case "the defaults hold when nobody sets the list"
-  (check-equal? (heading-keywords) default-heading-keywords)
-  (check-equal? (keyword-of "# TODO Plan\n") "TODO")
-  (check-false (keyword-of "# NEXT Plan\n")))
+(test-case "without a workflow, the built-in words; with one, its words"
+  (check-false (heading-keywords) "the default is each note's own")
+  (check-equal? (keywords-of (parse plain)) '("TODO" #f "CANCELLED"))
+  (check-equal? (keywords-of (parse custom)) '("TODO" "WAITING" "CANCELLED"))
+  (check-equal? (keywords-of (parse (string-append "---\nworkflow: nonsense\n---\n" plain)))
+                '("TODO" #f "CANCELLED") "a workflow that does not read is the built-in one")
+  (check-false (ormap values (keywords-of (parse-document custom #:extensions gfm-extensions)))
+               "keywords are an extension"))
 
-(test-case "a list set in one thread is seen by a thread that already exists"
-  (define go (make-semaphore 0))
-  (define ch (make-channel))
-  ;; the reader starts first, so it cannot have inherited the new value at creation
-  (thread (lambda () (semaphore-wait go) (channel-put ch (keyword-of "# NEXT Plan\n"))))
-  (dynamic-wind
-   void
-   (lambda ()
-     (set-heading-keywords! '("NEXT" "FINISHED"))
-     (semaphore-post go)
-     (check-equal? (channel-get ch) "NEXT")
-     (check-equal? (channel-get (in-thread (lambda () (heading-keywords)))) '("NEXT" "FINISHED")))
-   (lambda () (set-heading-keywords! default-heading-keywords)))
-  (check-equal? (keyword-of "# TODO Plan\n") "TODO"))
+(test-case "a list given for one extent still wins"
+  (parameterize ([heading-keywords '("WAITING")])
+    (check-equal? (keywords-of (parse plain)) '(#f "WAITING" #f))))
 
-(test-case "parameterize overrides the configured list for its extent only"
-  (parameterize ([heading-keywords '("LATER")])
-    (check-equal? (keyword-of "# LATER Plan\n") "LATER")
-    (check-false (keyword-of "# TODO Plan\n")))
-  (check-equal? (keyword-of "# TODO Plan\n") "TODO"))
+(test-case "source-heading-keywords reads the front matter only"
+  (check-equal? (source-heading-keywords plain) '("TODO" "DOING" "DONE" "CANCELLED"))
+  (check-equal? (source-heading-keywords custom) '("TODO" "WAITING" "DOING" "DONE" "CANCELLED"))
+  (check-equal? (source-heading-keywords "---\nworkflow: A | | B |\n...\nbody") '("A" "B"))
+  (check-equal? (source-heading-keywords "---\nworkflow: A | | B |\n") '("TODO" "DOING" "DONE" "CANCELLED")
+                "an unclosed fence is no front matter"))
 
-(test-case "the setter checks its argument"
-  (check-exn exn:fail:contract? (lambda () (set-heading-keywords! "TODO DONE")))
-  (check-exn exn:fail:contract? (lambda () (set-heading-keywords! '(TODO))))
-  (check-equal? (heading-keywords) default-heading-keywords))
-
-(test-case "listeners run after the list has changed, in the order added, and can be removed"
-  (define seen '())
-  (define (first-l ks) (set! seen (cons (list 'first ks (heading-keywords)) seen)))
-  (define (second-l ks) (set! seen (cons (list 'second ks) seen)))
-  (add-heading-keywords-listener! first-l)
-  (add-heading-keywords-listener! second-l)
-  (dynamic-wind
-   void
-   (lambda ()
-     (set-heading-keywords! '("NEXT"))
-     (check-equal? (reverse seen) '((first ("NEXT") ("NEXT")) (second ("NEXT")))
-                   "each listener gets the new list, and the box already holds it")
-     (remove-heading-keywords-listener! first-l)
-     (set! seen '())
-     (set-heading-keywords! '("LATER"))
-     (check-equal? seen '((second ("LATER")))))
-   (lambda ()
-     (remove-heading-keywords-listener! first-l)
-     (remove-heading-keywords-listener! second-l)
-     (set-heading-keywords! default-heading-keywords)))
-  (check-exn exn:fail:contract? (lambda () (add-heading-keywords-listener! (lambda () 'no-argument)))))
+(test-case "a parser re-reads the keywords when the workflow line changes, and only then"
+  (define p (make-parser #:extensions all-extensions))
+  (check-equal? (keywords-of (parser-parse! p plain)) '("TODO" #f "CANCELLED"))
+  ;; add the front matter: an edit at the start
+  (define fm "---\nworkflow: TODO WAITING | DOING | DONE | CANCELLED\n---\n")
+  (define-values (d1 r1) (parser-reparse! p custom (edit 0 0 fm)))
+  (check-equal? (keywords-of d1) '("TODO" "WAITING" "CANCELLED"))
+  (check-equal? d1 (parse custom) "the same document as a whole parse")
+  ;; drop WAITING from the workflow
+  (define start (+ 4 (string-length "workflow: TODO ")))
+  (define text2 (string-replace custom "TODO WAITING |" "TODO |"))
+  (define-values (d2 r2) (parser-reparse! p text2 (edit start (+ start 8) "")))
+  (check-equal? (keywords-of d2) '("TODO" #f "CANCELLED"))
+  (check-equal? d2 (parse text2))
+  ;; an edit in the body: same keywords
+  (define text3 (string-append text2 "\n# DOING d\n"))
+  (define-values (d3 r3) (parser-reparse! p text3 (edit (string-length text2) (string-length text2) "\n# DOING d\n")))
+  (check-equal? (keywords-of d3) '("TODO" #f "CANCELLED" "DOING"))
+  (check-equal? d3 (parse text3)))

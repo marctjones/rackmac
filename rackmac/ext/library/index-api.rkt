@@ -14,7 +14,10 @@
 ;;   index-note:    path title name
 ;;   index-heading: path level text pos line
 ;;   index-link:    path kind ('wiki 'file 'url) target heading resolved pos line context
-;;   index-task:    path kind ('checkbox 'heading) state ('open 'done 'cancelled) keyword text due pos line
+;;   index-task:    path kind ('checkbox 'heading) state ('open 'in-progress 'done 'cancelled) keyword text due
+;;                  pos line, then the outline grammar's fields (docs/OUTLINE-FORMAT.md; index-facts.rkt's
+;;                  task-fact): start on at done created priority id every warn estimate after people tags
+;;                  inherited-tags inherited-people workflow section fields mismatch?
 ;;   index-date:    path date keyword pos line context
 ;;   index-hit:     path title snippet
 ;;
@@ -28,13 +31,17 @@
                   index-link-pos index-link-line index-link-context
                   index-task? index-task-path index-task-kind index-task-state index-task-keyword index-task-text
                   index-task-due index-task-pos index-task-line
+                  index-task-start index-task-on index-task-at index-task-done index-task-created index-task-priority index-task-id
+                  index-task-every index-task-warn index-task-estimate index-task-after index-task-people index-task-tags
+                  index-task-inherited-tags index-task-inherited-people index-task-workflow index-task-section
+                  index-task-fields index-task-mismatch?
                   index-date? index-date-path index-date-date index-date-keyword index-date-pos index-date-line index-date-context
                   index-hit? index-hit-path index-hit-title index-hit-snippet)
          (only-in "folders.rkt" library-folder-paths)
          (only-in "new-note.rkt" new-library-note!))
 
 (define date/c (and/c string? #px"^\\d{4}-\\d{2}-\\d{2}$"))
-(define state/c (or/c 'open 'done 'cancelled))
+(define state/c (or/c 'open 'in-progress 'done 'cancelled))
 (define field-value/c (or/c string? (listof string?)))
 (define counted/c (listof (cons/c string? exact-nonnegative-integer?)))
 
@@ -45,6 +52,10 @@
  index-link-pos index-link-line index-link-context
  index-task? index-task-path index-task-kind index-task-state index-task-keyword index-task-text
  index-task-due index-task-pos index-task-line
+ index-task-start index-task-on index-task-at index-task-done index-task-created index-task-priority index-task-id
+ index-task-every index-task-warn index-task-estimate index-task-after index-task-people index-task-tags
+ index-task-inherited-tags index-task-inherited-people index-task-workflow index-task-section
+ index-task-fields index-task-mismatch?
  index-date? index-date-path index-date-date index-date-keyword index-date-pos index-date-line index-date-context
  index-hit? index-hit-path index-hit-title index-hit-snippet
  (contract-out
@@ -52,6 +63,8 @@
   [library-folders (-> (listof string?))]
   ;; the first pass over the Library is done (before it, queries may answer short)
   [library-index-ready? (-> boolean?)]
+  ;; files indexed by name only, and why ('cloud-only 'too-large 'binary 'unreadable), by path
+  [library-index-skipped (-> (listof (cons/c string? symbol?)))]
   ;; notes: every indexed file, by title; one by path
   [library-index-notes (-> (listof index-note?))]
   [library-index-note (-> path-string? (or/c index-note? #f))]
@@ -68,8 +81,12 @@
   [library-index-notes-with-field (->* (string?) ((or/c string? #f)) (listof index-note?))]
   [library-index-field-values (-> string? counted/c)]
   [library-index-resolve-wiki (-> string? (listof index-note?))]
+  ;; #:tag and #:person match the task's own or inherited ones; #:id its `^id`; #:started-by D keeps
+  ;; tasks with no start date or one on or before D
   [library-index-tasks (->* () (#:path (or/c path-string? #f) #:state (or/c state/c (listof state/c) #f)
-                                #:due-from (or/c date/c #f) #:due-to (or/c date/c #f) #:due? (or/c boolean? 'any))
+                                #:due-from (or/c date/c #f) #:due-to (or/c date/c #f) #:due? (or/c boolean? 'any)
+                                #:tag (or/c string? #f) #:person (or/c string? #f) #:id (or/c string? #f)
+                                #:started-by (or/c date/c #f))
                             (listof index-task?))]
   [library-index-dates (->* () (#:path (or/c path-string? #f) #:from (or/c date/c #f) #:to (or/c date/c #f)
                                 #:keyword (or/c string? #f))
@@ -83,6 +100,7 @@
 ;; The same queries without #:index: an extension reads the app's index only.
 (define (library-folders) (library-folder-paths))
 (define (library-index-ready?) (i:library-index-ready?))
+(define (library-index-skipped) (i:library-index-skipped))
 (define (library-index-notes) (i:library-index-notes))
 (define (library-index-note p) (i:library-index-note p))
 (define (library-index-headings p) (i:library-index-headings p))
@@ -96,8 +114,10 @@
 (define (library-index-notes-with-field key [value #f]) (i:library-index-notes-with-field key value))
 (define (library-index-field-values key) (i:library-index-field-values key))
 (define (library-index-resolve-wiki target) (i:library-index-resolve-wiki target))
-(define (library-index-tasks #:path [p #f] #:state [state #f] #:due-from [from #f] #:due-to [to #f] #:due? [due? 'any])
-  (i:library-index-tasks #:path p #:state state #:due-from from #:due-to to #:due? due?))
+(define (library-index-tasks #:path [p #f] #:state [state #f] #:due-from [from #f] #:due-to [to #f] #:due? [due? 'any]
+                             #:tag [tag #f] #:person [person #f] #:id [id #f] #:started-by [started-by #f])
+  (i:library-index-tasks #:path p #:state state #:due-from from #:due-to to #:due? due?
+                         #:tag tag #:person person #:id id #:started-by started-by))
 (define (library-index-dates #:path [p #f] #:from [from #f] #:to [to #f] #:keyword [kw #f])
   (i:library-index-dates #:path p #:from from #:to to #:keyword kw))
 (define (library-index-search text #:limit [limit 50] #:open [open "["] #:close [close "]"] #:phrase? [phrase? #f])

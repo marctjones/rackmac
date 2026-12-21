@@ -50,8 +50,10 @@
   (check-equal? (map tag-fact-name (note-facts-tags f)) '("Client" "billing" "Q3" "acme/north" "work" "cell"))
   (check-equal? (tag-fact-line (third (note-facts-tags f))) 4)
   (check-false (tag-fact-pos (first (note-facts-tags f))) "a front-matter tag has no position")
+  (check-equal? (map tag-fact-name (note-facts-tags (facts "---\ntags: one, two three\n---\n")))
+                '("one" "two" "three") "a front-matter string splits on commas and spaces")
   (check-equal? (map tag-fact-name (note-facts-tags (facts "---\ntags: one, two #three\n---\n")))
-                '("one" "two" "three") "a front-matter string splits on commas and spaces"))
+                '("one" "two") "` #` starts a YAML comment, as every other YAML reader has it (#763)"))
 
 (test-case "links: wiki (target, heading), relative file links resolved, URLs; images are not links"
   (define f (facts "A [[Other Note#Scope|the scope]] and [b](sub/b%20c.md#top), [up](../x.md), <https://example.com>, [m](mailto:a@b.c), ![pic](p.png)\n"
@@ -66,22 +68,38 @@
   (check-equal? (link-fact-line (first (note-facts-links f))) 1)
   (check-true (string-prefix? (link-fact-context (first (note-facts-links f))) "A [[Other Note")))
 
-(test-case "tasks: checkboxes (open, done, cancelled, nested) and heading keywords, with due dates"
-  (define f (facts "# TODO Draft the brief due 2026-10-01\n\n- [ ] call **Ann** due 2026-09-30 #work\n  - [x] nested one\n- [-] dropped\n- plain item\n\n## DONE Filed\n\n## WAITING Reply\n"))
+(test-case "tasks: the outline grammar's checkboxes (four states, nested) and heading tasks, with their fields"
+  (define f (facts "# TODO Draft the brief due 2026-10-01\n\n- [ ] call **Ann** due 2026-09-30 #work\n  - [x] nested one\n- [-] dropped\n- [/] started !1\n- plain item\n\n## DONE Filed\n\n## WAITING Reply\n"))
   (check-equal? (map (lambda (t) (list (task-fact-kind t) (task-fact-state t) (task-fact-keyword t) (task-fact-text t) (task-fact-due t) (task-fact-line t)))
                      (note-facts-tasks f))
-                '((heading open "TODO" "Draft the brief due 2026-10-01" "2026-10-01" 1)
-                  (checkbox open #f "call Ann due 2026-09-30 #work" "2026-09-30" 3)
+                '((heading open "TODO" "Draft the brief" "2026-10-01" 1)
+                  (checkbox open #f "call Ann" "2026-09-30" 3)
                   (checkbox done #f "nested one" #f 4)
                   (checkbox cancelled #f "dropped" #f 5)
-                  (heading done "DONE" "Filed" #f 8)
-                  (heading open "WAITING" "Reply" #f 10))))
+                  (checkbox in-progress #f "started" #f 6)
+                  (heading done "DONE" "Filed" #f 9))
+                "WAITING is not in the built-in workflow: that heading is no task")
+  (check-equal? (task-fact-tags (second (note-facts-tasks f))) '("work"))
+  (check-equal? (task-fact-priority (fifth (note-facts-tasks f))) 1))
 
-(test-case "tasks follow the heading keyword list passed in"
-  (define f (extract-note-facts "# NEXT thing\n\n# FINISHED other\n\n# TODO x\n" (string->path "/n.md") "n.md"
-                                #:heading-keywords '("NEXT" "FINISHED")))
-  (check-equal? (map (lambda (t) (list (task-fact-keyword t) (task-fact-state t))) (note-facts-tasks f))
-                '(("NEXT" open) ("FINISHED" done))))
+(test-case "tasks follow the note's own workflow, and every field of the line"
+  (define f (facts (string-append "---\nworkflow: NEXT WAITING | DOING | FINISHED | DROPPED\ntags: [home]\n---\n"
+                                  "# Garden #outside @Ann\n\n"
+                                  "## NEXT Cut the hedge every 2 weeks from done start 2027-01-04 on 2027-01-05 at 09:00 warn 3d estimate 1h30m after ^tools @Bob ^hedge {billable=2h}\n"
+                                  "- [x] WAITING Buy shears done 2027-01-02 created 2027-01-01\n")))
+  (define-values (hedge shears) (apply values (note-facts-tasks f)))
+  (check-equal? (list (task-fact-keyword hedge) (task-fact-state hedge) (task-fact-text hedge)) '("NEXT" open "Cut the hedge"))
+  (check-equal? (list (task-fact-every hedge) (task-fact-start hedge) (task-fact-on hedge) (task-fact-at hedge)
+                      (task-fact-warn hedge) (task-fact-estimate hedge) (task-fact-after hedge) (task-fact-people hedge)
+                      (task-fact-id hedge) (task-fact-fields hedge))
+                '("2 weeks from done" "2027-01-04" "2027-01-05" "09:00" 3 90 ("^tools") ("Bob") "hedge" (("billable" . "2h"))))
+  (check-equal? (list (task-fact-inherited-tags hedge) (task-fact-inherited-people hedge) (task-fact-section hedge))
+                '(("home" "outside") ("Ann") "Garden"))
+  (check-equal? (task-fact-workflow hedge) "NEXT WAITING | DOING | FINISHED | DROPPED")
+  (check-equal? (list (task-fact-keyword shears) (task-fact-state shears) (task-fact-done shears) (task-fact-created shears)
+                      (task-fact-mismatch? shears))
+                '("WAITING" done "2027-01-02" "2027-01-01" #t)
+                "the box gives the kind; a keyword of another kind is flagged"))
 
 (test-case "dates: every ISO date, with its keyword, line and context"
   (define f (facts "Hearing 2026-11-02.\n\n- [ ] file due 2026-10-15\n"))
@@ -166,14 +184,16 @@
 (test-case "tasks: filters by state, due range, due or not, and path"
   (define (brief ts) (map (lambda (t) (list (index-task-text t) (index-task-state t) (index-task-due t))) ts))
   (check-equal? (brief (library-index-tasks #:state 'open #:due-to "2026-10-01" #:index idx))
-                '(("overdue thing due 2026-01-15" open "2026-01-15") ("draft budget due 2026-10-01 #litigation" open "2026-10-01")))
+                '(("overdue thing" open "2026-01-15") ("draft budget" open "2026-10-01")))
   (check-equal? (brief (library-index-tasks #:state 'open #:due? #f #:index idx)) '(("undated thing" open #f)))
-  (check-equal? (brief (library-index-tasks #:due-from "2026-11-01" #:index idx)) '(("Hire due 2026-12-01" open "2026-12-01")))
+  (check-equal? (brief (library-index-tasks #:due-from "2026-11-01" #:index idx)) '(("Hire" open "2026-12-01")))
   (check-equal? (brief (library-index-tasks #:state '(done cancelled) #:index idx))
-                '(("cancelled due 2026-02-01" cancelled "2026-02-01") ("kickoff 2026-09-01" done #f)))
+                '(("cancelled" cancelled "2026-02-01") ("kickoff 2026-09-01" done #f)))
   (check-equal? (length (library-index-tasks #:path todo #:index idx)) 3)
   (check-equal? (map index-task-kind (library-index-tasks #:path plan #:index idx)) '(checkbox heading checkbox)
-                "by due date, undated last"))
+                "by due date, undated last")
+  (check-equal? (brief (library-index-tasks #:tag "LITIGATION" #:index idx)) '(("draft budget" open "2026-10-01"))
+                "a tag, any case"))
 
 (test-case "dates: range and keyword filters"
   (check-equal? (map index-date-date (library-index-dates #:from "2026-09-01" #:to "2026-10-31" #:index idx))
@@ -285,6 +305,33 @@
 
 (close-library-index big-idx)
 (delete-directory/files big)
+
+;; ---- files read by name only (#766) -----------------------------------------------------------
+
+(test-case "a cloud-only file is indexed by name and never read; skipped files say why"
+  (define d (normalize (make-temporary-file "rackmac-cloud~a" 'directory)))
+  (define cloud (p d "In the cloud.md"))
+  (define big-note (p d "Big.md"))
+  (define bin (p d "Blob.txt"))
+  (define local (p d "Local.md"))
+  (write! cloud "# Downloaded title\n\n#secret\n")
+  (write! big-note (string-append "# Big\n\n#big\n" (make-string 200 #\x)))
+  (call-with-output-file bin #:exists 'truncate (lambda (o) (write-bytes (bytes 0 1 2 0 255 0) o)))
+  (write! local "# Local\n\n#here\n")
+  (define asked '())
+  (define i (open-library-index 'memory))
+  (parameterize ([library-index-cloud-only? (lambda (f) (set! asked (cons f asked)) (equal? f cloud))]
+                 [library-index-max-bytes 100])
+    (library-index-reconcile! i (list d)))
+  (check-not-false (member cloud asked) "the predicate is asked before a file is read")
+  (check-equal? (library-index-note cloud #:index i) (index-note cloud "In the cloud.md" "In the cloud.md"))
+  (check-equal? (library-index-note-tags cloud #:index i) '())
+  (check-equal? (library-index-note-tags local #:index i) '("here"))
+  (check-equal? (library-index-skipped #:index i)
+                (sort (list (cons cloud 'cloud-only) (cons big-note 'too-large) (cons bin 'binary))
+                      string<? #:key car))
+  (close-library-index i)
+  (delete-directory/files d))
 
 ;; ---- corruption -> rebuild ----------------------------------------------------------------------
 
@@ -410,14 +457,9 @@
   (check-true (library-index-wait!))
   (check-equal? (length (library-index-notes)) 6)
 
-  ;; the heading keywords change: headings are re-read
+  ;; there is no heading-keyword setting any more: tasks come from the file (decision 13, #762)
+  (check-false (find-setting 'heading-state-keywords))
   (check-equal? (length (library-index-tasks #:path plan #:state 'open)) 2)
-  (setting-set! 'heading-state-keywords "HIRE DONE")
-  (check-true (library-index-wait!))
-  (check-equal? (map index-task-keyword (library-index-tasks #:path plan)) '(#f #f)
-                "TODO is no longer a keyword; the checkbox tasks remain")
-  (setting-set! 'heading-state-keywords "TODO WAITING DONE")
-  (check-true (library-index-wait!))
 
   ;; the database is damaged under the running worker: it starts over and rebuilds
   (define c (sqlite3-connect #:database (library-index-file-path)))

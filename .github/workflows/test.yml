@@ -146,6 +146,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
           architecture: arm64
       # rackcheck: property tests of rackmac-flow and rackmac-slides (test-only; owner approved rackcheck for
       # tests, 2026-12-21). The format libraries are linked as the packages they are: their Scribble docs
@@ -247,6 +249,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       # GTK 3 for racket/gui, a virtual X display, fonts for the text, pandoc for Word export.
       - name: Install GTK, a virtual display, fonts and pandoc
         run: |
@@ -320,6 +324,8 @@ jobs:
           version: ${{ env.RACKET_VERSION }}
           variant: CS
           distribution: full
+          # rackcheck: the outline grammar's property tests (rackmac-markdown/tests/outline-test.rkt)
+          packages: rackcheck-lib
       - name: Install pandoc (Word export/import tests and the smoke's pandoc check)
         run: choco install pandoc -y --no-progress
       - name: Compile
