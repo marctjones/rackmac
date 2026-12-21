@@ -21,7 +21,7 @@ Every service is exactly three things:
 | Part | What it is | Where it lives |
 |------|------------|----------------|
 | **Contract** | The protocol: its operations, the values they take and return, its state type, its invariants, a version | `rackmac-services/<service>/contract.rkt`, a module with no implementation |
-| **Slot** | The service's key in the kernel's built-in registry kind `service`; `service-ref` resolves it by scope at call time to the provider in use | the kernel registry (§3) |
+| **Slot** | An entry of the kernel's kind `service-slot`, keyed by the service's name: its contract, default provider and deadlines. `service-ref` resolves it by scope to the provider in use | the kernel registry (§3; KERNEL.md §7.6) |
 | **Default** | The provider Rackmac ships; always installed, never unloadable, the fallback when anything goes wrong | `rackmac-services/<service>/default.rkt` |
 
 A **provider** is an implementation of one service's contract: an immutable struct of procedures, made by the
@@ -112,9 +112,11 @@ A provider is written against the contract like any other value:
 
 ### 3.1 The slot is chosen by a setting
 
-The kernel's kind `service` holds, under each service's key, every registered provider of that service, and checks
-each against the contract the service declared. Which of them `service-ref` answers is a **setting** whose value is
-a provider name: `services.picker`, `services.keys`, and so on.
+The kernel's kind `service` holds, under each service's name, every registered provider of that service, one entry per
+provider name, each checked at `register!` against the contract in the service's `service-slot` entry. `service-ref`
+takes the service's name and the context's scope chain and answers the provider named by a **setting**,
+`services.picker`, `services.keys` and so on, as resolved in that chain, or else the slot's default. The provider is
+chosen when a command's context is made, which is why swaps land between commands (§4.2).
 That one choice gives the slot everything settings already have, with no mechanism of its own:
 
 - it is chosen on the Settings page (§7.8) or in `settings.rkt`, the text-first settings file;
@@ -258,7 +260,7 @@ These hold with any provider in any slot, because the kernel implements them and
 4. **Safe mode.** Holding Shift at launch, or `--safe`, starts with every slot at its default and no extension
    loaded (#134).
 5. **Atomic writes.** Save and recovery decide when and what to write; the write itself is the kernel's primitive
-   (temporary file, flush, rename; #865). A provider cannot write a document's file any other way.
+   `write-file-atomically` (a path capability and bytes: temporary file, flush, rename; #865). A provider cannot write a document's file any other way.
 6. **Every service presents as text.** Every `view` a provider returns is a presentation, so Find, Copy, Select All,
    accessibility and the test handle work on it (PRESENTATIONS.md, rally #120). One test checks every registered
    provider's views (§9).
