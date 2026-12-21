@@ -414,7 +414,9 @@ The store is one box holding the current workspace. It is the only way the runni
 4. `apply-transaction` for each, in order. A list commits all or nothing.
 5. Every view on a changed text document has its selection mapped through the change.
 6. The new workspace goes into the box with `box-cas!`. Commits happen only on the kernel loop's thread (§10.1), so
-   the compare-and-set never loses; it is there so a violation fails loudly in a test, not silently.
+   the box never holds anything but what was read; the compare-and-set is there so a violation fails loudly in a test,
+   not silently. `box-cas!` may also fail for no reason (on ARM), with the box unchanged: that is tried again, and is no
+   violation (#924).
 7. The commit is appended to the log, joined to its run's undo group (§4.7), and the listeners run (§4.6).
 
 **A confined owner's authority.** Its commits are refused unless every transaction is on the document its run was
