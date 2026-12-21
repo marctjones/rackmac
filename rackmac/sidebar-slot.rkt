@@ -17,7 +17,7 @@
          (only-in "../rally/element.rkt" element?)
          (only-in "../rally/layout.rkt" column)
          (only-in "../rally/signal.rkt" signal signal-ref signal-set! signal? computed)
-         (only-in "owner.rkt" register-undo!))
+         (only-in "owner.rkt" register-undo! current-extension call-as-extension))
 (provide
  (contract-out
   [register-sidebar! (->* ((-> element?))
@@ -35,7 +35,11 @@
   [sidebar-resized! (-> exact-nonnegative-integer? void?)]))
 
 ;; One registration: how to build the element, what takes the keyboard, its width and who hears a resize.
-(struct registration (build focus-target width on-resize))
+;; owner: the extension that registered it (current while it loaded), or #f.
+(struct registration (owner build focus-target width on-resize))
+;; The pane is built when the shell first asks, after the load: it is built as its owner's work, so what the
+;; build registers (the hooks a sidebar listens to) is undone when that extension unloads (#830).
+(define (build-as-owner r) (call-as-extension (registration-owner r) (registration-build r)))
 
 ;; The shell's focus: with none (no window yet, a test), focusing does nothing.
 (define shell-focus void)
@@ -47,7 +51,7 @@
 
 (define (register-sidebar! build #:focus-target [focus-target (lambda () #f)] #:width [width 240]
                            #:on-resize [on-resize void])
-  (define r (registration build focus-target width on-resize))
+  (define r (registration (current-extension) build focus-target width on-resize))
   (set! current-registration r)
   (set! built #f)
   (register-undo! 'sidebar
@@ -64,7 +68,7 @@
   (cond
     [built built]
     [current-registration
-     (set! built (column #:visible? shown ((registration-build current-registration))))
+     (set! built (column #:visible? shown (build-as-owner current-registration)))
      built]
     [else #f]))
 

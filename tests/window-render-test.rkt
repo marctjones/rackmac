@@ -29,10 +29,11 @@
     (define c (make-object color%))
     (send (new bitmap-dc% [bitmap bm]) get-pixel (exact-round x) (exact-round y) c)
     (list (send c red) (send c green) (send c blue)))
-  ;; the document area is right of the Library; its middle is paper, just inside its left edge desk
-  (define mid (rgb (* w 0.62) (* h 0.8)))
+  ;; the document area is the window's whole width (the Library's sidebar is on Rally now, #782, #833): the page is
+  ;; centred, so its middle is paper and the area near the window's left edge is desk
+  (define mid (rgb (* w 0.5) (* h 0.8)))
   (check-true (andmap (lambda (v) (> v 245)) mid) (format "paper is white: ~a" mid))
-  (define desk (rgb (* w 0.32) (* h 0.8)))
+  (define desk (rgb (* w 0.08) (* h 0.8)))
   (check-true (andmap (lambda (v) (< v 80)) desk) (format "desk is dark: ~a" desk))
   (delete-file out))
 
