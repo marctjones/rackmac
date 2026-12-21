@@ -30,7 +30,6 @@
   (for/list ([c (in-list checks)])
     (define name (car c))
     (with-handlers ([exn:fail? (lambda (e) (list name #f (exn-message e)))])
-      (eprintf "smoke-trace: check ~a\n" name) (flush-output (current-error-port))   ; TEMPORARY
       (define r ((cdr c)))
       (if (and (list? r) (= 2 (length r)) (string? (second r)))
           (list name (and (first r) #t) (second r))

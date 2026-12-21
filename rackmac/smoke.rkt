@@ -206,16 +206,13 @@
       (list "launch-handlers" #f (string-join (for/list ([f (in-list failed)]) (format "~a on ~a: ~a" (first f) (second f) (third f)))
                                               "; "))))
 
-(define-syntax-rule (traced name e)   ; TEMPORARY trace for the Windows segfault bisect
-  (begin (eprintf "smoke-trace: start ~a\n" name) (flush-output (current-error-port))
-         (begin0 e (eprintf "smoke-trace: done ~a\n" name) (flush-output (current-error-port)))))
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
   (append
-   (list (traced 'window (check-window frame)) (traced 'files (check-files files)) (traced 'init (check-init)) (traced 'extensions (check-extensions)))
-   (if none? '() (list (traced 'builtins (check-builtins)) (traced 'folder-builtin (check-folder-builtin))))
-   (traced 'registered (check-registered))
-   (list (traced 'core-alone (check-core-alone)) (traced 'instances (check-instances)) (traced 'boundary (check-boundary)) (traced 'launch-handlers (check-launch-handlers)))))
+   (list (check-window frame) (check-files files) (check-init) (check-extensions))
+   (if none? '() (list (check-builtins) (check-folder-builtin)))
+   (check-registered)
+   (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 
 ;; Prints the report to `out` and returns #t when every check passed.
 (define (run-smoke! frame files [out (current-output-port)])
