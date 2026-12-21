@@ -8,12 +8,15 @@
 ;; loaded as its own "extension" so everything it registers can be unloaded again, and a reload replaces rather than
 ;; duplicates. While an extension loads, `require` follows the fast path's rules (docs/FAST-PATH-PLAN-2026-12-19.md
 ;; §2): a third-party extension gets the stable doors only, a built-in the internal tier too, no one `private-modules`
-;; (rule 1); a third party also runs under its declared capabilities (capabilities.rkt, A6); the core modules and libraries it requires
+;; (rule 1), except that the person's own files get the internal tier when they turn on own-extensions-use-internals
+;; (#843, decisions §15); a third party also runs under its declared capabilities (capabilities.rkt, A6); the core modules and libraries it requires
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
          (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
-         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter! set-extension-guard!) "hook.rkt"
+         (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter! set-extension-guard!
+                  mark-uses-internals! record-uses-internals?)
+         "hook.rkt" (only-in "settings.rkt" define-setting setting-ref)
          (only-in "capabilities.rkt" read-capabilities no-capabilities make-extension-guard)
          (only-in (submod "editor.rkt" for-loader) set-open-preparer!)
          (only-in "doors.rkt" stable-core-door?)
@@ -222,7 +225,9 @@
 ;; Hygiene, not a sandbox: extension code runs with the editor's full privileges. The rules (fast-path §2):
 ;; - rule 1, three tiers (decisions §15, enforced since A6): a third-party extension gets the stable doors
 ;;   (doors.rkt) and other extensions' api.rkt; built-ins also get the internal tier, every other module of rackmac/
-;;   outside ext/ and the sibling libraries; `private-modules` are refused to all;
+;;   outside ext/ and the sibling libraries; `private-modules` are refused to all. The person's own files (init.rkt and
+;;   <config>/ext/) get the internal tier too while own-extensions-use-internals is on (#843): trust is whose code it
+;;   is, stability is which modules Rackmac promises to keep. Each one that uses it is marked (owner.rkt) and labelled;
 ;; - rule 2: a core module, a sibling library or a collection library is the app's own instance, attached from the
 ;;   app's registry on first use (instantiated there first if the app has not yet), never loaded a second time;
 ;; - rule 4: another extension's modules are refused except its api.rkt, which is that extension's own instance and
@@ -346,6 +351,31 @@
   (define me (current-extension))
   (and me (hash-ref third-party-records me #f)))
 
+;; #843 (owner's decision, 2026-12-21; decisions §15): the person's own code is trusted, it only lacks a stability
+;; promise. Read when an extension loads: a change takes effect at the next Reload Extensions.
+(define-setting own-extensions-use-internals
+  #:contract boolean?
+  #:default #f
+  #:category "Extensions"
+  #:label "My own extensions may use Rackmac's internal modules"
+  #:doc (string-append
+         "Your init.rkt and the files in your ext folder may require Rackmac's internal modules, as Rackmac's own "
+         "extensions do. Each one that does is labelled \"uses internals\" in List Extensions and Explain: an update "
+         "of Rackmac may change those modules and break it, and the failure names it. Extensions you installed from "
+         "someone else keep the stable doors. Takes effect at Reload Extensions."))
+;; The person's own records loading with the internal tier (their own file, the setting on when it loaded).
+(define internal-tier-records (make-weak-hasheq))
+(define (internal-tier-loading?)
+  (define me (current-extension))
+  (and me (hash-ref internal-tier-records me #f)))
+;; A file the person wrote: their init.rkt, or a file of their <config>/ext/. Anything else a third party loads (a
+;; file given to load-extension!, the smoke's) counts as installed. An installer must put packages elsewhere.
+;; Decided by folder, not provenance: a workaround until extensions can be installed (tech-debt #848).
+(define (own-extension-file? path)
+  (and (path? path)
+       (or (let ([i (identity path)]) (and i (equal? i (identity (init-file-path)))))
+           (and (person-extension-name path) #t))))
+
 (define (check-require! target from)
   (define t (module-name->path target))
   (define f (and from (module-name->path from)))
@@ -366,11 +396,18 @@
     (when (and (third-party-loading?) f (not (library-of f)) (not (builtin-module? f)) (not (extension-module? t)))
       (define lib (and (not tc) (library-of t)))
       (when (or (and tc (not (stable-core-door? tc))) lib)
-        (raise (exn:fail:internal-module
-                (format "require: a third-party extension may not require ~a: it is internal to Rackmac. Use rackmac/api or another stable door (DEVELOPMENT.md rule 1); if none has what you need, ask for a door."
-                        (or (and tc (string-append "rackmac/" (regexp-replace #rx"[.]rkt$" tc ""))) lib))
-                (current-continuation-marks)
-                (or tc lib)))))
+        (define me (current-extension))
+        (cond
+          [(internal-tier-loading?) (mark-uses-internals! me)]
+          [else
+           (raise (exn:fail:internal-module
+                   (format "require: a third-party extension may not require ~a: it is internal to Rackmac. Use rackmac/api or another stable door (DEVELOPMENT.md rule 1); if none has what you need, ask for a door.~a"
+                           (or (and tc (string-append "rackmac/" (regexp-replace #rx"[.]rkt$" tc ""))) lib)
+                           (if (own-extension-file? (extension-path me))
+                               " For your own files, the setting \"My own extensions may use Rackmac's internal modules\" allows it."
+                               ""))
+                   (current-continuation-marks)
+                   (or tc lib)))])))
     (define owner (extension-of tc))
     (when (and owner
                (not (equal? owner (extension-of (and f (core-name f)))))
@@ -527,6 +564,8 @@
    (lambda ()
      (define ext (make-extension name path))
      (unless builtin? (hash-set! third-party-records ext #t))
+     (when (and (not builtin?) (own-extension-file? path) (setting-ref 'own-extensions-use-internals))
+       (hash-set! internal-tier-records ext #t))
      ;; A6: a third party loads, and later runs (call-as-extension), under the capabilities it declares
      (define guard
        (if builtin?
@@ -554,6 +593,11 @@
                                      (set! left-out-dependents
                                            (append (filter (lambda (l) (not (equal? (car l) name))) left-out-dependents)
                                                    (list (list name (exn:needs-extension-owner e)))))]
+                                    ;; #843: an update that breaks one of the person's files that uses internals says so
+                                    [(record-uses-internals? ext)
+                                     (message "~a failed: ~a\n~a uses Rackmac's internal modules, which may have changed in this update."
+                                              name (exn-message e) name)
+                                     (set! last-failure (exn-message e))]
                                     [else (message "~a failed: ~a" name (exn-message e))
                                           (set! last-failure (exn-message e))])
                                   #f)])

@@ -8,6 +8,7 @@
 ;; error.
 (require racket/class racket/path racket/string
          "definition-site.rkt" "editor.rkt" "platform.rkt" (only-in "command.rkt" command-wraps)
+         (only-in "owner.rkt" extension-uses-internals?)
          (only-in "buffer-api.rkt" buffer-length buffer-substring buffer-line-count buffer-line-start
                   set-buffer-selection!))
 (provide site-label show-definition! show-definition-of rackmac-source?
@@ -106,7 +107,9 @@
     (define by (cond [who who]
                      [(and loc (rackmac-source? (site-path loc))) "Rackmac"]
                      [else "live code"]))
-    (if loc (format "~a (~a)" by (site-label loc)) by)))
+    ;; #843: a person's extension on the internal tier says so, since an update may break the change
+    (define by* (if (and who (extension-uses-internals? who)) (format "~a, which uses internals and may break on update" by) by))
+    (if loc (format "~a (~a)" by* (site-label loc)) by*)))
 
 ;; Show Definition's sentence for a command something changed, or #f when nothing did.
 (define (command-changes-sentence name)

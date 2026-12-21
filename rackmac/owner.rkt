@@ -2,8 +2,9 @@
 ;; Extension bookkeeping. While an extension file loads, everything it registers
 ;; (commands, hooks, key bindings, modes) records an "undo" here, so the extension can
 ;; be unloaded and a reload replaces it instead of piling up duplicates. Pure (no GUI).
-(require "version.rkt")
+(require racket/contract/base "version.rkt")
 (provide (struct-out extension) current-extension make-extension extension-loaded?
+         (contract-out [extension-uses-internals? (-> string? boolean?)])
          register-undo! unload-extension! declare-extension! call-as-extension
          make-chain chain-add! chain-values chain-first
          make-registry registry? registry-set! registry-ref registry-keys registry->list)
@@ -61,7 +62,18 @@
 (define undo-error-proc (lambda (name e) (eprintf "unloading ~a: ~a\n" name (if (exn? e) (exn-message e) e))))
 (define (undo-error-reporter) undo-error-proc)
 (define (set-undo-error-reporter! f) (set! undo-error-proc f))
-(module+ for-loader (provide set-undo-error-reporter! set-extension-guard!))
+(module+ for-loader (provide set-undo-error-reporter! set-extension-guard! mark-uses-internals! record-uses-internals?))
+
+;; #843: the person's own extensions that required one of Rackmac's internal modules while loading (the setting
+;; own-extensions-use-internals, eval.rkt). The loader marks a record; the extension list and Explain read the mark by
+;; name, so nothing outside the loader holds a record. Weak: a record unloaded and dropped leaves no entry.
+(define internals-users (make-weak-hasheq))
+(define (mark-uses-internals! e) (hash-set! internals-users e #t))
+(define (record-uses-internals? e) (hash-ref internals-users e #f))
+;; Whether a loaded extension of that name uses internals (rackmac/api's door to the mark).
+(define (extension-uses-internals? name)
+  (for/or ([e (in-hash-keys internals-users)])
+    (and (extension-loaded? e) (equal? (extension-name e) name))))
 
 ;; Runtime half of (extension-info ...): records metadata and re-checks the API version.
 (define (declare-extension! #:name [name #f] #:version [version #f]

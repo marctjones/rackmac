@@ -149,7 +149,11 @@
 
 ;; One line per contribution, in office words: who did what, and where it was written.
 (define (contribution-line c)
-  (define who (or (contribution-who c) "Rackmac"))
+  ;; #843: a person's extension that uses Rackmac's internal modules is labelled wherever it is named
+  (define who (let ([n (contribution-who c)])
+                (cond [(not n) "Rackmac"]
+                      [(extension-uses-internals? n) (format "~a (uses internals, may break on update)" n)]
+                      [else n])))
   (define what (or (contribution-what c) '()))
   (define (field k) (let ([m (memq k what)]) (and m (pair? (cdr m)) (cadr m))))
   (define where (if (contribution-site c) (format " (~a)" (source-label (contribution-site c))) ""))

@@ -346,6 +346,9 @@ TEMPLATE
       (message "~a is off until Rackmac restarts or Reload Extensions runs." name)
       (message "No extension named ~a is loaded." name)))
 
+;; #843: how List Extensions and Explain a Command mark one of the person's files that requires internal modules.
+(define uses-internals-label "uses internals, may break on update")
+
 (define-command (list-extensions)
   #:icon "extensions"
   #:aliases ("list packages" "installed extensions" "add-ons")
@@ -362,9 +365,10 @@ TEMPLATE
         (string-join
          (for/list ([e (in-list exts)])
            (define info (hash-ref e 'meta))
-           (format "~a~a\n  file: ~a\n  requires API: ~a\n  registered: ~a\n~a"
+           (format "~a~a~a\n  file: ~a\n  requires API: ~a\n  registered: ~a\n~a"
                    (or (hash-ref info 'name #f) (hash-ref e 'name))
                    (let ([v (hash-ref info 'version #f)]) (if v (format " ~a" v) ""))
+                   (if (hash-ref e 'uses-internals? #f) (string-append "  (" uses-internals-label ")") "")
                    (hash-ref e 'path)
                    (or (hash-ref info 'requires-api #f) "unspecified")
                    (let ([c (hash-ref e 'counts)])
@@ -602,6 +606,8 @@ TEMPLATE
    (format "Shortcut: ~a\n" (or (command-shortcut name) "none"))
    (let ([asks (command-asks-for c)]) (if (string=? asks "") "" (format "Asks for: ~a\n" asks)))
    (let ([loc (definition-site 'command name)]) (if loc (format "Defined in ~a\n" (site-label loc)) ""))
+   (let ([who (command-owner-name name)])
+     (if (and who (extension-uses-internals? who)) (format "Defined by ~a (~a)\n" who uses-internals-label) ""))
    (string-append* (for/list ([l (in-list (command-change-labels name))]) (format "Changed by ~a\n" l)))
    (if (string=? (command-doc c) "") "" (string-append "\n" (command-doc c) "\n"))))
 

@@ -137,6 +137,7 @@
   eval-string
   exn:fail:object
   exn:fail:object?
+  extension-uses-internals?
   externalizable<%>
   field
   field-bound?
@@ -746,6 +747,7 @@
   exn:fail:object
   exn:fail:object?
   extension-info
+  extension-uses-internals?
   externalizable<%>
   field
   field-bound?

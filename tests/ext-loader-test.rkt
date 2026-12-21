@@ -11,6 +11,7 @@
          (only-in "../rackmac/pasteboard.rkt" current-pasteboard-reader)
          (only-in "../rackmac/editor.rkt" messages-buffer) (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          (only-in "../rackmac/hook-names.rkt" declare-hook!)
+         (only-in "../rackmac/settings.rkt" setting-set!) (only-in "../rackmac/loader-info.rkt" extension-infos)
          (only-in "../tools/layers.rkt" edge-rule submodule-rule)
          (only-in "../rackmac/extension-budget.rkt" extension-reporter set-extension-reporter! reset-report-throttle!)
          "with-builtin-extensions.rkt")
@@ -210,6 +211,51 @@
   (define activity (buffer-text (messages-buffer)))
   (check-regexp-match #rx"reach failed: require: a third-party extension may not require rackmac/pasteboard" activity)
   (check-regexp-match #rx"lib-reach failed: require: a third-party extension may not require rackmac-text" activity)
+  (clean!) (load-init!))
+
+(test-case "#843: the person's own extension may require rackmac/editor only with the setting on; an installed one never"
+  ;; The check from the issue: a test extension in the config folder requires rackmac/editor and loads only with
+  ;; own-extensions-use-internals on; an installed package (a file outside the config folder) with the same require
+  ;; is refused either way. The private tier stays refused to all.
+  (define (loaded? n) (and (member n (map extension-name (loaded-extensions))) #t))
+  (define inside "#lang racket/base\n(require rackmac/editor)\n(provide m)\n(define m messages-buffer)\n")
+  (clean!)
+  (write! "ext/own-inside.rkt" inside)
+  (write! "ext/own-doors.rkt" "#lang racket/base\n(require rackmac/api)\n")
+  (write! "ext/own-private.rkt" "#lang racket/base\n(require rackmac/app)\n")
+  (define installed-dir (make-temporary-directory "rackmac-installed~a"))
+  (define installed (build-path installed-dir "pkg-inside.rkt"))
+  (display-to-file inside installed)
+
+  (setting-set! 'own-extensions-use-internals #f)
+  (load-init!)
+  (check-false (loaded? "own-inside") "off (the default): refused, as any third party's")
+  (check-regexp-match #rx"own-inside failed: require: a third-party extension may not require rackmac/editor.*My own extensions may use Rackmac's internal modules"
+                      (buffer-text (messages-buffer)))
+  (check-false (load-extension! installed) "installed, setting off: refused")
+
+  (setting-set! 'own-extensions-use-internals #t)
+  (load-init!)
+  (check-true (loaded? "own-inside") "on: the person's own file loads with the internal tier")
+  (check-true (extension-uses-internals? "own-inside") "and is marked")
+  (check-equal? (for/first ([i (in-list (extension-infos))] #:when (equal? (hash-ref i 'name) "own-inside"))
+                  (hash-ref i 'uses-internals?))
+                #t "List Extensions reads the mark")
+  (check-true (loaded? "own-doors"))
+  (check-false (extension-uses-internals? "own-doors") "a file that keeps to the doors is not marked")
+  (check-false (loaded? "own-private") "the private tier is refused to all")
+  (define e (load-extension! installed))
+  (check-false e "installed, setting on: still refused")
+  (check-false (extension-uses-internals? "pkg-inside"))
+
+  ;; an update that breaks one of them reports it by name
+  (write! "ext/own-inside.rkt" inside "(error 'own-inside \"broke\")\n")
+  (load-init!)
+  (check-regexp-match #rx"own-inside uses Rackmac's internal modules, which may have changed in this update"
+                      (buffer-text (messages-buffer)))
+
+  (setting-set! 'own-extensions-use-internals #f)
+  (delete-directory/files installed-dir)
   (clean!) (load-init!))
 
 (test-case "rule 1's tiers: a built-in keeps the internal tier, and gets the app's instance (rule 2)"

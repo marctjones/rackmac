@@ -13,7 +13,7 @@
           [reload-extensions! (-> void?)]
           [eval-string (-> string? any)]))
 
-;; name, path, meta and counts of one loaded extension, as an immutable hash with immutable copies inside.
+;; name, path, meta, counts and whether it uses internals (#843) of one loaded extension, as an immutable hash with immutable copies inside.
 (define extension-info/c (and/c hash? immutable?))
 
 ;; Copies all the way down: a hash inside is copied too, so no table of the record's own is shared.
@@ -28,7 +28,8 @@
     (hasheq 'name (extension-name e)
             'path (extension-path e)
             'meta (deep-copy (extension-meta e))
-            'counts (deep-copy (extension-counts e)))))
+            'counts (deep-copy (extension-counts e))
+            'uses-internals? (extension-uses-internals? (extension-name e)))))
 
 ;; Reload Extensions. An init.rkt that called this at its top level would reload itself without end, so it is refused
 ;; while an extension is loading (current, and not yet in the loaded list). Since a command runs as its extension

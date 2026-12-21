@@ -353,6 +353,16 @@ as large as it needs to be to be a better emacs than emacs. Rally is a good name
   This replaces "public by default" in `docs/DEVELOPMENT.md` rule 1 for third parties. Enforcing it in the loader is
   part of A6 and is approved; until then it is a rule of review. The stable doors must grow to cover what extensions
   need: a missing door is filed, not worked around.
+- **The person's own code may use internals, behind a setting (owner, decision card, 2026-12-21, #843).** Stability
+  (which modules Rackmac promises to keep) and trust (whose code runs) were one rule; they are two now. The setting
+  `own-extensions-use-internals`, off by default, gives the person's own `init.rkt` and `<config>/ext/` files the
+  internal tier that built-ins have. Each such file that requires an internal module is labelled "uses internals,
+  may break on update" in List Extensions and Explain, and a load failure says so by name. Installed extensions from
+  others keep the stable doors either way, and the private modules stay refused to all. "Own" is decided by folder
+  until extensions can be installed (tech-debt #848); only the person should change the setting (#849). This
+  restores the 12-18 plan's measure for the person's own code ("an extension can do anything a built-in does")
+  without widening any promise: the doors are still the only stable API. Built in `rackmac/eval.rkt`
+  (`internal-tier-loading?`); checked by `tests/ext-loader-test.rkt`.
 - **Formats are native (owner, 2026-12-20).** Every file format Rackmac reads or writes is implemented in Racket.
   pandoc, LibreOffice, Apple's apps and excise are reference renderers for tests and benchmarks only (milestone 106),
   never a runtime path. In-process FFI to a C library is decided case by case; it is approved for PDF rendering.

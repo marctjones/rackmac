@@ -129,6 +129,8 @@
          ;; whose arguments are checked where they are used.
          ;; "What does this do?" and the settings and Languages as data (A4, #619, #653: rackmac/describe.rkt)
          what-does contribution? contribution-role contribution-who contribution-what contribution-site
+         ;; #843: whether one of the person's own extensions uses Rackmac's internal modules (owner.rkt; labelled in Explain)
+         extension-uses-internals?
          setting-names setting-info language-names language-info
          (contract-out
           [rename site-label source-label (-> (or/c srcloc? #f) string?)]

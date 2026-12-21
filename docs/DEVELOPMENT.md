@@ -77,6 +77,15 @@ in `tools/extension-map.rkt`.
    as a built-in) that requires an internal module fails to load, and the Activity log names the module. The stable
    doors are listed once, in `rackmac/doors.rkt`, for the loader and for `tools/door-names.rkt`. Tests load a
    throwaway extension that stands for a built-in with `load-extension! … #:builtin? #t`.
+
+   **The person's own code (owner, 2026-12-21, #843, decisions §15).** The setting
+   `own-extensions-use-internals` ("My own extensions may use Rackmac's internal modules", off by default) gives the
+   person's own files, `init.rkt` and `<config>/ext/`, the internal tier. Each one that requires an internal module
+   is marked (`extension-uses-internals?` in `rackmac/api`) and labelled "uses internals, may break on update" in
+   List Extensions, Explain a Command and What Does This Do?; when one fails to load, the Activity log says it uses
+   internal modules. Any other file a third party loads counts as installed and keeps the stable doors with the
+   setting on. The private tier stays refused. An installer, when there is one, must not put packages in
+   `<config>/ext/`.
 2. **One instance.** The loader's resolver answers any core module or sibling library from the app's registry,
    instantiating it there first when needed; an extension never holds a second copy. Inside `Rackmac.app` a
    built-in's imports are declared from the app's embedded modules before it is attached.
