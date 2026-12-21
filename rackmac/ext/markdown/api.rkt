@@ -37,6 +37,10 @@
          (only-in "md-heading-state.rkt" cycle-heading-keyword-edits heading-line-at?
                   heading-keyword-style-role)
          (only-in "../../../rackmac-markdown/links.rkt" link-target-at resolve-link)
+         ;; the outline grammar (docs/OUTLINE-FORMAT.md): a task's state change on a note's text, contracted there
+         (only-in "../../../rackmac-markdown/outline.rkt" change-task-state task-change? task-change-line task-change-old
+                  task-change-new task-change-kind task-change-keyword task-change-title task-change-id
+                  task-change-repeated?)
          ;; the two pure modules the door re-exports as they are (docs/MARKDOWN-API-DESIGN.md §5): their own files
          ;; stay uncontracted, so md-tables.rkt's calls cost what they cost; the contracts are on this provide
          (only-in "md-outline.rkt" outline-heading? outline-heading-level outline-heading-start outline-heading-end
@@ -108,6 +112,10 @@
  list-enter-edits indent-list-edits outdent-list-edits toggle-task-edits set-task-edits
  ;; ---- front matter, on text (rackmac-markdown/edits.rkt) ------------------------------------------------------
  front-matter-field front-matter-field-edit
+ ;; ---- tasks (rackmac-markdown/outline.rkt): a task moved to another state on line N of a note's text, with
+ ;; the workflow that applies there; repeats advance on the same line. Contracted there; the result's readers bare
+ change-task-state task-change? task-change-line task-change-old task-change-new task-change-kind
+ task-change-keyword task-change-title task-change-id task-change-repeated?
  ;; ---- the heading outline and the pipe-table model (md-outline.rkt, md-table-model.rkt) ----------------------
  ;; the two structs' readers and predicates (the constructors stay in their files) are bare like the nodes
  outline-heading? outline-heading-level outline-heading-start outline-heading-end

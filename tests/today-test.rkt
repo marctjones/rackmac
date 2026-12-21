@@ -32,6 +32,11 @@
                         "- [ ] File the brief due 2027-02-01\n"
                         "- [ ] Read the file\n")))
 (define letter (note! "letter.md" "# Letter\n\n## TODO Draft the letter due 2026-12-20\n"))
+(define plan (note! "plan.md" (string-append "# Plan\n"
+                                             "- [ ] Not yet start 2027-03-01 due 2027-03-10\n"
+                                             "- [ ] Filing due 2027-01-15 warn 4w\n"
+                                             "- [/] Second due 2026-12-22 !2\n"
+                                             "- [ ] First due 2026-12-22 !1\n")))
 
 (define (panel-tree)
   (for/list ([r ((view-rows (panel-view (find-panel 'today))))])
@@ -55,9 +60,12 @@
                     '(("Overdue (1)" (("Call J. Roe" "2026-12-18" "Calls")))
                       ("Today (2)" (("Send the draft" "2026-12-20" "Calls")
                                     ("TODO Draft the letter" "2026-12-20" "Letter")))
-                      ("Next 7 days (1)" (("Book the room" "2026-12-24" "Calls")))
+                      ("Next 7 days (3)" (("First" "2026-12-22" "Plan") ("Second" "2026-12-22" "Plan")
+                                          ("Book the room" "2026-12-24" "Calls")))
+                      ("Coming up (1)" (("Filing" "2027-01-15" "Plan")))
                       ("Later (1)" (("File the brief" "2027-02-01" "Calls")))
-                      ("No date (1)" (("Read the file" "" "Calls")))))))
+                      ("No date (1)" (("Read the file" "" "Calls"))))
+                    "in progress shows; a later start hides a task; warn brings it up; !1 before !2 on a day")))
 
   (test-case "Open goes to the task's line; a group row has nothing to open"
     (define rows ((view-rows (panel-view (find-panel 'today)))))

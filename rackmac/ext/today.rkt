@@ -25,10 +25,11 @@
 ;; ---- grouping (pure) --------------------------------------------------------------------------
 
 ;; The groups, in the order shown.
-(define group-order '(overdue today week later none))
+(define group-order '(overdue today week soon later none))
 (define (group-label g)
   (case g
-    [(overdue) "Overdue"] [(today) "Today"] [(week) "Next 7 days"] [(later) "Later"] [(none) "No date"]))
+    [(overdue) "Overdue"] [(today) "Today"] [(week) "Next 7 days"] [(soon) "Coming up"] [(later) "Later"]
+    [(none) "No date"]))
 
 ;; The date `days` after `today` ("YYYY-MM-DD"), by the calendar (noon avoids daylight-saving edges).
 (define (date-after today days)
@@ -37,19 +38,24 @@
   (date-string (+ noon (* days 86400))))
 
 ;; tasks: index-task values. today: "YYYY-MM-DD". Returns (listof (cons group tasks)), only the groups
-;; that have tasks, in group-order; within a group by due date, then note, then line.
+;; that have tasks, in group-order; within a group by due date, then priority (`!1` first, none last), then
+;; note, then line. A task past the next 7 days whose `warn` reaches today is Coming up (docs/OUTLINE-FORMAT.md).
 (define (today-groups tasks today)
   (define week-end (date-after today 7))
   (define (group-of t)
     (define due (index-task-due t))
+    (define warn (index-task-warn t))
     (cond [(not due) 'none]
           [(string<? due today) 'overdue]
           [(string=? due today) 'today]
           [(string<=? due week-end) 'week]
+          [(and warn (string<=? (date-after due (- warn)) today)) 'soon]
           [else 'later]))
   (define (before? a b)
     (define da (or (index-task-due a) "")) (define db (or (index-task-due b) ""))
+    (define pa (or (index-task-priority a) 6)) (define pb (or (index-task-priority b) 6))
     (cond [(not (string=? da db)) (string<? da db)]
+          [(not (= pa pb)) (< pa pb)]
           [(not (equal? (index-task-path a) (index-task-path b)))
            (string<? (path->string* (index-task-path a)) (path->string* (index-task-path b)))]
           [else (< (index-task-line a) (index-task-line b))]))
@@ -159,8 +165,10 @@
   (if (index-task-keyword t) (format "~a ~a" (index-task-keyword t) text) text))
 
 ;; A group row's data is (group G); a task row's is (task PATH LINE).
+;; Open and in-progress tasks, less those whose `start` date is still ahead (Org's SCHEDULED).
 (define (today-rows)
-  (for/list ([g (in-list (today-groups (library-index-tasks #:state 'open) (today-text)))])
+  (for/list ([g (in-list (today-groups (library-index-tasks #:state '(open in-progress) #:started-by (today-text))
+                                       (today-text)))])
     (panel-row `(group ,(car g))
                (list (format "~a (~a)" (group-label (car g)) (length (cdr g))) "" "")
                `(group ,(car g))
@@ -179,10 +187,11 @@
   (goto-line! line b)
   b)
 
-;; Ticks the task (Markdown's Mark Done: a checkbox is checked, a heading keyword moves on) and saves.
+;; Completes the task and saves: Tasks' Complete Task (the note's workflow, repeats, the activity log) when
+;; Tasks is loaded, else Markdown's Mark Done (a checkbox is checked).
 (define (mark-task-done! path line)
   (open-task! path line)
-  (run-command 'mark-done)
+  (run-command (if (find-command 'complete-task) 'complete-task 'mark-done))
   (run-command 'save))
 
 (define-panel today

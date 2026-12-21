@@ -104,7 +104,11 @@
   [duration-days (-> duration? exact-nonnegative-integer?)]
   [note-workflow (-> (listof (cons/c string? any/c)) workflow?)]
   [outline-items (-> string? (listof outline-item?))]
-  [outline-tasks (-> string? (listof outline-item?))]))
+  [outline-tasks (-> string? (listof outline-item?))]
+  [transition-item-line (-> item-line? workflow? kind/c date/c (values item-line? boolean?))]
+  [change-task-state (-> string? exact-positive-integer? kind/c date/c (or/c task-change? #f))]))
+(provide task-change? task-change-line task-change-old task-change-new task-change-kind task-change-keyword
+         task-change-title task-change-id task-change-repeated?)
 
 ;; ---- workflows -------------------------------------------------------------------------------------------
 
@@ -566,6 +570,55 @@
         (step today)
         (let loop ([d (step base)]) (if (string<=? d today) (loop (step d)) d))))
   (and (or (not (repeat-until r)) (string<=? next (repeat-until r))) next))
+
+;; ---- state changes (docs/OUTLINE-FORMAT.md, sections 4, 5 and 8) ----------------------------------------------
+
+;; The line moved to `kind` on `today`. A checkbox's box changes; a keyword (a heading's, or one after a box)
+;; becomes the first keyword of that kind in the workflow, or goes when the kind has none. Done and cancelled
+;; write `done TODAY`; open and in progress drop `done`. Completing a repeating task (decision 4) instead
+;; advances its dates on the same line and leaves it open; the second value says so.
+(define (transition-item-line l wf kind today)
+  (define r (item-line-field-value l 'every))
+  (define base (or (item-line-field-value l 'due) (item-line-field-value l 'on) (item-line-field-value l 'start)))
+  (define next (and r (eq? kind 'done) (next-repeat-date r (or base today) today)))
+  (cond
+    [next
+     (define shift (date-diff (or base today) next))
+     (define moved
+       (for/fold ([l l]) ([name (in-list '(due on start))])
+         (define d (item-line-field-value l name))
+         (if d (set-item-field l name (date-add-days d shift)) l)))
+     (define dated (if base moved (set-item-field moved 'due next)))
+     (values (set-kind (remove-item-field dated 'done) wf 'open) #t)]
+    [else
+     (define l2 (set-kind l wf kind))
+     (values (if (memq kind '(done cancelled)) (set-item-field l2 'done today) (remove-item-field l2 'done)) #f)]))
+
+(define (set-kind l wf kind)
+  (define kw (item-line-keyword l))
+  (define first-kw (workflow-first wf kind))
+  (define l2 (set-item-box l kind))
+  (cond
+    [(eq? (item-line-form l) 'heading) (if first-kw (set-item-keyword l2 first-kw) l2)]
+    [(and kw (equal? (workflow-kind wf kw) kind)) l2]
+    [kw (set-item-keyword l2 first-kw)]
+    [else l2]))
+
+;; What `change-task-state` did: line (1-based), the old and new line text, the new kind, its keyword, the
+;; task's title and id, and whether a repeat advanced instead.
+(struct task-change (line old new kind keyword title id repeated?) #:transparent)
+
+;; The task on line `line` of the note `text` moved to `kind`, with the workflow that applies there; #f
+;; when that line starts no task.
+(define (change-task-state text line kind today)
+  (define item (for/first ([i (in-list (outline-items text))] #:when (= (outline-item-line i) line)) i))
+  (and item (item-line-task? (outline-item-item item))
+       (let*-values ([(l) (outline-item-item item)]
+                     [(wf) (outline-item-workflow item)]
+                     [(l2 repeated?) (transition-item-line l wf kind today)])
+         (task-change line (item-line->string l) (item-line->string l2) (if repeated? 'done kind)
+                      (or (item-line-keyword l2) (and repeated? (workflow-first wf 'done)))
+                      (item-line-title-text l) (item-line-field-value l 'id) repeated?))))
 
 ;; ---- a whole note ------------------------------------------------------------------------------------------
 

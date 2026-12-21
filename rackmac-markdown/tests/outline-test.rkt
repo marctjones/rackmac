@@ -212,3 +212,46 @@
        [(day) (check-equal? (modulo (date-diff base next) n) 0)]
        [(weekday) (check-true (<= 1 (date-weekday next) 5))]
        [(monday) (check-equal? (date-weekday next) 1)]))))
+
+;; ---- state changes ---------------------------------------------------------------------------------------
+
+(define (moved s kind [today "2027-01-10"] #:workflow [wf builtin-workflow])
+  (define-values (l r?) (transition-item-line (parse-item-line s #:workflow wf) wf kind today))
+  (list (item-line->string l) r?))
+
+(test-case "completing, cancelling, starting and reopening change one line"
+  (check-equal? (moved "- [ ] Call Bob due 2027-01-08" 'done) '("- [x] Call Bob due 2027-01-08 done 2027-01-10" #f))
+  (check-equal? (moved "- [ ] Call Bob {billable=2h}" 'cancelled) '("- [-] Call Bob done 2027-01-10 {billable=2h}" #f))
+  (check-equal? (moved "- [x] Call Bob done 2027-01-09" 'open) '("- [ ] Call Bob" #f))
+  (check-equal? (moved "- [ ] Call Bob" 'in-progress) '("- [/] Call Bob" #f))
+  (check-equal? (moved "## TODO Draft due 2027-01-08" 'done) '("## DONE Draft due 2027-01-08 done 2027-01-10" #f))
+  (check-equal? (moved "## TODO Draft" 'in-progress) '("## DOING Draft" #f))
+  (define wf (parse-workflow "TODO WAITING | | DONE FILED | DROPPED"))
+  (check-equal? (moved "- [ ] WAITING Call Bob" 'done #:workflow wf) '("- [x] DONE Call Bob done 2027-01-10" #f)
+                "the first keyword of the new kind")
+  (check-equal? (moved "- [ ] WAITING Call Bob" 'in-progress #:workflow wf) '("- [/] Call Bob" #f)
+                "a kind with no keyword in this workflow: the keyword goes, the box says it")
+  (check-equal? (moved "- [ ] TODO Call Bob" 'open #:workflow wf) '("- [ ] TODO Call Bob" #f)))
+
+(test-case "completing a repeating task advances its dates on the same line (decision 4)"
+  (check-equal? (moved "- [ ] Rent every month due 2027-01-01" 'done) '("- [ ] Rent every month due 2027-02-01" #t)
+                "late: the next date on the cadence after today")
+  (check-equal? (moved "- [ ] Plants every 2 weeks from done due 2027-01-01" 'done)
+                '("- [ ] Plants every 2 weeks from done due 2027-01-24" #t))
+  (check-equal? (moved "- [/] Report every week start 2027-01-04 due 2027-01-08" 'done)
+                '("- [ ] Report every week start 2027-01-11 due 2027-01-15" #t) "start and due keep their gap")
+  (check-equal? (moved "## DOING Review every week due 2027-01-08" 'done) '("## TODO Review every week due 2027-01-15" #t))
+  (check-equal? (moved "- [ ] Stretch every day" 'done) '("- [ ] Stretch every day due 2027-01-11" #t)
+                "no date: due becomes the next one")
+  (check-equal? (moved "- [ ] Last every year until 2027-06-01 due 2027-01-08" 'done)
+                '("- [x] Last every year until 2027-06-01 due 2027-01-08 done 2027-01-10" #f) "past until: done for good")
+  (check-equal? (moved "- [ ] Rent every month due 2027-01-01" 'cancelled)
+                '("- [-] Rent every month due 2027-01-01 done 2027-01-10" #f) "cancelling ends a repeat"))
+
+(test-case "change-task-state reads the workflow that applies on that line"
+  (define note "---\nworkflow: TODO WAITING | DOING | DONE | CANCELLED\n---\n## WAITING Reply ^r1\n- plain\n")
+  (define c (change-task-state note 4 'done "2027-01-10"))
+  (check-equal? (list (task-change-old c) (task-change-new c) (task-change-keyword c) (task-change-title c) (task-change-id c))
+                '("## WAITING Reply ^r1" "## DONE Reply ^r1 done 2027-01-10" "DONE" "Reply" "r1"))
+  (check-false (change-task-state note 5 'done "2027-01-10") "not a task")
+  (check-false (change-task-state note 2 'done "2027-01-10") "inside front matter"))
