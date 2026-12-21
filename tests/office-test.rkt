@@ -68,8 +68,7 @@
     (define docx (build-path dir "Brief.docx"))
     (export-docx! "# Brief\n\nText.\n" docx)
     (with-output-to-file (build-path dir "Brief.md") (lambda () (display "keep me")))
-    (parameterize ([ask-import-path (lambda () docx)])
-      (run-command 'import-word))
+    (run-command 'import-word (path->string docx))   ; the file it declares (A7), given
     (check-equal? (file->string (build-path dir "Brief.md")) "keep me" "the existing note is untouched")
     (check-true (file-exists? (build-path dir "Brief 2.md")))
     (check-true (regexp-match? #rx"# Brief" (buffer-text (current-buffer))))))

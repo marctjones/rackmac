@@ -125,7 +125,7 @@
                    (length (regexp-match-positions* (regexp (string-append "[(]" (regexp-quote c) "[ )]")) text)))))
 
 ;; ---- F7: the lint's ext rule, and rule 4's order ---------------------------------------------------------------------
-(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority essential?)
+(define builtins-in-order (scan-extensions (build-path rackmac-dir "ext")))   ; (name rel priority)
 (define (rank name) (index-where builtins-in-order (lambda (b) (equal? (car b) name))))
 
 ;; The built-ins whose modules `b`'s modules require (another extension's api.rkt, rule 4), lowest load order first:
@@ -148,7 +148,7 @@
   (define ext-violations
     (filter (lambda (v) (regexp-match? #rx"^rackmac/ext/" (car v))) (violations)))
   (for ([v (in-list ext-violations)]) (printf "migration: F7 ~a -> ~a: ~a\n" (car v) (cadr v) (caddr v)))
-  ;; rule 4: a depended-on built-in has the lower load order (essential first, then priority, then name)
+  ;; rule 4: a depended-on built-in has the lower load order (priority, then name)
   (define order-violations
     (for*/list ([b (in-list builtins-in-order)]
                 [owner (in-list (owners-of b))]
@@ -199,7 +199,10 @@
           (regexp-match* #px"(?m:^[(]define-mode\\s+([^\\s()#]+))" text #:match-select cadr)))
 ;; Read by hand: the symbol is the same word but names no feature (file, name, what it is).
 (define f10-not-feature
-  '(("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
+  '(("doc-style.rkt" "heading-1" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("doc-style.rkt" "heading-2" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("doc-style.rkt" "heading-3" "a role of the shared style sheet, as heading-4 to -6 are; Markdown's commands share the name")
+    ("buffer-api.rkt" "replace" "a decoration kind") ("text-engine/layout.rkt" "replace" "a decoration kind")
     ("text-engine/caret-stops.rkt" "replace" "a decoration kind") ("text-engine/view.rkt" "replace" "a decoration kind")
     ("text-engine/view.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
     ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
@@ -220,11 +223,11 @@
 (define f10-recorded
   '(;; hardening 1's registry is done (2026-12-20): each built-in Language names its kind (define-mode #:kind) and
     ;; Markdown and Docling register their views (register-kind-view!), so document-kind.rkt names none of them.
-    ;; hardening 1: doc-style.rkt's heading-1..3 are Markdown's and Docling's role names (Word styles its own headings)
-    ("doc-style.rkt" "heading-1" 1 1) ("doc-style.rkt" "heading-2" 1 1) ("doc-style.rkt" "heading-3" 1 1)
-    ;; hardening 7, the commands split: the core reaches Base's (or Library's) commands by name
-    ("app.rkt" "about" 2 7) ("command.rkt" "command-palette" 1 7) ("frame.rkt" "new-note" 2 7)
-    ("ui/settings-dialog.rkt" "customize-with-code" 2 7)))
+    ;; hardening 1's last places (2026-12-21): doc-style.rkt's heading-1..3 are the shared style sheet's roles, which
+    ;; every kind maps its headings to (as heading-4..6), so they moved to f10-not-feature with that reason
+    ;; hardening 7 is done (2026-12-21): the core runs roles (command.rkt's register-command-role!), which Base and
+    ;; Library fill with About, Command Palette, Customize with Code and New Note
+    ))
 ;; hardening item 11 is done (2026-12-20): Markdown binds its own keys (lang-markdown-engine.rkt) and Matters, Tags,
 ;; Text tools and Library's Getting Started register their own smoke checks; modes.rkt and smoke.rkt name none.
 (define (hooks-run text) (regexp-match* #px"[(]run-hook\\s+'([^\\s()]+)" text #:match-select cadr))

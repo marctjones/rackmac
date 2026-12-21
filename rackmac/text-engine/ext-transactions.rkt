@@ -111,7 +111,7 @@
     (define slow (argmax cdr timings))
     (define e (car slow))
     (report-extension-problem!
-     'slow (who-of e) (entry-name e)
+     #:ms (cdr slow) 'slow (who-of e) (entry-name e)
      (format "~a: its ~a ~a took ~a ms of one edit (the budget is ~a ms for every extension's ~as together), so typing is slower."
              (who-of e) kind (entry-name e) (real->decimal-string (cdr slow) 1) (real->decimal-string (transaction-budget-ms) 1) kind))))
 

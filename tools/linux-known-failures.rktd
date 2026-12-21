@@ -11,6 +11,7 @@
  ;; Mac-only key rule (Cmd+Option+1, Command-Right) only on the Mac, with the Windows and Linux rule elsewhere.
  ("find-row-test.rkt" "faked Command key: Command-G")
  ("lib-search-test.rkt" "expects the Mac's shortcut label ⇧⌘F; Linux shows Ctrl+Shift+F")
+ ("lib-search-fts4-test.rkt" "runs lib-search-test.rkt's checks, so expects the Mac's shortcut label ⇧⌘F; Linux shows Ctrl+Shift+F")
  ("md-format-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
  ("md-engine-commands-test.rkt" "asserts the Mac's Cmd+Option+1 for Heading 1")
  ("md-toolbar-test.rkt" "expects the Mac's shortcut labels (⌥⌘1) in the Heading popup")
@@ -45,7 +46,6 @@
  ("md-copy-test.rkt" "rich copy: the GTK clipboard has no styled snips (12b item 1)")
  ("lib-watch-test.rkt" "file watching: a descriptor per watched folder is a macOS (kqueue) expectation")
  ("recovery-test.rkt" "a restore failure is reported once per tick, not once: passes or fails with the machine's speed" timing)
- ("scribble-preview-test.rkt" "Racket's error text on Linux keeps the file:line:col prefix the message parser expects gone")
  ("repeat-test.rkt" "the recorder must cost under 1 µs a command" timing)
  ;; Fail on the GitHub Ubuntu runner, pass in a local Ubuntu container with Racket 9.3 (2026-12-20); the job prints
  ;; each failing file's report, which says why.

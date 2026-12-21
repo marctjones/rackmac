@@ -5,6 +5,7 @@
          "command.rkt" "editor.rkt" "frame.rkt" "saving.rkt" "eval.rkt" "theme.rkt" "hook.rkt"
          "appearance.rkt"
          "recovery.rkt"
+         "stop.rkt"                      ; the Stop window for a command that runs too long (A3, #615)
          "ui/settings-dialog.rkt"
          ;; feature modules: one per line, so parallel work doesn't collide here
          "lang-plain-text.rkt"           ; plain text in the new text engine, behind a setting (Phase 3)
@@ -19,7 +20,7 @@
 (builtin-compile-deps)
 
 (define (main args)
-  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and menu-popper slots they fill.
+  ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and file-drop chains they fill.
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
   (load-builtin-extensions!)
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
@@ -28,7 +29,7 @@
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
   ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
   ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
-  (application-about-handler (lambda () (when (find-command 'about) (run-command/safe 'about))))
+  (application-about-handler (lambda () (run-role-command! 'app-about)))
   (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
   (define f (make-main-frame))
   (launch-documents! args #:launch-points? #t)

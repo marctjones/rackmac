@@ -14,13 +14,13 @@
 ;;
 ;; Each entry is (name value): an identifier and one literal datum, never evaluated ('x is read as
 ;; x). Positions are 0-based character offsets, half-open, like rackmac-markdown's and text%'s;
-;; `read-syntax` and the lexer count from 1, hence the sub1s. Comments are found with racket-lexer
-;; by position, and the text is sliced by position; the lexer's own lexeme text is not trusted.
+;; `read-syntax` counts from 1, hence the sub1s. Comments are found by a scanner of their own (comment-spans), and
+;; the text is sliced by position.
 ;;
 ;; The same grammar reads `#lang rackmac/keymap` (rackmac/keymap/shape.rkt): parse-settings takes
 ;; the file's #lang line and its entry shape, and the patches take how an entry is written. Names
 ;; are compared with equal?, so a name may be any datum (a shortcut's is its keys and Language).
-(require racket/list racket/string syntax-color/racket-lexer "../patch.rkt" "shape.rkt")
+(require racket/list racket/string "../patch.rkt" "shape.rkt")
 (provide parse-settings (struct-out entry) (struct-out problem) (struct-out parsed)
          entry-shape parsed-ref parsed-entry
          set-value-edits add-entry-edits remove-entry-edits render-value
@@ -93,17 +93,62 @@
        (values (reverse acc) (problem at (add1 at) (format "could not be read here: ~a" (exn-message r))))]
       [else (loop (cons r acc))])))
 
-;; Comment spans (start . end), 0-based, from body-start on.
+;; Comment spans (start . end), 0-based, from body-start on: each `;` comment to its line's end, and each `#|...|#`
+;; (nested) whole, as racket-lexer marks them 'comment. A scanner of its own rather than racket-lexer, whose module
+;; costs some 150 ms to instantiate at every launch (tools/bench.rkt). It steps over what can hold a `;` or `#|`
+;; without starting a comment: strings and byte strings ("..." with \ escapes), |...| in symbols, and characters
+;; (#\; #\" #\|). An unclosed string or block runs to the end, as the lexer's error token does: no comment after it.
 (define (comment-spans text body-start)
-  (define in (open-input-string text))
-  (port-count-lines! in)
-  (let loop ([acc '()])
-    (define-values (lexeme type paren start end)
-      (with-handlers ([exn:fail? (lambda (x) (values eof 'eof #f #f #f))]) (racket-lexer in)))
+  (define n (string-length text))
+  (define (at i) (and (< i n) (string-ref text i)))
+  (define (line-end i) (let loop ([i i]) (if (or (>= i n) (char=? (string-ref text i) #\newline)) i (loop (add1 i)))))
+  ;; past a "...", from just after its opening quote
+  (define (string-end i)
+    (let loop ([i i])
+      (cond [(>= i n) n]
+            [(char=? (string-ref text i) #\\) (loop (+ i 2))]
+            [(char=? (string-ref text i) #\") (add1 i)]
+            [else (loop (add1 i))])))
+  ;; past a |...|, from just after its opening bar
+  (define (bar-end i)
+    (let loop ([i i]) (cond [(>= i n) n] [(char=? (string-ref text i) #\|) (add1 i)] [else (loop (add1 i))])))
+  ;; past a #|...|#, from just after its opening #|; #f when it never closes
+  (define (block-end i)
+    (let loop ([i i] [depth 1])
+      (cond [(>= i n) #f]
+            [(and (eqv? (at i) #\|) (eqv? (at (add1 i)) #\#))
+             (if (= depth 1) (+ i 2) (loop (+ i 2) (sub1 depth)))]
+            [(and (eqv? (at i) #\#) (eqv? (at (add1 i)) #\|)) (loop (+ i 2) (add1 depth))]
+            [else (loop (add1 i) depth)])))
+  ;; past a character literal, from its #\: a letter runs on through the letters after it (#\newline), anything else
+  ;; is the one character (#\; #\( #\|)
+  (define (char-end i)
+    (define c (at (+ i 2)))
+    (if (and c (char-alphabetic? c))
+        (let loop ([j (+ i 3)]) (if (and (at j) (char-alphabetic? (at j))) (loop (add1 j)) j))
+        (min n (+ i 3))))
+  (define (delimiter? c) (or (char-whitespace? c) (memv c '(#\( #\) #\[ #\] #\{ #\} #\" #\, #\' #\` #\;))))
+  ;; mid?: inside a symbol or number, where # is an ordinary character (sym#|x is one symbol)
+  (let loop ([i 0] [acc '()] [mid? #f])
+    (define c (at i))
+    (define (keep s e) (if (>= s body-start) (cons (cons s e) acc) acc))
     (cond
-      [(eof-object? lexeme) (reverse acc)]
-      [(and (eq? type 'comment) start (>= (sub1 start) body-start)) (loop (cons (cons (sub1 start) (sub1 end)) acc))]
-      [else (loop acc)])))
+      [(not c) (reverse acc)]
+      [(char=? c #\;) (let ([e (line-end i)]) (loop e (keep i e) #f))]
+      [(char=? c #\") (loop (string-end (add1 i)) acc #f)]
+      [(char=? c #\|) (loop (bar-end (add1 i)) acc #t)]
+      [(char=? c #\\) (loop (+ i 2) acc #t)]
+      [(and (char=? c #\#) (not mid?))
+       (case (at (add1 i))
+         [(#\|) (let ([e (block-end (+ i 2))]) (if e (loop e (keep i e) #f) (reverse acc)))]
+         [(#\\) (loop (char-end i) acc #f)]   ; a character: #\; is not a comment
+         [(#\;) (loop (+ i 2) acc #f)]          ; #; comments out a datum: racket-lexer marks it 'sexp-comment
+         [(#\") (loop (string-end (+ i 2)) acc #f)]   ; a byte string
+         [else (loop (add1 i) acc #t)])]
+      [else (loop (add1 i) acc (not (delimiter? c)))])))
+
+;; For tests/settings-grammar-test.rkt, which checks comment-spans against racket-lexer on generated text.
+(module+ for-tests (provide comment-spans))
 
 (define (line-starts text)
   (list->vector (cons 0 (for/list ([c (in-string text)] [i (in-naturals)] #:when (char=? c #\newline)) (add1 i)))))

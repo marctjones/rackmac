@@ -13,7 +13,7 @@
 (require racket/class racket/draw "../rackmac/ext/docling/docling-edit.rkt"
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of) "../rackmac-text/main.rkt"
          (only-in "../rackmac/ext/docling/docling-document.rkt" page-clean-text)
-         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles)
+         (only-in "../rackmac/text-engine/layout.rkt" state-text-styles text-style-runs->vector)
          (only-in "../rackmac/text-engine/view-kinds.rkt" text-style-size text-style-bold? text-style-italic? text-style-color)
          (only-in "../rackmac/text-engine/mark-style.rkt" mark-style? mark-style-underline)
          (only-in "../rackmac/text-engine/document.rkt" engine-view-font engine-document-of)
@@ -44,7 +44,7 @@
 
 (define (style-at b pos)
   (define s (page-state b))
-  (define ts (for/first ([r (in-vector (state-text-styles s))]
+  (define ts (for/first ([r (in-vector (text-style-runs->vector (state-text-styles s)))]
                          #:when (and (<= (vector-ref r 0) pos) (< pos (vector-ref r 1))))
                (vector-ref r 2)))
   (define under? (for*/or ([p (in-list (state-decorations s))]

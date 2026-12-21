@@ -716,6 +716,11 @@
         (set! top-px 0)
         (invalidate!)
         (unless fixed-size (refresh))))
+    ;; After the width changed, the top is moved to the start of the row that now holds it: rows are drawn
+    ;; from `top` down, so a top left mid-row (where a narrower width had broken it) would hide the row's start.
+    (define (snap-top! L)
+      (set! top (row-start (row-containing L top rows-cache)))
+      (set! top-px 0))
     (define/public (current-layout)
       (if decorated? (current-decorated-layout) (current-plain-layout)))
     ;; Decorated or not (the document's kind changed: engine-document%'s set-kind!): the layout, the
@@ -743,6 +748,7 @@
       (define visible (+ left w 200))
       (unless (and L-key (eq? (vector-ref L-key 0) t) (equal? (vector-ref L-key 1) folds) (= (vector-ref L-key 2) w)
                    (= (vector-ref L-key 4) visible))
+        (define rewrapped? (and L-key (not (= (vector-ref L-key 2) w))))
         (define-values (xi ww)
           (cond [prose? (prose-wrap-width (max w 100) font prose-measure centered-inset)]
                 [wrap? (values editor-inset-x (max 40 (- w (* 2 editor-inset-x))))]
@@ -753,7 +759,8 @@
           (set! rows-cache (make-row-index)))
         (set! x-inset xi)
         (set! L (make-lay t folds font #:wrap ww #:visible visible #:widths widths #:spacing line-spacing))
-        (set! L-key (vector t folds w (state-field-ref s fold-field) visible)))
+        (set! L-key (vector t folds w (state-field-ref s fold-field) visible))
+        (when rewrapped? (snap-top! L)))
       L)
     ;; Decorated (F0): the layout is rebuilt when the text, the width or any provider's decorations
     ;; change (each provider's set compared by identity, then what the layout reads by value). The
@@ -767,6 +774,7 @@
       (define visible (+ left w 200))
       (unless (and L-key (eq? (vector-ref L-key 0) t) (= (vector-ref L-key 2) w) (= (vector-ref L-key 4) visible)
                    (= (length sets) (length (vector-ref L-key 3))) (andmap eq? sets (vector-ref L-key 3)))
+        (define rewrapped? (and L-key (not (= (vector-ref L-key 2) w))))
         (define-values (folds specs) (state-replaces s))
         (define styles (current-runs s))
         (define wids (state-widgets s))
@@ -794,7 +802,7 @@
         (cond
           [(not (and L-key (= (vector-ref L-key 2) w) (eqv? (vector-ref L-key 5) ww)
                      (equal? (car (vector-ref L-key 1)) folds)
-                     (or (list? runs-where) (equal? (cdr (vector-ref L-key 1)) styles))))
+                     (or (list? runs-where) (text-style-runs=? (cdr (vector-ref L-key 1)) styles))))
            (set! rows-cache (make-row-index))]
           [(list? runs-where)
            (for ([wn (in-list runs-where)]) (row-index-drop! rows-cache (car wn) (cdr wn)))])
@@ -805,7 +813,8 @@
                           #:specs specs #:styles styles #:widgets wids #:lines lines
                           #:line-layouts (state-line-layout-sets s)
                           #:ctx (hasheq 'resource-dir resource-dir 'font font)))
-        (set! L-key (vector t (cons folds styles) w sets visible ww)))
+        (set! L-key (vector t (cons folds styles) w sets visible ww))
+        (when rewrapped? (snap-top! L)))
       L)
     ;; F0b: the text-style runs, kept from transaction to transaction (doc-changed!) by mapping them
     ;; through each edit (layout.rkt's text-style-runs-update), swept whole only for a state they were
@@ -827,7 +836,8 @@
                              (append where (for/list ([wn (in-list runs-where)])
                                              (cons (changes-map-pos c (car wn) #:side 'before)
                                                    (changes-map-pos c (cdr wn) #:side 'after))))))))
-    (define/public (current-text-styles) (current-runs (view-state)))
+    ;; the runs as a sorted vector of (vector from to style), for tests
+    (define/public (current-text-styles) (text-style-runs->vector (current-runs (view-state))))
     ;; A kind was registered or unregistered (view-kinds.rkt; VIEW-API-A): what was measured or drawn by
     ;; the old one goes, and the next paint lays out and draws the whole view again, as a line spacing
     ;; change does. what: 'kinds, or 'style-source (the text-style runs are swept again too). Only flags

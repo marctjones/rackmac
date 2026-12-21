@@ -235,7 +235,7 @@
 (test-case "fonts of several sizes on one row share a baseline, and their widths are exact sums"
   (define t (string->text "small BIG small"))
   (define st (text-style 2.0 #t #f #f #f))
-  (define L (make-lay t (vector) font #:wrap 2000 #:styles (vector (vector 6 9 st))))
+  (define L (make-lay t (vector) font #:wrap 2000 #:styles (list->rangeset (list (ent 6 9 st)))))
   (define r (layout-row L 0))
   (check-equal? (length (row-segs r)) 3)
   (define big (second (row-segs r)))
@@ -352,3 +352,16 @@
   (check-true (save-buffer! b)) (pump)
   (check-equal? (file->bytes p) bytes0 "the same bytes: line endings and encoding kept, nothing drawn is saved")
   (kill-buffer! b))
+
+;; A view scrolled down a paragraph that a narrow width broke into rows, then widened: the top moves
+;; to the start of the row that now holds it, so the paragraph's start shows (it drew from mid-row before).
+(test-case "after the view widens, the top is the start of the row that holds it"
+  (for ([decorated? (in-list '(#t #f))])
+    (define d (md-doc "Plain words here and more words after them"))
+    (define v (new text-view% [parent hidden] [doc d] [font font] [decorated? decorated?] [resource-dir dir]
+                   [fixed-size (cons 60 40)]))
+    (send v scroll-by! 200)
+    (check-true (> (send v get-top) 0) "the narrow view scrolled into the paragraph")
+    (set-field! fixed-size v (cons 900 500))
+    (send v current-layout)                                 ; what drawing or a click does first
+    (check-equal? (send v get-top) 0 (format "decorated? ~a: one row now, which starts at 0" decorated?))))

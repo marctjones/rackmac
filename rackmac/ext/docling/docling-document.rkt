@@ -33,6 +33,9 @@
   (class engine-document%
     (inherit get-state get-start-position get-end-position insert get-tab)
     (super-new [kind 'docling])
+    ;; The page's edit guard and Backspace handler are made for one view, so it is never split and
+    ;; moves its one view to the window that shows it.
+    (define/override (one-view-reason) "A Docling page can't be split.")
     ;; A backup holds the file: the document's JSON with the edits written in (the tab's codec, as
     ;; Save makes it, cached until the next edit), never the page's rendering. lang-docling.rkt's
     ;; restorer reads it back as a page.

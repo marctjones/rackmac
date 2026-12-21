@@ -329,11 +329,94 @@ jobs:
           path: sweep-logs
           if-no-files-found: ignore
 
+  # Keystroke latency against main (A3, #617): the branch and the base it is compared with (main, or the commit
+  # before on main itself) are timed on this one machine in one job, alternating, by tools/keystroke-ab.rkt. Shared
+  # machines vary 20-50%, so it fails only when the branch is more than 25% slower than the base beyond the A/A
+  # spread. Absolute budgets stay on a fixed machine (the owner's Mac).
+  latency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install GTK and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgtk-3-0t64 fonts-dejavu \
+            || sudo apt-get install -y xvfb xauth libgtk-3-0 fonts-dejavu
+      - name: The base to compare with, in a worktree of its own
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then base=HEAD^; else base=origin/main; fi
+          git worktree add --detach "$RUNNER_TEMP/base" "$base"
+          git -C "$RUNNER_TEMP/base" log -1 --format='base: %h %s'
+      - name: Compile both
+        run: |
+          for t in . "$RUNNER_TEMP/base"; do
+            (cd "$t" && raco make $COMPILE_GLOBS rackmac-text/*.rkt rackmac-markdown/*.rkt)
+          done
+      - name: Plain and formatted keystrokes, base (A) against this commit (B)
+        run: |
+          export RACKMAC_HOME="$(mktemp -d)"
+          for m in plain formatted; do
+            xvfb-run -a racket tools/keystroke-ab.rkt --mode $m --rounds 7 --keys 40 --floor 25 \
+              "$RUNNER_TEMP/base" "$GITHUB_WORKSPACE"
+          done
+      # Absolute numbers for this commit (tools/bench.rkt): startup, memory, large files, keystrokes. Reported in the
+      # run's summary and as an artifact; budgets are for a fixed machine, so this step never fails the job on them.
+      - name: Benchmarks (reported, not gating)
+        continue-on-error: true
+        run: xvfb-run -a racket tools/bench.rkt --rounds 3 --out bench-linux.rktd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench-linux
+          path: bench-linux.rktd
+          if-no-files-found: ignore
+
+  # Idiomatic Racket, reported and never gating (owner, 2026-12-21): raco review over the tree against
+  # tools/review-baseline.rktd, and Resyntax on the modules this push changed (2-3 minutes a file, so at most 8).
+  idiom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: ${{ env.RACKET_VERSION }}
+          variant: CS
+          distribution: full
+      - name: Install raco review and Resyntax
+        run: raco pkg install --auto --batch --skip-installed review resyntax
+      - name: raco review against the baseline
+        run: racket tools/idiom-report.rkt
+      - name: Resyntax on the changed modules
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then base=HEAD^; else base=origin/main; fi
+          files=$(git diff --name-only --diff-filter=AM "$base" -- '*.rkt' | grep -v '^tests/' | head -8)
+          { echo "### Resyntax on changed modules (reported, not gating)"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$files" ]; then echo "No changed module." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          for f in $files; do
+            echo "== $f"
+            out=$(racket -l- resyntax/cli analyze --file "$f" 2>&1) || true
+            echo "$out"
+            n=$(printf '%s\n' "$out" | grep -c . || true)
+            echo "- \`$f\`: $n lines of output (see the job log)" >> "$GITHUB_STEP_SUMMARY"
+          done
+
   # The one check to require in a branch ruleset: it fails if any job above failed or was cancelled
   # (a skipped dependency, e.g. after a failed `build`, also counts as a failure).
   ci-ok:
     if: always()
-    needs: [build, app-tests, library-tests, package-and-app, linux]
+    needs: [build, app-tests, library-tests, package-and-app, linux, latency]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

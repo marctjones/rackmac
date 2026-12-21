@@ -20,7 +20,7 @@
          "platform.rkt" "projection.rkt" "ui/projection-copy.rkt"
          "ui/controls/list.rkt" "ui/controls/text-field.rkt" "ui/controls/simple.rkt"
          (only-in "ui/controls/look.rkt" focus-margin) (only-in "ui/layout.rkt" list-inset))
-(provide pick pick-item-fields picker-list% pick-stages make-stage stage?)
+(provide pick pick-item-fields picker-list% pick-stages make-stage stage? default-rank)
 
 ;; The picker's rows as a list-projection<%> (docs/TEXT-FIRST-SURFACES-DESIGN.md §4): each row's
 ;; columns joined by a tab. The picker is modal, so it handles ⌘C and ⌘A on its list itself

@@ -4,7 +4,9 @@
 ;; be unloaded and a reload replaces it instead of piling up duplicates. Pure (no GUI).
 (require "version.rkt")
 (provide (struct-out extension) current-extension make-extension extension-loaded?
-         register-undo! unload-extension! declare-extension! call-as-extension)
+         register-undo! unload-extension! declare-extension! call-as-extension
+         make-chain chain-add! chain-values chain-first
+         make-registry registry? registry-set! registry-ref registry-keys registry->list)
 
 ;; custodian: what its threads, ports and subprocesses started while loading belong to (eval.rkt sets it), or #f.
 ;; unloaded?: set by `unload-extension!`; an unloaded record is never loaded again (a reload makes a new one).
@@ -65,3 +67,43 @@
   (define e (current-extension))
   (when e
     (set-extension-meta! e (hasheq 'name name 'version version 'requires-api requires 'doc doc))))
+
+;; A chain (hardening 3): what was one slot that a second extension replaced, now an ordered list, the
+;; newest (innermost) first, as key bindings are. Each entry goes at its own extension's unload, whatever
+;; was added before or after it, so unloading one extension never drops or brings back another's entry.
+;; kind names the undo, for extension-counts.
+(struct chain (kind [entries #:mutable]))
+(define (make-chain kind) (chain kind '()))
+(define (chain-add! c v)
+  (define entry (mcons v #f))                ; its own identity, so the same value added twice goes twice
+  (set-chain-entries! c (cons entry (chain-entries c)))
+  (register-undo! (chain-kind c) (lambda () (set-chain-entries! c (remq entry (chain-entries c))))))
+(define (chain-values c) (map mcar (chain-entries c)))
+;; The innermost entry, or #f when the chain is empty.
+(define (chain-first c) (and (pair? (chain-entries c)) (mcar (car (chain-entries c)))))
+
+;; A registry (idiom review C1): a table whose every key is a chain. registry-set! puts a value over the key's
+;; current one; unloading the extension that set it takes only that entry away, so what another extension set
+;; before or after comes back or stays, whatever order they unload in. (A hand-rolled table that saves the old
+;; value and restores it at unload brings back a value whose extension has already gone.) The new registries
+;; are made on it; the older hand-rolled ones move onto it one at a time.
+(struct registry (kind table))   ; table: key -> list of entries, newest first; an entry is (mcons value #f)
+(define (make-registry kind) (registry kind (make-hash)))
+(define (registry-set! r key v)
+  (define entry (mcons v #f))
+  (define t (registry-table r))
+  (hash-set! t key (cons entry (hash-ref t key '())))
+  (register-undo! (registry-kind r)
+                  (lambda ()
+                    (define left (remq entry (hash-ref t key '())))
+                    (if (null? left) (hash-remove! t key) (hash-set! t key left)))))
+;; The value set last for key, or default (a value, or a thunk called) when none is.
+(define (registry-ref r key [default #f])
+  (define es (hash-ref (registry-table r) key '()))
+  (cond [(pair? es) (mcar (car es))]
+        [(procedure? default) (default)]
+        [else default]))
+(define (registry-keys r) (hash-keys (registry-table r)))
+;; (key . value) for every key, each with its current value.
+(define (registry->list r)
+  (for/list ([(k es) (in-hash (registry-table r))]) (cons k (mcar (car es)))))

@@ -17,43 +17,16 @@
 ;; - a local definition inside a body that shadows a top-level name;
 ;; - palette-pick and cheat-sheet-pick (they are the palette), message boxes and the Save panel.
 ;;
-;; The allow-list below is today's list, which is ARGS-SWEEP's work. A command that is not on it
-;; fails the test; so does an entry that is gone, so the list only shrinks, and only on purpose.
+;; R4 reached 0 on 2026-12-21 (A7): no command opens a prompt from its body. The allow-list stays,
+;; empty, so a new entry is a visible, reviewed exception rather than a silent one.
 (require rackunit racket/list racket/path racket/runtime-path racket/string syntax/modread)
 
 (define-runtime-path root "..")
 
-;; quick-open-fallback! (quick-open.rkt) is Quick Open's project picker, moved out of commands.rkt so the Library
-;; needs nothing of it (fast path §4); it is named here so moving it does not hide the prompt from R4.
-(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user quick-open-fallback!))
+(define prompt-callees '(pick get-text-from-user get-file get-choices-from-user))
 
-;; (file command) for every command that opens a prompt from its body. Today's list, after ARGS-SWEEP's
-;; batch 1 (2026-12-18): it only shrinks, and every entry says why it is still here.
-(define allowed
-  '(;; batch 2: these five are in commands.rkt, which WRAP edited; batch 2 converts them after it
-    ("rackmac/ext/base/commands.rkt" quick-open)
-    ("rackmac/ext/base/commands.rkt" set-line-endings)
-    ("rackmac/ext/base/commands.rkt" goto-line)
-    ("rackmac/ext/base/commands.rkt" set-language)
-    ;; batch 2: Find's list half (moved from commands.rkt with the find bar, SHELL-CUT)
-    ("rackmac/ext/find/find-bar.rkt" find)
-    ;; batch 2: needs a #:rank option on ask-choice (its pick ranks rows by recency), and its fallback is commands.rkt's Quick Open
-    ("rackmac/ext/library/folders.rkt" quick-open)
-    ;; stays: the body reads the sidebar's target after asking, and a refresh while the palette is up (the
-    ;; window coming back to the front runs refresh-all!) moves the target to the open document
-    ;; (tests/lib-sidebar-test.rkt "the sidebar's target does not survive a refresh"); needs the target
-    ;; kept or captured when asking starts
-    ("rackmac/ext/library/sidebar.rkt" new-library-folder)
-    ("rackmac/ext/library/sidebar.rkt" rename-library-item)
-    ;; batch 2: needs a file-type filter on ask-file (.docx)
-    ("rackmac/ext/export/office.rkt" import-word)
-    ;; stays: the empty list says "No saved searches yet. Choose Save Search… to add one." and ask-choice says
-    ;; "Nothing to choose from." (needs an empty-state option); and the search's results, a second list, stay a pick
-    ("rackmac/ext/library/saved-searches.rkt" saved-searches)
-    ;; stays: the empty list says "No templates yet…" (the same empty-state option); the title it asks next
-    ;; defaults to the chosen template's name, which a spec cannot see (needs an #:initial that reads an earlier
-    ;; answer); and create-note-from-template! asks it, also for File > New from Template
-    ("rackmac/ext/templates/templates.rkt" new-from-template)))
+;; (file command) for every command allowed to open a prompt from its body. Empty since A7.
+(define allowed '())
 
 ;; ---- the walker -----------------------------------------------------------------------------------
 

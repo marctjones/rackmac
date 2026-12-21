@@ -15,6 +15,8 @@
          "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ui/tokens.rkt" "../rackmac/ui/context-menu.rkt"
          "../rackmac/settings.rkt" "../rackmac/store.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text)
+         (only-in "../rackmac/command.rkt" call-with-answers set-argument-asker! arg-spec-option)
+         (only-in "../rackmac/ui/palette.rkt" ask-in-palette)
          "../rackmac/command.rkt" "../rackmac/keymap.rkt" "../rackmac/hook.rkt" "../rackmac/eval.rkt"
          (only-in "../rackmac/ext/library/ui/start-screen.rkt" sv-item-kind))
 
@@ -250,16 +252,14 @@
 
 (test-case "New Folder… and Rename…"
   (set-library-target! (list 'root (path->string lib)))
-  (parameterize ([ask-library-name (lambda (t p init) "Matters")])
-    (run-command 'new-library-folder))
+  (call-with-answers '("Matters") (lambda () (run-command 'new-library-folder)))   ; its name is declared (A7)
   (check-true (directory-exists? (build-path lib "Matters")))
   (check-not-false (member "Matters" (labels (folders))))
   ;; rename a file that is open: the document follows it
   (define old (build-path lib "b.txt"))
   (define b (open-file! old))
   (set-library-target! (list 'file (path->string old)))
-  (parameterize ([ask-library-name (lambda (t p init) (check-equal? init "b.txt") "Brief.txt")])
-    (run-command 'rename-library-item))
+  (run-command 'rename-library-item "Brief.txt")
   (check-true (file-exists? (build-path lib "Brief.txt")))
   (check-false (file-exists? old))
   (check-equal? (send b get-name) "Brief.txt")
@@ -269,22 +269,26 @@
   (check-false (command-enabled? (find-command 'rename-library-item)))
   (check-false (command-enabled? (find-command 'trash-library-item))))
 
-(test-case "the sidebar's target does not survive a refresh, so New Folder… and Rename… still read it before asking"
-  ;; The window coming back to the front (the palette closing) runs `refresh-all!`. With a document
-  ;; open, that selects the document's row again, and the row selected last is the target. A command
-  ;; that asks first and reads the target afterwards would act on the open document, not on the row
-  ;; that was chosen. This is why those two stay on tests/command-prompt-lint-test.rkt's list; if
-  ;; this check fails because the refresh now keeps the target, convert them (ARGS-SWEEP).
+(test-case "New Folder… acts on the row chosen when it started, though a refresh while it asks moves the target"
+  ;; The window coming back to the front (the palette closing) runs `refresh-all!`. With a document open, that
+  ;; selects the document's row again, and the row selected last is the target. The target is captured when the
+  ;; command starts (add-start-capturer!), so the name it asks for goes to the chosen folder.
   (define open-doc (open-file! (build-path lib "Agenda.md")))
   (set-current-buffer! open-doc)
   (send (panel) refresh-all!)
   (define chosen (list 'folder (path->string (build-path lib "Clients"))))
   (send (folders) select-quietly! (row-for (folders) "Clients"))
   (check-equal? (library-target) chosen "choosing a row makes it the target")
-  (send (panel) refresh-all!)
-  (check-not-equal? (library-target) chosen "a refresh moved the target off the chosen row")
-  (check-equal? (library-target) (list 'file (path->string (build-path lib "Agenda.md")))
-                "to the open document's row")
+  (define initial #f)
+  (set-argument-asker! (lambda (c specs)
+                         (send (panel) refresh-all!)           ; what the palette's closing does
+                         (set! initial (arg-spec-option (car specs) (quote initial)))
+                         (list "Briefs")))
+  (run-command 'new-library-folder)
+  (set-argument-asker! ask-in-palette)
+  (check-not-equal? (library-target) chosen "the refresh did move the target")
+  (check-true (directory-exists? (build-path lib "Clients" "Briefs")) "made in the folder chosen at the start")
+  (check-equal? initial "New Folder" "the suggested name was read from the chosen folder")
   (kill-buffer! open-doc))
 
 (test-case "Move to Trash uses the Finder; if that fails, it asks before deleting"

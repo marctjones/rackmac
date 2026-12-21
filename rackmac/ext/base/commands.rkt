@@ -95,13 +95,13 @@
   (when ps
     (for ([p ps]) (set-current-buffer! (open-file! p)))))
 
-(define-command (quick-open)
+(define-command (quick-open [path (ask-choice "File" project-file-rows #:describe "a file")])
   #:icon "search"
   #:aliases ("find file in project" "fuzzy open" "go to file")
   #:help "Type part of a file name to open it from the current project."
   #:title "Quick Open…" #:menu "File" #:menu-order 12 #:keys ("Mod-Shift-o")
   #:doc "Fuzzy-find a file under the project root (the enclosing git repo, or the file's folder)."
-  (quick-open-fallback!))
+  (quick-open-fallback! path))
 
 (define-command (save)
   #:when (lambda () (and (document-open?) (not ((projection-in-focus)))
@@ -227,7 +227,13 @@
 ;; document already uses so the picker's Detail column shows it.
 (define eol-choices '(("\n" . "LF (Unix, macOS)") ("\r\n" . "CRLF (Windows)") ("\r" . "CR (Classic Mac)")))
 
-(define-command (set-line-endings)
+;; Line Endings' choices, the one in use marked "current". Read each time it asks.
+(define (line-ending-rows)
+  (define current (send (t) local-ref 'eol "\n"))
+  (for/list ([p eol-choices])
+    (list (cdr p) (if (equal? (car p) current) "current" "") (car p))))
+
+(define-command (set-line-endings [choice (ask-choice "Line Endings" line-ending-rows #:describe "line endings")])
   #:when text-document?
   #:aliases ("line endings" "convert line endings" "crlf" "eol")
   #:help "Choose which line-ending characters this document is saved with."
@@ -235,10 +241,7 @@
   #:doc "Sets the document-local `eol` used by save; the file is rewritten with it next Save."
   (define b (t))
   (define current (send b local-ref 'eol "\n"))
-  (define items (for/list ([p eol-choices])
-                  (list (cdr p) (if (equal? (car p) current) "current" "") (car p))))
-  (define choice (pick "Line Endings" items #:detail-heading "In use"))
-  (when (and choice (not (equal? choice current)))
+  (unless (equal? choice current)
     (send b local-set! 'eol choice)
     (send b set-modified #t)
     (run-hook 'status-changed)
@@ -343,6 +346,22 @@ TEMPLATE
   #:help "Run your customization files again, replacing what they registered before."
   #:title "Reload Extensions" #:category "Extensions" #:menu #f
   (reload-extensions!))
+
+(define (extension-rows)
+  (for/list ([e (in-list (extension-infos))])
+    (define n (hash-ref e 'name))
+    (list (format "~a" n) (if (builtin-extension? (format "~a" n)) "built in" "yours") (format "~a" n))))
+
+;; Typing never waits (stage A3): an extension that held typing up is offered here, and a person's own is turned off
+;; by itself at the third time (loader-info.rkt).
+(define-command (turn-off-extension [name (ask-choice "Extension" extension-rows #:describe "an extension")])
+  #:icon "extensions"
+  #:aliases ("disable extension" "stop extension" "extension is slow")
+  #:help "Turn a loaded extension off until Rackmac restarts or Reload Extensions runs."
+  #:title "Turn Off Extension" #:category "Extensions" #:menu #f
+  (if (turn-off-extension! name)
+      (message "~a is off until Rackmac restarts or Reload Extensions runs." name)
+      (message "No extension named ~a is loaded." name)))
 
 (define-command (list-extensions)
   #:icon "extensions"
@@ -472,16 +491,14 @@ TEMPLATE
 
 ;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).
-(define-command (goto-line)
+(define-command (goto-line [n (ask-number "Line" #:min 1 #:max (lambda () (buffer-line-count (t)))
+                                          #:describe "a line number")])
   #:when code-language?
   #:icon "goto"
   #:aliases ("jump to line" "line number" "go to line")
   #:help "Move the cursor to a line number."
   #:title "Go to Line…" #:menu "Edit" #:menu-order 34 #:keys ("Ctrl-g")
-  (define s (get-text-from-user "Go to line" "Line number:" (ui-parent)))
-  (define n (and s (string->number (string-trim s))))
-  (when (and n (exact-positive-integer? n))
-    (goto-line! n)))
+  (goto-line! n))
 
 ;; Lines --------------------------------------------------------------------
 ;; The code editor's line commands. They are the last group of the Edit menu (menu-order 80+),
@@ -848,17 +865,17 @@ TEMPLATE
   (run-hook 'focus-editor)
   (when choice (apply run-command/safe choice)))
 
-(define-command (set-language)
+;; Set Language's choices: each major mode, its name and what it is for. Read each time it asks.
+(define (language-rows)
+  (for/list ([m (all-modes 'major)])
+    (list (mode-display-name (mode-name m)) (mode-doc m) (mode-name m))))
+(define-command (set-language [choice (ask-choice "Language" language-rows #:describe "a Language")])
   #:when text-document?                ; a document a model owns keeps the Language that reads it
   #:icon "language"
   #:aliases ("language mode" "change language" "syntax")
   #:help "Choose what kind of document this is, for coloring and shortcuts."
   #:title "Set Language…" #:menu "View" #:menu-order 51
-  (define items (for/list ([m (all-modes 'major)])
-                  (list (mode-display-name (mode-name m)) (mode-doc m) (mode-name m)
-                        (symbol->string (mode-name m)))))
-  (define choice (pick "Language" items #:detail-heading "About"))
-  (when choice (send (t) set-mode! choice)))
+  (send (t) set-mode! choice))
 
 ;; ---- tools ---------------------------------------------------------------
 
@@ -991,6 +1008,11 @@ TEMPLATE
   #:title "About Rackmac" #:menu "Help" #:menu-order 20
   (message "Rackmac: a notes and documents editor scripted in Racket. Commands: ~a"
            (length (all-commands))))
+
+;; The places the app offers a command (command.rkt's roles, hardening item 7): Base fills three of them.
+(register-command-role! 'app-about 'about)
+(register-command-role! 'palette 'command-palette)
+(register-command-role! 'edit-settings 'customize-with-code)
 
 ;; Names of every command defined above; a test pins this list so a rename cannot slip through.
 ;; By where each was defined, since the modules required above register commands of their own.
