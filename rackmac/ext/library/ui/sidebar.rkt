@@ -151,6 +151,8 @@
 ;; ---- the sidebar ------------------------------------------------------------------------------------
 
 (struct library-sidebar (element recent folders expanded outline linked sections refresh! lists))
+;; A section an extension's 'sidebar panel adds: its rows, its header and list, and the hooks it refreshes on.
+(struct hosted (panel rows element hooks list))
 
 (define recent-shown-count 10)
 (define short-rows 4)            ; Linked From and an extension's section show this many rows, then scroll
@@ -295,33 +297,32 @@
                #:on-activate (lambda (n) (define d (outline-row-data (cadr n))) (when d (open-linked! d)))))
 
   ;; ---- sections from 'sidebar panels ----
-  ;; (list panel rows-signal element hooks), in registration order
+  ;; hosted sections, in registration order
   (define sections (signal '()))
   (define (make-section p)
     (define rows (signal (section-rows p)))
-    (define el
-      (column
-       (header (panel-name p) (panel-title p))
-       (list-view #:name (panel-title p) #:role 'tree #:activate-on 'click #:row-height row-h
+    (define lv
+      (list-view #:name (panel-title p) #:role 'tree #:activate-on 'click #:row-height row-h
                   #:source (signal-map (lambda (rs) (section-source p rs)) rows)
                   #:expanded (signal-map (lambda (rs) (for/hash ([d+r (in-list (flatten-keys rs))]) (values d+r #t))) rows)
                   #:height (fixed-height rows short-rows)
                   #:visible? (open? (panel-name p))
-                  #:on-activate (lambda (r) (unless (string? r) (run-default! p r))))))
+                  #:on-activate (lambda (r) (unless (string? r) (run-default! p r)))))
+    (define el (column (header (panel-name p) (panel-title p)) lv))
     (define hooks (for/list ([h (in-list (view-refresh-on (panel-view p)))])
                     (define proc (lambda _ (signal-set! rows (section-rows p))))
                     (add-hook! h proc)
                     (cons h proc)))
-    (list p rows el hooks))
-  (define (drop-section! s) (for ([h+p (in-list (cadddr s))]) (remove-hook! (car h+p) (cdr h+p))))
+    (hosted p rows el hooks lv))
+  (define (drop-section! s) (for ([h+p (in-list (hosted-hooks s))]) (remove-hook! (car h+p) (cdr h+p))))
   (define (sync-sections!)
     (define wanted (filter (lambda (p) (eq? (view-kind (panel-view p)) 'list)) (panels-for-place 'sidebar)))
     (define now (signal-ref sections))
-    (define keep (for/list ([p (in-list wanted)]) (or (assq p now) (make-section p))))
+    (define keep (for/list ([p (in-list wanted)]) (or (findf (lambda (s) (eq? (hosted-panel s) p)) now) (make-section p))))
     (for ([s (in-list now)] #:unless (memq s keep)) (drop-section! s))
     (signal-set! sections keep))
   (define (refresh-sections!)
-    (for ([s (in-list (signal-ref sections))]) (signal-set! (cadr s) (section-rows (car s)))))
+    (for ([s (in-list (signal-ref sections))]) (signal-set! (hosted-rows s) (section-rows (hosted-panel s)))))
 
   ;; ---- the whole ----
   (define (refresh-modified!) (signal-set! folders (folder-tree-source (signal-ref roots))) (refresh-recent!))
@@ -346,7 +347,7 @@
             filter-row
             (header 'recent "Recent") recent-list
             (header 'folders "Folders") folders-list
-            (signal-view sections (lambda (s) (caddr s)) #:key car #:gap 2)
+            (signal-view sections hosted-element #:key hosted-panel #:gap 2)
             (header 'outline "Outline") outline-list
             (header 'linked-from "Linked From") linked-list))
 
@@ -381,8 +382,8 @@
                      (case name
                        [(recent) recent-list] [(folders) folders-list] [(outline) outline-list]
                        [(linked-from) linked-list] [(filter) filter-row]
-                       [else (for/first ([s (in-list (signal-ref sections))] #:when (eq? (panel-name (car s)) name))
-                               (caddr s))]))))
+                       [else (for/first ([s (in-list (signal-ref sections))] #:when (eq? (panel-name (hosted-panel s)) name))
+                               (hosted-list s))]))))
 
 ;; A section's rows' keys, every level (all of a section's branches start open).
 (define (flatten-keys rs)

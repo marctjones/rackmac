@@ -7,7 +7,7 @@
 ;; Four kinds of tab: a Markdown note in the engine in its Source and in its Formatted view, a Markdown note
 ;; in the engine as it opens, and, as in extension-api-test.rkt, a plain-text engine tab that an extension
 ;; gives Markdown's structure provider.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements on the headless host
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/file racket/list
          "../rackmac/buffer-api.rkt" (only-in "../rackmac/ext/markdown/md-structure.rkt" markdown-structure-provider)
@@ -15,8 +15,8 @@
          (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt")
          (only-in "../rackmac/editor.rkt" open-file! new-buffer! set-current-buffer! kill-buffer! current-buffer)
          (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
-         (only-in "../rackmac/frame.rkt" make-main-frame main-sidebar) "../rackmac/ext/library/sidebar.rkt"
-         (only-in "../rackmac/hook.rkt" add-hook! remove-hook!)
+         "library-sidebar-harness.rkt" "../rackmac/ext/library/sidebar.rkt"
+         (only-in "../rackmac/hook.rkt" add-hook! remove-hook! run-hook)
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
                   "../rackmac/headings.rkt"
          (prefix-in md: (only-in "../rackmac-markdown/headings.rkt" document-headings doc-heading-level
@@ -32,7 +32,7 @@
          (prefix-in eng: (only-in "../rackmac/text-engine/document.rkt" make-engine-state))
          (prefix-in tl: "../rackmac-text/main.rkt"))
 
-(define f (make-main-frame))                ; hidden: show is never called
+(void (test-sidebar))                      ; the Library's sidebar, never shown in a window
 (define dir (make-temporary-file "outline-engines-~a" 'directory))
 (define counter 0)
 
@@ -77,7 +77,7 @@
 (define (headings b)
   (for/list ([h (in-list (buffer-headings b))])
     (list (doc-heading-level h) (doc-heading-start h) (doc-heading-end h) (doc-heading-text h))))
-(define (sidebar-labels) (map outline-row-label (send (send (main-sidebar) get-outline-list) all-rows)))
+(define (sidebar-labels) (outline-labels))
 
 ;; ATX and setext headings, a blank heading, headings nested in a list item and a quote (not in the
 ;; outline, #413), inline markup, and no final newline.
@@ -107,7 +107,7 @@
 (test-case "the sidebar's Outline follows edits: a Formatted-view restyle, an engine edit, a change of view"
   (for ([k (in-list '(formatted engine md-engine source))])
     (define b (tab "# One\n" k))
-    (send (main-sidebar) refresh-outline!)
+    (refresh-sidebar!)
     (check-equal? (sidebar-labels) '("One"))
     (define seen 0)
     (define (note! d) (when (eq? d b) (set! seen (add1 seen))))
@@ -132,15 +132,14 @@
 (test-case "the sidebar follows the caret from the rows it holds, the same section heading-at-caret gives"
   (for ([k (in-list kinds)])
     (define b (tab note k))
-    (send (main-sidebar) refresh-outline!)
-    (define lst (send (main-sidebar) get-outline-list))
+    (refresh-sidebar!)
     (for ([pos (in-range (add1 (string-length note)))])
       (define h (heading-at-caret b pos))
-      (define r (row-at-caret (send lst all-rows) pos))
+      (define r (row-at-caret (outline-rows) pos))
       (check-equal? (and r (outline-row-data r)) h (format "~a: row-at-caret ~a" k pos))
       (set-buffer-selection! pos pos b)
-      (send (main-sidebar) follow-caret!)
-      (when h (check-equal? (outline-row-data (send lst get-selected)) h (format "~a: follow-caret! ~a" k pos))))
+      (run-hook 'status-changed)              ; what the window runs after the caret moves
+      (when h (check-equal? (outline-row-data (outline-selected-row)) h (format "~a: follow-caret! ~a" k pos))))
     (close! b)))
 
 ;; ---- Move Section and Promote / Demote ------------------------------------------------------------

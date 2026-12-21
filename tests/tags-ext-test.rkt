@@ -3,12 +3,13 @@
 ;; sidebar's section host (library/sidebar.rkt, G2's smallest host): it reads only the public API;
 ;; loaded after the sidebar exists, its section appears between Folders and the Outline, shows the
 ;; empty state, refreshes on its own hook, collapses with its state saved under 'tags, opens a note on
-;; Return, sits in Tab order. Headless. Every built-in is a plain module here (rule 6); unloading and reloading Tags
+;; Return, and sits between Folders and the Outline. Headless, on Rally's host. Every built-in is a plain module here (rule 6); unloading and reloading Tags
 ;; is tests/tags-ext-loader-test.rkt's.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements; no racket/gui
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/file racket/list racket/runtime-path racket/gui/base
-         "../rackmac/settings.rkt" "../rackmac/frame.rkt" "../rackmac/editor.rkt"
+(require rackunit racket/class racket/file racket/list racket/runtime-path
+         "library-sidebar-harness.rkt"
+         "../rackmac/settings.rkt" "../rackmac/editor.rkt"
          "../rackmac/hook.rkt" "../rackmac/panel.rkt" "../rackmac/ext/library/index.rkt"
          "../rackmac/ext/library/sidebar.rkt" "../rackmac/ext/library/rows.rkt")
 
@@ -36,31 +37,26 @@
 (enable-library-index! #:file 'memory)
 (check-true (library-index-wait!))
 
-;; The window first, as the app builds it before load-init!: the section arrives through 'panels-changed.
-(define f (make-main-frame))
-(define p (main-sidebar))
-(define (labels) (map outline-row-label (send (send p get-tags-list) all-rows)))
+;; The sidebar first, as the app builds it before load-init!: the section arrives through 'panels-changed.
+(void (test-sidebar))
+(define (labels) (list-labels 'tags))
 
 (test-case "before the extension loads there is no Tags section"
-  (check-false (send p get-tags-list))
-  (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-outline-list)))
+  (check-equal? (shown-list-names) '("Recent" "Folders" "Outline" "Linked From")))
 
-;; Every built-in as a plain module, here, after the window (rule 6: Library's modules are required above, so the
+;; Every built-in as a plain module, here, after the sidebar (rule 6: Library's modules are required above, so the
 ;; built-ins are too, never through the loader, which would make a second Library). Tags registers its section now.
 (define-runtime-path builtins "builtins.rkt")
 (dynamic-require builtins #f)
 
 (test-case "loaded into a sidebar that exists, the section appears between Folders and the Outline"
-  (check-equal? (send p hosted-section-names) '(tags))
-  (define tags (send p get-tags-list))
-  (check-true (is-a? tags outline-list%))
-  (check-eq? (send p next-focus (send p get-folders-list) #f) tags)
-  (check-eq? (send p next-focus tags #f) (send p get-outline-list))
-  (check-eq? (send p next-focus (send p get-outline-list) #t) tags))
+  (check-equal? (shown-list-names) '("Recent" "Folders" "Tags" "Outline" "Linked From")))
 
 (test-case "an empty Library shows the empty state, which cannot be chosen"
   (check-equal? (labels) '("No tags yet."))
-  (check-false (outline-row-selectable? (car (send (send p get-tags-list) all-rows)))))
+  (define before (current-buffer))
+  (activate-row! 'tags (lambda (l) (equal? l "No tags yet.")))
+  (check-eq? (current-buffer) before "choosing the empty state opens nothing"))
 
 (define memo (write! "Memo.md" "# Memo\n\nAbout #Billing.\n"))
 (define plan (write! "Plan.md" "---\ntags: [billing, client]\n---\n# Plan\n"))
@@ -71,18 +67,15 @@
   (run-hook 'library-index-changed (list memo plan))
   (check-equal? (map string-foldcase (labels)) '("#billing  2" "#client  1")))
 
-(test-case "Return on a tag opens its note through the panel's default action"
-  (define tags (send p get-tags-list))
-  (define client (findf (lambda (r) (regexp-match? #rx"client" (outline-row-label r))) (send tags all-rows)))
-  (send tags select-quietly! client)
-  (send p on-subwindow-char tags (new key-event% [key-code #\return]))
+(test-case "a click (or Return) on a tag opens its note through the panel's default action"
+  (activate-row! 'tags (lambda (l) (regexp-match? #rx"client" l)))
   (check-equal? (path->string (send (current-buffer) get-path)) plan))
 
 (test-case "it collapses like the built-in sections, its state saved under its name"
-  (send p toggle-section! 'tags)
+  (press-named! "Tags section")
   (check-not-false (memq 'tags (setting-ref 'library-collapsed-sections)))
-  (check-eq? (send p next-focus (send p get-folders-list) #f) (send p get-outline-list) "a collapsed list is skipped")
-  (send p toggle-section! 'tags)
+  (check-equal? (shown-list-names) '("Recent" "Folders" "Outline" "Linked From") "a collapsed list is hidden")
+  (press-named! "Tags section")
   (check-false (memq 'tags (setting-ref 'library-collapsed-sections))))
 
 (test-case "Search Library's tag: still reads the same tags (core)"

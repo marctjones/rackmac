@@ -4,11 +4,11 @@
 ;; drive the Outline; another Language's provider
 ;; is found through its chain, its own refresh hook rebuilds the Outline through
 ;; 'headings-changed, a Language change refreshes it, and an extension's provider unloads.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the Library's sidebar is Rally elements; no racket/gui
 (require "isolated-home.rkt")
 (require rackunit racket/class racket/list
          "../rackmac/headings.rkt" "../rackmac/ext/library/outline.rkt" "../rackmac/ext/library/sidebar.rkt"
-         "../rackmac/ext/library/rows.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt"
+         "../rackmac/ext/library/rows.rkt" "../rackmac/editor.rkt" "library-sidebar-harness.rkt"
          "../rackmac/hook.rkt" "../rackmac/mode.rkt" "../rackmac/owner.rkt"
          (only-in "../rackmac/buffer-api.rkt" insert-text buffer-length buffer-substring replace-range!)
          (only-in "../rackmac/lang-plain-text.rkt" text-mode-name)
@@ -16,9 +16,8 @@
          (only-in "../rackmac/settings.rkt" setting-set!))
 
 
-(define f (make-main-frame))     ; hidden: show is never called
-(define (outline) (send (main-sidebar) get-outline-list))
-(define (labels) (map outline-row-label (send (outline) all-rows)))
+(void (test-sidebar))             ; the Library's sidebar, never shown in a window
+(define (labels) (outline-labels))
 
 (register-mode! 'outline-parent-mode #:parent text-mode-name #:label "Structured")
 (register-mode! 'outline-child-mode #:parent 'outline-parent-mode #:label "Structured Child")
@@ -39,7 +38,7 @@
   (define b (new-buffer! "md" #:mode 'markdown-mode))
   (insert-text "# Title\n\n## Part\n" b)
   (set-current-buffer! b)
-  (send (main-sidebar) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) '("Title" "Part")))
 
 (test-case "another Language's provider, found through its chain, refreshed by its own hook"
@@ -63,14 +62,14 @@
   (unload-extension! ext)
   (check-false (headings-provider-for 'outline-child-mode) "it unloads with its extension")
   (run-hook 'structured-reparsed b)
-  (send (main-sidebar) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) (list empty-outline-text)))
 
 (test-case "changing a document's Language refreshes the Outline"
   (define b (new-buffer! "switch" #:mode 'markdown-mode))
   (insert-text "# Heading\n" b)
   (set-current-buffer! b)
-  (send (main-sidebar) refresh-outline!)
+  (refresh-sidebar!)
   (check-equal? (labels) '("Heading"))
   (send b set-mode! text-mode-name)
   (check-equal? (labels) (list empty-outline-text) "plain text has no headings provider"))
