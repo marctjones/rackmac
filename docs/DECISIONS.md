@@ -147,3 +147,18 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-18 | Enter and Tab repeat as in Word | PLAN 12-18 |
 | 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
 | 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
+
+## 8. A narrower scope wins before the person's rank (2026-12-21)
+
+**Decision.** When entries compete (key bindings, settings, region behaviour, services), the kernel's one resolver
+takes the entry whose scope is narrowest in the context's chain (region, document, mode, kind, folder, everywhere).
+Only at the same scope does who registered it decide: the person, then trusted code, then services, then built-ins;
+then the newest. See [KERNEL.md](KERNEL.md) §8.4.
+
+**Reason.** It is today's region and mode lookup, so nothing a person sees changes, and modes and regions keep
+working (Tab still indents list items when the person binds Tab everywhere). A person overrides by giving their own
+entry the narrower scope; Explain shows what was shadowed.
+
+**Rejected.** The person's entries first at any scope.
+
+**Where.** Decision card in the thread "Write the kernel specification", answered "Narrower scope first", 15:44 UTC.
