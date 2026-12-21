@@ -436,7 +436,12 @@
                             (send c refresh))
                           (for ([sb (in-list (each-window 'status-bar))]) (send sb refresh))))
 
-    (add-chrome-hook! 'toolbar-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
+    ;; While the loader holds the menus (a load or a reload), the toolbar waits too and is rebuilt once at the end with
+    ;; them (rebuild-menus!): every row it builds is kept (ui/toolbar-panel.rkt, #757), so it must not build one for
+    ;; each registration on the way.
+    (add-chrome-hook! 'toolbar-changed (lambda () (if (menus-held?)
+                                                     (begin (set! toolbars-pending? #t) (defer-menus-rebuild!))
+                                                     (rebuild-toolbars!))))
     ;; the toolbar's icons are drawn in the label colour of the appearance they were made in
     (add-chrome-hook! 'theme-changed (lambda () (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!))))
     ;; The toolbar follows the tab as the menus do (docs/UI-DESIGN.md §2.10.1), at the same moments: a
@@ -835,8 +840,13 @@
 (define (state-for bar)
   (hash-ref! bar-states bar (lambda () (bar-state (make-hash) (make-hash) '() (make-hash) (make-hash)))))
 
+(define toolbars-pending? #f)   ; a toolbar change came while the menus were held
+(define (rebuild-toolbars!) (for ([t (in-list (each-window 'toolbar))]) (send t rebuild!)))
 (define (rebuild-menus!)
   (when (and menu-bar (menus-held?)) (defer-menus-rebuild!))   ; the loader applies the model once when it is done
+  (when (and toolbars-pending? (not (menus-held?)))
+    (set! toolbars-pending? #f)
+    (rebuild-toolbars!))
   (when (and menu-bar (not (menus-held?)))
     (set! built-shape (menu-shape))
     (apply-menu-model! menu-bar (current-menu-model))))

@@ -10,7 +10,7 @@
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does. Each feature's own
 ;; check is registered by the feature (smoke-registry.rkt; hardening item 11) and runs after the core's.
 (require racket/class racket/list racket/string racket/file ffi/unsafe
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" find-mode) (only-in "ui/context-menu.rkt" build-popup-menu editor-menu-groups) (only-in "ui/controls/popup-pool.rkt" popup-closed!)
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" mode-for-path) (only-in "ui/context-menu.rkt" build-popup-menu editor-menu-groups) (only-in "ui/controls/popup-pool.rkt" popup-closed!)
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -204,9 +204,11 @@
 (define switch-slack 8)      ; a cache or two may fill on the first switches; a leak grows with every one
 (define reload-slack 100)    ; the old leak added thousands
 (define (check-handles at-start after-reload)
-  (define kinds (filter values (list (and (find-mode 'markdown-mode) 'markdown-mode) 'text-mode)))
+  ;; tabs of different kinds, so the menus and the toolbar change with each switch: whatever Language opens a .md
+  ;; (none with the built-ins left out), and plain text
+  (define kinds (remove-duplicates (filter values (list (mode-for-path "handles.md") 'text-mode))))
   (define tabs (for/list ([k (in-list kinds)] [i (in-naturals)])
-                 (new-buffer! (format "handles-~a.~a" i (if (eq? k 'markdown-mode) "md" "txt")) #:mode k)))
+                 (new-buffer! (format "handles-~a" i) #:mode k)))
   (define (switch!)                          ; each tab, and its right-click menu built and closed as the GUI does
     (for ([b (in-list tabs)])
       (set-current-buffer! b)

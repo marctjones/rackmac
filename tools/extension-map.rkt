@@ -96,6 +96,7 @@
     "lang/rackmac.rkt"                    ; #lang rackmac, the extension language
     "lang/reader.rkt"                     ; reader for #lang rackmac
     "list-search.rkt"                     ; finding in a list that is not a document
+    "menu-model.rkt"                      ; the menu bar as data, a pure function of the registries (no GUI)
     "menu-registry.rkt"                   ; the menu bar's registries (no GUI)
     "mode.rkt"                            ; major and minor modes
     "modes.rkt"                           ; the built-in modes (racket-mode leaves with Code languages)
@@ -164,6 +165,7 @@
     "ui/controls/group.rkt"               ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/list.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/look.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
+    "ui/controls/popup-pool.rkt"          ; popup menus used again, not one per click (#725)
     "ui/controls/main.rkt"                ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/simple.rkt"              ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/text-block.rkt"          ; Rackmac's own controls (custom controls, 2026-12-13)

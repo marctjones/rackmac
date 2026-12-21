@@ -13,12 +13,21 @@
 (define f (make-main-frame))
 (define bar (send f get-menu-bar))
 
+;; every native window inside the frame now (each canvas and panel is one on Windows; the toolbar's buttons are
+;; canvases, #757)
+(define windows-seen (make-hasheq))
+(define (walk-windows! w)
+  (hash-set! windows-seen w #t)
+  (when (is-a? w area-container<%>) (for ([c (in-list (send w get-children))]) (walk-windows! c))))
+
 ;; every menu% reachable from the bar now, top menus and submenus
 (define seen (make-hasheq))
 (define (walk! m)
   (hash-set! seen m #t)
   (for ([i (in-list (send m get-items))] #:when (is-a? i menu%)) (walk! i)))
-(define (note-menus!) (for ([m (in-list (send bar get-items))]) (walk! m)))
+(define (note-menus!)
+  (for ([m (in-list (send bar get-items))]) (walk! m))
+  (walk-windows! f))
 
 ;; a command in its own menu, registered as a throwaway extension so it can go away again
 (define probe-ext #f)
@@ -29,20 +38,24 @@
 (define (remove-probe!) (unload-extension! probe-ext))
 
 (define (close-all!) (for ([b (in-list (visible-buffers))]) (kill-buffer! b)))
+;; three tabs of different kinds, made once: the rounds switch between them (a tab opened makes its view, which
+;; is not what this counts)
+(close-all!)
+(define tabs (list (new-buffer! "note.md" #:mode 'markdown-mode) (new-buffer! "code.rkt" #:mode 'racket-mode)
+                   (new-buffer! "plain.txt" #:mode 'text-mode)))
 (define (round!)
-  (close-all!) (note-menus!)
-  (set-current-buffer! (new-buffer! "note.md" #:mode 'markdown-mode)) (note-menus!)
-  (set-current-buffer! (new-buffer! "code.rkt" #:mode 'racket-mode)) (note-menus!)
-  (set-current-buffer! (new-buffer! "plain.txt" #:mode 'text-mode)) (note-menus!)
+  (for ([b (in-list tabs)]) (set-current-buffer! b) (note-menus!))
   (add-probe!) (note-menus!)
   (remove-probe!) (note-menus!))
 
-(test-case "switching tabs and a command coming and going make no new menus after the first round"
+(test-case "switching tabs and a command coming and going make no new menus or windows after the first round"
   (round!)
   (define after-first (hash-count seen))
+  (define windows-after-first (hash-count windows-seen))
   (check-true (> after-first 3) "the bar has menus")
   (for ([_ (in-range (string->number (or (getenv "MENU_REUSE_ROUNDS") "100")))]) (round!))
   (check-equal? (hash-count seen) after-first "no menu% was made again")
+  (check-equal? (hash-count windows-seen) windows-after-first "no canvas or panel was made again (the toolbar's rows are kept)")
   (check-eq? (menu-for-title "File") (for/first ([m (in-list (send bar get-items))]
                                                  #:when (equal? (send m get-label) "File")) m)))
 
