@@ -827,7 +827,8 @@
                              (append where (for/list ([wn (in-list runs-where)])
                                              (cons (changes-map-pos c (car wn) #:side 'before)
                                                    (changes-map-pos c (cdr wn) #:side 'after))))))))
-    (define/public (current-text-styles) (current-runs (view-state)))
+    ;; the runs as a sorted vector of (vector from to style), for tests
+    (define/public (current-text-styles) (text-style-runs->vector (current-runs (view-state))))
     ;; A kind was registered or unregistered (view-kinds.rkt; VIEW-API-A): what was measured or drawn by
     ;; the old one goes, and the next paint lays out and draws the whole view again, as a line spacing
     ;; change does. what: 'kinds, or 'style-source (the text-style runs are swept again too). Only flags

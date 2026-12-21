@@ -235,7 +235,7 @@
 (test-case "fonts of several sizes on one row share a baseline, and their widths are exact sums"
   (define t (string->text "small BIG small"))
   (define st (text-style 2.0 #t #f #f #f))
-  (define L (make-lay t (vector) font #:wrap 2000 #:styles (vector (vector 6 9 st))))
+  (define L (make-lay t (vector) font #:wrap 2000 #:styles (list->rangeset (list (ent 6 9 st)))))
   (define r (layout-row L 0))
   (check-equal? (length (row-segs r)) 3)
   (define big (second (row-segs r)))

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Contracts on rackmac/api's door (idiom review E3, E4, E6). add-hook!: a hook nobody declared, or a function that
+;; Contracts on rackmac/api's door (idiom review E3, E4, E6). add-hook!: a hook nobody declared, or a function that cannot take the hook's
 ;; arguments, is the caller's error at the call. Before, either one was a silent no-op or a failure at the first run.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")

@@ -29,7 +29,7 @@
          unfold-effect unfold-hits? decoration-set-unfold   ; F2
          prose-wrap-width
          ;; Phase 4, F0
-         state-replaces state-text-styles state-widgets lay-font-metrics seg-ascent
+         state-replaces state-text-styles text-style-runs->vector state-widgets lay-font-metrics seg-ascent
          lay-replace-spec widget-gap
          ;; F0b
          text-style-runs-update state-line-decorations state-line-layout-sets line-margins label-font label-width margin-gap
@@ -130,15 +130,20 @@
           (values (cons (cons f t) acc) (if (decoration-spec d) (hash-set specs f (decoration-spec d)) specs)))))
   (values (list->vector (reverse units)) specs))
 
-;; Every provider's `mark` decorations whose spec is a text-style, flattened: a sorted vector of
-;; disjoint (vector from to style), where marks overlap their styles merged (text-style-merge,
-;; outer first: the one that starts first, the longer when two start together).
+;; Every provider's `mark` decorations whose spec is a text-style, flattened into runs: disjoint (ent from to
+;; style) in a rangeset (rackmac-text/rangeset.rkt), where marks overlap their styles merged (text-style-merge,
+;; outer first: the one that starts first, the longer when two start together). A rangeset, not a vector, so
+;; text-style-runs-update maps them through an edit in O((k + 1) log n), not a copy of every run (#698).
 (define (state-text-styles s)
-  (list->vector
+  (runs->rangeset
    (sweep-runs (for*/list ([p (in-list (state-decorations s))]
                            [d (in-list (decoration-set->list (cdr p)))]
                            #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
                  d))))
+(define (runs->rangeset rs) (sorted-list->rangeset (for/list ([r (in-list rs)]) (ent (vector-ref r 0) (vector-ref r 1) (vector-ref r 2)))))
+;; The runs as a sorted vector of (vector from to style): for tests and for reading them all.
+(define (text-style-runs->vector rs)
+  (for/vector ([e (in-list (rangeset->list rs))]) (vector (ent-from e) (ent-to e) (ent-value e))))
 ;; The runs of marks ms (text-style marks, any order): a sorted list of disjoint (vector from to style).
 (define (sweep-runs ms)
   (cond
@@ -195,60 +200,51 @@
     [(and (null? windows) (changes-empty? c)) (values runs '())]
     [else
      (define ws (merge-spans windows))
-     ;; Every edit lies inside the windows (they hold the touched lines), so a run that ends before
-     ;; the first window starts is where it was, and one that starts after the last window ends
-     ;; (counted in the old text: that end less the change in length) moved by the change in
-     ;; length: those are copied; only the runs between are mapped, cut and swept.
-     (define lo (car (car ws)))
-     (define hi (cdr (last ws)))
-     (define delta (- (editor-state-length new) (editor-state-length old)))
-     (define n (vector-length runs))
-     (define i0 (first-index n (lambda (i) (> (vector-ref (vector-ref runs i) 1) lo))))
-     (define j0 (max i0 (first-index n (lambda (i) (>= (vector-ref (vector-ref runs i) 0) (- hi delta))))))
-     ;; the neighbours on each side join the middle, so runs that now meet are joined as a sweep joins them
-     (define i1 (max 0 (sub1 i0)))
-     (define j1 (min n (add1 j0)))
-     (define (shift r) (vector (+ (vector-ref r 0) delta) (+ (vector-ref r 1) delta) (vector-ref r 2)))
+     ;; Every run moves through the edit: one wholly after it by its subtree's shift, one that meets it mapped. Inside
+     ;; each window the runs are then swept again from the marks that meet it; outside, the mapped runs stay, cut at
+     ;; the windows' edges, and neighbours of the same style that now meet at an edge are joined, as a sweep joins
+     ;; them. O((k + 1) log n) for k runs met, where a vector was copied whole.
      (define mapped
-       (for*/list ([i (in-range i1 j1)]
-                   [r (in-value (vector-ref runs i))]
-                   [a (in-value (cond [(< i i0) (vector-ref r 0)] [(>= i j0) (+ (vector-ref r 0) delta)]
-                                      [else (changes-map-pos c (vector-ref r 0) #:side 'after)]))]
-                   [b (in-value (cond [(< i i0) (vector-ref r 1)] [(>= i j0) (+ (vector-ref r 1) delta)]
-                                      [else (changes-map-pos c (vector-ref r 1) #:side 'before)]))]
-                   #:when (< a b))
-         (vector a b (vector-ref r 2))))
-     ;; outside the windows, the mapped runs (cut at the windows' edges); inside each, a sweep of
-     ;; the marks that meet it, cut to it
-     (define outside
-       (for*/list ([r (in-list mapped)] [piece (in-list (cut-out r ws))]) piece))
-     (define inside
-       (for*/list ([w (in-list ws)]
-                   [r (in-list (sweep-runs
-                                (for*/list ([p (in-list news)]
-                                            [d (in-list (decorations-in (cdr p) (car w) (max (cdr w) (add1 (car w)))))]
-                                            #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
-                                  d)))]
-                   [a (in-value (max (car w) (vector-ref r 0)))]
-                   [b (in-value (min (cdr w) (vector-ref r 1)))]
-                   #:when (< a b))
-         (vector a b (vector-ref r 2))))
-     (define middle (join-runs (sort (append outside inside) < #:key (lambda (r) (vector-ref r 0)))))
-     (define out (make-vector (+ i1 (length middle) (- n j1)) #f))
-     (vector-copy! out 0 runs 0 i1)
-     (for ([r (in-list middle)] [k (in-naturals i1)]) (vector-set! out k r))
-     ;; past the windows: moved by the change in length, or, for a restyle that changed none (a code
-     ;; coloring result), the very same runs, so a result does not allocate a run per run of the text
-     (if (zero? delta)
-         (vector-copy! out (+ i1 (length middle)) runs j1 n)
-         (for ([i (in-range j1 n)] [k (in-naturals (+ i1 (length middle)))]) (vector-set! out k (shift (vector-ref runs i)))))
+       (if (changes-empty? c)
+           runs
+           (rangeset-map runs c (lambda (e map-pos inside?)
+                                  (define a (map-pos (ent-from e) 'after))
+                                  (define b (map-pos (ent-to e) 'before))
+                                  (and (< a b) (ent a b (ent-value e)))))))
+     (define (resweep rs w)
+       (define a (car w)) (define b (cdr w))
+       (cond
+         [(>= a b) rs]
+         [else
+          (define met (filter (lambda (e) (and (< (ent-from e) b) (> (ent-to e) a))) (rangeset-overlapping rs a b)))
+          (define-values (rs* _) (if (null? met) (values rs '()) (rangeset-remove-starting rs (ent-from (car met)) b)))
+          (define edges
+            (append (if (and (pair? met) (< (ent-from (car met)) a)) (list (ent (ent-from (car met)) a (ent-value (car met)))) '())
+                    (if (and (pair? met) (> (ent-to (last met)) b)) (list (ent b (ent-to (last met)) (ent-value (last met)))) '())))
+          (define inside
+            (for*/list ([r (in-list (sweep-runs
+                                     (for*/list ([p (in-list news)]
+                                                 [d (in-list (decorations-in (cdr p) a (max b (add1 a))))]
+                                                 #:when (and (eq? (decoration-kind d) 'mark) (text-style? (decoration-spec d))))
+                                       d)))]
+                        [x (in-value (max a (vector-ref r 0)))]
+                        [y (in-value (min b (vector-ref r 1)))]
+                        #:when (< x y))
+              (ent x y (vector-ref r 2))))
+          (for/fold ([rs rs*]) ([e (in-list (append edges inside))]) (rangeset-insert rs e))]))
+     ;; the run ending at p and the one starting there, joined when their styles are equal
+     (define (join-at rs p)
+       (define around (rangeset-overlapping rs p p))
+       (define left (findf (lambda (e) (and (= (ent-to e) p) (< (ent-from e) p))) around))
+       (define right (findf (lambda (e) (and (= (ent-from e) p) (> (ent-to e) p))) around))
+       (cond
+         [(and left right (equal? (ent-value left) (ent-value right)))
+          (define-values (rs* _) (rangeset-remove-starting rs (ent-from left) (add1 p)))
+          (rangeset-insert rs* (ent (ent-from left) (ent-to right) (ent-value left)))]
+         [else rs]))
+     (define swept (for/fold ([rs mapped]) ([w (in-list ws)]) (resweep rs w)))
+     (define out (for*/fold ([rs swept]) ([w (in-list ws)] [p (in-list (list (car w) (cdr w)))]) (join-at rs p)))
      (values out ws)]))
-;; The least i in 0..n for which (ok? i) holds, ok? false then true (n when never).
-(define (first-index n ok?)
-  (let loop ([lo 0] [hi n])
-    (if (< lo hi)
-        (let ([mid (quotient (+ lo hi) 2)]) (if (ok? mid) (loop lo mid) (loop (add1 mid) hi)))
-        lo)))
 ;; Spans (cons from to), sorted and merged where they meet or overlap.
 (define (merge-spans spans)
   (let loop ([ss (sort spans < #:key car)] [acc '()])
@@ -257,23 +253,6 @@
       [(and (pair? acc) (<= (car (car ss)) (cdar acc)))
        (loop (cdr ss) (cons (cons (caar acc) (max (cdar acc) (cdr (car ss)))) (cdr acc)))]
       [else (loop (cdr ss) (cons (car ss) acc))])))
-;; Run r less the spans ws (sorted, disjoint): its pieces outside them.
-(define (cut-out r ws)
-  (define a (vector-ref r 0)) (define b (vector-ref r 1)) (define st (vector-ref r 2))
-  (let loop ([a a] [ws ws] [acc '()])
-    (cond
-      [(>= a b) (reverse acc)]
-      [(or (null? ws) (>= (car (car ws)) b)) (reverse (cons (vector a b st) acc))]
-      [(<= (cdr (car ws)) a) (loop a (cdr ws) acc)]
-      [else (loop (max a (cdr (car ws))) (cdr ws) (if (< a (car (car ws))) (cons (vector a (car (car ws)) st) acc) acc))])))
-;; Sorted disjoint runs with neighbours of the same style that meet joined, as a sweep makes them.
-(define (join-runs rs)
-  (reverse
-   (for/fold ([acc '()]) ([r (in-list rs)])
-     (if (and (pair? acc) (= (vector-ref (car acc) 1) (vector-ref r 0)) (equal? (vector-ref (car acc) 2) (vector-ref r 2)))
-         (cons (vector (vector-ref (car acc) 0) (vector-ref r 1) (vector-ref r 2)) (cdr acc))
-         (cons r acc)))))
-
 ;; F0b: every provider's `line` decorations: a vector of (vector pos spec), sorted by position (stable).
 (define (state-line-decorations s)
   (define ls (for*/list ([p (in-list (state-decorations s))]
@@ -333,7 +312,7 @@
 
 (define (make-lay text folds font #:wrap [wrap #f] #:visible [visible 4000] #:widths [widths (make-hasheqv)]
                   #:leading [leading 1.25] #:spacing [spacing #f]
-                  #:specs [specs (hasheqv)] #:styles [styles (vector)] #:widgets [widgets (vector)]
+                  #:specs [specs (hasheqv)] #:styles [styles empty-rangeset] #:widgets [widgets (vector)]
                   #:ctx [ctx (hasheq)] #:font-widths [fw (make-hasheq)] #:lines [lines (vector)]
                   #:line-layouts [line-sets '()])
   (define g (measure-gfx))
@@ -460,22 +439,9 @@
 
 ;; The text style at pos: (values style-or-#f end), end where it stops holding (+inf.0: never).
 (define (style-at L pos)
-  (define v (lay-styles L))
-  (define n (vector-length v))
-  (cond
-    [(zero? n) (values #f +inf.0)]
-    [else
-     (let loop ([lo 0] [hi n])                ; the first run whose `to` is > pos
-       (if (< lo hi)
-           (let ([mid (quotient (+ lo hi) 2)])
-             (if (> (vector-ref (vector-ref v mid) 1) pos) (loop lo mid) (loop (add1 mid) hi)))
-           (cond
-             [(= lo n) (values #f +inf.0)]
-             [else
-              (define r (vector-ref v lo))
-              (if (<= (vector-ref r 0) pos)
-                  (values (vector-ref r 2) (vector-ref r 1))
-                  (values #f (vector-ref r 0)))])))]))
+  (define-values (hit next) (rangeset-at (lay-styles L) pos))
+  (cond [hit (values (ent-value hit) (ent-to hit))]
+        [else (values #f (or next +inf.0))]))
 
 ;; The widgets at positions from <= p < to (p <= to for the document's last row), not hidden by a
 ;; replaced unit (strictly inside one): a list of (vector spec w h).

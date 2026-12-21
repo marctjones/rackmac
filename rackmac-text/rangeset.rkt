@@ -11,7 +11,7 @@
 (require "changes.rkt")
 (provide (struct-out ent) rangeset? empty-rangeset rangeset-insert rangeset-insert* rangeset->list
          rangeset-count rangeset-overlapping rangeset-map rangeset-filter rangeset-max-depth
-         list->rangeset rangeset-remove-starting)
+         list->rangeset sorted-list->rangeset rangeset-remove-starting rangeset-at)
 
 (struct ent (from to value) #:transparent)
 ;; ent is in this node's frame: its real positions add this node's delta and every ancestor's.
@@ -108,6 +108,16 @@
   (rangeset (insert (rangeset-root s) e)))
 (define (rangeset-insert* s es) (for/fold ([s s]) ([e es]) (rangeset-insert s e)))
 (define (list->rangeset es) (rangeset-insert* empty-rangeset es))
+;; From ranges already in order of their starts: built balanced in one pass, O(n), not n inserts.
+(define (sorted-list->rangeset es)
+  (define v (list->vector es))
+  (for ([i (in-range 1 (vector-length v))])
+    (unless (<= (ent-from (vector-ref v (sub1 i))) (ent-from (vector-ref v i)))
+      (raise-argument-error 'sorted-list->rangeset "ranges in order of their starts" es)))
+  (rangeset (let build ([lo 0] [hi (vector-length v)])
+              (and (< lo hi)
+                   (let ([mid (quotient (+ lo hi) 2)])
+                     (mk (build lo mid) (vector-ref v mid) (build (add1 mid) hi)))))))
 
 (define (rangeset-count s) (sz (rangeset-root s)))
 (define (rangeset-max-depth s) (h (rangeset-root s)))
@@ -170,6 +180,19 @@
                        (if e2 (insert t e2) t)))
       (values (join2 left** (shift right delta)) #f)))
   (rangeset root))
+
+;; For disjoint ranges (text-style runs): the range with from <= pos < to, or #f, and the least start after
+;; pos, or #f. One walk down, O(log n).
+(define (rangeset-at s pos)
+  (let walk ([t (rangeset-root s)] [d 0] [hit #f] [next #f])
+    (cond
+      [(not t) (values hit next)]
+      [else
+       (define d* (+ d (rnode-delta t)))
+       (define e (shift-ent (rnode-ent t) d*))
+       (if (<= (ent-from e) pos)
+           (walk (rnode-right t) d* (if (< pos (ent-to e)) e hit) next)
+           (walk (rnode-left t) d* hit (ent-from e)))])))
 
 ;; Every broken invariant, as strings; '() when the tree is sound (for tests).
 (provide rangeset-invariant-errors)
