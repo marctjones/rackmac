@@ -9,7 +9,8 @@
 (require "isolated-home.rkt")
 (require rackunit racket/math racket/class racket/gui/base racket/list racket/string racket/file racket/runtime-path
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic
-         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt" "../rackmac/command.rkt"
+         "../rackmac/ext/base/commands.rkt" "../rackmac/editor.rkt" "../rackmac/frame.rkt" "../rackmac/ext/find/find-bar.rkt"
+         (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window) "../rackmac/command.rkt"
          "../rackmac/mode.rkt" "../rackmac/document-view.rkt" "../rackmac/ext/word/docx-document.rkt" (only-in "../rackmac/buffer-caret.rkt" buffer-text)
          "../rackmac/ext/word/docx-view.rkt" "../rackmac/ext/word/docx-banner.rkt" "../rackmac/ext/word/docx-render.rkt"
          "../rackmac/ext/word/lang-docx.rkt" "../rackmac/ext/base/status-defaults.rkt" "../rackmac/headings.rkt"
@@ -18,7 +19,7 @@
                   page-geometry-width page-geometry-left page-geometry-right page-geometry-text-width)
          (only-in "../rackmac/ui/tokens.rkt" set-appearance! token-hex)
          (only-in "../rackmac/ext/word/docx-theme.rkt" docx-palette)
-         (only-in "../rackmac/hook.rkt" run-hook)
+         (only-in "../rackmac/hook.rkt" run-hook error-reporter)
          (only-in "../rackmac/settings.rkt" setting-set!))
 
 (define-runtime-path corpus "../rackmac-docx/tests/corpus")
@@ -26,6 +27,8 @@
 (define contract (build-path corpus "pandoc-contract.docx"))
 
 (define f (make-main-frame))                ; hidden: show is never called
+;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state (#831)
+(set-current-bars-window! (make-bars-window))
 (set-appearance! 'light)                    ; attribute values below are the file's own, not adapted for dark
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
 (define copied '())
@@ -291,6 +294,12 @@
   (check-regexp-match #rx"^This Word document could not be read" (send b read-only-reason))
   (check-equal? (send (main-tabs) get-children) (list (main-canvas)))
   (check-equal? (send b file-bytes) #"PK\3\4word/ not really a zip")
+  ;; the tab has no document: commands ask the tab why it is read-only, nothing is raised (#832)
+  (define reported '())
+  (parameterize ([error-reporter (lambda (who e) (set! reported (cons who reported)))])
+    (for ([c (in-list (all-commands))]) (command-enabled? c)))
+  (check-equal? reported '() "no command's state raised")
+  (check-false (command-enabled? (find-command 'toggle-bold)) "read-only: Bold is off")
   (kill-buffer! b)
   (delete-file p))
 

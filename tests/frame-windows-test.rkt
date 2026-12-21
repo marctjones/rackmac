@@ -14,11 +14,24 @@
          (only-in "../rackmac/document-view.rkt" buffer-document)
          (only-in "../rackmac/text-engine/document.rkt" engine-document-of))
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/tables/lang-table.rkt")
+         (only-in "../rackmac/ext/tables/table-document.rkt" table-view-maker)
          (only-in "../rackmac/hook.rkt" run-hook) (only-in "../rackmac/theme.rkt" canvas-background)
          (only-in "../rackmac/panel.rkt" register-panel! unregister-panel! list-view)
          (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for)
          (only-in "../rackmac/command.rkt" register-command!) (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
          (only-in "../rackmac/toolbar.rkt" add-toolbar-item!) "../rackmac/ui/panels-gui.rkt")
+
+;; The racket/gui shell under test (frame.rkt, removed with #793) can't show Rally's data grid, the table view
+;; table-grid.rkt installs; these cases test which window holds a document's views, not the grid, so a table's
+;; view here is a plain panel that answers what table-document% sends its view.
+(define test-table-view%
+  (class panel%
+    (super-new)
+    (define/public (refresh!) (void))
+    (define/public (show-selection!) (void))
+    (define/public (focus-grid!) (void))
+    (define/public (release!) (void))))
+(table-view-maker (lambda (doc parent) (new test-table-view% [parent parent])))
 
 (define (note text)
   (define b (new-buffer! "w.md" #:mode 'markdown-mode))

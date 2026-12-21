@@ -4,10 +4,11 @@
 ;;   gui MS              requiring racket/gui/base (Racket's own GUI library, before any of Rackmac)
 ;;   require MS          requiring rackmac/app.rkt after it (the core and the libraries it names), compiled code only
 ;;   mem-core MB         memory in use after that, after a major collection
-;;   builtins MS         loading every built-in extension, in one batch as a launch does
+;;   builtins MS         loading the built-ins a launch loads, in one batch: those that load on first use (#618) wait
 ;;   builtin NAME MS     each one's share of that (eval.rkt's builtin-load-times), in load order
 ;;   builtins-gc MS      of which the garbage collector's time (a major collection lands on whichever built-in is loading)
 ;;   mem-builtins MB     memory in use after the built-ins, after a major collection
+;;   deferred MS         after the launch is ready: loading those that waited (app.rkt queues it after the first paint)
 (require "../tests/no-front.rkt")   ; first: never take keyboard focus
 (require racket/path)
 
@@ -28,6 +29,7 @@
 
 (define eval.rkt (build-path tree "rackmac" "eval.rkt"))
 (define load-builtin-extensions! (dynamic-require eval.rkt 'load-builtin-extensions!))
+((dynamic-require eval.rkt 'defer-builtins!))   ; as app.rkt's main: Word, Docling, Publishing wait (#618)
 (define all-t0 (current-inexact-milliseconds))
 (define gc0 (current-gc-milliseconds))
 (void (load-builtin-extensions!))   ; one batch, as a launch loads them (a batch per built-in would build 18 namespaces)
@@ -52,4 +54,7 @@
 (launch-documents! (list (path->string note)))
 (printf "documents ~a\n" (ms-since d0))
 (printf "ready-at ~a\n" (real->decimal-string (current-inexact-milliseconds) 1))
+(define l0 (current-inexact-milliseconds))
+((dynamic-require eval.rkt 'load-deferred-builtins!))
+(printf "deferred ~a\n" (ms-since l0))
 (delete-file note)
