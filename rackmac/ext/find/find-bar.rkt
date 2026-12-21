@@ -10,7 +10,7 @@
 (require racket/class racket/contract/base
          "find-session.rkt" "find-bar-view.rkt"
          (only-in "../../window-bars.rkt" window-bar register-bar! main-bar bar-shown? set-bar-shown! focus-editor!)
-         (only-in "../../command.rkt" define-command text-prompt)
+         (only-in "../../command.rkt" define-command run-command ask-text)
          (only-in "../../document-kind.rkt" document-open? editable-document?)
          (only-in "../../editor.rkt" message current-document)
          (only-in "../../projection.rkt" list-projection<%>)
@@ -30,8 +30,7 @@
   [replace-all! (-> void?)]
   [set-find-options! (->* (string?) (#:replace (or/c #f string?) #:match-case? any/c #:whole-word? any/c
                                      #:regex? any/c #:in-selection? any/c)
-                          void?)]
-  [ask-find-in-list (parameter/c (-> string? (or/c #f string?)))]))
+                          void?)]))
 
 ;; ---- the bar in the window -------------------------------------------------------------------
 
@@ -76,9 +75,6 @@
 
 ;; ---- Find's commands ---------------------------------------------------------------------------
 
-;; Find in a list asks for the words (a parameter, so tests answer it).
-(define ask-find-in-list
-  (make-parameter (lambda (title) (text-prompt "Find" (format "Find in ~a:" title) ""))))
 
 ;; A document may be editable yet refuse typing (a .docx, its `typing-refusal`); Replace types, so
 ;; it asks. The same test as commands.rkt's.
@@ -94,11 +90,19 @@
   #:title "Find…" #:menu "Edit" #:menu-order 30 #:keys ("Mod-f")
   (define p ((projection-in-focus)))
   (cond [(not p) (show-find-bar! #f)]
-        [(is-a? p list-projection<%>)
-         (define q ((ask-find-in-list) (send p projection-title)))
-         (when (and q (not (string=? q "")))
-           (unless (search-list! p q) (message "No rows match \"~a\"." q)))]
+        [(is-a? p list-projection<%>) (run-command 'find-in-list)]   ; which declares the text it asks for (A7)
         [else (message "This list cannot be searched.")]))
+;; Find, in a list that has the keyboard (the Library's, a picker's): the text is declared, so the palette, a
+;; recording and a test give it the same way. The list is read when it runs, after asking.
+(define-command (find-in-list [q (ask-text "Find in list" #:describe "the text to find")])
+  #:when (lambda () (is-a? ((projection-in-focus)) list-projection<%>))
+  #:aliases ("search list")
+  #:help "Search the list that has the keyboard."
+  #:title "Find in List…" #:menu #f
+  (define p ((projection-in-focus)))
+  (cond [(not (is-a? p list-projection<%>)) (message "No list has the keyboard.")]
+        [(search-list! p q) (void)]
+        [else (message "No rows match \"~a\"." q)]))
 (define-command (replace)
   #:when (lambda () (and (editable-document?) (typing-allowed?) (not ((projection-in-focus)))))
   #:icon "replace"

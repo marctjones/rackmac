@@ -224,17 +224,18 @@
 
 (test-case "clicking Ln/Col opens Go to Line"
   (doc "hello")
-  (check-eq? (with-dialog line-one! (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
+  ;; Go to Line declares its line number (A7): answered here, the command runs, so its before-command hook fires.
+  (check-eq? (call-with-answers '(1) (lambda () (before-command-of (lambda () (click-segment! 'line-col)))))
              'goto-line))
 
 (test-case "clicking Language opens the Language picker"
   (doc "hello")
-  (check-eq? (with-dialog escape! (lambda () (before-command-of (lambda () (click-segment! 'language)))))
+  (check-eq? (call-with-answers '(text-mode) (lambda () (before-command-of (lambda () (click-segment! 'language)))))
              'set-language))
 
 (test-case "clicking the line-ending segment opens Line Endings"
   (doc "hello")
-  (check-eq? (with-dialog escape! (lambda () (before-command-of (lambda () (click-segment! 'eol)))))
+  (check-eq? (call-with-answers '("\n") (lambda () (before-command-of (lambda () (click-segment! 'eol)))))
              'set-line-endings))
 
 (test-case "clicking the encoding segment shows the encoding"
@@ -307,7 +308,7 @@
   (doc "hello")
   (send sb on-char (new key-event% [key-code 'right]))       ; the first clickable segment: Ln/Col
   (check-eq? (before-command-of
-              (lambda () (with-dialog line-one! (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
+              (lambda () (call-with-answers '(1) (lambda () (send sb on-char (new key-event% [key-code #\return]))))))
              'goto-line))
 
 ;; ---- nothing open (first live look, 2026-09-26: "0 words · Plain Text · 100%") ----------------

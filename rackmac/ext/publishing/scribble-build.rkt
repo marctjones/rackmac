@@ -108,17 +108,28 @@
   ;; Bounded: once the worker is gone its pipes close, but nothing here may wait forever.
   (lambda () (sync/timeout 5 t) (bytes->string/utf-8 (get-output-bytes keep) #\?)))
 
-;; Resident set size of `pid` in MB, or #f when ps cannot say (the process is gone).
+;; Resident set size of `pid` in MB, or #f when it cannot be read (the process is gone). ps on macOS and Linux;
+;; on Windows, which has no ps, tasklist's "Mem Usage" (the working set), so the ceiling holds there too (#630).
 (define (process-rss-mb pid)
   (with-handlers ([exn:fail? (lambda (e) #f)])
+    (define windows? (eq? (system-type 'os) 'windows))
     (define-values (sp out in err)
       (parameterize ([subprocess-group-enabled #f])
-        (subprocess #f #f #f "/bin/ps" "-o" "rss=" "-p" (number->string pid))))
+        (if windows?
+            (subprocess #f #f #f (or (find-executable-path "tasklist.exe") "C:\\Windows\\System32\\tasklist.exe")
+                        "/FI" (format "PID eq ~a" pid) "/FO" "CSV" "/NH")
+            (subprocess #f #f #f "/bin/ps" "-o" "rss=" "-p" (number->string pid)))))
     (close-output-port in)
     (define text (if (sync/timeout 2 sp) (port->string out) (begin (subprocess-kill sp #t) "")))
     (close-input-port out) (close-input-port err)
     (subprocess-wait sp)
-    (define kb (string->number (string-trim text)))
+    (define kb
+      (if windows?
+          ;; "racket.exe","1234","Console","1","45,678 K": the last field, its digits (a thousands separator may be
+          ;; a comma, a dot or a space, by locale)
+          (let ([m (regexp-match #rx"\"([0-9][^\"]*) K\"[ \r\n]*$" text)])
+            (and m (string->number (regexp-replace* #rx"[^0-9]" (cadr m) ""))))
+          (string->number (string-trim text))))
     (and kb (/ kb 1024.0))))
 
 (define (kill! sp)

@@ -169,14 +169,13 @@
   (define lst (new rows-list%))
   (define copied '())
   (parameterize ([projection-in-focus (lambda () lst)]
-                 [projection-clipboard-writer (lambda (s time) (set! copied (cons s copied)))]
-                 [ask-find-in-list (lambda (title) "smith")])
+                 [projection-clipboard-writer (lambda (s time) (set! copied (cons s copied)))])
     (run-command 'select-all)
     (check-true (get-field all? lst))
     (check-equal? (get-field selection d) '() "the document's selection is left alone")
     (run-command 'copy)
     (check-equal? (car copied) "Acme.md\nSmith memo.md\nNotes.md")
-    (run-command 'find)
+    (call-with-answers '("smith") (lambda () (run-command 'find)))   ; Find in List declares its text (A7)
     (check-equal? (get-field sel lst) "Smith memo.md")
     (check-false (enabled? 'save) "a list is not a file")
     (run-command 'save)
@@ -192,6 +191,6 @@
   (for ([n builtin-command-names]) (check-true (srcloc? (definition-site 'command n)) (format "~a" n))))
 
 (test-case "Explain a Command says where the command was defined"
-  (check-regexp-match #rx"Defined in rackmac/ext/base/commands[.]rkt, line [0-9]+" (command-description 'copy))
+  (check-regexp-match #rx"Defined in rackmac/ext/base/edit-commands[.]rkt, line [0-9]+" (command-description 'copy))
   (check-regexp-match #rx"Defined in rackmac/ext/base/commands[.]rkt, line [0-9]+" (command-description 'go-to-tab-3))
-  (check-regexp-match #rx"^rackmac/ext/base/commands[.]rkt, line [0-9]+$" ((command-site-label) 'copy) "the palette's footer"))
+  (check-regexp-match #rx"^rackmac/ext/base/edit-commands[.]rkt, line [0-9]+$" ((command-site-label) 'copy) "the palette's footer"))

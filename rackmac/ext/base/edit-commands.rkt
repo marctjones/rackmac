@@ -160,7 +160,8 @@
 
 ;; Code only, as docs/UI-DESIGN.md §2.7 says: a note has no line numbers to go to (the status
 ;; bar's Ln/Col segment, which opens this, already shows for code documents only).
-(define-command (goto-line [n (ask-number "Line number" #:min 1 #:describe "a line number")])
+(define-command (goto-line [n (ask-number "Line" #:min 1 #:max (lambda () (buffer-line-count (t)))
+                                          #:describe "a line number")])
   #:when code-language?
   #:icon "goto"
   #:aliases ("jump to line" "line number" "go to line")

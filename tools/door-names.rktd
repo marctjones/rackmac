@@ -123,6 +123,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?
@@ -243,6 +244,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -267,6 +269,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string
@@ -717,6 +720,7 @@
   dynamic-object/c
   dynamic-send
   dynamic-set-field!
+  earlier-answer
   editor-state-length
   editor-state?
   engine-field?
@@ -838,6 +842,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -862,6 +867,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string

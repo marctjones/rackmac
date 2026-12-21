@@ -22,7 +22,13 @@
   (define p (build-path home rel))
   (make-directory* (path-only p))
   (display-to-file (apply string-append lines) p #:exists 'truncate))
-(define (clean!) (delete-directory/files home #:must-exist? #f) (make-directory* home))
+;; Everything in the home but the Library's index, which the loaded Library keeps open: Windows refuses to delete an
+;; open file (#628), and the index is not what these tests are about.
+(define (clean!)
+  (make-directory* home)
+  (for ([p (in-list (directory-list home #:build? #t))]
+        #:unless (regexp-match? #rx"^library-index" (path->string (file-name-from-path p))))
+    (delete-directory/files p #:must-exist? #f)))
 
 ;; ---- 1. a folder is an extension -------------------------------------------------------------------------------
 
@@ -41,6 +47,40 @@
   (check-false (findf (lambda (e) (member (extension-name e) '("no-main" "helper"))) (loaded-extensions)))
   (clean!) (load-init!)
   (check-false (find-command 'elt-folder-cmd) "reloading without the folder takes its command away"))
+
+(test-case "a person's extension requires another's api.rkt: it loads, goes with it, and nothing else of it is reachable"
+  ;; Hardening 13 (a), #643: rule 4 for a person's own ext/, in a fresh RACKMAC_HOME, through load-init!.
+  (clean!)
+  (write! "ext/pa/api.rkt" "#lang racket/base\n(provide pa-token)\n(define pa-token (gensym 'pa))\n")
+  (write! "ext/pa/helper.rkt" "#lang racket/base\n(provide pa-secret)\n(define pa-secret 1)\n")
+  (write! "ext/pa/main.rkt" "#lang racket/base\n(require rackmac/api)\n(define-command (pa-cmd) #:menu #f (void))\n")
+  (write! "ext/pb/main.rkt" "#lang racket/base\n(require rackmac/api \"../pa/api.rkt\")\n(provide seen)\n"
+          "(define seen pa-token)\n(define-command (pb-cmd) #:menu #f (void))\n")
+  (write! "ext/pc/main.rkt" "#lang racket/base\n(require rackmac/api \"../pa/helper.rkt\")\n"
+          "(define-command (pc-cmd) #:menu #f (void))\n")
+  (define said '())
+  (define (echo! s) (set! said (cons s said)))
+  (add-hook! 'echo echo!)
+  (load-init!)
+  (remove-hook! 'echo echo!)
+  (define (named n) (findf (lambda (e) (equal? (extension-name e) n)) (loaded-extensions)))
+  (check-not-false (named "pb") "pb loads with pa's api.rkt")
+  (check-true (symbol? (extension-ref "pb" 'seen)) "and sees pa's token")
+  (check-equal? (map extension-name (extension-dependents (named "pa"))) '("pb") "pb depends on pa")
+  (check-false (named "pc") "pc may not require pa's helper.rkt")
+  (check-false (find-command 'pc-cmd))
+  (check-not-false (for/or ([s (in-list said)]) (regexp-match? #rx"helper[.]rkt" s))
+                   (format "the refusal names the file: ~s" said))
+  (check-equal? (map extension-name (unload-extension/dependents! (named "pa"))) '("pa" "pb")
+                "unloading pa takes pb with it")
+  (check-false (named "pb"))
+  (check-false (find-command 'pb-cmd))
+  ;; left out: pa's folder is gone, so pb is not loaded either, and says why in the Activity log only
+  (delete-directory/files (build-path home "ext" "pa"))
+  (load-init!)
+  (check-false (named "pb") "pb is left out with pa")
+  (check-false (find-command 'pb-cmd))
+  (clean!) (load-init!))
 
 (test-case "the lint: a folder's modules require each other; another extension only through its api.rkt"
   (check-false (edge-rule "rackmac/ext/text-tools/main.rkt" "rackmac/ext/text-tools/links.rkt"))
@@ -71,21 +111,21 @@
   (check-not-false (member "matters" on-disk))
   (check-not-false (member "tags" on-disk)))
 
-(test-case "load order: essential first, then priority, then name; a folder needs main.rkt"
+(test-case "load order: priority, then name; a folder needs main.rkt"
   (define dir (make-temporary-file "rackmac-ext~a" 'directory))
   (define (put! rel text) (make-directory* (path-only (build-path dir rel))) (display-to-file text (build-path dir rel)))
   (put! "zeta.rkt" "#lang racket/base\n")
   (put! "alpha.rkt" "#lang racket/base\n")
   (put! "early.rkt" "#lang racket/base\n(module load-order racket/base (provide priority) (define priority 10))\n")
   (put! "recovery/main.rkt"
-        "#lang racket/base\n(module load-order racket/base (provide priority essential?) (define priority 500) (define essential? #t))\n")
+        "#lang racket/base\n(module load-order racket/base (provide priority) (define priority 5))\n")
   (put! "loose/helper.rkt" "#lang racket/base\n")
   (put! "compiled/x_rkt.zo" "")
   (check-equal? (scan-extensions dir)
-                '(("recovery" "ext/recovery/main.rkt" 500 #t)
-                  ("early" "ext/early.rkt" 10 #f)
-                  ("alpha" "ext/alpha.rkt" 100 #f)
-                  ("zeta" "ext/zeta.rkt" 100 #f)))
+                '(("recovery" "ext/recovery/main.rkt" 5)
+                  ("early" "ext/early.rkt" 10)
+                  ("alpha" "ext/alpha.rkt" 100)
+                  ("zeta" "ext/zeta.rkt" 100)))
   (delete-directory/files dir))
 
 (test-case "raco make of the app compiles every built-in: app.rkt's compile-deps submodule imports each"

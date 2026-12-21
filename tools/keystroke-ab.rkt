@@ -2,7 +2,8 @@
 ;; One A/B timing tool for the keystroke gates (docs/HARD-PARTS-PLAN-2026-12-19.md §3.3): "no slower than
 ;; `main` beyond the A/A spread" measured the same way every time, at the same load.
 ;;
-;;   racket tools/keystroke-ab.rkt [--mode plain|formatted|carets N|launch] [--rounds R] [--keys K] WORKTREE-A WORKTREE-B
+;;   racket tools/keystroke-ab.rkt [--mode plain|formatted|carets N|launch] [--rounds R] [--keys K] [--floor PCT]
+;;                                 WORKTREE-A WORKTREE-B
 ;;
 ;; What is timed, in a fresh process per measurement, from each worktree's own code (tools/keystroke-ab-worker.rkt
 ;; loads the tree's modules by path, so a tree needs no copy of this tool):
@@ -19,7 +20,7 @@
 ;; after 5 not counted); a side's figure is the median of its rounds, A's being A and A' pooled. The A/A spread is |median A - median A'|:
 ;; the same tree measured twice, so the noise the comparison has to beat. Verdict: B is "no slower than A beyond
 ;; the A/A spread" when median B - median A is at most the spread (or 2% of A, 5% for launch, whichever is larger: a lucky
-;; spread near zero is not a gate). Exit 0 for that verdict, 1 for the other, 2 when a tree does not support the mode.
+;; spread near zero is not a gate; --floor sets that percentage, as CI does). Exit 0 for that verdict, 1 for the other, 2 when a tree does not support the mode.
 (require racket/list racket/string racket/port racket/file racket/system racket/runtime-path racket/cmdline)
 
 (provide median summarize verdict-for)
@@ -97,7 +98,7 @@
           [else (cons (car l) (loop (cdr l)))])))
 
 (module+ main
-  (define mode 'plain) (define n 100) (define rounds 7) (define keys 40)
+  (define mode 'plain) (define n 100) (define rounds 7) (define keys 40) (define floor-pct #f)
   (define trees
     (command-line
      #:argv (merge-carets-arg (vector->list (current-command-line-arguments)))
@@ -107,8 +108,11 @@
      [("--carets") c "How many carets, for --mode carets (default 100)" (set! n (string->number c))]
      [("--rounds") r "Rounds (default 7)" (set! rounds (string->number r))]
      [("--keys") k "Keystrokes per measurement (default 40; ignored by launch)" (set! keys (string->number k))]
+     [("--floor") f "The least spread B is allowed, in % of A (default 2, 5 for launch; CI's shared machines use 25)"
+                  (set! floor-pct (string->number f))]
      #:args (a b) (list a b)))
   (unless (memq mode '(plain formatted carets launch)) (error 'keystroke-ab "unknown mode ~a" mode))
+  (define (pct) (or floor-pct (if (eq? mode 'launch) 5 2)))
   (define a (path->complete-path (car trees)))
   (define b (path->complete-path (cadr trees)))
   (define load-before (load-average))
@@ -129,12 +133,12 @@
      (exit 2)]
     [else
      (define-values (ma mb ma2 spread raw) (summarize (hash-ref results 'A) (hash-ref results 'B) (hash-ref results 'A2)
-                                                           #:floor (if (eq? mode 'launch) 0.05 0.02)))
+                                                           #:floor (/ (pct) 100.0)))
      (define verdict (verdict-for ma mb spread))
      (define unit (if (eq? mode 'launch) "ms per launch" "ms per keystroke"))
      (printf "mode ~a, ~a rounds~a, ~a\n" label rounds (if (eq? mode 'launch) "" (format " of ~a keystrokes" keys)) unit)
      (printf "A  ~a  (A and A' pooled)\nB  ~a\nA' ~a  (A again, alone)\n" (fmt ma) (fmt mb) (fmt ma2))
-     (printf "A/A spread ~a (raw ~a; floor ~a% of A)\nB - A      ~a\n" (fmt spread) (fmt raw) (if (eq? mode 'launch) 5 2) (fmt (- mb ma)))
+     (printf "A/A spread ~a (raw ~a; floor ~a% of A)\nB - A      ~a\n" (fmt spread) (fmt raw) (pct) (fmt (- mb ma)))
      (printf "load average before ~a, after ~a\n" load-before (load-average))
      (printf "verdict: ~a\n" (if (eq? verdict 'ok)
                                  "B no slower than A beyond the A/A spread"

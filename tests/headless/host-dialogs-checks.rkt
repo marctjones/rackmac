@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Run by tests/host-dialogs-test.rkt in a process of its own with RALLY_HOST=headless: Save's
 ;; prompts, the picker and the recovery dialog on Rally's headless host, with racket/gui never loaded.
+(require "../isolated-home.rkt")   ; first: before any ../../rackmac module reads a setting (RACKMAC_TEST in the sweep)
 (require rackunit racket/class racket/list
          "../../rackmac/host.rkt" "../../rackmac/saving.rkt" "../../rackmac/picker.rkt"
          "../../rackmac/ui/recovery-dialog.rkt"
