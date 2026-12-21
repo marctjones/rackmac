@@ -204,6 +204,8 @@
     ("text-engine/view-core.rkt" "paste" "the user event of an edit") ("text-engine/document.rkt" "paste" "the user event of an edit")
     ("ui/controls/text-field.rkt" "paste" "the user event of an edit")
     ("picker.rkt" "page-up" "a key the picker's field binds") ("picker.rkt" "page-down" "a key the picker's field binds")
+    ("host.rkt" "save" "the file dialog's mode, 'open or 'save")
+    ("rally-app.rkt" "page-up" "a key name: Rally spells the keymap's pageup page-up") ("rally-app.rkt" "page-down" "a key name: Rally spells the keymap's pagedown page-down")
     ("ui/controls/field-model.rkt" "word-left" "a caret move") ("ui/controls/field-model.rkt" "word-right" "a caret move")
     ("ui/controls/text-field.rkt" "word-left" "a caret move") ("ui/controls/text-field.rkt" "word-right" "a caret move")
     ;; Closing (2026-12-20): read by hand, core operations (the core types, undoes and saves with every built-in left

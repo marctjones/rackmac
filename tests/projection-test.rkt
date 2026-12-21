@@ -4,9 +4,10 @@
 ;; as text (indented by depth, a tab between columns), their selection, Select All and Find; the
 ;; picker's own ⌘C and ⌘A; the last list with the keyboard; and Open as Document, in the palette
 ;; and the Library's right-click menu.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/class racket/gui/base racket/list "picker-driver.rkt" (only-in "../rally/input.rkt" shortcut-mod)
          "../rackmac/projection.rkt" "../rackmac/ui/projection-copy.rkt" "../rackmac/ext/base/projection-commands.rkt"
          "../rackmac/ext/library/ui/sidebar.rkt" "../rackmac/ui/bench-list.rkt" "../rackmac/ext/library/ui/outline.rkt" "../rackmac/picker.rkt"
          "../rackmac/editor.rkt" "../rackmac/command.rkt" "../rackmac/context-menu.rkt"
@@ -79,37 +80,22 @@
                            (context-item-command it)))
                    "in the Library's right-click menu"))
 
-;; ---- the picker, through its real modal dialog -------------------------------------------------
+;; ---- the picker, through its real window -----------------------------------------------------
 
 (define items '(("Save" "⌘S" save) ("Save As…" "⇧⌘S" save-as) ("Undo" "⌘Z" undo)))
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
-(define (key ch) (if (mac?) (new key-event% [key-code ch] [meta-down #t]) (new key-event% [key-code ch] [control-down #t])))
 (define (run-pick script)
-  (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d (first (send d get-children)))
-                              (send d show #f)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (begin0 (pick "Commands" items #:detail-heading "Shortcut")
-          (send step stop)
-          (send watchdog stop)))
+  (run-picker (lambda () (pick "Commands" items #:detail-heading "Shortcut"))
+              (lambda (lb) (script lb) (send lb key! 'escape))))
 
 (test-case "the picker's rows: ⌘C copies the highlighted row, ⌘A then ⌘C copies them all, Find moves"
   (set! copied '())
   (define seen #f)
-  (run-pick (lambda (d lb)
+  (run-pick (lambda (lb)
               (set! seen (list (is-a? lb list-projection<%>) (send lb projection-title) (send lb projection-text)))
               (send lb focus-list!)                    ; ⌘C and ⌘A copy the list when it has the keyboard
-              (send lb on-char (key #\c))
-              (send lb on-char (key #\a))
-              (send lb on-char (key #\c))
+              (send lb key! #\c #:mods (list shortcut-mod))
+              (send lb key! #\a #:mods (list shortcut-mod))
+              (send lb key! #\c #:mods (list shortcut-mod))
               (send lb projection-find! "undo")
               (set! seen (append seen (list (send lb projection-selected-text))))))
   (check-equal? seen (list #t "Commands" "Save\t⌘S\nSave As…\t⇧⌘S\nUndo\t⌘Z" "Undo\t⌘Z"))

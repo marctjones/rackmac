@@ -20,7 +20,8 @@
 ;;             `pure-support`, the GUI-free modules those depend on that carry no label (listed below).
 ;;   engine    rackmac/text-engine/ without its format modules, plus ui/tokens.rkt, theme.rkt (the faces and
 ;;             size), ui/icons.rkt, ui/controls/ (Rackmac's theme over rally's controls), and rally/ (the widget
-;;             toolkit and its drawing layer, gfx.rkt: a library that requires nothing of the app).
+;;             toolkit and its drawing layer, gfx.rkt: a library that requires nothing of the app), and host.rkt
+;;             (Rally's host services, named for the core).
 ;;             The canvas, layout, marks and structure: may use text, libs, pure; nothing of the app.
 ;;   shell     the editor's own state and registries that formats and features register into
 ;;             (editor, buffer, buffer-api, modes, document-kind, status, toolbar, input ...). Not in
@@ -177,7 +178,7 @@
   (list (layer 'text     0 "rackmac-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'libs     1 "rackmac-markdown/, rackmac-docx/, rackmac-lens/ and their shims: same rule, may use text")
         (layer 'pure     2 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
-        (layer 'engine   3 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/")
+        (layer 'engine   3 "text-engine/ without its formats, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    4 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")
         (layer 'formats  5 "one file format each: Markdown, Docling, Word, tables and CSV, code, the style sheet")
         (layer 'features 6 "everything else, including api.rkt, lang/*, the Languages and app.rkt")
@@ -232,6 +233,9 @@
     [(regexp-match? #rx"^rackmac/ui/controls/" rel) 'engine]
     ;; the widget toolkit, a library of its own that requires nothing of the app: drawn controls, with the engine
     [(regexp-match? #rx"^rally/" rel) 'engine]
+    ;; Rally's host services (clipboard, timers, the OS's dialogs) as the core names them: it requires
+    ;; nothing but rally/, so the engine and everything above may use it
+    [(equal? rel "rackmac/host.rkt") 'engine]
     [(or (member rel pure-support) (member rel (labelled-set))) 'pure]
     [(member rel shell-modules) 'shell]
     [(regexp-match? #rx"^rackmac/(md-[^/]*|docling[^/]*|docx-[^/]*|table[^/]*|code|strike|doc-style)([.]rkt|/.*)$" rel) 'formats]

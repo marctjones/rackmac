@@ -4,14 +4,14 @@
 ;; when one has; Find asks for the words and selects the next row with them, and Find Next and Find
 ;; Previous step on with the same words. Core (fast path §4): Base's commands (commands.rkt) and
 ;; Find's (ui/find-bar.rkt, which asks for the words) both use it, so neither requires the other.
-(require racket/class racket/gui/base "projection.rkt")
+(require racket/class "projection.rkt")
 (provide projection-in-focus search-list! find-in-list!)
 
-;; The list with the keyboard, if any: the focused control when it is a text projection, else #f. A
+;; The list with the keyboard, if any: a thunk -> the focused text projection, else #f. The object
+;; with the keyboard comes from projection.rkt's focused-object, whose reader the host installs. A
 ;; parameter so tests can stand in for the keyboard focus, which a hidden window never has.
 (define (focused-projection)
-  (define w (get-top-level-focus-window))
-  (define o (and w (send w get-focus-object)))
+  (define o (focused-object))
   (and o (is-a? o text-projection<%>) o))
 (define projection-in-focus (make-parameter focused-projection))
 

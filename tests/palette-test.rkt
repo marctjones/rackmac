@@ -1,43 +1,23 @@
 #lang racket/base
-;; Drives the restyled command palette and the shortcut cheat sheet with the same
-;; polling-timer technique as picker-test.rkt: no fixed sleeps, and a watchdog closes the
-;; modal dialog so a regression fails instead of hanging. docs/UI-DESIGN.md §2, §7.3;
+;; Drives the restyled command palette and the shortcut cheat sheet through picker-driver.rkt, as
+;; picker-test.rkt does: no fixed sleeps, and a watchdog closes the picker so a regression fails
+;; instead of hanging. docs/UI-DESIGN.md §2, §7.3;
 ;; issues #257, #30, #31, #39.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
 (require (only-in "../rackmac/mode.rkt" find-mode))
 (require (only-in racket/string string-split))
 (require (only-in "../rackmac/buffer-api.rkt" buffer-length insert-text buffer-selection-start buffer-selection-end set-buffer-selection!))
-(require rackunit racket/class racket/gui/base racket/list
+(require rackunit racket/class racket/list "picker-driver.rkt"
          "../rackmac/picker.rkt" "../rackmac/command.rkt" "../rackmac/ext/base/commands.rkt"
          "../rackmac/editor.rkt" "../rackmac/ui/palette.rkt")
 
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
-(define (key code) (new key-event% [key-code code]))
-
-;; Polls until the modal dialog opened by `thunk` is actually up, runs `script` once, and has
-;; a watchdog so a regression fails instead of hanging.
-(define (run-dialog thunk script)
-  (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (begin0 (thunk)
-          (send step stop)
-          (send watchdog stop)))
-
-;; The dialog holds one Rally surface (picker-surface%), which answers what it shows.
-(define (tf-of d) (car (send d get-children)))
-(define (footer d) (send (tf-of d) get-footer))
-(define (type! d q) (send (tf-of d) type! q))
+;; The picker's session (picker-session%) answers what it shows and takes its keys.
+(define (run-dialog thunk script) (run-picker thunk script))
+(define (footer d) (send d get-footer))
+(define (type! d q) (send d type! q))
 
 ;; ---- placement (pure) ------------------------------------------------------
 
@@ -106,10 +86,10 @@
       (check-regexp-match #rx"move.*run.*close" (footer d))
       (type! d "zoom")
       (define before (footer d))
-      (send (tf-of d) on-char (key 'down))
+      (send d key! 'down)
       (define after (footer d))
       (check-not-equal? before after "moving the selection changes the footer")
-      (send (tf-of d) on-char (key 'escape))))))
+      (send d key! 'escape)))))
 
 ;; FIX-LIVE-1: the palette dims what does not apply instead of only ordering it last.
 (test-case "an inapplicable command's item says so, and an applicable one's does too"
@@ -129,13 +109,13 @@
     (lambda () (run-command 'command-palette))
     (lambda (d)
       (type! d "toggle comment")
-      (check-true (send (tf-of d) row-dimmed? 0) "the row is drawn in the disabled ink")
+      (check-true (send d row-dimmed? 0) "the row is drawn in the disabled ink")
       (check-regexp-match #rx"Does not apply here" (footer d))
       (type! d "")
       (type! d "zoom in")
-      (check-false (send (tf-of d) row-dimmed? 0) "an applicable command is lit")
+      (check-false (send d row-dimmed? 0) "an applicable command is lit")
       (check-false (regexp-match? #rx"Does not apply here" (footer d)))
-      (send (tf-of d) on-char (key 'escape))))))
+      (send d key! 'escape)))))
 
 (test-case "the footer updates on a mouse selection too"
   (void
@@ -144,10 +124,10 @@
     (lambda (d)
       (type! d "zoom")
       (define before (footer d))
-      (send (tf-of d) select-row! 1)
+      (send d select-row! 1)
       (define after (footer d))
       (check-not-equal? before after "a mouse selection change updates the footer too")
-      (send (tf-of d) on-char (key 'escape))))))
+      (send d key! 'escape)))))
 
 (test-case "no-results state: a helpful row, and Enter does nothing (returns #f)"
   (check-false
@@ -155,9 +135,9 @@
     (lambda () (palette-pick "Command Palette" (palette-items)))
     (lambda (d)
       (type! d "zzzzqqqqnomatch")
-      (check-regexp-match #rx"No commands match 'zzzzqqqqnomatch'" (send (tf-of d) get-empty-text))
+      (check-regexp-match #rx"No commands match 'zzzzqqqqnomatch'" (send d get-empty-text))
       (check-regexp-match #rx"Check the spelling" (footer d))
-      (send (tf-of d) on-char (key #\return))))))
+      (send d key! 'enter)))))
 
 (test-case "Enter in the palette runs the highlighted command"
   (define b (new-buffer! "palette-enter-test"))
@@ -168,7 +148,7 @@
    (lambda () (run-command 'command-palette))
    (lambda (d)
      (type! d "select all")
-     (send (tf-of d) on-char (key #\return))))
+     (send d key! 'enter)))
   (check-equal? (buffer-selection-start b) 0)
   (check-equal? (buffer-selection-end b) (buffer-length b)))
 
@@ -179,15 +159,15 @@
    (run-dialog
     (lambda () (run-command 'set-language))
     (lambda (d)
-      (check-false (send (tf-of d) has-footer?) "no footer line when #:footer is not given")
-      (send (tf-of d) on-char (key 'escape))))))
+      (check-false (send d has-footer?) "no footer line when #:footer is not given")
+      (send d key! 'escape)))))
 
 (test-case "the Line Endings picker still works"
   (void
    (run-dialog
     (lambda () (run-command 'set-line-endings))
     (lambda (d)
-      (send (tf-of d) on-char (key 'escape))))))
+      (send d key! 'escape)))))
 
 ;; ---- the shortcut cheat sheet (#39) -----------------------------------------
 
@@ -199,13 +179,13 @@
    (run-dialog
     (lambda () (cheat-sheet-pick))
     (lambda (d)
-      (define s (tf-of d))
+      (define s d)
       (define before (send s get-row-count))
       (type! d "paste")
       (check-equal? (send s get-row-count) 1)
       (check-equal? (car (string-split (send s get-row 0) "\t")) "Paste")
       (check-true (> before 1) "more than one shortcut is listed before filtering")
-      (send (tf-of d) on-char (key 'escape))))))
+      (send d key! 'escape)))))
 
 (test-case "Enter in the cheat sheet runs the selected command"
   (check-eq?
@@ -213,5 +193,5 @@
     (lambda () (cheat-sheet-pick))
     (lambda (d)
       (type! d "select all")
-      (send (tf-of d) on-char (key #\return))))
+      (send d key! 'enter)))
    'select-all))

@@ -16,7 +16,9 @@
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt") (only-in "../rackmac/ext/tables/lang-table.rkt")
          (only-in "../rackmac/hook.rkt" run-hook) (only-in "../rackmac/theme.rkt" canvas-background)
          (only-in "../rackmac/panel.rkt" register-panel! unregister-panel! list-view)
-         (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for))
+         (only-in "../rackmac/panels.rkt" set-panel-shown! panel-view-for)
+         (only-in "../rackmac/command.rkt" register-command!) (only-in "../rackmac/owner.rkt" make-extension current-extension unload-extension!)
+         (only-in "../rackmac/toolbar.rkt" add-toolbar-item!) "../rackmac/ui/panels-gui.rkt")
 
 (define (note text)
   (define b (new-buffer! "w.md" #:mode 'markdown-mode))
@@ -161,10 +163,16 @@
                 "the background window's canvas takes the theme")
   (check-false (and (pair? before) (eq? (car before) (car (send toolbar1 get-children))))
                "the background window's toolbar is rebuilt")
-  (define before2 (send toolbar1 get-children))
-  (run-hook 'toolbar-changed)
-  (check-false (and (pair? before2) (eq? (car before2) (car (send toolbar1 get-children))))
-               "and rebuilt when the toolbar changes")
+  ;; a toolbar change reaches it too; a row it built before for the same buttons is swapped back in, not made again
+  ;; (#757), so what is checked is what it shows
+  (define e (make-extension 'frame-windows-probe))
+  (parameterize ([current-extension e])
+    (register-command! 'frame-windows-probe void)
+    (add-toolbar-item! 'frame-windows-probe #:group 'frame-windows-probe #:document? #f))
+  (check-not-false (member 'frame-windows-probe (send toolbar1 button-commands))
+                   "and the background window's toolbar shows a new item")
+  (unload-extension! e)
+  (check-false (member 'frame-windows-probe (send toolbar1 button-commands)) "and drops it again")
   (close-main-frame! f2)
   (close-main-frame! f1))
 

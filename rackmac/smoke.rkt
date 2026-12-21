@@ -9,8 +9,8 @@
 ;; Run it with a throwaway RACKMAC_HOME: Library's Getting Started check writes that note into the
 ;; Library (the first Library folder, else RACKMAC_HOME) exactly as the Get Started button does. Each feature's own
 ;; check is registered by the feature (smoke-registry.rkt; hardening item 11) and runs after the core's.
-(require racket/class racket/list racket/string racket/file
-         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt"
+(require racket/class racket/list racket/string racket/file ffi/unsafe
+         "command.rkt" "editor.rkt" "eval.rkt" "owner.rkt" "smoke-registry.rkt" "platform.rkt" (only-in "mode.rkt" mode-for-path) (only-in "ui/context-menu.rkt" build-popup-menu editor-menu-groups) (only-in "ui/controls/popup-pool.rkt" popup-closed!)
          (only-in "hook.rkt" failed-launch-handlers launch-points-passed)
          (only-in "buffer-caret.rkt" buffer-text) (only-in "pasteboard.rkt" current-pasteboard-reader) (only-in "buffer-api.rkt" insert-text) (only-in "document-view.rkt" buffer-document))
 (provide smoke-requested? smoke-checks run-smoke!)
@@ -191,6 +191,42 @@
           (if ok? "a .txt opened, took an insert, an undo and a save through the buffer API"
               (format "inserted ~s, undone ~s, saved ~s" inserted undone saved)))))
 
+;; Windows handles stay flat (#286's smoke, run in CI's windows job). Windows gives a process at most 10,000 USER and
+;; 10,000 GDI handles; racket/gui never frees a native menu it removes, so a bar rebuilt per change once leaked until a
+;; reload of every built-in crashed the app. The bar is now updated in place (frame.rkt, menu-model.rkt). Counted after
+;; startup, after the reload of each built-in (check-builtins), and around 100 tab switches, each with its right-click
+;; menu (popups are used again, #725): the switches must add none, and the reload only a few. Elsewhere there is no such limit and no line is printed.
+(define (gui-handle-counts)                  ; (cons gdi user), or #f off Windows
+  (and (eq? (system-type) 'windows)
+       (let ([process ((get-ffi-obj "GetCurrentProcess" (ffi-lib "kernel32") (_fun -> _pointer)))]
+             [resources (get-ffi-obj "GetGuiResources" (ffi-lib "user32") (_fun _pointer _uint32 -> _uint32))])
+         (cons (resources process 0) (resources process 1)))))
+(define switch-slack 8)      ; a cache or two may fill on the first switches; a leak grows with every one
+(define reload-slack 100)    ; the old leak added thousands
+(define (check-handles at-start after-reload)
+  ;; tabs of different kinds, so the menus and the toolbar change with each switch: whatever Language opens a .md
+  ;; (none with the built-ins left out), and plain text
+  (define kinds (remove-duplicates (filter values (list (mode-for-path "handles.md") 'text-mode))))
+  (define tabs (for/list ([k (in-list kinds)] [i (in-naturals)])
+                 (new-buffer! (format "handles-~a" i) #:mode k)))
+  (define (switch!)                          ; each tab, and its right-click menu built and closed as the GUI does
+    (for ([b (in-list tabs)])
+      (set-current-buffer! b)
+      (popup-closed! (build-popup-menu (editor-menu-groups (send b get-mode))))))
+  (switch!)                                  ; warm up
+  (define before (gui-handle-counts))
+  (for ([_ (in-range 100)]) (switch!))
+  (define after (gui-handle-counts))
+  (for ([b (in-list tabs)]) (kill-buffer! b))
+  (define (grew a b) (cons (- (car b) (car a)) (- (cdr b) (cdr a))))
+  (define switches (grew before after))
+  (define reload (grew at-start after-reload))
+  (define ok? (and (<= (car switches) switch-slack) (<= (cdr switches) switch-slack)
+                   (<= (car reload) reload-slack) (<= (cdr reload) reload-slack)))
+  (list "handles" ok?
+        (format "GDI/USER after startup ~a/~a, after the reload ~a/~a, 100 tab switches added ~a/~a"
+                (car at-start) (cdr at-start) (car after-reload) (cdr after-reload) (car switches) (cdr switches))))
+
 ;; What each RACKMAC_BUILTINS mode checks: "none" skips everything a built-in or a command provides (F4).
 ;; No launch function raised: not at launch, and not in the re-runs the built-ins' reload above makes (hook.rkt runs a
 ;; reloaded extension's functions for the points already passed). A launch function that raises fails the smoke as a
@@ -205,9 +241,14 @@
 
 (define (smoke-checks frame files)
   (define none? (eq? (builtins-wanted) 'none))
+  (define at-start (gui-handle-counts))
+  (define first-checks (list (check-window frame) (check-files files) (check-init) (check-extensions)))
+  (define builtin-checks (if none? '() (list (check-builtins) (check-folder-builtin))))
+  (define after-reload (gui-handle-counts))
   (append
-   (list (check-window frame) (check-files files) (check-init) (check-extensions))
-   (if none? '() (list (check-builtins) (check-folder-builtin)))
+   first-checks
+   builtin-checks
+   (if at-start (list (check-handles at-start after-reload)) '())
    (check-registered)
    (list (check-core-alone) (check-instances) (check-boundary) (check-launch-handlers))))
 

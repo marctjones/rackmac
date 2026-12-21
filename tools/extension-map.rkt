@@ -57,10 +57,15 @@
   '("annotations.rkt"                     ; the comment model every document kind shares
     "api.rkt"                             ; the public API extensions and init files require
     "app.rkt"                             ; the app's launch: window, launch points, loader
+    "rally-app.rkt"                       ; the app on Rally (no racket/gui): window, menu bar, check dump
+    "window-shell.rkt"                    ; the toolbar row and full screen, as the window shell installs them
+    "ui/appearance-menu.rkt"              ; View > Editor Theme on racket/gui (goes with frame.rkt)
     "appearance.rkt"                      ; light or dark, for every window
     "backup-restorers.rkt"                ; recovery: restores a backup into its Language (crash recovery is core, §10)
     "basic-document.rkt"                  ; the document provider base every kind builds on
     "gui-host.rkt"                        ; what the app on racket/gui takes from the window system
+    "host.rkt"                            ; Rally's host services for the core: clipboard, timers, the OS's dialogs
+    "rally-host.rkt"                      ; what the app on Rally takes from Rally's host (the text view, appearance)
     "buffer-api.rkt"                      ; the tab/document seam the API and extensions use
     "buffer-caret.rkt"                    ; the seam's low part: text and caret of any tab
     "buffer.rkt"                          ; a tab: name, file, Language, document
@@ -97,6 +102,7 @@
     "lang/rackmac.rkt"                    ; #lang rackmac, the extension language
     "lang/reader.rkt"                     ; reader for #lang rackmac
     "list-search.rkt"                     ; finding in a list that is not a document
+    "menu-model.rkt"                      ; the menu bar as data, a pure function of the registries (no GUI)
     "menu-registry.rkt"                   ; the menu bar's registries (no GUI)
     "mode.rkt"                            ; major and minor modes
     "modes.rkt"                           ; the built-in modes (racket-mode leaves with Code languages)
@@ -104,7 +110,7 @@
     "note-source.rkt"                     ; where the notes a command can ask for come from
     "owner.rkt"                           ; extension bookkeeping: what each one registered, for unload
     "panel.rkt"                           ; panel descriptions
-    "panels.rkt"                          ; the window's right-hand slot
+    "panels.rkt"                          ; which panels are shown (no GUI)
     "paste-dispatch.rkt"                  ; paste converters for rich clipboard contents
     "pasteboard.rkt"                      ; reads the system clipboard's rich kinds
     "patch.rkt"                           ; the one patch library
@@ -163,13 +169,16 @@
     "ui/context-menu.rkt"                 ; builds right-click menus
     "ui/controls/bar.rkt"                 ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/controls/main.rkt"                ; Rackmac's theme over rally's controls (rally/, 2026-12-20)
+    "ui/controls/popup-pool.rkt"          ; popup menus used again, not one per click (#725)
     "ui/controls/toolbar-button.rkt"      ; Rackmac's own controls (custom controls, 2026-12-13)
     "ui/definition-menu.rkt"              ; the Show Definition item
     "ui/icons.rkt"                        ; the line icons
     "ui/layout.rkt"                       ; layout metrics
     "ui/palette.rkt"                      ; the command palette and cheat sheet
     "ui/panel-view.rkt"                   ; draws panel descriptions
+    "ui/panels-gui.rkt"                   ; the window's right-hand slot and panel dialogs, on racket/gui
     "ui/projection-copy.rkt"              ; Copy from a list that is not a document
+    "ui/recovery-dialog.rkt"              ; Recover Documents, on Rally
     "ui/settings-dialog.rkt"              ; the Settings dialog
     "ui/settings-rally.rkt"               ; the Settings dialog, on Rally (rally#10, rally#20)
     "ui/status-bar.rkt"                   ; the status bar

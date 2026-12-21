@@ -13,10 +13,11 @@
 ;;
 ;; The process has its own throwaway RACKMAC_HOME (isolated-home.rkt, required before any
 ;; rackmac module, so even settings read at load time never see ~/.config/rackmac).
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
 (require "no-front.rkt")        ; first: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
 (require (only-in "../rackmac/ext/markdown/lang-markdown-engine.rkt"))   ; Markdown's Language, so a note opens in it
-(require rackunit racket/class racket/gui/base racket/file racket/string racket/list racket/path
+(require rackunit "picker-driver.rkt" racket/class racket/gui/base racket/file racket/string racket/list racket/path
          "timing.rkt"
          "../rackmac/ext/base/commands.rkt" "../rackmac/ext/base/toolbar-defaults.rkt" "../rackmac/ext/base/status-defaults.rkt"
          "../rackmac/ext/base/context-defaults.rkt"
@@ -122,30 +123,14 @@
 
 ;; ---- modal pickers (the palette, Quick Open): poll for the dialog, script it, watchdog ------
 
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
 (define (run-dialog thunk script)
   (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d)))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (begin0 (thunk)
-          (send step stop)
-          (send watchdog stop)
-          (check-true done? "the modal dialog appeared and was scripted")))
-(define (tf-of d) (car (send d get-children)))
-(define (lb-of d) (cadr (send d get-children)))
-(define (footer-of d) (caddr (send d get-children)))
-(define (dialog-type! d q)
-  (send (tf-of d) set-value q)
-  (fire (tf-of d) 'text-field))
-(define (dialog-key! d code) (send d on-subwindow-char (tf-of d) (new key-event% [key-code code])))
+  (begin0 (run-picker thunk (lambda (d) (set! done? #t) (script d)))
+          (check-true done? "the picker appeared and was scripted")))
+;; the picker's session (picker-session%, rackmac/picker.rkt) shows the rows and the footer
+(define (row-label d i) (car (string-split (send d get-row i) "\t")))
+(define (dialog-type! d q) (send d type! q))
+(define (dialog-key! d code) (send d key! (if (eqv? code #\return) 'enter code)))
 
 ;; ---- state helpers -------------------------------------------------------------------------
 
@@ -214,7 +199,7 @@
    (lambda () (press #\o #:cmd #t #:shift #t))
    (lambda (d)
      (dialog-type! d "client meet")
-     (check-equal? (send (lb-of d) get-string 0) "Client Meeting" "ranked by title, not file name")
+     (check-equal? (row-label d 0) "Client Meeting" "ranked by title, not file name")
      (dialog-key! d #\return)))
   (check-equal? (send (current-buffer) get-path) saved)
   (check-equal? (text) "# Client Meeting\n\n- first point\n- second **point**" "text intact after the round trip")
@@ -236,9 +221,9 @@
         (lambda () (press #\p #:cmd #t #:shift #t))
         (lambda (d)
           (dialog-type! d "select al")
-          (check-equal? (send (lb-of d) get-string 0) "Select All")
-          (check-regexp-match #rx"Select the whole document" (send (footer-of d) get-label) "the help text")
-          (check-regexp-match #rx"move.*run.*close" (send (footer-of d) get-label) "the key hint")
+          (check-equal? (row-label d 0) "Select All")
+          (check-regexp-match #rx"Select the whole document" (send d get-footer) "the help text")
+          (check-regexp-match #rx"move.*run.*close" (send d get-footer) "the key hint")
           (dialog-key! d 'down) (dialog-key! d 'up)          ; back on the first row
           (dialog-key! d #\return))))))
   (check-equal? ran '(command-palette select-all))

@@ -56,7 +56,7 @@
   (for ([name '("window" "files" "init" "extensions" "pandoc" "markdown" "getting-started" "builtins" "boundary"
                 "matters" "tags" "text-tools")])                    ; the last three: the features' own checks
     (check-regexp-match #rx" ok " (or (line-for lines name) "") name))
-  (check-regexp-match #rx"matters [(][1-9][0-9]* registered[)], tags [(][1-9]" (line-for lines "builtins"))
+  (check-regexp-match #rx"matters [(][1-9][0-9]* registered[)].*, tags [(][1-9]" (line-for lines "builtins"))
   (check-regexp-match #rx"a reload loaded each again" (line-for lines "builtins"))
   (check-regexp-match #rx"Show Matters ran and showed its panel" (line-for lines "matters"))
   (check-regexp-match #rx"rackmac/app is refused" (line-for lines "boundary"))

@@ -1,53 +1,39 @@
 #lang racket/base
-;; Drives the real picker dialog with timers: type a query, press Enter, check the result.
-;; A watchdog closes the dialog so a regression fails instead of hanging.
-(require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
+;; Drives the real picker, a Rally window (picker-driver.rkt): type a query, press Enter, check the
+;; result. A watchdog closes the picker so a regression fails instead of hanging.
+(require "headless-host.rkt")   ; first: the picker is a Rally window, on the headless host
+(require "no-front.rkt")   ; then: GUI tests must never take keyboard focus
 (require "isolated-home.rkt")   ; second: before any ../rackmac module reads a setting
-(require rackunit racket/class racket/gui/base racket/list "../rackmac/picker.rkt")
+(require rackunit racket/class "../rackmac/picker.rkt" "picker-driver.rkt")
 
 (define items '(("Save" "⌘S" save) ("Save As…" "⇧⌘S" save-as) ("Select All" "⌘A" select-all) ("Undo" "⌘Z" undo)))
 
-(define (dialog) (for/first ([w (get-top-level-windows)] #:when (is-a? w dialog%)) w))
-(define (enter) (new key-event% [key-code #\return]))
-
-;; Polls until the modal dialog is actually up (no fixed delay), runs the script once, and
-;; has a watchdog so a regression fails instead of hanging.
-(define (run-pick script)
-  (define done? #f)
-  (define step
-    (new timer% [interval 30]
-         [notify-callback (lambda ()
-                            (define d (dialog))
-                            (when (and d (not done?) (send d is-shown?))
-                              (set! done? #t)
-                              (send step stop)
-                              (script d (first (send d get-children)))))]))
-  (define watchdog (new timer% [notify-callback (lambda () (define d (dialog)) (when d (send d show #f)))]))
-  (send watchdog start 8000 #t)
-  (begin0 (pick "Test" items #:detail-heading "Shortcut")
-          (send step stop)
-          (send watchdog stop)))
+(define (run-pick script) (run-picker (lambda () (pick "Test" items #:detail-heading "Shortcut")) script))
 
 (test-case "typing filters, Enter chooses the top match"
   (check-equal?
-   (run-pick (lambda (d s)
+   (run-pick (lambda (s)
                (send s type! "sela")
                (check-equal? (send s get-row-count) 1 "only Select All matches")
-               (send s on-char (enter))))
+               (send s key! 'enter)))
    'select-all))
 
 (test-case "Down moves the selection"
   (check-equal?
-   (run-pick (lambda (d s)
-               (send s on-char (new key-event% [key-code 'down]))
-               (send s on-char (enter))))
+   (run-pick (lambda (s)
+               (send s key! 'down)
+               (send s key! 'enter)))
    'save-as))
 
 (test-case "Escape cancels"
-  (check-false (run-pick (lambda (d s) (send s on-char (new key-event% [key-code 'escape]))))))
+  (check-false (run-pick (lambda (s) (send s key! 'escape)))))
 
 (test-case "no match then Enter returns #f"
   (check-false
-   (run-pick (lambda (d s)
+   (run-pick (lambda (s)
                (send s type! "zzzz")
-               (send s on-char (enter))))))
+               (send s key! 'enter)))))
+
+(test-case "no picker is open once pick returns"
+  (run-pick (lambda (s) (send s key! 'escape)))
+  (check-false (current-picker)))

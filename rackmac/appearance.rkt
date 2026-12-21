@@ -9,9 +9,9 @@
 ;; (pages, status bar, sidebar, start screen) and the native controls and menus, whose look is AppKit's.
 ;; System leaves the app's appearance to macOS; Light and Dark set it (NSApplication's appearance), so a
 ;; Light choice in Dark Mode gives a light toolbar, tabs and panels too, not a light page in a dark window.
-(require racket/class racket/gui/base (only-in ffi/unsafe _string) ffi/unsafe/objc ffi/unsafe/atomic
-         "settings.rkt" "theme.rkt" "hook.rkt" "editor.rkt" "frame.rkt" "command.rkt" "platform.rkt")
-(provide desired-theme refresh-appearance! editor-themes appearance-detector
+(require (only-in ffi/unsafe _string) ffi/unsafe/objc ffi/unsafe/atomic
+         "settings.rkt" "theme.rkt" "hook.rkt" "command.rkt" "platform.rkt")
+(provide desired-theme refresh-appearance! editor-themes editor-theme-choices appearance-detector
          desired-app-appearance current-app-appearance)
 
 (define editor-themes '(system light dark))
@@ -92,16 +92,6 @@
 (add-hook! 'window-activated (lambda () (refresh-appearance!)))
 (add-hook! 'setting-changed
            (lambda (name . _) (when (eq? name 'editor-theme) (refresh-appearance!))))
-
-;; View > Editor Theme ▸ System / Light / Dark, the current choice checked.
-(define (populate! m)
-  (define current (setting-ref 'editor-theme))
-  (for ([choice+label (in-list editor-theme-choices)])
-    (define choice (car choice+label))
-    (new checkable-menu-item% [label (cdr choice+label)] [parent m] [checked (eq? choice current)]
-         [callback (lambda (i e) (setting-set! 'editor-theme choice))])))
-
-(register-submenu! "Editor Theme" #:menu "View" #:menu-order 30 #:eager? #t populate!)   ; reachable with no document, by VoiceOver too
 
 ;; The page rule's setting by the name people look for (docs/DOCLING-MODE-DESIGN.md §11.7): notes and
 ;; Docling pages follow the appearance; this keeps them light, as a .docx page always is. It is Editor

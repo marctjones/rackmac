@@ -20,7 +20,7 @@
 (require racket/class racket/gui/base racket/list racket/string
          ffi/unsafe ffi/unsafe/objc ffi/unsafe/atomic 
          "../toolbar.rkt" "../command.rkt" "../hook.rkt" "../platform.rkt" "icons.rkt" "layout.rkt"
-         "context-menu.rkt" "definition-menu.rkt" "controls/main.rkt")
+         "context-menu.rkt" "definition-menu.rkt" "controls/main.rkt" "controls/popup-pool.rkt")
 (provide toolbar-panel% toolbar-hint)
 
 (define (toolbar-hint name)
@@ -53,9 +53,13 @@
                 ;; #t while the tab is read-only: the buttons that change the document go
                 [read-only-getter (lambda () #f)])
     (super-new [stretchable-height #f] [border grid])
-    ;; Each rebuild makes a fresh inner row and swaps it in: spacer panes cannot be removed
-    ;; from a panel one by one, but a whole panel can be.
+    ;; A row is an inner panel swapped in whole: spacer panes cannot be removed from a panel one by one,
+    ;; but a whole panel can be. Each row built is kept, by what it shows (row-key), and swapped in again
+    ;; when the same buttons are wanted: every button is a canvas, a native window, and on Windows racket/gui
+    ;; never destroys one that is dropped, so a toolbar rebuilt on every switch of tab leaked about 30 USER
+    ;; handles a switch (#757). The rows are few: one per Language and width that fits, and per checked state.
     (define row #f)
+    (define rows (make-hash))               ; row-key -> (vector row buttons button-items popups shown-checked more-button)
     (define buttons (make-hasheq))          ; toolbar button -> command name
     (define button-items (make-hasheq))     ; button -> its toolbar-item (for Show Definition)
     (define shown-mode #f)
@@ -150,6 +154,12 @@
         (set! more-width (send more-button min-width)))
       (refit! #t))
 
+    ;; The appearance changed: the icons are drawn in the new label colour, so the kept rows go (a few native
+    ;; windows per theme change, which is rare; #757) and the row is built again.
+    (define/public (restyle!)
+      (hash-clear! rows)
+      (rebuild!))
+
     ;; The items before the end-aligned ones, in row order, and the end ones.
     (define (leading-items) (append* (filter (lambda (g) (not (toolbar-item-end? (car g)))) shown-groups)))
     (define (end-items) (append* (filter (lambda (g) (toolbar-item-end? (car g))) shown-groups)))
@@ -183,14 +193,42 @@
 
     ;; Builds the row from shown-groups: the first `limit` leading items (#f: all), More with the rest,
     ;; then the end items.
+    ;; What a row shows: which items, how many before More, and each button's look and checked state.
+    (define (row-key leading k)
+      (list k (zero? more-width)
+            (for/list ([it (in-list (append leading (end-items)))])
+              (define name (toolbar-item-command it))
+              (define c (find-command name))
+              (define on? (and c (not (toolbar-item-items it)) (command-checked? c) #t))
+              (list name (toolbar-item-group it) (and (toolbar-item-mode it) #t) (toolbar-item-end? it)
+                    (toolbar-item-items it) on?
+                    (and c (glyph-for c on? (toolbar-item-label it))) (and c (title-for c on?)) (toolbar-hint name)))))
+
     (define (build-row! limit)
-      (hash-clear! buttons)
-      (hash-clear! button-items)
-      (hash-clear! popups)
       (define leading (leading-items))
       (define k (or limit (length leading)))
       (set! shown-limit k)
       (set! overflow (if (< k (length leading)) (list-tail leading k) '()))
+      (define key (row-key leading k))
+      (define kept (hash-ref rows key #f))
+      (cond
+        [kept
+         (set! row (vector-ref kept 0))
+         (set! buttons (vector-ref kept 1))
+         (set! button-items (vector-ref kept 2))
+         (set! popups (vector-ref kept 3))
+         (set! shown-checked (vector-ref kept 4))
+         (set! more-button (vector-ref kept 5))
+         (send this change-children (lambda (cs) (list row)))]
+        [else
+         (set! buttons (make-hasheq))
+         (set! button-items (make-hasheq))
+         (set! popups (make-hasheq))
+         (set! shown-checked (make-hasheq))
+         (build-new-row! leading k)
+         (hash-set! rows key (vector row buttons button-items popups shown-checked more-button))]))
+
+    (define (build-new-row! leading k)
       (define new-row (new horizontal-panel% [parent this] [style '(deleted)] [spacing item-gap]
                            [alignment '(left center)] [stretchable-height #f]))
       (set! row new-row)
@@ -292,7 +330,7 @@
     (define/public (button-menu name [it #f])
       (define m (or (definition-menu (list (cons 'command name)
                                            (cons 'toolbar-item (cons name (and it (toolbar-item-mode it))))))
-                    (new popup-menu%)))
+                    (fresh-popup-menu)))
       (define remove! (toolbar-remove-handler))
       (when remove!
         (new menu-item% [parent m] [label "Remove from Toolbar"]

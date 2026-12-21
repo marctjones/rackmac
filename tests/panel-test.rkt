@@ -198,7 +198,7 @@
 
 ;; ---- forms, the dialog place, document views ---------------------------------------------------
 
-(require racket/file "../rackmac/patch.rkt" "../rackmac/panels.rkt" "../rackmac/editor.rkt")
+(require racket/file "../rackmac/patch.rkt" "../rackmac/panels.rkt" "../rackmac/ui/panels-gui.rkt" "../rackmac/editor.rkt")
 
 (test-case "a form in a dialog: check box, choice, text and number fields read and change their values"
   (define state (make-hasheq '((wrap . #t) (paper . a4) (name . "Pat") (width . 72))))
