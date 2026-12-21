@@ -119,13 +119,16 @@
   (put! "early.rkt" "#lang racket/base\n(module load-order racket/base (provide priority) (define priority 10))\n")
   (put! "recovery/main.rkt"
         "#lang racket/base\n(module load-order racket/base (provide priority) (define priority 5))\n")
+  (put! "lazy.rkt"
+        "#lang racket/base\n(module load-order racket/base (provide priority opens) (define priority 60) (define opens '(\"docx\")))\n")
   (put! "loose/helper.rkt" "#lang racket/base\n")
   (put! "compiled/x_rkt.zo" "")
   (check-equal? (scan-extensions dir)
-                '(("recovery" "ext/recovery/main.rkt" 5)
-                  ("early" "ext/early.rkt" 10)
-                  ("alpha" "ext/alpha.rkt" 100)
-                  ("zeta" "ext/zeta.rkt" 100)))
+                '(("recovery" "ext/recovery/main.rkt" 5 #f)
+                  ("early" "ext/early.rkt" 10 #f)
+                  ("lazy" "ext/lazy.rkt" 60 ("docx"))   ; (name rel priority opens), #618
+                  ("alpha" "ext/alpha.rkt" 100 #f)
+                  ("zeta" "ext/zeta.rkt" 100 #f)))
   (delete-directory/files dir))
 
 (test-case "raco make of the app compiles every built-in: app.rkt's compile-deps submodule imports each"

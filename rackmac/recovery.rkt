@@ -453,6 +453,7 @@
   (define why (and p (or (stale-reason s p)
                          (and open (send open is-modified?) "it is already open with other unsaved changes"))))
   (define fmt (snapshot-format s))
+  (when p (prepare-open! p)) ; a deferred built-in (Word, Docling, Publishing) loads before its restorer is looked up
   (define restorer (and fmt (restorer-for (snapshot-mode s))))
   (define engine? (and restorer #t))
   ;; a backup whose Language is gone comes back as plain text (decisions §10: never lost because an extension is missing)

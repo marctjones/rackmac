@@ -303,30 +303,7 @@
   (check-equal? (map snapshot-text (list-snapshots)) '()
                 "the discarded document's pending autosave must not write a backup after it was closed"))
 
-;; ---- 4. find and replace all, then one undo -------------------------------------------------
-
-(test-case "workflow: ⌥⌘F opens Find and Replace, Replace All rewrites, ⌘Z undoes it in one step"
-  (close-all!)
-  (press #\n #:cmd #t)
-  (define b (current-buffer))
-  (type! "cat dog cat\ncat")
-  (check-equal? (commands-run (lambda () (press #\f #:cmd #t #:alt #t))) '(replace))
-  (define fb (main-find-bar))
-  (check-not-false (memq fb (send f get-children)) "the find bar is in the window")
-  (check-true (send fb replace-shown?))
-  (send (send fb get-find-field) set-value "cat") (fire (send fb get-find-field) 'text-field)
-  (check-equal? (send fb count-text) "3 matches")
-  (send (send fb get-replace-field) set-value "bird") (fire (send fb get-replace-field) 'text-field)
-  (send fb replace-all!)                       ; the Replace All button's callback
-  (check-equal? (text b) "bird dog bird\nbird")
-  (press #\z #:cmd #t)
-  (check-equal? (text b) "cat dog cat\ncat" "one undo step")
-  (press #\z #:cmd #t #:shift #t)
-  (check-equal? (text b) "bird dog bird\nbird" "⇧⌘Z redoes it")
-  ;; Esc in the find field closes the bar and the editor gets focus back.
-  (define field (send fb get-find-field))
-  (send field on-subwindow-char field (new key-event% [key-code 'escape]))
-  (check-false (memq fb (send f get-children))))
+;; ---- 4. find and replace all, then one undo: on Rally, tests/rally-app-find-test.rkt ---------------
 
 ;; ---- 5. a spreadsheet range on the pasteboard pastes as a table ----------------------------
 

@@ -329,7 +329,7 @@
                          (when (and win (not (window-closed? win))) (window-close! win))
                          (done (void)))))
        (set! win (open-window view #:title prompt #:width width #:height height #:theme (if (procedure? theme) (theme) theme)
-                              #:on-close (lambda () (set! pending 'cancel) (finish!))))
+                              #:menu-bar? #f #:on-close (lambda () (set! pending 'cancel) (finish!))))
        (set! open-session picker)
        (root-focus! (window-root win) field))))
 

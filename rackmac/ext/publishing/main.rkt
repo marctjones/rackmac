@@ -11,4 +11,4 @@
          "scribble-preview.rkt")
 ;; Not scribble-worker.rkt: scribble-build.rkt starts it by path (define-runtime-path) in a separate `racket`
 ;; process, never in Rackmac's own, so nothing here instantiates it (its work is in `module+ main`).
-(module load-order racket/base (provide priority) (define priority 50))
+(module load-order racket/base (provide priority opens) (define priority 50) (define opens '("scrbl" "pmd" "pm" "p" "pp" "ptree")))

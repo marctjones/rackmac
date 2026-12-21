@@ -23,6 +23,8 @@
 (define (main args)
   ;; Built-ins first (fast-path §3, GATE): the frame reads the sidebar, start-screen and file-drop chains they fill.
   ;; Then the launch points, the window, the person's files and the documents (launch-documents!).
+  ;; Word, Docling and Publishing wait (#618): they load when one of their files opens, or once the window is up.
+  (defer-builtins!)
   (load-builtin-extensions!)
   (run-launch-point! 'launch-enable)          ; rule 5: a moved feature's enable; the direct calls below go as each moves
   ;; Cmd+Q on macOS and Finder "Open With" arrive through these handlers.
@@ -34,8 +36,11 @@
   (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
   (define f (make-main-frame))
   (launch-documents! args #:launch-points? #t)
-  (when (smoke-requested?) (exit (if (run-smoke! f args) 0 1)))
+  (when (smoke-requested?)
+    (load-deferred-builtins!)        ; smoke checks every built-in's commands
+    (exit (if (run-smoke! f args) 0 1)))
   (send f show #t)
+  (queue-callback load-deferred-builtins! #f)   ; after the first paint: low priority
   (focus-editor!)                    ; focus set while the window was hidden does not stick
   (refresh-appearance!)              ; #254: the system appearance is only reliable once the app is up
   (yield 'wait))

@@ -14,6 +14,7 @@
 ;; outside (the Mac's GUI checks).
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
          (only-in "host.rkt" set-host-window!)
+         "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar! set-window-title!
                   wait-for-windows system-appearance set-app-name!)
@@ -45,15 +46,18 @@
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
-;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), and the Library.
-(define app-extensions '("base" "markdown" "slides" "tables" "library"))
+;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find, the
+;; file-changed banner, and the Library.
+(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "slides" "tables" "library")
+(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes" "library")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
     (load-builtin-extensions! #:only app-extensions)
+    ;; the features' launch point, as app.rkt runs it: file-change detection, autosave recovery
+    (run-launch-point! 'launch-enable)
     ;; a failure leaves the app without menus or Markdown: say so where the person launching it looks
     (for ([f (in-list (failed-builtin-extensions))])
       (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))
@@ -132,7 +136,8 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 (define (status-of b)
-  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")))
+  (define note (tab-note b))   ; "deleted", "renamed" (#81)
+  (string-append (send b get-name) (if note (format " (~a)" note) "") (if (send b is-modified?) " — edited" "")))
 
 ;; What the document area shows for a tab: the element, the one that takes the keyboard, and what to run
 ;; when the system appearance changes. The engine's view for text; a document-view<%>'s object answers
@@ -204,12 +209,17 @@
   (define documents (signal-view shown (lambda (v) (if (eq? v 'start) (start-screen-pane) (shown-view-element (view-of v))))
                                  #:keep? #t #:grow 1))
   (define status (signal (status-of b)))
+  ;; the bars features register above and below the document: the file-change banner, Find
+  (define-values (bars above below)
+    (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of (signal-ref current))))))
+  (set-current-bars-window! bars)
   ;; the left-hand side panel (the Library's sidebar), when a feature registered one: sidebar-slot.rkt
   (define side (sidebar-pane))
+  (define document-column (column above documents below #:grow 1))
   (define body (if side
-                   (split-pane side documents #:grow 1 #:position (sidebar-width) #:min 160 #:max 480
+                   (split-pane side document-column #:grow 1 #:position (sidebar-width) #:min 160 #:max 480
                                #:on-change sidebar-resized!)
-                   documents))
+                   document-column))
   (define tree (column body
                        ;; the status line, inset from the window's edge and rounded corners
                        (row #:padding 10 (text status))))
@@ -217,9 +227,11 @@
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode)
                                                  (for ([v (in-hash-values views)]) ((shown-view-appearance-changed! v)))
-                                                 (if (eq? mode 'dark) dark-theme light-theme))))
+                                                 (if (eq? mode 'dark) dark-theme light-theme))
+                           ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
+                           #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
-  (define (focus! el) (root-focus! (window-root win) el))
+  (define (focus! el) (unless (window-closed? win) (root-focus! (window-root win) el)))
   (set-sidebar-shell! #:focus focus!)
   (focus! (editor))
   (define (refresh!)

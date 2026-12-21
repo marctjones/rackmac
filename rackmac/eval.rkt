@@ -13,9 +13,11 @@
          (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
          (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt"
+         (only-in (submod "editor.rkt" for-loader) set-open-preparer!)
          (only-in "menu-registry.rkt" call-with-menus-held))
 (provide eval-string load-init! load-extension! unload-all-extensions!
          load-builtin-extensions! builtin-extension-names failed-builtin-extensions left-out-builtin-extensions
+         defer-builtins! load-deferred-builtins! ensure-builtin-for-path!
          builtin-load-times
          builtins-wanted
          unload-extension/dependents! reload-extension! extension-dependents
@@ -142,18 +144,18 @@
 (define (runtime-module mpi)
   (let ([n (resolved-module-path-name (module-path-index-resolve mpi))])
     (if (path? n) n (list 'quote n))))
-;; (list name file spec-thunk): in a checkout, what is on disk now (a .zo compiled before an extension was added
+;; (list name file spec-thunk opens): opens, the file extensions a deferred built-in opens, or #f (#618). In a checkout, what is on disk now (a .zo compiled before an extension was added
 ;; lists the old ones: raco make does not notice a new file in a directory); in the bundle, the compiled list.
 (define (builtin-extensions)
   (define compiled
     (for/list ([b (in-list compiled-builtins)])
-      (list (builtin-name b) (builtin-rel b) (lambda () (runtime-module (builtin-mpi b))))))
+      (list (builtin-name b) (builtin-rel b) (lambda () (runtime-module (builtin-mpi b))) (builtin-opens b))))
   (cond
     [here
      (for/list ([e (in-list (scan-extensions (build-path here "ext")))])
        (define known (assoc (car e) compiled))
        (define file (build-path here (cadr e)))
-       (list (car e) (cadr e) (if known (caddr known) (lambda () file))))]
+       (list (car e) (cadr e) (if known (caddr known) (lambda () file)) (cadddr e)))]
     [else compiled]))
 (define (builtin-extension-names) (map car (builtin-extensions)))
 
@@ -635,6 +637,32 @@
 ;; load-init! for any not loaded. #:only, a list of names (strings or symbols: "matters", 'text-tools), loads just
 ;; those (tests/with-builtin-extensions.rkt), whatever RACKMAC_BUILTINS says.
 (define (load-builtin-extensions! #:only [only #f])
+  (load-builtins! only (and (not only) deferring?)))
+
+;; Deferred built-ins (#618): with `defer-builtins!` called first (app.rkt's launch), a built-in whose load-order lists
+;; the files it `opens` is left out of the start-up load. It loads when one of those files is about to open
+;; (ensure-builtin-for-path!, editor.rkt's open-file! asks) or with the rest once the window is up
+;; (load-deferred-builtins!), whichever is first. Without the call (tests, Reload Extensions) all load as before.
+(define deferring? #f)
+(define (defer-builtins!) (set! deferring? #t))
+(define (deferred-builtin? b) (and (pair? (cdddr b)) (cadddr b) #t))
+(define (load-deferred-builtins!)
+  (when deferring?
+    (set! deferring? #f)
+    (load-builtins! #f #f)))
+;; Loads the deferred built-in that opens files like p, if one is still waiting. Returns whether it loaded one.
+(define (ensure-builtin-for-path! p)
+  (define ext (let ([x (path-get-extension p)]) (and x (string-downcase (substring (bytes->string/utf-8 x #\?) 1)))))
+  (define b (and deferring? ext
+                 (for/first ([b (in-list (builtin-extensions))]
+                             #:when (and (deferred-builtin? b) (member ext (cadddr b))
+                                         (not (loaded-extension-named (car b)))))
+                   b)))
+  (and b (pair? (load-builtins! (list (car b)) #f)) #t))
+
+(set-open-preparer! ensure-builtin-for-path!)   ; a file a deferred built-in opens loads it first
+
+(define (load-builtins! only defer?)
   (call-with-menus-held   ; one menu rebuild for the whole load or unload (Windows leaks each rebuilt menu)
    (lambda ()
      (define wanted (builtins-wanted))
@@ -648,6 +676,7 @@
      (define batch (make-editor-namespace))
      (for*/list ([b (in-list (builtin-extensions))]
                  #:when (wanted? (car b))
+                 #:unless (and defer? (deferred-builtin? b))
                  #:unless (loaded-extension-named (car b))
                  [e (in-value (load-builtin! b batch))]
                  #:when e)

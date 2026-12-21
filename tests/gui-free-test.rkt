@@ -161,7 +161,21 @@
     "rackmac/ext/library/ui/start-screen.rkt"
     "rackmac/ext/library/watch.rkt"
     "rackmac/ext/library/wiki-ui.rkt"
-    "rackmac/ext/library/wiki.rkt"))
+    "rackmac/ext/library/wiki.rkt"
+    ;; Find, Session and file changes on Rally
+    "rackmac/window-bars.rkt"
+    "rackmac/rally-bars.rkt"
+    "rackmac/ext/find/main.rkt"
+    "rackmac/ext/find/find-bar.rkt"
+    "rackmac/ext/find/find-bar-view.rkt"
+    "rackmac/ext/find/find-session.rkt"
+    "rackmac/ext/find/find-highlight.rkt"
+    "rackmac/ext/find/find-marks.rkt"
+    "rackmac/ext/session-and-file-changes/main.rkt"
+    "rackmac/ext/session-and-file-changes/external-change.rkt"
+    "rackmac/ext/session-and-file-changes/compare.rkt"
+    "rackmac/ext/session-and-file-changes/session.rkt"
+    "rackmac/ext/session-and-file-changes/ui/change-banner.rkt"))
 
 (for ([m (in-list gui-free-modules)])
   (test-case m
