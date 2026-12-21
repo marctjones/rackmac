@@ -289,6 +289,10 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
   extension (`rackmac/extension-budget.rkt`). The first strike offers Turn Off Extension in the status bar (a new Base
   command); at the third, a person's own extension is turned off until restart or Reload Extensions. A built-in is only
   offered (decisions in the plan's §8, point 2). `tests/slow-extension-test.rkt`.
+- **Item 7, done.** The app's own places run roles (`register-command-role!` in `rackmac/command.rkt`, also in
+  `rackmac/api`): app-about, tab-strip-new, palette and edit-settings. Base and Library fill them with About, New Note,
+  Command Palette and Customize with Code, so the core calls no feature's command by name. F10 is 3 places (the heading
+  roles in `doc-style.rkt`). `tests/command-role-test.rkt`.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
 - **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of

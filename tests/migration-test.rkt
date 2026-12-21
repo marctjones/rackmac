@@ -223,8 +223,9 @@
     ;; hardening 1: doc-style.rkt's heading-1..3 are Markdown's and Docling's role names (Word styles its own headings)
     ("doc-style.rkt" "heading-1" 1 1) ("doc-style.rkt" "heading-2" 1 1) ("doc-style.rkt" "heading-3" 1 1)
     ;; hardening 7, the commands split: the core reaches Base's (or Library's) commands by name
-    ("app.rkt" "about" 2 7) ("command.rkt" "command-palette" 1 7) ("frame.rkt" "new-note" 2 7)
-    ("ui/settings-dialog.rkt" "customize-with-code" 2 7)))
+    ;; hardening 7 is done (2026-12-21): the core runs roles (command.rkt's register-command-role!), which Base and
+    ;; Library fill with About, Command Palette, Customize with Code and New Note
+    ))
 ;; hardening item 11 is done (2026-12-20): Markdown binds its own keys (lang-markdown-engine.rkt) and Matters, Tags,
 ;; Text tools and Library's Getting Started register their own smoke checks; modes.rkt and smoke.rkt name none.
 (define (hooks-run text) (regexp-match* #px"[(]run-hook\\s+'([^\\s()]+)" text #:match-select cadr))

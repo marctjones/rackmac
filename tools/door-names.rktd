@@ -243,6 +243,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -267,6 +268,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string
@@ -838,6 +840,7 @@
   pubment
   pubment*
   rackmac-api-version
+  register-command-role!
   register-decoration-set!
   register-engine-extension!
   register-mode!
@@ -862,6 +865,7 @@
   replace-range!
   replace-selection!
   rewrite-transaction
+  role-command
   run-command
   run-hook
   selection-string

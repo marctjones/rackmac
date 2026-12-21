@@ -249,8 +249,8 @@
         (set-current-buffer! (list-ref tab-buffers i))
         ;; Core: closing a tab asks to save whatever Base's commands are present.
         (let ([b (current-buffer)]) (when (confirm-close-buffer? b) (kill-buffer! b)))))
-    (define/override (on-new-request)   ; #276: "+" makes a note (nothing, with the command absent)
-      (when (find-command 'new-note) (run-command/safe 'new-note)))
+    (define/override (on-new-request)   ; #276: "+" runs the tab-strip-new role (Library's New Note), or nothing
+      (run-role-command! 'tab-strip-new))
     ;; A click on tab i (the strip's callback): the person's focus move. It arrives through the event
     ;; loop, so it is outside any command that waits (install-event-dispatcher!).
     (define/public (select-tab! i)

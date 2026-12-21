@@ -122,6 +122,9 @@
           [rename declare-hook!* declare-hook! (->* (symbol? (listof symbol?) string?) (#:public? boolean?) void?)]
           ;; runs a thunk as that extension's work: a timer's or a callback's registrations are then undone at its unload
           [call-as-extension (-> (or/c extension? #f) (-> any) any)]
+          ;; fills one of the app's own places (app-about, tab-strip-new, palette, edit-settings) with a command
+          [register-command-role! (-> symbol? symbol? void?)]
+          [role-command (-> symbol? (or/c symbol? #f))]
           ;; (run-command name v ...): the values fill the arguments the command asks for, in order; the
           ;; rest are asked (docs/COMMAND-ARGS-DESIGN.md §4)
           [run-command (->* (symbol?) () #:rest list? any)]

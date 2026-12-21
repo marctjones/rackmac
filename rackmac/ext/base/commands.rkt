@@ -1008,6 +1008,11 @@ TEMPLATE
   (message "Rackmac: a notes and documents editor scripted in Racket. Commands: ~a"
            (length (all-commands))))
 
+;; The places the app offers a command (command.rkt's roles, hardening item 7): Base fills three of them.
+(register-command-role! 'app-about 'about)
+(register-command-role! 'palette 'command-palette)
+(register-command-role! 'edit-settings 'customize-with-code)
+
 ;; Names of every command defined above; a test pins this list so a rename cannot slip through.
 ;; By where each was defined, since the modules required above register commands of their own.
 (define (defined-here? name)

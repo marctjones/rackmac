@@ -6,6 +6,7 @@
          "keymap.rkt" "hook.rkt" "platform.rkt" "owner.rkt" "definition-site.rkt"
          (only-in "extension-budget.rkt" report-extension-problem! transaction-budget-ms monotonic-ms))
 (provide (struct-out command) define-command register-command!
+         register-command-role! role-command run-role-command!
          find-command all-commands run-command run-command/safe
          default-title command-shortcut extending-selection?
          command-enabled? command-checked? command-search-text command-search-fields command-category-label recent-commands
@@ -189,7 +190,7 @@
 (define last-run #f)
 (define (last-command-run) last-run)
 (define (note-recent! name asked)
-  (unless (eq? name 'command-palette)               ; the palette launching itself is not "recent"
+  (unless (eq? name (role-command 'palette))        ; the palette launching itself is not "recent"
     (set! recent (take-up-to (cons name (remq name recent)) 8))
     (set! last-run (let ([base (if (null? asked) name (list* 'run name asked))])
                      (if (extending-selection?) (list 'extend-selection base) base)))))
@@ -626,3 +627,20 @@
      (format "~a: its change to ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
              who (command-title-of cmd) (real->decimal-string ms 1)
              (real->decimal-string (transaction-budget-ms) 1)))))
+
+;; ---- roles: the places the app itself offers a command (hardening item 7) -----------------------------------------
+;; Some places belong to the app, not to a feature: the system's About menu item, the tab strip's "+", the palette,
+;; the Settings dialog's "Edit as Code" button. The core names the role; an extension says which of its commands fills
+;; it, so the core names no feature's command. A role with no command does nothing. Roles:
+;;   app-about      the application menu's About item          tab-strip-new  the tab strip's "+"
+;;   palette        the command palette (not kept as recent)   edit-settings  the Settings dialog's Edit as Code
+(define roles (make-hasheq))   ; role -> command name
+(define (register-command-role! role name)
+  (define old (hash-ref roles role #f))
+  (hash-set! roles role name)
+  (register-undo! 'command-role (lambda () (if old (hash-set! roles role old) (hash-remove! roles role)))))
+(define (role-command role) (hash-ref roles role #f))
+;; Runs the role's command; #f when no command fills it (or it is not registered now).
+(define (run-role-command! role)
+  (define n (role-command role))
+  (and n (find-command n) (begin (run-command/safe n) #t)))

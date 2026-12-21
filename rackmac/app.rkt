@@ -28,7 +28,7 @@
   (application-file-handler (lambda (p) (set-current-buffer! (open-file! p))))
   ;; The application menu's About Rackmac and Settings… (⌘,; macOS shows racket/gui's
   ;; "Preferences..." under that name): racket/gui greys both out until a handler is set.
-  (application-about-handler (lambda () (when (find-command 'about) (run-command/safe 'about))))
+  (application-about-handler (lambda () (run-role-command! 'app-about)))
   (application-preferences-handler (lambda () (when (find-command 'open-settings) (run-command/safe 'open-settings))))
   (define f (make-main-frame))
   (launch-documents! args #:launch-points? #t)
