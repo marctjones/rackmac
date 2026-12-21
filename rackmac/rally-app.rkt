@@ -1,0 +1,137 @@
+#lang racket/base
+;; Rackmac on Rally, with racket/gui never loaded (rally#20's proof of concept, rackmac#703): one
+;; window holding the current document's engine view (text-engine/view-rally.rkt) and a status line,
+;; the menu bar built from the command registry, and the core and Markdown loaded without the window
+;; system. Only what is GUI-free comes along: tests/gui-free-test.rkt checks this module.
+;;
+;;   RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE        on macOS (gtk on Linux, headless in tests)
+;;
+;; RACKMAC_CHECK_DUMP=path: after every command and when the window closes, the document's text and
+;; its Markdown view (formatted or source) are written there, for checks that drive the app from
+;; outside (the Mac's GUI checks).
+(require racket/class racket/list racket/file racket/string racket/contract/base
+         (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
+                  wait-for-windows system-appearance)
+         "../rally/menu-bar.rkt"
+         (only-in "../rally/layout.rkt" column)
+         (only-in "../rally/elements/text.rkt" text)
+         (only-in "../rally/signal.rkt" signal signal-set!)
+         (only-in "../rally/root.rkt" root-focus!)
+         (only-in "../rally/theme/default.rkt" light-theme dark-theme)
+         "text-engine/view-core.rkt" "text-engine/view-rally.rkt"
+         (only-in "text-engine/document.rkt" engine-document-of)
+         (only-in "text-lib.rkt" editor-state-text text->string)
+         "editor.rkt" "command.rkt" "keymap.rkt" "hook.rkt" "theme.rkt"
+         ;; what the app runs: the editing commands and Markdown (each GUI-free)
+         "ext/base/edit-commands.rkt"
+         "ext/markdown/main.rkt"
+         (only-in "ext/markdown/md-view.rkt" markdown-view)
+         (only-in "ext/markdown/md-view-commands.rkt" markdown-document?))
+(provide (contract-out
+          [open-rally-app (->* (path-string?) (#:width real? #:height real?) any)]
+          [rally-app-menu-bar (-> menu-bar*?)]
+          [rally-app-dump (-> string?)]
+          [main (-> path-string? any)]))
+
+(set-text-view-class! text-view-rally%)
+
+;; ---- the menu bar, from the command registry ------------------------------------------------------
+
+(define menu-order '("File" "Edit" "Format" "View" "Tools" "Help"))
+
+;; A command's first single-key binding as a menu shortcut: '(meta #\s) for Mod-s on macOS.
+(define (shortcut-of name)
+  (define seq (for/first ([ks (in-list (keymap-keys-for global-keymap name))] #:when (= 1 (length ks))) ks))
+  (define k (and seq (car seq)))
+  (and k
+       (let ([base (key-base k)])
+         (append (for/list ([m (in-list (key-mods k))])
+                   (case m [(cmd) 'meta] [(ctrl) 'control] [(alt) 'alt] [(shift) 'shift] [else m]))
+                 (list (case base [(pageup) 'page-up] [(pagedown) 'page-down] [else base]))))))
+
+(define (label-of c)
+  (if (and (command-checked c) (command-checked-title c) (command-checked? c))
+      (command-checked-title c)
+      (command-title c)))
+
+;; Each menu's commands by #:menu-order, a separator where the tens digit (the group) changes.
+(define (rally-app-menu-bar)
+  (define by-menu
+    (for/fold ([h (hash)]) ([c (in-list (all-commands))] #:when (member (command-menu c) menu-order))
+      (hash-update h (command-menu c) (lambda (l) (cons c l)) '())))
+  (apply menu-bar
+         (for/list ([title (in-list menu-order)] #:when (hash-ref by-menu title #f))
+           (define cs (sort (hash-ref by-menu title) < #:key (lambda (c) (or (command-menu-order c) 99))))
+           (apply bar-menu title
+                  (for/fold ([items '()] [group #f] #:result (reverse items)) ([c (in-list cs)])
+                    (define g (quotient (or (command-menu-order c) 99) 10))
+                    (define item (menu-command (label-of c)
+                                               (let ([n (command-name c)]) (lambda () (run-command/safe n)))
+                                               #:shortcut (shortcut-of (command-name c))
+                                               #:enabled? (command-enabled? c)
+                                               #:checked? (command-checked? c)))
+                    (values (if (and group (not (= g group))) (list* item menu-separator items) (cons item items))
+                            g))))))
+
+;; ---- the check dump --------------------------------------------------------------------------------
+
+(define (rally-app-dump)
+  (define b (current-buffer))
+  (string-append
+   "view: " (if (markdown-document? b) (symbol->string (markdown-view b)) "plain") "\n"
+   "modified: " (if (send b is-modified?) "yes" "no") "\n"
+   "text:\n" (buffer-text b)))
+
+(define (buffer-text b)
+  (define d (engine-document-of b))
+  (if d (text->string (editor-state-text (send d get-state))) ""))
+
+(define (write-dump!)
+  (define p (getenv "RACKMAC_CHECK_DUMP"))
+  (when (and p (not (string=? p "")))
+    (call-with-output-file p #:exists 'truncate (lambda (out) (write-string (rally-app-dump) out)))))
+
+;; ---- the window -------------------------------------------------------------------------------------
+
+(define (status-of b)
+  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")
+                 (if (markdown-document? b)
+                     (if (eq? (markdown-view b) 'source) "  ·  Markdown source" "  ·  Formatted")
+                     "")))
+
+;; Opens file in a new window (made when missing), and returns the window.
+(define (open-rally-app file #:width [w 760] #:height [h 560])
+  (define p (path->complete-path file))
+  (unless (file-exists? p) (call-with-output-file p void))
+  (define b (open-file! p))
+  (set-current-buffer! b)
+  (define doc (engine-document-of b))
+  (unless doc (raise-arguments-error 'open-rally-app "the file did not open in the text engine" "file" p))
+  (define view (send doc make-view #f))
+  (define editor (text-view-element view #:grow 1))
+  (define status (signal (status-of b)))
+  (define tree (column editor (text status)))
+  (define win (open-window tree #:title "Rackmac" #:width w #:height h
+                           #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
+                           #:follow-appearance (lambda (mode) (set-theme! mode) (send view appearance-changed!)
+                                                 (if (eq? mode 'dark) dark-theme light-theme))))
+  (root-focus! (window-root win) editor)
+  (define (refresh!)
+    (signal-set! status (status-of b))
+    (set-menu-bar! (rally-app-menu-bar))
+    (write-dump!))
+  (add-hook! 'after-command (lambda _ (refresh!)))
+  (add-hook! 'buffer-modified-changed (lambda _ (refresh!)))
+  (refresh!)
+  win)
+
+(define (main file)
+  (open-rally-app file)
+  (wait-for-windows)
+  (write-dump!))
+
+(module+ main
+  (define args (current-command-line-arguments))
+  (unless (= 1 (vector-length args))
+    (raise-user-error 'rackmac "usage: RALLY_HOST=cocoa racket rackmac/rally-app.rkt FILE"))
+  (main (vector-ref args 0)))

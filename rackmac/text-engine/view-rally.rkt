@@ -16,7 +16,7 @@
          (only-in "../../rally/geom.rkt" rect rect-w rect-h size)
          "../../rally/input.rkt")
 (provide text-view-rally%
-         (contract-out [text-view-element (-> (is-a?/c text-view-rally%) any/c)]))
+         (contract-out [text-view-element (->* ((is-a?/c text-view-rally%)) (#:grow (>=/c 0)) any/c)]))
 
 ;; ---- racket/gui-style events, read by the view with send ----------------------------------------
 
@@ -150,7 +150,7 @@
   #:hit (lambda (el x y) #t)
   #:role 'text-input)
 
-(define (text-view-element v)
-  (define el (text-view v))
+(define (text-view-element v #:grow [grow 0])
+  (define el (text-view v #:grow grow))
   (send v set-element! el)
   el)
