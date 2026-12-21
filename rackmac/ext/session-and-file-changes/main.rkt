@@ -5,4 +5,7 @@
          "external-change.rkt"
          "compare.rkt"
          "ui/change-banner.rkt")
+;; For tests that drive the banner through the loaded extension (extension-ref).
+(provide main-change-banner buffer-pending change-banner-current-text change-banner-current-labels
+         change-banner-do-action!)
 (module load-order racket/base (provide priority) (define priority 20))

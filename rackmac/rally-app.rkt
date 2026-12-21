@@ -12,6 +12,7 @@
 ;; outside (the Mac's GUI checks).
 (require "rally-host.rkt"   ; first: the Rally view class and appearance, before any document opens
          (only-in "host.rkt" set-host-window!)
+         "rally-bars.rkt" (only-in "window-bars.rkt" set-current-bars-window! tab-note)
          racket/class racket/list racket/file racket/string racket/contract/base
          (only-in "../rally/host/window.rkt" open-window window-root window-closed? set-menu-bar!
                   wait-for-windows system-appearance set-app-name!)
@@ -38,15 +39,17 @@
 (set-app-name! "Rackmac")   ; the menu bar's application menu and the Dock, before the first window
 
 ;; What the app runs, through the loader like the app on racket/gui: the editing commands, Markdown and
-;; Markdown slide decks (rackmac#740), and Tables (CSV and TSV files in Rally's data grid).
-(define app-extensions '("base" "markdown" "slides" "tables"))
+;; Markdown slide decks (rackmac#740), Tables (CSV and TSV files in Rally's data grid), Find and the file-changed banner.
+(define app-extensions '("base" "markdown" "slides" "tables" "find" "session-and-file-changes"))
 ;; Never instantiated: makes `raco make rackmac/rally-app.rkt` compile them (the loader loads them dynamically).
-(builtin-compile-deps "base" "markdown" "slides" "tables")
+(builtin-compile-deps "base" "markdown" "slides" "tables" "find" "session-and-file-changes")
 (define loaded? #f)
 (define (load-app-extensions!)
   (unless loaded?
     (set! loaded? #t)
     (load-builtin-extensions! #:only app-extensions)
+    ;; the features' launch point, as app.rkt runs it: file-change detection, autosave recovery
+    (run-launch-point! 'launch-enable)
     ;; a failure leaves the app without menus or Markdown: say so where the person launching it looks
     (for ([f (in-list (failed-builtin-extensions))])
       (eprintf "rackmac: the ~a extension did not load: ~a\n" (car f) (cadr f)))
@@ -125,7 +128,8 @@
 ;; ---- the window -------------------------------------------------------------------------------------
 
 (define (status-of b)
-  (string-append (send b get-name) (if (send b is-modified?) " — edited" "")))
+  (define note (tab-note b))   ; "deleted", "renamed" (#81)
+  (string-append (send b get-name) (if note (format " (~a)" note) "") (if (send b is-modified?) " — edited" "")))
 
 ;; Opens file in a new window (made when missing), and returns the window.
 (define (open-rally-app file #:width [w 760] #:height [h 560])
@@ -149,15 +153,22 @@
        (values (send view get-element) (send view get-focus-element) void)]
       [else (raise-arguments-error 'open-rally-app "the file opened in no view Rally can show" "file" p)]))
   (define status (signal (status-of b)))
-  (define tree (column editor
+  ;; the bars features register above and below the document: the file-change banner, Find
+  (define-values (bars above below) (rally-window-bars #:refresh-tabs (lambda () (signal-set! status (status-of b)))))
+  (set-current-bars-window! bars)
+  (define tree (column above editor below
                        ;; the status line, inset from the window's edge and rounded corners
                        (row #:padding 10 (text status))))
   (define win (open-window tree #:title (send b get-name) #:width w #:height h
                            #:theme (if (eq? (current-theme-name) 'dark) dark-theme light-theme)
                            #:follow-appearance (lambda (mode) (set-theme! mode) (appearance-changed!)
-                                                 (if (eq? mode 'dark) dark-theme light-theme))))
+                                                 (if (eq? mode 'dark) dark-theme light-theme))
+                           ;; back in front: a file may have changed on disk meanwhile (external-change.rkt)
+                           #:on-activate (lambda (on?) (when on? (run-hook 'window-activated)))))
   (set-host-window! win)   ; the save panel and alerts attach to it
   (root-focus! (window-root win) focus-el)
+  ;; a bar closing or a banner answered gives the document the keyboard back
+  (add-hook! 'focus-editor (lambda () (unless (window-closed? win) (root-focus! (window-root win) focus-el))))
   (define (refresh!)
     (signal-set! status (status-of b))
     (set-menu-bar! (rally-app-menu-bar))

@@ -135,7 +135,21 @@
     "rackmac/ext/tables/table-document.rkt"
     "rackmac/ext/tables/table-grid.rkt"
     ;; the flowing-text model (#730); tests/format-layering-test.rkt holds its stricter package rule
-    "rackmac-flow/main.rkt"))
+    "rackmac-flow/main.rkt"
+
+    "rackmac/window-bars.rkt"
+    "rackmac/rally-bars.rkt"
+    "rackmac/ext/find/main.rkt"
+    "rackmac/ext/find/find-bar.rkt"
+    "rackmac/ext/find/find-bar-view.rkt"
+    "rackmac/ext/find/find-session.rkt"
+    "rackmac/ext/find/find-highlight.rkt"
+    "rackmac/ext/find/find-marks.rkt"
+    "rackmac/ext/session-and-file-changes/main.rkt"
+    "rackmac/ext/session-and-file-changes/external-change.rkt"
+    "rackmac/ext/session-and-file-changes/compare.rkt"
+    "rackmac/ext/session-and-file-changes/session.rkt"
+    "rackmac/ext/session-and-file-changes/ui/change-banner.rkt"))
 
 (for ([m (in-list gui-free-modules)])
   (test-case m

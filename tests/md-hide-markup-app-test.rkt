@@ -10,6 +10,9 @@
          (only-in "../rackmac/editor.rkt" current-document set-current-buffer! open-file!)
          (only-in "../rackmac/ext/base/commands.rkt")
          (only-in "../rackmac/frame.rkt" make-main-frame)
+         (only-in "../rackmac/window-bars.rkt" set-current-bars-window! make-bars-window)
+         (only-in "../rackmac/ext/find/find-bar.rkt" find-bar-session)
+         (only-in "../rackmac/ext/find/find-session.rkt" find-session-match-count)
          (only-in "../rackmac/ext/find/find-bar.rkt" show-find-bar! hide-find-bar! set-find-options!
                   find! replace-all! replace-current! main-find-bar)
          (only-in "../rackmac/ext/markdown/md-view.rkt" set-markdown-view!)
@@ -20,6 +23,8 @@
          "../rackmac-text/main.rkt")
 
 (define f (make-main-frame))                ; hidden: show is never called
+;; the find bar lives in the window bars (window-bars.rkt), drawn on Rally; here only its state
+(set-current-bars-window! (make-bars-window))
 (define dir (make-temporary-file "md-hide-app-~a" 'directory))
 (define counter 0)
 (define (pump [n 5]) (for ([i n]) (sleep/yield 0.01)))
@@ -35,7 +40,7 @@
   b)
 (define (text b) (buffer-substring 0 (buffer-length b) b))
 (define (doc b) (engine-document-of b))
-(define (count) (send (main-find-bar) match-count))
+(define (count) (find-session-match-count (find-bar-session (main-find-bar))))
 (define (ranges) (find-highlight-ranges (current-document)))
 
 ;; ---- Find ----------------------------------------------------------------------------------------
