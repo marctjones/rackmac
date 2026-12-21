@@ -344,6 +344,22 @@ TEMPLATE
   #:title "Reload Extensions" #:category "Extensions" #:menu #f
   (reload-extensions!))
 
+(define (extension-rows)
+  (for/list ([e (in-list (extension-infos))])
+    (define n (hash-ref e 'name))
+    (list (format "~a" n) (if (builtin-extension? (format "~a" n)) "built in" "yours") (format "~a" n))))
+
+;; Typing never waits (stage A3): an extension that held typing up is offered here, and a person's own is turned off
+;; by itself at the third time (loader-info.rkt).
+(define-command (turn-off-extension [name (ask-choice "Extension" extension-rows #:describe "an extension")])
+  #:icon "extensions"
+  #:aliases ("disable extension" "stop extension" "extension is slow")
+  #:help "Turn a loaded extension off until Rackmac restarts or Reload Extensions runs."
+  #:title "Turn Off Extension" #:category "Extensions" #:menu #f
+  (if (turn-off-extension! name)
+      (message "~a is off until Rackmac restarts or Reload Extensions runs." name)
+      (message "No extension named ~a is loaded." name)))
+
 (define-command (list-extensions)
   #:icon "extensions"
   #:aliases ("list packages" "installed extensions" "add-ons")

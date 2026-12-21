@@ -560,7 +560,7 @@
   (define ms (- (monotonic-ms) t0))
   (when (> ms (transaction-budget-ms))
     (report-extension-problem!
-     'slow who item (format "~a: its ~a took ~a ms (the budget is ~a ms), so Rackmac waited for it."
+     #:ms ms 'slow who item (format "~a: its ~a took ~a ms (the budget is ~a ms), so Rackmac waited for it."
                             who what (real->decimal-string ms 1) (real->decimal-string (transaction-budget-ms) 1))))
   r)
 
@@ -784,10 +784,11 @@
 ;; A patch refused at its edit group's end (patch.rkt's apply-edits!, #558) says so in the status bar.
 (set-patch-refused-message! (lambda (s) (message "~a" s)))
 
-;; Reports go to Messages; a refusal's reason to the status bar too, as a read-only tab's does.
+;; Reports go to Messages; a refusal's reason, and an extension that held typing up or was turned off for it
+;; (extension-budget.rkt's strikes, loader-info.rkt), to the status bar too, as a read-only tab's does.
 (x:set-extension-reporter!
  (lambda (kind who item text)
-   (if (eq? kind 'refused) (message "~a" text) (log-message "~a" text))))
+   (if (memq kind '(refused blocked turned-off)) (message "~a" text) (log-message "~a" text))))
 
 ;; ---- a document's structure (docs/TEXT-ENGINE-DESIGN.md §4.5 items 5 and 7, §7; S3, #559) -----------
 ;; The structure of a text is the tree its Language's structure provider gives: Markdown's blocks

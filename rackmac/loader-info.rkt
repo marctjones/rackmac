@@ -3,9 +3,12 @@
 ;; the private list). Base's Reload Extensions, List Extensions, Run Selection and Run Document use this.
 ;; Nothing here returns an extension record: owner.rkt is public and exports `unload-extension!` and the record's
 ;; mutators, so a record in a person's hands could unload anything. What comes back are immutable copies.
-(require racket/contract racket/list "eval.rkt" "owner.rkt")
+(require racket/contract racket/list "eval.rkt" "owner.rkt"
+         (only-in "extension-budget.rkt" set-slow-extension-handler! report-extension-problem! blocking-ms))
 (provide (contract-out
           [extension-infos (-> (listof extension-info/c))]
+          [turn-off-extension! (-> string? boolean?)]
+          [builtin-extension? (-> string? boolean?)]
           [reload-extensions! (-> void?)]
           [eval-string (-> string? any)]))
 
@@ -32,3 +35,29 @@
     (error 'reload-extensions! "cannot reload extensions while one is loading"))
   (load-init!)
   (void))
+
+;; ---- typing never waits (stage A3) ---------------------------------------------------------------------------------
+;; Turns the loaded extension named `name` off until Rackmac restarts or Reload Extensions runs: it unloads, with the
+;; extensions that need it. #f when none by that name is loaded.
+(define (turn-off-extension! name)
+  (define e (findf (lambda (e) (equal? (extension-name e) name)) (loaded-extensions)))
+  (and e (begin (unload-extension/dependents! e) #t)))
+(define (builtin-extension? name) (and (member name (builtin-extension-names)) #t))
+
+;; Each time an extension holds typing up (extension-budget.rkt's strikes): the first time, and once per report
+;; interval after, the person is offered Turn Off Extension; at the third, a person's own extension is turned off
+;; for the session and they are told. A built-in is only ever offered: Rackmac's own features are not removed for them.
+(define strikes-to-turn-off 3)
+(set-slow-extension-handler!
+ (lambda (who n item ms)
+   (cond
+     [(and (>= n strikes-to-turn-off) (not (builtin-extension? who)) (turn-off-extension! who))
+      (report-extension-problem!
+       'turned-off who item
+       (format "~a held up typing ~a times (the last for ~a ms over ~a), so it is off until Rackmac restarts or Reload Extensions runs."
+               who n (real->decimal-string ms 0) item))]
+     [else
+      (report-extension-problem!
+       'blocked who item
+       (format "~a held up typing for ~a ms (~a). Run Turn Off Extension to stop it for this session."
+               who (real->decimal-string ms 0) item))])))

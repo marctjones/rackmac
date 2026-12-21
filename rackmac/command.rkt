@@ -622,7 +622,7 @@
 (define (report-slow-wrap! cmd who ms)
   (when (> ms (transaction-budget-ms))
     (report-extension-problem!
-     'slow who (format "wrap ~a" cmd)
+     #:ms ms 'slow who (format "wrap ~a" cmd)
      (format "~a: its change to ~a took ~a ms (the budget is ~a ms), so Rackmac waits for it."
              who (command-title-of cmd) (real->decimal-string ms 1)
              (real->decimal-string (transaction-budget-ms) 1)))))

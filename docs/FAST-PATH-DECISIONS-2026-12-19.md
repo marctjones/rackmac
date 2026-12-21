@@ -285,6 +285,10 @@ principles and the order of work are in `docs/PLAN-2026-12-20-BETTER-EMACS.md`.
 - **Item 9, done.** `tools/door-names.rktd` records each door's names (rackmac/api, the core's other `*-api` modules,
   `#lang rackmac` less racket/base, and each built-in's `api.rkt`), read from compiled code. `tests/door-names-test.rkt`
   fails on a name added or gone; `racket tools/door-names.rkt write` records a change made on purpose.
+- **A3, part 1: an extension that holds typing up.** A callback over `blocking-ms` (50 ms) is a strike against its
+  extension (`rackmac/extension-budget.rkt`). The first strike offers Turn Off Extension in the status bar (a new Base
+  command); at the third, a person's own extension is turned off until restart or Reload Extensions. A built-in is only
+  offered (decisions in the plan's §8, point 2). `tests/slow-extension-test.rkt`.
 - **12b, first item.** Pandoc is looked for where each system's installer puts it, and the install hint names the
   system's own way (brew, winget, apt). The Windows smoke had failed on it.
 - **Windows, first full sweep (2026-12-20).** The smoke passes with every built-in and with none. The sweep failed 84 of
