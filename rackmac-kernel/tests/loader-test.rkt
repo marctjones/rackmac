@@ -121,4 +121,34 @@
   (define-values (p status2) (with-owner 'sneaky 'confined (lambda () (load-unit! greet #:layer 'trusted))))
   (check-regexp-match #rx"may not load" (second status2)))
 
+;; #922: it used to depend on how, and whether, the kernel's package was linked.
+(test-case "what a confined unit may load does not depend on the packages linked here, and a linked folder is not opened"
+  (define library (write-in "linked/lib" "main.rkt" "#lang racket/base"))
+  (define links (write-in "linked" "links.rktd" (format "((\"a-lib\" ~s) (\"b-lib\" (#\"lib\")))" (path->bytes (build-path dir "linked" "lib")))))
+  (for ([linked (list '(#f) (list #f links))])
+    (parameterize ([current-library-collection-links linked])
+      (define-values (o status) (load-unit! (greeting-unit "Hi ") #:layer 'confined))
+      (check-equal? status 'loaded)
+      (unregister! (entry-id (registry-lookup 'undo-action 'peek)))
+      (unload-owner! o)
+      (write-in "asks" "extension.rktd" "(extension (name \"A\") (id \"a\") (version \"1\") (api 1))")
+      (write-in "asks" "main.rkt" "#lang racket/base" (format "(require (file ~s))" (path->string library)))
+      (define-values (_o status2) (load-unit! (build-path dir "asks")))
+      (check-regexp-match #rx"was not given access" (second status2)))))
+
+(test-case "a link in the unit's folder that leads out of it is refused"
+  (define secret (write-in "out" "secret.rkt" "#lang racket/base" "(provide s) (define s 1)"))
+  (write-in "links" "extension.rktd" "(extension (name \"L\") (id \"l\") (version \"1\") (api 1))")
+  (write-in "links" "main.rkt" "#lang racket/base" "(require \"s.rkt\")")
+  (make-file-or-directory-link secret (build-path dir "links" "s.rkt"))
+  (define-values (_o status) (load-unit! (build-path dir "links")))
+  (check-regexp-match #rx"was not given access" (second status)))
+
+(test-case "a folder whose name only begins like the unit's is not the unit's"
+  (define neighbour (write-in "unit-private" "secret.rkt" "#lang racket/base"))
+  (write-in "unit" "extension.rktd" "(extension (name \"U\") (id \"u\") (version \"1\") (api 1))")
+  (write-in "unit" "main.rkt" "#lang racket/base" (format "(require (file ~s))" (path->string neighbour)))
+  (define-values (_o status) (load-unit! (build-path dir "unit")))
+  (check-regexp-match #rx"was not given access" (second status)))
+
 (delete-directory/files dir)

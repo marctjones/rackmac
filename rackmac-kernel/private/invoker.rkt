@@ -5,7 +5,7 @@
 ;;
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
 ;; owner (which a confined owner that keeps failing brings on itself).
-(require racket/match racket/string
+(require racket/match (only-in racket/path normalize-path) racket/string
          "ambient.rkt" "errors.rkt" "log.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt" "service.rkt" "strikes.rkt" "library-roots.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own takes? current-door door-call
          report! now-ms service-ref unload! turned-off?)
@@ -146,26 +146,42 @@
 ;; the second net.
 (define (confined-guard o role)
   (define (refuse what) (raise-refused "~a is confined and was not given access to ~a" (owner-id o) what))
-  ;; Loading reads the unit's own modules and the installed collections, and nothing else.
-  (define readable (if (eq? role 'load) (load-roots o) '()))
+  ;; Loading reads the unit's own modules and Racket's own collections, and nothing else.
+  (define folders (if (eq? role 'load) (map folder-string (load-folders o)) '()))
+  (define files (if (eq? role 'load) (map path->string (map real-path (resolver-files))) '()))
+  (define probes (if (eq? role 'load) (map path->string (map real-path (resolver-probes))) '()))
+  (define outer (current-security-guard))   ; following links asks the file system, which is not the owner's asking
   (define (loading? path modes)   ; no path: asking for the current directory, which resolving a module does
-    (and (pair? readable) (andmap (lambda (m) (memq m '(read exists))) modes)
+    (and (eq? role 'load) (andmap (lambda (m) (memq m '(read exists))) modes)
          (or (not path)
-             (let ([p (path->string (simplify-path (path->complete-path path)))])
-               ;; That a folder above a root exists is asked too, and says nothing the root's own path does not.
-               (for/or ([root (in-list readable)])
-                 (or (string-prefix? p root) (and (equal? modes '(exists)) (string-prefix? root p))))))))
-  (make-security-guard (current-security-guard)
+             (let* ([p (parameterize ([current-security-guard outer]) (real-path path))] [as-folder (path->string (path->directory-path p))])
+               (or (for/or ([f (in-list folders)]) (string-prefix? as-folder f))
+                   (and (member (path->string p) files) #t)
+                   ;; That a folder above one of these exists is asked too, and says nothing its own path does not.
+                   (and (equal? modes '(exists))
+                        (for/or ([r (in-list (append folders files probes))])
+                          (or (string=? r (path->string p)) (string-prefix? r as-folder)))))))))
+  (make-security-guard outer
                        (lambda (who path modes) (unless (loading? path modes) (refuse (or path "the file system"))))
                        (lambda (who host port mode) (refuse (or host "the network")))
                        (lambda (who from to) (refuse from))))
 
-(define (load-roots o)
+;; Every link followed (docs/TRUST.md §9.5), as far as the path exists: normalize-path takes no other.
+(define (real-path p)
+  (let loop ([p (path->complete-path p)])
+    (define-values (base name _dir?) (split-path p))
+    (cond
+      [(or (file-exists? p) (directory-exists? p)) (simplify-path (normalize-path p) #f)]
+      [(path? base) (simplify-path (build-path (loop base) name) #f)]
+      [else p])))
+;; With its separator at the end, so that "a/lib" is not a prefix of "a/lib-private".
+(define (folder-string p) (path->string (path->directory-path (real-path p))))
+(define (load-folders o)
   (define source (owner-source o))
   (define unit
     (and (path? source)
          (if (directory-exists? source) source (let-values ([(base _n _d) (split-path (path->complete-path source))]) base))))
-  (append (if unit (list (path->string (path->directory-path (simplify-path unit)))) '()) (map path->string (library-roots))))
+  (append (if unit (list unit) '()) (library-folders)))
 
 (define (ended-early o subject why deadline)
   (define message

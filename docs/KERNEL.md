@@ -1095,8 +1095,10 @@ an extension runs before its owner and limits exist (#887).
 - The unit is read, expanded, compiled and run as its owner, from source, in a module registry of its own with the
   kernel's modules attached, so loading it twice gives a fresh instance and a reader or macro of its own runs under
   its limits (#887). A failed load is unloaded whole.
-- While a confined unit loads it may read its own folder and the libraries it requires, and nothing else: it may not
-  write, open a connection, start a program or load native code.
+- While a confined unit loads it may read its own folder and Racket's own collections, and nothing else: it may not
+  write, open a connection, start a program or load native code. The kernel's public modules are attached, so it reads no
+  file of the kernel's. A link that leads
+  out of its folder is refused. Libraries that come as packages wait for TRUST.md §11's allow-list (Core 4).
 
 ## 10. Time (`time.rkt`)
 
