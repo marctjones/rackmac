@@ -36,6 +36,7 @@
    "rackmac/ext/markdown/md-links-open.rkt""/usr/bin/open for a link to a file or URL; under (mac?), with send-url and the other systems' openers elsewhere."
    "rackmac/ext/export/office.rkt"            "/usr/bin/open -R to reveal an export in Finder; only under (mac?), else nothing is revealed."
    "rackmac/ext/export/pandoc.rkt"            "/usr/bin/pandoc, the Linux package's place; only in the (system-type 'os) branch for Linux and BSD, with each system's own places beside it and PATH after."
+   "rackmac/smoke.rkt"             "GetGuiResources (user32) and GetCurrentProcess (kernel32) for the Windows handle check; only when (system-type) is windows, else no handles line."
    "rackmac/recovery.rkt"          "/bin/kill or /usr/bin/kill, whichever exists, to check a backup's process is gone; POSIX (macOS and Linux). Windows: platform:windows."
    "rackmac/ext/library/sidebar.rkt"   "osascript to move an item to the Trash through the Finder; only under (mac?) and when osascript is found, else it asks to delete permanently."
    "rackmac/ext/publishing/scribble-build.rkt"    "/bin/ps for a build worker's memory; POSIX (macOS and Linux), inside exn:fail? so elsewhere the memory limit is not checked. Windows: platform:windows."))
