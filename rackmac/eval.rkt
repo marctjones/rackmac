@@ -10,6 +10,7 @@
 ;; §2): every core module is public except `private-modules` (rule 1), the core modules and libraries it requires
 ;; are the app's own instances (rule 2), and another extension is reached through its api.rkt only (rule 4).
 (require racket/class racket/port racket/list racket/string racket/path racket/runtime-path
+         (for-syntax racket/base setup/getinfo)
          "editor.rkt" "platform.rkt" "owner.rkt" "builtin-extensions.rkt"
          (only-in (submod "owner.rkt" for-loader) set-undo-error-reporter!) "hook.rkt")
 (provide eval-string load-init! load-extension! unload-all-extensions!
@@ -49,7 +50,27 @@
     "no-front.rkt"
     "builtin-extensions.rkt"))
 ;; The libraries beside rackmac/ in the checkout (and embedded in Rackmac.app): public too, and shared (rule 2).
-(define sibling-libraries '("rackmac-markdown" "rackmac-text" "rackmac-docx" "rackmac-lens"))
+;; Found, not named (hardening 6): every directory beside rackmac/ whose info.rkt makes it the collection of
+;; its own name, read when this module compiles, so the app bundle (where no checkout is beside it) has the
+;; same list. A new sibling package is picked up at the next compile of this module (`raco make` after adding).
+(define-syntax (found-sibling-libraries stx)
+  (define src (syntax-source stx))
+  (define-values (dir name dir?) (if (path? src) (split-path src) (values #f #f #f)))
+  (define root (and (path? dir) (simplify-path (build-path dir 'up))))
+  (define found
+    (if (and root (directory-exists? root))
+        (sort
+         (for*/list ([p (in-list (directory-list root))]
+                     [n (in-value (path->string p))]
+                     #:unless (equal? n "rackmac")
+                     #:when (file-exists? (build-path root p "info.rkt"))
+                     [info (in-value (get-info/full (build-path root p)))]
+                     #:when (and info (equal? (info 'collection (lambda () #f)) n)))
+           n)
+         string<?)
+        '()))
+  (datum->syntax stx (list 'quote found)))
+(define sibling-libraries (found-sibling-libraries))
 ;; Attached when a namespace is made (not only on first use): the doors Run Selection's namespace starts with, so
 ;; `eval-string` and the tests that read through `eval-namespace` see the app's instances. Everything else an
 ;; extension requires is attached on first use by `extension-resolver`. Found as api.rkt is, so raco exe embeds them.
