@@ -277,6 +277,18 @@ in commit 6602515 and #929; the kernel's use of Rally's undo is #928.
 
 **Where.** The owner's message in the project chat, 01:47 UTC.
 
+## 18. Rackmac goes on, to try Rally in a real program (2026-12-22)
+
+**Decision.** Rackmac is no longer parked. Its new shell is built on Rally now, before Rally's stable release, "to see if rally is
+actually working well". This changes the order entry 17 gave ("Rally comes first"); that the kernel keeps its own undo stands.
+
+**Where.** The owner's message in the project chat, 13:04 UTC.
+
+**Chosen while building it, not by the owner.** The Rally pin moved to Rally's `develop` (0.6). The old core does not compile there
+and stays in the tree, unported, until the cut; the tag `old-core` is the last commit it runs on. The other ways were a second,
+older copy of Rally for the old core alone, or porting it, which entry 2 rules out. The new shell is a package of its own,
+`rackmac-shell`, because the name `rackmac` is the old core's until the cut.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
