@@ -14,8 +14,8 @@
 ;;
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action action-edit action-enabled? action-keys action-title bar-menu call-soon computed edit-menu menu-bar
-                  menu-separator set-clipboard-text! set-menu-bar! signal signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
+         (only-in "../rally/main.rkt" action action-edit action-enabled? action-keys action-title as-text bar-menu call-soon clip computed edit-menu menu-bar
+                  menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
          "../rackmac-kernel/main.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
@@ -178,7 +178,7 @@
     (if (and (not (eq? a menu-separator)) (eq? (action-edit a) 'copy))
         (action 'copy (action-title a) #:edit 'copy #:keys (action-keys a)
                 #:enabled? (signal-map (lambda (s) (pair? (subject-values s))) subject)
-                #:run (lambda () (set-clipboard-text! (subject-text (signal-peek subject)))))
+                #:run (lambda () (set-clipboard! (clip (as-text (subject-text (signal-peek subject)))))))
         a)))
 (define (subject-values s)
   (if (null? (subject-selection s)) (filter values (list (subject-focus s))) (subject-selection s)))

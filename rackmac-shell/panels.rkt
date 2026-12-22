@@ -12,7 +12,7 @@
          "../rackmac-kernel/main.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide show-panel
          (contract-out
-          [panel-pane (-> symbol? any/c)]
+          [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]
           [panel-focused! (-> (or/c #f symbol?) void?)]))
 
 ;; ---- the service ------------------------------------------------------------------------------------
@@ -20,8 +20,9 @@
 (define (current-chain) (context-scope (front-context (signal-peek workspace-signal))))
 (define (front-context w) (make-context w #:view (active-view w) #:source 'menu))
 
-;; The element of a panel's pane.
-(define (panel-pane name) ((hash-ref (service-ref 'panels (current-chain)) 'view) name))
+;; The element of a panel's pane. on-open: called with the front view once a row was opened, by Return or a click, so that the
+;; keyboard can go to the document it acted in. Moving along the rows opens none.
+(define (panel-pane name #:on-open on-open) ((hash-ref (service-ref 'panels (current-chain)) 'view) name on-open))
 
 (define-command (show-panel [panel symbol-type])
   #:title "Show or Hide Panel" #:help "Shows a panel beside the documents, or hides it."
@@ -79,7 +80,7 @@
   (signal-set! front-panel name)
   (unless name (void (signal-set! subject-signal no-subject))))
 
-(define (default-view name)
+(define (default-view name on-open)
   (define p (or (panel-named name) (raise-arguments-error 'panel-pane "there is no such panel" "panel" name)))
   (define changes (registry-signal))
   (define parts     ; none once the panel is gone from the registry
@@ -116,7 +117,9 @@
     (define command (default-command (panel-type p)))
     (when command
       (choose! (part-key r))
-      (void (run! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))))
+      (define outcome (run! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))
+      (define view (active-view (signal-peek workspace-signal)))
+      (when (and view (eq? outcome 'done)) (on-open view))))
   ;; the key of the row that is current by what the panel says, such as the heading the caret is under
   (define current
     (computed (lambda ()
