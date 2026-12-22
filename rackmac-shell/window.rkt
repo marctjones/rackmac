@@ -1,12 +1,13 @@
 #lang racket/base
-;; The window: a dock of the workspace's panes and the menu bar. Both are computed from the workspace.
+;; The window: a toolbar and a dock of the workspace's panes, under the menu bar. All are computed from the workspace; what the
+;; menu bar and the toolbar show comes from the registry (menus.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action bar-menu choose-file computed dock dock-apply dock-close-edit dock-close-edit-pane
+         (only-in "../rally/main.rkt" action choose-file column computed dock dock-apply dock-close-edit dock-close-edit-pane
                   dock-close-edit? dock-focus-pane! dock-panes dock-select-edit-pane dock-select-edit? dock-tab document-check!
                   document-close! document-leave! document-path document-save! document-save-as! document-title document-unsaved
-                  edit-menu leave-documents! menu-bar menu-separator open-window recent-files-menu set-menu-bar! signal-map signal-peek
+                  leave-documents! menu-separator open-window recent-files-menu signal-map signal-peek
                   signal-ref window-closed? window-request-close! window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "commands.rkt" "files.rkt" "text-pane.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "text-pane.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]
                        [show-view! (-> (or/c #f view-id?) void?)]))
 
@@ -31,7 +32,7 @@
     [(dock-select-edit? edit) (change-workspace! (layout-change (edited)) (focus-change (dock-select-edit-pane edit)))]
     [else (change-workspace! (layout-change (edited)))]))
 
-;; ---- the menu bar -----------------------------------------------------------------------------------
+;; ---- the documents' actions -------------------------------------------------------------------------
 
 ;; The front view's own signal, as select gives it, or otherwise while no document is open.
 (define (of-active select otherwise)
@@ -43,32 +44,21 @@
 
 (define (file-action id title keys act!)
   (action id title #:keys keys #:enabled? any-open? #:run (lambda () (act! (active-view (workspace-now))))))
-;; Undo and Redo are the document's, unless a field with an undo of its own has the focus.
-(define (history-action id title keys step)
-  (define (possible? w)
-    (define view (active-view w))
-    (and view (step w (document-record-ref (view-record w view))) #t))
-  (action id title #:keys keys #:edit id #:enabled? (signal-map possible? workspace-signal)
-          #:run (lambda () (run! (active-view (workspace-now)) id))))
 
 (define (open-path! path) (show-view! (open-file! path)))
-(define (shell-menu-bar window)
-  (menu-bar
-   (bar-menu "&File"
-             (action 'new "&New" #:keys '((meta #\n)) #:run (lambda () (show-view! (new-file!))))
-             (action 'open "&Open\u2026" #:keys '((meta #\o))
-                     #:run (lambda () (choose-file window 'open (lambda (paths) (when paths (for-each open-path! paths))))))
-             (recent-files-menu open-path!)
-             menu-separator
-             (file-action 'save "&Save" '((meta #\s)) (lambda (view) (document-save! (view-file view))))
-             (file-action 'save-as "Save &As\u2026" '((meta shift #\s)) (lambda (view) (document-save-as! (view-file view))))
-             menu-separator
-             (file-action 'close "&Close Tab" '((meta #\w)) (lambda (view) (dock-edited! (dock-close-edit view)))))
-   (bar-menu "&Edit"
-             (history-action 'undo "&Undo" '((meta #\z)) undo-transaction)
-             (history-action 'redo "&Redo" '((meta shift #\z)) redo-transaction)
-             menu-separator
-             (edit-menu #:commands '(cut copy paste select-all)))))
+;; New, Open, Save, Save As and Close, by name.
+(define (choose-and-open!)
+  (choose-file shell 'open (lambda (paths) (when paths (for-each open-path! paths)))))
+(define document-actions
+  (hasheq 'new (action 'new "&New" #:keys '((meta #\n)) #:run (lambda () (show-view! (new-file!))))
+          'open (action 'open "&Open\u2026" #:keys '((meta #\o)) #:run choose-and-open!)
+          'save (file-action 'save "&Save" '((meta #\s)) (lambda (view) (document-save! (view-file view))))
+          'save-as (file-action 'save-as "Save &As\u2026" '((meta shift #\s)) (lambda (view) (document-save-as! (view-file view))))
+          'close (file-action 'close "&Close Tab" '((meta #\w)) (lambda (view) (dock-edited! (dock-close-edit view))))))
+(define (document-action name) (hash-ref document-actions name))
+(define (file-entries)
+  (list (document-action 'new) (document-action 'open) (recent-files-menu open-path!) menu-separator
+        (document-action 'save) (document-action 'save-as) menu-separator (document-action 'close)))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
 
@@ -79,13 +69,14 @@
   (cond
     [(and shell (not (window-closed? shell))) (window-to-front! shell)]
     [else
-     (set! shell (open-window the-dock #:title (of-active document-title application-name)
+     (set! shell (open-window (column (toolbar-view #:document-action document-action) the-dock)
+                              #:title (of-active document-title application-name)
                               #:edited? (of-active document-unsaved #f) #:file (of-active document-path #f)
                               #:width 900 #:height 700 #:min-width 420 #:min-height 260
                               #:can-close? (lambda (close!) (leave-documents! (open-files) close!))
                               #:on-close (lambda () (for-each document-close! (open-files)))
                               #:on-activate (lambda (active?) (when active? (for-each document-check! (open-files))))))
-     (set-menu-bar! (shell-menu-bar shell))])
+     (install-menus! #:documents (file-entries))])
   shell)
 
 ;; Puts the focus in a view that was just opened; #f, for one that could not be, does nothing.
