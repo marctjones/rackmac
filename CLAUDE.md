@@ -14,9 +14,10 @@ only fixes that unblock its tests (docs/DEVELOPMENT.md, "The old core is frozen"
 ## Build and test only what changed
 
 - `nice raco make -j 2 <the files you changed>`
-- `raco test tests/<file>.rkt` for the tests of what changed (never `racket tests/<file>.rkt`, which exits 0
-  on failure). Run the whole suite (`raco test tests`) only when
-  Marc says to merge to `main` or tag a release.
+- When it compiles, merge it into `develop` and push, without running tests first. Tests never hold up a merge.
+- While writing code, running the one test file for that piece (`raco test tests/<file>.rkt`) is fine if it's quick; never `racket tests/<file>.rkt`,
+  which exits 0 on failure. Anything more
+  only when Marc asks, or for a merge to `main` or a release on his word.
 - A test that reads a setting or makes temporary files requires `tests/isolated-home.rkt` right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 
