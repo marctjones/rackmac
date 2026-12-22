@@ -186,7 +186,8 @@ window's place in Rally's settings file, and brings them back at the next start.
 person's settings, the kernel's settings document, in Rally's settings file, and has the registry kind `settings-item`: an entry
 gives a setting its line in the Settings window (`settings-window.rkt`), so an extension's settings appear there beside the shell's.
 `look.rkt` has the settings of the look (light or dark, text size, font, line spacing, wrapping) and Bigger, Smaller and Usual Text
-Size. `menus.rkt` builds the menu bar and
+Size. `recovery.rkt` deletes the copies of unsaved work that nobody recovered in 30 days (a setting), has the button that clears them
+all, and shows a bar while a document has unsaved work of which no copy can be made. `menus.rkt` builds the menu bar and
 the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
 replaceable service, `menus` (which draws context menus too, from the items of the menu `context`) and `toolbar`. `keys.rkt` is the
 `keys` service over `key-binding`, `key-sequence` and `key-preset` entries, and `status.rkt` the `status` service over

@@ -5,7 +5,7 @@
 (module+ main
   (require (only-in "../rally/main.rkt" document-set-ids keep-settings! offer-recovery! run-application signal-peek)
            (only-in "../rackmac-kernel/main.rkt" start-kernel!)
-           "files.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "window.rkt" (only-in "kinds/markdown.rkt"))   ; which registers its kind
+           "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "window.rkt" (only-in "kinds/markdown.rkt"))   ; which registers its kind
   (define started? #f)
   (define (recover! recovery) (restore-place! (recover-file! recovery)))
   (define (open paths)
@@ -19,5 +19,6 @@
   (keep-settings! application-name)
   (start-kernel!)
   (load-settings!)
+  (discard-old-copies!)
   (void (run-application open #:id "cl.skpt.rackmac" #:name application-name #:settings (settings-action open-shell!)
                          #:files (vector->list (current-command-line-arguments)))))

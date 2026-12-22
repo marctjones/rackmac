@@ -10,15 +10,16 @@
 ;; What the window sets applies everywhere. A line for one kind of document or one folder is kept and obeyed, and the window
 ;; does not show it.
 (require racket/contract/base racket/port
-         (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set! window?)
          "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
 
-;; How an item is changed: on or off, a whole number in a range, one of some values with their names, or a button of its own.
+;; How an item is changed: on or off, a whole number in a range, one of some values with their names, or a button of its own,
+;; which is given the Settings window.
 (define control/c
   (or/c 'switch
         (list/c 'number exact-integer? exact-integer?)
         (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
-        (list/c 'button string? (-> any))))
+        (list/c 'button string? (-> window? any))))
 (provide
  (contract-out
   [struct settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control control/c])]
