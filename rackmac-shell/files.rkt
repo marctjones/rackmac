@@ -3,7 +3,7 @@
 ;; program changes a file; the kernel's record holds the content. A view has one document here from when it opens until it closes.
 (require racket/contract/base racket/file racket/list racket/path file/glob
          (only-in "../rally/main.rkt" computed document [document? rally-document?] document-close! document-open! document-new! document-path
-                  document-recover! document-unsaved dock-first-group dock-insert dock-layout? dock-panes dock-selected? recovery? signal-map signal-observe!
+                  document-recover! document-unsaved dock-first-group dock-insert dock-layout? dock-panes dock-selected? recovery-path recovery? signal-map signal-observe!
                   signal-peek signal-ref write-file!)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" "workspace.rkt")
@@ -96,9 +96,16 @@
 ;; A file that is open already is shown, not opened again.
 (define (open-file! path)
   (define whole (simple-form-path path))
-  (or (for/first ([(view f) (in-hash files)] #:when (equal? (signal-peek (document-path (file-document f))) whole)) view)
+  (or (view-with-file whole)
       (add-file! (lambda (d) (document-open! d whole)))))
-(define (recover-file! recovery) (add-file! (lambda (d) (document-recover! d recovery))))
+(define (view-with-file path)
+  (for/first ([(view f) (in-hash files)] #:when (equal? (signal-peek (document-path (file-document f))) path)) view))
+;; A copy of unsaved work goes in the view its file has, unless there is unsaved work there too.
+(define (recover-file! recovery)
+  (define view (and (recovery-path recovery) (view-with-file (recovery-path recovery))))
+  (if (and view (not (signal-peek (document-unsaved (view-file view)))))
+      (begin (document-recover! (view-file view) recovery) view)
+      (add-file! (lambda (d) (document-recover! d recovery)))))
 
 ;; Closes a view whose changes are saved or given up. layout: the one without it.
 (define (close-view! view layout)

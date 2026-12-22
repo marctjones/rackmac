@@ -6,7 +6,7 @@
                   document-close! document-leave! document-path document-save! document-save-as! document-title document-unsaved
                   edit-menu leave-documents! menu-bar menu-separator open-window recent-files-menu set-menu-bar! signal-map signal-peek
                   signal-ref window-closed? window-request-close! window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "commands.rkt" "files.rkt" "text-pane.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "commands.rkt" "files.rkt" "session.rkt" "text-pane.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]
                        [show-view! (-> (or/c #f view-id?) void?)]))
 
@@ -81,9 +81,9 @@
     [else
      (set! shell (open-window the-dock #:title (of-active document-title application-name)
                               #:edited? (of-active document-unsaved #f) #:file (of-active document-path #f)
-                              #:width 900 #:height 700 #:min-width 420 #:min-height 260
+                              #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                               #:can-close? (lambda (close!) (leave-documents! (open-files) close!))
-                              #:on-close (lambda () (for-each document-close! (open-files)))
+                              #:on-close (lambda () (keep-session! shell) (for-each document-close! (open-files)))
                               #:on-activate (lambda (active?) (when active? (for-each document-check! (open-files))))))
      (set-menu-bar! (shell-menu-bar shell))])
   shell)
