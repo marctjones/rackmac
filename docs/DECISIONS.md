@@ -249,6 +249,8 @@ focus moves).
 
 ## 16. The kernel uses Rally's undo, with a queue per source (2026-12-22)
 
+_Changed by entry 17: for Rackmac the choice is open until Rally is stable._
+
 **Decision.** Undo is part of Rally, not a package of its own, and Rackmac's kernel uses it in place of its own
 history. [KERNEL.md](KERNEL.md) §4.1 and §4.7 are amended. Three points come with it:
 
@@ -263,16 +265,18 @@ loads no window code: the undo is in the text package, which §1 already allows.
 **Where.** Three decision cards in the project thread "Design undo queues for Rally", 01:34 to 01:35 UTC. Design:
 <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>. The kernel's code moves with #928.
 
-## 17. An extension can replace undo (2026-12-22)
+## 17. Rackmac's undo stays its own; what it takes from Rally is open (2026-12-22)
 
-**Decision.** Rackmac uses Rally's undo (entry 16), and it stays possible to write a replacement as an extension later.
+**Decision.** Entry 16 no longer holds for Rackmac. The kernel may keep its own undo, and Rackmac decides later which
+parts of Rally's it uses. That choice waits until Rally has a stable release, and so does work on it. KERNEL.md §4.1 and
+§4.7 say again what they said before entry 16. Rally's side of entry 16 stands (rally #203 to #206).
 
-**How it is specified.** Undo is a replaceable service, [SERVICES.md](SERVICES.md) §7.12, with Rally's undo as its
-default. The kernel keeps recording every change and carrying out every undo ([KERNEL.md](KERNEL.md) §4.7), so a faulty
-replacement cannot lose steps. This split is the specification's choice; the owner has not confirmed it. Entry 9
-applies: a replacement must be trusted code.
+**Reason.** Rally comes first. How its changes affect Rackmac is not a concern until it is stable.
 
-**Where.** The owner's message in the project chat, 01:44 UTC. Built with #929, in Core 2.
+**Also parked.** The owner asked that an extension be able to replace undo later. A draft of that, as a service, is
+in commit 6602515 and #929; the kernel's use of Rally's undo is #928.
+
+**Where.** The owner's message in the project chat, 01:47 UTC.
 
 ## Carried over from the deleted documents
 

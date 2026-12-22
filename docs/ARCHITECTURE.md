@@ -86,7 +86,7 @@ entries. A wrap of an entry is itself an entry, so it is always visible.
 | Layer | Holds | Power |
 |-------|-------|-------|
 | 0 Kernel | The seven concepts | Not replaceable |
-| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording, undo | Each is a contract, a registry slot and a default; any can be replaced |
+| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | Each is a contract, a registry slot and a default; any can be replaced |
 | 2 Trusted extensions | Built-ins, the person's own code, code approved by name and content hash | The full API, and internals |
 | 3 Confined extensions | Everything else | `#lang rackmac/extension`; only the capabilities it was handed |
 
