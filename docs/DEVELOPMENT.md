@@ -46,11 +46,9 @@ The rules below describe the old core where they name its modules; they stay in 
 
 ## Workflow
 
-- **Develop directly on `main`. Never open a pull request.** Work happens on a branch (own worktree per
-  agent/lane), the lead session reviews the diff, reruns the full suite on `main` itself, merges with
-  `git merge`, and pushes — the same way every merge to date has happened (`git log` has no "Merge pull
-  request" commits; CI's `pull_request:` trigger is dormant, not a workflow to use). Commit and tag often:
-  a `vX.Y.Z-alphaN` tag per meaningful chunk of merged work, not just at the end of a milestone.
+How work is done is in the project's instructions and `CLAUDE.md`: a branch cut from `develop`, tests only for
+what changed, no pull requests, no GitHub CI. Commit and tag often: a `vX.Y.Z-alphaN` tag per meaningful chunk
+of merged work.
 
 ## Code rules
 
@@ -309,15 +307,8 @@ package; the Windows and Linux packages are not built yet.
   are installed side by side, as `raco pkg install` puts them. Nothing needs installing to work from the checkout: `racket
   main.rkt` puts the checkout on the collection path itself. CI tests the uninstalled checkout,
   then installs both packages and checks `racket -l rackmac/api`.
-- CI (`.github/workflows/test.yml`; the gating jobs run on macOS, Apple-silicon Racket 9.3 CS; a `linux` job
-  compiles and runs every test file under a virtual display and reports without gating yet; no Windows job yet): `build` compiles once and caches
-  every `compiled/` directory under a key of the Racket version, architecture and a hash of all
-  sources; `app-tests` runs `tests/**/*.rkt` in 4 shards (sorted files dealt round-robin, so new
-  tests are picked up with no list to edit); `library-tests` runs the markdown, lens and docx
-  suites; `package-and-app` checks the package install and builds and smoke-tests `Rackmac.app`.
-  `ci-ok` needs them all and is the one check to require in a branch ruleset. Each job re-runs
-  `raco make`, so a stale cache is rebuilt, never trusted. A newer push to a ref cancels its older
-  run. To reproduce a shard locally: `RACKMAC_NO_FRONT=1 raco test <files>`.
+- `.github/workflows/test.yml` runs only when started by hand (Actions tab or `gh workflow run`), and nothing waits
+  for it. To reproduce one of its shards locally: `RACKMAC_NO_FRONT=1 raco test <files>`.
 - The Mac app (#286; macOS only, the Windows and Linux packages are not built yet):
   `racket tools/build-mac-app.rkt --smoke` builds `dist/Rackmac.app` (not
   committed) from package copies in a private `PLTADDONDIR` (`dist/build/addon`): `raco exe

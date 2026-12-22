@@ -1,12 +1,26 @@
 # Rackmac
 
-Read docs/DEVELOPMENT.md for the rules, the tests and the workflow.
+Rackmac is a text editor for office workers and programmers, written in Racket on the Rally toolkit
+(the `rally/` submodule, pinned).
 
-Before reading files to learn the structure, ask the tools (docs/DEVELOPMENT.md, "Finding your way in the code"):
+**Parked until Rally is stable.** No new work here unless Marc asks for it. The old core is frozen:
+only fixes that unblock its tests (docs/DEVELOPMENT.md, "The old core is frozen").
 
-- `racket tools/module-map.rkt map --brief [PREFIX]`: one line per module, the overview to read first.
-- `racket tools/module-map.rkt deps FILE`: what one module provides and requires, its layer, and who requires it.
-- `racket tools/module-map.rkt impact FILE` before changing a module; `who-uses NAME` before renaming or moving a binding.
-- The LSP tool (racket-langserver) for go-to-definition, references and hover in `.rkt` files.
-- `racket -l- resyntax/cli analyze --file FILE` (one file per run, 2-3 min each) for refactoring suggestions on the modules you changed; apply them by hand, one at a time.
-- Do not run `raco fmt` on existing modules: its style is not this code base's.
+- Product and rules: `docs/PRODUCT.md` and `docs/DEVELOPMENT.md`. The new core: `docs/ARCHITECTURE.md`, `docs/KERNEL.md`.
+- Finding your way: `racket tools/module-map.rkt map --brief [PREFIX]`, then `deps FILE`, `impact FILE` and
+  `who-uses NAME`; the LSP tool (racket-langserver) for definitions and references.
+- Racket 9.3 is installed. Never build or install Racket.
+
+## Build and test only what changed
+
+- `nice raco make -j 2 <the files you changed>`
+- `raco test tests/<file>.rkt` for the tests of what changed (never `racket tests/<file>.rkt`, which exits 0
+  on failure). Run the whole suite only when Marc asks.
+- A test that reads a setting or makes temporary files requires `tests/isolated-home.rkt` right after `no-front.rkt`.
+- Don't build or test while an Excise performance test is running.
+
+## Never
+
+- Open pull requests, or wait for or start GitHub CI.
+- Launch the app, open windows, send keystrokes or take screenshots on Marc's Mac, unless he asks.
+- Run `raco fmt` on existing modules: its style is not this code base's.

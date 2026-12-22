@@ -1,6 +1,6 @@
-# Runs the whole test suite, started by hand (see `on:` below; it ran on every push until 2026-12-21, #284), on macOS and on Linux (GTK, a virtual
-# display), both gating, and on Windows, which reports and does not gate until it is green
-# (decisions §12, hardening item 12a). macOS, Windows and Linux are equal targets.
+# Runs the whole test suite on macOS, Linux (GTK, a virtual display) and Windows, only when started by hand
+# (see `on:` below; it ran on every push until 2026-12-21, #284). Nothing waits for it or is gated on it: tests
+# run on Marc's Mac, only for what changed, and in full only when he asks. Rackmac is parked until Rally is stable.
 #
 # Shape (was one serial job of 21-24 minutes that finally hit its 30-minute timeout):
 #   build ──► app-tests (4 shards) ─┐
@@ -13,8 +13,7 @@
 # anything stale instead of failing with "instantiate-linklet: mismatch".
 name: test
 
-# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`. Each develop commit gets a
-# quick check on the laptop, and the full suites run there daily and before develop moves to main.
+# Manual only (owner, 2026-12-21): start it from the Actions tab or `gh workflow run`.
 on:
   workflow_dispatch:
 
