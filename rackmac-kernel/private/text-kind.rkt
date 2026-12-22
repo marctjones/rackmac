@@ -179,13 +179,29 @@
        (effect (if (effect-of? e set-property-effect) set-property-effect remove-property-effect)
                (list* from to (drop (effect-value e) 2)))))
 
+;; One change doing both, or #f when `later` has an edit away from what c changed: typing somewhere else is a step of its own.
 (define (merge-text-changes c later)
   (define reach (max (apply max 0 (map second (tchange-edits c)))
                      (- (apply max 0 (map second (tchange-edits later))) (growth (tchange-edits c)))))
   (define first-changes (edits->changes (tchange-edits c) #:length reach))
   (define second-changes (changes (+ reach (growth (tchange-edits c))) (tchange-edits later)))
-  (tchange (changes-replacements (changes-compose first-changes second-changes))
-           (append (map-effects (tchange-effects c) (tchange-edits later)) (tchange-effects later))))
+  (and (continues? (changes-replacements first-changes) (changes-replacements second-changes))
+       (tchange (changes-replacements (changes-compose first-changes second-changes))
+                (append (map-effects (tchange-effects c) (tchange-edits later)) (tchange-effects later)))))
+;; Whether each later edit touches what an earlier one put in, or the place where it took something out. Both in order.
+(define (continues? earlier later)
+  (define-values (spans _shift)
+    (for/fold ([spans '()] [shift 0] #:result (values (reverse spans) shift)) ([e (in-list earlier)])
+      (define from (+ (first e) shift))
+      (define to (+ from (string-length (third e))))
+      (values (cons (cons from to) spans) (- to (second e)))))
+  (or (null? earlier)
+      (let loop ([spans spans] [later later])
+        (cond [(null? later) #t]
+              [(null? spans) #f]
+              [(< (cdar spans) (first (car later))) (loop (cdr spans) later)]
+              [else (and (<= (caar spans) (second (car later))) (loop spans (cdr later)))]))))
+
 ;; ---- the kind -------------------------------------------------------------------------------------
 
 (define text-kind

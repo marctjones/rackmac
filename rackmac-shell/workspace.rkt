@@ -13,6 +13,9 @@
   [workspace-signal signal?]
   [run! (->* (view-id? symbol?) (#:source symbol?) #:rest list? any)]
   [change-workspace! (-> change? ... void?)]
+  [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
+  [with-view (->* (view-state?) (#:selection any/c #:scroll any/c) view-state?)]
+  [view-of (-> workspace? view-id? (or/c #f view-state?))]
   [view-record (-> workspace? view-id? (or/c #f document-record?))]
   [shown-layout (-> workspace? dock-layout?)]
   [active-view (-> workspace? (or/c #f view-id?))]))
@@ -34,8 +37,20 @@
   (show-latest!)
   (unless (eq? status 'committed) (raise-arguments-error 'change-workspace! "the change was not made" "status" status)))
 
+;; The view's state with another selection or scroll.
+(define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)])
+  (make-view-state (view-state-ref v) #:presentation (view-state-presentation v) #:selection selection #:scroll scroll
+                   #:modes (view-state-modes v)))
+;; Records what a person did to the view itself. A view that has closed, or is so already, changes nothing.
+(define (update-view! view #:selection [selection #f] #:scroll [scroll #f])
+  (define now (view-of (current-workspace) view))
+  (when now
+    (define new (with-view now #:selection (or selection (view-state-selection now)) #:scroll (or scroll (view-state-scroll now))))
+    (unless (equal? new now) (change-workspace! (view-change view new)))))
+
+(define (view-of w view) (hash-ref (workspace-views w) view #f))
 (define (view-record w view)
-  (define v (hash-ref (workspace-views w) view #f))
+  (define v (view-of w view))
   (and v (workspace-document w (view-state-ref v))))
 
 (define no-tabs (dock-layout (dock-tabs '())))

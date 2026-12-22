@@ -5,6 +5,7 @@
          (only-in "../rally/main.rkt" computed document [document? rally-document?] document-close! document-open! document-new! document-path
                   document-recover! document-unsaved dock-first-group dock-insert dock-layout? dock-panes dock-selected? recovery? signal-map signal-observe!
                   signal-peek signal-ref write-file!)
+         (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" "workspace.rkt")
 (provide
  (contract-out
@@ -44,6 +45,11 @@
       (and a b (equal? (document-record-ref a) (document-record-ref b))
            (= (document-record-content-version a) (document-record-content-version b)))))
 
+;; Where the caret is in what a view is about to show: where it was, when the content has that place, or else at the start.
+(define (selection-for value old)
+  (define selection (and old (view-state-selection old)))
+  (if (and selection (text-value? value) (selection-length-ok? selection (text-value-length value))) selection (selection-cursor 0)))
+
 ;; Puts the content in the view as a document of its own, with nothing to undo, in place of the one there. A new view gets a tab.
 (define (show-content! view c)
   (define w (current-workspace))
@@ -51,7 +57,8 @@
   (define layout (shown-layout w))
   (apply change-workspace!
          (open-change (content-kind c) (content-value c) (and old (document-record-source old)))
-         (view-change view (make-view-state (workspace-next-docref w)))
+         (view-change view (make-view-state (workspace-next-docref w) #:selection (selection-for (content-value c) (view-of w view))
+                                            #:modes (let ([v (view-of w view)]) (if v (view-state-modes v) '()))))
          (if old
              (list (close-change (document-record-ref old)))
              (list (layout-change (dock-insert layout view (or (dock-first-group layout 'center) '(center)))) (focus-change view)))))
