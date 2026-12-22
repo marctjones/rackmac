@@ -182,4 +182,6 @@ The walking skeleton's first part is `rackmac-shell/`: one window with plain tex
 kernel's workspace as one Rally signal, from which everything shown is computed. `text-pane.rkt` sends what a person types to the
 kernel as a command and shows the kernel's answer. `files.rkt` has a Rally `document` for each view, which does the saving,
 recovery and questions about files. `window.rkt` is the dock and the menu bar. The menus are written there by hand; they are to
-come from the registry (#892). A view's selection is not in the workspace yet, so no command can read it.
+come from the registry (#892). Each view's selection and scroll are in the workspace, so a command reads the selection there and
+moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
+`text-decorations`, by which a kind of document says how its text looks.

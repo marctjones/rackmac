@@ -486,7 +486,8 @@ Each root has a history: a tree of undo steps, as the text package's is, with Re
 - **One command run is one undo step per root it changed**, whatever number of transactions it committed. A run
   that changes two documents leaves one step in each; Undo in either undoes that document's part.
 - **Typing groups** by `change-merge` when two consecutive runs are the same command, on the same root, from a
-  person, within the setting `kernel.typing-group-ms` (default 500).
+  person, within the setting `kernel.typing-group-ms` (default 500). A text merges only an edit that touches what the
+  step before changed, so typing in two places is two steps.
 - Transactions with `undoable? #f` (derived data, messages, saved marks) are never steps, and undo rebases over them.
 - **Undo and Redo are commands** like any other: they commit the transaction `undo-transaction` gives, labelled
   "Undo Typing". Undo works across both panes of a split (decided 2026-12-13), because history is the document's,

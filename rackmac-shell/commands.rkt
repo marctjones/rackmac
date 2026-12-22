@@ -1,6 +1,7 @@
 #lang racket/base
 ;; The commands every text document has: an edit from its view, Undo and Redo.
-(require racket/contract/base "../rackmac-kernel/main.rkt")
+(require racket/contract/base racket/list (only-in "../rally/editor.rkt" changes-between changes-replacements selection-cursor)
+         "../rackmac-kernel/main.rkt" "workspace.rkt")
 (provide edit-text undo redo)
 
 ;; Not a value a person picks, so it has no parent among the types of things that can be shown.
@@ -17,9 +18,31 @@
                     #:base (or version (document-record-version (context-record ctx))) #:label "Typing"))
 
 (define ((has step) ctx) (and (context-document ctx) (step (context-workspace ctx) (context-document ctx)) #t))
+;; The step, and the caret of the view it was asked in, put where the text changed.
+(define (step-in-view step ctx)
+  (define w (context-workspace ctx))
+  (define tx (step w (context-document ctx)))
+  (define place (changed-place tx (document-record-value (context-record ctx))))
+  (define view (and place (context-view ctx)))
+  (if view
+      (list tx (make-transaction 'workspace (view-change view (with-view (view-of w view) #:selection (selection-cursor place)))
+                                 #:base (workspace-version w) #:undoable? #f))
+      tx))
+;; The end of what the transaction puts in the text, or #f when it changes no text.
+(define (changed-place tx value)
+  (define-values (new _inverse) (change-apply (transaction-change tx) value))
+  (define edits
+    (if (and (text-value? value) (text-value? new))
+        (changes-replacements (changes-between (text-value-text value) (text-value-text new)))
+        '()))
+  (and (pair? edits)
+       (for/fold ([place 0] [shift 0] #:result place) ([e (in-list edits)])
+         (define end (+ (first e) shift (string-length (third e))))
+         (values end (- end (second e))))))
+
 (define-command (undo)
   #:title "Undo" #:help "Takes back the last change to this document." #:applies (has undo-transaction)
-  (undo-transaction (context-workspace ctx) (context-document ctx)))
+  (step-in-view undo-transaction ctx))
 (define-command (redo)
   #:title "Redo" #:help "Makes the change again that Undo took back." #:applies (has redo-transaction)
-  (redo-transaction (context-workspace ctx) (context-document ctx)))
+  (step-in-view redo-transaction ctx))

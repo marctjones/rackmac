@@ -1,10 +1,12 @@
 #lang racket/base
 ;; A text document in a pane: Rally's text view over the kernel's value. The view holds no text of its own. What a person
-;; types is an edit-text command; the view then shows the document the kernel has, whoever changed it.
+;; types is an edit-text command; the view then shows the document the kernel has, whoever changed it. The selection goes both
+;; ways too: what a person selects is in the workspace for commands to read, and a command that moves it moves it here.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" default-text-keymap signal-map signal-peek)
-         (only-in "../rally/editor.rkt" changes-replacements make-editor-state text-view text-view? transaction-changes)
-         "../rackmac-kernel/main.rkt" (only-in "commands.rkt") "workspace.rkt")   ; commands.rkt registers edit-text
+         (only-in "../rally/main.rkt" call-after computed default-text-keymap signal-map signal-observe! signal-peek signal-ref while-attached!)
+         (only-in "../rally/editor.rkt" changes-replacements make-editor-state text-view text-view-scroll-to! text-view-set-selection!
+                  text-view-state-of text-view-state-selection text-view? transaction-changes)
+         "../rackmac-kernel/main.rkt" (only-in "commands.rkt") "decorations.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
 (provide (contract-out [text-pane (-> view-id? text-view?)]))
 
 ;; Undo is the kernel's, for every kind of document: without a command of that name in its keys the view leaves it to the menu.
@@ -12,14 +14,36 @@
   (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo))) (values key command)))
 
 (define nothing (make-text-value ""))
+(define scroll-pause 200)   ; ms without scrolling before the place is recorded
+
 (define (text-pane view)
   ;; Closed, a view is out of the workspace before its element is out of the window.
   (define (value-in w)
     (define record (view-record w view))
     (if record (document-record-value record) nothing))
   (define value (signal-map value-in workspace-signal #:equal? eq?))
-  (text-view (signal-map (lambda (v) (make-editor-state (text-value-text v) #:properties (text-value-properties v))) value #:equal? eq?)
-             #:grow 1 #:name "Document" #:keymap keymap
-             #:on-change (lambda (_state edit)
-                           (define version (document-record-version (view-record (signal-peek workspace-signal) view)))
-                           (run! view 'edit-text #:source 'key (changes-replacements (transaction-changes edit)) version))))
+  (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
+  (define pane
+    (text-view (signal-map (lambda (v) (make-editor-state (text-value-text v) #:properties (text-value-properties v))) value #:equal? eq?)
+               #:grow 1 #:name "Document" #:keymap keymap
+               #:decorations (computed (lambda ()
+                                         (signal-ref modes)
+                                         (decorations-for (signal-ref value) (signal-peek workspace-signal) view)))
+               #:on-change (lambda (_state edit)
+                             (define version (document-record-version (view-record (signal-peek workspace-signal) view)))
+                             (run! view 'edit-text #:source 'key (changes-replacements (transaction-changes edit)) version))
+               #:on-selection (lambda (_from _to) (update-view! view #:selection (selected pane)))
+               #:on-scroll (lambda (position)
+                             (forget-scroll!)
+                             (set! forget-scroll! (call-after scroll-pause (lambda () (update-view! view #:scroll position)))))))
+  (define forget-scroll! void)
+  (define (select! selection)
+    (when (and selection (not (equal? selection (selected pane)))) (text-view-set-selection! pane selection)))
+  (define start (view-of (signal-peek workspace-signal) view))
+  (when start
+    (select! (view-state-selection start))
+    (when (view-state-scroll start) (text-view-scroll-to! pane (view-state-scroll start))))
+  (while-attached! pane (lambda ()
+                          (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal))
+                          (signal-observe! selection select!))))
+(define (selected pane) (text-view-state-selection (text-view-state-of pane)))

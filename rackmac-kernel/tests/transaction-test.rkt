@@ -44,7 +44,8 @@
                                    [b (gen:edits (text-value-length (value-after (text-change a) v)))]) (list v (text-change a) (text-change b)))])
              (define-values (v a b) (apply values x))
              (define both (value-after b (value-after a v)))
-             (check-equal? (value-after (change-merge a b) v) both)
+             (define merged (change-merge a b))   ; #f when b is away from what a changed
+             (when merged (check-equal? (value-after merged v) both))
              (define s (change-sequence (list a b)))
              (define r (applied-both s v))
              (check-equal? (car r) both)
