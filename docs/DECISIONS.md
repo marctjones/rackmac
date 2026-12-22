@@ -247,6 +247,22 @@ focus moves).
 
 **Where.** Decision card in the thread "Write the kernel specification", answered "Keep rackmac-kernel", 16:32 UTC.
 
+## 16. The kernel uses Rally's undo, with a queue per source (2026-12-22)
+
+**Decision.** Undo is part of Rally, not a package of its own, and Rackmac's kernel uses it in place of its own
+history. [KERNEL.md](KERNEL.md) §4.1 and §4.7 are amended. Three points come with it:
+
+- Any number of undo queues, each a filter on who made a change. The Undo key takes back the person's own changes and
+  leaves an extension's automatic edits, which are undone from a history list.
+- Undoing an older step from a history list shows the steps that build on it, then undoes them together.
+- Sources and queues ship in Rally's first stable release (rally #203). The rest follows it (rally #204 to #206).
+
+**Reason.** One undo system to test and fix, and every kind of document gets queues and dependencies. The kernel still
+loads no window code: the undo is in the text package, which §1 already allows.
+
+**Where.** Three decision cards in the project thread "Design undo queues for Rally", 01:34 to 01:35 UTC. Design:
+<https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>. The kernel's code moves with #928.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

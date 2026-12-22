@@ -303,23 +303,30 @@ registered by an extension or service.
 The text package's rope, change sets, markers, properties and decorations are the implementation. Stage 1 splits
 the text package's `editor-state` into the document part (text, properties, fields) and the selection, which the
 kernel keeps in `view-state` (#879). The text package's own `history-extension` stays for standalone use; inside
-the kernel, history is the kernel's (§4.7) for every kind alike.
+the kernel, each document has one history of the same package (§4.7), for every kind alike.
 
 ## 4. Transaction (`transaction.rkt`)
 
 ### 4.1 Changes
+
+_Amended 2026-12-22 ([DECISIONS.md](DECISIONS.md), entry 16): the change interface and the history (§4.7) are Rally's,
+from the text package (rally #203), which §1 already lets the kernel load. The kernel moves to them with #928. Until
+then its code has its own `gen:change`, whose `change-rebase` gives one change, and its own history._
 
 A change is a described edit of one value.
 
 ```racket
 (define-generics change
   (change-apply change value)          ; -> (values new-value inverse-change)
-  (change-rebase change over)          ; -> (or/c #f change?): this change moved past `over`, or #f
+  (change-rebase change other)         ; -> (values change? change?): two changes of one value, each moved past the
+                                       ;    other, or (values #f #f) when they cannot be separated
+  (change-depends? later earlier)      ; -> boolean?: later builds on what earlier did (rally #204)
   (change-merge change later)          ; -> (or/c #f change?): one change doing both, for undo grouping
   (change-neutral? change)             ; -> boolean?: it leaves what a save would write as it was
   (change-map-selection change selection) ; -> a view's selection, moved through the change
   #:fallbacks
-  [(define (change-rebase c over) #f)
+  [(define (change-rebase c other) (values #f #f))
+   (define (change-depends? later earlier) #t)
    (define (change-merge c later) #f)
    (define (change-neutral? c) #f)
    (define (change-map-selection c selection) selection)])
@@ -329,7 +336,8 @@ A change is a described edit of one value.
 |---|---|---|
 | `gen:change`, `change?` | | E |
 | `change-apply` | `(-> change? any/c (values any/c change?))` | E |
-| `change-rebase` | `(-> change? change? (or/c #f change?))` | E |
+| `change-rebase` | `(-> change? change? (values (or/c #f change?) (or/c #f change?)))` | E |
+| `change-depends?` | `(-> change? change? boolean?)` | E |
 | `change-merge` | `(-> change? change? (or/c #f change?))` | E |
 | `change-neutral?` | `(-> change? boolean?)` | E: a derived field's, for one; it does not make a document modified |
 | `change-map-selection` | `(-> change? any/c any/c)` | E |
@@ -339,6 +347,9 @@ A change is a described edit of one value.
 needs the kind to invert after the fact. `change-rebase` lets a worker's result land after the person typed
 (§10.3); a kind that cannot rebase returns `#f` and the commit is refused as stale. `change-merge` lets typing
 group into one undo step.
+
+An undo keeps what someone inserted inside text that is being taken away. A late commit does not: an edit whose whole
+range was removed since is dropped, so a worker never puts text into a passage the person deleted.
 
 The kernel defines the workspace's own changes:
 
@@ -470,24 +481,32 @@ must not make every document read-only.
 
 ### 4.7 History, undo and groups
 
-Each root has a history: a tree of undo steps, as the text package's is, with Redo along the newest branch.
-
-```racket
-(struct history (...) #:authentic)   ; an immutable tree of steps; opaque outside the kernel
-```
+Each root has a history: the text package's (§4.1, amended), an immutable tree of undo steps, opaque outside it. A
+step's **source** is its transaction's origin. A **queue** is a name and a test on the source; it holds no state, so
+there can be any number.
 
 | Binding | Contract | Tier |
 |---|---|---|
 | `history?` | | E |
-| `undo-transaction` | `(-> workspace? root? (or/c #f transaction?))` | E: `#f` when nothing to undo |
-| `redo-transaction` | `(-> workspace? root? (or/c #f transaction?))` | E |
-| `history-labels` | `(-> workspace? root? (values (listof string?) (listof string?)))` | E: undo and redo labels, newest first |
+| `undo-queue`, `undo-queue?` | `(-> symbol? (-> origin? boolean?) undo-queue?)` | E |
+| `person-queue` | `undo-queue?` | E: the steps whose `origin-event` is `'person` |
+| `undo-transaction` | `(->* (workspace? root?) (#:queue undo-queue?) (or/c #f transaction?))` | E: `#f` when nothing to undo; the default queue is `person-queue` |
+| `redo-transaction` | `(->* (workspace? root?) (#:queue undo-queue?) (or/c #f transaction?))` | E |
+| `history-labels` | `(->* (workspace? root?) (#:queue undo-queue?) (values (listof string?) (listof string?)))` | E: undo and redo labels, newest first |
+
+- **The Undo key acts on `person-queue`.** A command the person ran is theirs, whoever wrote it. What an extension does
+  by itself is a step too, but the key passes over it and leaves it in place; it is undone from a history list.
+- **Undoing a step with others after it** moves its inverse past them and commits that. The undo is itself a step, which
+  says what it undid, and Redo undoes it. Nothing recorded is rewritten.
+- **Steps that build on it** (rally #204): the Undo key keeps them. A history list shows them, then undoes them together
+  with it. A program must say which, or is refused.
 
 - **One command run is one undo step per root it changed**, whatever number of transactions it committed. A run
   that changes two documents leaves one step in each; Undo in either undoes that document's part.
 - **Typing groups** by `change-merge` when two consecutive runs are the same command, on the same root, from a
   person, within the setting `kernel.typing-group-ms` (default 500).
-- Transactions with `undoable? #f` (derived data, messages, saved marks) are never steps, and undo rebases over them.
+- Transactions with `undoable? #f` (derived data, messages, saved marks) are never steps, and undo rebases over them:
+  they are the history's background.
 - **Undo and Redo are commands** like any other: they commit the transaction `undo-transaction` gives, labelled
   "Undo Typing". Undo works across both panes of a split (decided 2026-12-13), because history is the document's,
   not the view's.
