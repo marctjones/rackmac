@@ -11,13 +11,14 @@ only fixes that unblock its tests (docs/DEVELOPMENT.md, "The old core is frozen"
   `who-uses NAME`; the LSP tool (racket-langserver) for definitions and references.
 - Racket 9.3 is installed. Never build or install Racket.
 
-## Build and test only what changed
+## Build. Don't test.
 
 - `nice raco make -j 2 <the files you changed>`
-- When it compiles, merge it into `develop` and push, without running tests first. Tests never hold up a merge.
-- While writing code, running the one test file for that piece (`raco test tests/<file>.rkt`) is fine if it's quick; never `racket tests/<file>.rkt`,
-  which exits 0 on failure. Anything more
-  only when Marc asks, or for a merge to `main` or a release on his word.
+- Don't run tests or checks of any kind: no test files, suites, manual test, window checks, benchmarks or timings,
+  not even one quick one. This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
+- When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
+- Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
+- A test run uses `raco test tests/<file>.rkt`; `racket tests/<file>.rkt` exits 0 on failure.
 - A test that reads a setting or makes temporary files requires `tests/isolated-home.rkt` right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 

@@ -38,14 +38,13 @@ The rules below describe the old core where they name its modules; they stay in 
   Linux. No new native view: new UI is drawn with `racket/draw`. Specs, help and docs name keys as `Mod` (or
   ⌘/Ctrl) and say "the file manager", not ⌘ and Finder alone. An issue that breaks one system is a bug, not later work
   (label `platform:windows` / `platform:linux` only to sort, never to defer). Today Rackmac is built and tested on
-  macOS, Linux only by the owner's manual checks in a Linux VM, and Windows is untested. A change to the GUI or a
-  system service is also checked by hand in the Linux VM, and the commit says so or says it was not.
+  macOS, Linux only by the owner's manual checks in a Linux VM, and Windows is untested.
 - **Pre-release.** Versions are v0.x. Do not create, plan or mention a v1.0.
 
 ## Workflow
 
-How work is done is in the project's instructions and `CLAUDE.md`: a branch cut from `develop`, tests only for
-what changed, no pull requests, no GitHub CI. Commit and tag often: a `vX.Y.Z-alphaN` tag per meaningful chunk
+How work is done is in the project's instructions and `CLAUDE.md`: a branch cut from `develop`, no tests or checks
+unless the owner asks, no pull requests, no GitHub CI. Commit and tag often: a `vX.Y.Z-alphaN` tag per meaningful chunk
 of merged work.
 
 ## Code rules
@@ -76,8 +75,8 @@ built-in list, launch points, undoable registrations, hooks, doors):
   (the deeper levels reach folders such as `rackmac/ext/library/ui/`). After a change that adds or removes an `ext/`
   folder or file, delete the three stale built-in lists first (OLD-CORE-EXTENSIONS.md, rule 3).
 - **Green means an exit code.** One file: `raco test tests/<file>.rkt`, never `racket tests/<file>.rkt`, which prints a
-  failure and still exits 0. Run the tests of what you changed; the whole suite (`raco test tests`) only when the owner
-  says to merge to `main` or tag a release.
+  failure and still exits 0. Don't run tests unless the owner asks, or says to merge to
+  `main` or tag a release.
 - **Never the real config folder.** A test that reads a setting requires `tests/isolated-home.rkt` right after
   `no-front.rkt` (a throwaway `RACKMAC_HOME`, and `RACKMAC_TEST`); under `RACKMAC_TEST` or `RACKMAC_SMOKE`, `config-dir` raises when `RACKMAC_HOME` is unset. Set a fresh one for every
   run you start by hand: `RACKMAC_HOME=$(mktemp -d) raco test tests/<file>.rkt` on macOS and Linux;
@@ -169,7 +168,7 @@ built-in list, launch points, undoable registrations, hooks, doors):
   each and exits without showing the window; run it on the bundle with Racket moved away.
   The icon is drawn by tools/app-icon.rkt; `racket tools/app-icon.rkt assets` rewrites the
   committed SVG masters and preview in assets/icon/ (a drift test compares them).
-- Every change adds or updates tests. Prefer behavior tests through the real registry and the app's window on
+- Tests are not required for a change, and writing one is no reason to run it. Prefer behavior tests through the real registry and the app's window on
   Rally's headless host (`tests/rally-window.rkt`: `open-test-window!`, `window-press!` with `#:mods '(mod)` for
   Command on the Mac and Control elsewhere, `window-type!`, `pump-for!`; `tests/md-view-test.rkt` shows how), and
   assert through hooks and state.
@@ -243,11 +242,11 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
 
 ## Commits, issues, releases
 
-- Small commits, each with passing tests. Message: a short summary line naming the GitHub issues
-  (`(#59, #60)`), a blank line, bullets saying what changed and why, the test count change, then the trailer
+- Small commits. Message: a short summary line naming the GitHub issues
+  (`(#59, #60)`), a blank line, bullets saying what changed and why, then the trailer
   `Co-Authored-By: <model> <noreply@anthropic.com>`.
-- Push to `origin main`. Close each finished issue with `gh issue close N --repo marctjones/rackmac
-  --reason completed --comment "Done in <sha>. Tests: <file>."`; comment instead if only partly done.
+- Merge into `develop` and push; `main` moves on the owner's word. Close each finished issue with `gh issue close N --repo marctjones/rackmac
+  --reason completed --comment "Done in <sha>. Not tested."`; comment instead if only partly done.
 - GitHub issues and milestones are the plan and the source of truth for status. (The generated roadmap file, its data
   file and its tools were removed on 2026-12-21; git history has them.)
 - Work is organized in **phases**. Each phase ends with an annotated tag `v0.N.0` on `main` and a GitHub
