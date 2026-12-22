@@ -181,7 +181,10 @@ compatibility layer between the old API and the new one is written at any point.
 The walking skeleton's first part is `rackmac-shell/`: one window with plain text documents in tabs. `workspace.rkt` holds the
 kernel's workspace as one Rally signal, from which everything shown is computed. `text-pane.rkt` sends what a person types to the
 kernel as a command and shows the kernel's answer. `files.rkt` has a Rally `document` for each view, which does the saving,
-recovery and questions about files. `window.rkt` is the dock and the menu bar. The menus are written there by hand; they are to
-come from the registry (#892). Each view's selection and scroll are in the workspace, so a command reads the selection there and
+recovery and questions about files. `window.rkt` is the window and the documents' actions. `menus.rkt` builds the menu bar and
+the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
+replaceable service, `menus` and `toolbar`. Each view's selection and scroll are in the workspace, so a command reads the selection there and
 moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
-`text-decorations`, by which a kind of document says how its text looks.
+`text-decorations`, by which a kind of document says how its text looks. `kinds/markdown.rkt` is the first kind of its own: its look is
+a derived field, a decoration set computed off the typing path, so an edit only moves the one there is. The Source look is the same
+set read another way, registered under the same name for the mode `markdown-source`.
