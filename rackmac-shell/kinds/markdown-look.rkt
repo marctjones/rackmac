@@ -1,0 +1,166 @@
+#lang racket/base
+;; How Markdown looks in a text view, as decorations of its text: Formatted, with the marks hidden or shown as what they mean,
+;; and Source, with every character there.
+;;
+;; formatted-look reads the whole text, so it runs in the background (markdown.rkt). source-look makes nothing anew: it reads
+;; what formatted-look made, for the lines in view.
+(require racket/contract/base racket/list racket/match
+         (only-in "../../rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set? decoration-source/c
+                  decoration-to decorations-in hide-range line-decoration replace-range style-range text-style)
+         (prefix-in md: "../../rackmac-markdown/main.rkt"))
+(provide (contract-out [formatted-look (-> string? decoration-set?)]
+                       [source-look (-> decoration-set? decoration-source/c)]))
+
+;; ---- styles -----------------------------------------------------------------------------------------
+
+;; Names are the theme's. What a theme has no name for is said here, with its colours by name.
+(define heading-styles
+  (for/vector ([size (in-list '(1.6 1.4 1.2 1.1 1 1))]) (text-style #:weight 'bold #:size size)))
+(define struck (text-style #:strike 'line))
+(define reference (text-style #:color 'accent))
+(define source (text-style #:family 'code #:size 1))
+
+;; ---- Formatted --------------------------------------------------------------------------------------
+
+(define (formatted-look text)
+  (define doc (md:parse-document text #:extensions md:all-extensions))
+  (define n (string-length text))
+  (define made '())           ; styles, in any order
+  (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
+  (define replaced '())       ; (list from to shown), which shows a mark as another text
+  (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
+
+  (define (style! from to style) (when (< from to) (set! made (cons (style-range from to style) made))))
+  (define (hide! from to) (when (< from to) (set! hidden (cons (cons from to) hidden))))
+  (define (replace! from to shown) (when (< from to) (set! replaced (cons (list from to shown) replaced))))
+  (define (blank? i) (and (< -1 i n) (memv (string-ref text i) '(#\space #\tab)) #t))
+  (define (break? i) (memv (string-ref text i) '(#\newline #\return)))
+  (define (past-blanks i) (if (blank? i) (past-blanks (add1 i)) i))
+  (define (before-blanks i) (if (blank? (sub1 i)) (before-blanks (sub1 i)) i))
+  (define (line-start i) (if (or (zero? i) (break? (sub1 i))) i (line-start (sub1 i))))
+  (define (line-end i) (if (or (= i n) (break? i)) i (line-end (add1 i))))
+  (define (hang! mark text-start) (hash-update! hangs (line-start mark) (lambda (old) (max old text-start)) 0))
+
+  ;; What is before the first child of an inline and after its last is its marks. One with nothing in it keeps them.
+  (define (marks! x children)
+    (cond
+      [(null? children) (style! (md:inline-start x) (md:inline-end x) 'dim)]
+      [else (hide! (md:inline-start x) (md:inline-start (first children)))
+            (hide! (md:inline-end (last children)) (md:inline-end x))]))
+  (define (inline! x)
+    (define from (md:inline-start x))
+    (define to (md:inline-end x))
+    (define (within! style children)
+      (style! from to style)
+      (marks! x children)
+      (for-each inline! children))
+    (cond
+      [(md:strong? x) (within! 'strong (md:strong-children x))]
+      [(md:emph? x) (within! 'emphasis (md:emph-children x))]
+      [(md:strike? x) (within! struck (md:strike-children x))]
+      [(md:link? x) (within! 'link (md:link-children x))]
+      [(md:image? x) (within! 'link (md:image-children x))]
+      [(md:code-span? x)
+       (style! from to 'code)
+       (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
+      [(md:wiki-link? x)
+       (style! from to 'link)
+       (define pipe (findf (lambda (t) (eq? (md:token-role t) 'wiki-pipe)) (md:inline-tokens x)))
+       (when pipe (hide! from (md:token-end pipe)))     ; its alias stands for it
+       (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
+      [(md:state-keyword? x) (style! from to 'keyword)]
+      [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
+      [(md:raw-html? x) (style! from to 'dim)]
+      [else (escapes! (md:inline-tokens x))]))
+  (define (escapes! tokens)
+    (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'escape)) (hide! (md:token-start t) (md:token-end t))))
+
+  (define (heading-mark! t first?)
+    (define from (md:token-start t))
+    (define to (md:token-end t))
+    (if first? (hide! from (past-blanks to)) (hide! (before-blanks from) to)))
+  (define (task-shown state) (case state [(done) "\u2611"] [(cancelled) "\u2612"] [else "\u2610"]))
+  (define (item! item)
+    (define text-start
+      (for/fold ([end (md:list-item-marker-end item)]) ([t (in-list (md:block-tokens item))])
+        (define from (md:token-start t))
+        (define to (md:token-end t))
+        (case (md:token-role t)
+          [(bullet) (replace! from to "\u2022")]
+          [(task-marker) (replace! from to (task-shown (md:list-item-task item)))])
+        (max end to)))
+    (hang! (md:block-start item) (past-blanks text-start))
+    (when (memq (md:list-item-task item) '(done cancelled)) (style! text-start (md:block-end item) 'dim))
+    (for-each block! (md:list-item-children item)))
+  (define (block! b)
+    (define from (md:block-start b))
+    (define to (md:block-end b))
+    (define tokens (md:block-tokens b))
+    (define (dim-tokens!) (for ([t (in-list tokens)]) (style! (md:token-start t) (md:token-end t) 'dim)))
+    (cond
+      [(md:heading? b)
+       (style! from to (vector-ref heading-styles (sub1 (md:heading-level b))))
+       (if (md:heading-setext? b)
+           (dim-tokens!)
+           (for ([t (in-list (filter (lambda (t) (eq? (md:token-role t) 'heading-marker)) tokens))] [i (in-naturals)])
+             (heading-mark! t (zero? i))))
+       (for-each inline! (md:block-inlines b))]
+      [(md:paragraph? b) (for-each inline! (md:block-inlines b))]
+      [(md:list-block? b) (for-each item! (md:list-block-children b))]
+      [(md:block-quote? b)
+       (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'quote-marker))
+         (replace! (md:token-start t) (md:token-end t) "\u258f")
+         (hang! (md:token-start t) (past-blanks (md:token-end t))))
+       (for-each block! (md:block-quote-children b))]
+      [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
+      [(md:code-block? b) (style! from to 'code) (dim-tokens!)]
+      [(md:table? b)       ; its columns line up as they are typed
+       (style! from to 'code)
+       (dim-tokens!)
+       (for ([cells (in-list (cons (md:table-head b) (md:table-rows b)))])
+         (for ([cell (in-list cells)])
+           (escapes! (md:block-tokens cell))
+           (for-each inline! (md:block-inlines cell))))]
+      [else (style! from to 'dim)]))      ; HTML, front matter and the targets of links
+  (for-each block! (md:document-children doc))
+
+  ;; A line never loses all it has: while only its marks are typed they show.
+  (define (only-in-line? from to)
+    (and (= (past-blanks (line-start from)) from) (= (before-blanks (line-end from)) (max from (before-blanks to)))))
+  (define hides
+    (for/list ([h (in-list (joined hidden))])
+      (match-define (cons from to) h)
+      (if (only-in-line? from to) (style-range from to 'dim) (hide-range from to))))
+  (define lines
+    (for/list ([(start text-start) (in-hash hangs)])
+      (line-decoration start #:wrap-prefix (as-wide (substring text start text-start)))))
+  (decoration-set
+   (append made hides lines
+           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style 'dim)))))
+
+;; The ranges in order, with those that touch as one: the caret passes them in one step.
+(define (joined ranges)
+  (for/fold ([out '()] #:result (reverse out)) ([r (in-list (sort ranges < #:key car))])
+    (match out
+      [(cons (cons from to) before) #:when (<= (car r) to) (cons (cons from (max to (cdr r))) before)]
+      [_ (cons r out)])))
+
+;; Before the further rows of a line: about as wide as its marks are when shown, and the bars of its quotes again.
+(define (as-wide marks)
+  (for/fold ([s (regexp-replace #rx"\\[.\\]" marks "\u2003")])
+            ([change (in-list '((#rx">" "\u258f") (#rx"[.)]" "\u2008") (#px"[-+*\\w]" "\u2002") (#rx"\t" "    ")))])
+    (regexp-replace* (first change) s (second change))))
+
+;; ---- Source -----------------------------------------------------------------------------------------
+
+;; Every character, in one size and the code font. The marks that Formatted hides or replaces are dimmed.
+(define ((source-look formatted) _text from to)
+  (define marks
+    (for*/list ([d (in-list (decorations-in formatted from to))]
+                [shown (in-value (case (decoration-kind d)
+                                   [(mark) d]
+                                   [(replace) (style-range (decoration-from d) (decoration-to d) 'dim)]
+                                   [else #f]))]
+                #:when shown)
+      shown))
+  (if (< from to) (cons (style-range from to source #:priority 1) marks) marks))

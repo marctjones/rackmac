@@ -5,7 +5,7 @@
 (module+ main
   (require (only-in "../rally/main.rkt" keep-settings! offer-recovery! run-application)
            (only-in "../rackmac-kernel/main.rkt" start-kernel!)
-           "files.rkt" "window.rkt")
+           "files.rkt" "window.rkt" (only-in "kinds/markdown.rkt"))   ; which registers its kind
   (define started? #f)
   (define (open paths)
     (open-shell!)
