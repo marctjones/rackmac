@@ -185,4 +185,6 @@ recovery and questions about files. `window.rkt` is the window and the documents
 the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
 replaceable service, `menus` and `toolbar`. Each view's selection and scroll are in the workspace, so a command reads the selection there and
 moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
-`text-decorations`, by which a kind of document says how its text looks.
+`text-decorations`, by which a kind of document says how its text looks. `kinds/markdown.rkt` is the first kind of its own: its look is
+a derived field, a decoration set computed off the typing path, so an edit only moves the one there is. The Source look is the same
+set read another way, registered under the same name for the mode `markdown-source`.
