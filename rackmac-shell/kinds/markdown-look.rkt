@@ -2,14 +2,16 @@
 ;; How Markdown looks in a text view, as decorations of its text: Formatted, with the marks hidden or shown as what they mean,
 ;; and Source, with every character there.
 ;;
-;; formatted-look reads the whole text, so it runs in the background (markdown.rkt). source-look makes nothing anew: it reads
-;; what formatted-look made, for the lines in view.
-(require racket/contract/base racket/list racket/match
-         (only-in "../../rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set? decoration-source/c
-                  decoration-to decorations-in hide-range line-decoration replace-range style-range text-style)
+;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
+;; make nothing anew: they read what formatted-look made, which moves with every edit.
+(require racket/contract/base racket/list racket/match (only-in racket/string string-normalize-spaces)
+         (only-in "../../rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
+                  decoration-source/c decoration-spec decoration-to decorations-in hide-range line-decoration replace-range
+                  rope? rope-ref-string style-range styled-style styled? text-style)
          (prefix-in md: "../../rackmac-markdown/main.rkt"))
-(provide (contract-out [formatted-look (-> string? decoration-set?)]
-                       [source-look (-> decoration-set? decoration-source/c)]))
+(provide (contract-out [formatted-look (-> md:document? decoration-set?)]
+                       [source-look (-> decoration-set? decoration-source/c)]
+                       [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
 
 ;; ---- styles -----------------------------------------------------------------------------------------
 
@@ -22,8 +24,8 @@
 
 ;; ---- Formatted --------------------------------------------------------------------------------------
 
-(define (formatted-look text)
-  (define doc (md:parse-document text #:extensions md:all-extensions))
+(define (formatted-look doc)
+  (define text (md:document-text doc))
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
@@ -164,3 +166,25 @@
                 #:when shown)
       shown))
   (if (< from to) (cons (style-range from to source #:priority 1) marks) marks))
+;; ---- the headings -----------------------------------------------------------------------------------
+
+;; Each heading's level, its words without the marks, and where it starts. A heading with no words yet is left out.
+(define (look-headings look text)
+  (define all (decoration-set->list look))
+  (define marks (decoration-set (filter (lambda (d) (eq? (decoration-kind d) 'replace)) all)))
+  (for*/list ([d (in-list all)]
+              [level (in-value (heading-level-of d))]
+              #:when level
+              [words (in-value (words-in text (decoration-from d) (decoration-to d) (decorations-in marks (decoration-from d) (decoration-to d))))]
+              #:unless (string=? words ""))
+    (list level words (decoration-from d))))
+(define (heading-level-of d)
+  (define spec (decoration-spec d))
+  (define i (and (eq? (decoration-kind d) 'mark) (styled? spec)
+                 (for/first ([s (in-vector heading-styles)] [i (in-naturals)] #:when (eq? s (styled-style spec))) i)))
+  (and i (add1 i)))
+(define (words-in text from to marks)
+  (define-values (pieces last)
+    (for/fold ([pieces '()] [at from]) ([m (in-list marks)])
+      (values (cons (rope-ref-string text at (max at (decoration-from m))) pieces) (max at (min to (decoration-to m))))))
+  (string-normalize-spaces (apply string-append (reverse (cons (rope-ref-string text last to) pieces)))))

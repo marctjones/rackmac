@@ -82,9 +82,17 @@
   (define keys (signal-ref pending))
   (and (pair? keys) (string-append (string-join (map key-chord->string keys) " ") " \u2026")))
 
+;; Rally knows a key that is not a letter by the character it types, and takes it without Shift (rally keys.rkt). So
+;; Shift with such a key is written as the character that Shift types on a US keyboard. Another layout types other
+;; characters there.
+(define us-shifted
+  (for/hasheqv ([plain (in-string "`1234567890-=[]\\;',./")]
+                [shifted (in-string "~!@#$%^&*()_+{}|:\"<>?")])
+    (values plain shifted)))
+
 (define (chord->shortcut chord)
   (define name (key-chord-key chord))
-  (define key
+  (define written
     (case name
       [("Space") #\space]
       [("Plus") #\+]
@@ -93,8 +101,9 @@
       [else (if (= (string-length name) 1)
                 (char-downcase (string-ref name 0))
                 (string->symbol (string-downcase name)))]))
-  ;; Rally takes a sign without Shift, which is what types it on some keyboards
-  (define sign? (and (char? key) (not (char-alphabetic? key)) (not (char-whitespace? key))))
+  (define sign? (and (char? written) (not (char-alphabetic? written)) (not (char-whitespace? written))))
+  (define shift? (and (member "Shift" (key-chord-modifiers chord)) #t))
+  (define key (if (and sign? shift?) (hash-ref us-shifted written written) written))
   (append (for/list ([m (in-list (key-chord-modifiers chord))] #:unless (and sign? (equal? m "Shift")))
             (case m [("Mod") 'meta] [("Ctrl") 'control] [("Alt") 'alt] [("Shift") 'shift]))
           (list key)))

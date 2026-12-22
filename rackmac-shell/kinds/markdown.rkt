@@ -5,7 +5,8 @@
 ;; The look is a derived field, a decoration set. The kernel computes it off the typing path from a snapshot, and moves the one
 ;; there is with each edit until the next arrives.
 (require (only-in "../../rally/editor.rkt" decoration-set?)
-         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt") "markdown-look.rkt")   ; decorations.rkt has text-decorations
+         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
+         "../outline.rkt" (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
@@ -22,7 +23,7 @@
 
 (define-derived markdown-look
   #:kind 'markdown
-  #:compute (lambda (value) (formatted-look (text-value-string value)))
+  #:compute (lambda (value) (formatted-look (parsed value)))
   #:debounce 40
   #:doc "How the note looks when formatted: styles, and what is shown in place of the marks.")
 
@@ -30,6 +31,13 @@
 (define ((shown-by look->source) value)
   (define look (text-value-field value 'markdown-look))
   (if (decoration-set? look) (list (look->source look)) '()))
+
+;; The outline reads the look too, so it costs no parse and its places move with the text.
+(register! 'text-outline 'markdown
+           (lambda (value)
+             (define look (text-value-field value 'markdown-look))
+             (if (decoration-set? look) (map (lambda (h) (apply outline-entry h)) (look-headings look (text-value-text value))) '()))
+           #:scope (in-kind 'markdown))
 
 ;; One name in two scopes: where the mode is on its entry is the nearer, and stands in for the kind's.
 (register! 'text-decorations 'markdown (shown-by values) #:scope (in-kind 'markdown))
