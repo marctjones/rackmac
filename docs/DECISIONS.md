@@ -263,6 +263,17 @@ loads no window code: the undo is in the text package, which §1 already allows.
 **Where.** Three decision cards in the project thread "Design undo queues for Rally", 01:34 to 01:35 UTC. Design:
 <https://claude.ai/artifact/LFAMn97AMQoFRNRjSsm2ZU>. The kernel's code moves with #928.
 
+## 17. An extension can replace undo (2026-12-22)
+
+**Decision.** Rackmac uses Rally's undo (entry 16), and it stays possible to write a replacement as an extension later.
+
+**How it is specified.** Undo is a replaceable service, [SERVICES.md](SERVICES.md) §7.12, with Rally's undo as its
+default. The kernel keeps recording every change and carrying out every undo ([KERNEL.md](KERNEL.md) §4.7), so a faulty
+replacement cannot lose steps. This split is the specification's choice; the owner has not confirmed it. Entry 9
+applies: a replacement must be trusted code.
+
+**Where.** The owner's message in the project chat, 01:44 UTC. Built with #929, in Core 2.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

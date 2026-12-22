@@ -150,6 +150,7 @@ only `global`; a service a person might want different per kind of document allo
 | Save and recovery | global | one recovery store, one session |
 | Explain | global | |
 | Recording | global | one log |
+| Undo | global, document kind | a kind may want its own, such as undo by cell in a table |
 
 The scopes are the kernel's (document, region, mode, document kind, folder, global); a service may not invent one.
 Region and folder scopes are allowed for no service in version 1.
@@ -261,7 +262,10 @@ These hold with any provider in any slot, because the kernel implements them and
    loaded (#134).
 5. **Atomic writes.** Save and recovery decide when and what to write; the write itself is the kernel's primitive
    `write-file-atomically` (a path capability and bytes: temporary file, flush, rename; #865). A provider cannot write a document's file any other way.
-6. **Every service presents as text.** Every `view` a provider returns is a presentation, so Find, Copy, Select All,
+6. **The record of changes, and Rackmac's own Undo.** The kernel records every step and applies every undo (KERNEL.md
+   §4.7); the undo service only says which steps. The command "Undo (Rackmac's own)" uses the default provider whatever
+   is in the slot.
+7. **Every service presents as text.** Every `view` a provider returns is a presentation, so Find, Copy, Select All,
    accessibility and the test handle work on it (PRESENTATIONS.md, rally #120). One test checks every registered
    provider's views (§9).
 
@@ -456,6 +460,24 @@ Recording what the person does and playing it back: keyboard macros, done as dat
 | **Replacing it means** | another notion of a recording: recording at the level of intentions, recording across documents |
 | **Absorbs** | #839; rally #122 to #124 |
 
+### 7.12 Undo
+
+What Undo and Redo take back next, and the history list. The kernel records the steps and carries out the request
+(KERNEL.md §4.7), so replacing this service changes how undo behaves and never what was recorded.
+
+| | |
+|---|---|
+| **Entry kinds read** | `undo-queue`: a name and a test on who made a change, so an extension can offer its own queue without replacing the service |
+| **State** | the queue and the step chosen in the history list, whether the last command was an undo, `extra` |
+| **Operations** | `undo`, `redo` (state, the steps recorded for the focused document and for the workspace, and the context, to state and an `undo-request`, or `#f` for nothing to do), `view` (state to the history list) |
+| **Default** | Rally's undo: the person's own latest step in the focused view's document, then in the workspace. The history list shows the steps that build on the chosen one, then undoes them together. |
+| **Replacing it means** | another model of undo: everyone's latest step whoever made it, undo within the selection, or Emacs's, where an undo is itself undone by the next one |
+| **Kernel rule** | §6 item 6. A request for a step that does not exist is a strike, and changes nothing. |
+| **Not replaceable here** | how a kind of data reverses and adjusts its changes, which that kind supplies; and how keystrokes merge into a step, which is the kernel's and has a setting |
+| **Absorbs** | #929; the kernel's use of Rally's undo is #928, the history list element rally #206 |
+
+As with every service, only trusted code may provide it (§5).
+
 ## 8. Performance
 
 A front function costs one lookup in the immutable registry, the scope resolver, the invoker and a contract check.
@@ -509,8 +531,8 @@ in `DECISIONS.md` when the owner approves it.
 ## 12. Order of work
 
 Core 2 builds the service mechanism (`define-service` over the kernel's `service` kind, slots chosen by settings, the
-swap, strikes) with the picker as the first service and the asker on it, the reporter beside them, then menus, keys, toolbar and status (#892), save and recovery (#893), panels (#894), Explain and
-recording. Each service is done when its row of §9 passes headless and the walking skeleton uses it.
+swap, strikes) with the picker as the first service and the asker on it, the reporter beside them, then menus, keys, toolbar and status (#892), save and recovery (#893), panels (#894), Explain,
+recording and undo (#929, after #928). Each service is done when its row of §9 passes headless and the walking skeleton uses it.
 
 ## 13. Decisions
 
@@ -521,3 +543,4 @@ recording. Each service is done when its row of §9 passes headless and the walk
 | 3 | Actions on a picker candidate are the commands for its presentation type, not a separate registry (§7.2) | this document's choice; follows from ARCHITECTURE.md §2.3 |
 | 4 | Stop, the shipped Explain, safe mode and atomic writes are kernel rules no provider can change (§6) | this document's choice |
 | 5 | Which services allow which scopes (§3.2) | this document's choice |
+| 6 | Undo can be replaced by an extension (§7.12) | asked for by the owner 2026-12-22 (`DECISIONS.md`, entry 17); where the line between service and kernel falls is this document's choice, not confirmed by the owner |

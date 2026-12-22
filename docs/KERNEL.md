@@ -492,26 +492,33 @@ there can be any number.
 | `person-queue` | `undo-queue?` | E: the steps whose `origin-event` is `'person` |
 | `undo-transaction` | `(->* (workspace? root?) (#:queue undo-queue?) (or/c #f transaction?))` | E: `#f` when nothing to undo; the default queue is `person-queue` |
 | `redo-transaction` | `(->* (workspace? root?) (#:queue undo-queue?) (or/c #f transaction?))` | E |
+| `history-steps` | `(-> workspace? root? (listof undo-step?))` | E: what was recorded, newest first: number, label, origin, time, whether it is undone, and the steps an undo took back. No document text |
+| `undo-request` | `(->* (root? (or/c 'undo 'redo) (or/c undo-queue? (non-empty-listof exact-positive-integer?))) (#:dependents (or/c 'with 'keep 'refuse)) undo-request?)` | E: a queue's next step, or steps by number; the default is `'refuse` |
+| `undo-request-transaction` | `(-> workspace? undo-request? (or/c #f transaction?))` | E: `#f` when there is nothing to do or it is refused |
 | `history-labels` | `(->* (workspace? root?) (#:queue undo-queue?) (values (listof string?) (listof string?)))` | E: undo and redo labels, newest first |
 
-- **The Undo key acts on `person-queue`.** A command the person ran is theirs, whoever wrote it. What an extension does
+- **What Undo does is a service; what was recorded is the kernel's** (#929, SERVICES.md §7.12). The Undo command asks
+  the `undo` service, which answers with an `undo-request`. The kernel works out the change and commits it. A provider
+  never hands over a change or a history, so a faulty one cannot lose a step or damage a document, and another
+  provider finds every step still there.
+- **By default the Undo key acts on `person-queue`.** A command the person ran is theirs, whoever wrote it. What an extension does
   by itself is a step too, but the key passes over it and leaves it in place; it is undone from a history list.
 - **Undoing a step with others after it** moves its inverse past them and commits that. The undo is itself a step, which
   says what it undid, and Redo undoes it. Nothing recorded is rewritten.
 - **Steps that build on it** (rally #204): the Undo key keeps them. A history list shows them, then undoes them together
   with it. A program must say which, or is refused.
-
 - **One command run is one undo step per root it changed**, whatever number of transactions it committed. A run
   that changes two documents leaves one step in each; Undo in either undoes that document's part.
 - **Typing groups** by `change-merge` when two consecutive runs are the same command, on the same root, from a
-  person, within the setting `kernel.typing-group-ms` (default 500).
+  person, within the setting `kernel.typing-group-ms` (default 500). This is the kernel's, not the service's: it runs on
+  every key, and merged steps cannot be taken apart. A provider groups more coarsely by naming several steps at once.
 - Transactions with `undoable? #f` (derived data, messages, saved marks) are never steps, and undo rebases over them:
   they are the history's background.
-- **Undo and Redo are commands** like any other: they commit the transaction `undo-transaction` gives, labelled
-  "Undo Typing". Undo works across both panes of a split (decided 2026-12-13), because history is the document's,
+- **Undo and Redo are commands** like any other: they commit the transaction the service's request gives (by default
+  `undo-transaction`'s), labelled "Undo Typing". Undo works across both panes of a split (decided 2026-12-13), because history is the document's,
   not the view's.
 - The workspace root has its own history: closing a tab, a layout change and a focus change are undoable there
-  ("Undo Close Tab"). Which history the Undo key reaches is the key service's choice; the default is the focused
+  ("Undo Close Tab"). Which history the Undo key reaches is the undo service's choice; the default is the focused
   view's document, then the workspace.
 
 ## 5. Presentation (`presentation.rkt`)
