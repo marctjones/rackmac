@@ -60,14 +60,14 @@
 
 ;; ---- the commands -----------------------------------------------------------------------------------
 
-(register! 'menu 'format (menu-title "F&ormat" 25) #:scope here)
+(void (register! 'menu 'format (menu-title "F&ormat" 25) #:scope here))
 
 ;; A command of the Format menu: its name, the group and place there, its keys or #f, title and help.
 (define-syntax-rule (define-format-command (name) group order keys title help body)
   (begin
     (define-command (name) #:title title #:help help #:applies in-note? #:scope here body)
-    (register! 'menu-item 'name (menu-item 'name 'format group order) #:scope here)
-    (when keys (register! 'key-binding (key-chord keys) (invocation-template 'name '()) #:scope here))))
+    (void (register! 'menu-item 'name (menu-item 'name 'format group order) #:scope here))
+    (when keys (void (register! 'key-binding (key-chord keys) (invocation-template 'name '()) #:scope here)))))
 
 (define-format-command (bold) 10 10 "Mod+B" "&Bold" "Makes the selected words bold, or no longer bold."
   (toggle-style ctx 'strong "Bold"))
@@ -103,7 +103,9 @@
   (change-lines ctx md:outdent-list-edits "" "Decrease List Level"))
 
 (for ([button (in-list '((bold text-bold 10) (italic text-italic 20) (bulleted-list text-bullet-list 30)))])
-  (register! 'toolbar-item (first button) (toolbar-item (first button) (second button) 30 (third button)) #:scope here))
+  (void (register! 'toolbar-item (first button) (toolbar-item (first button) (second button) 30 (third button)) #:scope here)))
+(void (register! 'menu-item 'context-bold (menu-item 'bold 'context 30 10) #:scope here)
+      (register! 'menu-item 'context-italic (menu-item 'italic 'context 30 20) #:scope here))
 
 ;; ---- Enter ------------------------------------------------------------------------------------------
 
