@@ -25,7 +25,7 @@
 (define the-dock
   (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
         #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-title (panel-named id)) (document-set-tab-title files id))))
-        #:pane (lambda (id) (if (panel-pane? id) (panel-pane id) (pane id)))
+        #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! the-dock view))) (pane id)))
         #:on-edit (lambda (edit) (dock-edited! edit))
         #:on-focus-pane (lambda (id) (focused! id))))
 (define (dock-edited! edit)
