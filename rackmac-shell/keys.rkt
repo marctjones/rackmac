@@ -11,7 +11,7 @@
 ;; An entry wins over the preset's line for the same keys. Which step a key takes is the service 'keys, so a provider can
 ;; give keys other ways to work, such as modes, over the same entries. The Stop key is the kernel's and never gets here.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/main.rkt" computed set-property! signal signal-observe! signal-peek signal-ref signal-set!
+         (only-in "../rally/main.rkt" computed set-property! shortcut->string signal signal-observe! signal-peek signal-ref signal-set!
                   while-attached!)
          "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
 
@@ -75,12 +75,12 @@
 
 ;; ---- the keys of a pane -----------------------------------------------------------------------------
 
-;; The keys of a row typed so far.
+;; The keys of a row typed so far, and how the status line shows them: as this system writes keys, like the menus.
 (define pending (signal '()))
 
 (define (pending-hint)
   (define keys (signal-ref pending))
-  (and (pair? keys) (string-append (string-join (map key-chord->string keys) " ") " \u2026")))
+  (and (pair? keys) (string-append (string-join (map (lambda (k) (shortcut->string (chord->shortcut k))) keys) " ") " \u2026")))
 
 ;; A chord as Rally writes it. Shift with a digit or sign is written as that: Rally hears it whatever the keyboard's
 ;; layout makes Shift type there.
