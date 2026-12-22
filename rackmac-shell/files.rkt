@@ -3,14 +3,14 @@
 ;; program changes a file; the kernel's record holds the content. A view has one document here from when it opens until it closes.
 (require racket/contract/base racket/file racket/list racket/path file/glob
          (only-in "../rally/main.rkt" computed document [document? rally-document?] document-close! document-open! document-new! document-path
-                  document-recover! document-unsaved dock-first-group dock-insert dock-layout? dock-panes dock-selected? recovery? signal-map signal-observe!
+                  document-recover! document-unsaved dock-first-group dock-insert dock-layout? dock-panes dock-selected? recovery-path recovery? signal-map signal-observe!
                   signal-peek signal-ref write-file!)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
-  [new-file! (-> view-id?)]
+  [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
   [close-view! (-> view-id? dock-layout? void?)]
@@ -72,14 +72,14 @@
            (if (or unsaved? (not path)) '() (list (saved-change ref (document-record-content-version record)))))))
 
 ;; Makes the document of a new view and gives it to start!, which shows something in it. The view, or #f when it did not.
-(define (add-file! start!)
+(define (add-file! start! #:kind [kind text-kind])
   (define view (next-view!))
   (define d
     (document (computed (lambda () (view-record (signal-ref workspace-signal) view)) #:equal? eq?)
               #:read read-content #:write write-record! #:same? same-content?
-              #:new (lambda () (content 'text ((document-kind-empty text-kind))))
+              #:new (lambda () (content (document-kind-name kind) ((document-kind-empty kind))))
               #:show! (lambda (c) (show-content! view c))
-              #:file-name "Untitled.txt" #:recovery application-name))
+              #:file-name (string-append "Untitled" (extension-of kind)) #:recovery application-name))
   (define stop
     (signal-observe! (signal-map cons (document-path d) (document-unsaved d))
                      (lambda (now) (tell-kernel! view (car now) (cdr now)))))
@@ -92,13 +92,24 @@
   ((file-stop f))
   (document-close! (file-document f)))
 
-(define (new-file!) (add-file! (lambda (d) (document-new! d) #t)))
+(define (new-file! [kind 'text])
+  (add-file! (lambda (d) (document-new! d) #t) #:kind (entry-value (registry-lookup 'document-kind kind))))
+;; What a new document's name ends in: the first of the kind's patterns that is one ending, as *.md is.
+(define (extension-of kind)
+  (or (for/first ([pattern (in-list (document-kind-files kind))] #:when (regexp-match? #rx"^[*][.][^*?]+$" pattern)) (substring pattern 1)) ""))
 ;; A file that is open already is shown, not opened again.
 (define (open-file! path)
   (define whole (simple-form-path path))
-  (or (for/first ([(view f) (in-hash files)] #:when (equal? (signal-peek (document-path (file-document f))) whole)) view)
+  (or (view-with-file whole)
       (add-file! (lambda (d) (document-open! d whole)))))
-(define (recover-file! recovery) (add-file! (lambda (d) (document-recover! d recovery))))
+(define (view-with-file path)
+  (for/first ([(view f) (in-hash files)] #:when (equal? (signal-peek (document-path (file-document f))) path)) view))
+;; A copy of unsaved work goes in the view its file has, unless there is unsaved work there too.
+(define (recover-file! recovery)
+  (define view (and (recovery-path recovery) (view-with-file (recovery-path recovery))))
+  (if (and view (not (signal-peek (document-unsaved (view-file view)))))
+      (begin (document-recover! (view-file view) recovery) view)
+      (add-file! (lambda (d) (document-recover! d recovery)))))
 
 ;; Closes a view whose changes are saved or given up. layout: the one without it.
 (define (close-view! view layout)
