@@ -4,10 +4,11 @@
 ;;
 ;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
-(require racket/contract/base racket/list racket/match (only-in racket/string string-normalize-spaces)
+(require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-normalize-spaces)
          (only-in "../../rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
-                  decoration-source/c decoration-spec decoration-to decorations-in hide-range line-decoration replace-range
+                  decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
+         (only-in "../../rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../../rackmac-markdown/main.rkt"))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
@@ -21,6 +22,24 @@
 (define struck (text-style #:strike 'line))
 (define reference (text-style #:color 'accent))
 (define source (text-style #:family 'code #:size 1))
+(define code (text-style #:family 'code #:background 'window))
+
+;; The box of a task, drawn, since the system shows the character of a ticked one as an emoji. The grey is seen on a light and on a
+;; dark ground, as a picture has no theme. Made when a note first has one: there is nothing to draw with before the program runs.
+(define grey "#808080")
+(define (box description . lines)     ; each (list x1 y1 x2 y2)
+  (delay/sync
+   (inline-image #:width 14 #:height 13 #:description description
+                 (render-picture 14 13 #:scale 4       ; fine enough for any screen
+                                 (lambda (g)
+                                   (stroke-rounded-rect! g grey 1.2 1.5 1.2 11 11 2)
+                                   (for ([line (in-list lines)]) (apply stroke-line! g grey 1.5 line)))))))
+(define open-box (box "to do"))
+(define done-box (box "done" '(4 7.2 6.2 9.4) '(6.2 9.4 10.2 4.8)))
+(define cancelled-box (box "cancelled" '(4.6 4.6 9.4 9.4) '(9.4 4.6 4.6 9.4)))
+(define begun-box (box "in progress" '(4.4 7 9.6 7)))
+(define (task-box state)
+  (force (case state [(done) done-box] [(cancelled) cancelled-box] [(in-progress) begun-box] [else open-box])))
 
 ;; ---- Formatted --------------------------------------------------------------------------------------
 
@@ -29,7 +48,9 @@
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
-  (define replaced '())       ; (list from to shown), which shows a mark as another text
+  (define replaced '())       ; (list from to shown), which shows a mark as another text or a picture
+  (define fences '())         ; (cons from to) of the marks around a block of code, whose lines stay as its edges
+  (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
 
   (define (style! from to style) (when (< from to) (set! made (cons (style-range from to style) made))))
@@ -63,7 +84,7 @@
       [(md:link? x) (within! 'link (md:link-children x))]
       [(md:image? x) (within! 'link (md:image-children x))]
       [(md:code-span? x)
-       (style! from to 'code)
+       (style! from to code)
        (for ([t (in-list (md:inline-tokens x))]) (hide! (md:token-start t) (md:token-end t)))]
       [(md:wiki-link? x)
        (style! from to 'link)
@@ -81,15 +102,19 @@
     (define from (md:token-start t))
     (define to (md:token-end t))
     (if first? (hide! from (past-blanks to)) (hide! (before-blanks from) to)))
-  (define (task-shown state) (case state [(done) "\u2611"] [(cancelled) "\u2612"] [else "\u2610"]))
   (define (item! item)
+    (define tokens (md:block-tokens item))
+    (define (its role) (findf (lambda (t) (eq? (md:token-role t) role)) tokens))
+    (define bullet (its 'bullet))
+    (define task (its 'task-marker))
     (define text-start
-      (for/fold ([end (md:list-item-marker-end item)]) ([t (in-list (md:block-tokens item))])
+      (for/fold ([end (md:list-item-marker-end item)]) ([t (in-list tokens)])
         (define from (md:token-start t))
         (define to (md:token-end t))
         (case (md:token-role t)
-          [(bullet) (replace! from to "\u2022")]
-          [(task-marker) (replace! from to (task-shown (md:list-item-task item)))])
+          [(bullet) (unless task (replace! from to "\u2022"))]
+          [(task-marker)       ; the box stands for the bullet too
+           (replace! (if bullet (md:token-start bullet) from) to (task-box (md:list-item-task item)))])
         (max end to)))
     (hang! (md:block-start item) (past-blanks text-start))
     (when (memq (md:list-item-task item) '(done cancelled)) (style! text-start (md:block-end item) 'dim))
@@ -115,7 +140,17 @@
          (hang! (md:token-start t) (past-blanks (md:token-end t))))
        (for-each block! (md:block-quote-children b))]
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
-      [(md:code-block? b) (style! from to 'code) (dim-tokens!)]
+      [(md:code-block? b)
+       (style! from to 'code)
+       (dim-tokens!)
+       (unless (null? (md:code-block-lines b))       ; or its marks are all there is to see
+         (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'fence))
+           (set! fences (cons (cons (md:token-start t) (md:token-end t)) fences))))
+       (let loop ([start (line-start from)])
+         (when (< start to)
+           (set! shaded (cons start shaded))
+           (define end (line-end start))
+           (when (< end n) (loop (add1 end)))))]
       [(md:table? b)       ; its columns line up as they are typed
        (style! from to 'code)
        (dim-tokens!)
@@ -138,7 +173,9 @@
       (line-decoration start #:wrap-prefix (as-wide (substring text start text-start)))))
   (decoration-set
    (append made hides lines
-           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style 'dim)))))
+           (for/list ([r (in-list replaced)]) (replace-range (first r) (second r) (third r) #:style 'dim))
+           (for/list ([f (in-list fences)]) (hide-range (car f) (cdr f)))
+           (for/list ([start (in-list shaded)]) (line-decoration start #:style code)))))
 
 ;; The ranges in order, with those that touch as one: the caret passes them in one step.
 (define (joined ranges)
@@ -149,7 +186,7 @@
 
 ;; Before the further rows of a line: about as wide as its marks are when shown, and the bars of its quotes again.
 (define (as-wide marks)
-  (for/fold ([s (regexp-replace #rx"\\[.\\]" marks "\u2003")])
+  (for/fold ([s (regexp-replace #px"(?:[-+*]\\s+)?\\[.\\]" marks "\u2003")])
             ([change (in-list '((#rx">" "\u258f") (#rx"[.)]" "\u2008") (#px"[-+*\\w]" "\u2002") (#rx"\t" "    ")))])
     (regexp-replace* (first change) s (second change))))
 
