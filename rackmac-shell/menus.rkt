@@ -93,8 +93,10 @@
   (define items (applying 'menu-item chain))
   (define menus
     (sort (applying 'menu chain) < #:key (lambda (e) (menu-title-order (entry-value e)))))
-  (for/list ([m (in-list menus)])
-    (define its (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) (entry-key m))) items))
+  ;; a menu that nothing is in is not shown
+  (for*/list ([m (in-list menus)]
+              [its (in-value (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) (entry-key m))) items))]
+              #:when (pair? its))
     (cons (menu-title-label (entry-value m))
           (for/list ([group (in-list (grouped its menu-item-group menu-item-order))])
             (filter values
@@ -217,10 +219,12 @@
 
 (register! 'menu 'file (menu-title "&File" 10))
 (register! 'menu 'edit (menu-title "&Edit" 20))
+(register! 'menu 'view (menu-title "&View" 30))
 (register! 'menu-item 'documents (menu-item '(documents) 'file 10 10))
 (register! 'menu-item 'undo (menu-item 'undo 'edit 10 10))
 (register! 'menu-item 'redo (menu-item 'redo 'edit 10 20))
 (register! 'menu-item 'clipboard (menu-item '(standard cut copy paste select-all) 'edit 20 10))
+(register! 'menu-item 'show-markdown-source (menu-item 'show-markdown-source 'view 10 10))
 (register! 'toolbar-item 'new (toolbar-item '(document new) 'document-add 10 10))
 (register! 'toolbar-item 'open (toolbar-item '(document open) 'folder-open 10 20))
 (register! 'toolbar-item 'save (toolbar-item '(document save) 'save 10 30))
@@ -228,3 +232,4 @@
 (register! 'toolbar-item 'redo (toolbar-item 'redo 'arrow-redo 20 20))
 (register! 'key-binding (key-chord "Mod+Z") (invocation-template 'undo '()))
 (register! 'key-binding (key-chord "Mod+Shift+Z") (invocation-template 'redo '()))
+(register! 'key-binding (key-chord "Mod+Alt+U") (invocation-template 'show-markdown-source '()))
