@@ -25,7 +25,7 @@
   [struct wait-for-more ([keys sequence/c])]
   [bindings (-> scope-chain? (hash/c sequence/c invocation-template? #:immutable #t))]
   [chord->shortcut (-> key-chord? list?)]
-  [follow-keys! (-> any/c view-id? any/c)]
+  [follow-keys! (->* (any/c (-> workspace? (or/c #f view-id?))) (#:also (hash/c list? procedure? #:immutable #t)) any/c)]
   [pending-hint (-> any/c)]))
 
 (define-registry-kind key-sequence #:key sequence/c #:value invocation-template? #:doc "What keys in a row do, in a scope.")
@@ -108,48 +108,49 @@
           (for/list ([name (in-list '(enter escape tab backspace delete left right up down home end page-up page-down))])
             (list name))))
 
-(define (context-of view) (make-context (signal-peek workspace-signal) #:view view #:source 'key))
+(define (context-of w view-in) (make-context w #:view (view-in w) #:source 'key))
 
-(define (press! view chord)
-  (define chain (context-scope (context-of view)))
+(define (press! view-in chord)
+  (define w (signal-peek workspace-signal))
+  (define chain (context-scope (context-of w view-in)))
   (define outcome ((service-ref 'keys chain) (bindings chain) (signal-peek pending) chord))
   (signal-set! pending (if (wait-for-more? outcome) (wait-for-more-keys outcome) '()))
   (when (run-it? outcome)
     (define invocation (run-it-invocation outcome))
-    (apply run! view (invocation-template-command invocation) #:source 'key (invocation-template-arguments invocation))))
+    (apply run! (view-in w) (invocation-template-command invocation) #:source 'key #:subject (signal-peek subject-signal)
+           (invocation-template-arguments invocation))))
 
 ;; The chords that can come next: as data, so that a pane's keys are set only when they change.
-(define (next-chords view)
+(define (next-chords view-in)
   (define so-far (signal-ref pending))
   (define depth (length so-far))
-  (define w (signal-ref workspace-signal))
-  ;; closed, a view is out of the workspace before its pane is out of the window
-  (define table
-    (if (view-of w view) (bindings (context-scope (make-context w #:view view #:source 'key))) (hash)))
+  (define table (bindings (context-scope (context-of (signal-ref workspace-signal) view-in))))
   (cons so-far
         (sort (remove-duplicates
                (for/list ([keys (in-hash-keys table)] #:when (and (> (length keys) depth) (equal? (take keys depth) so-far)))
                  (list-ref keys depth)))
               string<? #:key key-chord->string)))
 
-(define (key-table view so-far+next)
+(define (key-table view-in so-far+next also)
   (define-values (so-far next) (values (car so-far+next) (cdr so-far+next)))
   (define cancels
     (if (null? so-far)
-        (hash)
+        also
         (for/hash ([shortcut (in-list plain-keys)]) (values shortcut (lambda () (signal-set! pending '()))))))
   (for/fold ([table cancels]) ([chord (in-list next)])
-    (hash-set table (chord->shortcut chord) (lambda () (press! view chord)))))
+    (hash-set table (chord->shortcut chord) (lambda () (press! view-in chord)))))
 
 ;; Gives a pane the keys bound where it is, and keeps them up to date. A key the pane binds is heard before what the pane
-;; does with it by itself; a single key that a menu shows is heard by the menu first.
-(define (follow-keys! pane view)
+;; does with it by itself; a single key that a menu shows is heard by the menu first. view-in: the view the keys act in, of a
+;; workspace: a document's own, or for a panel the front one. Closed, a view is out of the workspace before its pane is out of the
+;; window, and then it is #f. also: shortcut -> thunk, the pane's own keys, where nothing is bound to them.
+(define (follow-keys! pane view-in #:also [also (hash)])
   (define changes (registry-signal))
   (define next
     (computed (lambda ()
                 (signal-ref changes)
-                (next-chords view))
+                (next-chords view-in))
               #:equal? equal?))
-  (define (show! now) (set-property! pane 'keys (key-table view now)))
+  (define (show! now) (set-property! pane 'keys (key-table view-in now also)))
   (show! (signal-peek next))
   (while-attached! pane (lambda () (signal-observe! next show!))))

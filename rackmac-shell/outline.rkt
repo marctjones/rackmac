@@ -1,78 +1,63 @@
 #lang racket/base
-;; The outline: a document's headings in a list beside it. Choosing one puts the caret there.
+;; The outline: a document's headings in a panel beside it. Choosing one puts the caret there.
 ;;
 ;; A kind of document has one when the registry says how to read it from a value; the shell knows nothing of headings:
 ;;
 ;;   (register! 'text-outline 'markdown (lambda (value) (list (outline-entry 1 "Summary" 0) ...)) #:scope (in-kind 'markdown))
 ;;
-;; It is asked on every key while the outline shows, so it reads what a derived field has. Whether the outline shows is a mode
-;; of the view, 'outline.
-(require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" column computed element? list-source list-view row signal-map signal-peek signal-ref text)
+;; It is asked on every key while the outline shows, so it reads what a derived field has.
+(require racket/contract/base racket/list racket/match (only-in racket/treelist list->treelist)
          (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
-         "../rackmac-kernel/main.rkt" "menus.rkt" "workspace.rkt")
-(provide show-outline
+         "../rackmac-kernel/main.rkt" "panel.rkt" "workspace.rkt")
+(provide go-to-heading heading-type
          (contract-out
-          [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
-          [beside-outline (-> element? element?)]))
+          [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]))
 
 (struct outline-entry (level title position) #:transparent)
 (define-registry-kind text-outline
   #:key symbol? #:value (-> text-value? (listof outline-entry?))
   #:doc "The headings of a document's value, in order, for its outline.")
 
-;; The front view's entries, or #f where its kind has no outline.
-(define (entries-in w view)
-  (define record (and view (view-record w view)))
-  (define reader (and record (text-value? (document-record-value record)) (outline-reader w view)))
-  (and reader (with-handlers ([exn:fail? (lambda (_e) '())]) (reader (document-record-value record)))))
-(define (outline-reader w view)
-  (define found (resolve-every 'text-outline (scope-chain w (current-registry) view)))
-  (and (pair? found) (entry-value (first found))))
-(define (on? w view)
-  (define v (and view (view-of w view)))
-  (and v (memq 'outline (view-state-modes v)) #t))
+;; A heading with those under it. Its key is its title, so that typing above it does not make it another.
+(struct heading (title position children)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-text h) (heading-title h))
+   (define (present-title h) (heading-title h))
+   (define (present-key h) (heading-title h))
+   (define (present-parts h) (list->treelist (heading-children h)))])
 
-;; ---- the panel --------------------------------------------------------------------------------------
+(define (nested entries)
+  (match entries
+    ['() '()]
+    [(cons (outline-entry level title position) more)
+     (define-values (under after) (splitf-at more (lambda (e) (> (outline-entry-level e) level))))
+     (cons (heading title position (nested under)) (nested after))]))
 
-;; What the list shows of an entry. Without its place, so that typing above a heading makes no new list.
-(struct item (index level title) #:transparent)
+(define (headings ctx)
+  (define value (context-value ctx))
+  (define readers (if (text-value? value) (resolve-every 'text-outline (context-scope ctx)) '()))
+  (if (pair? readers) (nested ((entry-value (first readers)) value)) '()))
 
-(define (beside-outline documents)
-  (define entries
-    (signal-map (lambda (w) (let ([view (active-view w)]) (or (and (on? w view) (entries-in w view)) '()))) workspace-signal))
-  (define showing? (signal-map (lambda (w) (let ([view (active-view w)]) (and (on? w view) (outline-reader w view) #t))) workspace-signal))
-  (define items
-    (signal-map (lambda (es) (for/list ([e (in-list es)] [i (in-naturals)]) (item i (outline-entry-level e) (outline-entry-title e))))
-                entries))
-  ;; the heading the caret is under
-  (define current
-    (computed (lambda ()
-                (define w (signal-ref workspace-signal))
-                (define v (let ([view (active-view w)]) (and view (view-of w view))))
-                (define selection (and v (view-state-selection v)))
-                (define caret (if selection (sel-range-head (selection-main selection)) 0))
-                (for/last ([e (in-list (signal-ref entries))] [i (in-naturals)] #:when (<= (outline-entry-position e) caret)) i))))
-  (define (go! chosen)
-    (define view (active-view (signal-peek workspace-signal)))
-    (define now (signal-peek entries))
-    (when (and view chosen (< (item-index chosen) (length now)) (not (eqv? (item-index chosen) (signal-peek current))))
-      (update-view! view #:selection (selection-cursor (outline-entry-position (list-ref now (item-index chosen)))))))
-  (define panel
-    (column #:width 220 #:visible? showing?
-            (list-view #:name "Outline" #:grow 1 #:empty "No headings"
-                       #:source (signal-map (lambda (its) (list-source its #:key item-index #:label item-title)) items)
-                       #:row (lambda (i _selected?) (row (column #:width (* 14 (sub1 (item-level i)))) (text (item-title i) #:grow 1)))
-                       #:selected current #:on-select go!)))
-  (row #:grow 1 #:align 'stretch panel documents))
+;; The heading the caret is under, or #f above the first.
+(define (heading-at-caret ctx)
+  (define view (and (context-view ctx) (view-of (context-workspace ctx) (context-view ctx))))
+  (define selection (and view (view-state-selection view)))
+  (define caret (if selection (sel-range-head (selection-main selection)) 0))
+  (define (last-before hs)
+    (for/fold ([found #f]) ([h (in-list hs)] #:when (<= (heading-position h) caret))
+      (or (last-before (heading-children h)) h)))
+  (last-before (headings ctx)))
 
-;; ---- the command ------------------------------------------------------------------------------------
+(define-presentation-type heading
+  #:contract heading? #:noun "heading" #:default 'go-to-heading #:examples (list (heading "Summary" 0 '()))
+  #:doc "A heading of the document in front.")
 
-(define-command (show-outline)
-  #:title "Show &Outline"
-  #:help "Shows the document's headings beside it, or hides them."
-  #:applies (lambda (ctx) (and (context-view ctx) (outline-reader (context-workspace ctx) (context-view ctx)) #t))
+(define-command (go-to-heading [heading heading-type #:from-subject])
+  #:title "Go to Heading" #:help "Puts the caret at the heading." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
-    (make-transaction 'workspace (mode-change view 'outline (not (on? w view))) #:base (workspace-version w) #:undoable? #f)))
-(register! 'mode 'outline (mode-spec 'outline "Outline" "Shows a document's headings beside it." '()))
-(register! 'menu-item 'show-outline (menu-item 'show-outline 'view 10 20))
+    (make-transaction 'workspace (view-change view (with-view (view-of w view) #:selection (selection-cursor (heading-position heading))))
+                      #:base (workspace-version w) #:undoable? #f)))
+
+(void (register! 'panel 'outline
+                 (panel "Outline" 'sidebar headings #:type 'heading #:current heading-at-caret #:activate-on 'click #:empty "No headings")))

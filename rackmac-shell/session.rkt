@@ -10,7 +10,7 @@
                   with-transaction)
          (only-in "../rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
                   selection-ranges selection-single selection?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "panel.rkt" "workspace.rkt")
 (provide
  (contract-out
   [restore-session! (-> void?)]                      ; opens what the last run had open; from then on the session is kept
@@ -63,7 +63,8 @@
              (if (selection? s) (selection-main-index s) 0)
              (view-state-scroll v))))
   (define kept (map place-view places))
-  (session (layout->datum (without (shown-layout w) (remove* kept (dock-panes (shown-layout w)))))
+  (define gone (filter-not panel-pane? (remove* kept (dock-panes (shown-layout w)))))
+  (session (layout->datum (without (shown-layout w) gone))
            (and (memv (workspace-focus w) kept) (workspace-focus w))
            places))
 (define (save!) (void (signal-set! saved (session-of (signal-peek workspace-signal)))))
@@ -98,8 +99,8 @@
       (put! view p)
       (values (place-view p) view)))
   (define old (datum->layout (session-layout s) values))
-  (define gone (filter-not (lambda (pane) (hash-has-key? views pane)) (dock-panes old)))
-  (define layout (datum->layout (layout->datum (without old gone)) (lambda (pane) (hash-ref views pane))))
+  (define gone (filter-not (lambda (pane) (if (panel-pane? pane) (panel-named pane) (hash-has-key? views pane))) (dock-panes old)))
+  (define layout (datum->layout (layout->datum (without old gone)) (lambda (pane) (if (panel-pane? pane) pane (hash-ref views pane)))))
   (define focus (or (hash-ref views (session-focus s) #f) (active-view (current-workspace))))
   (change-workspace! (layout-change layout) (focus-change focus)))
 

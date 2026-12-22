@@ -11,14 +11,16 @@
 ;; service, 'menus (the menu bar and context menus) and 'toolbar: a provider changes how the entries are drawn and nothing else.
 ;;
 ;; New, Open, Save and Close belong to the documents, not to the registry: the window gives them in.
+;;
+;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action action-enabled? action-title bar-menu call-soon computed edit-menu menu-bar
-                  menu-separator set-menu-bar! signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
-         "../rackmac-kernel/main.rkt" "keys.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rally/main.rkt" action action-edit action-enabled? action-keys action-title bar-menu call-soon computed edit-menu menu-bar
+                  menu-separator set-clipboard-text! set-menu-bar! signal signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
+         "../rackmac-kernel/main.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
-;; What a menu item shows: a command by name, the documents' own entries, or editing commands that Rally has.
-(define menu-content/c (or/c symbol? (list/c 'documents) (cons/c 'standard (listof standard-command/c))))
+;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
+(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
 
@@ -30,7 +32,8 @@
   [struct menu-section ([title string?] [groups (listof list?)])]
   [install-menus! (-> #:documents list? void?)]
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
-  [context-menu-for (-> view-id? list?)]))
+  [context-menu-for (-> view-id? list?)]
+  [value-menu (-> (listof presented?) #:more (listof list?) list?)]))
 
 (struct menu-title (label order) #:transparent)
 (struct menu-item (what menu group order) #:transparent)
@@ -92,11 +95,22 @@
 ;; The groups of the menu of a name.
 (define (menu-groups name items chain chords)
   (define its (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) name)) items))
-  (for/list ([group (in-list (grouped its menu-item-group menu-item-order))])
-    (filter values
-            (for/list ([item (in-list group)])
-              (define what (menu-item-what item))
-              (if (symbol? what) (shown-command what chain chords) what)))))
+  (for*/list ([group (in-list (grouped its menu-item-group menu-item-order))]
+              [shown (in-value (shown-items group chain chords))]
+              #:when (pair? shown))
+    shown))
+(define (shown-items group chain chords)
+  (append*
+   (for/list ([item (in-list group)])
+     (define what (menu-item-what item))
+     (cond [(symbol? what) (let ([command (shown-command what chain chords)]) (if command (list command) '()))]
+           [(equal? what '(panels)) (shown-panels chain)]
+           [else (list what)]))))
+;; Every panel there is here, by title.
+(struct shown-panel (name title) #:transparent)
+(define (shown-panels chain)
+  (sort (for/list ([e (in-list (applying 'panel chain))]) (shown-panel (entry-key e) (panel-title (entry-value e))))
+        string-ci<? #:key shown-panel-title))
 
 ;; A list of (title . groups); an item of a group is a shown command or a menu item's own content.
 (define (menu-plan chain)
@@ -131,8 +145,8 @@
               (plan (context-scope (context-of (signal-ref workspace-signal)))))
             #:equal? equal?))
 
-(define (applies? w view name)
-  (define ctx (make-context w #:view (and view (hash-ref (workspace-views w) view #f) view) #:source 'menu))
+(define (applies? w view name subject)
+  (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
   (define found (resolve 'command name (context-scope ctx)))
   ;; a condition that fails has been reported by the kernel; its command stays dimmed
   (and found
@@ -140,25 +154,51 @@
        #t))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
-;; target: which view it runs in, asked when it runs.
-(define (command-action command source #:icon [icon #f] #:target [target front-view])
+;; target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
+(define (command-action command source #:icon [icon #f] #:target [target front-view] #:subject [subject subject-signal])
   (define name (shown-name command))
   (action name (shown-title command)
           #:keys (map chord->shortcut (shown-chords command))
-          #:enabled? (signal-map (lambda (w) (applies? w (target) name)) workspace-signal)
+          #:enabled? (signal-map (lambda (w s) (applies? w (target) name s)) workspace-signal subject)
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
-          #:run (lambda ()
-                  (define view (target))
-                  (when view (run! view name #:source source)))))
+          #:run (lambda () (run! (target) name #:source source #:subject (signal-peek subject)))))
+
+;; Shows a panel or hides it; checked while a person sees it.
+(define (panel-action p source)
+  (define name (shown-panel-name p))
+  (action name (shown-panel-title p)
+          #:checked? (signal-map (lambda (w) (panel-in-front? (shown-layout w) name)) workspace-signal)
+          #:run (lambda () (run! (front-view) 'show-panel #:source source name))))
+
+;; Rally's editing commands. A text has Copy for itself; what is chosen in a panel is copied here.
+(define (standard-actions commands #:subject [subject subject-signal])
+  (for/list ([a (in-list (edit-menu #:commands commands))])
+    (if (and (not (eq? a menu-separator)) (eq? (action-edit a) 'copy))
+        (action 'copy (action-title a) #:edit 'copy #:keys (action-keys a)
+                #:enabled? (signal-map (lambda (s) (pair? (subject-values s))) subject)
+                #:run (lambda () (set-clipboard-text! (subject-text (signal-peek subject)))))
+        a)))
+(define (subject-values s)
+  (if (null? (subject-selection s)) (filter values (list (subject-focus s))) (subject-selection s)))
+;; Their text, one line a row. A part of another that is chosen too is in that one's text (docs/PRESENTATIONS.md §7.1).
+(define (subject-text s)
+  (define chosen (subject-values s))
+  (define places (for/hash ([p (in-list chosen)]) (values (presented-address p) #t)))
+  (define (inside-another? p)
+    (define where (presented-address p))
+    (define path (address-path where))
+    (for/or ([n (in-range (length path))]) (hash-ref places (address (address-root where) (take path n)) #f)))
+  (parts->text (map presented-value (filter-not inside-another? chosen))))
 
 (define (entries-of-group group documents source #:target [target front-view])
   (flatten
    (for/list ([item (in-list group)])
      (cond [(shown? item) (command-action item source #:target target)]
+           [(shown-panel? item) (panel-action item source)]
            [(equal? item '(documents)) documents]
-           [else (edit-menu #:commands (cdr item))]))))
+           [else (standard-actions (cdr item))]))))
 
 (define (menu-sections plan documents)
   (for/list ([menu (in-list plan)])
@@ -200,6 +240,21 @@
    (for/list ([group (in-list groups)])
      (entries-of-group group '() 'context-menu #:target (lambda () view)))))
 
+;; What a right click on values in a panel offers: the commands that take them, the default first, then Copy and Select All.
+;; more: the panel's own groups, after those.
+(define (value-menu chosen #:more more)
+  (define acts-on (chosen-subject chosen))
+  (define ctx (make-context (signal-peek workspace-signal) #:view (front-view) #:source 'context-menu #:subject acts-on))
+  (define chain (context-scope ctx))
+  (define chords (bound-chords chain))
+  (define commands (if (null? chosen) '() (commands-for ctx chosen)))
+  (define groups
+    (list* (for/list ([c (in-list commands)])
+             (command-action (shown-command (command-name c) chain chords) 'context-menu #:subject (signal acts-on)))
+           (standard-actions '(copy select-all) #:subject (signal acts-on))
+           more))
+  ((hash-ref (service-ref 'menus chain) 'context-menu) (filter pair? groups)))
+
 ;; ---- the shell's own entries ------------------------------------------------------------------------
 
 (register! 'menu 'file (menu-title "&File" 10))
@@ -210,6 +265,7 @@
 (register! 'menu-item 'redo (menu-item 'redo 'edit 10 20))
 (register! 'menu-item 'clipboard (menu-item '(standard cut copy paste select-all) 'edit 20 10))
 (register! 'menu-item 'show-markdown-source (menu-item 'show-markdown-source 'view 10 10))
+(register! 'menu-item 'panels (menu-item '(panels) 'view 20 10))
 (register! 'menu-item 'context-undo (menu-item 'undo 'context 10 10))
 (register! 'menu-item 'context-redo (menu-item 'redo 'context 10 20))
 (register! 'menu-item 'context-clipboard (menu-item '(standard cut copy paste select-all) 'context 20 10))

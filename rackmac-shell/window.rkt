@@ -1,14 +1,14 @@
 #lang racket/base
-;; The window: a toolbar, a dock of the workspace's panes and a status line, under the menu bar. All are computed from the workspace; what the
-;; menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes from the registry (menus.rkt, keys.rkt,
-;; status.rkt).
+;; The window: a toolbar, a dock of the workspace's documents and panels (panels.rkt) and a status line, under the menu bar. All are
+;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
+;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action choose-file column computed dock dock-apply dock-close-edit dock-close-edit-pane
                   dock-close-edit? dock-focus-pane! dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-tab document-check!
                   document-close! document-leave! document-path document-save! document-save-as! document-title document-unsaved
                   leave-documents! menu-separator open-window recent-files-menu set-property! signal-map signal-peek
                   signal-ref window-closed? window-request-close! window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "menus.rkt" "outline.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "menus.rkt" (only-in "outline.rkt") "panel.rkt" "panels.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]
                        [show-view! (-> (or/c #f view-id?) void?)]))
 
@@ -22,21 +22,25 @@
 (define (pane view)
   (define element (text-pane view))
   (set-property! element 'context-menu (lambda () (context-menu-for view)))
-  (follow-keys! element view)
+  (follow-keys! element (lambda (w) (and (view-of w view) view)))
   element)
+(define (focused! pane)
+  (panel-focused! (and (panel-pane? pane) pane))
+  (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))
 (define the-dock
   (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
-        #:tab (lambda (view) (dock-tab (title-of view)))
-        #:pane pane
+        #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-title (panel-named id)) (title-of id))))
+        #:pane (lambda (id) (if (panel-pane? id) (panel-pane id) (pane id)))
         #:on-edit (lambda (edit) (dock-edited! edit))
-        #:on-focus-pane (lambda (view) (unless (eqv? view (workspace-focus (workspace-now))) (change-workspace! (focus-change view))))))
+        #:on-focus-pane (lambda (id) (focused! id))))
 (define (dock-edited! edit)
   (define (edited) (dock-apply (shown-layout (workspace-now)) edit))
   (cond
-    [(dock-close-edit? edit)
+    [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit))))
      (define view (dock-close-edit-pane edit))
      (document-leave! (view-file view) (lambda () (close-view! view (edited))))]
-    [(dock-select-edit? edit) (change-workspace! (layout-change (edited)) (focus-change (dock-select-edit-pane edit)))]
+    [(and (dock-select-edit? edit) (not (panel-pane? (dock-select-edit-pane edit))))
+     (change-workspace! (layout-change (edited)) (focus-change (dock-select-edit-pane edit)))]
     [else (change-workspace! (layout-change (edited)))]))
 
 ;; ---- the documents' actions -------------------------------------------------------------------------
@@ -78,7 +82,7 @@
   (cond
     [(and shell (not (window-closed? shell))) (window-to-front! shell)]
     [else
-     (set! shell (open-window (column (toolbar-view #:document-action document-action) (beside-outline the-dock) (status-view))
+     (set! shell (open-window (column (toolbar-view #:document-action document-action) the-dock (status-view))
                               #:title (of-active document-title application-name)
                               #:edited? (of-active document-unsaved #f) #:file (of-active document-path #f)
                               #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260

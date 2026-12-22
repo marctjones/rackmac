@@ -114,6 +114,6 @@
 ;; Closes a view whose changes are saved or given up. layout: the one without it.
 (define (close-view! view layout)
   (define record (view-record (current-workspace) view))
-  (define next (findf (lambda (v) (dock-selected? layout v)) (dock-panes layout)))
+  (define next (findf (lambda (v) (and (hash-has-key? files v) (dock-selected? layout v))) (dock-panes layout)))
   (forget! view)
   (change-workspace! (layout-change layout) (close-change (document-record-ref record)) (focus-change next)))

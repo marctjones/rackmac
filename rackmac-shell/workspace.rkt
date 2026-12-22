@@ -11,7 +11,9 @@
 (provide
  (contract-out
   [workspace-signal signal?]
-  [run! (->* (view-id? symbol?) (#:source symbol?) #:rest list? any)]
+  [subject-signal signal?]
+  [chosen-subject (-> (listof presented?) subject?)]
+  [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [change-workspace! (-> change? ... void?)]
   [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
   [with-view (->* (view-state?) (#:selection any/c #:scroll any/c) view-state?)]
@@ -25,9 +27,15 @@
 ;; Commits that others make, such as a task, arrive on the kernel's thread. Of several posted before a turn, the last counts.
 (register! 'commit-listener 'shell (lambda (c) (signal-post! workspace-signal (commit-after c))))
 
-;; Runs a command in a view, as a person's own act: 'done, or why not.
-(define (run! view name #:source [source 'menu] . arguments)
-  (begin0 (run-command name (make-context (current-workspace) #:view view #:source source) #:arguments arguments)
+;; What is chosen in the panel that has the focus (panels.rkt), for the commands of the menus, the toolbar and the keys; nothing
+;; while a document has it.
+(define subject-signal (signal no-subject))
+;; One value is what a command acts on; several are, for one that takes many.
+(define (chosen-subject chosen) (subject (and (= (length chosen) 1) (first chosen)) chosen #f))
+
+;; Runs a command in a view, as a person's own act: 'done, or why not. view: #f while no document is open.
+(define (run! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (begin0 (run-command name (make-context (current-workspace) #:view view #:source source #:subject subject) #:arguments arguments)
           (show-latest!)))
 
 ;; Commits the changes as one. None of them is a step of undo: Undo is the document's, and nothing offers the workspace's yet.
@@ -56,7 +64,8 @@
 (define no-tabs (dock-layout (dock-tabs '())))
 (define (shown-layout w) (or (workspace-layout w) no-tabs))
 
-;; The view commands act on: the one that had the focus last, or while there is none a tab in front.
+;; The view commands act on: the one that had the focus last, or while there is none a tab in front. A pane that is no view is a
+;; panel's (panel.rkt).
 (define (active-view w)
   (define layout (shown-layout w))
-  (or (workspace-focus w) (findf (lambda (view) (dock-selected? layout view)) (dock-panes layout))))
+  (or (workspace-focus w) (findf (lambda (pane) (and (view-of w pane) (dock-selected? layout pane))) (dock-panes layout))))
