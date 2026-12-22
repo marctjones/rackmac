@@ -2,7 +2,7 @@
 ;; The commands every text document has: an edit from its view, Undo and Redo.
 (require racket/contract/base racket/list (only-in "../rally/editor.rkt" changes-between changes-replacements selection-cursor)
          "../rackmac-kernel/main.rkt" "workspace.rkt")
-(provide edit-text undo redo)
+(provide edit-text undo redo text-edits-type)
 
 ;; Not a value a person picks, so it has no parent among the types of things that can be shown.
 (define-presentation-type text-edits

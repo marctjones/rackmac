@@ -187,4 +187,6 @@ replaceable service, `menus` and `toolbar`. Each view's selection and scroll are
 moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
 `text-decorations`, by which a kind of document says how its text looks. `kinds/markdown.rkt` is the first kind of its own: its look is
 a derived field, a decoration set computed off the typing path, so an edit only moves the one there is. The Source look is the same
-set read another way, registered under the same name for the mode `markdown-source`.
+set read another way, registered under the same name for the mode `markdown-source`. `kinds/markdown-commands.rkt` has its
+commands, with their menu and keys, all in the kind's scope; its `edit-text` stands in for the shell's, which is how Enter goes on
+with a list. `outline.rkt` shows the headings that a kind's `text-outline` entry reads from its value.

@@ -9,9 +9,10 @@
          "../rackmac-kernel/main.rkt" (only-in "commands.rkt") "decorations.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
 (provide (contract-out [text-pane (-> view-id? text-view?)]))
 
-;; Undo is the kernel's, for every kind of document: without a command of that name in its keys the view leaves it to the menu.
+;; Undo is the kernel's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
+;; names in its keys the view leaves them to the menu.
 (define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo))) (values key command)))
+  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
 
 (define nothing (make-text-value ""))
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
