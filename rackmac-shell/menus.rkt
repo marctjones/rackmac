@@ -6,17 +6,15 @@
 ;;   (register! 'menu 'format (menu-title "F&ormat" 30))
 ;;   (register! 'menu-item 'sort-lines (menu-item 'sort-lines 'edit 30 10) #:scope (in-kind 'markdown))
 ;;   (register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
-;;   (register! 'key-binding (key-chord "Mod+Shift+L") (invocation-template 'sort-lines '()))
 ;;
-;; The command says its title and whether it applies; a key-binding says its keys. What is drawn from them is a replaceable
-;; service, 'menus and 'toolbar: a provider changes how the entries are drawn and nothing else.
+;; The command says its title and whether it applies; the keys service (keys.rkt) says its keys. What is drawn from them is a replaceable
+;; service, 'menus (the menu bar and context menus) and 'toolbar: a provider changes how the entries are drawn and nothing else.
 ;;
 ;; New, Open, Save and Close belong to the documents, not to the registry: the window gives them in.
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action action-enabled? action-title bar-menu call-soon computed edit-menu menu-bar
-                  menu-separator set-menu-bar! signal signal-map signal-observe! signal-peek signal-post! signal-ref signal-view
-                  toolbar)
-         "../rackmac-kernel/main.rkt" "workspace.rkt")
+                  menu-separator set-menu-bar! signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
+         "../rackmac-kernel/main.rkt" "keys.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, or editing commands that Rally has.
@@ -31,7 +29,8 @@
   [struct toolbar-item ([what toolbar-content/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]
   [struct menu-section ([title string?] [groups (listof list?)])]
   [install-menus! (-> #:documents list? void?)]
-  [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]))
+  [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
+  [context-menu-for (-> view-id? list?)]))
 
 (struct menu-title (label order) #:transparent)
 (struct menu-item (what menu group order) #:transparent)
@@ -57,7 +56,10 @@
   (register! 'service-slot name (service-slot name contract default 20 '(everywhere) doc) #:doc doc)
   (define setting (string->symbol (format "services.~a" name)))
   (void (register! 'setting setting (make-setting-spec setting symbol? 'default #:doc (format "Which provider the service ~a uses." name)))))
-(declare-slot! 'menus (-> (listof menu-section?) any/c) default-menu-bar "Draws the menu bar from its entries.")
+(define (default-context-menu groups) (with-separators groups))
+(declare-slot! 'menus (hash/c symbol? procedure? #:immutable #t)
+               (hasheq 'menu-bar default-menu-bar 'context-menu default-context-menu)
+               "Draws the menu bar and context menus from their entries.")
 (declare-slot! 'toolbar (-> (listof list?) list?) default-toolbar "Draws the toolbar from its groups of buttons.")
 
 ;; ---- what the registry says here --------------------------------------------------------------------
@@ -73,19 +75,28 @@
           #:key entry-value))
   (map (lambda (es) (map entry-value es)) (group-by (lambda (e) (group (entry-value e))) sorted)))
 
-;; command -> the chords bound to it here, without arguments.
+;; command -> the single chords bound to it here, without arguments: what a menu can show.
 (define (bound-chords chain)
-  (for/fold ([chords (hasheq)]) ([e (in-list (applying 'key-binding chain))])
-    (define bound (entry-value e))
-    (if (null? (invocation-template-arguments bound))
-        (hash-update chords (invocation-template-command bound) (lambda (so-far) (append so-far (list (entry-key e)))) '())
-        chords)))
+  (for/fold ([chords (hasheq)]) ([(keys bound) (in-hash (bindings chain))]
+                                 #:when (and (null? (cdr keys)) (null? (invocation-template-arguments bound))))
+    (hash-update chords (invocation-template-command bound)
+                 (lambda (so-far) (sort (cons (car keys) so-far) string<? #:key key-chord->string))
+                 '())))
 
 ;; A command as it is to be shown. Plain data, so that the bar is drawn again only when what it shows changes.
 (struct shown (name title chords) #:transparent)
 (define (shown-command name chain chords)
   (define found (resolve 'command name chain))
   (and found (shown name (command-title (entry-value found)) (hash-ref chords name '()))))
+
+;; The groups of the menu of a name.
+(define (menu-groups name items chain chords)
+  (define its (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) name)) items))
+  (for/list ([group (in-list (grouped its menu-item-group menu-item-order))])
+    (filter values
+            (for/list ([item (in-list group)])
+              (define what (menu-item-what item))
+              (if (symbol? what) (shown-command what chain chords) what)))))
 
 ;; A list of (title . groups); an item of a group is a shown command or a menu item's own content.
 (define (menu-plan chain)
@@ -95,14 +106,9 @@
     (sort (applying 'menu chain) < #:key (lambda (e) (menu-title-order (entry-value e)))))
   ;; a menu that nothing is in is not shown
   (for*/list ([m (in-list menus)]
-              [its (in-value (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) (entry-key m))) items))]
-              #:when (pair? its))
-    (cons (menu-title-label (entry-value m))
-          (for/list ([group (in-list (grouped its menu-item-group menu-item-order))])
-            (filter values
-                    (for/list ([item (in-list group)])
-                      (define what (menu-item-what item))
-                      (if (symbol? what) (shown-command what chain chords) what)))))))
+              [groups (in-value (menu-groups (entry-key m) items chain chords))]
+              #:when (pair? groups))
+    (cons (menu-title-label (entry-value m)) groups)))
 
 (define (toolbar-plan chain)
   (define chords (bound-chords chain))
@@ -117,20 +123,6 @@
 
 (define (context-of w) (make-context w #:view (active-view w) #:source 'menu))
 
-;; The signal that changes when an entry is added or taken away.
-(define registry-changes #f)
-(define (registry-signal)
-  (unless registry-changes
-    (define generation (registry-generation (current-registry)))
-    (define changes (signal generation))
-    (set! registry-changes changes)
-    (void (thread (lambda ()
-                    (let loop ([seen generation])
-                      (define now (registry-generation (sync (registry-evt seen))))
-                      (signal-post! changes now)
-                      (loop now))))))
-  registry-changes)
-
 ;; plan of the scope chain at the front view, again after a change of the workspace or the registry.
 (define (following plan)
   (define changes (registry-signal))
@@ -139,53 +131,38 @@
               (plan (context-scope (context-of (signal-ref workspace-signal)))))
             #:equal? equal?))
 
-(define (applies? w name)
-  (define ctx (context-of w))
+(define (applies? w view name)
+  (define ctx (make-context w #:view (and view (hash-ref (workspace-views w) view #f) view) #:source 'menu))
   (define found (resolve 'command name (context-scope ctx)))
   ;; a condition that fails has been reported by the kernel; its command stays dimmed
   (and found
        (with-handlers ([exn:fail? (lambda (_) #f)]) ((command-applies (entry-value found)) ctx))
        #t))
 
-(define (chord->shortcut chord)
-  (define name (key-chord-key chord))
-  (define key
-    (case name
-      [("Space") #\space]
-      [("Plus") #\+]
-      [("PageUp") 'page-up]
-      [("PageDown") 'page-down]
-      [else (if (= (string-length name) 1)
-                (char-downcase (string-ref name 0))
-                (string->symbol (string-downcase name)))]))
-  ;; Rally takes a sign without Shift, which is what types it on some keyboards
-  (define sign? (and (char? key) (not (char-alphabetic? key)) (not (char-whitespace? key))))
-  (append (for/list ([m (in-list (key-chord-modifiers chord))] #:unless (and sign? (equal? m "Shift")))
-            (case m [("Mod") 'meta] [("Ctrl") 'control] [("Alt") 'alt] [("Shift") 'shift]))
-          (list key)))
-
-(define (command-action command source #:icon [icon #f])
+(define (front-view) (active-view (signal-peek workspace-signal)))
+;; target: which view it runs in, asked when it runs.
+(define (command-action command source #:icon [icon #f] #:target [target front-view])
   (define name (shown-name command))
   (action name (shown-title command)
           #:keys (map chord->shortcut (shown-chords command))
-          #:enabled? (signal-map (lambda (w) (applies? w name)) workspace-signal)
+          #:enabled? (signal-map (lambda (w) (applies? w (target) name)) workspace-signal)
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
           #:run (lambda ()
-                  (define view (active-view (signal-peek workspace-signal)))
+                  (define view (target))
                   (when view (run! view name #:source source)))))
+
+(define (entries-of-group group documents source #:target [target front-view])
+  (flatten
+   (for/list ([item (in-list group)])
+     (cond [(shown? item) (command-action item source #:target target)]
+           [(equal? item '(documents)) documents]
+           [else (edit-menu #:commands (cdr item))]))))
 
 (define (menu-sections plan documents)
   (for/list ([menu (in-list plan)])
-    (menu-section
-     (car menu)
-     (for/list ([group (in-list (cdr menu))])
-       (flatten
-        (for/list ([item (in-list group)])
-          (cond [(shown? item) (command-action item 'menu)]
-                [(equal? item '(documents)) documents]
-                [else (edit-menu #:commands (cdr item))])))))))
+    (menu-section (car menu) (for/list ([group (in-list (cdr menu))]) (entries-of-group group documents 'menu)))))
 
 (define (toolbar-groups plan document-action)
   (for/list ([group (in-list plan)])
@@ -196,15 +173,15 @@
              (define it (document-action (cadr what)))
              (action (cadr what) (action-title it) #:enabled? (action-enabled? it) #:icon (cdr button) #:run it)]))))
 
-(define (draw service content)
-  ((service-ref service (context-scope (context-of (signal-peek workspace-signal)))) content))
+(define (provider service)
+  (service-ref service (context-scope (context-of (signal-peek workspace-signal)))))
 
 (define stop-menus void)
 ;; Sets the application's menu bar, and sets it again when what it shows changes. documents: the File entries of the
 ;; documents.
 (define (install-menus! #:documents documents)
   (define plan (following menu-plan))
-  (define (show! now) (set-menu-bar! (draw 'menus (menu-sections now documents))))
+  (define (show! now) (set-menu-bar! ((hash-ref (provider 'menus) 'menu-bar) (menu-sections now documents))))
   (stop-menus)
   (show! (signal-peek plan))
   ;; at the loop's next turn: the change may be told in the middle of a command
@@ -213,7 +190,15 @@
 ;; The toolbar as an element of the window.
 (define (toolbar-view #:document-action document-action)
   (signal-view (following toolbar-plan)
-               (lambda (plan) (toolbar (draw 'toolbar (toolbar-groups plan document-action)) #:name "Main"))))
+               (lambda (plan) (toolbar ((provider 'toolbar) (toolbar-groups plan document-action)) #:name "Main"))))
+
+;; What a right click in a view offers, asked at the click: the items of the menu 'context where the view is.
+(define (context-menu-for view)
+  (define chain (context-scope (make-context (signal-peek workspace-signal) #:view view #:source 'context-menu)))
+  (define groups (menu-groups 'context (applying 'menu-item chain) chain (bound-chords chain)))
+  ((hash-ref (service-ref 'menus chain) 'context-menu)
+   (for/list ([group (in-list groups)])
+     (entries-of-group group '() 'context-menu #:target (lambda () view)))))
 
 ;; ---- the shell's own entries ------------------------------------------------------------------------
 
@@ -225,11 +210,11 @@
 (register! 'menu-item 'redo (menu-item 'redo 'edit 10 20))
 (register! 'menu-item 'clipboard (menu-item '(standard cut copy paste select-all) 'edit 20 10))
 (register! 'menu-item 'show-markdown-source (menu-item 'show-markdown-source 'view 10 10))
+(register! 'menu-item 'context-undo (menu-item 'undo 'context 10 10))
+(register! 'menu-item 'context-redo (menu-item 'redo 'context 10 20))
+(register! 'menu-item 'context-clipboard (menu-item '(standard cut copy paste select-all) 'context 20 10))
 (register! 'toolbar-item 'new (toolbar-item '(document new) 'document-add 10 10))
 (register! 'toolbar-item 'open (toolbar-item '(document open) 'folder-open 10 20))
 (register! 'toolbar-item 'save (toolbar-item '(document save) 'save 10 30))
 (register! 'toolbar-item 'undo (toolbar-item 'undo 'arrow-undo 20 10))
 (register! 'toolbar-item 'redo (toolbar-item 'redo 'arrow-redo 20 20))
-(register! 'key-binding (key-chord "Mod+Z") (invocation-template 'undo '()))
-(register! 'key-binding (key-chord "Mod+Shift+Z") (invocation-template 'redo '()))
-(register! 'key-binding (key-chord "Mod+Alt+U") (invocation-template 'show-markdown-source '()))
