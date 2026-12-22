@@ -55,7 +55,7 @@
 (define (declare-slot! name contract default doc)
   (register! 'service-slot name (service-slot name contract default 20 '(everywhere) doc) #:doc doc)
   (define setting (string->symbol (format "services.~a" name)))
-  (register! 'setting setting (make-setting-spec setting symbol? 'default #:doc (format "Which provider the service ~a uses." name))))
+  (void (register! 'setting setting (make-setting-spec setting symbol? 'default #:doc (format "Which provider the service ~a uses." name)))))
 (define (default-context-menu groups) (with-separators groups))
 (declare-slot! 'menus (hash/c symbol? procedure? #:immutable #t)
                (hasheq 'menu-bar default-menu-bar 'context-menu default-context-menu)

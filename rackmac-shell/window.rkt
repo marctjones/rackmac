@@ -4,11 +4,11 @@
 ;; status.rkt).
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action choose-file column computed dock dock-apply dock-close-edit dock-close-edit-pane
-                  dock-close-edit? dock-focus-pane! dock-panes dock-select-edit-pane dock-select-edit? dock-tab document-check!
+                  dock-close-edit? dock-focus-pane! dock-panes dock-select-edit dock-select-edit-pane dock-select-edit? dock-selected? dock-tab document-check!
                   document-close! document-leave! document-path document-save! document-save-as! document-title document-unsaved
                   leave-documents! menu-separator open-window recent-files-menu set-property! signal-map signal-peek
                   signal-ref window-closed? window-request-close! window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "menus.rkt" "outline.rkt" "status.rkt" "text-pane.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "menus.rkt" "outline.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]
                        [show-view! (-> (or/c #f view-id?) void?)]))
 
@@ -53,18 +53,20 @@
   (action id title #:keys keys #:enabled? any-open? #:run (lambda () (act! (active-view (workspace-now))))))
 
 (define (open-path! path) (show-view! (open-file! path)))
-;; New, Open, Save, Save As and Close, by name.
+;; New, New Markdown Note, Open, Save, Save As and Close, by name.
 (define (choose-and-open!)
   (choose-file shell 'open (lambda (paths) (when paths (for-each open-path! paths)))))
 (define document-actions
   (hasheq 'new (action 'new "&New" #:keys '((meta #\n)) #:run (lambda () (show-view! (new-file!))))
+          'new-markdown (action 'new-markdown "New &Markdown Note" #:keys '((meta shift #\n))
+                                #:run (lambda () (show-view! (new-file! 'markdown))))
           'open (action 'open "&Open\u2026" #:keys '((meta #\o)) #:run choose-and-open!)
           'save (file-action 'save "&Save" '((meta #\s)) (lambda (view) (document-save! (view-file view))))
           'save-as (file-action 'save-as "Save &As\u2026" '((meta shift #\s)) (lambda (view) (document-save-as! (view-file view))))
           'close (file-action 'close "&Close Tab" '((meta #\w)) (lambda (view) (dock-edited! (dock-close-edit view))))))
 (define (document-action name) (hash-ref document-actions name))
 (define (file-entries)
-  (list (document-action 'new) (document-action 'open) (recent-files-menu open-path!) menu-separator
+  (list (document-action 'new) (document-action 'new-markdown) (document-action 'open) (recent-files-menu open-path!) menu-separator
         (document-action 'save) (document-action 'save-as) menu-separator (document-action 'close)))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
@@ -79,12 +81,15 @@
      (set! shell (open-window (column (toolbar-view #:document-action document-action) (beside-outline the-dock) (status-view))
                               #:title (of-active document-title application-name)
                               #:edited? (of-active document-unsaved #f) #:file (of-active document-path #f)
-                              #:width 900 #:height 700 #:min-width 420 #:min-height 260
+                              #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                               #:can-close? (lambda (close!) (leave-documents! (open-files) close!))
-                              #:on-close (lambda () (for-each document-close! (open-files)))
+                              #:on-close (lambda () (keep-session! shell) (for-each document-close! (open-files)))
                               #:on-activate (lambda (active?) (when active? (for-each document-check! (open-files))))))
      (install-menus! #:documents (file-entries))])
   shell)
 
-;; Puts the focus in a view that was just opened; #f, for one that could not be, does nothing.
-(define (show-view! view) (when view (void (dock-focus-pane! the-dock view))))
+;; Brings a view's tab to the front and puts the focus in it; #f, for one that could not be opened, does nothing.
+(define (show-view! view)
+  (when view
+    (unless (dock-selected? (shown-layout (workspace-now)) view) (dock-edited! (dock-select-edit view)))
+    (void (dock-focus-pane! the-dock view))))
