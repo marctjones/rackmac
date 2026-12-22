@@ -1,5 +1,5 @@
 #lang racket/base
-;; Hardening item 8 (F6's leak test; docs/PLAN-2026-12-20-BETTER-EMACS.md, stage A2): after an extension
+;; Hardening item 8 (F6's leak test; milestone A2): after an extension
 ;; unloads, nothing of it stays reachable. The registries' counts (F6) say every registration was undone;
 ;; this asks the garbage collector itself. A weak box holds the extension's record and a value of its own;
 ;; once the extension unloads and three major collections run, both must be gone. Something that still

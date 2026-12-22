@@ -4,9 +4,8 @@ The owner's decisions about Rackmac's architecture and plan, newest last. Append
 earlier one gets a new entry that names it. Each entry has the date (UTC), the decision, the reason and where it
 was made.
 
-Decisions made before this log began are in `FAST-PATH-DECISIONS-2026-12-19.md` and
-`PLAN-2026-12-20-BETTER-EMACS.md`; they move here when those files are retired. The ones found in the documents
-deleted on 2026-12-21 are under "Carried over" at the end.
+Decisions made before this log began are under "Carried over" at the end, from the documents deleted on 2026-12-21
+and 2026-12-22.
 
 ## 1. Adopt the seven-concept architecture (2026-12-21)
 
@@ -97,7 +96,7 @@ hard parts); `REPLAN.md`; `TRACKS.md`; `ROADMAP.md` with `docs/roadmap.rktd`, `t
 **Reason.** New sessions read them as current instructions. The only plan in the repository is the current one.
 
 **Not deleted yet.** Thirteen documents that are replaced by a specification still to be written (`DESIGN.md`,
-`PLATFORM-DESIGN.md`, `PLAN-2026-12-20-BETTER-EMACS.md`, `FAST-PATH-DECISIONS-2026-12-19.md`, the loader, command,
+`PLATFORM-DESIGN.md`, the plan and fast-path documents (deleted 2026-12-22), the loader, command,
 region, text API, view API, text-first surfaces, Markdown API and UI design notes) go when their replacement lands.
 Source comments and those documents still cite the deleted files by name; the citations are history.
 
@@ -297,3 +296,17 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-18 | Enter and Tab repeat as in Word | PLAN 12-18 |
 | 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
 | 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
+| 2026-12-19 | Crash recovery (`recovery.rkt`: writing, keeping and offering backups) is core; a file format, and anything a person could switch off and still have an editor, is an extension | FAST-PATH §10 |
+| 2026-12-20 | The priority is an architecture that is a better, more modern Emacs, leaning into Racket rather than copying Emacs. The audience is professional office workers, and usability for them is one of the architecture's requirements | PLAN §1, FAST-PATH §13 |
+| 2026-12-20 | macOS, Windows and Linux are equal targets in the plan too: no new native view (new UI is drawn with `racket/draw`), and a system service goes behind one interface with a path for each system | FAST-PATH §12 |
+| 2026-12-20 | The developer IDE is an opt-in extension that an office worker never loads | FAST-PATH §13 |
+| 2026-12-20 | Third-party extensions declare the files, network and programs they use and are held to it, with a grant in Settings; built-ins stay trusted | PLAN §8, FAST-PATH §13 |
+| 2026-12-20 | A slow extension is offered for turning off, and a person's own one is turned off automatically after it has held typing up three times; one shared worker place, measured before adding more | PLAN §8 |
+| 2026-12-20 | No limit on the core's size: what is checked is architecture, not size | FAST-PATH §14 |
+| 2026-12-20 | Every file format is implemented natively in Racket; other programs are test references only. In-process FFI is decided case by case, and is approved for PDF rendering | FAST-PATH §15 |
+| 2026-12-20 | Rally is its own repository, included in Rackmac as the submodule `rally/` | FAST-PATH §15 |
+| 2026-12-21 | Third-party extensions require only the stable doors (`rackmac/api`, `rackmac/text-api`, `rackmac/services-api`, `#lang rackmac`, each extension's `api.rkt`); built-ins keep the internal modules; the private modules are refused to all | FAST-PATH §15 |
+| 2026-12-21 | The setting `own-extensions-use-internals`, off by default, gives the person's own code the internal tier, labelled "may break on update" (#843) | FAST-PATH §15 |
+| 2026-12-21 | Loading on first use (#618) comes after A7 | FAST-PATH §15 |
+| 2026-12-21 | The extension API's release gates: a Scribble reference for the stable doors (#699), rackcheck as a test-only dependency (#700), and tabs through plain functions over a contracted tab value (#701) | FAST-PATH §15 |
+| 2026-12-21 | Typing in a normal note (up to 512 KB) stays within 16 ms a key; huge notes are best effort | FAST-PATH §16 |

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Hardening item 10, "run this as that extension" (docs/PLAN-2026-12-20-BETTER-EMACS.md, stage A2): what an
+;; Hardening item 10, "run this as that extension" (milestone A2): what an
 ;; extension's command or wrap registers or starts when it runs, after the extension has loaded, is the
 ;; extension's, so its unload takes it away. call-as-extension does the same for a timer's or a callback's work.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus

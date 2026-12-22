@@ -1,7 +1,7 @@
 # Rackmac: what it is and who it is for
 
 _Owner's direction of 2026-09-25, with the audience widened on 2026-12-20 and architecture made the first priority
-([PLAN-2026-12-20-BETTER-EMACS.md](PLAN-2026-12-20-BETTER-EMACS.md)). This supersedes earlier product framing in `DESIGN.md` §1 and §10 where they
+([DECISIONS.md](DECISIONS.md), "Carried over"). This supersedes earlier product framing in `DESIGN.md` §1 and §10 where they
 differ. The architecture is [ARCHITECTURE.md](ARCHITECTURE.md); the plan is the GitHub milestones; the interface's product decisions are "The interface" below, and the parts that
 draw it are the services of [SERVICES.md](SERVICES.md)._
 
@@ -88,7 +88,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   runs on macOS, Windows and Linux as equal targets (owner, 2026-12-19). A feature is done when it works on all three.
   A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
   interface with an implementation, or a working fallback, on each system. Because most of the audience works on
-  Windows, a feature that works only on the Mac does not meet this audience's needs ([FAST-PATH-DECISIONS-2026-12-19.md](FAST-PATH-DECISIONS-2026-12-19.md) §12).
+  Windows, a feature that works only on the Mac does not meet this audience's needs ([DECISIONS.md](DECISIONS.md), "Carried over").
 - **Pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
 
 ## What it is not

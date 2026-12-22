@@ -1,5 +1,5 @@
 #lang racket/base
-;; The names each door provides (hardening item 9; docs/PLAN-2026-12-20-BETTER-EMACS.md, stage A2). A door is a
+;; The names each door provides (hardening item 9; milestone A2). A door is a
 ;; module written for extensions to require: rackmac/api and the core's other *-api modules, `#lang rackmac`, and
 ;; each built-in's api.rkt (rule 4: another extension reaches a built-in only through it). Every core module is
 ;; public (DEVELOPMENT.md rule 1), but these are the ones people are told to use, so a name that leaves one breaks

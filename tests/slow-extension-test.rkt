@@ -1,5 +1,5 @@
 #lang racket/base
-;; Stage A3, "typing never waits" (docs/PLAN-2026-12-20-BETTER-EMACS.md §7; decisions §8 point 2): a callback that
+;; Stage A3, "typing never waits" (milestone A3; decisions §8 point 2): a callback that
 ;; holds typing up (over blocking-ms) is a strike against its extension. The person is offered Turn Off Extension;
 ;; a person's own extension is turned off for the session at its third strike; a built-in is only offered.
 (require "no-front.rkt")   ; first: GUI tests must never take keyboard focus
