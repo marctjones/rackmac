@@ -11,6 +11,10 @@ design, [docs/PRODUCT.md](docs/PRODUCT.md) ("The interface") for the visual desi
 
 ## Run
 
+The app described here is the old core, which runs from the tag `old-core`: `git checkout old-core`, then
+`git submodule update --init`. On `develop` it does not compile, and its replacement is being built:
+`racket rackmac-shell/main.rkt [file ...]` opens, edits and saves plain text in tabs, and does nothing else yet.
+
     git clone --recurse-submodules https://github.com/marctjones/rackmac.git   # rally/ is a submodule
     racket main.rkt [file ...]
     raco test tests            # 1,000+ tests; none opens a dialog or waits for a click
