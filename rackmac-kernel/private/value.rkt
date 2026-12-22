@@ -57,6 +57,8 @@
 ;; ---- the workspace (§3.4, §3.5) -------------------------------------------------------------------
 
 ;; content-version: the version of the last change that was not derived data. A word count does not make a note modified.
+;; saved-version: the content version that needs no saving, which a document begins with, or #f when its content is work that
+;; is on no disk, as what is recovered after a crash is.
 (struct document-record (ref kind value source version content-version saved-version modes history)
   #:transparent
   #:methods gen:presentable
@@ -70,8 +72,10 @@
   (define source (document-record-source r))
   (if source (path->string (file-name-from-path source)) "Untitled"))
 (define (new-document-record ref kind value source)
-  (document-record ref kind value source 0 0 (and source 0) '() empty-history))
-(define (document-modified? r) (> (document-record-content-version r) (or (document-record-saved-version r) 0)))
+  (document-record ref kind value source 0 0 0 '() empty-history))
+(define (document-modified? r)
+  (define saved (document-record-saved-version r))
+  (or (not saved) (> (document-record-content-version r) saved)))
 
 (struct view-state (ref presentation selection scroll modes) #:transparent)
 (define (make-view-state ref #:presentation [presentation 'text] #:selection [selection #f] #:scroll [scroll #f]

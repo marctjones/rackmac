@@ -180,9 +180,9 @@ compatibility layer between the old API and the new one is written at any point.
 
 The walking skeleton's first part is `rackmac-shell/`: one window with plain text documents in tabs. `workspace.rkt` holds the
 kernel's workspace as one Rally signal, from which everything shown is computed. `text-pane.rkt` sends what a person types to the
-kernel as a command and shows the kernel's answer. `files.rkt` has a Rally `document` for each view, which does the saving,
-recovery and questions about files. `session.rkt` keeps the open files, the tabs, each view's selection and scroll and the
-window's place in Rally's settings file, and brings them back at the next start. `window.rkt` is the window and the documents' actions. `menus.rkt` builds the menu bar and
+kernel as a command and shows the kernel's answer. `files.rkt` has the open documents as a Rally `document-set`, which does the
+saving, recovery and questions about files; showing one is a change of the workspace, and the dock's focus follows it. `session.rkt` keeps the open files, the tabs, each view's selection and scroll and the
+window's place in Rally's settings file, and brings them back at the next start. `window.rkt` is the window. `menus.rkt` builds the menu bar and
 the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
 replaceable service, `menus` (which draws context menus too, from the items of the menu `context`) and `toolbar`. `keys.rkt` is the
 `keys` service over `key-binding`, `key-sequence` and `key-preset` entries, and `status.rkt` the `status` service over
