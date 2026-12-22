@@ -183,7 +183,9 @@ kernel's workspace as one Rally signal, from which everything shown is computed.
 kernel as a command and shows the kernel's answer. `files.rkt` has a Rally `document` for each view, which does the saving,
 recovery and questions about files. `window.rkt` is the window and the documents' actions. `menus.rkt` builds the menu bar and
 the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
-replaceable service, `menus` and `toolbar`. Each view's selection and scroll are in the workspace, so a command reads the selection there and
+replaceable service, `menus` (which draws context menus too, from the items of the menu `context`) and `toolbar`. `keys.rkt` is the
+`keys` service over `key-binding`, `key-sequence` and `key-preset` entries, and `status.rkt` the `status` service over
+`status-segment` entries. Each view's selection and scroll are in the workspace, so a command reads the selection there and
 moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
 `text-decorations`, by which a kind of document says how its text looks. `kinds/markdown.rkt` is the first kind of its own: its look is
 a derived field, a decoration set computed off the typing path, so an edit only moves the one there is. The Source look is the same
