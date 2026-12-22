@@ -76,16 +76,10 @@ built-in list, launch points, undoable registrations, hooks, doors):
   (the deeper levels reach folders such as `rackmac/ext/library/ui/`). After a change that adds or removes an `ext/`
   folder or file, delete the three stale built-in lists first (OLD-CORE-EXTENSIONS.md, rule 3).
 - **Green means an exit code.** One file: `raco test tests/<file>.rkt`, never `racket tests/<file>.rkt`, which prints a
-  failure and still exits 0. Several: `racket tools/sweep.rkt --log <folder> <files>`; everything:
-  `racket tools/sweep.rkt` (`--jobs N` runs N files side by side). The sweep's exit code counts: a file whose log
-  holds "send: no such method" is LOG, and LOG is a failure. In a pipe, take the test's own status (`set -o pipefail`), never a summary line or a grep.
-- **The sweep's serial list.** Timing tests, the load-sensitive ones (among them `command-context-test`, `code-engine-test`,
-  `status-bar-test`, `outline-engines-test`, `docling-structure-law-test`: they pass alone and fail or time out beside
-  other files), the Scribble pair and the system-clipboard users run alone after the parallel part, one run each, no
-  retry, and that run counts in the exit code (`serial-files` in `tools/sweep.rkt`).
+  failure and still exits 0. Run the tests of what you changed; the whole suite (`raco test tests`) only when the owner
+  says to merge to `main` or tag a release.
 - **Never the real config folder.** A test that reads a setting requires `tests/isolated-home.rkt` right after
-  `no-front.rkt` (a throwaway `RACKMAC_HOME`, and `RACKMAC_TEST`), and the sweep sets `RACKMAC_TEST` for every file;
-  under `RACKMAC_TEST` or `RACKMAC_SMOKE`, `config-dir` raises when `RACKMAC_HOME` is unset. Set a fresh one for every
+  `no-front.rkt` (a throwaway `RACKMAC_HOME`, and `RACKMAC_TEST`); under `RACKMAC_TEST` or `RACKMAC_SMOKE`, `config-dir` raises when `RACKMAC_HOME` is unset. Set a fresh one for every
   run you start by hand: `RACKMAC_HOME=$(mktemp -d) raco test tests/<file>.rkt` on macOS and Linux;
   `$env:RACKMAC_HOME = (New-Item -ItemType Directory (Join-Path $env:TEMP (New-Guid))).FullName` first in Windows
   PowerShell. A plain app run is not guarded: it uses `~/.config/rackmac` (macOS, Linux) or `%APPDATA%\rackmac`
@@ -212,7 +206,7 @@ which grep misses.
     each), so it is the check before a rename or a move.
   - `racket tools/module-map.rkt unused [PREFIX ...]`: requires a module does not use. Run it after a split.
     A module required only for its effects (one that registers commands, say) is listed too: check before
-    deleting. `tests/module-map-test.rkt` covers the map, `impact` and `who-uses`.
+    deleting.
 - racket-langserver for Claude Code's LSP tool (go to definition, find references, hover, document
   symbols, rename) on `.rkt` files. The plugin is `.claude/marketplace/racket-lsp/`, enabled in
   `.claude/settings.json`. Each machine needs `raco pkg install racket-langserver` once (a development

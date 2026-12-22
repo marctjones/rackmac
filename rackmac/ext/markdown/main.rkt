@@ -1,5 +1,5 @@
 #lang racket/base
-;; The markdown extension (fast path): its entry module, written by tools/move-feature.rkt when it moved; edit by hand.
+;; The markdown extension (fast path): its entry module, edit by hand.
 ;; It requires each of its modules, so each is instantiated when the loader loads markdown.
 (require "md-fold.rkt"
          "md-format.rkt"

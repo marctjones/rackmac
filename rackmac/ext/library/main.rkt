@@ -1,5 +1,5 @@
 #lang racket/base
-;; The library extension (fast path): its entry module, written by tools/move-feature.rkt when it moved; edit by hand.
+;; The library extension (fast path): its entry module, edit by hand.
 ;; It requires each of its modules, so each is instantiated when the loader loads library. Not index-api.rkt: like api.rkt,
 ;; it is the Library's surface for extensions (index.rkt's queries again, with contracts), and api.rkt requires it.
 (require "apply-workflow.rkt"

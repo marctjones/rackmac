@@ -21,8 +21,8 @@
           (path->string d))
         string<?))
 
-;; tools/module-map.rkt and its test need drracket-tool-lib (check-syntax), which nothing else depends on
-(define needs-drracket '("tools/module-map.rkt" "tests/module-map-test.rkt"))
+;; tools/module-map.rkt needs drracket-tool-lib (check-syntax), which nothing else depends on
+(define needs-drracket '("tools/module-map.rkt"))
 
 (define app-modules
   (remove* needs-drracket

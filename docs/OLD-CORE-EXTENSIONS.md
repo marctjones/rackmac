@@ -16,8 +16,7 @@ in `tools/extension-map.rkt`.
 
 1. **Three tiers (owner, 2026-12-21, decisions §15).** What an extension may require depends on whose it is.
    - **Stable doors**, for every extension: `rackmac/api`, `rackmac/text-api`, `rackmac/services-api`,
-     `#lang rackmac`, and each extension's own `api.rkt`. They are contracted, documented and listed in
-     `tools/door-names.rktd`; a name is removed only with notice. A third-party extension may require these and
+     `#lang rackmac`, and each extension's own `api.rkt`. They are contracted, documented; a name is removed only with notice. A third-party extension may require these and
      nothing else of Rackmac's. When a door is missing, the answer is a new door, not a reach past it.
    - **Internal**: every other module of `rackmac/` outside `ext/`, and the sibling libraries. Built-in extensions
      (`rackmac/ext/`) may require them; they change without notice.
@@ -28,7 +27,7 @@ in `tools/extension-map.rkt`.
 
    The loader enforces the tiers (A6): a third-party extension (the person's `ext/`, `init.rkt`, anything not loaded
    as a built-in) that requires an internal module fails to load, and the Activity log names the module. The stable
-   doors are listed once, in `rackmac/doors.rkt`, for the loader and for `tools/door-names.rkt`. Tests load a
+   doors are listed once, in `rackmac/doors.rkt`, for the loader. Tests load a
    throwaway extension that stands for a built-in with `load-extension! … #:builtin? #t`.
 
    **The person's own code (owner, 2026-12-21, #843, decisions §15).** The setting
@@ -76,10 +75,8 @@ in `tools/extension-map.rkt`.
    extension that added them, so what they register, and the threads and subprocesses they start, go at its unload.
    A timer or a GUI callback the extension sets up runs outside all of these: wrap its body in
    `(call-as-extension me thunk)`, with `me` read from `(current-extension)` while the extension loads.
-10. **A door's names change on purpose** (hardening item 9). `tests/door-names-test.rkt` compares what rackmac/api,
-   the core's other `*-api` modules, `#lang rackmac` and each built-in's `api.rkt` provide with
-   `tools/door-names.rktd`. After adding or removing a name, run `racket tools/door-names.rkt write` and say in the
-   commit message what changed; a removed name breaks the extensions that use it.
+10. **A door's names change on purpose** (hardening item 9). Say in the commit message what changed; a removed name
+    breaks the extensions that use it.
 
 A place an extension fills is a chain, never a single slot (hardening item 3): `make-chain` and `chain-add!` in
 `rackmac/owner.rkt` keep the entries newest first and remove each at its own extension's unload, so unloading one
@@ -103,15 +100,6 @@ app keeps the fallback. Where a feature opens a tab in another extension's Langu
 review, the Scratch Pad), it asks `known-mode?` (`rackmac/editor.rkt`) and opens plain text when that Language is
 left out, on purpose: a backup is never lost because an extension is missing
 (`tests/recovery-missing-language-test.rkt`, `tests/fallback-modes-test.rkt`, `tests/new-buffer-unknown-mode-test.rkt`).
-
-**Moving a module into an extension.** `racket tools/move-feature.rkt [--priority N] <name> <file>[:<dest>] ...`
-(`<file>` relative to `rackmac/`, `<dest>` to `rackmac/ext/<name>/`, default the file's base name) does the `git mv`,
-rewrites every module path naming a moved file in `rackmac/`, `tests/`, `tools/` and `main.rkt`, deletes `app.rkt`'s
-requires, writes `main.rkt` with its `load-order` if there is none, deletes the stale compiled files above, and ends
-with an old-path check (exit 1 when code still names an old path). It is safe to run twice. A move was three commits:
-the cut by hand (break every require into the feature from the core, its launch calls onto launch points), the
-generated commit (the tool alone, so a restack drops and reruns it), and a hand commit (rule-6 fixes, the
-platform-lint entry, anything the tool lists). A module moves only when no module outside `ext/` still requires it.
 
 **The checks in `tests/migration-test.rkt`.** Each is a ratchet: it may only fall, and a change that lowers one
 lowers its number in the same commit.
@@ -140,12 +128,6 @@ hardening.
 launch, the core's require, each built-in's load, memory, and opening and typing in a 300 KB and a 5 MB note, plain
 and formatted. Budgets are in `tools/bench-budgets.rktd`, for a fixed machine; CI's latency job reports them in the
 run's summary and never fails on them. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
-
-**Idiomatic Racket.** CI's `idiom` job reports and never fails (owner, 2026-12-21): `raco review` over every module,
-compared with `tools/review-baseline.rktd` by `tools/idiom-report.rkt`, and Resyntax on the modules a push changed. A
-change should not add findings above the baseline in the files it touches. After fixing findings, regenerate the
-baseline with `racket tools/idiom-report.rkt --write-baseline`; never regenerate it to hide new ones. review's
-"provided but not defined" (re-exports, struct-out) and some "potentially unused require" are false positives.
 
 **The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
 through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use

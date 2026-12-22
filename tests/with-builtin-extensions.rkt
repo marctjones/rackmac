@@ -33,6 +33,6 @@
 (define-syntax-rule (with-builtin-extensions names body ...)
   (call-with-builtin-extensions names (lambda () body ...)))
 
-;; A helper, not a test: `raco test` and tools/sweep.rkt run this empty submodule instead of the module, so
+;; A helper, not a test: `raco test` runs this empty submodule instead of the module, so
 ;; the helper is not instantiated on its own (without tests/isolated-home.rkt, under RACKMAC_TEST).
 (module test racket/base)

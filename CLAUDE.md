@@ -15,7 +15,8 @@ only fixes that unblock its tests (docs/DEVELOPMENT.md, "The old core is frozen"
 
 - `nice raco make -j 2 <the files you changed>`
 - `raco test tests/<file>.rkt` for the tests of what changed (never `racket tests/<file>.rkt`, which exits 0
-  on failure). Run the whole suite only when Marc asks.
+  on failure). Run the whole suite (`raco test tests`) only when
+  Marc says to merge to `main` or tag a release.
 - A test that reads a setting or makes temporary files requires `tests/isolated-home.rkt` right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 

@@ -384,7 +384,7 @@ services and the shell, with the file, line and rule.
 | Unload restores the registry (§9) | #881's test | `equal?` before load and after unload |
 | Caches do not change results (§9.3) | per cache | the module's tests again with the cache off |
 | Control flow (`for` over recursion, `match` over `car`/`cdr`, `define` over nested `let`) | Resyntax, default suite | `racket -l- resyntax/cli analyze --file FILE` on each changed module; reports, never fails (DEVELOPMENT.md) |
-| Unused bindings, shadowing | `raco review` | CI's `idiom` job against `tools/review-baseline.rktd` |
+| Unused bindings, shadowing | `raco review` | Run by hand |
 
 Resyntax checks what it can rewrite, which is control flow and forms. The data rules here are prohibitions with no
 mechanical rewrite, so tests check them. Resyntax accepts a project suite (`--refactoring-suite MODULE SUITE`);
