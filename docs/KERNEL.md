@@ -199,7 +199,7 @@ A **document** is the record the workspace keeps for one open value.
    source        ; (or/c #f path?): where it was read from and is saved to
    version       ; exact-nonnegative-integer?: +1 for every committed transaction on it
    content-version ; exact-nonnegative-integer?: the version of the last change that was not neutral (§4.1)
-   saved-version ; (or/c #f exact-nonnegative-integer?): the content version on disk, #f if never saved
+   saved-version ; (or/c #f exact-nonnegative-integer?): the content version that needs no saving (0 in a new one), #f when the content is on no disk
    modes         ; (listof symbol?): the modes on in it, most recently turned on first (§8.3)
    history)      ; history? (§4.7)
   #:transparent)
@@ -350,7 +350,7 @@ The kernel defines the workspace's own changes:
 | `(focus-change id)` | moves focus |
 | `(layout-change layout)` | replaces the layout value |
 | `(message-change message)` | appends a message (not in undo) |
-| `(saved-change ref version)` | records that `version` is on disk (not in undo) |
+| `(saved-change ref version)` | records that `version` is on disk, or with `#f` that the content is on none, as recovered work is (not in undo) |
 | `(source-change ref source)` | records where the document is read from and saved to |
 | `(mode-change ref-or-view-id mode on?)` | turns a mode on or off (§8.3) |
 

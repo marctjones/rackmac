@@ -63,13 +63,16 @@
              (list (close-change (document-record-ref old)))
              (list (layout-change (dock-insert layout view (or (dock-first-group layout 'center) '(center)))) (focus-change view)))))
 
-;; The kernel's record says which file it is and which version that has, for commands to read.
+;; The kernel's record says which file it is and whether there is something to save, for commands to read. Recovered work is a
+;; record nobody has edited, so the kernel has to be told that no disk has it.
 (define (tell-kernel! view path unsaved?)
   (define record (view-record (current-workspace) view))
   (when record
     (define ref (document-record-ref record))
     (apply change-workspace! (source-change ref path)
-           (if (or unsaved? (not path)) '() (list (saved-change ref (document-record-content-version record)))))))
+           (if (eq? unsaved? (document-modified? record))
+               '()
+               (list (saved-change ref (and (not unsaved?) (document-record-content-version record))))))))
 
 ;; Makes the document of a new view and gives it to start!, which shows something in it. The view, or #f when it did not.
 (define (add-file! start! #:kind [kind text-kind])

@@ -177,7 +177,8 @@ An open document as the workspace holds it. @racket[version] counts its transact
 ]}
 
 @defproc[(document-modified? [record document-record?]) boolean?]{
-Whether the content has changed since it was saved, or was never saved.
+Whether there is something to save: the content has changed since it was opened or saved, or a
+@racket[saved-change] with @racket[#f] said that it is on no disk.
 
 @examples[#:eval ev
 (document-modified? record)
@@ -377,7 +378,8 @@ One change that does each in turn; each is made for the value that those before 
 @defproc[(mode-change [target (or/c docref? view-id?)] [mode symbol?] [on? boolean?]) change?]
 )]{
 Opens a document, which gets the docref @racket[workspace-next-docref] says; closes one, with its
-views; names its file; marks a version of it as the saved one; and turns a mode on or off in a
+views; names its file; marks a version of it as the saved one, or with @racket[#f] its content as work
+that is on no disk, as what is recovered after a crash is; and turns a mode on or off in a
 document or a view.
 
 @examples[#:eval ev
