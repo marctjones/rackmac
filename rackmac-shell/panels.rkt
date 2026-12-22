@@ -77,7 +77,7 @@
 (define front-panel (signal #f))
 (define (panel-focused! name)
   (signal-set! front-panel name)
-  (unless name (signal-set! subject-signal no-subject)))
+  (unless name (void (signal-set! subject-signal no-subject))))
 
 (define (default-view name)
   (define p (or (panel-named name) (raise-arguments-error 'panel-pane "there is no such panel" "panel" name)))

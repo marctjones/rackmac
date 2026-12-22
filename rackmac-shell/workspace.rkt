@@ -15,6 +15,7 @@
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [change-workspace! (-> change? ... void?)]
+  [change-settings! (-> change? ... void?)]
   [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
   [with-view (->* (view-state?) (#:selection any/c #:scroll any/c) view-state?)]
   [view-of (-> workspace? view-id? (or/c #f view-state?))]
@@ -38,12 +39,15 @@
   (begin0 (run-command name (make-context (current-workspace) #:view view #:source source #:subject subject) #:arguments arguments)
           (show-latest!)))
 
-;; Commits the changes as one. None of them is a step of undo: Undo is the document's, and nothing offers the workspace's yet.
-(define (change-workspace! . changes)
+;; Commits the changes, of the workspace itself or of the person's settings, as one. None of them is a step of undo: Undo is the
+;; document's, and nothing offers these yet.
+(define (change-workspace! . changes) (commit-now! 'change-workspace! 'workspace changes))
+(define (change-settings! . changes) (commit-now! 'change-settings! settings-docref changes))
+(define (commit-now! who root changes)
   (define status
-    (task-commit! (make-transaction 'workspace (change-sequence changes) #:base (workspace-version (current-workspace)) #:undoable? #f)))
+    (task-commit! (make-transaction root (change-sequence changes) #:base (root-version (current-workspace) root) #:undoable? #f)))
   (show-latest!)
-  (unless (eq? status 'committed) (raise-arguments-error 'change-workspace! "the change was not made" "status" status)))
+  (unless (eq? status 'committed) (raise-arguments-error who "the change was not made" "status" status)))
 
 ;; The view's state with another selection or scroll.
 (define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)])

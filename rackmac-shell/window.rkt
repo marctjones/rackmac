@@ -7,7 +7,7 @@
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
                   document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "menus.rkt" (only-in "outline.rkt") "panel.rkt" "panels.rkt" "session.rkt"
+         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "panel.rkt" "panels.rkt" "session.rkt"
          "status.rkt" "text-pane.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
@@ -66,7 +66,7 @@
      (keep-session!)
      (set! shell
            (open-document-set-window files (column (toolbar-view #:document-action document-action) the-dock (status-view))
-                                     #:title application-name
+                                     #:title application-name #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))

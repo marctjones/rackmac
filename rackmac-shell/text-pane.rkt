@@ -6,7 +6,7 @@
          (only-in "../rally/main.rkt" call-after computed default-text-keymap signal-map signal-observe! signal-peek signal-ref while-attached!)
          (only-in "../rally/editor.rkt" changes-replacements make-editor-state text-view text-view-scroll-to! text-view-set-selection!
                   text-view-state-of text-view-state-selection text-view? transaction-changes)
-         "../rackmac-kernel/main.rkt" (only-in "commands.rkt") "decorations.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
+         "../rackmac-kernel/main.rkt" (only-in "commands.rkt") "decorations.rkt" "look.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
 (provide (contract-out [text-pane (-> view-id? text-view?)]))
 
 ;; Undo is the kernel's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
@@ -24,9 +24,12 @@
     (if record (document-record-value record) nothing))
   (define value (signal-map value-in workspace-signal #:equal? eq?))
   (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
+  (define look (text-look-in view))
   (define pane
     (text-view (signal-map (lambda (v) (make-editor-state (text-value-text v) #:properties (text-value-properties v))) value #:equal? eq?)
                #:grow 1 #:name "Document" #:keymap keymap
+               #:font (signal-map text-look-font look) #:wrap? (signal-map text-look-wrap? look)
+               #:line-spacing (signal-map text-look-line-spacing look) #:on-zoom zoom-text!
                #:decorations (computed (lambda ()
                                          (signal-ref modes)
                                          (decorations-for (signal-ref value) (signal-peek workspace-signal) view)))
