@@ -13,10 +13,11 @@
          "../rackmac-kernel/main.rkt" "files.rkt" "workspace.rkt")
 (provide
  (contract-out
-  [restore-session! (-> void?)]                      ; opens what the last run had open; from then on the session is kept
+  [restore-session! (-> void?)]                      ; opens what the last run had open
   [restore-place! (-> (or/c #f view-id?) void?)]     ; the selection and scroll its file had, where the text has that place
   [saved-placement (-> (or/c #f placement?))]        ; where the window was
-  [keep-session! (-> window? void?)]))               ; everything as it is now, as the window closes
+  [keep-session! (-> void?)]                         ; from now on the session is kept
+  [end-session! (-> window? void?)]))                ; keeps everything as it is now, as the window closes, and nothing after it
 
 ;; place: one view of the session, as it is written.
 (struct place (view path ranges main scroll) #:prefab)
@@ -69,15 +70,19 @@
 (define (save!) (void (signal-set! saved (session-of (signal-peek workspace-signal)))))
 
 (define pause 1000)      ; ms: the session is written at most this often
+(define keeping? #f)
 (define waiting? #f)
 (define (save-soon!)
-  (unless waiting?
+  (when (and keeping? (not waiting?))
     (set! waiting? #t)
-    (void (call-after pause (lambda () (set! waiting? #f) (save!))))))
+    (void (call-after pause (lambda () (set! waiting? #f) (when keeping? (save!)))))))
+(void (signal-observe! workspace-signal (lambda (_) (save-soon!))))
 
-(define (keep-session! window)
+(define (keep-session!) (set! keeping? #t))
+(define (end-session! window)
   (signal-set! saved-window (placement->datum (window-placement window)))
-  (save!))
+  (save!)
+  (set! keeping? #f))
 
 ;; ---- bringing it back -------------------------------------------------------------------------------
 
@@ -88,8 +93,7 @@
   (when s
     ;; A session that is not as this version writes it opens what it can.
     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the last session was not restored: ~a" (exn-message e)))])
-      (with-transaction (restore! s))))
-  (void (signal-observe! workspace-signal (lambda (_) (save-soon!)))))
+      (with-transaction (restore! s)))))
 
 (define (restore! s)
   (set! last-run (session-places s))
