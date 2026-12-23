@@ -27,7 +27,8 @@ Emacs can be changed everywhere because everything is a command or a value that 
 3. **A replaceable service has to earn it.** A slot costs a contract, versions, state that survives a swap, and tests (SERVICES.md §9).
    Rule proposed: write each part as one plain function of its entries first, and make it a service when a second provider is really
    wanted. The picker, keys and asker clearly qualify, as Emacs shows. Menus, toolbar, status and panels are services already and stay.
-   Settings pages, Explain and recording start as functions.
+   Settings pages, Explain and recording start as functions. [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §3 proposes that such functions have a name in the
+   registry, so that a person's own code can replace or wrap them from the first day.
 4. **What is missing in Rally is asked of Rally**, and not built beside it here.
 
 ## 3. What to take from Rally
