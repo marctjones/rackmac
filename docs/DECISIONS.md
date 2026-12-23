@@ -311,6 +311,24 @@ styles over the same characters" is a proposal in [RICH-TEXT-DESIGN.md](RICH-TEX
 **Where.** The scope: the owner's messages in the project chat, 18:11 to 18:16 UTC. The rest: the owner's answers in the Rally project (rally
 #363), recorded here from that issue and the coordinator's relay, not from a card in this thread.
 
+## 20. In a Word document the text is the document, and the light Word editor comes before the Library (2026-12-23)
+
+**Decision.**
+
+- While a Word file is open, the text on screen, with its properties, is the real document. The file's package is kept beside it, and Save
+  makes the file from both. This replaces item 1 of the Shared foundations (2026-10-17), by which the model in `rackmac-docx` owned the
+  document and its undo.
+- The light Word editor is built before the Library is ported. The old core therefore stays in the tree longer, since the cut waits for the Library.
+
+**Reason.** Undo, Find, extensions and Rally's tables then work in a Word document as they do in a note. Memos are what office workers write.
+
+**What it changes.** About 1,800 lines of `rackmac-docx` that edit the old model are rewritten; the reader, the writer and the rest stay.
+`rackmac-flow` is no longer the model of an open document (#731 to #733). See [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) §1a and
+[RALLY-REVIEW.md](RALLY-REVIEW.md) §6. Nothing has been built or measured: the study of the Word files in RALLY-REVIEW.md, step 4, comes first,
+and no code is written until Rally 0.10 is out (entry 19).
+
+**Where.** The owner's answer "yes and yes" to the two questions in the project thread on the redesign, 19:36 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

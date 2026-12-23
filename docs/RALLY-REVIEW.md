@@ -14,7 +14,7 @@ are in [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md); this page is the rest._
 - **Two parts of the specifications are better dropped than built**: a drawing interface for things inside text, and saving as a replaceable service.
   The grid view of TABULAR-MODE-DESIGN.md, a native Mac control, gives way to Rally's grid.
 - **One danger found on the way:** unloading an extension while its background work runs may freeze Rackmac (#935).
-- **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor. That puts Word ahead of the other ports, which is Marc's to choose.
+- **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor. Marc chose to put Word ahead of the Library (entry 20).
 
 ## 2. Extensible like Emacs, without a heavy framework
 
@@ -149,7 +149,7 @@ To be done with the work they belong to, not before it is agreed.
 | PRODUCT, "The interface" | Controls are drawn with `racket/draw` | Rally draws them, with Skia |
 | PRODUCT, "Not a Word replacement" | No page layout | Until the fuller editor (entry 19) |
 | PRODUCT, export | Conversion uses pandoc when installed | Every format in Racket (Marc, 2026-12-20) |
-| #731, #732, #733 | One flowing-text model owns every open document | Rewritten if the text is the document |
+| #731, #732, #733 | One flowing-text model owns every open document | Rewritten, now that the text is the document (entry 20) |
 
 ## 6. Order of work, once 0.10 is released
 
@@ -170,20 +170,20 @@ asks for them.
 | 10 | **For contracts and policies**, as in RICH-TEXT-DESIGN.md §7 | After step 8 |
 | 11 | **Trust**, with #918 and #919 first. Rackmac takes no extensions from strangers before it | Core 4 |
 
-**What this reorders, for Marc to choose.** The cut waits for Base, Find, the Library and Tables (DEVELOPMENT.md), and Word is one port among several. Here
+**What this reorders (Marc, 2026-12-23, entry 20).** The cut waits for Base, Find, the Library and Tables (DEVELOPMENT.md), and Word is one port among several. Here
 the light Word editor comes before the Library, because memos are what office workers write, so the cut comes later by as long as that takes.
-The other way is to change places of steps 6 and 7. It clears out the old core sooner and shows Word later. Nothing else depends on it.
+Changing places of steps 6 and 7 would have cleared out the old core sooner and shown Word later.
 
 Steps 1 to 3 cannot be put off: every port would be built on them twice.
 
 ## 7. What Marc decides
 
-The answer proposed is what the work goes by until Marc says otherwise, except for question 1.
+Questions 1 and 2 are decided (entry 20). For the others, the answer proposed is what the work goes by until Marc says otherwise.
 
 | | Question | Proposed | When it is needed |
 |---|---|---|---|
-| 1 | Is the text the real document while a Word file is open? | Yes | **Now**: Rally builds tables on the answer in 0.11 |
-| 2 | Does the light Word editor come before the Library, and so before the old core is deleted? | Yes | Before step 6 |
+| 1 | Is the text the real document while a Word file is open? | **Decided: yes** | Done |
+| 2 | Does the light Word editor come before the Library, and so before the old core is deleted? | **Decided: yes** | Done |
 | 3 | PRODUCT.md's new words for tables in notes (RICH-TEXT-DESIGN.md §4) | As written there | Before step 8 |
 | 4 | Is saving and recovery a replaceable service, as ARCHITECTURE.md says? | No | Before the pages are changed |
 | 5 | Do settings pages, Explain and recording wait to be services until a second provider is wanted? | Yes | Before they are built |

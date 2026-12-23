@@ -1,7 +1,7 @@
 # Rich documents (.docx, .odt, .pages): design
 
-_[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) (2026-12-23) proposes that the text, and not the file's model, is the open document, and that
-tables with merged cells can be edited. Until that is agreed, this page stands._
+_[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) (2026-12-23) changes this page: the text, and not the file's model, is the open
+document, and tables with merged cells can be edited ([DECISIONS.md](DECISIONS.md), entries 19 and 20). Where the two disagree, that page wins._
 
 _Proposal for the owner, 2026-10-17; since the owner's reorganization of the work the same day, the design of
 Track 1, the `.docx` editor (status below). It answers two questions the owner asked: how Rackmac could edit Word,

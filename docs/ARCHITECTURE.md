@@ -6,7 +6,8 @@ yet: today's core (`rackmac/*.rkt`) is the old design and is
 replaced stage by stage (§8). Where this page and an older design document disagree, this page wins._
 
 _Reviewed on 2026-12-23 against Rally 0.9 and its plans: [RALLY-REVIEW.md](RALLY-REVIEW.md) and
-[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) propose changes to this page. Until they are agreed, this page stands._
+[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) propose changes to this page. What Marc has agreed is in
+[DECISIONS.md](DECISIONS.md), entries 19 and 20. For the rest, this page stands._
 
 _The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, transactions, registry, scope, commands,
 time), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md) and [SERVICES.md](SERVICES.md)._

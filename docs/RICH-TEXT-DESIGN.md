@@ -2,14 +2,14 @@
 
 _Design review of 2026-12-23, on paper: nothing here is built, run or measured. Written after Rally 0.9, against Rally's plans for 0.10
 and 0.11 (rally #363 with its "Room for pages", #405, #105, #406, #407). **Everything here is a proposal** except what is marked
-"Marc" and recorded in [DECISIONS.md](DECISIONS.md), entry 19. Statements about code were read on rackmac `02e09c8` and rally
+"Marc" and recorded in [DECISIONS.md](DECISIONS.md), entries 19 and 20. Statements about code were read on rackmac `02e09c8` and rally
 `2fe7d4b`. The rest of the review is [RALLY-REVIEW.md](RALLY-REVIEW.md)._
 
 ## 1. The three questions Rally asked
 
-| Question | Answer proposed | Who decides |
+| Question | Answer | Who decides |
 |---|---|---|
-| a) While a Word file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Marc**: it replaces a rule approved on 2026-10-17 |
+| a) While a Word file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Decided by Marc, 2026-12-23**: yes (entry 20). It replaces a rule approved on 2026-10-17 |
 | b) Can undo record formatting? | **The kernel can. The shell passes on only the characters.** That is a gap to close and no design question | Nobody has to |
 | c) Does Track Changes turn a deletion into a mark? | **Yes, Rackmac does it, in the kernel**, for every edit whoever makes it | Nobody has to: it follows Word's rules in RICH-DOCUMENTS-DESIGN.md §3.3 |
 
@@ -61,13 +61,13 @@ and their code does not. New are the two translations: package to text, and text
 
 **What becomes of `rackmac-flow`** (#730 to #733). As the shared model of an *open* flowing document it goes: that is the text with
 properties. Its lens interface and its use in slides, whose frames are small, may stay. The one-editor-per-model plan stands, with the
-text as the flowing model. #731, #732 and #733 need rewriting if Marc agrees.
+text as the flowing model. #731, #732 and #733 need rewriting.
 
 **Not known.** Empty bookmarks have no characters to carry a property. Kept on their paragraph's break is the first idea. A spike settles it:
 read the corpus into text and write it back, without a window, before anything else of Word is built.
 
 **The other way**, the file's model as the document, keeps the tested editing code and Word's exact structure at hand. It needs its own undo
-or a translation of every change, and gives up Rally's tables or doubles them. Not recommended.
+or a translation of every change, and gives up Rally's tables or doubles them. Not chosen.
 
 ### b) Undo and formatting
 
