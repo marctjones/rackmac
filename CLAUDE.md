@@ -3,14 +3,22 @@
 Rackmac is a text editor for office workers and programmers, written in Racket on the Rally toolkit
 (the `rally/` submodule, pinned).
 
-**Work goes on in the new shell**, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18). Its first
-purpose is to try Rally in a real program, so file what Rally gets wrong. The old core, `rackmac/` and `main.rkt`, is frozen and
+**Rackmac is paused.** Rally comes first: do no work here until Marc says that Rally needs a bigger program to try it in.
+When work resumes, it goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
+file what Rally gets wrong in Rally's repository. The old core, `rackmac/` and `main.rkt`, is frozen and
 does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is frozen").
 
 - Product and rules: `docs/PRODUCT.md` and `docs/DEVELOPMENT.md`. The new core: `docs/ARCHITECTURE.md`, `docs/KERNEL.md`.
 - Finding your way: `racket tools/module-map.rkt map --brief [PREFIX]`, then `deps FILE`, `impact FILE` and
   `who-uses NAME`; the LSP tool (racket-langserver) for definitions and references.
 - Racket 9.3 is installed. Never build or install Racket.
+
+## How work is done
+
+- Follow the idiomatic-racket skill. Fix root causes, not symptoms.
+- Work on a branch from `develop`, merge it into `develop` and push, all yourself. `develop` moves to `main` only when Marc says so.
+- Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
+- Add no hooks, gates, checking scripts or process rules.
 
 ## Build. Don't test.
 
