@@ -11,9 +11,10 @@ are in [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md); this page is the rest._
   it, and Time gets a rule for when the window may stop waiting.
 - **Rackmac should not become a UI framework.** Rally draws; Rackmac says what there is. What Rackmac owns is documents, commands, the registry, undo,
   trust, and the file formats.
-- **Three parts of the specifications are better dropped than built**: a drawing interface for things inside text, saving as a replaceable service,
-  and a grid of Rackmac's own.
-- **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor.
+- **Two parts of the specifications are better dropped than built**: a drawing interface for things inside text, and saving as a replaceable service.
+  The grid view of TABULAR-MODE-DESIGN.md, a native Mac control, gives way to Rally's grid.
+- **One danger found on the way:** unloading an extension while its background work runs may freeze Rackmac (#935).
+- **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor. That puts Word ahead of the other ports, which is Marc's to choose.
 
 ## 2. Extensible like Emacs, without a heavy framework
 
@@ -50,7 +51,7 @@ Emacs can be changed everywhere because everything is a command or a value that 
 | Real pages: headers, footers, footnotes | Rally's paged view | No release yet | Sections, fields, numbering |
 | Copy with formatting (#776) | The html and rtf forms of the clipboard | Now | Word's and Markdown's own forms |
 | Panels of confined extensions (#911) | `place-view`, `description-view`; `editor/data` and `grid/data` (rally #407) | Now; 0.11 | Who may show one, and what the events may do |
-| Reload an extension while working on it | `rally/live`'s reload of a view | Now | Unloading its entries |
+| Reload an extension while working on it | `rally-reload!`, made for a program that offers this itself | Now, not tried here | Unloading its entries. The two have to be fitted together: Rally redefines a module in place, and the kernel unloads an owner and loads it again |
 | Tests of windows (#930) | `rally/test` | Now | |
 
 **Where Rally's part does not fit whole:**
@@ -91,11 +92,12 @@ Rally's `semantics` carry the value a thing presents, and lists, grids and Quick
 Rackmac's own: `gen:presentable`, presentation types, addresses, and commands on what is on screen. Two parts change:
 
 - **Drop `define-inline-presentation` with its `#:size` and `#:draw`** (§9.2). An entry says which range presents which value and what stands there: words,
-  a picture, or a Rally element. Rally lays it out, draws it and tells the screen reader. What a click does stays as specified.
+  a picture, or a Rally element. Rally lays it out, draws it and tells the screen reader. What a click does stays as specified. Only trusted code
+  may give an element. A confined extension gives words or a picture, or a description, which Rackmac makes into an element with `description-view`.
 - **An extension that is not trusted describes its panel as data**, as decided. The list of what it can describe is Rally's and grows there: an editor and a
   grid in 0.11. Rackmac adds no kinds of its own.
 
-An editor in such a panel raises three questions that Rally leaves to Rackmac. Proposed: any extension may show one, since it holds only what
+An editor in such a panel raises three questions that Rally leaves to Rackmac, and that are Marc's to settle. Proposed: any extension may show one, since it holds only what
 the extension put there and what is typed into it. It is not a document: no file, no recovery copy, and its Undo is the panel's. Rackmac keeps
 Stop, the palette, and moving between panes; every other key goes to the panel.
 
@@ -112,6 +114,10 @@ It is what makes Rackmac extensible and Rally has nothing like it. The person ha
 
 `place-view` gives step 2 (#911) its drawing, so its risk is now in what messages may do and no longer in how to show them. The two known
 gaps, #918 and #919, matter more than new parts. The rule about the door above is the one addition.
+
+**Unloading may freeze the editor (#935).** Rally found that Racket 9.3 can stop for good when the custodian of a parallel thread is shut down while
+the thread runs (rally #396), and changed how it ends such work. The kernel still does it: tasks and derived values run on parallel threads under
+their owner's custodian, and unloading the owner shuts that down. Read in the code, not reproduced. It comes before any port.
 
 ### Time: when the window may stop waiting
 
@@ -133,7 +139,8 @@ To be done with the work they belong to, not before it is agreed.
 
 | Where | What it says | Proposed |
 |---|---|---|
-| ARCHITECTURE §2.1 | Word documents and tables are kinds of their own, beside text | A Word document is text with properties, parts and its package |
+| ARCHITECTURE §2.1 | Word documents and tables are kinds of their own | They still are. The value of the Word kind is a text with properties, its parts and its package; a CSV's is its text |
+| ARCHITECTURE §2.6 | Settings pages, recovery, Explain and recording are among the replaceable services | Recovery is not one. The others become services when a second provider is wanted |
 | ARCHITECTURE §5 | What Rally "supplies", as wishes | It has all of them. Say what is used, and point to Rally's manual |
 | PRESENTATIONS §9.2 | Drawing inside text | As in section 4 |
 | SERVICES §7.8, 7.10, 7.11 | Settings pages, Explain and recording are services | Functions first |
@@ -146,33 +153,45 @@ To be done with the work they belong to, not before it is agreed.
 
 ## 6. Order of work, once 0.10 is released
 
-Each step can be used and judged. Tests run only when Marc asks for them.
+The milestones stay as they are (entry 7). What changes is the order inside Core 2 and 3. Each step can be used and judged. Tests run only when Marc
+asks for them.
 
-1. **Move the pin to 0.10**, and use what is new: saying a file was saved, unsaved marks on tabs, copied actions, keys with Shift.
-2. **The typing path:** formatting through the pane, an inverse that costs what the edit touched (#933), and waiting with a limit (#932). Everything later rests on it.
-3. **The picker, with the asker on it** (#841), then Find in documents and panels. This is the most used part of an extensible editor, and the new shell has
-   none yet.
-4. **Two studies without a window:** the Word files to text and back, and the map between a note's source and its text. They show whether the plan
-   for rich text holds, while it is still cheap to change.
-5. **Tables** (#895): CSV on Rally's grid. The second kind of document, which shows whether the interface for extensions is right (#896).
-6. **The light Word editor without tables.** It comes before most ports, because memos are what office workers write.
-7. **When 0.11 is out:** tables in Word documents and notes, then tracked changes and comments.
-8. **The other ports** (#897 to #905), several at a time, and then the old core is deleted (#907). The Library comes first.
-9. **For contracts and policies**, as in RICH-TEXT-DESIGN.md §7.
-10. **Trust** (Core 4) before Rackmac takes extensions from strangers, with #918 and #919 first.
+| | Step | Milestone |
+|---|---|---|
+| 1 | **Move the pin to 0.10**, and use what is new: saying a file was saved, unsaved marks on tabs, copied actions. Repair unloading (#935) | Core 2 |
+| 2 | **The typing path:** formatting through the pane, an inverse that costs what the edit touched (#933), waiting with a limit (#932). Then `#:encode` for kinds of document | Core 2 |
+| 3 | **The picker, with the asker on it** (#841), then Find in documents and panels. The picker was to be the first service (entry 1), and the new shell has none yet | Core 2 |
+| 4 | **Two studies without a window:** Word files to text and back, and the map between a note's source and its text. They show whether the plan for rich text holds while it is cheap to change | Before #900 |
+| 5 | **Tables** (#895): CSV on Rally's grid, then the review of the interface for extensions (#896) | Core 3 |
+| 6 | **The light Word editor, without tables** (#900) | Core 3 |
+| 7 | **The Library** (#898) and what is left of Base (#897). With Tables and Find done, the old core can then be deleted (#907) | Core 3 |
+| 8 | **When 0.11 is out:** tables in Word documents and notes, then tracked changes and comments | After #900 |
+| 9 | **The other ports** (#899, #901 to #905), several at a time | Core 3 |
+| 10 | **For contracts and policies**, as in RICH-TEXT-DESIGN.md §7 | After step 8 |
+| 11 | **Trust**, with #918 and #919 first. Rackmac takes no extensions from strangers before it | Core 4 |
 
-Steps 4 and 5 can change places. Steps 2 and 3 cannot be put off: every port would be built on them twice.
+**What this reorders, for Marc to choose.** The cut waits for Base, Find, the Library and Tables (DEVELOPMENT.md), and Word is one port among several. Here
+the light Word editor comes before the Library, because memos are what office workers write, so the cut comes later by as long as that takes.
+The other way is to change places of steps 6 and 7. It clears out the old core sooner and shows Word later. Nothing else depends on it.
+
+Steps 1 to 3 cannot be put off: every port would be built on them twice.
 
 ## 7. What Marc decides
 
+The answer proposed is what the work goes by until Marc says otherwise, except for question 1.
+
 | | Question | Proposed | When it is needed |
 |---|---|---|---|
-| 1 | Is the text the real document while a Word file is open? | Yes | Before Rally builds 0.11's tables |
-| 2 | PRODUCT.md's new words for tables in notes (RICH-TEXT-DESIGN.md §4) | As written there | Before tables in notes |
-| 3 | What entry 17 waits for, now that Rally plans no stable release | Until a list of past changes is wanted | Not urgent |
-| 4 | Is saving a replaceable service? | No | With step 1 |
+| 1 | Is the text the real document while a Word file is open? | Yes | **Now**: Rally builds tables on the answer in 0.11 |
+| 2 | Does the light Word editor come before the Library, and so before the old core is deleted? | Yes | Before step 6 |
+| 3 | PRODUCT.md's new words for tables in notes (RICH-TEXT-DESIGN.md §4) | As written there | Before step 8 |
+| 4 | Is saving and recovery a replaceable service, as ARCHITECTURE.md says? | No | Before the pages are changed |
+| 5 | Do settings pages, Explain and recording wait to be services until a second provider is wanted? | Yes | Before they are built |
+| 6 | An editor in the panel of a confined extension: who may show one, is it a document, which keys does Rackmac keep? | Anyone; no; Stop, the palette and moving between panes | Before Core 4 |
+| 7 | May scripts from outside reach Rackmac through Rally's door? | Only once the person turns it on, and read-only at first | Before it is offered |
+| 8 | What does entry 17 (undo) wait for, now that Rally plans no stable release? | Until a list of past changes is wanted | Not urgent |
 
-Everything else here follows from decisions already made, and Marc can overrule any of it.
+The rest is how to build what is already decided. It is proposed too, and Marc can overrule any of it.
 
 ## 8. For the Rally project
 
