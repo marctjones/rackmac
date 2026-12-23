@@ -12,10 +12,10 @@ boundary ([SECURITY.md](../SECURITY.md), "Known gaps"). The kernel's own pieces 
 
 | Question | Answer | Where it was decided |
 |---|---|---|
-| Who are we protecting against? | Honest code with bugs now; hostile code later, in a separate place | Owner, 2026-12-21 (§2) |
+| Who are we protecting against? | Honest code with bugs now; hostile code later, in a process of its own | Owner, 2026-12-21 (§2); DECISIONS.md entry 21 |
 | What layers does code run in? | Kernel, services, trusted, confined | DECISIONS.md entry 1 (§3) |
 | How does the person's own code get full power? | One approval per file, pinned to its content hash | DECISIONS.md entry 5 (§6) |
-| May a confined extension replace a service? | No; only trusted code | DECISIONS.md entry 9 (§4) |
+| May a confined extension replace a service? | Yes, when the person gave it access to that service | DECISIONS.md entry 21, in place of entry 9 (§4) |
 | How is Run Selection approved? | Running it is the approval | Owner, 2026-12-21; DECISIONS.md entry 11 (§8) |
 | How does a confined extension get authority? | Capability values handed to it by the broker after the person approves | §9 |
 
@@ -28,7 +28,7 @@ memory, write to the wrong folder or call an API it shouldn't. Confinement insid
 from reaching what the extension was not given. It is described in the product and in the docs as protection
 against mistakes, never as a sandbox.
 
-**Step 2, later: hostile code.** Code assumed hostile runs in a separate place that holds no authority and talks to
+**Step 2, later: hostile code.** Code assumed hostile runs in a process of its own that holds no authority and talks to
 the kernel only by messages (§12). Until step 2 is built, Rackmac offers no way to run code the person does not
 trust, and says so: installing an extension is a statement that the person believes its author is honest.
 
@@ -69,13 +69,14 @@ Stability never grants authority, and authority never promises stability.
 | Layer | What runs there | May reach | How code gets there | How it leaves |
 |---|---|---|---|---|
 | 0 Kernel | The seven concepts, the loader, the broker, the trust store | Everything | Ships with Rackmac | Never |
-| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | The kernel's interfaces and Rally; full authority | Ships with Rackmac, or a trusted unit that takes a service slot | Replaced in its slot; the default returns on unload |
+| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | The kernel's interfaces and Rally; full authority | Ships with Rackmac, or a unit that was given a service's slot | Replaced in its slot; the default returns on unload |
 | 2 Trusted | Built-ins; the person's own code; units the person promoted | Everything, internals included | Shipped, or approved by the person pinned to content hash (§6) | The file changes, the person withdraws trust, or safe mode (§13) |
 | 3 Confined | Every installed unit that is not trusted | `#lang rackmac/extension` and the capabilities it holds | Installed through the install command (§5.3) | Uninstalled, or promoted to layer 2 by the person |
 
-A replacement service is trusted code (DECISIONS.md entry 9): a provider sees everything its service sees, so
-only a layer 2 unit may take a service slot. A confined unit may add registry entries (commands, presentations, value kinds) but not replace a
-service.
+A confined unit may add registry entries (commands, presentations, value kinds). To replace a service, or an entry of another owner, it needs the access to
+that one, by name, which its manifest asks for and the person gives (DECISIONS.md entry 21, in place of entry 9). A provider sees everything its service
+sees, and the prompt says so. The names of these accesses, and one for calling another owner's command, are proposed in
+[FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.1. The code still refuses a confined unit every service, and does not yet refuse it wraps and calls (#936, #937).
 
 Every layer, the kernel's own services included, registers through the registry under an owner. So Explain can show
 who registered what, and unloading a trusted unit removes everything it added. Trust removes confinement, not
@@ -360,9 +361,12 @@ Confined code is written in a restricted module language (#909).
 - **Macros** run at expansion in the same language, so phase-1 code is confined too.
 - **The reader** is the language's own; `#reader` and `#lang` lines other than `rackmac/extension` are refused.
 
-## 12. Step 2: hostile code in a separate place
+## 12. Step 2: hostile code in a process of its own
 
-A unit treated as hostile runs in its own place (#911). The place is created by the kernel, loads only
+_Decided 2026-12-23 (DECISIONS.md, entry 21): a process in the system's sandbox, not a place. What follows was written for a place. The protocol stays: capabilities do not
+cross it, and messages are plain data, written and read by the one data reader. A place can still be the first trial of it, but does not count as the boundary._
+
+A unit treated as hostile runs apart (#911). The place is created by the kernel, loads only
 `#lang rackmac/extension` code, and holds no capability: capabilities cannot cross a place channel. It sends requests
 as place messages (immutable data: command declarations, transactions, view descriptions, door requests naming a
 handle) and the kernel side, which holds the real capabilities, validates each message against a contract and acts
@@ -370,9 +374,9 @@ or refuses. Its interface is drawn from view data (rally C3, "Views as data"). K
 running.
 
 A place is not an operating-system boundary: it shares the process and address space with the editor. The boundary
-in step 2 is the restricted language plus a message-only interface with no capability inside. The protocol is
-designed so the same unit can later run in a separate operating-system process under the platform's own sandbox
-with no change to its code; whether step 2 needs that is an open question (#913).
+in a place would be only the restricted language plus a message-only interface with no capability inside. The protocol is
+designed so that the same unit runs in a separate operating-system process under the platform's own sandbox
+with no change to its code. That process is what step 2 needs (#913).
 
 ## 13. Safe mode
 
@@ -418,7 +422,6 @@ Each rule has a test, written in Core 4 (milestone 120) against the new kernel.
 
 These do not block the specification; each has an issue and will be asked when its stage starts.
 
-- Whether step 2 needs an operating-system process with the platform sandbox, beyond a place (#913).
 - The default limits (256 MiB, 100 ms) are starting values, to be measured against the typing gate in Core 4.
 - Which capability requests are grouped into one line of the install prompt, from the permission research cited in
   the evaluation (Felt et al. 2012: few, grouped, asked in context).

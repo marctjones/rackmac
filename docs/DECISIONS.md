@@ -329,6 +329,31 @@ and no code is written until Rally 0.10 is out (entry 19).
 
 **Where.** The owner's answer "yes and yes" to the two questions in the project thread on the redesign, 19:36 UTC.
 
+## 21. A part may replace another when it was given that access, and most parts share one process (2026-12-23)
+
+**Decision.**
+
+1. **Any part may replace a built-in one if the person gives it that access.** This replaces entry 9, by which only trusted code could provide a
+   service; it takes up the choice that entry 9 rejected. The person gives the access by name, such as the picker, and the prompt says what the part will see.
+2. **Most parts share one process.** A process of its own, in the system's sandbox, goes to code the person does not trust and to native readers of files
+   from strangers, such as PDFs. For such code this replaces "a separate place", step 2 of the threat model of 2026-12-21, and it answers #913.
+
+**Reason.** The owner's principle: a safe architecture that gives up no power, as in microkernel systems, where everything outside the kernel can be
+replaced. To try another picker, a person had to trust it with their files and the network as well; the access to the picker alone is less. Sharing a process keeps
+typing and drawing fast, and contains mistakes.
+
+**What is accepted.** Inside one process the limits stop mistakes, not an attacker and not a crash in native code. A process for every part would be nearer
+to the Hurd, and slower; by how much was not measured.
+
+**What stays.** Approving access, Stop and safe mode cannot be replaced. What TRUST.md §9.5 never grants is still never granted. The person's own
+code has full power after one approval (entry 5).
+
+**What follows, as design and not as part of the two answers.** Shipped parts come in the same way, each with its own owner, as the question described;
+how, and the names of the accesses, is in [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.1. Questions 3 to 7 of its §11 are open. The kernel's code still follows
+entry 9 (`trusted-only` in `private/register.rkt`) until it is changed, after Rally 0.10 (entry 19), with #936 and #937.
+
+**Where.** The owner's answer "Yes and Yes" to the two questions in the project chat, 20:22 UTC.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

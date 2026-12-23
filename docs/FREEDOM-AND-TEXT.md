@@ -1,13 +1,13 @@
 # Freedom to modify, and text everywhere
 
-_Design of 2026-12-23, on paper: nothing here is built or measured. **Everything here is a proposal** unless it names an entry of
-[DECISIONS.md](DECISIONS.md); decided entries stay in force until Marc changes them. "Today" means the specifications and code on `3bb2fea`, read and not run._
+_Design of 2026-12-23, on paper: nothing here is built or measured. **Marc decided questions 1 and 2 of section 11 on 2026-12-23** ([DECISIONS.md](DECISIONS.md),
+entry 21). The rest is a proposal, and decided entries stay in force until Marc changes them. "Today" means the specifications and code on `3bb2fea`, read and not run._
 
 **Marc's principle (2026-12-23):** the limits are "not about trusting other people it is about implementing a safe" architecture without giving up power, "like how HURD or
 other microkenels Operating systems work where everyything runs in a user process which makes everything replaceable".
 
-**Where this page departs from it:** it makes everything outside a small kernel replaceable, but does *not* put each part in a process of its own. Section 6 says why, and
-question 2 asks.
+**Where this page departs from it:** it makes everything outside a small kernel replaceable, but does *not* put each part in a process of its own. Section 6 says why. Marc agreed
+(question 2).
 
 ## 1. In short
 
@@ -79,9 +79,9 @@ The first four mean something only for code in the restricted language, where th
 says "Full access". None of them reaches what TRUST.md §9.5 never grants: your own code's folder, the extensions' folder, other parts' data, the approvals, settings,
 recovery copies, the session and Rackmac's installation.
 
-- **This would change entry 9** (only trusted code may provide a service) to "code that was given that access", which is the choice that entry 9 lists as rejected. It
+- **Decided (entry 21):** a service may be provided by "code that was given that access", and no longer only by trusted code (entry 9). It
   also changes entry 1's four layers: the layer of a part becomes a name for how much it was given. Today, to try another picker you have to trust it
-  with your files and the network as well. Giving it the picker alone is less power, not more. Entry 9's reason stays true and has to be said in the
+  with your files and the network as well. Giving it the picker alone is less power, not more. The reason of entry 9 stays true and has to be said in the
   prompt: a provider of keys or saving sees everything that passes through, and inside one process its limits stop mistakes and not an attacker.
 - **Calling is an access too**, or a part with little power borrows that of a part with much. A command that touches nothing but its
   arguments can be open to all. The rest need `call`.
@@ -216,12 +216,12 @@ Nothing starts before Rally 0.10 is out. The steps are those of RALLY-REVIEW.md 
 
 | | Question | Proposed |
 |---|---|---|
-| 1 | Does access go by what each part was given, for shipped parts too, in place of entry 9's "only trusted code"? It is the choice that entry 9 rejected | Yes |
-| 2 | Does a process of its own go only to code you do not trust and native readers of strangers' files, with the rest in one process? A true microkernel would give one to every part | Yes |
+| 1 | Does access go by what each part was given, for shipped parts too, in place of entry 9's "only trusted code"? It is the choice that entry 9 rejected | **Decided: yes** (entry 21) |
+| 2 | Does a process of its own go only to code you do not trust and native readers of strangers' files, with the rest in one process? A true microkernel would give one to every part | **Decided: yes** (entry 21) |
 | 3 | May your own code patch definitions inside a part, knowing that an update can stop the patch? | Yes |
 | 4 | Can saving be replaced, with the shipped recovery copies going on beside it? | Yes. This turns round RALLY-REVIEW.md, question 4 |
 | 5 | Can the window's arrangement be replaced? | Yes |
 | 6 | May extensions build on each other, through commands and functions they name? | Yes |
 | 7 | Does copied text leave out words that Track Changes marks as deleted? | Yes |
 
-1 and 2 shape the rest, and are needed before step 1. The others can wait for their step.
+1 and 2 shape the rest. The others can wait for their step.

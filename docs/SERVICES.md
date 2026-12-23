@@ -229,20 +229,20 @@ cannot patch a function inside a compiled module; it can put a different module 
 
 ## 5. Who may provide a service
 
-_Decided by the owner, 2026-12-21: trusted code only (`DECISIONS.md`, entry 9)._
+_Decided by the owner, 2026-12-23: code that was given access to that service (`DECISIONS.md`, entry 21, in place of entry 9)._
 
 A provider sees everything its service sees: the keys provider sees every key typed, the picker every candidate (file
-names, note titles), the recovery provider every unsaved document. In-process confinement protects against
-accidents, not against hostile code, so a capability grant to replace a service would protect little. Hence:
+names, note titles), the recovery provider every unsaved document. So the access is given for one service at a time, and the prompt says what its
+provider sees. In-process confinement protects against accidents, not against hostile code, and the prompt does not promise more.
 
 | Layer | May register a provider | May contribute entries to a service |
 |-------|-------------------------|-------------------------------------|
 | 0 Kernel | no (it has no providers) | n/a |
 | 1 Services | the defaults | yes |
 | 2 Trusted extensions (built-ins, own code, approved by name and hash) | yes | yes |
-| 3 Confined extensions | no | yes, through capabilities: a matcher, a panel's view description, a status segment, menu items for its own commands |
+| 3 Confined extensions | for the services it was given | yes, through capabilities: a matcher, a panel's view description, a status segment, menu items for its own commands |
 
-A confined extension that wants to be a service provider asks the person to trust it (layer 2). Entries from confined
+A confined extension names the service in its manifest and the person gives it the access, or not. Entries from confined
 code run under the same invoker as everything else, with the capabilities that code holds and no others.
 
 ## 6. What the kernel keeps, whatever is in the slots
@@ -516,7 +516,7 @@ recording. Each service is done when its row of §9 passes headless and the walk
 
 | # | Question | State |
 |---|----------|-------|
-| 1 | Who may provide a service (§5) | decided 2026-12-21: trusted code only; confined code contributes entries |
+| 1 | Who may provide a service (§5) | decided 2026-12-23: code that was given access to that service (entry 21); before that, trusted code only |
 | 2 | The slot is a setting; registering a provider only offers it (§3.1) | this document's choice; the owner can overrule at signature |
 | 3 | Actions on a picker candidate are the commands for its presentation type, not a separate registry (§7.2) | this document's choice; follows from ARCHITECTURE.md §2.3 |
 | 4 | Stop, the shipped Explain, safe mode and atomic writes are kernel rules no provider can change (§6) | this document's choice |

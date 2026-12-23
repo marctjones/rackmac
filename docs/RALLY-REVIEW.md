@@ -113,6 +113,7 @@ It is what makes Rackmac extensible and Rally has nothing like it. The person ha
 
 ### Layers of trust: unchanged in kind
 
+_(Step 2 is a process of its own since DECISIONS.md, entry 21, so what `place-view` takes from a place has to come from a process.)_
 `place-view` gives step 2 (#911) its drawing, so its risk is now in what messages may do and no longer in how to show them. The two known
 gaps, #918 and #919, matter more than new parts. The rule about the door above is the one addition.
 

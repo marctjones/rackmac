@@ -8,7 +8,7 @@ replaced stage by stage (§8). Where this page and an older design document disa
 _Reviewed on 2026-12-23 against Rally 0.9 and its plans: [RALLY-REVIEW.md](RALLY-REVIEW.md) and
 [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) propose changes to this page, and so does
 [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md), on what a person may modify and on text views of everything. What Marc has agreed is in
-[DECISIONS.md](DECISIONS.md), entries 19 and 20. For the rest, this page stands._
+[DECISIONS.md](DECISIONS.md), entries 19 to 21. For the rest, this page stands._
 
 _The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, transactions, registry, scope, commands,
 time), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md) and [SERVICES.md](SERVICES.md)._
@@ -36,7 +36,7 @@ example for every binding, and tests that need no window.
 | 3 | Presentation | A value shown somewhere. Every kind has a text presentation; richer ones are optional. What is on screen remembers the value it presents | `gen:presentable`; presentation types as contracts |
 | 4 | Command | A named function declared once, with typed arguments and a condition. Any presented value of the right type is a valid argument | `define-command` over a contracted procedure; context passed as a value |
 | 5 | Registry and scope | One table of everything extensible, looked up at call time. Each entry has an owner, a definition site, a contract and a scope | one immutable hash in one box; `define-registry-kind` |
-| 6 | Layers of trust | Kernel, replaceable services, trusted extensions, confined extensions. Authority is a capability value that is handed over, never ambient | custodians, a restricted `#lang`, later a place |
+| 6 | Layers of trust | Kernel, replaceable services, trusted extensions, confined extensions. Authority is a capability value that is handed over, never ambient | custodians, a restricted `#lang`, later a process |
 | 7 | Time | Typing never waits. Work reads a snapshot on a worker and commits only if the document has not moved on | threads, places, `sync`, budgets owned by the kernel |
 
 An eighth concept needs an owner decision.
@@ -93,10 +93,10 @@ entries. A wrap of an entry is itself an entry, so it is always visible.
 | 0 Kernel | The seven concepts | Not replaceable |
 | 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | Each is a contract, a registry slot and a default; any can be replaced |
 | 2 Trusted extensions | Built-ins, the person's own code, code approved by name and content hash | The full API, and internals |
-| 3 Confined extensions | Everything else | `#lang rackmac/extension`; only the capabilities it was handed |
+| 3 Confined extensions | Everything else | `#lang rackmac/extension`; only the capabilities it was handed, which may include replacing a service |
 
 Confinement inside the process protects against mistakes, and is described that way. Code assumed hostile runs in
-a separate process (a place), which comes later (owner, 2026-12-21).
+a process of its own, in the system's sandbox, which comes later (DECISIONS.md, entry 21).
 The specification is [TRUST.md](TRUST.md).
 
 ### 2.7 Time
