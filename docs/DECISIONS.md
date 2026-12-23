@@ -289,6 +289,28 @@ and stays in the tree, unported, until the cut; the tag `old-core` is the last c
 older copy of Rally for the old core alone, or porting it, which entry 2 rules out. The new shell is a package of its own,
 `rackmac-shell`, because the name `rackmac` is the old core's until the cut.
 
+## 19. The Word editor's scope, real tables in notes, and the length to hold (2026-12-23)
+
+**Decision.** Rackmac gets a light Word editor first and a fuller one with page layout later. Matching all of Word is not wanted.
+
+- **Light:** styles, headings, lists, alignment, spacing, tables, pictures, links, find and replace, comments, clause numbering, tracked
+  changes. What it cannot show stays in the file.
+- **For contracts and policies:** cross-references that update, defined terms, comparing versions, footnotes, table of contents.
+- **Fuller layout:** pages, margins, headers, footers, page numbers, page and section breaks, signature blocks, PDF export.
+- **Left out:** mail merge, macros, text boxes, WordArt, complex columns.
+
+From the Rally project, on the same day: a table in a Markdown note is shown as a real table and edited in place; table cells can be
+merged and split, merging keeps every cell's text, and a row or column added through a merged cell widens it; typing stays at about 16 ms a key
+up to 200 pages (about 100,000 words) with tables of up to 500 rows, and longer documents open but may lag.
+
+**Order.** Rackmac's design is reviewed on paper after Rally 0.9. No Rackmac code is written until Rally 0.10 is out.
+
+**What it changes.** PRODUCT.md's "No page layout" under "Not a Word replacement" holds only until the fuller editor. How real tables fit "rendering is
+styles over the same characters" is a proposal in [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) §4.
+
+**Where.** The scope: the owner's messages in the project chat, 18:11 to 18:16 UTC. The rest: the owner's answers in the Rally project (rally
+#363), recorded here from that issue and the coordinator's relay, not from a card in this thread.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
