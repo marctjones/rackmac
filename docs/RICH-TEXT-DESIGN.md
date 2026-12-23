@@ -9,7 +9,7 @@ and 0.11 (rally #363 with its "Room for pages", #405, #105, #406, #407). **Every
 
 | Question | Answer proposed | Who decides |
 |---|---|---|
-| a) While a Word file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Marc**: it replaces a rule he approved on 2026-10-17 |
+| a) While a Word file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Marc**: it replaces a rule approved on 2026-10-17 |
 | b) Can undo record formatting? | **The kernel can. The shell passes on only the characters.** That is a gap to close and no design question | Nobody has to |
 | c) Does Track Changes turn a deletion into a mark? | **Yes, Rackmac does it, in the kernel**, for every edit whoever makes it | Nobody has to: it follows Word's rules in RICH-DOCUMENTS-DESIGN.md §3.3 |
 
