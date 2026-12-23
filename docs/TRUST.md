@@ -376,7 +376,8 @@ running.
 A place is not an operating-system boundary: it shares the process and address space with the editor. The boundary
 in a place would be only the restricted language plus a message-only interface with no capability inside. The protocol is
 designed so that the same unit runs in a separate operating-system process under the platform's own sandbox
-with no change to its code. That process is what step 2 needs (#913).
+with no change to its code. That process is what step 2 needs (#913). Its sandbox is to come from `rally/platform`, later than 0.11 and with no release
+set; it will refuse to start rather than run unprotected.
 
 ## 13. Safe mode
 

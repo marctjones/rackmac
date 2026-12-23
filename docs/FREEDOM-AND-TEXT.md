@@ -116,7 +116,9 @@ A patch makes a *patched copy* of the part, which takes its place; the shipped o
 prompt or shipped Explain, and safe mode applies none.
 
 **To be tried first:** whether a part with open documents can be loaded again in place. Rally does it for a program being written, with a loader that is
-private to Rally, and the kernel may not require Rally. So Rackmac's own loader would have to compile without constants. The trial also measures that against the 50 ms
+private to Rally, and the kernel may not require Rally. Rally keeps it private, so Rackmac's own loader copies the technique:
+compile with `compile-enforce-module-constants` off, declare again in the same namespace, load again what requires it, keep struct types that did not change. A reload that fails
+can leave some modules new and others old, so the shipped part has to be ready to take over. The trial also measures that against the 50 ms
 for loading the built-ins. If it fails, a patch applies at the next start.
 
 **Changes made live** by Run Selection belong to an owner of that name: a list shows them, with Keep and Undo All.
@@ -145,8 +147,12 @@ way to do it, so that it does not happen by accident or unseen.
 | Keys, picker, menus, panels, editor, kinds of document | **In the process.** They run at each key or draw, and share values that would have to be copied |
 | Heavy work: search, spelling, word counts, reading a large file | **A place**, as specified. For speed, not for safety |
 | Extensions you do not trust at all | **A process**, in place of the separate place of TRUST.md §12 and #911. That answers #913. The messages are the same as for a place as planned there |
-| Native code that reads files from strangers, such as PDF and pictures | **A process**, once Rackmac opens many of them. This is where a crash or an attack is most likely. It is Rally's code, so it is a point for Rally |
+| Native code that reads files from strangers, such as PDF and pictures | **A process**, once Rackmac opens many of them. This is where a crash or an attack is most likely. Pictures are Rally's to move, later. Rally only writes PDFs, so a PDF reader is Rackmac's |
 | Programs, such as language servers | A process already |
+
+**What Rally has for this** (its project's answer, 2026-12-23; none of it is in 0.11, and "later" has no release). `launch-worker` starts a process with a memory limit today: that
+contains a crash, not an attacker. The sandbox for a child process comes later, beside it in `rally/platform`, and refuses to start rather than run unprotected. Until then
+code you do not trust cannot be run safely, and Rackmac does not offer to.
 
 Here Rackmac differs from the Hurd, on purpose. There each part is a process, and the messages between them cost time. Rackmac keeps the shape, contracts and access, and puts
 the wall only where it earns its cost. Since parts talk through contracts and immutable values, one can move behind a wall later.
@@ -193,7 +199,9 @@ surface to the rule (#844).
    a panel or a result into text where you move and search as in any text, and the line at the caret *is* the row, with its menu and commands. For Edit as Text a panel names a home: a
    function from the old and new value to changes or commands. So editing a list of files renames them, shown first, and applied when you say so (entry 12).
 4. **A workbook's sheet** gets a reader for its text, with formulas as typed. If the rows no longer match, it says so and changes nothing.
-5. **The window as text.** "Show Window as Text" gives what is on screen in order, from what Rally tells a screen reader. Without passwords, read-only, and an access of
+5. **The window as text.** "Show Window as Text" gives what is on screen in order, from what Rally tells a screen reader. It can be made now
+   with `accessibility-nodes` (`rally/element`) on `root-element` and `root-overlays`, leaving out nodes marked `'protected`; Rally may add it later. A list gives only the rows in view, so
+   the whole list comes from its own View as Text. Without passwords, read-only, and an access of
    its own for a part, since it reads everything.
 
 So it would be as simple as in Emacs to get at the text of anything, and the object stays behind it. For lists it is one command more, View as Text.
