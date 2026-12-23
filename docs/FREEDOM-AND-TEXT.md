@@ -3,8 +3,11 @@
 _Design of 2026-12-23, on paper: nothing here is built or measured. **Everything here is a proposal** unless it names an entry of
 [DECISIONS.md](DECISIONS.md); decided entries stay in force until Marc changes them. "Today" means the specifications and code on `3bb2fea`, read and not run._
 
-**Marc's principle (2026-12-23).** The limits are not about trusting other people. They are for a safe architecture that gives up no power, as in
-the Hurd and other microkernel systems: what runs in the kernel is small, everything else is a part outside it, and so everything can be replaced.
+**Marc's principle (2026-12-23):** the limits are "not about trusting other people it is about implementing a safe" architecture without giving up power, "like how HURD or
+other microkenels Operating systems work where everyything runs in a user process which makes everything replaceable".
+
+**Where this page departs from it:** it makes everything outside a small kernel replaceable, but does *not* put each part in a process of its own. Section 6 says why, and
+question 2 asks.
 
 ## 1. In short
 
@@ -37,7 +40,7 @@ The difference from Emacs is **mostly design**:
 | Shipped parts use the same way in as yours | Partly: built-ins are trusted, and may use internals | **No**, for the same reason. None can be turned off or replaced alone |
 | A part holds only the access it was given | Only confined code | Confined code can also wrap a command (#936), run anyone's command (#937) and read all open documents (#919) |
 | Every part can be replaced | Those in the catalogue of SERVICES.md | Keys, menus, toolbar, status, panels, and the kernel's asker, reporter and clock |
-| A failed part is restarted | Three strikes, then the shipped default | Specified. Unloading may freeze (#935) |
+| A failed part is restarted | Three strikes, then the shipped default | The code is there. Unloading may freeze (#935) |
 
 **Not replaceable today:** the editor's text pane, the window's arrangement, opening and saving, recovery, the session and the settings window. Not
 yet built, and planned as services: the picker, Explain, recording.
@@ -48,13 +51,12 @@ Judged by what each does. How far each move pays is to be seen when it is made.
 
 | In the kernel now | Proposed |
 |---|---|
-| Store and commits; the registry and the rule for who wins; owners and the one invoker; handing out access and approval; the loop and Stop; the loader | **Stays.** Each is what the other parts are kept apart by. If a part could replace one, it could give itself anything |
+| Store and commits; the registry and the rule for who wins; owners and the one invoker; handing out access and approval; the safe write of a file; the loop and Stop; the loader | **Stays.** Each is what the other parts are kept apart by. If a part could replace one, it could give itself anything |
 | The text kind of document | Out, as a kind like any other. The kernel asks a kind how a position moves through a change |
 | The settings kind and its reader | The kind goes out. Looking up a setting stays, since the choice of a provider is one |
 | Grouping of undo steps | The rule goes out; the history stays |
 | Recording and playing back steps | Out, to the recording service. That a run can be written as data stays |
 | Names of keys; the richer looks of values | Out, to the keys service and the shell |
-| The safe write of a file (specified, not built) | Out, to a **files** part, which alone holds access to the disk and hands out narrower access. The shipped one stays as the fallback |
 
 What stays closed can be read, and changed by building your own Rackmac. As with a kernel, that takes a restart.
 
@@ -71,17 +73,23 @@ folders and the network:
 | `wrap` or replace a named entry | Go round it, or take its place | "Change what Save does" |
 | `call` another part's command or function | Have it run | "Run Export to PDF" |
 | `window` | Put a part in the window's arrangement, or move one | "Change the window's layout" |
-| `internals` | Use or patch what has no promise (5.3) | "Change how Tables works inside" |
-| `everything` | All you can do yourself | "Full access" |
+| `everything` | All you can do yourself, the inside of other parts too (5.3). This is today's trusted layer | "Full access" |
 
-- **This would change entry 9** (only trusted code may provide a service) to "code that was given that access". Today, to try another picker you have to trust it
+The first four mean something only for code in the restricted language, where they are enforced. Ordinary Racket code can reach everything whatever its manifest says, so its prompt
+says "Full access". None of them reaches what TRUST.md §9.5 never grants: your own code's folder, the extensions' folder, other parts' data, the approvals, settings,
+recovery copies, the session and Rackmac's installation.
+
+- **This would change entry 9** (only trusted code may provide a service) to "code that was given that access", which is the choice that entry 9 lists as rejected. It
+  also changes entry 1's four layers: the layer of a part becomes a name for how much it was given. Today, to try another picker you have to trust it
   with your files and the network as well. Giving it the picker alone is less power, not more. Entry 9's reason stays true and has to be said in the
   prompt: a provider of keys or saving sees everything that passes through, and inside one process its limits stop mistakes and not an attacker.
 - **Calling is an access too**, or a part with little power borrows that of a part with much. A command that touches nothing but its
   arguments can be open to all. The rest need `call`.
 - **Your own code keeps full power** after one approval (entry 5). A file of yours may ask for less, and then a mistake in it reaches less.
 - **Shipped parts are loaded as parts**, each with its own owner, from the moment they are ported. Those that need little are written in
-  the restricted language, since only there is the access enforced. Ordinary Racket code can only *say* what it needs.
+  the restricted language. The decision of 2026-12-21 that built-ins keep the internal modules would then hold only for those with full access.
+- **It costs time at launch.** An extension loaded by itself takes 5 to 6 ms (KERNEL.md §12.4), and today's loader compiles from source. Built-ins were to
+  share one namespace, to stay under 50 ms. Shipped parts can have their own owner and manifest and still share a namespace, compiled beforehand. The study in step 4 looks at it.
 
 ### 5.2 Everything has a place where it can be replaced
 
@@ -136,7 +144,7 @@ way to do it, so that it does not happen by accident or unseen.
 |---|---|
 | Keys, picker, menus, panels, editor, kinds of document | **In the process.** They run at each key or draw, and share values that would have to be copied |
 | Heavy work: search, spelling, word counts, reading a large file | **A place**, as specified. For speed, not for safety |
-| Extensions you do not trust at all | **A process**, which answers #913. The messages are the same as for a place (TRUST.md §12) |
+| Extensions you do not trust at all | **A process**, in place of the separate place of TRUST.md §12 and #911. That answers #913. The messages are the same as for a place as planned there |
 | Native code that reads files from strangers, such as PDF and pictures | **A process**, once Rackmac opens many of them. This is where a crash or an attack is most likely. It is Rally's code, so it is a point for Rally |
 | Programs, such as language servers | A process already |
 
@@ -147,8 +155,8 @@ the wall only where it earns its cost. Since parts talk through contracts and im
 
 ## 7. What this does to downloaded code
 
-It can be given more, and by default it has less. Three holes in the code have to close first: #936 (wrapping and shadowing), #937 (running anyone's command) and
-#919 (reading every document). A narrower scope wins before who registered (entry 13), so a downloaded command limited to notes would beat the built-in one there; with
+It can be given more, and by default it has less. Four holes in the code have to close first: #936 (wrapping and shadowing), #937 (running anyone's command),
+#919 (reading every document) and #918 (its own kinds and changes run as the kernel). A narrower scope wins before who registered (entry 13), so a downloaded command limited to notes would beat the built-in one there; with
 the access `wrap` that is refused unless you gave it. The order itself stays.
 
 ## 8. Is everything still text?
@@ -176,8 +184,8 @@ surface to the rule (#844).
 
 1. **What a Word document's text says.** Commands and Find work on the document's own characters. What you *copy or open as text* is made from them: a paragraph is a line, a row a
    line with tabs, a clause has its number, a picture its description, footnotes stand at the end, and words marked as deleted are left out. Find skips deleted
-   words unless asked. This needs the kernel to ask the *kind* of document for its text; now every text document answers with its bare characters. It is the
-   change that RALLY-REVIEW.md calls `#:encode`. A view that shows formatting as codes, like WordPerfect's Reveal Codes, can come later.
+   words unless asked. This needs the kernel to ask the *kind* of document for its text; now every text document answers with its bare characters. It goes
+   with `#:encode` in RALLY-REVIEW.md, which does the same for the bytes of a file. A view that shows formatting as codes, like WordPerfect's Reveal Codes, can come later.
 2. **The text and the object at one place.** A kind of document answers what is at a position, from the inside out: link, cell, row, table, section. A command's subject keeps `focus`, the
    innermost, and gets `around`, the others. So with the caret on a link in a cell, Open Link gets the link and Sort Table the table, and both can ask for the
    selected characters. A downloaded command gets only the arguments it declared.
@@ -196,9 +204,9 @@ Nothing starts before Rally 0.10 is out. The steps are those of RALLY-REVIEW.md 
 
 | Step | What |
 |---|---|
-| 1 | Close #936 and #937; repair unloading (#935). Load the shell's parts as parts, each with its owner: cheapest now, while there are few |
+| 1 | Close #918, #919, #936 and #937; repair unloading (#935). Load the shell's parts as parts, each with its owner: cheapest now, while there are few |
 | 2, 3 | Named functions; wraps on every entry. The picker is the first part with a manifest and only the access it names. `around`, `present-spans`, View as Text |
-| 4 | Studies: loading a part again in place; what calls into confined code cost; positions between a Word document and its text |
+| 4 | Studies: loading a part again in place; what calls into confined code cost; what shipped parts with their own owner add to the launch; positions between a Word document and its text |
 | 5 | The window's parts; homes for panels and Edit as Text |
 | 6 | The text of a Word document |
 | After #896 | Patches, Customize a Copy, the list of live changes |
@@ -208,8 +216,8 @@ Nothing starts before Rally 0.10 is out. The steps are those of RALLY-REVIEW.md 
 
 | | Question | Proposed |
 |---|---|---|
-| 1 | Does access go by what each part was given, for shipped parts too, in place of entry 9's "only trusted code"? | Yes |
-| 2 | Does a wall of its own process go only round code you do not trust and native readers of strangers' files, with the rest in one process? | Yes |
+| 1 | Does access go by what each part was given, for shipped parts too, in place of entry 9's "only trusted code"? It is the choice that entry 9 rejected | Yes |
+| 2 | Does a process of its own go only to code you do not trust and native readers of strangers' files, with the rest in one process? A true microkernel would give one to every part | Yes |
 | 3 | May your own code patch definitions inside a part, knowing that an update can stop the patch? | Yes |
 | 4 | Can saving be replaced, with the shipped recovery copies going on beside it? | Yes. This turns round RALLY-REVIEW.md, question 4 |
 | 5 | Can the window's arrangement be replaced? | Yes |
