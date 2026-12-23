@@ -5,7 +5,8 @@ other documents stand until Marc accepts this. It was asked for as a rethink "fr
 current design protected._
 
 _Checked on 2026-12-23 against Rally's code, by reading: the release 0.9, 0.10 as merged into its `develop`, and the branch that has begun 0.11. Section 14
-has what was found. It corrected this page in four places, each marked "(corrected, section 14)"._
+has what was found. It corrected this page where a paragraph is marked "(corrected, section 14)". Section 15 lists the parts of Rally that Rackmac should not use, and the
+issues filed in Rally for what would change that (rally #411 to #417)._
 
 _How it was made, said plainly. The design was to be worked out from the goals before the current documents were read. It was sketched that way, but
 nothing was written down before they were read, so that order cannot be shown. Each choice in section 3 is therefore argued from a goal, with what was
@@ -79,7 +80,8 @@ them off.
 
 **Who writes the recovery copies (corrected, section 14).** Not the kernel's own code. Rally keeps recovery copies in a private module that is reached only
 through its documents module, which needs a window, and the kernel loads nothing with a window. So they are written by one shipped part, the shell's
-files part, on Rally's documents as today. The kernel's part of it is the rule: that part is always loaded, in safe mode too, and no grant replaces it. The kernel knows a document only as a value with changes; it does not know what text is. It requires `rally-text` for
+files part, on Rally's documents as today. The kernel's part of it is the rule: that part is always loaded, in safe mode too, and no grant replaces its writing of recovery copies. When and where the
+person's own files are saved is the half that another part may take over. The kernel knows a document only as a value with changes; it does not know what text is. It requires `rally-text` for
 changes and history, and nothing with a window. What the store holds for a text is `rally-text`'s document, a rope with its properties, which from 0.11 is
 also a rich text with tables. It never holds Rally's editor state, which carries procedures; the pane makes one round the document for the view.
 
@@ -178,7 +180,7 @@ is a setting for most parts and not for all.
 | Part | Wall |
 |---|---|
 | Keys, picker, menus, panels, the editor pane, kinds of document, a person's own code | `language` |
-| Search over a library, spelling, reading a large file | `place`, when the work makes much garbage; a parallel thread of a part behind the `language` wall otherwise |
+| Search over a library, spelling, reading a large file | `place`. A parallel thread of a part behind the `language` wall would share the document without a copy, but on Racket 9.3 ending one can stop the whole program (rally #396), so until that is fixed lighter work runs on ordinary threads, as Rally's own does |
 | Native readers of files from strangers (PDF, pictures), and any part the person will not vouch for | `process` |
 
 **What the wall inside Racket rests on**, as checked in the Racket 9.3 reference (section 13 has the list):
@@ -217,12 +219,12 @@ new loop needs.
   through the window's thread, and Rally only reports a stuck window. The way back is then to quit; the recovery copies hold the work, and the part named in
   Rally's report is off at the next start.
 - **Ending a part** kills its threads first and shuts its custodian down after. On Racket 9.3 shutting a custodian down under a running parallel thread can
-  stop the whole program for good (rally #396, rackmac #935). Rally already ends its work this way. A memory limit shuts a custodian down by itself and
-  would skip that order, so a part's parallel threads are not under the custodian that has the limit: they are under one of the kernel's, and a watcher
-  ends them when the part ends, as Rally does. Whether that is enough is part of study (a).
+  stop the whole program for good (rally #396, rackmac #935). Rally's answer was to take most of its slow work off parallel threads, and for the rest to kill
+  the threads first, under a custodian that is not below the caller's. A memory limit shuts a custodian down by itself and would skip that order. So a part
+  gets ordinary threads and places, and no parallel threads, until Racket is fixed.
 - **Safe mode** loads the kernel and the shipped parts with their shipped approvals, and nothing else. It applies no patch (3.10).
-- **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy: the kernel
-  writes those (3.2).
+- **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy, which the shell's
+  files part writes (3.2).
 
 ### 3.8 One text, with the objects in it
 
@@ -309,7 +311,7 @@ It is that recommendation, made exact. Four points go beyond it or differ:
    Racket with foreign calls cannot be held to a list inside the process by anything. So "no labels" is true, but a part with the `full` grant has a wall
    with the door open, and the prompt has to say that.
 2. **A second opening the recommendation did not name:** code on the window's thread (`view elements`).
-3. **Heavy work goes to a place only when it makes much garbage.** Otherwise a parallel thread reads the same immutable document without a copy.
+3. **Heavy work goes to a place**, as recommended. Lighter work beside typing runs on ordinary threads for now (3.5).
 4. **Calls on the typing path may have to run on the kernel's thread** (3.6), which is a thinner wall for those few calls. Only if the study says so.
 5. **Your own code does not get everything by default.** The recommendation said "you can give it everything with one approval". Section 12, question 2,
    proposes that a file of yours starts with every grant but `full`. This is the one point where the proposal goes against what was approved, and it is
@@ -408,14 +410,14 @@ Reported here, not filed. **Nothing new is needed to start.**
 
 | | What | Why | When |
 |---|---|---|---|
-| 1 | **The sandbox for a child process**, on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` wall holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before other people's extensions. It holds up nothing earlier |
+| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` wall holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before other people's extensions. It holds up nothing earlier |
 | 2 | **0.11 as planned**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels behind a wall | As planned |
 | 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go behind any wall. With the last, the picker could be data | After 0.11; no hurry |
-| 4 | **The two points Rally's design leaves open for Rackmac** (its §12): views opened under an owner with a custodian, and host services that check a grant (reading the clipboard, keys outside a view, opening files with the system). Rackmac's answer is yes to the first. For the second it is enough that no module for elements hands out a host service, so the allow-list can leave those modules out | `view elements` must not bring the clipboard and global keys with it | Before the editor pane is a part |
+| 4 | **Views under an owner** (rally #411), which Rally's design leaves open for Rackmac to ask for (its §12). Any element can reach the whole window today (section 14) | With it, a part that draws its own controls is held to its own view by Rally and not by a list of names Rackmac keeps | Wanted before other people's parts draw their own controls. Rackmac's own module covers the time until then |
 | 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #363, "Room for pages") | The fuller Word editor Marc asked for. It has no release | After the light editor is in use |
-| 6 | **An element type's own code under the invoker, and a way to end it.** Answered by the code: callbacks, signals and lifetimes go through the invoker; a type's layout, paint and event code is called directly, and the watchdog reports a stuck window without ending anything | With it, Stop would work against a part that draws its own controls | Wanted; it has no issue |
-| 7 | **`rally-text` as something a program may require by itself.** Rally's table of public names calls it internal, reached through `rally/editor`, which loads the text view | The kernel needs changes, history and rich text with no window. It works today by path, because Rally is a folder inside Rackmac | Before the kernel depends on it |
-| 8 | **Recovery copies without a window**, in `rally/platform` | Then the kernel could write them itself (3.2) | Not needed; it would be simpler |
+| 6 | **An element type's own code under the invoker, and a way to end it** (rally #412). Answered by the code: callbacks, signals and lifetimes go through the invoker; a type's layout, paint and event code is called directly, and the watchdog reports a stuck window without ending anything | With it, Stop would work against a part that draws its own controls | Wanted |
+| 7 | **`rally-text` as something a program may require by itself** (rally #413). Rally's table of public names calls it internal, reached through `rally/editor`, which loads the text view | The kernel needs changes, history and rich text with no window. It works today by path, because Rally is a folder inside Rackmac | Before the kernel depends on it |
+| 8 | **Recovery copies without a window**, in `rally/platform` (rally #415) | Then the kernel could write them itself (3.2) | Not needed; it would be simpler |
 
 Asked before and now answered by the code: a text view does not say which value a plain range presents, and need not. The document is Rackmac's, so its kind
 answers `objects-at` from the text's properties.
@@ -430,7 +432,7 @@ Nothing starts before Rally 0.10 is out (entry 19). Each step ends in something 
 
 | | Step | Ends in |
 |---|---|---|
-| 1 | **Five studies, without a window.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Loading a part again with documents open. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names | Numbers, and the wall as it will really be. Any of them can change section 3.5 or 3.6 |
+| 1 | **Five studies, without a window.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Loading a part again with documents open. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the wall as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the text kind and settings as parts | A kernel in which nothing is trusted by name |
 | 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
 | 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
@@ -498,7 +500,7 @@ for which Rally's tracker has no issue at all.
 | A text with properties as one value | 0.9 | `document`, a rope and a property set, with its change. The text view takes it and reports each edit as a transaction; `#:change` takes the program's edits |
 | Tables as part of the one text, as plain functions | 0.11, on its branch | `rich-text.rkt`: a rich text is that same document; `keep-tables-whole` and the table commands take a document and give a change, with no editor state and no window. It is what Rackmac asked for |
 | Views as data, from another place | 0.9 | Eight kinds. `render-view` takes a description or a signal of them, so Rackmac can feed one from a process itself |
-| A callback runs as the part that gave it | 0.9 | Rally runs a callback in the parameterization of the code that gave it. So the kernel's "current part" and its invoker come along without Rally knowing of parts |
+| A callback runs as the part that gave it | 0.9, in part | A queued thunk and a timer run in the settings of the code that gave them. A window's callbacks run in the settings of whoever opened the window, which is the shell. So `rackmac/elements` wraps each callback a part gives, as the kernel's owned procedures do today |
 | A worker process with a memory limit | 0.9 | `launch-worker` in `rally/platform/processes`. It holds a crash, not an attacker |
 | The window's arrangement as a value | 0.9, more in 0.10 | The dock takes a layout and reports edits |
 | Reloading with what was typed kept | 0.9 | `rally-reload!`, public and marked as able to change |
@@ -507,13 +509,13 @@ for which Rally's tracker has no issue at all.
 
 | | Found | What has to change, and where |
 |---|---|---|
-| 1 | **No walls inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally, later:** views under an owner, which its design leaves open for Rackmac to ask for |
-| 2 | **A part's drawing code cannot be ended.** A type's layout, paint and event code is not called through the invoker, and the watchdog only writes a report | **This page:** Stop has an exception (3.7). **Rally, later:** section 10, point 6 |
+| 1 | **No walls inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally, later:** views under an owner (rally #411) |
+| 2 | **A part's drawing code cannot be ended.** A type's layout, paint and event code is not called through the invoker, and the watchdog only writes a report | **This page:** Stop has an exception (3.7). **Rally, later:** rally #412 |
 | 3 | **An editor state is a second extension system.** It has its own fields, filters, listeners and undo, as procedures inside the value | **Rackmac:** the store holds the document, never the editor state; parts get the kernel's filters and not Rally's; the pane sends Undo to the kernel. No change in Rally |
-| 4 | **Typing shows in the view before the kernel has seen it.** The view applies a key itself and then reports it | **Rackmac:** as [RALLY-REVIEW.md](RALLY-REVIEW.md) §4 has it: the pane waits a few milliseconds for the kernel inside the same turn, so a filter such as Track Changes shows no flicker. That wait is code of a part holding the window's thread, within its deadline |
+| 4 | **Typing shows in the view before the kernel has seen it.** The view applies a key itself and then reports it | **Rackmac:** as [RALLY-REVIEW.md](RALLY-REVIEW.md) §4 has it: the pane waits a few milliseconds for the kernel inside the same turn, so a filter such as Track Changes shows no flicker. That wait is code of a part holding the window's thread, within its deadline. The pane can do it in a transaction filter of its editor state, which Rally runs before the view applies the key |
 | 5 | **An editor in a view described as data will not be a document** (#407, not begun): plain text and style names, edits as replacements, undo of its own | **Accepted.** One text for everything holds for documents. A walled part's panel has a text box, as RALLY-REVIEW.md proposed |
 | 6 | **Recovery copies need a window**, through Rally's documents module | **This page:** 3.2 corrected |
-| 7 | **`rally-text` is internal by Rally's own table** | **Rally:** section 10, point 7 |
+| 7 | **`rally-text` is internal by Rally's own table** | **Rally:** rally #413 |
 | 8 | **Grouping of typed keys into one undo step** is in the editor state's undo, not in the history | **Rackmac:** the kernel keeps its own grouping. Small |
 | 9 | **16 ms is measured on the Mac only**, and the Windows host's issue (#54) is open. Most of the people Rackmac is for use Windows | Nothing in the design. It is the largest risk outside it, and #406 is in 0.11 |
 
@@ -522,3 +524,27 @@ for which Rally's tracker has no issue at all.
 The shape stands: parts, grants, walls, a kernel of mechanism, one text. Rally fits the kernel better than expected, since changes, history and rich text
 are plain values with no window. It fits worst where a part draws its own controls. There Rally gives no wall at all, and the wall is what Rackmac leaves
 out. The editor pane, the picker and the dock are such parts, so for them "replaceable" holds and "held to its list" holds only against mistakes.
+
+## 15. What of Rally Rackmac should not use, and what would change that
+
+The most important first. "Filed" is the issue in Rally's repository, of 2026-12-23, with no release set.
+
+| | Part of Rally | Why not | What Rally could do | Better for other programs? | Worth asking | Filed |
+|---|---|---|---|---|---|---|
+| 1 | **Rally's own modules for elements, handed to a part** | Any element reaches the whole window: reads it, sees keys, sends input, changes others' elements | A view under an owner, whose elements cannot reach past it and whose callbacks are told apart | Yes: any program with plug-ins | Yes. It is the largest gap | #411 |
+| 2 | **An element type's own layout and paint as a safe place for a part's code** | Called directly, and nothing can end it; Stop is not seen | Those hooks through the invoker; a watchdog that calls the program | Yes: also a developer whose paint loops | Yes | #412 |
+| 3 | **The child process as a wall against attackers** | `launch-worker` limits memory only | A sandboxed worker on the three systems | Yes: previews of files, plug-ins | Yes, before other people's parts | #414 |
+| 4 | **`rally-text` through `rally/editor`** | It loads the text view; the kernel has no window. By path it works, unpromised | A facade or package with no window | Yes: servers, tools, tests | Yes, cheap | #413 |
+| 5 | **The editor state's own fields, filters, listeners and undo, for parts** | A second extension system beside the kernel's, as procedures inside the value | Nothing. It is right for a program with no kernel of its own | No | No. Rackmac uses the document and the plain functions | |
+| 6 | **Rally's documents and document set, as the kernel's saving** | They need a window. Fine in the shell, where they are used today | Recovery slots in `rally/platform` | A little | Small | #415 |
+| 7 | **Rally's settings file as Rackmac's settings** | One table by key for the whole program, with no scope and no undo. Rackmac's settings are a document | Nothing | No | No. The shell may still keep its file there | |
+| 8 | **The kit's command palette** (set aside before) | Actions only: no second column, no late rows, no steps, no commands on a row | A picker, of which the palette is one use | Yes: quick-open, search lists | Yes, not urgent. Until then Rackmac builds its own from Rally's parts | #416 |
+| 9 | **The live loader** (set aside before) | Private, and its public entry loads elements; the kernel has no window | The loader as a library about modules, with Rally's rules on top | Yes, beyond Rally | Yes, low. Until then the technique is copied; `rally-reload!` serves parts with elements | #417 |
+| 10 | **The editor in a view described as data, for a document** (#407, not begun) | Plain text, replacements, its own undo | Edits with properties; undo left to the author | Some | As a comment, not for 0.11 | Comment on #407 |
+| 11 | **A place as the wall for code nobody vouches for** (`place-view`) | A place is the same process | Nothing: `render-view` takes a signal, which Rackmac feeds from a process | | No | |
+| 12 | **Parallel threads for a part's work** | Ending one can stop Racket 9.3 for good | Nothing: it is Racket's fault, and Rally's #396 has it | | No | |
+| 13 | **Names that take a file's path** (`read-picture`, `register-font-file!`, `write-pdf`, printing) | They would go round a part's `file` grant | Nothing: `read-picture` takes bytes and ports too | | No. `rackmac/elements` leaves them out or asks for the grant | |
+| 14 | **The door for scripts, open by default** | What comes through it acts as the person | Nothing: it is off unless the program opens it | | No. Off until the person turns it on | |
+
+Everything else Rackmac should use as it is: the text view, the history, rich text, lists, trees and grids with their sources, the dock, views as data, the
+forms and the rest of the kit, the platform services, printing and the clipboard's forms.
