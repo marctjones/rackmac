@@ -1,203 +1,219 @@
 # Freedom to modify, and text everywhere
 
-_Design of 2026-12-23, on paper: nothing here is built or measured. Marc asked for more freedom to modify Rackmac without weakening its security, and
-whether all text can still be reached as text. **Everything here is a proposal** unless it names an entry of [DECISIONS.md](DECISIONS.md). "Today" means
-what the specifications say on `3bb2fea`; where the code was read, it says so. It adds to [TRUST.md](TRUST.md), [KERNEL.md](KERNEL.md) and
-[PRESENTATIONS.md](PRESENTATIONS.md), which stand until this is agreed._
+_Design of 2026-12-23, on paper: nothing here is built or measured. **Everything here is a proposal** unless it names an entry of
+[DECISIONS.md](DECISIONS.md); decided entries stay in force until Marc changes them. "Today" means the specifications and code on `3bb2fea`, read and not run._
 
-## 1. Is the difference from Emacs design or implementation?
+**Marc's principle (2026-12-23).** The limits are not about trusting other people. They are for a safe architecture that gives up no power, as in
+the Hurd and other microkernel systems: what runs in the kernel is small, everything else is a part outside it, and so everything can be replaced.
 
-**Mostly design.** Both let you look anything up by name, change it while it runs and ask what it does. They differ in what they are made of:
+## 1. In short
 
-| | Emacs | Rackmac | Kind of difference |
+- **The design goes half way.** It has a small kernel, services with a contract, and access handed over as values. But it gives access by *whose code
+  it is*: trusted code gets everything, downloaded code little. A microkernel gives each part what *that part* needs.
+- **The code does not go that far yet.** Every built-in part of the new shell runs as the kernel (section 3).
+- **Proposed:** one way in for every part, shipped or not. It says what it provides and what it needs, gets that and no more, and can be replaced.
+- **Inside one process this protects against mistakes, not against an attacker.** A real boundary is worth its cost in a few places (section 6).
+- **Text:** every value can be shown as text by rule. Five gaps are listed, with a way to close each (sections 8 and 9).
+
+## 2. Design or implementation?
+
+The difference from Emacs is **mostly design**:
+
+| | Emacs | Rackmac | Kind |
 |---|---|---|---|
-| What a thing on screen is | Characters, with properties a package may add | A value with a type, which can always be shown as text | Design |
-| How things change | Any code changes any state | One recorded step, a transaction, which can be undone and seen | Design |
-| What can be redefined | Every Lisp function and variable, with one global name | What has a name in the registry; code inside a module cannot | Design. Section 3 opens it |
-| What code may do | Everything, whoever wrote it | Everything for code you approved, little for code you downloaded | Design |
-| Slow work | Mostly blocks typing | Apart from typing | Both: it is designed in, and Racket's threads make it possible |
+| A thing on screen | Characters, with properties a package may add | A value with a type, which can always be shown as text | Design |
+| A change | Any code changes any state | One recorded step, which can be seen and undone | Design |
+| Redefining | Every Lisp function, by its global name | What has a name in the registry. Section 5 opens the rest | Design |
+| What code may do | Everything | What it was given | Design, half done |
+| A part that fails | Can leave shared state broken | Falls back to the shipped part. Documents are in the kernel's value, not in the part | Design |
 | Drawing, Word files, tables | Text display with images | Rally | Implementation |
 
-Emacs could get a better drawing layer without ceasing to be Emacs. It could hardly get the design rows, because its packages rely on the old ones.
+## 3. The design against the principle
 
-## 2. What an Emacs user can change, and what Rackmac allows
-
-"Your code" is a file you approved, or code you select and run (TRUST.md §6, §8). It has full power, as in Emacs.
-
-| In Emacs | In Rackmac today | Gap? |
+| A microkernel | Rackmac's design | The code today |
 |---|---|---|
-| Write a command, bind a key, change a menu | Yes, any code | |
-| Redefine a command | Yes: yours wins over the built-in one | |
-| Advise a function (`advice-add`) | A wrap, on anything registered. In the code only commands apply their wraps | **Gap A** |
-| Redefine any function inside a package, live | No. A function inside a module is fixed when it is compiled | **Gap B** |
-| Set any variable of a package | Only what is a setting | **Gap B** |
-| Evaluate code in the running editor and keep playing | Yes, Run Selection and a console, with full access. What was made so has no home and no list | **Gap C** |
-| Look inside a running package | Explain says what is registered, and not what is inside a module | **Gap B** |
-| Replace a part, such as completion | Yes for services. RALLY-REVIEW.md proposed that some parts start as plain functions, which cannot be replaced | **Gap A** |
-| Change the window itself | Panels, tabs, bars. Not the arrangement around them | **Gap D** |
-| Build a package on another package | No: an extension never requires another (KERNEL.md §12.4) | **Gap E** |
-| Watch or change every edit | Yes: filters and listeners on every transaction | |
-| Do all that with a downloaded package, unasked | No, on purpose | Not opened. Section 4 |
+| The kernel is small, and holds mechanism and not policy | About 4,000 lines, with some policy in it (section 4) | The same |
+| Every other part is outside it | Services and extensions are | **No.** The shell's modules are required directly and nobody sets an owner, so what they register belongs to the kernel |
+| Shipped parts use the same way in as yours | Partly: built-ins are trusted, and may use internals | **No**, for the same reason. None can be turned off or replaced alone |
+| A part holds only the access it was given | Only confined code | Confined code can also wrap a command (#936), run anyone's command (#937) and read all open documents (#919) |
+| Every part can be replaced | Those in the catalogue of SERVICES.md | Keys, menus, toolbar, status, panels, and the kernel's asker, reporter and clock |
+| A failed part is restarted | Three strikes, then the shipped default | Specified. Unloading may freeze (#935) |
 
-## 3. Opening it: four ways to change a thing, from safe to deep
+**Not replaceable today:** the editor's text pane, the window's arrangement, opening and saving, recovery, the session and the settings window. Not
+yet built, and planned as services: the picker, Explain, recording.
 
-| | Way | What it is for | Survives an update? |
-|---|---|---|---|
-| 1 | **Add** an entry: a command, a key, a panel, a look | Most changes | Yes, stable interface |
-| 2 | **Replace or wrap a named function** (A) | A joint that a feature offers | Yes, it has a contract |
-| 3 | **Patch a definition inside a module** (B) | A helper that does the wrong thing and offers no joint | Perhaps not. It is checked, and you are told |
-| 4 | **Customize a Copy** (#840) | Changing a feature a lot | Your copy stays; you are told that the original moved on |
+## 4. What could leave the kernel
 
-**A. Named functions.** A registry kind `function`: a name, a contract, a procedure. It is looked up when it is called, so your own definition wins, and a
-wrap goes round it, as for commands. It has no versions, no state to hand over and no slot: much less than a service.
+Judged by what each does. How far each move pays is to be seen when it is made.
 
-```racket
-(define-open-function (note-file-name [title string?]) string?
-  #:doc "The file name a new note gets."
-  ...)
-```
+| In the kernel now | Proposed |
+|---|---|
+| Store and commits; the registry and the rule for who wins; owners and the one invoker; handing out access and approval; the loop and Stop; the loader | **Stays.** Each is what the other parts are kept apart by. If a part could replace one, it could give itself anything |
+| The text kind of document | Out, as a kind like any other. The kernel asks a kind how a position moves through a change |
+| The settings kind and its reader | The kind goes out. Looking up a setting stays, since the choice of a provider is one |
+| Grouping of undo steps | The rule goes out; the history stays |
+| Recording and playing back steps | Out, to the recording service. That a run can be written as data stays |
+| Names of keys; the richer looks of values | Out, to the keys service and the shell |
+| The safe write of a file (specified, not built) | Out, to a **files** part, which alone holds access to the disk and hands out narrower access. The shipped one stays as the fallback |
 
-- Built-in features use it at their joints: how a name is made, how rows are sorted, what a page of settings holds, how Explain writes its page. #842's count
-  shows which joints extensions need first.
-- It is what the parts of RALLY-REVIEW.md §2 become that are not services yet: settings pages, Explain, recording, and *when* to save. So
-  they can be replaced from the first day. The write itself stays with the kernel.
-- Wraps have to work on every entry that holds a procedure, as KERNEL.md §6.5 says. In the code only `private/command.rkt` applies them.
-- Not on the path of a key press unless measured there.
+What stays closed can be read, and changed by building your own Rackmac. As with a kernel, that takes a restart.
 
-**B. Patches.** "Change This Definition…", offered beside Show Definition on Rackmac's own source, puts the definition in a file of yours:
+## 5. The proposal
 
-```racket
-#lang rackmac/patch
-(patch rackmac/ext/tables/csv
-  (define (quote-cell s) ...))     ; stands in for the definition of that name
-```
+### 5.1 One way in, and access by name
 
-- It is your code: approved by content hash, listed, shown in Explain ("changed by your patch, tables-fix.rkt line 3"), and gone when you turn it off.
-- A patch records the hash of the definition it replaces. After an update that changed it, the patch is not applied, and you are shown both.
-- How: the module is compiled from its source with your definition in place, and it and what requires it are loaded again. Rally does this for a
-  program being written (its `private/live-loader.rkt`). **To be tried first:** whether that works for a feature with open documents, and how long
-  it takes. If not live, it applies when the feature is loaded again, or at the next start.
-- The console can enter a module in the same way, to read its variables and call its functions.
-- It covers built-in features, the services' defaults and the shell. It does not cover the kernel (section 4).
+Each part has a manifest: what it **provides**, what it **needs**. Shipped parts have one too, approved with Rackmac. TRUST.md §9.3 gets these kinds of access, beside
+folders and the network:
 
-**C. Live changes have a home.** What Run Selection registers belongs to an owner "Changes made live". A list shows them, with **Keep** (puts the code in a file
-of yours) and **Undo All**. In Emacs such changes work until the restart and nobody can say what they were.
-
-**D. The window.** What stands round the documents becomes entries too: `window-part`, with a place (above, below, left, right) and a view. Tabs, bars
-and status are the built-in ones. So your code can take one away, move it or add one.
-
-**E. Building on others.** A manifest may name another extension's **interface**: its registry kinds and named functions, by its identity and a version. Calls
-go through the registry, so each side runs as itself with its own limits, and nothing is lent. Code that only computes can be a **library
-unit** in the restricted language: it holds no capability, and its hash is part of the hash of whoever uses it.
-
-## 4. What stays closed, and why
-
-| Closed | To whom | Why |
+| Access | Lets a part | Shown as |
 |---|---|---|
-| Replacing, wrapping or shadowing what others registered; patches | Downloaded code that you have not trusted | A wrap on Save or on a key sees and decides what you do. That is the reason of entry 9 for services, and it holds for commands. Adding stays free. You can trust the extension, and then it may |
-| Approving code | All code | An approval that code can give protects nobody. No entry, wrap or patch reaches the prompt or the trust store |
-| Stop, safe mode, the shipped Explain, the safe write of a file | Entries, services, patches | They are how you get back from a mistake in your own code |
-| The kernel's own modules | Patches | It holds the live state, and the approval check itself. You may read it, and build your own Rackmac from the source |
-| The folders never granted (TRUST.md §9.5) | Downloaded code that you have not trusted | As decided |
+| `provide` a service | Stand in for that one | "Replace the picker. It sees all you search for" |
+| `wrap` or replace a named entry | Go round it, or take its place | "Change what Save does" |
+| `call` another part's command or function | Have it run | "Run Export to PDF" |
+| `window` | Put a part in the window's arrangement, or move one | "Change the window's layout" |
+| `internals` | Use or patch what has no promise (5.3) | "Change how Tables works inside" |
+| `everything` | All you can do yourself | "Full access" |
 
-**What this does not promise.** Code you approved can do whatever you can, so it could get round these by force, for example through a
-foreign call. TRUST.md says so already. The list above says what Rackmac offers no way to do, so that it cannot happen by accident or unseen.
+- **This would change entry 9** (only trusted code may provide a service) to "code that was given that access". Today, to try another picker you have to trust it
+  with your files and the network as well. Giving it the picker alone is less power, not more. Entry 9's reason stays true and has to be said in the
+  prompt: a provider of keys or saving sees everything that passes through, and inside one process its limits stop mistakes and not an attacker.
+- **Calling is an access too**, or a part with little power borrows that of a part with much. A command that touches nothing but its
+  arguments can be open to all. The rest need `call`.
+- **Your own code keeps full power** after one approval (entry 5). A file of yours may ask for less, and then a mistake in it reaches less.
+- **Shipped parts are loaded as parts**, each with its own owner, from the moment they are ported. Those that need little are written in
+  the restricted language, since only there is the access enforced. Ordinary Racket code can only *say* what it needs.
 
-**What in security gets stricter.** By the code, a confined extension is refused only a service and a service's slot. It may register a wrap on any
-command, or a command of the same name with a narrower scope, which then wins over the built-in one. The first row above closes that (#936). It should be
-closed before `function` entries exist, since they would open more to it.
+### 5.2 Everything has a place where it can be replaced
 
-**What in security stays the same.** Patches add no new power: your approved code can already do anything. They add a proper way, which is listed and
-can be undone.
+- **Named functions.** A registry kind `function`: a name, a contract, a procedure, looked up when it is called. It has no state and no slot, so it is
+  far less than a service. Features use it at their joints: how a new note is named, how rows are sorted, what Explain writes. Wraps go round it. In the code
+  only commands apply their wraps; every entry with a procedure should, as KERNEL.md §6.5 says.
+- **The window.** What stands round the documents becomes entries: tabs, bars, status, panels, the area of documents. SERVICES.md §11 left the
+  window out, so this changes it. The approval prompt is not one of them.
+- **The editor's text pane** becomes the view that a kind of document names, so a kind or your code can name another.
+- **Saving.** RALLY-REVIEW.md proposed that it cannot be replaced. By Marc's principle that turns round: *when* to save, *where* copies go and *how long* they
+  stay can be replaced. The shipped recovery copies go on beside it until you turn them off yourself, so a bad replacement loses no work.
+- **Parts building on parts.** A manifest may name another part's commands and functions, and needs `call` for them. Each side runs as itself. The documents disagree
+  today: KERNEL.md §12.4 says one extension never requires another, and a decision of 2026-12-21 lets it require the other's `api.rkt`. This would replace both.
 
-## 5. Is everything still text?
+### 5.3 Changing the inside of a part
 
-**Yes by rule:** every value must be able to show itself as text (`present-text`), and Copy and Find work on that. Four of the
-answers below are not good enough yet.
+In Emacs you can redefine any function while it runs. Here a function inside a module is fixed when it is compiled. Two ways open that:
 
-| Surface | Shown as text | Edited as text | The object at the same place |
+- **A patch.** "Change This Definition…", beside Show Definition, puts one definition in a file of yours. Explain shows it, and turning it off undoes it. It keeps the hash of what
+  it replaces: after an update that changed that, it is not applied, and you see both.
+- **Customize a Copy** (#840), for changing a part a lot.
+
+A patch makes a *patched copy* of the part, which takes its place; the shipped one stays as the fallback. So a patch reaches no kernel module, trust store, approval
+prompt or shipped Explain, and safe mode applies none.
+
+**To be tried first:** whether a part with open documents can be loaded again in place. Rally does it for a program being written, with a loader that is
+private to Rally, and the kernel may not require Rally. So Rackmac's own loader would have to compile without constants. The trial also measures that against the 50 ms
+for loading the built-ins. If it fails, a patch applies at the next start.
+
+**Changes made live** by Run Selection belong to an owner of that name: a list shows them, with Keep and Undo All.
+
+### 5.4 What nothing can replace
+
+| | Why |
+|---|---|
+| Giving access: the prompt and the store of approvals | Code that can approve itself has every access |
+| Stop, safe mode, the shipped Explain | They are how you get back from a mistake in your own code |
+| The rest of what stays in the kernel (section 4) | It is what keeps the parts apart |
+
+You can still add your own Explain beside the shipped one. Code with full access could get round all this by force, for example through a foreign call. The design offers no
+way to do it, so that it does not happen by accident or unseen.
+
+## 6. Where a real boundary is worth it
+
+| Separation | Holds against | Not against | Cost |
 |---|---|---|---|
-| Plain text, code | It is text | Directly | The document, a range; links and the like where a kind marks them |
-| Markdown note | Its source | Directly. Tables in the grid, or as source in Source view | Tasks, links, headings |
-| Word document | Yes, but what the text says about tables, pictures and deletions is **not specified** (gap 1) | The words directly, since the text is the document (entry 20). The formatting: no | **Not specified** (gap 2) |
-| Table in a note or Word file | As above | In the cells | Cell, row, table: **not specified** (gap 2) |
+| **In one process**, by owner and restricted language | A part's errors, endless loops, too much memory, access by accident | An attacker who finds a hole in the language or in Racket; a crash in native code; a freeze of Racket itself | Little. Calls into confined code change thread |
+| **A Racket place** | Also shared data and most freezes of its code | A crash in native code, and an attacker as above: it is the same process | Everything is copied. No drawing from there |
+| **A process of its own**, with the system's sandbox | Also crashes and attackers | What it was given access to | The most: copying, starting it, and a sandbox for each system |
+
+| Part | Proposed |
+|---|---|
+| Keys, picker, menus, panels, editor, kinds of document | **In the process.** They run at each key or draw, and share values that would have to be copied |
+| Heavy work: search, spelling, word counts, reading a large file | **A place**, as specified. For speed, not for safety |
+| Extensions you do not trust at all | **A process**, which answers #913. The messages are the same as for a place (TRUST.md §12) |
+| Native code that reads files from strangers, such as PDF and pictures | **A process**, once Rackmac opens many of them. This is where a crash or an attack is most likely. It is Rally's code, so it is a point for Rally |
+| Programs, such as language servers | A process already |
+
+Here Rackmac differs from the Hurd, on purpose. There each part is a process, and the messages between them cost time. Rackmac keeps the shape, contracts and access, and puts
+the wall only where it earns its cost. Since parts talk through contracts and immutable values, one can move behind a wall later.
+
+**A restart keeps your work**, because documents, undo and settings are in the kernel's value. A part loses only what it kept to itself, such as which rows were open.
+
+## 7. What this does to downloaded code
+
+It can be given more, and by default it has less. Three holes in the code have to close first: #936 (wrapping and shadowing), #937 (running anyone's command) and
+#919 (reading every document). A narrower scope wins before who registered (entry 13), so a downloaded command limited to notes would beat the built-in one there; with
+the access `wrap` that is refused unless you gave it. The order itself stays.
+
+## 8. Is everything still text?
+
+**Yes by rule:** every value must be able to show itself as text (`present-text`), and Copy and Find work on that. These are the answers for each surface:
+
+| Surface | As text | Edited as text | The object at the same place |
+|---|---|---|---|
+| Plain text, code | It is text | Directly | The document, a range |
+| Markdown note | Its source | Directly; a table in the grid, or in Source view | Planned: tasks, links, headings |
+| Word document | The text is the document (entry 20). What a copy says about tables, pictures and deletions is **not specified** (gap 1) | The words, directly. Formatting: no | **Not specified** (gap 2) |
+| Table in a note or Word file | As above. Needs Rally 0.11 | In the cells | **Not specified** (gap 2) |
 | CSV | It is text | Directly, or in the grid | Cell, row |
 | Workbook | A sheet as lines with tabs | **No reader planned** (gap 4) | Cell, row |
-| Panels, lists, the picker | One line for each row | **Only if the value has a home, and by the rules a panel's has none** (gap 3) | The row's value |
+| Panels, lists, the picker | A line for each row | **No**: a panel's value has no home (gap 3) | The row's value |
 | Settings, shortcuts | Yes | Yes | The setting |
-| Explain, Activity, results of a command | Yes | No: nothing owns them. Open as Document gives a copy | The values in them |
+| Explain, results of a command | Yes | No. Open as Document gives a copy | The values in them |
 | Menus, bars, dialogs | The words, for a screen reader; not as one text (gap 5) | No | The command |
 | Pictures, PDF | A description; a PDF's own text | No | The picture, the page |
-| Passwords, the approval prompt | Never a password. The prompt can be read, and only you can answer it | No | None |
 
-In the new shell, panels have Copy, Select All and Find. Open as Document, Edit as Text and View as Text are specified and not built (#894), and the test
-that holds every surface to the rule is not written (#844).
+Built in the new shell: Copy, Select All and Find on panels. Specified and not built: Open as Document, Edit as Text, View as Text (#894), and the test that holds every
+surface to the rule (#844).
 
-## 6. Closing the gaps
+## 9. Closing the gaps
 
-**1. What the text of a Word document says.** Commands work on the document's characters, which include breaks of cells and a stand-in for a picture. What you
-copy, find or open as text is made from them:
+1. **What a Word document's text says.** Commands and Find work on the document's own characters. What you *copy or open as text* is made from them: a paragraph is a line, a row a
+   line with tabs, a clause has its number, a picture its description, footnotes stand at the end, and words marked as deleted are left out. Find skips deleted
+   words unless asked. This needs the kernel to ask the *kind* of document for its text; now every text document answers with its bare characters. It is the
+   change that RALLY-REVIEW.md calls `#:encode`. A view that shows formatting as codes, like WordPerfect's Reveal Codes, can come later.
+2. **The text and the object at one place.** A kind of document answers what is at a position, from the inside out: link, cell, row, table, section. A command's subject keeps `focus`, the
+   innermost, and gets `around`, the others. So with the caret on a link in a cell, Open Link gets the link and Sort Table the table, and both can ask for the
+   selected characters. A downloaded command gets only the arguments it declared.
+3. **A text view that is alive.** `present-spans` gives a value's text with the range of each part; the kernel makes it for every value with parts. Then View as Text turns
+   a panel or a result into text where you move and search as in any text, and the line at the caret *is* the row, with its menu and commands. For Edit as Text a panel names a home: a
+   function from the old and new value to changes or commands. So editing a list of files renames them, shown first, and applied when you say so (entry 12).
+4. **A workbook's sheet** gets a reader for its text, with formulas as typed. If the rows no longer match, it says so and changes nothing.
+5. **The window as text.** "Show Window as Text" gives what is on screen in order, from what Rally tells a screen reader. Without passwords, read-only, and an access of
+   its own for a part, since it reads everything.
 
-- a paragraph is a line; a row is a line with tabs between its cells; the number of a clause stands before it, as it does on screen;
-- a picture or an object is its description in brackets; a footnote's text stands at the end;
-- words that Track Changes marked as deleted are left out, and inserted ones are in: the text as it would be if accepted. Find looks there too, and
-  has a choice to include deleted words;
-- each piece knows the place it came from, so a hit in Find or a click in the text leads back.
+So it would be as simple as in Emacs to get at the text of anything, and the object stays behind it. For lists it is one command more, View as Text.
 
-A Markdown note's text is its source, also when a table in it is shown as a grid. In code today `present-text` of a text gives its characters, so both kinds
-need their own.
+## 10. Order
 
-A read-only view that also shows formatting, comments and marks as codes in the text, as WordPerfect's Reveal Codes did, can be added with no change to
-this. For contracts it would be worth having.
+Nothing starts before Rally 0.10 is out. The steps are those of RALLY-REVIEW.md §6.
 
-**2. The text and the object at one place.** Two additions to the subject that a command gets:
+| Step | What |
+|---|---|
+| 1 | Close #936 and #937; repair unloading (#935). Load the shell's parts as parts, each with its owner: cheapest now, while there are few |
+| 2, 3 | Named functions; wraps on every entry. The picker is the first part with a manifest and only the access it names. `around`, `present-spans`, View as Text |
+| 4 | Studies: loading a part again in place; what calls into confined code cost; positions between a Word document and its text |
+| 5 | The window's parts; homes for panels and Edit as Text |
+| 6 | The text of a Word document |
+| After #896 | Patches, Customize a Copy, the list of live changes |
+| 11 | Access by name for downloaded parts; the separate process |
 
-- A kind of document answers **what is at this place**: a list from the inside out, such as link, cell, row, table, section, document. An extension can add
-  to it for any kind, by an entry.
-- `subject` keeps `focus`, the innermost, and gets `around`, the others. An argument taken from the subject looks outwards until a type fits. So with the caret on a
-  link in a cell, Open Link gets the link and Sort Table gets the table, and both can ask for the characters selected.
-
-A command of a downloaded extension gets only the arguments it declared, never `around` as a whole, or it would be handed the document each time. The same holds
-for the workspace in its context, which is #919.
-
-**3. One text view for everything, alive.** Today View as Text and Open as Document give a plain copy: the rows' values are lost. Proposed: `present-spans`
-beside `present-text`, which gives the text with the range of each part. The kernel makes it for every value with parts, so nobody has to write it.
-With it:
-
-- **View as Text** turns a panel, a table or a result into a text view where you move, search and select as in any text, which follows the original, and
-  where the line at the caret *is* the row: its menu, its commands and Return work. This is what makes an Emacs buffer good, and it keeps the object.
-- **Edit as Text** (applied when you say so, as decided) works where a value has a **home**. A panel's value has no home by PRESENTATIONS.md §5.2, though
-  §7.5 promises renaming files by editing their list. So a panel's entry may name one: a function from the old and the new value to
-  transactions, or to a command to run, such as Rename. A change on disk is shown before it is done, because undoing it is another rename.
-- A home is code of the panel's owner, with its owner's capabilities: a downloaded extension's home can rename only where it was given the folder.
-
-**4. A workbook sheet** gets a reader for its text with tabs, with formulas as typed. Formats, widths and merged cells are kept by place, and a text whose
-rows no longer match says so and changes nothing.
-
-**5. The whole window as text.** "Show Window as Text" gives all that is on screen, in order, with menus and bars, from what Rally tells a screen reader.
-It is read-only, leaves out passwords and the approval prompt, and is for the person and for trusted code. To a downloaded extension it would be reading
-everything.
-
-## 7. What this costs, and the order
-
-Nothing starts before Rally 0.10 is out (entry 19). The steps are those of RALLY-REVIEW.md §6.
-
-| | With step | |
-|---|---|---|
-| Refuse wraps and shadowing by confined code (#936) | 1 | Small, in `register!` |
-| Wraps on every entry; the `function` kind | 2 | Small. Built-ins use it as they are ported |
-| `around`, `present-spans`, View as Text on panels | 3 | With the picker and Find, which read the same things |
-| Trial: patching a running feature | 4 | A study. It decides between live and at the next load |
-| `window-part`, homes for panels, Edit as Text | 5 | With Tables |
-| The text of a Word document, and what is at a place in it | 6 | Part of the Word kind |
-| Customize a Copy, patches, the list of live changes | After the API review (#896) | They need the loader for your own code |
-| Extensions that build on others, library units | 11 | With Trust |
-
-## 8. What Marc decides
+## 11. What Marc decides
 
 | | Question | Proposed |
 |---|---|---|
-| 1 | May your own approved code change definitions inside Rackmac's features, knowing that an update can break it? | Yes, all but the kernel |
-| 2 | Must a downloaded extension be trusted before it may change or wrap a command that it did not make? | Yes. Without it, it can only add |
+| 1 | Does access go by what each part was given, for shipped parts too, in place of entry 9's "only trusted code"? | Yes |
+| 2 | Does a wall of its own process go only round code you do not trust and native readers of strangers' files, with the rest in one process? | Yes |
+| 3 | May your own code patch definitions inside a part, knowing that an update can stop the patch? | Yes |
+| 4 | Can saving be replaced, with the shipped recovery copies going on beside it? | Yes. This turns round RALLY-REVIEW.md, question 4 |
+| 5 | Can the window's arrangement be replaced? | Yes |
+| 6 | May extensions build on each other, through commands and functions they name? | Yes |
+| 7 | Does copied text leave out words that Track Changes marks as deleted? | Yes |
 
-The rest follows from these or is how to build it. Marc can overrule any of it.
+1 and 2 shape the rest, and are needed before step 1. The others can wait for their step.
