@@ -6,7 +6,7 @@
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/test.rkt" click! find find-all headless-down! headless-move! headless-up! make-headless press! root-focused)
+         (only-in "../../rally/test.rkt" click! find find-all headless-down! headless-move! headless-up! make-headless press! root-focused [type! type-text!])
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
@@ -145,6 +145,22 @@
   (define before (value-of view))
   (for ([width '(0 1/2 65536 60000)]) (check-true (refused? view 'resize-picture width)))
   (check-equal? (value-of view) before "no such width")
+  (close-all!))
+
+;; From the menu, with what is typed after the width that is proposed.
+(define (resize-by-typing! view typed)
+  (void (run! view 'resize-picture))
+  (define field (until "the question" (lambda () (window-run-frame! shell) (let ([all (find-all shell #:name #rx"^New width in pixels")]) (and (pair? all) (last all))))))
+  (check-true (says? #rx"New width"))
+  (for ([_ 5]) (press! field 'backspace))
+  (type-text! shell typed)
+  (press! shell 'enter)
+  (frame!))
+(test-case "the width is asked for in the window"
+  (define view (opened "asked.png" png))
+  (void (shown-size view))
+  (resize-by-typing! view "80")
+  (until "the new size" (lambda () (equal? (shown-size view) '(80 40))))
   (close-all!))
 
 (test-case "a photo that its camera turned is changed as it shows"
