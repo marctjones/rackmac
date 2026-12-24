@@ -94,13 +94,17 @@
 ;; A key that is bound: Undo and Redo of all that was typed, by turns, to the end of the step that shows it.
 (define bound-keys
   (sort (for/list ([i (in-range 200)])
+          (define before (its-length))
           (define start (now))
           (headless-window-key! window #\z #:mods (if (even? i) '(meta) '(meta shift)))
           (run-host-step! #:timeout 0)
-          (- (now) start))
+          (define took (- (now) start))
+          (when (= before (its-length)) (error 'start "key ~a did nothing" i))
+          took)
         <))
-(until "Undo and Redo" (lambda () (= (its-length) (+ before-typing 400))))
 (row "Undo or Redo by its key: 50%, 99%" (list-ref bound-keys 100) (list-ref bound-keys 197))
 
 (for ([r (in-list (recent-reports 50))]) (eprintf "  ~a ~a: ~a\n" (report-level r) (report-subject r) (report-message r)))
+;; such as a part whose answer was refused, for which the window's own took its place
+(when (for/or ([r (in-list (recent-reports 50))]) (eq? (report-level r) 'error)) (error 'start "an error was reported"))
 (exit 0)

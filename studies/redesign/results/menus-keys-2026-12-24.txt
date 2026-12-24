@@ -21,3 +21,6 @@ A key, the app's own time (rackmac-shell/bench/key.rkt), a note of 100 KB, first
   before     0.198
   after      0.195
   It opens no window, so it does not go through the keys or the menus. Later runs had other work beside them: 0.38 to 0.59 for both.
+
+What the rows go through. A bound key goes through the keymap that the keys part gave, and each was seen to change the text. A typed key is sent
+as text, as the system's text input commits it; the key press before it, which looks once in the same keymap, is not in that row.
