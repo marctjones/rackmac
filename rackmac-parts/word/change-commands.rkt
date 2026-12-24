@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Tracked changes in the Review menu: turned on and off, and accepted or rejected, one by one or all. They also work on a change in the panel
 ;; Comments, by a right click there. With none given it is the one that the caret is in, or all that is selected.
-(require racket/list rackmac/shell rackmac/text "format.rkt" "paragraphs.rkt" "tracked.rkt" "typing.rkt")
+(require racket/list rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "paragraphs.rkt" "tracked.rkt" "typing.rkt")
 (provide add-change-commands! resolved)
 
 (define (add-change-commands! here)
@@ -42,9 +42,7 @@
   (define document (context-value ctx))
   (define-values (from to) (let ([s (context-selection ctx)]) (if note (values (margin-note-position note) (margin-note-position note)) (values (first s) (second s)))))
   (define (resolve! from to)
-    (define change (resolved document from to accept?))
-    (unless change (error "That part of the document cannot be changed here."))
-    (commit-always! ctx label change))
+    (answer! ctx label from to accept?))
   (cond
     [(< from to) (if (null? (changes-in document from to)) (error "There is no tracked change here.") (resolve! from to))]
     [else
@@ -74,9 +72,25 @@
 (define ((all accept? label) ctx)
   (define document (context-value ctx))
   (when (null? (changes-in document 0 (size document))) (error "There are no tracked changes in this document."))
-  (define change (resolved document 0 (size document) accept?))
-  (unless change (error "That part of the document cannot be changed here."))
-  (commit-always! ctx label change))
+  (answer! ctx label 0 (size document) accept?))
+
+;; What is changed inside a field, such as the number that a reference shows, is answered in the file, since no part of a field can be changed in the text.
+(define (answer! ctx label from to accept?)
+  (define document (context-value ctx))
+  (define fields (ranges-in document from to '(word-field)))
+  (define inside
+    (sort (remove-duplicates
+           (for*/list ([p (in-list (changes-in document from to '(inserted deleted word-was)))] [f (in-list fields)]
+                       #:when (and (< (first p) (second f)) (< (first f) (second p)) (or (< (first f) (first p)) (< (second p) (second f)))
+                                   (changeable? document (paragraph-end document (first f)))))
+             (cons (max (first p) (first f)) (min (second p) (second f)))))
+          < #:key car))
+  (define new (if (null? inside) document (remade document (lambda (bytes) (changes-answered bytes inside accept?)))))
+  (define change (resolved new from (max from (+ to (- (size new) (size document)))) accept?))
+  (cond [(and (not change) (null? inside)) (error "That part of the document cannot be changed here.")]
+        [(null? inside) (commit-always! ctx label change)]
+        [change (let-values ([(after _inverse) (change-apply change new)]) (put-in-place! ctx label after))]
+        [else (put-in-place! ctx label new)]))
 
 ;; ---- accepted and rejected --------------------------------------------------------------------------------
 

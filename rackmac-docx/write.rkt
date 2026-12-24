@@ -343,7 +343,9 @@
   (define-values (i a) (place-in given at))
   (define ps (if (string=? s "") given (list-update given i (lambda (p) (struct-copy para p [kids (apart (para-kids p) a)])))))
   (define-values (before from) (split-at ps i))
-  (define (typed p s) (if (string=? s "") p (struct-copy para p [kids (insert-into-kids (para-kids p) a (text->items s))])))
+  (define (typed p s)
+    (define-values (lead others) (if (zero? a) (split-at (para-kids p) (hidden-starts (para-kids p))) (values '() (para-kids p))))
+    (if (string=? s "") p (struct-copy para p [kids (append lead (insert-into-kids others a (text->items s)))])))
   ;; from its last line to its first, each going in front of what was put in before it
   (define pieces (reverse (string-split s "\n" #:trim? #f)))
   (define made
@@ -354,6 +356,12 @@
           (define-values (one two) (split-para (first done) a id paraId #:keep 'second))
           (list* (typed one piece) two (rest done)))))
   (append before made (rest from)))
+
+;; How many pieces at the beginning of a paragraph are to stay in front of what is typed there: those up to the last bookmark of a cross-reference or a table of
+;; contents that begins there, as it is round the whole paragraph.
+(define (hidden-starts kids)
+  (for/fold ([n 0]) ([k (in-list (takef kids x?))] [i (in-naturals 1)])
+    (if (and (eq? (x-name k) 'w:bookmarkStart) (regexp-match? #rx"^_(Ref|Toc)[0-9]" (x-attr k 'w:name ""))) i n)))
 
 ;; ---- links ------------------------------------------------------------------------------------------
 

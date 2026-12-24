@@ -73,7 +73,7 @@ time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
 ## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
-says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file and an old `.xls` are refused with a sentence.
+says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file is refused with a sentence. An old `.xls` is read by `rackmac-old-office` ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
 ## 6. What Rally 0.11 does not draw
 
