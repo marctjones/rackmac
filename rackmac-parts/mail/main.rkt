@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Saved mail (docs/MAIL.md): a message in an .eml file, to read. It is a text, so Find, Copy and links work in it as in any other. An attachment opens
+;; Saved mail (docs/MAIL.md): a message in an .eml file or Outlook's .msg, to read. It is a text, so Find, Copy and links work in it as in any other. An attachment opens
 ;; here when Rackmac has a way to show it, and is saved otherwise: nothing in a message is handed to another program.
 (require racket/list rackmac/documents rackmac/mail rackmac/shell rackmac/text)
 (provide start)
@@ -7,7 +7,7 @@
 (define here (in-kind 'mail))
 (define (start _grants)
   (register! 'document-kind 'mail
-             (make-text-kind 'mail #:files '("*.eml") #:read-only? #t #:doc "A saved message: who, when, its text and what is attached."
+             (make-text-kind 'mail #:files '("*.eml" "*.msg") #:read-only? #t #:doc "A saved message: who, when, its text and what is attached."
                              #:empty empty-mail-document #:decode read-mail-document
                              ;; it cannot be changed, so what it came from is what it is
                              #:encode (lambda (document _file) (mail-document-file document))))

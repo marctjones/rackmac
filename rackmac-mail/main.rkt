@@ -1,11 +1,11 @@
 #lang racket/base
-;; A saved message (.eml: RFC 5322 and MIME, RFC 2045 to 2049): who, when, what about, the text, and what is attached. Read only.
+;; A saved message (.eml: RFC 5322 and MIME, RFC 2045 to 2049; Outlook's .msg is read in outlook.rkt): who, when, what about, the text, and what is attached. Read only.
 ;;
 ;; Every message is somebody else's, so it may be made to do harm. Nothing here opens, fetches or writes anything. The file is gone through from its
 ;; beginning to its end once for each level of parts inside parts, of which there are few, and an attachment is a place in the file until it is asked for.
-(require racket/contract/base racket/list racket/string "decode.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-compound/main.rkt" "decode.rkt" "message.rkt" "outlook.rkt")
 (define place/c exact-nonnegative-integer?)
-(define how/c (or/c 'base64 'quoted-printable 'none))
+(define how/c (or/c 'base64 'quoted-printable 'none 'stream 'message))
 (provide
  (contract-out
   ;; bodies: what is to be read, in order, each (cons 'plain string) or (cons 'html string). missing: sentences for the person about what is not here.
@@ -13,19 +13,16 @@
                 [missing (listof string?)])]
   ;; name: as the message says it, which may be anything, or #f. type: such as "image/png". size: about how many bytes. inline?: a picture in the text.
   [struct attachment ([name (or/c #f string?)] [type string?] [size place/c] [inline? boolean?] [from place/c] [to place/c] [how how/c])]
+  [attachment-bytes (-> bytes? attachment? bytes?)]     ; its content, from the bytes of the message. Raises exn:fail:user for a damaged one
   [read-mail (-> bytes? (or/c mail? string?))]                                ; a string says for the person why it cannot be read
   [mail-header (-> mail? string? (or/c #f string?))]                          ; by its name in small letters; decoded, in one line
   [mail-headers-named (-> mail? string? (listof string?))]
   ;; From when it was sent, as its header has it, to seconds as current-seconds gives them; #f for what is no date.
   [parse-mail-date (-> string? (or/c #f exact-integer?))]))
 
-(struct mail (headers bodies attachments missing) #:transparent)
-(struct attachment (name type size inline? from to how) #:transparent)
-
 (define most-headers 1000000)      ; bytes, of one part
 (define most-parts 1000)
 (define deepest 20)
-(define most-text 4000000)         ; characters, of all bodies
 
 (define (mail-headers-named m name) (for/list ([h (in-list (mail-headers m))] #:when (string=? (car h) name)) (cdr h)))
 (define (mail-header m name) (let ([all (mail-headers-named m name)]) (and (pair? all) (car all))))
@@ -57,16 +54,14 @@
 (define (finish found) (for/list ([f (in-list (reverse found))]) (cons (car f) (apply bytes-append (reverse (cdr f))))))
 
 (define (raw headers name) (let ([h (assoc name headers)]) (and h (bytes->text (cdr h) #f))))
-;; In one line, and without what changes the direction or cannot be seen: with it an address can be made to look like another.
-(define (clean s)
-  (define seen
-    (for*/list ([c (in-string s)] [kind (in-value (char-general-category c))] #:unless (eq? kind 'cf))
-      (if (memq kind '(cc zl zp zs)) #\space c)))
-  (string-trim (regexp-replace* #rx"  +" (list->string seen) " ")))
-
 ;; ---- parts ------------------------------------------------------------------------------------------
 
-(define (read-mail bs)
+(define (read-mail bs) (if (compound-file? bs) (read-outlook bs) (read-internet-mail bs)))
+(define (attachment-bytes bs a)
+  (define-values (from to how) (values (attachment-from a) (attachment-to a) (attachment-how a)))
+  (if (memq how '(stream message)) (outlook-attachment bs from how) (decode-bytes bs from to how)))
+
+(define (read-internet-mail bs)
   (define n (bytes-length bs))
   (define start (if (regexp-match? #rx#"^\357\273\277" bs) 3 0))
   (define-values (headers _body) (headers-in bs start n))
@@ -76,13 +71,7 @@
     [else
      (define-values (items missing) (walk bs start n))
      (define-values (bodies attachments) (partition pair? items))
-     (define-values (kept cut?)
-       (for/fold ([kept '()] [left most-text] #:result (values (reverse kept) (< left 0))) ([b (in-list bodies)] #:break (< left 0))
-         (define long (string-length (cdr b)))
-         (values (cons (if (> long left) (cons (car b) (substring (cdr b) 0 left)) b) kept) (- left long))))
-     (mail (for/list ([h (in-list headers)]) (cons (car h) (clean (decode-words (bytes->text (cdr h) #f)))))
-           kept attachments
-           (append (if cut? '("The message is very long. Only its beginning is shown.") '()) missing))]))
+     (make-mail (for/list ([h (in-list headers)]) (cons (car h) (clean (decode-words (bytes->text (cdr h) #f))))) bodies attachments missing)]))
 
 ;; What the part from here to there has: bodies and attachments in order; and what is missing.
 (define (walk bs from to)
