@@ -411,6 +411,29 @@ features (TEXT-ENGINE, MARKDOWN, TABULAR) still tell of the limits they were mea
 
 **Where.** The project chat, 2026-12-24: the owner's "Remove "limits" just compare against past results going forward" (14:07 UTC).
 
+## 25. The order after the core: a notes editor, a simple Word editor, the common formats, then the fuller Word editor (2026-12-24)
+
+**Decision.**
+
+1. **The MVP is a notes editor that can be changed while it runs**, without Word files. In it: Markdown notes, formatted or as source, in tabs with a
+   folder panel; Find, undo, saving and crash recovery; a picker for every command, which can also show what a command does; writing one's own command,
+   approving it and loading it again without a restart; replacing a built-in part, such as the picker, with Stop and safe mode as the way back.
+2. **The tests may run once, when the MVP is assembled.**
+3. **The order after it:** the simple Word editor early, then the other file formats, the most common first, then the fuller Word editor.
+4. **For every heavier format, reading comes first and editing after.** What is drawn should be very good and need not be perfect. Editing is what ordinary
+   office professionals use. Matching other programs is not a goal, and advanced editing is left out on purpose.
+
+**Reason.** Advanced editing features make a program more complicated and harder to use. The work should not get stuck on perfecting the heavier editors.
+
+**Replaces or amends.** The order of REDESIGN.md §11 as entry 22 adopted it, and of RALLY-REVIEW.md §6. The scope in entry 19 and "Word before the Library" in entry 20
+stand. The deferral of PowerPoint, Keynote and ODP (2026-12-21, recorded in #726) is not mentioned in the message; [FORMATS.md](FORMATS.md) proposes to end it for PowerPoint.
+
+**Chosen by Claude, not by the owner.** The order of the formats among themselves, and what each one gets (FORMATS.md). Where the rest of the plan goes: text everywhere and
+changing it live after the simple Word editor, the Library after the common formats are readable. That entry 19's group "for contracts and policies" belongs to the fuller Word editor.
+
+**Where.** The project chat, 2026-12-24: the owner's "Yes and Yes" (15:25 UTC) to "is a notes editor you can change while it runs the right MVP" and "may I run the
+tests once when the MVP is assembled", and the rest of the same message.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

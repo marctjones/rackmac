@@ -1,0 +1,71 @@
+# File formats: the order, and what each one gets
+
+_**Proposed by Claude on 2026-12-24, not yet decided by Marc.** What Marc decided is in [DECISIONS.md](DECISIONS.md), entry 25: the simple Word editor early after the MVP, then the other
+formats with the most common first, then the fuller Word editor; reading first, then the editing ordinary office work needs; very good drawing, not perfect; no parity. Nothing here is
+built, run or measured. How common a format is, is a judgement: a web search found no figures for ordinary office files. Lines of code were counted on this day and include tests where a package has them._
+
+## The order
+
+| | Format | Why here | Can start |
+|---|---|---|---|
+| – | **Word, simple** (.docx) | Decided | After the MVP; tables with Rally 0.11 |
+| 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | At once |
+| 2 | **PDF** | Probably what office workers open most. Second only because its reader has to wait for Rally's sandbox; if that is there first, PDF goes first | With Rally's sandbox (rally #414), which Marc placed in a release of its own after 0.12, with a security review. No date. Pictures and PowerPoint need not wait for it |
+| 3 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | At once |
+| 4 | **PowerPoint** (.pptx) | Common, and the largest of the four to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept |
+| – | **Then editing**, in the order Excel, PowerPoint, PDF | All four are readable before any gets more editing | |
+| – | **Word, fuller** | Decided: after the other formats | With pages in Rally (rally #436) |
+| 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after |
+
+**PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. "The most common file formats first" is read here as ending that for PowerPoint. Keynote and ODP stay late.
+Markdown slides, diagrams and charts (milestones 108 and 110) are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 3 and 4 use.
+
+## What each one gets
+
+**CSV and Excel.** Milestones: #895 and #729, then #735 and #598.
+
+- *Read well:* every sheet, with values as Excel shows them (dates, currency, percent), column widths, merged cells, bold, fills and borders, frozen headings, and formulas with their last result. Charts show as a placeholder at first.
+- *Edit:* values and simple formulas, rows and columns, sort and filter, fill down, number format, bold and fill, a new sheet. Sums, averages, conditions and lookups are worked out again; a formula Rackmac cannot work out is kept and marked.
+- *Left out:* pivot tables, macros, making charts, conditional formatting rules, data connections.
+- *Needs:* merged and styled cells and rows of different heights (rally #105, in 0.11). Frozen columns, and a cell whose edited text differs from the shown one, are in no Rally release (rally #105 names both as left out). No native library.
+- *Have:* the table model (1,155 lines) and the CSV reader, writer and commands (2,150, in the old core), and `rackmac-docx`'s way of keeping a package's untouched parts. No Excel reader. `simple-xlsx`, which #598 suggests weighing, would be a new dependency; a reader of our own is proposed.
+
+**PDF.** #224, #736.
+
+- *Read well:* sharp pages at any zoom, quick scrolling in long files, Find, selecting and copying text, links, the outline, going to a page, printing.
+- *Edit:* highlight, a note, filling in a form, and taking out, turning or joining pages.
+- *Left out:* changing a PDF's text, redaction, certificates for signing, reading scans (OCR).
+- *Needs:* PDFium, built for the three systems, in a sandboxed process (rally #414). **PDFium is approved for drawing only** (2026-12-20). Editing through it needs Marc's word when that step comes, and a check: its public functions for annotations are partly marked experimental, and whether they cover highlights and forms was not confirmed.
+- *Have:* writing PDF. Nothing that reads one.
+
+**Pictures.** #746, the light edits of #747.
+
+- *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, Word files and slides.
+- *Edit:* crop, turn, resize.
+- *Left out:* layers, filters, drawing. SVG comes later, since Rally does not read it (#748).
+- *Needs:* nothing new. Rally decodes pictures inside the window's process today; moving that to the sandboxed process is wanted once it exists.
+
+**PowerPoint.** #743, #740, the smaller part of #742.
+
+- *Read well:* each slide drawn with its theme, text in place, pictures, shapes and tables; thumbnails, notes, and showing it full screen. Charts and SmartArt show the picture kept in the file where there is one, else a placeholder.
+- *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture.
+- *Left out:* animations and transitions, editing masters and themes, drawing shapes, video.
+- *Needs:* editing text at its place on a drawn slide, to be checked against Rally when it comes. No native library.
+- *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). No PowerPoint reader.
+
+**Rarer, in this order, to read only; each can be saved as Word, Excel or a note.** None needs a native library.
+
+| | Reading it well | Needs |
+|---|---|---|
+| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices, and it has no issue yet. No sending, no mailbox | HTML reading; `.msg` also #604 |
+| **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts | Rally reads both for the clipboard, tables too; to be checked before writing another reader |
+| **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views | Nothing |
+| **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look | The container reader, #604 |
+| **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values. Apple publishes no description of these files | The container reader, #603 |
+
+## Rules for all of them
+
+- **What cannot be shown or edited stays in the file, and Rackmac says so.** A file saved without an edit keeps every part it had.
+- **Readers written in Racket have limits** on size and depth (#861 for Word) and run away from typing, in a place when the file is large. **Native readers run in the sandboxed process** (entry 21).
+- **Fonts decide much of the look.** Office's own fonts are missing on a computer without Office. Which free fonts of the same widths to use is open and matters for Word first.
+- **LibreOffice, Apple's apps and Office are references for tests only**, never needed to open a file (2026-12-20).

@@ -35,6 +35,18 @@ the handoff to those colleagues painless in both directions.
 6. **Trust the tool:** nothing is lost on a crash, files changed elsewhere are noticed, everything is plain files
    that sync, back up and open anywhere.
 
+## What comes first
+
+The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the steps are in [REDESIGN.md](REDESIGN.md) §11):
+
+1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
+   built-in parts that can be replaced. No Word files, tables or Library yet.
+2. **A simple Word editor**, early after it.
+3. **The other file formats, the most common first.**
+4. **The fuller Word editor**, with pages.
+
+The rest of this page describes the whole product, not the MVP.
+
 ## The default experience
 
 Shortcuts below are written with the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux (`Mod` in the code).
@@ -58,10 +70,10 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the organization's template if one is set) and
 reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
-system's print dialog can save a PDF too. A `.docx` that comes back is imported as a Markdown note with headings, lists and
-tables intact. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
-text into an Outlook reply. Conversion uses pandoc when it is installed (the app finds it; Export items explain
-how to install it otherwise) and Racket's own PDF output always.
+system's print dialog can save a PDF too. A `.docx` that comes back opens as a Word document, is corrected in place and is
+saved as Word (from the simple Word editor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
+text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20). The old core still uses pandoc
+for some of it, until #613.
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
 coloring; the Format group gives way to Run (Racket) or Run in Terminal (Python); "Review (read-only)" locks the
@@ -82,8 +94,11 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   2026-12-13), from one token module, light and dark; no `racket/gui` (owner, 2026-12-21).
 - **Calm and safe.** Status messages and an information bar instead of modal errors; autosave and recovery; a
   banner when a file changes on disk.
-- **Optional tools stay optional.** pandoc is used when present, never required to write, search or make a PDF;
-  a Racket library is preferred when it gives the better experience.
+- **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
+  (owner, 2026-12-20). PDF is the exception: PDFium draws it.
+- **Read well first, then edit what office work needs** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 25). For Word, Excel, PDF and PowerPoint, a file first opens and
+  looks very good, though not perfect. Then come the edits that ordinary office professionals make. Matching the other program is not a goal.
+  Advanced editing is left out on purpose, because it makes the program harder to use. What Rackmac cannot show or edit stays in the file, and it says so.
 - **Fully cross-platform.** Rackmac is an improved Emacs used as a platform for building office-worker apps, and it
   runs on macOS, Windows and Linux as equal targets (owner, 2026-12-19). A feature is done when it works on all three.
   A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
@@ -93,9 +108,9 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## What it is not
 
-- **Not a Word replacement.** No page layout or styles galleries. Word stays the drafting and negotiation tool
-  for what Rackmac does not model; Rackmac opens and edits a `.docx` within a subset
-  ([RICH-DOCUMENTS-DESIGN.md](RICH-DOCUMENTS-DESIGN.md) §3) and hands the rest to Word.
+- **Not a replacement for all of Word, Excel, PowerPoint or Acrobat.** A simple Word editor comes early, and a fuller one with pages, headers and footers
+  after the other common formats (DECISIONS.md, entries 19 and 25). Never: mail merge, macros, text boxes, WordArt, complex columns. What the other
+  formats get and leave out is proposed in [FORMATS.md](FORMATS.md).
 - **Comments and tracked changes stay in their own formats** (decided 2026-10-18, DESIGN.md §1 item 8). Rackmac
   never writes a comment or tracked change into a Markdown note. In formats that carry them natively (.docx,
   Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own
@@ -107,8 +122,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   documents never loads it or sees it, and it costs no start-up time when off. Plan:
   [Rackmac plan: a home for extension developers](https://claude.ai/artifact/GJ4i2SBNDCK9AXTo2HtmyL).
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
-  import and export are the whole integration. No Graph, no sign-in, no mail filing, no PDF viewer or annotation
-  engine. Those ideas stay recorded in `DESIGN.md` §10 and in the icebox.
+  and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
+  Those ideas stay recorded in `DESIGN.md` §10 and in the icebox.
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
 - **Not an Emacs.** Not in names, keys or habits, until someone turns the preset on.
 

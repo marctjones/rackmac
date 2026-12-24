@@ -150,7 +150,7 @@ way to do it, so that it does not happen by accident or unseen.
 | Native code that reads files from strangers, such as PDF and pictures | **A process**, once Rackmac opens many of them. This is where a crash or an attack is most likely. Pictures are Rally's to move, later. Rally only writes PDFs, so a PDF reader is Rackmac's |
 | Programs, such as language servers | A process already |
 
-**What Rally has for this** (its project's answer, 2026-12-23; none of it is in 0.11, and "later" has no release). `launch-worker` starts a process with a memory limit today: that
+**What Rally has for this** (its project's answer, 2026-12-23; none of it is in 0.11, and "later" had no release; since 2026-12-24 the sandbox has one of its own, after 0.12). `launch-worker` starts a process with a memory limit today: that
 contains a crash, not an attacker. The sandbox for a child process comes later, beside it in `rally/platform`, and refuses to start rather than run unprotected. Until then
 code you do not trust cannot be run safely, and Rackmac does not offer to.
 
