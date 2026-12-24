@@ -6,7 +6,7 @@
   (require racket/runtime-path
            (only-in "../rally/main.rkt" document-set-ids keep-settings! offer-recovery! run-application signal-peek)
            (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-paths)
-           (only-in "../rackmac-kernel/main.rkt" load-parts! set-kernel-home! start-kernel!)
+           (only-in "../rackmac-kernel/main.rkt" load-parts! recent-reports report-message set-kernel-home! start-kernel!)
            "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "window.rkt"
            (only-in "host.rkt") (only-in "kinds/markdown.rkt"))   ; which register what they add
   (define-runtime-path shipped "../rackmac-parts")
@@ -19,8 +19,11 @@
                       #:kept-in (build-path (app-dirs-cache folders) "parts")
                       #:never (list (app-dirs-config folders) (app-dirs-data folders)))
     ;; Documents first: the others ask it as they start. Shipped parts are asked nothing about.
-    (define-values (_parts _questions)
-      (load-parts! (for/list ([name (in-list '("documents" "history" "settings" "text"))]) (build-path shipped name))))
+    (define names '("documents" "history" "settings" "text"))
+    (define-values (parts _questions) (load-parts! (for/list ([name (in-list names)]) (build-path shipped name))))
+    ;; Without them there is nothing to edit or to save, and no window to say so in.
+    (unless (= (length parts) (length names))
+      (error 'rackmac "its own parts did not load: ~a" (map report-message (recent-reports (length names)))))
     (start-kernel!)
     (load-settings!)
     (discard-old-copies!)

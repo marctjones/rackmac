@@ -36,10 +36,10 @@
         [else from]))
 
 ;; written: the part at that complete path, as it was read.
-(define (load-source! path written #:from [said 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [given #f])
+(define (load-source! path written #:from [said 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [kept-in #f])
   (when (held? (current-owner)) (raise-refused "~a may not load a part" (owner-id (current-owner))))
   (define from (origin path said))
-  (define folder (or given (let ([h (current-home)]) (and h (home-kept h)))))
+  (define folder (or kept-in (let ([h (current-home)]) (and h (home-kept h)))))
   (define manifest (part-source-manifest written))
   (define id (part-manifest-id manifest))
   (when (turned-off? id) (raise-refused "~a is turned off, because it failed too often" id))
@@ -52,23 +52,29 @@
   (define approved (cond [approval (approval-grants approval)]
                          [(and (eq? from 'shipped) (current-home)) asked]
                          [else '()]))
-  (define c (make-compartment id path (part-namespace) limits #:from from #:asked asked #:approved approved))
+  (define given (filter (lambda (q) (member q approved)) asked))
+  (define libraries (part-libraries written given))
+  ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
+  (define ordinary? (and (member '(full) given) (ordinary-part? written)))
+  (define c (make-compartment id path ((if ordinary? ordinary-namespace part-namespace) libraries) limits #:from from #:asked asked #:approved approved))
   (define o (compartment-owner c))
   (define load-ms (limits-load-ms limits))
   (add-owner! o)
   (with-handlers ([(lambda (_) #t) (lambda (e) (unload! o) (raise e))])   ; stopped or failed half-way: nothing of it stays
-    (define kept (and folder (kept-part folder written)))
+    (define kept (and folder (not ordinary?) (kept-part folder written libraries)))
     (cond
+      [ordinary? (void)]
       [kept (declare-part! kept (compartment-namespace c))]
       [else
        (define forms (call-on-account c (lambda () (compile-part written (compartment-namespace c))) #:deadline-ms load-ms #:subject 'compile))
-       (when folder (keep-or-say! folder written forms))])
-    (part written c (call-in-compartment c (lambda () ((start-of written) (owner-grants o))) #:deadline-ms load-ms #:subject 'start))))
+       (when folder (keep-or-say! folder written libraries forms))])
+    (define (start) ((if ordinary? (start-of-ordinary written path) (start-of written)) (owner-grants o)))
+    (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
 
 ;; A part that cannot be kept is only slower to load next time.
-(define (keep-or-say! folder written forms)
+(define (keep-or-say! folder written libraries forms)
   (with-handlers ([exn:fail:filesystem? (lambda (e) (log-kernel-problem "a compiled part was not kept: ~a" (exn-message e)))])
-    (keep-part! folder written forms)))
+    (keep-part! folder written libraries forms)))
 
 ;; Calls a procedure of the part's, as the part, under a deadline.
 (define (call-part p proc #:deadline-ms [ms #f] . args)

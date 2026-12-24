@@ -51,6 +51,7 @@ rackmac-kernel/
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
   loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
+  window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, and a part's code on the window's thread (§9.7)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
@@ -69,7 +70,7 @@ repository). For the network door (§9.5) also `racket/tcp`, and `openssl`, whic
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
 presentable, value, transaction, registry, resolve, invoker, compartment, register, home, places, kinds, presentation type, store,
-hook, command, loop, task, doors, part, question, loader, start (the list has them all). Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
+hook, command, loop, task, doors, libraries, part, question, loader, start (the list has them all). Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -1189,6 +1190,25 @@ minor collection first. It is not known whether the large one is then avoided or
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. For a service with a cell it is also the part that is brought when nobody provides it (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
 - One part that fails is reported (`'load-failed`) and stops no other.
+
+### 9.7 A part and the window
+
+The kernel has no window. `window.rkt` is for the program that has one; [ELEMENTS.md](ELEMENTS.md) says what Rackmac does with it. No part may call any of it but through a library.
+
+| Binding | Contract | |
+|---|---|---|
+| `offer-library!` | `(->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)` | The program's own copy of a module, for parts to require by that name. The names a part can write are in `part/language.rkt` |
+| `hand-over` | `(-> any/c (-> procedure? any/c) any/c)` | A value as the running part gives it to the window: every procedure in it runs in place as that part. The second argument tells procedures that stay as they are |
+| `call-window` | `(-> (-> any) any)` | For the running part: the window's own work, with the kernel's settings, on the same thread |
+| `call-view` | `(-> procedure? any)` | For the program: makes a part's view, with the time that loading has |
+
+- **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
+  put over the ones that hold there. What the caller keeps in parameters of its own goes on.
+- **Nothing can end such a call,** and what it allocates is not charged to the part. One that took longer than a callback may is reported when it returns; the third within a minute turns the part off.
+- **All of it needs the grant `(view elements)`.** What a view starts is under that grant's custodian, and ends with it.
+- **A library** goes only to a part whose source names it and which holds what the library needs. Its identity is in the key of the part's kept form.
+- **A part with `(full)`** may be written in any `#lang` (`private/part.rkt`, "a part in ordinary Racket"). It has Racket's modules, Rackmac's own guard and environment, and
+  the kernel's names for parts as `'rackmac/kernel`. Deadlines, the memory limit and the grants for doors hold as before. It runs from the source that was approved and is not kept compiled.
 
 ## 10. Time (`time.rkt`)
 
