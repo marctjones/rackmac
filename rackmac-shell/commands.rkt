@@ -49,7 +49,7 @@
 
 ;; What was typed may have become another change: words that are deleted while changes are tracked stay and are struck through. The view has put its
 ;; caret where its own edit left it, or back where it was if the text is the same, so that Backspace would stay at one letter. It goes to the end of
-;; what was put in, or to the side of what was to be deleted that the person was going to. After the view is done with the key, as arrange! has it.
+;; what was typed, before a break that was added to it, or to the side of what was to be deleted that the person was going to. After the view is done with the key, as arrange! has it.
 (define (place-caret! ctx number base edits)
   (define view (context-view ctx))
   (define missed (and view (call-service 'documents 'since number base)))
@@ -65,7 +65,8 @@
     (define (moved place)
       (for/fold ([at place]) ([m (in-list made)] #:when (< (first m) place)) (+ at (string-length (third m)) (- (first m) (min place (second m))))))
     (define place
-      (cond [(pair? typed) (let ([m (last typed)]) (+ (moved (first m)) (string-length (third m))))]
+      (cond [(pair? typed) (let ([m (last typed)])
+                             (+ (moved (first m)) (string-length (if (string-prefix? (third m) (third e)) (third e) (third m)))))]
             [(not (string=? (third e) "")) #f]
             [else (moved (if forward? (second e) (first e)))]))
     (when place

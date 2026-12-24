@@ -369,6 +369,23 @@
   (save-and-check! view "caret.docx")
   (close-all!))
 
+(test-case "typing below the last paragraph goes on in one new paragraph"
+  (for ([track? '(#f #t)])
+    (define view (opened "below.docx" memo))
+    (when track? (command! view 0 0 'word-track-changes))
+    (define end (string-length (text-in view)))
+    (choose! view end end)
+    (for ([letter '("o" "n" "e")] [i (in-naturals)])
+      (define at (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+      (check-equal? at (+ end i))
+      (check-equal? (run! view 'edit-text (list (list at at letter))) 'done)
+      (turns)
+      ;; the caret that the view itself reports
+      (check-equal? (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))) (+ end i 1)))
+    (check-equal? (substring (text-in view) end) "one\n")
+    (save-and-check! view "below.docx")
+    (close-all!)))
+
 (test-case "changes that others made, in links, fields, tables and with their paragraphs"
   (define (by who kind . inside) (string-append "<w:" kind " w:id=\"7\" w:author=\"" who "\" w:date=\"2026-01-01T10:00:00Z\">" (string-append* inside) "</w:" kind ">"))
   (define (gone s) (string-append "<w:r><w:rPr><w:b/></w:rPr><w:delText xml:space=\"preserve\">" s "</w:delText></w:r>"))
