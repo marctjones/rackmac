@@ -9,10 +9,13 @@
   [office-file? (-> any/c boolean?)]
   ;; not-one: the end of a sentence for a file that is no zip. locked: a sentence for one with a password, or in the format before 2007.
   [open-office-file (-> bytes? #:not-one string? #:locked string? office-file?)]
-  ;; The file with other bytes for some of its parts, by their names, and without those that are #f.
-  [office-file-with (-> office-file? (hash/c string? (or/c #f bytes?)) office-file?)]
-  [office-part-names (-> office-file? (listof string?))]
   [refuse-file (-> string? none/c)]                                            ; "This file cannot be opened: " and why
+  ;; The same file with other parts: name -> bytes, or #f for one that is taken out. Later ones go over those of before.
+  [office-file-with (-> office-file? (hash/c string? (or/c bytes? #f)) office-file?)]
+  [office-part-names (-> office-file? (listof string?))]                            ; of all its parts, as they are written
+  [part-key (-> string? string?)]                                              ; the same for every way to write one name
+  [relations-name (-> string? string?)]                                        ; of the part that says what a part refers to
+  [resolve-target (-> string? string? string?)]                                ; what a target in a part's relations names
   [office-part (-> office-file? (or/c #f string?) bytes/c (or/c #f bytes?))]   ; its bytes, or #f when there is no such part
   [office-tree (->* (office-file? (or/c #f string?)) (bytes/c) (or/c #f x?))]  ; its outermost element
   ;; What a part refers to: id -> (cons type target). type: the last word of the address that names it, the same in both of the standard's
@@ -30,30 +33,32 @@
 (define max-parts 20000)
 (define max-tree (* 32 1024 1024))      ; a part that is read as a tree
 
-;; Its parts by name, in one case.
-(struct office-file (in directory names others))      ; others: name -> bytes or #f
+;; Its parts by name, in one case. changes: key -> (cons name bytes), or #f for a part that was taken out.
+(struct office-file (in directory names changes))
 (define (open-office-file bytes #:not-one not-one #:locked locked)
   (when (regexp-match? #rx#"^\320\317\21\340\241\261\32\341" bytes) (raise-user-error locked))
   (define in (open-input-bytes bytes))
   (define directory (with-handlers ([exn:fail? (lambda (_) (refuse-file not-one))]) (read-zip-directory in)))
   (define entries (zip-directory-entries directory))
   (when (> (length entries) max-parts) (refuse-file "it has too many parts."))
-  (define names (for/hash ([e (in-list entries)]) (values (key-of (bytes->string/utf-8 e #\?)) e)))
+  (define names (for/hash ([e (in-list entries)]) (values (part-key (bytes->string/utf-8 e #\?)) e)))
   (unless (= (hash-count names) (length entries)) (refuse-file "it has two parts of the same name, so programs would not agree on what it says."))
   (office-file in directory names (hash)))
 (define (office-file-with f parts)
-  (struct-copy office-file f [others (for/fold ([all (office-file-others f)]) ([(name bytes) (in-hash parts)]) (hash-set all (key-of name) bytes))]))
+  (struct-copy office-file f [changes (for/fold ([all (office-file-changes f)]) ([(name b) (in-hash parts)]) (hash-set all (part-key name) (and b (cons name b))))]))
 (define (office-part-names f)
-  (define its (office-file-others f))
-  (append (for/list ([k (in-hash-keys (office-file-names f))] #:when (hash-ref its k #t)) k)
-          (for/list ([(k v) (in-hash its)] #:when (and v (not (hash-has-key? (office-file-names f) k)))) k)))
-(define (key-of name) (string-foldcase (string-trim name "/" #:right? #f)))
+  (define changes (office-file-changes f))
+  (append (for/list ([(key e) (in-hash (office-file-names f))] #:unless (hash-has-key? changes key)) (bytes->string/utf-8 e #\?))
+          (for/list ([c (in-hash-values changes)] #:when c) (car c))))
+(define (part-key name) (string-foldcase (string-trim name "/" #:right? #f)))
 
 (define (office-part f name most)
-  (define other (if name (hash-ref (office-file-others f) (key-of name) 'none) 'none))
-  (if (eq? other 'none) (own-part f name most) other))
-(define (own-part f name most)
-  (define entry (and name (hash-ref (office-file-names f) (key-of name) #f)))
+  (define key (and name (part-key name)))
+  (define changed (and key (hash-ref (office-file-changes f) key 'as-it-was)))
+  (cond [(pair? changed) (when (> (bytes-length (cdr changed)) most) (refuse-file "it is too large when it is unpacked.")) (cdr changed)]
+        [(eq? changed 'as-it-was) (unpacked f (hash-ref (office-file-names f) key #f) most)]
+        [else #f]))
+(define (unpacked f entry most)
   (define content #f)
   (when entry
     (unzip-entry (office-file-in f) (office-file-directory f) entry
@@ -65,17 +70,20 @@
 (define (office-tree f name [most max-tree]) (let ([b (office-part f name most)]) (and b (xdoc-root (bytes->xdoc b)))))
 
 (define (office-relations f name #:links? [links? #f])
-  (define-values (folder file) (split-name name))
-  (for*/hash ([e (in-list (named (office-tree f (string-append folder "_rels/" file ".rels")) "Relationship"))]
+  (for*/hash ([e (in-list (named (office-tree f (relations-name name)) "Relationship"))]
               [type (in-value (last (string-split (string-append "/" (x-attr e 'Type "")) "/" #:trim? #f)))]
               [outside? (in-value (equal? (x-attr e 'TargetMode) "External"))]
               #:unless (and outside? (not (and links? (string=? type "hyperlink")))))
     (define target (x-attr e 'Target ""))
-    (values (x-attr e 'Id "") (cons type (if outside? target (resolve folder target))))))
+    (values (x-attr e 'Id "") (cons type (if outside? target (resolve-target name target))))))
 (define (split-name name)
   (define m (regexp-match #rx"^(.*/)?([^/]*)$" name))
   (values (or (cadr m) "") (caddr m)))
-(define (resolve folder target)
+(define (relations-name name)
+  (define-values (folder file) (split-name name))
+  (string-append folder "_rels/" file ".rels"))
+(define (resolve-target name target)
+  (define-values (folder _file) (split-name name))
   (define steps (string-split (if (string-prefix? target "/") target (string-append folder target)) "/"))
   (string-join (reverse (for/fold ([out '()]) ([s (in-list steps)])
                           (cond [(string=? s "..") (if (pair? out) (cdr out) out)] [(string=? s ".") out] [else (cons s out)])))

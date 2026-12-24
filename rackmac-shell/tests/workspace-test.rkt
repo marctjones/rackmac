@@ -1,6 +1,7 @@
 #lang racket/base
 ;; The window's workspace follows the documents: carets, what is computed from them, and whether they are saved.
 (require "isolated.rkt" rackunit "../../rackmac-kernel/tests/support.rkt" "../../rackmac-kernel/main.rkt" "../commands.rkt" "../workspace.rkt"
+         (only-in "../../rally/main.rkt" dock-apply dock-find dock-layout dock-layout-center dock-move-tab-edit dock-panes dock-split-edit dock-tabs dock-tabs?)
          (only-in "../../rally/editor.rkt" decoration-from decoration-mark decoration-set decoration-set->list sel-range-head selection-cursor selection-main))
 
 ;; Requiring the shell's workspace registers it after the stand-in of support.rkt, so the kernel asks this one.
@@ -79,3 +80,35 @@
   (close! d)
   (check-false (record d))
   (check-false (view-of (current-workspace) (* 10 d))))
+
+;; ---- the steps, each on the value alone -------------------------------------------------------------
+
+(test-case "opening, focusing, splitting, moving and closing change the value they are given, and only in what they are for"
+  (define one (show! "one" 0))
+  (define two (show! "two" 0))
+  (define w (current-workspace))
+  (define version (workspace-version w))
+  (define-values (view-1 view-2) (values (* 10 one) (* 10 two)))
+  (define focused ((focus-change view-1) w))
+  (check-equal? (workspace-focus focused) view-1)
+  (define together (dock-layout (dock-tabs (list view-1 view-2))))
+  (define split (dock-apply together (dock-split-edit view-2 (dock-find together view-2) 'end)))
+  (define after ((layout-change split) focused))
+  (check-equal? (dock-panes (workspace-layout after)) (list view-1 view-2))
+  (check-false (dock-tabs? (dock-layout-center (workspace-layout after))) "it is split")
+  (define moved ((layout-change (dock-apply split (dock-move-tab-edit view-2 (dock-find split view-1) 0))) after))
+  (check-equal? (dock-panes (workspace-layout moved)) (list view-2 view-1))
+  (check-eq? (workspace-documents moved) (workspace-documents w) "the documents are what they were")
+  (define closed ((close-change one) moved))
+  (check-false (workspace-document closed one))
+  (check-false (workspace-focus closed) "the focus was in a view of it")
+  (check-true (and (workspace-document closed two) #t))
+  (check-eq? (current-workspace) w "nothing of this is what the window shows")
+  (check-equal? (workspace-version (current-workspace)) version))
+
+(test-case "when one of several steps fails none is made"
+  (define d (show! "one" 0))
+  (define w (current-workspace))
+  (for ([bad (list (focus-change 999999) (open-change 999999 #f) (view-change 5 (make-view-state 999999)))])
+    (check-exn exn:fail? (lambda () (change-workspace! (focus-change (* 10 d)) bad))))
+  (check-eq? (current-workspace) w))

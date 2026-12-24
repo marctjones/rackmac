@@ -4,8 +4,12 @@
 (require "isolated.rkt" rackunit compiler/find-exe racket/file racket/list racket/path racket/port racket/runtime-path racket/treelist
          (only-in "../../rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! screens signal-peek)
          (only-in "../../rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
-         "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt" (only-in "../commands.rkt") (only-in "../kinds/markdown.rkt"))
+         "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt"
+         ;; what main.rkt requires, so that every part finds what it adds to
+         (only-in "../host.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt")
+         (only-in "../settings-window.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
          type! text-in unsaved? file-of close-all! open-views messages copies
          part-folder load-approved! with-provider start-shell! run-until-ready)
@@ -17,7 +21,15 @@
   (void (screens))   ; starts the headless host: until then what other threads tell the window waits
   (keep-settings! application-name)
   (void (start-parts! #:file (build-path person "kernel.rktd") #:kept-in (build-path person "kept") #:safe? safe?))
-  (load-settings!))
+  (load-settings!)
+  ;; A command runs on another thread, with the stand-in for the system that was there when the kernel loaded (isolated.rkt).
+  (define seen #f)
+  (define probe
+    (register! 'command 'which-system
+               (make-command 'which-system (lambda (_ctx) (set! seen (current-files-backend))) #:title "Which" #:help "Says what stands for the system.")))
+  (run! #f 'which-system)
+  (unregister! probe)
+  (unless (and seen (eq? seen (current-files-backend))) (error "a command would reach the real system: see isolated.rkt")))
 
 ;; ---- the person's files -----------------------------------------------------------------------------
 
@@ -104,9 +116,9 @@
   (load-part! at #:limits (limits (* 64 1024 1024) 400 400 5000) #:approval (make-approval hash (part-manifest-id manifest) asks)))
 
 ;; Runs thunk while a part of the person's provides the service: operations is what provide-service! is given after its name.
-(define (with-provider service id operations thunk #:before [before '()])
+(define (with-provider service id operations thunk #:before [before '()] #:needs [needs '()])
   (define p
-    (load-approved! (apply part-folder id `((provides (service ,service)))
+    (load-approved! (apply part-folder id `((provides (service ,service)) (needs ,@needs))
                            `(,@before (provide start) (define (start grants) (provide-service! ',service ,@operations))))))
   (define choice (string->symbol (format "services.~a" service)))
   (dynamic-wind

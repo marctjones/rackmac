@@ -1,23 +1,28 @@
 #lang racket/base
 ;; The Notes panel's folders (rackmac #974, #976): what is listed, and making, renaming and deleting a note. A note that is open keeps what the
 ;; person did in it, nothing outside the added folders is touched, and nothing is deleted unasked.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend file-change make-files-backend)
+;; A trash that takes what it is given, and changes that the test tells of. A module of its own, since it has to stand in for the system before
+;; the kernel loads (isolated.rkt).
+(module stand-in racket/base
+  (require "isolated.rkt" racket/file
+           (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend make-files-backend))
+  (provide trash-works? trashed tell-of-changes!)
+  (define trash-works? (box #t))
+  (define trashed (box '()))
+  (define watched (make-hash))   ; folder -> what the system tells of its changes
+  (define (tell-of-changes! folder changes) ((hash-ref watched folder) changes))     ; what another program changed in it
+  (current-files-backend
+   (make-files-backend #:name 'test
+                       #:trash! (lambda (p)
+                                  (unless (unbox trash-works?) (error "there is no trash here"))
+                                  (set-box! trashed (cons (file->string p) (unbox trashed)))
+                                  (delete-file p))
+                       #:reveal! void #:open-file void #:open-url void #:cloud-only? (lambda (_) #f)
+                       #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
+
+(require "isolated.rkt" 'stand-in "support.rkt" rackunit racket/file racket/list racket/path racket/string
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" file-change)
          "../../rackmac-kernel/main.rkt" "../file-names.rkt" "../files.rkt" "../folders.rkt" (except-in "../entries.rkt" panel) "../panel.rkt" "../workspace.rkt")
-
-;; ---- the system ---------------------------------------------------------------------------------------
-
-(define trash-works? #t)
-(define trashed '())
-(define tell-of-changes! void)     ; what another program changed, as the system says it
-(current-files-backend
- (make-files-backend #:name 'test
-                     #:trash! (lambda (p)
-                                (unless trash-works? (error "there is no trash here"))
-                                (set! trashed (cons (file->string p) trashed))
-                                (delete-file p))
-                     #:reveal! void #:open-file void #:open-url void #:cloud-only? (lambda (_) #f)
-                     #:watch (lambda (_folder deliver!) (set! tell-of-changes! deliver!) void)))
 
 (start-shell!)
 (define notes (build-path folder "Notes"))
@@ -35,8 +40,41 @@
 (define (on name) (chosen-subject (list (presented (panel-item-value (row name)) (address 'workspace '(folders)) 0 #f))))
 (define (warned? rx) (ormap (lambda (m) (regexp-match? rx m)) (messages)))
 
-(choosing notes (run! #f 'add-notes-folder))
-(until "the notes" (lambda () (listed? "one.md" "two.md" "Old" "three.md")))
+(void (choosing notes (run! #f 'add-notes-folder)))
+(void (until "the notes" (lambda () (listed? "one.md" "two.md" "Old" "three.md"))))
+
+(test-case "a note opens from its row in a tab, and once; it is the row that is marked"
+  (define (open!) (run! #f 'open-note #:subject (on "one.md")) (turns))
+  (open!)
+  (define view (view-of-file (note "one.md")))
+  (check-true (and view #t))
+  (void (open-file! (note "two.md")))
+  (open!)
+  (check-equal? (length (open-views)) 2)
+  (check-equal? (active-view (current-workspace)) view)
+  (define marked ((panel-current (panel-named 'folders)) (make-context (current-workspace) #:view view)))
+  (check-equal? marked (panel-item-value (row "one.md")))
+  (close-all!))
+
+(test-case "a folder taken off the list leaves the disk as it is, ends what its grants gave, and can be added again"
+  (define was (panel-item-value (row "one.md")))
+  (check-equal? (run! #f 'remove-notes-folder #:subject (on "Notes")) 'done)
+  (until "the list to be empty" (lambda () (null? (rows))))
+  (check-true (file-exists? (note "one.md")))
+  (check-false (grant-live? was))
+  (choosing notes (run! #f 'add-notes-folder))
+  (until "the notes" (lambda () (listed? "one.md" "two.md" "Old" "three.md"))))
+
+(test-case "a folder that is gone says so, and the others are listed"
+  (define gone (build-path folder "Gone"))
+  (write! (build-path gone "a.md") "A")
+  (choosing gone (run! #f 'add-notes-folder))
+  (until "it" (lambda () (listed? "a.md" "one.md")))
+  (delete-directory/files gone)
+  (run! #f 'refresh-notes)
+  (until "it to be told" (lambda () (listed? "Gone (cannot be read)" "one.md")))
+  (run! #f 'remove-notes-folder #:subject (on "Gone (cannot be read)"))
+  (until "it to go" (lambda () (not (row "Gone (cannot be read)")))))
 
 (define (new! where name) (run! #f 'new-note #:subject (on where) '#:subject name))
 (define (rename! what name) (run! #f 'rename-note #:subject (on what) '#:subject name))
@@ -52,8 +90,8 @@
 (test-case "a name that is taken, or that a system does not allow, changes nothing"
   (define before (sort (map path->string (find-files file-exists? notes)) string<?))
   (for ([name '("two" "TWO.MD.md/" "a:b" "" "   " ".hidden" "con" "what?")])
-    (check-not-equal? (rename! "one.md" name) 'done name)
-    (check-not-equal? (new! "Notes" name) 'done name)
+    (check-exn exn:fail:user? (lambda () (rename! "one.md" name)) name)
+    (check-exn exn:fail:user? (lambda () (new! "Notes" name)) name)
     (turns))
   (check-equal? (sort (map path->string (find-files file-exists? notes)) string<?) before)
   (check-equal? (file->string (note "two.md")) "Two"))
@@ -91,20 +129,20 @@
   (delete! "two.md" "Cancel")
   (check-equal? (length asked) 1)
   (check-true (file-exists? (note "two.md")))
-  (check-equal? trashed '()))
+  (check-equal? (unbox trashed) '()))
 
 (test-case "a deleted note goes to the trash, and its tab closes without asking again"
   (define view (open-file! (note "two.md")))
   (type! view "Unsaved ")
   (delete! "two.md" "Delete")
   (until "it to go" (lambda () (not (row "two.md"))))
-  (check-equal? (length asked) 1)
-  (check-equal? trashed '("Two"))
+  (check-equal? asked '("Delete \u201Ctwo.md\u201D?"))
+  (check-equal? (unbox trashed) '("Two"))
   (check-equal? (open-views) '())
   (check-false (member "Unsaved Two" (copies))))
 
 (test-case "where there is no trash it asks again before it deletes for good"
-  (set! trash-works? #f)
+  (set-box! trash-works? #f)
   (write! (note "four.md") "Four")
   (run! #f 'refresh-notes)
   (until "the note" (lambda () (listed? "four.md")))
@@ -114,7 +152,7 @@
   (until "it to go" (lambda () (not (row "four.md"))))
   (check-equal? (length asked) 2)
   (check-regexp-match #rx"for good" (first asked))
-  (set! trash-works? #t))
+  (set-box! trash-works? #t))
 
 (test-case "no note outside the added folders is renamed or deleted, whatever a command is given"
   (define g (make-grant (list 'file (path->string (simple-form-path outside)) 'read-write)))
@@ -126,8 +164,20 @@
 
 (test-case "what another program adds or deletes shows without Refresh"
   (define p (simple-form-path (write! (note "five.md") "Five")))
-  (tell-of-changes! (list (file-change 'added p 'file)))
+  (tell-of-changes! notes (list (file-change 'added p 'file)))
   (until "the new one" (lambda () (listed? "five.md")))
+  (sleep 0.3)   ; what is added and removed within a tenth of a second is told as nothing
   (delete-file p)
-  (tell-of-changes! (list (file-change 'removed p 'file)))
+  (tell-of-changes! notes (list (file-change 'removed p 'file)))
   (until "it to go" (lambda () (not (row "five.md")))))
+
+(test-case "what the part is given for a folder, and gives on, only reads, and only there"
+  (for ([i (in-list (all (rows)))])
+    (define asked (grant-request (panel-item-value i)))
+    (check-eq? (third asked) 'read)
+    (check-true (string-prefix? (second asked) (path->string (simple-form-path notes))) (second asked))))
+
+(test-case "the folders are there again after a restart"
+  (define somebody (build-path test-temp-dir "with-notes"))
+  (run-until-ready somebody "add-notes" (path->string notes))
+  (check-equal? (run-until-ready somebody "notes") (append* (map panel-item-cells (all (rows))))))

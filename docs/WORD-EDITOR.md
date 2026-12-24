@@ -102,7 +102,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 4, second half: Normal Text, Title and three levels of headings, bulleted and numbered lists with their levels, and numbers counted anew after each change
   (`rackmac-docx/looks.rkt`, `paragraphs.rkt` in the part). A style or list that the file lacks is put in it at the save. Enter after a heading gives the style that the heading asks for next.
 - Until Save is tested, the file as it was read is kept in the folder `originals` of Rackmac's own data before a changed one is written over it, once for each content
-  (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out after the tests. Nothing is saved when the copy cannot be made.
+  (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out for Word after the tests; pictures keep it (PICTURES.md). Nothing is saved when the copy cannot be made.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New Word Document in the File menu (`rackmac-shell/window.rkt`) makes one with
