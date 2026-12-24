@@ -7,7 +7,7 @@
 (define here (in-kind 'old-word))
 (define (start _grants)
   (register! 'document-kind 'old-word
-             (make-text-kind 'old-word #:parent 'word #:files '("*.doc" "*.dot") #:read-only? #t #:doc "A Word document from before 2007, to read."
+             (make-text-kind 'old-word #:parent 'word #:files '("*.doc") #:read-only? #t #:doc "A Word document from before 2007, to read."
                              #:empty (decode (new-docx)) #:decode decode
                              #:encode (lambda (document _file) (kept document 'old-file))))
   (register! 'command 'edit-word-copy
