@@ -123,7 +123,11 @@
       (cons t (if (zero? (vector-length (cdr h))) rows (without-columns rows (vector->list (cdr h)))))))
   ;; a chart may show cells of a sheet that is hidden
   (define with (with-charts (book-file-file b) (office-tree (book-file-file b) (relation-target (book-file-relations b) "theme")) (book-file-date1904? b) (map car all) (map cdr all)))
-  (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t)) s))
+  (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t))
+    (if (for*/or ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?))
+        (struct-copy sheet s [notes (append (sheet-notes s) (list unknown-words))])
+        s)))
+(define unknown-words "Rackmac cannot work out the formulas that show ?. Excel does when it opens the file.")
 
 ;; ---- charts -----------------------------------------------------------------------------------------
 
@@ -386,7 +390,7 @@
   (define turned (reverse all))
   (if (for/and ([a (in-list turned)] [b (in-list (if (null? turned) '() (cdr turned)))]) (< (key a) (key b)))
       turned
-      (remove-duplicates (sort turned < #:key key) eqv? #:key key)))      ; = would compare each with each
+      (remove-duplicates (sort turned < #:key key) #:key key)))      ; by equal?, as with = or eqv? each is compared with each
 (define (membership v) (define h (for/hasheqv ([x (in-vector v)]) (values x #t))) (lambda (x) (hash-ref h x #f)))
 ;; Two merged ranges never overlap in what Excel writes, and a grid relies on it. In a damaged file the one that begins in the higher row is kept, or else the one that the file names first.
 (define (apart all)
