@@ -4,9 +4,9 @@
 (require racket/contract/base racket/unsafe/ops)
 (provide
  (contract-out
-  ;; open!: (name from to) for a start tag, with where its attributes stand; close!: (name) for an end tag, also of an empty element; text!: (from to
+  ;; open!: (name from to) for a start tag, with where its attributes stand; close!: (name after) for an end tag, also of an empty element, and the place after it; text!: (from to
   ;; raw?), the bytes between two tags, raw in a CDATA section. Either of the last two may be #f. What any of them gives is not used.
-  [scan-xml (-> bytes? (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? any) (or/c #f (-> bytes? any))
+  [scan-xml (-> bytes? (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? any) (or/c #f (-> bytes? exact-nonnegative-integer? any))
                 (or/c #f (-> exact-nonnegative-integer? exact-nonnegative-integer? boolean? any)) void?)]
   ;; The value of an attribute in from ... to, or #f.
   [attribute (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? bytes? (or/c #f string?))]
@@ -54,7 +54,7 @@
                [else (refuse)])]              ; a DOCTYPE, which no office program writes: what it declares can grow without end
         [(is? b #\/)
          (define end (tag-end i))
-         (when close! (close! (name (unsafe-fx+ i 1) (name-end (unsafe-fx+ i 1) end))))
+         (when close! (close! (name (unsafe-fx+ i 1) (name-end (unsafe-fx+ i 1) end)) (unsafe-fx+ end 1)))
          (next (unsafe-fx+ end 1))]
         [else
          (define end (tag-end i))
@@ -62,7 +62,7 @@
          (define its (name i after-name))
          (define empty? (is? (at bs (unsafe-fx- end 1)) #\/))
          (open! its after-name (if empty? (unsafe-fx- end 1) end))
-         (when (and empty? close!) (close! its))
+         (when (and empty? close!) (close! its (unsafe-fx+ end 1)))
          (next (unsafe-fx+ end 1))]))))
 
 (define (attribute bs from to name)

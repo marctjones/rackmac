@@ -11,7 +11,7 @@
 ;; thread. That thread waits for the loop to answer: an edit is made, or refused, before the key that made it is done. The loop
 ;; never waits for the interface thread.
 (require racket/contract/base racket/list racket/treelist
-         (only-in "../rally/main.rkt" signal signal? signal-observe! signal-post! signal-set!
+         (only-in "../rally/main.rkt" request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
          (only-in "../rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
@@ -23,7 +23,9 @@
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [run-from-window! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
-  [focus-commands (-> (hash/c symbol? (-> any) #:immutable #t) void?)]
+  [focus-commands (-> (hash/c symbol? procedure? #:immutable #t) void?)]
+  [focus-does? (-> (or/c 'copy 'cut 'paste) signal?)]
+  [do-in-focus! (-> (or/c 'copy 'cut 'paste) boolean?)]               ; whether it did
   [run-in-focus! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
   [change-workspace! (-> step/c ... void?)]
@@ -241,12 +243,21 @@
 
 ;; For a menu or a key: what has the keyboard may do some commands itself, as a panel finds in its own rows. focus-commands says which,
 ;; by name, and takes the place of what was said before.
-(define done-by-focus (hasheq))
-(define (focus-commands its) (set! done-by-focus its))
+(define done-by-focus (signal (hasheq)))
+(define (focus-commands its) (void (signal-set! done-by-focus its)))
+;; Copy, Cut and Paste are Rally's and no commands; what has the keyboard may do them itself too. Paste is given the clipboard's text.
+(define (focus-does? name) (signal-map (lambda (its) (hash-has-key? its name)) done-by-focus))
+(define (do-in-focus! name)
+  (define own (hash-ref (signal-peek done-by-focus) name #f))
+  (when own
+    (if (eq? name 'paste)
+        (request-clipboard '(text) (lambda (form text) (when form (own text))))
+        (own)))
+  (and own #t))
 (define run-in-focus!
   (make-keyword-procedure
    (lambda (keywords values view name . arguments)
-     (define own (hash-ref done-by-focus name #f))
+     (define own (hash-ref (signal-peek done-by-focus) name #f))
      (if own (own) (keyword-apply run-from-window! keywords values view name arguments)))))
 
 ;; The view's state with another selection, scroll or modes.

@@ -39,7 +39,7 @@
     (define keys (hash-ref chords (command-name c) '()))
     (choice (menu-label-text (command-title c)) (and (pair? keys) (shortcut->string (chord->shortcut (first keys))))
             (command-help c)
-            (lambda () (run-from-window! view (command-name c) #:source 'palette #:subject subject)))))
+            (lambda () (run-in-focus! view (command-name c) #:source 'palette #:subject subject)))))
 ;; A condition that fails has been reported by the kernel.
 (define (applies? c ctx) (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
 
