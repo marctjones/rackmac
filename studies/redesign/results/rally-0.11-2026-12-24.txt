@@ -1,5 +1,5 @@
-Rally 0.11 (fe119e6) against 0.10 (98e5b31), 2026-12-24. UNFINISHED: editor.rkt was measured only on a busy Mac.
-The first part was stopped so that the Mac's other performance tests could run; the quiet runs are at the end.
+Rally 0.11 (fe119e6) against 0.10 (98e5b31), 2026-12-24. The quiet runs, at the end, are the ones to use; the first
+part was made while other work ran, and its slowdown of up to 1 ms a key was that work.
 Racket 9.3, Marc's Mac, RALLY_HOST=headless, no window, load 3.7 to 6.3. Milliseconds. By turns, each version with its own Skia library.
 0.10 is Rackmac at 0055c92, 0.11 is eeaba22. The runs vary by a factor of two within one version, so none of this settles anything.
 
@@ -20,9 +20,7 @@ rackmac-shell/bench/start.rkt, the parts kept compiled, six starts of each, in t
   No difference that stands out of the noise. One start of 0.11 just before, when less ran: 659, 6.3, 1.23, 1.15, as earlier today on 0.10
   (702 to 740, 6.9, 1.21 to 1.34, 1.13 to 1.25).
 
-Left to do: editor.rkt again on a quiet Mac, four pairs with the order turned round each time (32 s a run, about 5 minutes). If it is slower on
-0.11, the time is in the pane, Rally's text view and layout, since key.rkt shows no difference. No screen is needed.
-To go on: worktrees .claude/worktrees/rally10-base-mh4vjg (0.10, with its Skia library) and .claude/worktrees/rally11-mh4vjg (0.11), both compiled. In each:
+To do it again: worktrees .claude/worktrees/rally10-base-mh4vjg (0.10, with its Skia library) and .claude/worktrees/rally11-mh4vjg (0.11), both compiled. In each:
   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/editor.rkt
 
 Again on a quiet Mac (load 1.8 to 2.2) later the same day.
@@ -48,4 +46,10 @@ rackmac-shell/bench/key.rkt, the app's own time with no pane, one run of each, t
   In this script the editor, folders and panels parts do not load, on either version ("there is no service named editor"): it does not require
   the modules that make those services.
 
-NOT measured again: editor.rkt, a key in 200 pages and in the note through the pane. So whether long texts are slower on 0.11 is open.
+rackmac-shell/bench/editor.rkt, a key in the pane to the end of the frame, four runs of each by turns, three rows a run, medians of 400 keys:
+lowest, middle, highest; and the middle of the slowest 1%
+                                      0.10                        0.11
+  an empty text                       1.20 1.34 1.47  99% 2.48    1.23 1.39 1.54  99% 2.50
+  a text of 200 pages                 1.94 2.07 2.16  99% 3.87    2.03 2.17 2.23  99% 3.92
+  a note of 100 KB                    2.52 2.56 2.79  99% 4.00    2.63 2.67 2.94  99% 4.09
+  0.11 takes 0.05 to 0.11 ms more a key, 4 to 5%. Where it goes was not measured; key.rkt, which has no pane, shows no clear difference.
