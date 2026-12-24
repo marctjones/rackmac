@@ -5,7 +5,12 @@
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" text-change [document? text?]))
 (provide edit-text replace-text text-edits-type
-         (contract-out [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean?) void?)]))
+         (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown
+                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean?) void?)]))
+
+(define (read-only-document? record)
+  (define kind (registry-lookup 'document-kind (document-record-kind record)))
+  (and kind (document-kind-read-only? (entry-value kind))))
 
 (define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
 
@@ -14,6 +19,7 @@
 (define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f])
   (define number (context-document ctx))
   (define record (context-record ctx))
+  (when (read-only-document? record) (raise-user-error "This document can be read here, and not changed."))
   (define then
     (cond [(= base (document-record-version record)) (document-record-value record)]
           [(call-service 'documents 'since number base) => (lambda (missed) (and (pair? missed) (commit-before (first missed))))]

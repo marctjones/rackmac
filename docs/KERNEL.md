@@ -128,7 +128,9 @@ A document kind is a registry entry of the built-in kind `document-kind` (§6.4)
 | `name`, `doc` | a symbol, and a paragraph for Explain |
 | `parent` | the kind this one is a case of, or `#f`: `markdown`'s is `text` |
 | `value/c` | a flat contract: what a value of this kind is |
-| `decode`, `encode` | from bytes, with the file's path when there is one, and to bytes. Pure: they do no reading or writing |
+| `decode`, `encode` | from bytes, with the file's path when there is one, and to bytes. Pure: they do no reading or writing. `decode` may give a string instead: why the file cannot be shown |
+| `keeps-file?` | whether a value does not say all that is in its file. Then the bytes and what they were read as stay in the document's record, as its `origin`; `encode` also gets the bytes; and a document that is as it was read is saved as those bytes |
+| `read-only?` | whether it can only be shown |
 | `empty` | makes a new, empty document |
 | `files` | the names of its files, as patterns: `'("*.md" "*.markdown")` |
 | `examples` | values, for the check below and the one test over every kind |

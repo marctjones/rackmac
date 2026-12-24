@@ -165,7 +165,7 @@
     (define numpr (and ppr (x-kid ppr 'w:numPr)))
     (define-values (snum silvl) (style-numbering (val ppr 'w:pStyle)))
     (define num (or (and numpr (val numpr 'w:numId)) snum))
-    (define ilvl (or (and numpr (int (val numpr 'w:ilvl))) silvl 0))
+    (define ilvl (max 0 (min 8 (or (and numpr (int (val numpr 'w:ilvl))) silvl 0))))   ; Word has nine levels
     (values (and (not (equal? num "0")) num) ilvl))
   ;; numId -> (values abstract-id levels) following one numStyleLink.
   (define (resolve-abstract num-id [depth 0])

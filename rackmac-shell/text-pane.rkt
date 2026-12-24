@@ -11,7 +11,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
-         (only-in "commands.rkt") "decorations.rkt" "entries.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
+         "commands.rkt" "decorations.rkt" "entries.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made.
           [text-pane (-> view-id? #:attach (-> element? any) element?)]))
@@ -80,6 +80,7 @@
                     (signal-ref modes)
                     (decorations-for (signal-ref record) (signal-peek workspace-signal) view)))
         (signal-map text-look-font look) (signal-map text-look-wrap? look) (signal-map text-look-line-spacing look)
+        (signal-map read-only-document? record)
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed (change 'edit-text))
         (handed (change 'replace-text))

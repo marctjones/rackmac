@@ -1,0 +1,124 @@
+#lang rackmac/part
+;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
+;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
+(require racket/list racket/string rackmac/editor rackmac/text)
+(provide word-look headings)
+
+;; ---- sizes and colours ------------------------------------------------------------------------------
+
+(define usual-size 13)      ; pixels: the size that the editor's text has, whatever it is zoomed to, stands for this one
+(define (size-factor points) (/ (* points 4/3) usual-size))
+
+;; 0 for black to 1 for white.
+(define (lightness hex)
+  (define (part i) (/ (string->number (substring hex i (+ i 2)) 16) 255))
+  (+ (* 0.3 (part 1)) (* 0.59 (part 3)) (* 0.11 (part 5))))
+;; Word's black is the theme's own text colour, or it could not be read on a dark one.
+(define (ink hex) (and (> (lightness hex) 0.15) hex))
+;; What is on a colour of the document's is dark or light as that colour asks, whatever the theme.
+(define (on-ground hex) (text-style #:background hex #:color (if (> (lightness hex) 0.45) "#000000" "#ffffff")))
+
+(define plain-weight (text-style #:weight 'normal))
+(define bold (text-style #:weight 'bold))
+;; Seen on a light and on a dark ground.
+(define added (text-style #:color "#2a9d4a" #:underline 'line))
+(define removed (text-style #:color "#d9453d" #:strike 'line))
+(define commented (text-style #:underline 'wavy))
+(define small 0.65)         ; of its size, for what is raised or lowered: a text view has no way to move it up or down
+
+;; All that the properties of one place say of its letters.
+(define (letter-style said scale)
+  (define (its key) (hash-ref said key #f))
+  (define ground (its 'word-highlight))
+  (define link? (and (its 'link) #t))
+  (text-style #:family (its 'word-font) #:size (* (size-factor (or (its 'word-size) 10)) scale)
+              #:weight (if (its 'bold) 'bold 'normal) #:slant (and (its 'italic) 'italic)
+              #:color (cond [(its 'deleted) (text-style-color removed)] [(its 'inserted) (text-style-color added)] [link? 'accent]
+                            [ground (text-style-color (on-ground ground))] [(its 'word-color) => ink] [else #f])
+              #:background ground
+              #:underline (and (or (its 'underline) (its 'inserted) link?) 'line)
+              #:strike (and (or (its 'strike) (its 'deleted)) 'line)))
+
+;; ---- the look ---------------------------------------------------------------------------------------
+
+(define (word-look document)
+  (define text (document-text document))
+  (define properties (document-properties document))
+  (define words (rope->string text))
+  (define (at place key) (hash-ref (property-set-at properties place) key #f))
+
+  (define (style from to s [priority 0]) (list (style-range from to s #:priority priority)))
+  ;; the characters of a range that `shown` gives other text for, one by one, so that the caret goes through them as through any. Such
+  ;; text has none of the styles round it, so it is given all that its place has; scale: how large it is beside that
+  (define (each from to shown scale)
+    (for*/list ([i (in-range from to)]
+                [other (in-value (shown (string-ref words i)))]
+                #:when other)
+      (replace-range i (add1 i) other #:style (letter-style (property-set-at properties i) scale))))
+  ;; the parts of a range that have no break in them, for a break is never hidden
+  (define (within-lines from to make)
+    (let loop ([from from] [i from] [made '()])
+      (cond [(= i to) (if (< from i) (cons (make from i) made) made)]
+            [(char=? (string-ref words i) #\newline) (loop (add1 i) (add1 i) (if (< from i) (cons (make from i) made) made))]
+            [else (loop from (add1 i) made)])))
+
+  (define (look-of from to key value)
+    (case key
+      [(heading) (style from to plain-weight)]       ; Word says itself how its headings look, and Rally's look for them stands back
+      [(bold) (style from to bold 1)]
+      [(word-font) (style from to (text-style #:family value))]
+      [(word-size) (style from to (text-style #:size (size-factor value)))]
+      [(word-position) (style from to (text-style #:size (* (size-factor (or (at from 'word-size) 10)) small)) 1)]
+      [(word-color) (if (and (ink value) (not (at from 'link))) (style from to (text-style #:color value)) '())]
+      [(word-highlight) (style from to (on-ground value) 1)]
+      [(word-caps) (each from to (lambda (c) (and (char-lower-case? c) (string-upcase (string c)))) (if (eq? value 'small) 0.8 1))]
+      [(word-hidden) (within-lines from to hide-range)]
+      [(inserted) (if (break-only? from to) '() (style from to added 2))]
+      [(deleted) (if (break-only? from to) '() (style from to removed 2))]
+      [(word-object) (object from value)]
+      [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
+      [(word-number) (for*/list ([at (in-range from to)]) (number at value))]
+      [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
+      [else (if (pair? key) (style from to commented 2) '())]))      ; (comment . id)
+  (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
+  (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
+
+  ;; What a paragraph has before it: its number or bullet. How far it hangs out is among the paragraph's own attributes.
+  (define (number at value)
+    (define label (third value))
+    (line-decoration (line-of at) #:prefix (if (eq? (fourth value) 'nothing) label (string-append label " "))))
+
+  (define (object at value)
+    (define what (first value))
+    (define detail (third value))
+    (define said
+      (case what
+        [(footnote endnote) (first detail)]
+        [(image) (picture-words value detail)]
+        [(equation) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
+        [else (bracketed (second value))]))
+    (define note? (memq what '(footnote endnote)))
+    (list (replace-range at (add1 at) (one-line said) #:style (if note? (text-style #:color 'accent #:size (* small (size-factor (or (at-size at) 10)))) 'dim))))
+  (define (at-size place) (at place 'word-size))
+
+  (decoration-set
+   (append* (for/list ([p (in-list (property-set->list properties))])
+              (look-of (first p) (second p) (third p) (fourth p))))))
+
+(define (bracketed s) (string-append "[" s "]"))
+(define (picture-words value detail)
+  (define about (and (list? detail) (= (length detail) 4) (fourth detail)))
+  (bracketed (if (and (string? about) (not (string=? about ""))) (string-append (second value) ": " about) (second value))))
+(define (one-line s) (regexp-replace* #px"[\r\n\u2028\u2029]+" s " "))
+
+;; ---- the headings -----------------------------------------------------------------------------------
+
+;; (list level title place) for each, in order. One without words is left out.
+(define (headings document)
+  (define text (document-text document))
+  (for*/list ([p (in-list (property-set->list (document-properties document)))]
+              #:when (eq? (third p) 'heading)
+              [title (in-list (string-split (rope-ref-string text (first p) (second p)) "\n"))]
+              [shown (in-value (string-trim (string-replace title "\uFFFC" "")))]
+              #:unless (string=? shown ""))
+    (list (fourth p) shown (first p))))

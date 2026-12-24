@@ -28,7 +28,7 @@
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
   [change-workspace! (-> step/c ... void?)]
   [arrange! (-> step/c ... void?)]
-  [open-change (-> document-number? (or/c #f path?) step/c)]          ; a tab's worth of a document that the service has opened
+  [open-change (->* (document-number? (or/c #f path?)) (#:origin (or/c #f origin?)) step/c)]   ; a tab's worth of a document that the service has opened
   [close-change (-> document-number? step/c)]                         ; with its views; the service closes it after
   [view-change (-> view-id? view-state? step/c)]
   [focus-change (-> (or/c #f view-id?) step/c)]
@@ -140,9 +140,9 @@
   (or (workspace-document w number) (raise-arguments-error who "the document has no tab" "document" number)))
 (define (with-record w r) (struct-copy workspace w [documents (hash-set (workspace-documents w) (document-record-ref r) r)]))
 
-(define ((open-change number source) w)
+(define ((open-change number source #:origin [origin #f]) w)
   (define r (hash-ref (open-documents) number (lambda () (raise-arguments-error 'open-change "the document is not open" "document" number))))
-  (struct-copy workspace (with-record w (new-document-record number (record-kind r) (record-value r) source #:version (record-version r)))
+  (struct-copy workspace (with-record w (new-document-record number (record-kind r) (record-value r) source #:version (record-version r) #:origin origin))
                [order (treelist-add (workspace-order w) number)]))
 (define ((close-change number) w)
   (define left (for/hash ([(id v) (in-hash (workspace-views w))] #:unless (= (view-state-ref v) number)) (values id v)))

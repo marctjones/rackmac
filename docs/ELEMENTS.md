@@ -125,6 +125,9 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
+`rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
+`(plain-docx string)` a new file. It takes and gives bytes, and never a path.
+
 ### The editor
 
 The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one view of a text, and gives an `element-view`. Rackmac's own is `rackmac-parts/editor`, which has Find in it.
