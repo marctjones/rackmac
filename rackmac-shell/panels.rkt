@@ -141,7 +141,7 @@
   (define find-field
     (text-field words #:name (string-append "Find in " (panel-title p)) #:placeholder "Find" #:visible? finding?
                 #:on-change (lambda (typed) (signal-set! words typed))
-                #:on-enter (lambda (_field _typed) (focus! rows-view))))
+                #:on-enter (lambda (_typed) (focus! rows-view))))
   (define (find!)
     (signal-set! finding? #t)
     (focus! find-field))
