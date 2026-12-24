@@ -9,7 +9,7 @@
 ;; While changes are tracked a new row says in 'inserted who put it in and when, which is `state` below, and one that is deleted stays and says 'deleted
 ;; (rows-struck). Of a column each cell says so by itself, in 'cell-inserted and 'cell-deleted (tracked-columns).
 (require racket/list rackmac/docx rackmac/text "tracked.rkt")
-(provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab columns-struck tracked-columns columns-left)
+(provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab columns-struck tracked-columns columns-left joined)
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own

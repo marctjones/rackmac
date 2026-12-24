@@ -25,7 +25,7 @@
 ;;   mark resolves like a deleted or inserted one; and the move's range markers
 ;;   (w:moveFromRangeStart/End, w:moveToRangeStart/End) go once the move is resolved, an end found
 ;;   by its start's w:id since ends carry no author. Cell insertions and deletions are skipped and
-;;   counted.
+;;   counted, but for whole columns, which accept-all and reject-all answer.
 ;;
 ;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
@@ -248,8 +248,45 @@
 (define (by-author who d)
   (lambda (kind attrs) (and (not (eq? kind 'cell)) (equal? (attr attrs 'w:author) who) d)))
 
-(define (accept-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'accept))]) r))
-(define (reject-all bs) (let-values ([(r n) (resolve-revisions bs (all-but-cells 'reject))]) r))
+(define (accept-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #t) (all-but-cells 'accept))]) r))
+(define (reject-all bs) (let-values ([(r n) (resolve-revisions (with-columns-answered bs #f) (all-but-cells 'reject))]) r))
+
+;; Columns that are inserted or deleted in every row of a table are made final or taken back. Cells that are so by themselves, and those of a table with merged
+;; ones, are left, since what becomes of the other columns is not plain.
+(define (with-columns-answered bs accept?)
+  (for/list ([b (in-list bs)]) (if (tbl? b) (table-with-columns-answered b accept?) b)))
+(define (table-with-columns-answered t accept?)
+  (define rows (filter row? (tbl-kids t)))
+  (define (cells-of r) (filter cell? (row-kids r)))
+  (define (properties c) (for/first ([k (in-list (cell-kids c))] #:when (and (x? k) (eq? (x-name k) 'w:tcPr))) k))
+  (define (marked? c name) (let ([p (properties c)]) (and p (x-kid p name) #t)))
+  (define plain?
+    (and (pair? rows) (apply = (length (cells-of (first rows))) (map (lambda (r) (length (cells-of r))) rows))
+         (for*/and ([r (in-list rows)] [k (in-list (row-kids r))])
+           (cond [(cell? k) (not (or (marked? k 'w:gridSpan) (marked? k 'w:vMerge) (marked? k 'w:hMerge)))]
+                 [else (not (and (x? k) (eq? (x-name k) 'w:sdt)))]))))
+  (define (columns-with name)
+    (if plain? (for/list ([i (in-range (length (cells-of (first rows))))] #:when (for/and ([r (in-list rows)]) (marked? (list-ref (cells-of r) i) name))) i) '()))
+  (define-values (inserted deleted) (values (columns-with 'w:cellIns) (columns-with 'w:cellDel)))
+  (define-values (gone kept) (if accept? (values deleted inserted) (values inserted deleted)))
+  (define (left l) (for/list ([v (in-list l)] [i (in-naturals)] #:unless (memv i gone)) v))
+  (define (without-mark c)
+    (define p (properties c))
+    (struct-copy cell c [kids (for/list ([k (in-list (cell-kids c))])
+                                (if (eq? k p) (struct-copy x p [kids (filter (lambda (o) (not (and (x? o) (memq (x-name o) '(w:cellIns w:cellDel))))) (x-kids p))]) k))]))
+  (define (of-row r)
+    (define cells (cells-of r))
+    (define-values (before from) (splitf-at (row-kids r) (lambda (k) (not (cell? k)))))
+    (struct-copy row r [kids (append before (left (for/list ([c (in-list cells)] [i (in-naturals)]) (if (memv i kept) (without-mark c) c))) (filter (lambda (k) (not (cell? k))) from))]))
+  (cond
+    [(and (null? gone) (null? kept)) t]
+    [else
+     (define all-gone? (= (length gone) (length (cells-of (first rows)))))
+     (struct-copy tbl t
+                  [kids (append* (for/list ([k (in-list (tbl-kids t))])
+                                   (cond [(row? k) (if all-gone? '() (list (of-row k)))]
+                                         [(and (x? k) (eq? (x-name k) 'w:tblGrid)) (list (struct-copy x k [kids (left (x-elements k))]))]
+                                         [else (list k)])))])]))
 (define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
 (define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
 

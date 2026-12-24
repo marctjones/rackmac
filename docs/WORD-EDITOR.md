@@ -51,6 +51,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
 | A line break inside a paragraph | a "\n" too, with `word-break` `line`; the paragraph ends at the next one without it | the break |
 | Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
+| A cell of a column that is inserted or deleted as a tracked change | `cell-inserted` `cell-deleted`: who and when | the cell's break |
 | Which table, row and columns of the file it is | `word-table` `word-row` `word-columns`; a new row or column names the one it is like, and a new cell's paragraph has a name of its own, `cell-1` and on | the breaks of rows and the table |
 | Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
