@@ -9,7 +9,7 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "scope" "registry"
+  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "document-files" "scope" "registry"
     "data-reader" "kernel-file" "settings" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "run-log" "narrow"
     "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "whole-file" "doors" "libraries" "part" "question" "loader" "start"))
@@ -55,7 +55,7 @@
       [(string? r) (check-true (library-ok? r) who)]
       [(text-package? r) (void)]
       ;; A part's text library requires only the text package, and the kinds of document that parts define are made of its values.
-      [(and (inside? r (build-path package-dir "part")) (equal? (name-of r) "text")) (check-not-false (member (name-of p) '("part" "part-kind")) who)]
+      [(and (inside? r (build-path package-dir "part")) (equal? (name-of r) "text")) (check-not-false (member (name-of p) '("part" "part-kind" "document-files")) who)]
       ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt and part-doors.rkt.
       [(inside? r (build-path package-dir "part")) (check-equal? (name-of p) "part" who)]
       [else

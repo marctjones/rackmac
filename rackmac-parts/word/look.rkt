@@ -162,8 +162,8 @@
 
 ;; ---- beside the text --------------------------------------------------------------------------------
 
-;; (list title words place name) for each comment, footnote and endnote, in the order of their places; what answers a comment is right
-;; after it. name: the id of a comment.
+;; (list title words place name) for each comment, footnote, endnote and tracked change, in the order of their places; what answers a comment is
+;; right after it. name: the id of a comment, else #f.
 (define (notes document)
   (define all (comments-of document))
   (define comments (append* (for/list ([c (in-list (sort all < #:key comment-from))] #:unless (comment-parent c)) (thread-of all c))))
@@ -172,14 +172,25 @@
                 #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))))
       (define detail (third (fourth p)))
       (list (string-append (if (eq? (first (fourth p)) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail) (first p) #f)))
+  (define changes
+    (for*/list ([p (in-list (property-set->list (document-properties document)))]
+                #:when (memq (third p) '(inserted deleted))
+                [words (in-value (change-words (document-text document) (first p) (second p)))]
+                #:unless (string=? words ""))
+      (list (string-append (if (eq? (third p) 'inserted) "Inserted: " "Deleted: ") (by (first (fourth p)) (second (fourth p)) "Unknown")) words (first p) #f)))
   ;; an answer has the place of its comment, and the sort leaves it after that
   (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
   (sort (append (for/list ([c (in-list comments)])
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
-                notes)
+                notes changes)
         < #:key third))
+(define most-words 120)        ; characters of a change that are shown
+(define (change-words text from to)
+  (define s (rope-ref-string text from (min to (+ from most-words))))
+  (define shown (string-trim (regexp-replace* #px"[\\s\uFFFC]+" s " ")))
+  (if (and (< (+ from most-words) to) (not (string=? shown ""))) (string-append shown "\u2026") shown))
+(define (by who time otherwise)
+  (string-append (or who otherwise) (if (and (string? time) (>= (string-length time) 10)) (string-append ", " (substring time 0 10)) "")))
 (define (title-of c)
-  (define time (comment-time c))
-  (string-append (if (comment-parent c) "Reply: " "") (or (comment-author c) "Comment")
-                 (if (and (string? time) (>= (string-length time) 10)) (string-append ", " (substring time 0 10)) "")
+  (string-append (if (comment-parent c) "Reply: " "") (by (comment-author c) (comment-time c) "Comment")
                  (if (and (comment-done? c) (not (comment-parent c))) " (resolved)" "")))

@@ -40,13 +40,9 @@
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
     (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (margin-note-position note)))))))
 
-;; Who the person is to others who get their documents: what stands at a comment or a tracked change that they make. Until they say it, the name that
-;; they log in with.
-(void (register! 'setting 'author.name
-                 (make-setting-spec 'author.name string? (string->immutable-string (or (getenv "USER") (getenv "USERNAME") "Author"))
-                                    #:doc "The name that stands at your comments and tracked changes.")))
+;; The setting is in commands.rkt.
 (void (register! 'settings-item 'author.name
                  (settings-item "Your name" "Stands at the comments and tracked changes that you make, for others to see." "Comments" 35 'text)))
 
 (void (register! 'panel 'comments
-                 (panel "Comments" 'right rows #:type 'margin-note #:activate-on 'click #:empty "No comments or footnotes")))
+                 (panel "Comments" 'right rows #:type 'margin-note #:activate-on 'click #:empty "No comments, footnotes or tracked changes")))
