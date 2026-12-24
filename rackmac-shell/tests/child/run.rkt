@@ -6,7 +6,7 @@
   (require "../support.rkt" racket/file racket/list racket/port
            (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek)
            (only-in "../../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
-           "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../launch.rkt" "../../parts.rkt" "../../window.rkt")
+           "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../launch.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt")
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])

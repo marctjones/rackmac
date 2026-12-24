@@ -31,8 +31,11 @@ Rackmac's own process: a fault in it is a fault in Rackmac, until Rally moves it
 
 **Known, and not measured:** Rally reads a picture in one call that nothing else can run beside, so while a very large photo is read the window stands still, though the work is on another thread.
 
-**Measured** on Marc's Mac with a made-up picture of 6,000 by 4,000 pixels: a turn shows after about a second. Saving it takes 1.1 seconds as a JPEG and 4.3 as a PNG, and the window waits for that,
-unless the copy of the unsaved work, made in the background five seconds after a change, is there already: then the same bytes are saved.
+**Measured** on Marc's Mac with a made-up picture of 6,000 by 4,000 pixels: a turn shows after about a second. Saving it takes 1.1 seconds as a JPEG and 4.3 as a PNG, and the window waits for that.
+The copy of the unsaved work, five seconds after a change, takes as long, and the window stands still for the part of it that is Skia's, three seconds or more for that PNG. A Save after the copy takes its bytes and is quick; one during
+it does the work again. A turn holds the picture in memory several times over, so one near the limit takes more than a gigabyte for a moment.
+
+A file that is cut off after its header opens with what there is of it, and nobody is told: Skia does not say.
 
 ## 4. Changing a picture
 
