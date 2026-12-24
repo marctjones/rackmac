@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Tracked changes in the Review menu: turned on and off, and accepted or rejected, one by one or all. They also work on a change in the panel
 ;; Comments, by a right click there. With none given it is the one that the caret is in, or all that is selected.
-(require racket/list rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "paragraphs.rkt" "tracked.rkt" "typing.rkt")
+(require racket/list rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "paragraphs.rkt" "table-changes.rkt" "tracked.rkt" "typing.rkt")
 (provide add-change-commands! resolved)
 
 (define (add-change-commands! here)
@@ -28,7 +28,7 @@
 
 ;; ---- which change ---------------------------------------------------------------------------------------
 
-(define (changes-in document from to [keys '(inserted deleted word-was word-paragraph-was)])
+(define (changes-in document from to [keys '(inserted deleted word-was word-paragraph-was cell-inserted cell-deleted)])
   (filter (lambda (p) (memq (third p) keys)) (property-set-in (document-properties document) from to)))
 ;; The row that a place is in, when that is inserted or deleted as a whole.
 (define (changed-row document at)
@@ -37,6 +37,12 @@
                      #:when (and (<= (text-table-row-from r) at (sub1 (text-table-row-to r)))
                                  (or (hash-ref (text-table-row-properties r) 'inserted #f) (hash-ref (text-table-row-properties r) 'deleted #f))))
            r)))
+
+;; The break of the cell that a place is in, when the column of that is inserted or deleted as a whole.
+(define (changed-column document at)
+  (define t (and (< at (size document)) (text-table-at document at)))
+  (for*/first ([column (in-list (if t (tracked-columns t) '()))] [cell (in-list (third column))] #:when (<= (text-table-cell-from cell) at (text-table-cell-break cell)))
+    (text-table-cell-break cell)))
 
 (define ((one accept? label) ctx note)
   (define document (context-value ctx))
@@ -48,12 +54,14 @@
     [else
      (define near (changes-in document (max 0 (sub1 from)) (min (size document) (add1 from))))
      (define row (and (or (not note) (eq? (hash-ref (property-set-at (document-properties document) from) 'ends #f) 'row)) (changed-row document from)))
+     (define column (and (not row) (or (not note) (regexp-match? #rx"column: " (margin-note-title note))) (changed-column document from)))
      (define end (paragraph-end document from))
      (define (goes-on? p) (<= (first p) from (sub1 (second p))))
-     (define (of-letters? p) (not (eq? (third p) 'word-paragraph-was)))
+     (define (of-letters? p) (memq (third p) '(inserted deleted word-was)))
      ;; the one that goes on after the caret before the one that ends at it, and that of the paragraph last. The panel gives the very place.
      (define here
        (cond [row (list (text-table-row-from row) (text-table-row-to row))]
+             [column (list column (add1 column))]
              [note (findf goes-on? near)]
              [else (or (findf (lambda (p) (and (of-letters? p) (goes-on? p))) near) (findf (lambda (p) (and (of-letters? p) (= (second p) from))) near)
                        (and end (hash-ref (property-set-at (document-properties document) end) 'word-paragraph-was #f) (list end (add1 end))))]))
@@ -101,15 +109,16 @@
   (define its (changes-in document from to '(inserted deleted)))
   (define edges (sort (remove-duplicates (append (list from to) (filter (lambda (at) (< from at to)) (append (map first its) (map second its))))) <))
   (define-values (rows-gone rows-kept) (rows-in document from to goes?))
-  (define (in-gone-row? a) (for/or ([r (in-list rows-gone)]) (<= (car r) a (sub1 (cdr r)))))
+  (define-values (cells-gone column-removals column-sets) (columns-in document from to accept?))
+  (define parts-gone (outermost (append rows-gone cells-gone)))
   ;; (cons from to) each: what goes, and what stays and is a change no longer
   (define-values (gone plain)
-    (for*/fold ([gone rows-gone] [plain rows-kept] #:result (values (sort gone < #:key car) plain))
+    (for*/fold ([gone parts-gone] [plain rows-kept] #:result (values (sort gone < #:key car) plain))
                ([part (in-list (map cons (drop-right edges 1) (rest edges)))]
                 [said (in-value (property-set-at properties (car part)))]
                 #:when (or (hash-has-key? said 'inserted) (hash-has-key? said 'deleted))
-                [s (in-list (whole-stretches document (car part) (cdr part)))]
-                #:unless (in-gone-row? (car s)))
+                [stretch (in-list (whole-stretches document (car part) (cdr part)))]
+                [s (in-list (outside (car stretch) (cdr stretch) parts-gone))])
       (cond [(goes? said)
              (define deleted (deletable document (car s) (cdr s)))
              ;; a break that must stay, such as a cell's last one, is an ordinary one from then on
@@ -122,10 +131,40 @@
     (for*/list ([w (in-list what)] [left (in-list (outside (first w) (second w) gone))])
       (define at (moved-place edits (car left)))
       (list* at (+ at (- (cdr left) (car left))) (cddr w))))
-  (and (or (pair? gone) (pair? plain) (pair? removals))
+  (and (or (pair? gone) (pair? plain) (pair? removals) (pair? column-removals))
        (text-change document edits
-                    #:set (moved sets)
-                    #:remove (moved (append (for*/list ([p (in-list plain)] [key (in-list '(inserted deleted word-moved))]) (list (car p) (cdr p) key)) removals)))))
+                    #:set (moved (append column-sets sets))
+                    #:remove (moved (append (for*/list ([p (in-list plain)] [key (in-list '(inserted deleted word-moved))]) (list (car p) (cdr p) key)) column-removals removals)))))
+
+;; Those that are in no other one of them.
+(define (outermost parts)
+  (define all (remove-duplicates parts))
+  (filter (lambda (p) (not (for/or ([o (in-list all)]) (and (not (equal? o p)) (<= (car o) (car p)) (<= (cdr p) (cdr o)))))) all))
+
+;; The columns of tables that are inserted or deleted and have a cell in from..to: the cells that go, (cons from to) each; what is said no longer of those that
+;; stay, (list from to key); and what the tables' own breaks say then, (list from to key value).
+(define (columns-in document from to accept?)
+  (define tables
+    (remove-duplicates (for*/list ([p (in-list (changes-in document from to '(cell-inserted cell-deleted)))] [t (in-value (text-table-at document (max from (first p))))] #:when t) t)
+                       #:key text-table-from))
+  (for/fold ([gone '()] [removals '()] [sets '()]) ([t (in-list tables)])
+    (define its (filter (lambda (column) (for/or ([cell (in-list (third column))]) (<= from (text-table-cell-break cell) (sub1 to)))) (tracked-columns t)))
+    (define-values (going staying) (partition (lambda (column) (eq? (second column) (if accept? 'cell-deleted 'cell-inserted))) its))
+    (values (append (if (= (length going) (text-table-column-count t))
+                        (list (cons (text-table-from t) (text-table-to t)))
+                        (for*/list ([column (in-list going)] [cell (in-list (third column))]) (cons (text-table-cell-from cell) (add1 (text-table-cell-break cell)))))
+                    gone)
+            (append (for*/list ([column (in-list staying)] [cell (in-list (third column))] [r (in-list (no-longer document cell (second column)))]) r) removals)
+            (append (if (null? going) '() (for/list ([m (in-list (columns-left t (map first going) (not accept?)))]) (list (first m) (add1 (first m)) (second m) (third m)))) sets))))
+;; With a column that stays after all, the words that the same person deleted with it.
+(define (no-longer document cell key)
+  (define at (text-table-cell-break cell))
+  (define who (first (hash-ref (text-table-cell-properties cell) key)))
+  (cons (list at (add1 at) key)
+        (if (eq? key 'cell-deleted)
+            (for/list ([p (in-list (changes-in document (text-table-cell-from cell) at '(deleted)))] #:when (equal? (first (fourth p)) who))
+              (list (max (first p) (text-table-cell-from cell)) (min (second p) at) 'deleted))
+            '())))
 
 ;; What makes the changed formatting in from..to final, or puts back what was there before: settings and removals.
 (define (formatting-resolved document from to accept?)

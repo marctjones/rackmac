@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
-(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt")
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "table-changes.rkt")
 (provide word-look word-pictures headings notes link-of heading-of-entry)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
@@ -221,11 +221,19 @@
                 [r (in-list (text-table-rows t))] #:when (eqv? (text-table-row-break r) at))
       (list (change-title (if (eq? key 'inserted) "Inserted row: " "Deleted row: ") (fourth p))
             (change-words (document-text document) (text-table-row-from r) (text-table-row-to r)) at #f)))
+  (define columns
+    (for*/list ([t (in-list (remove-duplicates (for*/list ([key (in-list '(cell-inserted cell-deleted))] [p (in-list (of-key key))] [t (in-value (text-table-at document (first p)))] #:when t) t)
+                                               #:key text-table-from))]
+                [column (in-list (tracked-columns t))])
+      (define cells (third column))
+      (list (change-title (if (eq? (second column) 'cell-inserted) "Inserted column: " "Deleted column: ") (hash-ref (text-table-cell-properties (first cells)) (second column)))
+            (string-normalize-spaces (string-join (for/list ([cell (in-list cells)]) (change-words (document-text document) (text-table-cell-from cell) (text-table-cell-break cell))) " "))
+            (text-table-cell-break (first cells)) #f)))
   ;; an answer has the place of its comment, and the sort leaves it after that
   (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
   (sort (append (for/list ([c (in-list comments)])
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
-                notes changes formatted reformatted rows)
+                notes changes formatted reformatted rows columns)
         < #:key third))
 (define most-words 120)        ; characters of a change that are shown
 (define (change-words text from to)

@@ -121,7 +121,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Tracked formatting (#993): letters say in `word-was`, and a paragraph's break in `word-paragraph-was`, who changed their look, when, and what each changed property was before. The
   first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
   `word-paragraph-restored`, so that the file gets back its own old properties, also those that the text does not show. A row put in or deleted while tracking is marked as a whole. Word's
-  file has no change of a link, so the old words are deleted and stand once more with the link. Columns cannot be put in or taken away while tracking.
+  file has no change of a link, so the old words are deleted and stand once more with the link. Of a column each cell
+  says so (`cell-inserted`, `cell-deleted`; `w:cellIns` and `w:cellDel` in the file), and it is answered as one. Cells that are so without the rest of their column are only kept.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
 - **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
