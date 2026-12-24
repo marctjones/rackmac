@@ -11,7 +11,7 @@
 (require racket/date racket/list racket/port racket/set racket/string racket/file file/zip file/unzip "xml.rkt")
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
-         package-ref package-xdoc package-set package-names
+         package-ref package-xdoc package-set package-without package-names
          package-with-part part-rels main-document-name rels-name resolve-target content-type)
 
 (struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
@@ -76,6 +76,8 @@
       (pkg (for/list ([pt (in-list (pkg-parts p))])
              (if (string-ci=? (part-name pt) name) (part (part-name pt) bs) pt)))
       (pkg (append (pkg-parts p) (list (part name bs))))))
+
+(define (package-without p name) (pkg (filter (lambda (pt) (not (string-ci=? (part-name pt) name))) (pkg-parts p))))
 
 ;; A fixed timestamp keeps output deterministic: same parts in, same bytes out.
 (define fixed-timestamp (find-seconds 0 0 12 1 1 2020 #f))

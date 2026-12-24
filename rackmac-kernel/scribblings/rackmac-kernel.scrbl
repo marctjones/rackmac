@@ -181,7 +181,12 @@ for a kind that keeps its file, the @racket[origin]: the bytes that were read an
 (document-record-derived (new-document-record 7 'tally (tally 1) #f))
 ]}
 
-@defproc[(same-value? [a any/c] [b any/c]) boolean?]{Whether two values of a document are the same content, however each came to be.}
+@defproc[(same-value? [a any/c] [b any/c]) boolean?]{Whether two values of a document are the same content, however each came to be.
+
+@examples[#:eval ev
+(same-value? (tally 7) (tally 7))
+(same-value? (tally 7) (tally 8))
+]}
 
 @deftogether[(
 @defproc[(read-document [kind document-kind?] [bytes bytes?] [path (or/c #f path?)]) (values any/c (or/c #f origin?))]

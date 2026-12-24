@@ -4,7 +4,7 @@
 ;;
 ;; A change is written into the parts of the file that it is about, and all else stays as it is, whether Rackmac knows it or not. The same parts are what shows.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names office-relations office-tree first-named)
+         (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set part-name pkg pkg-parts read-package)
          (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
@@ -476,7 +476,7 @@
     (define now (and old (change old)))
     (if (or (not old) (equal? old now)) parts (hash-set parts name now)))
   (define (change-all parts names change) (for/fold ([parts parts]) ([name (in-list names)]) (with-part parts name change)))
-  (define every (office-part-names file))
+  (define every (map part-key (office-part-names file)))
   (define (like rx) (filter (lambda (n) (regexp-match? rx n)) every))
   (define parts
     (let* ([parts (change-all (state-parts with-others) (append (parts-of "table") (parts-of "comments") (parts-of "threadedComment")) (lambda (bs) (ranges-moved bs axis moved)))]

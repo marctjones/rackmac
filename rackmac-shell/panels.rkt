@@ -19,6 +19,7 @@
 (provide show-panel
          (contract-out
           [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]
+          [on-panel-shown! (-> (-> (or/c #f symbol?) any) void?)]   ; for the window, once
           [panel-focused! (-> (or/c #f symbol?) void?)]))
 
 ;; ---- the service ------------------------------------------------------------------------------------
@@ -42,18 +43,27 @@
 (define (front-context w) (make-context w #:view (active-view w) #:source 'menu))
 
 ;; The layout with the panel in it, where the service says.
+;; A provider that gives it none is passed over, and the next one asked.
 (define (placed name place layout chain)
-  (define new ((hash-ref (service-ref 'panels chain) 'place) name place layout))
-  (unless (and (dock-layout? new) (dock-find new name)) (raise-arguments-error 'show-panel "the panel was given no place" "panel" name))
-  new)
+  (let ask ([more 2])
+    (define new ((hash-ref (service-ref 'panels chain) 'place) name place layout))
+    (cond [(and (dock-layout? new) (dock-find new name)) new]
+          [(zero? more) (raise-arguments-error 'show-panel "the panel was given no place" "panel" name)]
+          [else (set-provider-aside! 'panels chain "it gave the panel no place")
+                (ask (sub1 more))])))
+
+;; What the window does once a panel is shown, or with #f hidden: it moves the keyboard. A panel that comes back with the session, or with its
+;; part, does not take it.
+(define panel-shown void)
+(define (on-panel-shown! proc) (set! panel-shown proc))
 
 (define-command (show-panel [panel symbol-type])
   #:title "Show or Hide Panel" #:help "Shows a panel beside the documents, or hides it."
   (let* ([w (context-workspace ctx)] [layout (shown-layout w)] [found (panel-named panel)])
     (unless found (raise-arguments-error 'show-panel "there is no such panel" "panel" panel))
-    (arrange! (layout-change (if (panel-in-front? layout panel)
-                                 (take-panel-away panel layout)
-                                 (placed panel (panel-place found) layout (context-scope ctx)))))))
+    (define hide? (panel-in-front? layout panel))
+    (arrange! (layout-change (if hide? (take-panel-away panel layout) (placed panel (panel-place found) layout (context-scope ctx)))))
+    (call-soon (lambda () (panel-shown (and (not hide?) panel))))))
 
 ;; ---- the rows ---------------------------------------------------------------------------------------
 
