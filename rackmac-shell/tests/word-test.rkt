@@ -4,12 +4,21 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/main.rkt" document-save! signal-peek)
          (only-in "../../rally/editor.rkt" selection-single)
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
          "../files.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
 
 (start-shell!)
+
+;; Asked before anything else, and nothing is opened to find out.
+(define seen #f)
+(define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
+(define a-view (new-file!))
+(void (run! a-view 'which-system))
+(unless (and seen (eq? seen (current-files-backend))) (error "a command would reach the real system: see isolated.rkt"))
+(close-all!)
 
 (define (save! view) (document-save! (file-of view)))
 (define (opened name bytes) (or (open-file! (put! name bytes)) (error 'opened "~a was not opened: ~a ~a" name asked (messages))))

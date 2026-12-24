@@ -7,19 +7,17 @@
          (only-in "../../rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../rally/host/window.rkt" window-content window-root)
          (only-in "../../rally/test.rkt" root-pointer! window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend make-test-files-backend test-files-calls)
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" test-files-calls)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../links.rkt" "../window.rkt" "../workspace.rkt")
 
-(define-values (backend control) (make-test-files-backend))
-(current-files-backend backend)
 (start-shell!)
 
 ;; What the system was told to do while body ran, without the watching.
 (define-syntax-rule (told body ...)
-  (let ([before (length (test-files-calls control))])
+  (let ([before (length (test-files-calls system))])
     body ...
     (turns)
-    (filter (lambda (c) (memq (car c) '(open-url open-file reveal!))) (drop (test-files-calls control) before))))
+    (filter (lambda (c) (memq (car c) '(open-url open-file reveal!))) (drop (test-files-calls system) before))))
 (define (real path) (simple-form-path path))
 
 (define note (put! "links.md" ""))
