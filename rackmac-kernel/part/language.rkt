@@ -76,7 +76,7 @@
   (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"
                          'rackmac/text "text.rkt" 'rackmac/undo "undo.rkt" 'rackmac/documents "documents.rkt" 'rackmac/data "data.rkt"))
   ;; What the program with the window offers (private/libraries.rkt). The loader has declared one under its name when the part may have it.
-  (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/docx rackmac/sheets rackmac/pictures))
+  (define offered '(rackmac/elements rackmac/editor rackmac/views rackmac/shell rackmac/docx rackmac/sheets rackmac/pictures rackmac/slides))
   (define (declared? name) (module-declared? (list 'quote name) #f))
   ;; Asked when a part is compiled, for while this module itself is compiled it has no path yet.
   (define (beside file)
