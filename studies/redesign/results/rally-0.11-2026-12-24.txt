@@ -1,4 +1,5 @@
-Rally 0.11 (fe119e6) against 0.10 (98e5b31), 2026-12-24. UNFINISHED: stopped so that the Mac's other performance tests could run.
+Rally 0.11 (fe119e6) against 0.10 (98e5b31), 2026-12-24. UNFINISHED: editor.rkt was measured only on a busy Mac.
+The first part was stopped so that the Mac's other performance tests could run; the quiet runs are at the end.
 Racket 9.3, Marc's Mac, RALLY_HOST=headless, no window, load 3.7 to 6.3. Milliseconds. By turns, each version with its own Skia library.
 0.10 is Rackmac at 0055c92, 0.11 is eeaba22. The runs vary by a factor of two within one version, so none of this settles anything.
 
@@ -19,8 +20,32 @@ rackmac-shell/bench/start.rkt, the parts kept compiled, six starts of each, in t
   No difference that stands out of the noise. One start of 0.11 just before, when less ran: 659, 6.3, 1.23, 1.15, as earlier today on 0.10
   (702 to 740, 6.9, 1.21 to 1.34, 1.13 to 1.25).
 
-Left to do: editor.rkt again on a quiet Mac, four pairs with the order turned round each time (32 s a run, about 5 minutes); start.rkt, six of
-each (about a minute); key.rkt, a pair or two (not timed yet). If editor.rkt is still slower and key.rkt, which has no pane, is not, the
-time is in the pane: Rally's text view and layout. No screen is needed.
+Left to do: editor.rkt again on a quiet Mac, four pairs with the order turned round each time (32 s a run, about 5 minutes). If it is slower on
+0.11, the time is in the pane, Rally's text view and layout, since key.rkt shows no difference. No screen is needed.
 To go on: worktrees .claude/worktrees/rally10-base-mh4vjg (0.10, with its Skia library) and .claude/worktrees/rally11-mh4vjg (0.11), both compiled. In each:
   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/editor.rkt
+
+Again on a quiet Mac (load 1.8 to 2.2) later the same day.
+
+rackmac-shell/bench/start.rkt, the parts kept compiled, six starts of each by turns: lowest, middle, highest
+                                      0.10                    0.11
+  a new process to the first frame    621 625 789             648 663 760
+    its modules                       578 581 735             602 617 702
+    its parts                         31.8 32.9 37.5          34.5 35.7 41.3
+  opening the picker, after the first 6.12 6.22 6.33          6.16 6.30 7.08
+  a key in the document, 50%          1.17 1.18 1.20          1.21 1.22 1.32
+  Undo or Redo by its key, 50%        1.10 1.11 1.13          1.15 1.16 1.20
+  A key and a bound key take about 0.05 ms more on 0.11. The picker takes the same. The first start of each was slower than the rest.
+
+rackmac-shell/bench/key.rkt, the app's own time with no pane, one run of each, the medians of three rounds
+  200 pages, a key                    0.321 0.275 0.338       0.302 0.362 0.328
+  200 pages, a key at a random place  0.264 0.234 0.323       0.242 0.331 0.339
+  200 pages, undo of one step         0.276 0.267 0.288       0.298 0.278 0.298
+  the note, a key                     0.352 0.363 0.369       0.327 0.352 0.305
+  the note, a key at a random place   0.324 0.355 0.284       0.309 0.339 0.300
+  the note, undo of one step          0.302 0.292 0.271       0.294 0.318 0.240
+  No difference that stands out. Both are above the 0.16 to 0.20 of quiet runs before, on both versions; not looked into.
+  In this script the editor, folders and panels parts do not load, on either version ("there is no service named editor"): it does not require
+  the modules that make those services.
+
+NOT measured again: editor.rkt, a key in 200 pages and in the note through the pane. So whether long texts are slower on 0.11 is open.
