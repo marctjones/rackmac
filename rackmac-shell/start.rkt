@@ -1,0 +1,34 @@
+#lang racket/base
+;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
+;; the parts draw with.
+(require racket/contract/base racket/list racket/runtime-path
+         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt"))
+(provide
+ (contract-out
+  ;; On the interface thread. Gives a question for each of the person's parts that is not approved.
+  [start-parts! (->* (#:file path-string? #:kept-in (or/c #f path-string?))
+                     (#:person (listof path-string?) #:never (listof path-string?) #:safe? boolean?)
+                     (listof question?))]
+  [parts-in (-> path-string? (listof path?))]))
+
+(define-runtime-path shipped "../rackmac-parts")
+;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
+(define needed '(documents history settings text))
+(define others '(picker))
+
+(define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
+  (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)
+  (define-values (parts questions)
+    (load-parts! (for/list ([name (in-list (append needed others))]) (build-path shipped (symbol->string name))) #:person person))
+  (define loaded (for/list ([p (in-list parts)]) (part-manifest-id (part-declaration p))))
+  (define missing (remove* loaded needed))
+  (unless (null? missing)
+    (error 'rackmac "its own parts did not load: ~a: ~a" missing (map report-message (recent-reports (length missing)))))
+  (start-kernel!)
+  questions)
+
+;; The folders in this one that hold a part.
+(define (parts-in folder)
+  (if (directory-exists? folder)
+      (filter (lambda (p) (file-exists? (build-path p "part.rktd"))) (directory-list folder #:build? #t))
+      '()))

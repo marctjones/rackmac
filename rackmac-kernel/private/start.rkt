@@ -32,17 +32,17 @@
        p]
       [else (source-question file full written)])))
 
-;; A service with a cell has one provider: the person's choice, or a shipped part until that is loaded. Neither is on trial, since
-;; only one that was accepted is in the file. The shipped part is also the one that is brought when nobody provides it.
+;; The shipped part is the one that is brought when nobody provides a service. One with a cell has one provider: the person's
+;; choice, or a shipped part until that is loaded. Neither is on trial, since only one that was accepted is in the file.
 (define (appoint-for-services! p file)
   (define o (part-owner p))
   (for* ([request (in-list (map provided->request (part-manifest-provides (part-declaration p))))]
-         [service (in-value (cadr request))]
-         #:when (has-cell? service))
+         [service (in-value (cadr request))])
     (define shipped? (eq? (owner-from o) 'shipped))
     (when shipped? (ship-provider! service (owner-id o) (lambda () (shipped-owner o))))
-    (when (or (eq? (kernel-file-provider file service) (owner-id o))
-              (and shipped? (not (appointed-provider service))))
+    (when (and (has-cell? service)
+               (or (eq? (kernel-file-provider file service) (owner-id o))
+                   (and shipped? (not (appointed-provider service)))))
       (with-handlers ([exn:fail? (lambda (e) (say! service (exn-message e) e))])
         (appoint-provider! o service #:on-trial? #f)))))
 ;; The shipped part as it is loaded now, or loaded again when it was ended.

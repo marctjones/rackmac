@@ -24,6 +24,7 @@
   [struct run-it ([invocation invocation-template?])]
   [struct wait-for-more ([keys sequence/c])]
   [bindings (-> scope-chain? (hash/c sequence/c invocation-template? #:immutable #t))]
+  [bound-chords (-> scope-chain? (hash/c symbol? (listof key-chord?) #:immutable #t))]
   [chord->shortcut (-> key-chord? list?)]
   [follow-keys! (->* (any/c (-> workspace? (or/c #f view-id?))) (#:also (hash/c list? procedure? #:immutable #t)) any/c)]
   [pending-hint (-> any/c)]))
@@ -52,6 +53,14 @@
             (for/list ([e (in-list (resolve-every 'key-sequence chain))]) (cons (entry-key e) (entry-value e)))))
   (for/fold ([table from-preset]) ([line (in-list (reverse (remove-duplicates entries #:key car)))])
     (hash-set table (car line) (cdr line))))
+
+;; command -> the single chords bound to it here, without arguments: what a menu can show.
+(define (bound-chords chain)
+  (for/fold ([chords (hasheq)]) ([(keys bound) (in-hash (bindings chain))]
+                                 #:when (and (null? (cdr keys)) (null? (invocation-template-arguments bound))))
+    (hash-update chords (invocation-template-command bound)
+                 (lambda (so-far) (sort (cons (car keys) so-far) string<? #:key key-chord->string))
+                 '())))
 
 ;; ---- the step ---------------------------------------------------------------------------------------
 

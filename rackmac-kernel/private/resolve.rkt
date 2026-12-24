@@ -6,7 +6,7 @@
          "value.rkt" "scope.rkt" "registry.rkt" "ambient.rkt" "cell.rkt" "settings.rkt" "service.rkt" "text.rkt" "errors.rkt" "log.rkt")
 (provide (struct-out scope-chain) make-scope-chain root-scope-chain global-scope-chain
          kind-ancestors kind-is-a?
-         resolve resolve-all resolve-every setting-ref setting-problems choose-provider)
+         resolve resolve-all resolve-every setting-ref setting-problems offers-for shipped-offer?)
 
 ;; levels: (listof scope?), narrowest first. kinds: the document's kind and its ancestors.
 (struct scope-chain (levels kinds workspace registry) #:authentic)
@@ -134,18 +134,24 @@
 
 ;; ---- services (§7.6.1) ----------------------------------------------------------------------------
 
-;; (values slot provider-entry-or-#f): the provider the setting services.<name> names here, #f for the slot's default. A
-;; service with a cell has the one provider that the kernel appointed.
-(define (choose-provider name chain)
+;; (values slot entries): the providers to ask, in order, before the slot's default: the one that the setting services.<name>
+;; names here, then Rackmac's own. A service with a cell has the one provider that the kernel appointed.
+(define (offers-for name chain)
   (define r (scope-chain-registry chain))
   (define slot (newest-entry r 'service-slot name))
   (unless slot (raise-unknown "there is no service named ~a" name))
   (define offered (entries-for r 'service name))
   (define cell (service-slot-cell (entry-value slot)))
-  (define chosen?
+  (define asked
     (cond
       [cell (define appointed (cell-provider cell))
-            (lambda (e) (eq? (entry-owner e) appointed))]
+            (list (findf (lambda (e) (eq? (entry-owner e) appointed)) offered))]
+      [(null? offered) '()]
       [else (define wanted (resolve 'setting-value (string->symbol (format "services.~a" name)) chain))
-            (lambda (e) (and wanted (eq? (provider-name (entry-value e)) (entry-value wanted))))]))
-  (values (entry-value slot) (findf chosen? offered)))
+            (list (and wanted (findf (lambda (e) (eq? (provider-name (entry-value e)) (entry-value wanted))) offered))
+                  (findf shipped-offer? offered))]))
+  (values (entry-value slot) (remove-duplicates (filter values asked) eq?)))
+;; Whether a shipped part offers it, or the program that has the window.
+(define (shipped-offer? e)
+  (define o (entry-owner e))
+  (or (eq? o kernel-owner) (eq? (owner-from o) 'shipped)))

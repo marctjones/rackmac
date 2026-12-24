@@ -78,14 +78,6 @@
           #:key entry-value))
   (map (lambda (es) (map entry-value es)) (group-by (lambda (e) (group (entry-value e))) sorted)))
 
-;; command -> the single chords bound to it here, without arguments: what a menu can show.
-(define (bound-chords chain)
-  (for/fold ([chords (hasheq)]) ([(keys bound) (in-hash (bindings chain))]
-                                 #:when (and (null? (cdr keys)) (null? (invocation-template-arguments bound))))
-    (hash-update chords (invocation-template-command bound)
-                 (lambda (so-far) (sort (cons (car keys) so-far) string<? #:key key-chord->string))
-                 '())))
-
 ;; A command as it is to be shown. Plain data, so that the bar is drawn again only when what it shows changes.
 (struct shown (name title chords) #:transparent)
 (define (shown-command name chain chords)

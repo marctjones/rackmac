@@ -2,17 +2,11 @@
 ;; What the whole of Rackmac takes for a key, up to where Rally lays out and draws: from the text view's command to the
 ;; workspace's signal, in a file of about 200 pages, and in a note of 100 KB whose look is computed in the background meanwhile
 ;; (#886). No window. It reads and writes nothing of the person's when HOME is a folder of its own. Run:
-;;   HOME=$(mktemp -d) racket rackmac-shell/bench/key.rkt [PARTS-FOLDER]
+;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/key.rkt
 (require racket/file racket/list (only-in "../../rally/main.rkt" call-now signal-peek)
-         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt") "../files.rkt" (only-in "../kinds/markdown.rkt") "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt") "../files.rkt" (only-in "../kinds/markdown.rkt") "../start.rkt" "../workspace.rkt")
 
-(define shipped (let ([v (current-command-line-arguments)]) (and (positive? (vector-length v)) (vector-ref v 0))))
 (define home (make-temporary-directory))
-(define (load-shipped!)
-  (set-kernel-home! #:file (build-path home "kernel.rktd") #:shipped shipped)
-  (define names '("documents" "history" "settings" "text"))
-  (define-values (parts _questions) (load-parts! (for/list ([name (in-list names)]) (build-path shipped name))))
-  (unless (= (length parts) (length names)) (error 'key "the parts did not load: ~a" (map report-message (recent-reports 4)))))
 
 (define (what-is-computed record) (hash-keys (document-record-derived record)))
 (define (now) (current-inexact-milliseconds))
@@ -48,8 +42,7 @@
   (define computed (call-now (lambda () (what-is-computed (view-record (signal-peek workspace-signal) view)))))
   (printf "  computed in the background: ~a\n" computed))
 
-(when shipped (call-now load-shipped!))
-(call-now start-kernel!)
+(void (call-now (lambda () (start-parts! #:file (build-path home "kernel" "kernel.rktd") #:kept-in #f))))
 (printf "Racket ~a. Milliseconds.\n" (version))
 (measure "a text of 200 pages" "long.txt" (string-append (apply string-append (for/list ([_ (in-range 100)]) "words ")) "\n") 1000)
 (measure "a note of 100 KB, in Markdown, beside it" "note.md" "The quick **brown** fox jumps over the [lazy](dog.md) dog, and then types another line.\n\n" 1150)

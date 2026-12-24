@@ -303,6 +303,10 @@ the workspace value) and the message area.
 
 ### 7.2 Picker
 
+**Built on 2026-12-24, smaller than this section:** the provider is a part that is given titles and a way to answer, and gives a view
+(`rackmac-shell/picker.rkt`). It never sees the values, or that they are commands. Find a Command and the asker use it, one value at a time.
+Matchers, annotators, late rows, stages and actions on a candidate (#841) are not there, nor picking several.
+
 Choosing one or more values from many: the command palette, Quick Open, switching documents, choosing a Language,
 the cheat sheet, and every command argument that names a presented value (`KERNEL.md`, commands). It is the first
 service built (#841).

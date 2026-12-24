@@ -88,15 +88,15 @@
       (void (f)))))
 
 ;; Says how Rackmac's own provider of a service is loaded: load gives its owner. When nobody provides the service, because
-;; the part was ended or none is loaded yet, the next call has it loaded and given the cell (invoker.rkt). id: the part's, which
+;; the part was ended or none is loaded yet, the next call has it loaded, and given the cell if there is one (invoker.rkt). id: the part's, which
 ;; is turned on again, as a replacement that failed may have had the same name.
 (define (ship-provider! name id load)
   (only-kernel 'ship-provider!)
-  (cell-of name)
+  (define cell? (and (service-slot-cell (slot-of name)) #t))
   (define (take-over)
     (turn-on! id)
     (define o (load))
-    (define refused (give-shipped! o name))
+    (define refused (if cell? (give-shipped! o name) '()))
     (report! (report 'info o name "Rackmac's own part provides this service now" refused)))
   (void (register! 'shipped-provider name take-over)))
 

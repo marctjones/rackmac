@@ -227,29 +227,33 @@
 ;; ---- services (§7.6) ------------------------------------------------------------------------------
 
 ;; The implementation in use here, each operation guarded: a provider that raises, breaks the contract or is late gets a
-;; strike and the default answers that call. Three strikes in a minute, and the default answers until the next start. A
-;; service with a cell has no default to answer, so its provider gets no strike: its caller gets the exception, and a late
-;; answer is reported.
+;; strike and the next one answers that call: Rackmac's own for the one the person chose, and then the slot's default. Three
+;; strikes in a minute, and the next one answers until the next start. Where none is next, as for a service with a cell, the
+;; provider gets no strike: its caller gets the exception, and a late answer is reported.
 (define (service-ref name chain)
-  (define-values (slot chosen)
-    (let-values ([(slot chosen) (choose-provider name chain)])
+  (define (usable chain)
+    (define-values (slot offers) (offers-for name chain))
+    (values slot (filter (lambda (e) (not (set-aside? name e))) offers)))
+  (define-values (slot offers)
+    (let-values ([(slot offers) (usable chain)])
       (cond
-        [(or chosen (not (service-slot-cell slot))) (values slot chosen)]
+        [(or (pair? offers) (service-slot-default slot)) (values slot offers)]
         [else (bring-provider! name)
-              (choose-provider name (struct-copy scope-chain chain [registry (current-registry)]))])))
-  (define e (and chosen (not (set-aside? name chosen)) chosen))
-  (define default (service-slot-default slot))
+              (usable (struct-copy scope-chain chain [registry (current-registry)]))])))
+  (define e (and (pair? offers) (car offers)))
+  (define default
+    (if (and e (pair? (cdr offers))) (provider-implementation (entry-value (cadr offers))) (service-slot-default slot)))
   (define implementation (if e (provider-implementation (entry-value e)) default))
   (unless implementation (raise-unknown "nothing provides the service ~a now" name))
   (define ((guarded op f fallback) . args) (call-operation name slot e op f fallback args))
   (cond
     [(procedure? implementation) (guarded name implementation default)]
     [(hash? implementation)
-     (for/hasheq ([(op f) (in-hash implementation)]) (values op (guarded op f (and default (hash-ref default op)))))]
+     (for/hasheq ([(op f) (in-hash implementation)]) (values op (guarded op f (and default (hash-ref default op #f)))))]
     [else implementation]))
 
-;; A service with a cell that nobody provides now, because the part was ended or never loaded, is given to the one Rackmac
-;; ships. A thread of the kernel's does it, so that it is done whole when whoever needed it is stopped or late; the others wait
+;; A service that only parts provide and that none provides now, because the part was ended or never loaded, is given to the one
+;; Rackmac ships. A thread of the kernel's does it, so that it is done whole when whoever needed it is stopped or late; the others wait
 ;; for it, and find it done. While it is done, or calls are played again, nobody waits: that would be for itself.
 (define bringing (make-semaphore 1))
 (define (bring-provider! name) (unless (replaying?) (cond [(start-bringing name) => sync]) (void)))
@@ -260,8 +264,8 @@
 (define (start-bringing name)
   (define e (newest-entry (current-registry) 'shipped-provider name))
   (define (provided?)
-    (define-values (_slot chosen) (choose-provider name (global-scope-chain (current-registry))))
-    (and chosen #t))
+    (define-values (slot offers) (offers-for name (global-scope-chain (current-registry))))
+    (if (service-slot-cell slot) (pair? offers) (ormap shipped-offer? offers)))
   (define (bring)
     (parameterize ([current-provenance (provenance 'kernel #f (current-inexact-milliseconds) #t)])
       (with-handlers ([exn:fail? (lambda (x)
@@ -293,7 +297,7 @@
      ;; A refusal is an answer, such as that there is no such document, and no failure of the provider's.
      (define failed? (and (exn? outcome) (not (exn:fail:kernel:refused? outcome))))
      (cond
-       [cell (when late? (report! (report 'slow (entry-owner e) name (format "~a was late at ~a" (provider-name (entry-value e)) op) #f)))]
+       [(not fallback) (when late? (report! (report 'slow (entry-owner e) name (format "~a was late at ~a" (provider-name (entry-value e)) op) #f)))]
        [(or late? failed?) (provider-strike! name e op (if (exn? outcome) (exn-message outcome) "it was late"))])
      (cond [(not (exn? outcome)) (apply values outcome)]
            [(and failed? fallback) (apply fallback args)]

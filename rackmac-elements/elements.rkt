@@ -33,7 +33,7 @@
 
 ;; (register! 'view 'clock (element-view "Clock" (lambda () (canvas draw-clock)))). build: gives the element, on the window's thread,
 ;; each time the view is put in a window.
-(provide element-view (rename-out [view? element-view?]))
+(provide element-view element-view?)
 (define (element-view title build)
   (unless (string? title) (raise-argument-error 'element-view "string?" title))
   (unless (and (procedure? build) (procedure-arity-includes? build 0)) (raise-argument-error 'element-view "(-> element?)" build))

@@ -19,7 +19,7 @@ Rackmac's core is being rebuilt on the architecture in [ARCHITECTURE.md](ARCHITE
 - **It does not compile on `develop`.** The Rally pin moved to Rally 0.6 with the new shell (2026-12-22), and the old core gets
   no port to it. Nor do its tests, `main.rkt` and the app build. To run it, check out the tag `old-core`, the last commit it runs on:
   `git worktree add ../rackmac-old old-core`, then `git submodule update --init` there.
-- **The new shell** is `rackmac-shell/`: `racket rackmac-shell/main.rkt [file ...]`. It requires the kernel and Rally's public
+- **The new shell** is `rackmac-shell/`: `racket rackmac-shell/main.rkt [--safe] [file ...]`. It requires the kernel and Rally's public
   modules (`rally/main.rkt`, `rally/editor.rkt`), nothing else of Rally's and nothing of `rackmac/`.
 - The cut happens when Base, Find, the Library and Tables run on the new API.
 

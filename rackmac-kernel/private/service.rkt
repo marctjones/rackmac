@@ -5,8 +5,8 @@
          (struct-out service-call) (struct-out provider) (struct-out report) report-levels)
 
 ;; contract: what an implementation must satisfy: a procedure, or an immutable hasheq of procedures by operation name.
-;; default: an implementation that is always there, or #f for a service with a cell, whose value only its provider
-;; understands. deadline: milliseconds one operation may take. operations: name -> operation, for those that are not as
+;; default: an implementation that is always there, or #f when only parts provide the service: always so with a cell, whose
+;; value only its provider understands. deadline: milliseconds one operation may take. operations: name -> operation, for those that are not as
 ;; operation-of says. cell: where the provider's value is kept, or #f.
 ;; follows: the service whose value this one's was made from, so that the two go back together, or #f.
 (struct service-slot (name contract default deadline scopes doc operations cell follows) #:transparent)
@@ -20,8 +20,6 @@
 ;; cell-form: the outer shape of the kept value, as data (cell.rkt); with it the service has a cell.
 (define (make-service-slot name contract default #:doc doc #:deadline [deadline 20] #:scopes [scopes '(everywhere)]
                            #:operations [operations (hasheq)] #:cell-form [form #f] #:cell-value [value #f] #:follows [follows #f])
-  (unless (or default form)
-    (raise-arguments-error 'make-service-slot "a service without a cell needs a default" "service" name))
   (service-slot name contract default deadline scopes doc operations (and form (make-cell name value #:form form)) follows))
 
 ;; A call as it is kept during a trial. from: its provenance (ambient.rkt).

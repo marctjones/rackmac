@@ -1,0 +1,27 @@
+The picker as a part, 2026-12-24. Racket 9.3, Marc's Mac, no window on the screen, load average 6 to 9. Milliseconds unless said.
+Before is develop at 6ec229a (four shipped parts), after has five. The two took turns, six starts each.
+
+From a new process to the first frame (rackmac-shell/bench/start.rkt; the parts kept compiled), median of 6
+             modules   parts   window   all
+  before     647       38      16       702
+  after      669       39      17       725     (620 to 676 when less else ran; both vary by 10%)
+  Loading the modules is 90% of it. In processes of their own: Rally 420 to 640, the kernel 150 to 280.
+
+The picker with 300 candidates: open, a key in it, Return until the document has the focus
+  the first after a start     15.9   2.7   2.0
+  after that                   6.9   2.5   1.7
+
+A key in the document, from the key to the end of the frame
+  before     50% 1.34   99% 2.7
+  after      50% 1.33   99% 2.5
+
+A key, the app's own time (rackmac-shell/bench/key.rkt), median of each of three rounds
+             200 pages of text        a note of 100 KB
+  before     0.180 0.164 0.160        0.188 0.174 0.171
+  after      0.179 0.163 0.161        0.191 0.177 0.172
+  earlier the same day (app-key-2026-12-24.txt): 0.17 to 0.25, and 0.18 to 0.22
+
+A part's procedures handed over (rackmac-shell/bench/wrapping.rkt), microseconds a call
+                              the window's own code   a part
+  a call of Rally's           0.021                   1.24
+  and Rally calls it back     0.557                   4.31

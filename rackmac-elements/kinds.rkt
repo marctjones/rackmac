@@ -2,7 +2,7 @@
 ;; The views that parts register (docs/ELEMENTS.md, docs/REDESIGN.md §3.9), and those that hear the keys. A view is a value: described
 ;; as data, which every part may do, or made of elements, for which it takes the grant (view elements). Nothing here requires Rally.
 (require racket/contract/base "../rackmac-kernel/registry.rkt" "../rackmac-kernel/window.rkt")
-(provide (struct-out described) make-element-view view? element-view-build view-title (struct-out key-press))
+(provide (struct-out described) make-element-view view? element-view? element-view-build view-title (struct-out key-press))
 
 ;; describe: gives the view as data (rackmac/views). on-event: takes what a person did in it, a view-event. Both run as any call of
 ;; a part's does, with its deadline, and not on the window's thread. bell: posted when it is to be described again.
@@ -10,7 +10,8 @@
 ;; build: a procedure that was handed over, which gives the element. Opaque, so that the registry leaves it as it is.
 (struct elements (title build) #:authentic)
 (define (make-element-view title build) (elements title build))
-(define (view? v) (elements? v))
+(define (element-view? v) (elements? v))
+(define (view? v) (or (described? v) (elements? v)))
 (define (element-view-build v) (elements-build v))
 (define (view-title v) (if (described? v) (described-title v) (elements-title v)))
 

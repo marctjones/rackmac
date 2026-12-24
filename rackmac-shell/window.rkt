@@ -7,8 +7,8 @@
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
                   document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "panel.rkt" "panels.rkt" "recovery.rkt" "session.rkt"
-         "status.rkt" "text-pane.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
+         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -53,6 +53,7 @@
 (define (file-entries)
   (define entries (document-set-menu files))
   (list* (first entries) new-markdown (rest entries)))
+(offer-actions! file-entries)
 
 ;; ---- the window ---------------------------------------------------------------------------------------
 
@@ -65,8 +66,10 @@
     [else
      (keep-session!)
      (set! shell
-           (open-document-set-window files (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view))
-                                     #:title application-name #:follow-appearance window-theme
+           (open-document-set-window files (tell-input-observers!
+                                            (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
+                                                    (picker-layer)))
+                                     #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))

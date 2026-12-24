@@ -471,7 +471,8 @@ A run's arguments are complete before its body starts. The body never asks a per
    A caller that knows some later argument and not an earlier one gives `'#:subject` (take it from the subject) or
    `'#:none` (leave the optional one absent) in the earlier one's place; recorded steps use both.
 4. The asker answers asynchronously. While it asks, the loop goes on running other invocations (typing in another
-   view, a click). When the answers come, the invocation is queued with them, and the context captured at step 0 is
+   view, a click), and `run-command` gives `'asking` and does not wait, since the window's thread may be what waits
+   and the asker needs it. When the answers come, the invocation is queued with them, and the context captured at step 0 is
    used (§7.4).
 5. **Cancel** (Escape, or an answer of `#f`) means nothing runs: no hook, no recording step, no recent entry, and no
    change. Cancel is the value `cancelled`, never an `exn`.
@@ -562,14 +563,17 @@ against the slot's contract at `register!`.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); the slot's default when that provider is not registered |
+| `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); else the one of a shipped part or of the window's program; else the slot's default. The shipped part is loaded again when nothing is left |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
 | `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
 | `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
-  deadline, the invoker records a **strike** against the provider and answers that call from the default provider.
-  After three strikes in a minute the slot uses the default for the rest of the session, and the reporter says so.
+  deadline, the invoker records a **strike** against the provider and answers that call from the next one: Rackmac's own, then the
+  default. After three strikes in a minute the next one answers for the rest of the session, and the reporter says so. Where nothing is
+  next, the failure goes to the caller and there is no strike.
+- **A slot may have no default**: `picker` has none, since only a part draws it. So a picker that is turned off does not stay off:
+  the shipped one is brought back at the next call, or at once when it was the shipped one that the kernel turned off.
 - A provider is chosen per invocation, when the context is made: a swap takes effect between commands, never inside
   one.
 - **An operation says what calling it takes** (`operation`): a request, `'anyone`, or nothing for `(call (service <name>))`; and whether a call of it is
@@ -950,7 +954,7 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
 - **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
 - **An approval is for the next load.** A loaded part is not given more.
-- **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. For a service with a cell it is also the part that is brought when nobody provides it (`ship-provider!`).
+- **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
 - One part that fails is reported (`'load-failed`) and stops no other.
 

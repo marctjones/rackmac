@@ -90,7 +90,7 @@
               (define s (entry-value e))
               (define default (service-slot-default s))
               (struct-copy service-slot s [default (and default (contract (service-slot-contract s) default (owner-id (entry-owner e)) 'kernel))]))
-  #:doc "A replaceable service: its contract and the provider that is always there.")
+  #:doc "A replaceable service: its contract, and what answers when no part provides it.")
 
 (define-registry-kind service
   #:key symbol? #:value provider? #:combine 'all #:role 'service
@@ -107,7 +107,7 @@
 
 (define-registry-kind shipped-provider
   #:key symbol? #:value (-> any) #:role 'service #:access 'kernel
-  #:doc "For a service with a cell: loads Rackmac's own provider and gives it the service, when nothing provides it.")
+  #:doc "Loads Rackmac's own provider of a service, and gives it the service's cell, when nothing provides it.")
 
 ;; ---- the rest -------------------------------------------------------------------------------------
 

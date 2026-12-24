@@ -1,16 +1,25 @@
 #lang racket/base
 ;; The views that parts register (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
 ;; keyboard are told. Requiring this offers parts the libraries they draw with.
-(require racket/async-channel racket/contract/base racket/match
-         (only-in "../rally/main.rkt" computed element? signal signal-post! signal-ref signal-view stack text while-attached!)
-         (only-in "../rally/element.rkt" element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
+(require (for-syntax racket/base) racket/async-channel racket/contract/base racket/match
+         (only-in "../rally/main.rkt" call-soon computed element? signal signal-observe! signal-post! signal-ref signal-view signal-view-child stack text while-attached!)
+         (only-in "../rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
          (only-in "../rally/description.rkt" column/data description-view)
-         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view) "registry-changes.rkt")
+         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view offer-library!) (only-in "entries.rkt") "registry-changes.rkt")
 (provide
  (contract-out
   [view-pane (-> symbol? element?)]
+  [view-element (->* (view?) (#:on-described (-> element? any)) element?)]
   [view-name (-> symbol? (or/c #f string?))]
   [tell-input-observers! (-> element? element?)]))
+
+;; `(require rackmac/shell)` in a part. The mark is another one whenever entries.rkt, or this, was compiled again.
+(define-syntax (mark stx) (datum->syntax #'here (format "~a-~a" (current-inexact-milliseconds) (random 1000000000))))
+(offer-library! 'rackmac/shell
+                (resolved-module-path-name
+                 (module-path-index-resolve (module-path-index-join "entries.rkt" (variable-reference->module-path-index (#%variable-reference)))))
+                (variable-reference->empty-namespace (#%variable-reference))
+                #:identity (mark))
 
 (define (view-named name) (let ([e (registry-lookup 'view name)]) (and e (entry-value e))))
 ;; Its title, or #f when no part that is loaded has registered it.
@@ -23,12 +32,11 @@
 (define (view-pane name)
   (define changes (registry-signal))
   (define now (computed (lambda () (signal-ref changes) (view-named name)) #:equal? eq?))
-  (define (show v)
-    (stack #:grow 1 #:clip-children? #t
-           (cond [(not v) (text "The part that shows this is not loaded.")]
-                 [(described? v) (described-element v)]
-                 [else (built-element v)])))
-  (signal-view #:grow 1 now show))
+  (signal-view #:grow 1 now (lambda (v) (if v (view-element v) (text "The part that shows this is not loaded.")))))
+;; The element for a view that a part gave, clipped to its own place. A described view is empty until the part has described it: then
+;; on-described is given the element, laid out with what is in it.
+(define (view-element v #:on-described [on-described void])
+  (stack #:grow 1 #:clip-children? #t (if (described? v) (described-element v on-described) (built-element v))))
 
 ;; What went wrong is reported by the kernel, with the part's name.
 (define (built-element v)
@@ -36,7 +44,7 @@
   (if (element? el) el (text (format "\u201c~a\u201d could not be shown." (view-title v)))))
 
 ;; The part is asked, and told of events, by a thread of the view's, one call after another, so that the window waits for neither.
-(define (described-element v)
+(define (described-element v on-described)
   (match-define (described _ describe on-event bell) v)
   (define shown (signal (column/data)))
   (define events (make-async-channel))
@@ -61,8 +69,19 @@
   (while-attached! el
     (lambda ()
       (define stop (make-semaphore))
+      (define unobserve
+        (signal-observe! shown (lambda (_)
+                                 (unobserve)
+                                 ;; At the loop's next turn, since this may be inside a frame whose layout did not see it yet.
+                                 (call-soon (lambda ()
+                                              (if (pair? (element-descendants (signal-view-child el)))
+                                                  (on-described el)
+                                                  (element-after-layout! el (lambda () (on-described el)))))))))
       (thread (lambda () (follow (semaphore-peek-evt stop))))
-      (lambda () (semaphore-post stop)))))
+      (lambda ()
+        (unobserve)
+        (semaphore-post stop))))
+  el)
 ;; Seconds between two descriptions that the part asks for: about a frame.
 (define least-pause 1/60)
 

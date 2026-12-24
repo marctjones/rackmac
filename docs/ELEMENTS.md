@@ -116,14 +116,18 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 | Binding | |
 |---|---|
 | `(view-pane name)` | The element that shows the view of that name. It follows the registry: when a part is replaced, its new view takes the place, and when it is ended, a line says that it is not loaded |
+| `(view-element view #:on-described proc)` | The element for a view that a part gave, such as the picker's. A described view is empty at first: `proc` is called when the part has described it |
 | `(view-name name)` | Its title, or `#f` when no loaded part has it |
 | `(tell-input-observers! element)` | Once for each window, with its outermost element: tells the observers of the keys |
 
-`(registry-entries 'view)` lists the views. **Nothing in the shell uses this yet**; that comes with the shell's own parts.
+`(registry-entries 'view)` lists the views. The picker (`rackmac-shell/picker.rkt`) is the first use; panels come next.
+
+`rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
+`pick-request` and `candidate`. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 ## 7. What is not known
 
-- Nothing here was run. That the wrapped procedures work inside Rally's layout, that a grant taken back ends a view's threads, and what wrapping costs at a key are all settled by reading only.
+- That a grant taken back ends a view's threads is settled by reading only. The picker's elements work inside Rally's layout, without a window on the screen. A call of Rally's by a part costs about 1.2 µs, and 4.3 µs when Rally calls the part back (`rackmac-shell/bench/wrapping.rkt`).
 - A layout or paint procedure that raises, such as `canvas`'s, may reach Rally without going through its handler for callbacks.
 - A description that is malformed is reported by Rally's log, without the part's name.
 - A part that writes a description's value as a prefab structure can put a file's path into a drag. Then the program it is dropped on reads that file, if the person drags it there.

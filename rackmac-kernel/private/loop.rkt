@@ -103,7 +103,6 @@
                     (record-run! r)
                     (cond [(null? follow-ups) (answer! j 'done)] [else (queue-follow-ups j follow-ups answers)])]
                    [(cons 'raise e) (fail j first-run e)]
-                   ['asking (void)]
                    [other (answer! j other)])]))
             answer))
 
@@ -171,24 +170,25 @@
                               (define v (next-answer c a))
                               (if (cancelled? v) v (cons v found))))
            (if (cancelled? answered) cancelled (run-body j e c inv ctx (put-answers slots (reverse answered)) tell))]
-          [else (ask j c inv ctx slots missing answers) 'asking])])]))
+          [else (ask c inv ctx slots missing answers) 'asking])])]))
 
 (define (put-answers slots answers)
   (for/fold ([acc '()] [answers answers] #:result (reverse acc)) ([s (in-list slots)])
     (if (eq? s '#:missing) (values (cons (car answers) acc) (cdr answers)) (values (cons s acc) answers))))
 
-;; The loop goes on while the asker asks. The answers come back as the same invocation with its arguments complete.
-(define (ask j c inv ctx slots missing answers)
+;; The loop goes on while the asker asks, and whoever waits for the command is told 'asking: that may be the window's thread, which
+;; the asker needs. The answers come back as the same invocation with its arguments complete.
+(define (ask c inv ctx slots missing answers)
   (define once (make-semaphore 1))
   (define (answered given)
     (when (semaphore-try-wait? once)
       (cond
-        [(cancelled? given) (answer! j cancelled)]
+        [(cancelled? given) (void)]
         [(not (= (length given) (length missing)))
-         (raise-arguments-error 'asker "one answer for each argument asked for is needed" "command" (job-name j) "given" given)]
+         (raise-arguments-error 'asker "one answer for each argument asked for is needed" "command" (command-name c) "given" given)]
         [else
          (define complete (struct-copy invocation inv [arguments (put-answers slots given)] [context ctx]))
-         (post! (list 'job (invocation-job complete answers (job-answer j))))])))
+         (post! (list 'job (invocation-job complete answers #f)))])))
   ((service-ref 'asker (context-scope ctx)) c missing ctx answered))
 
 (define (run-body j e c inv ctx slots tell)
