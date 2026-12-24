@@ -11,15 +11,16 @@
   ;; The picture to draw where it is so many pixels wide, or with 'small the small one, and whether that is all there will be. #f: none yet, or
   ;; none that can be shown. What is not there is decoded, and then the listeners hear of it.
   [slide-picture! (-> slide-pictures? any/c (or/c 'small real?) (values (or/c #f picture?) boolean?))]
-  [slide-pictures-wanted! (-> slide-pictures? list? void?)]                 ; the names on the slide that shows
-  ;; While somebody listens, pictures are decoded; when nobody does, they are let go of.
-  [slide-pictures-listen! (-> slide-pictures? (-> any) (-> void?))]))      ; gives what ends it
+  ;; who: any value for one that shows a slide, such as its element, since more than one slide may show at a time. The names on its slide.
+  [slide-pictures-wanted! (-> slide-pictures? any/c list? void?)]
+  ;; While somebody listens, pictures are decoded; when nobody does, they are let go of. It gives what ends it, and what who wanted is not wanted then.
+  [slide-pictures-listen! (-> slide-pictures? any/c (-> any) (-> void?))]))
 
-;; held: name -> entry, or 'bad. queue: names to decode, the next first. full?: the slide that shows has more than there is room for.
+;; held: name -> entry, or 'bad. queue: names to decode, the next first. wanted: who -> names. full?: the slides that show have more than there is room for.
 (struct slide-pictures (bytes held [queue #:mutable] [busy? #:mutable] [wanted #:mutable] [full? #:mutable] [listeners #:mutable] [clock #:mutable]))
 ;; levels: from the largest that is kept to the small one, or #f when only that is kept.
 (struct entry (small [levels #:mutable] [used #:mutable]))
-(define (make-slide-pictures bytes) (slide-pictures bytes (make-hash) '() #f '() #f '() 0))
+(define (make-slide-pictures bytes) (slide-pictures bytes (make-hash) '() #f (hash) #f '() 0))
 
 (define most-wide 2048)             ; of a large one, or as high
 (define most-pixels 48000000)       ; of all the large ones
@@ -41,15 +42,17 @@
     [(slide-pictures-full? s) (values (entry-small e) #t)]
     [else (ask!) (values (entry-small e) #f)]))
 
-(define (slide-pictures-wanted! s names)
-  (unless (equal? names (slide-pictures-wanted s))
-    (set-slide-pictures-wanted! s names)
+(define (slide-pictures-wanted! s who names)
+  (unless (equal? names (hash-ref (slide-pictures-wanted s) who #f))
+    (set-slide-pictures-wanted! s (hash-set (slide-pictures-wanted s) who names))
     (set-slide-pictures-full?! s #f)))
+(define (wanted? s name) (for/or ([names (in-hash-values (slide-pictures-wanted s))]) (and (member name names) #t)))
 
-(define (slide-pictures-listen! s tell)
+(define (slide-pictures-listen! s who tell)
   (set-slide-pictures-listeners! s (cons tell (slide-pictures-listeners s)))
   (lambda ()
     (set-slide-pictures-listeners! s (remq tell (slide-pictures-listeners s)))
+    (set-slide-pictures-wanted! s (for/hash ([(w names) (in-hash (slide-pictures-wanted s))] #:unless (or (equal? w who) (and (pair? w) (equal? (car w) who)))) (values w names)))
     (when (null? (slide-pictures-listeners s))
       (set-slide-pictures-queue! s '())
       (hash-clear! (slide-pictures-held s)))))
@@ -99,16 +102,16 @@
     [else
      (define small (vector-ref levels (sub1 (vector-length levels))))
      (define size (pixels-of (vector-ref levels 0)))
-     (define wanted? (member name (slide-pictures-wanted s)))
+     (define its? (wanted? s name))
      (define (total) (for/sum ([e (in-hash-values held)] #:when (and (entry? e) (entry-levels e))) (pixels-of (vector-ref (entry-levels e) 0))))
      (define (oldest)
        (for/fold ([found #f]) ([(n e) (in-hash held)]
-                               #:when (and (entry? e) (entry-levels e) (not (member n (slide-pictures-wanted s))) (or (not found) (< (entry-used e) (entry-used found)))))
+                               #:when (and (entry? e) (entry-levels e) (not (wanted? s n)) (or (not found) (< (entry-used e) (entry-used found)))))
          e))
      (define room?
-       (and wanted?
+       (and its?
             (let make-room ()
               (or (<= (+ size (total)) most-pixels)
                   (let ([e (oldest)]) (and e (begin (set-entry-levels! e #f) (make-room))))))))
-     (when (and wanted? (not room?)) (set-slide-pictures-full?! s #t))
+     (when (and its? (not room?)) (set-slide-pictures-full?! s #t))
      (hash-set! held name (entry small (and room? levels) (slide-pictures-clock s)))]))

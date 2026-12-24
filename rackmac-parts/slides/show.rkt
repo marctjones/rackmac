@@ -1,11 +1,15 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Find opens a bar above.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides)
-(provide slides-in-pane)
+(provide slides-in-pane start-show!)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none.
 (define (slides-in-pane p name)
   (element-view "Slides" (lambda () (slides p name))))
+
+;; view -> what starts a slide show of what it shows, from the slide it is at or from the first. Only the window's thread uses it.
+(define starters (hash))
+(define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
 (define (slides p name)
   (define read (signal-map (lambda (all) (and all (hash-ref all name #f))) (document-pane-derived p)))
@@ -41,6 +45,8 @@
                             (slide-thumb shown #:index i #:width thumb-width #:height thumb-height)))
                #:on-select go!))
 
+  (define (start from) (start-slide-show! shown #:index (if (eq? from 'first) (first-shown shown) (signal-peek at)) #:on-slide go!))
+
   (define find (make-finder shown (lambda () (signal-peek at)) go! large))
   (define remarks
     (signal-map (lambda (i)
@@ -56,7 +62,8 @@
                         (row #:padding 6 #:gap 6 #:align 'center
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
                              (button "Next Slide" #:enabled? (signal-map (lambda (i) (< (add1 i) count)) at) #:action (lambda () (go 'next)))
-                             (text (signal-map place at) #:live 'polite))
+                             (text (signal-map place at) #:live 'polite)
+                             (button "Slide Show" #:action (lambda () (start 'here))))
                         (column #:visible? (some? remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))
                         large
                         (column #:visible? (some? notes) #:height 110 #:align 'stretch
@@ -69,8 +76,15 @@
     (lambda ()
       ((document-pane-commands! p) (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
       (tell! (signal-peek at))
-      (signal-observe! at tell!)))
+      (define name (document-pane-view p))
+      (set! starters (hash-set starters name start))
+      (define stop (signal-observe! at tell!))
+      (lambda ()
+        (stop)
+        (when (eq? (hash-ref starters name #f) start) (set! starters (hash-remove starters name))))))
   pane)
+;; The first slide that is not hidden; with none, the first.
+(define (first-shown shown) (or (for/first ([i (in-range (shown-slides-count shown))] #:unless (shown-slide-hidden? shown i)) i) 0))
 
 ;; ---- Find -------------------------------------------------------------------------------------------
 

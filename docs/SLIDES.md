@@ -9,6 +9,9 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 
 - The arrow keys, Page Up and Page Down, Space, Home and End, the wheel, the two buttons and a click on a small slide go through them.
 - **Find** goes to the next slide that has the words, on it or in its notes, and marks them on the slide. **Copy** takes the text of the slide.
+- **Start Slide Show** (⇧⌘Return) shows the slides full screen from the first, and **Start Slide Show from This Slide** (⌘Return, and the button Slide Show) from the one that shows. The keys are PowerPoint's on a Mac.
+  A click and the keys above go on, hidden slides are left out, and after the last one the screen is black. Escape leaves, and the document is then at the slide the show came to.
+- **With a second display** the slides are on that one, and the main one has the speaker's window: the slide, the next one, the notes and the time since the start, with buttons to go on, to swap the displays and to end.
 - **A line above the slide says what it does not show**, such as a chart, and that a slide is hidden.
 
 ## 2. The choices
@@ -19,6 +22,9 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 3. **A slide is laid out in its own points at every size**, and drawn as a picture as large as it shows. So lines end at the same words in the small slides and the large one.
 4. **Fonts that are missing have stand-ins of the same widths** where there are any, such as Carlito for Calibri. Text that PowerPoint made fit its shape is made a little smaller where it no longer does.
 5. **One package reader for Office's files**, `rackmac-docx/office-file.rkt`, is shared with Excel's reader, with its limits.
+6. **The shell opens a slide show's windows**, since a part opens none: `start-slide-show!` of `rackmac/slides`. A part can so fill the screen, with slides only, and Escape always leaves.
+7. **A show goes on when its tab is left** or the file is read again, with the slides it began with. It ends when one of its two windows is closed.
+8. **A chart has its place kept.** Its frame names the chart's part in the file (`'chart`), and `paint-chart!` in `slide-paint.rkt` is where it is to be drawn.
 
 | Shown | Not shown yet, or not as it is |
 |---|---|
@@ -37,13 +43,14 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 
 ## 4. Left for later
 
-Showing it full screen (#740), charts (#743), making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, and editing (#743). Turned text and pictures, outlines that clip a picture, and raised text
-wait for Rally's drawing.
+Charts (#743), making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, and editing (#743). Turned text and pictures, outlines that clip a picture, and raised text
+wait for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
 
 The reader is in `develop` since 2026-12-24. Its tests pass since the same day, on made-up files and without a window on the screen: `rackmac-pptx/tests/pptx-test.rkt` for what is read, with files that mean harm,
-`rackmac-slides/tests/outline-test.rkt` for lines, and `rackmac-shell/tests/slides-test.rkt`, which looks at what is drawn and opens a file through the app. **No file that PowerPoint itself wrote has been opened, and nobody has looked
-at slides in the window.** Copy from the menu, the wheel, right-to-left text, and large files have no test.
+`rackmac-slides/tests/outline-test.rkt` for lines, and `rackmac-shell/tests/slides-test.rkt`, which looks at what is drawn, opens a file through the app and runs a slide show,
+and `rackmac-shell/tests/slide-steps-test.rkt` for the way through a show and the choice of displays. **No file that PowerPoint itself wrote has been opened, and nobody has looked
+at slides in the window.** **A slide show has been tried on no real display:** not full screen as macOS does it, nor two displays, nor swapping them, nor the system's own way out of full screen. The tests have one display that is made up. Copy from the menu, the wheel, right-to-left text, and large files have no test.
 
-Where it is: `rackmac-pptx/` reads and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.
+Where it is: `rackmac-pptx/` reads and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-view.rkt`, `slide-show.rkt`, `slide-steps.rkt`, `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.

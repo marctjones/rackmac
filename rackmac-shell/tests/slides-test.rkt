@@ -2,15 +2,15 @@
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/main.rkt" signal-peek window-root)
+         (only-in "../../rally/main.rkt" signal-peek window-closed? window-root)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
-         (only-in "../../rally/test.rkt" headless-window-key! headless-window-type!)
+         (only-in "../../rally/test.rkt" click! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
-         "../files.rkt" "../slides.rkt" "../slide-paint.rkt" "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
+         "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
          (only-in "../../rackmac-slides/main.rkt" deck-slides slides-view-deck))
 
 ;; ---- what is drawn ----------------------------------------------------------------------------------
@@ -71,8 +71,8 @@
              #:rels '(("p" "image" "../media/a.png") ("n" "notesSlide" "../notesSlides/n1.xml"))
              #:more (list (cons "ppt/media/a.png" picture) (cons "ppt/notesSlides/n1.xml" (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body (words "Say hello")))))))
 
-(define (all-of name)
-  (let look ([el (root-element (window-root shell))])
+(define (all-of name [w shell])
+  (let look ([el (root-element (window-root w))])
     (append (if (eq? (element-type-name (element-type el)) name) (list el) '()) (append-map look (element-children el)))))
 (define (large) (let ([found (all-of 'slide-canvas)]) (and (pair? found) (car found))))
 (define (at) (property (large) 'index))
@@ -113,6 +113,80 @@
   (define-values (w h pixels) (picture-pixels (vector-ref (hash-ref (element-data (large)) 'kept) 1)))
   (define at (* 4 (+ (quotient (* w 450) 960) (* w (quotient (* h 300) 540)))))
   (check-equal? (for/list ([i 3]) (bytes-ref pixels (+ at i))) '(0 255 0)))
+
+;; ---- the slide show -----------------------------------------------------------------------------------
+
+;; The headless host has one display. slide-steps-test.rkt has which display gets what; here the notes are opened on the same one.
+(define (shows name w) (property (car (all-of 'slide-canvas w)) name))
+(define (fills-display? w) (and (for/or ([h (in-list ((headless-control) 'windows))]) (eqv? ((headless-control) 'fullscreen h) 0)) (not (window-closed? w))))
+(define (one-pixel w el-name x y)       ; what the element there draws last, by its own picture of the slide
+  (define-values (wide _h pixels) (picture-pixels (vector-ref (hash-ref (element-data (car (all-of el-name w))) 'kept) 1)))
+  (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* wide y)))))))
+
+(test-case "the show starts from its key, full screen, and Escape leaves it at the slide it came to"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (check-equal? (run! view 'start-slide-show) 'done)
+  (until "the show" running-show)
+  (define its (running-show))
+  (define w (show-slides-window its))
+  (check-false (show-notes-window its) "there is one display")
+  (check-true (fills-display? w))
+  (turns)
+  (window-run-frame! w)
+  (check-equal? (shows 'ground w) 'black)
+  (check-equal? (one-pixel w 'slide-canvas 2 2) '(255 255 255) "the slide is drawn")
+  (headless-window-key! w 'right)
+  (until "the second slide" (lambda () (eqv? (signal-peek (show-at its)) 1)))
+  (check-equal? (shows 'index w) 1)
+  (check-equal? (at) 1 "the pane goes along")
+  (click! (find w #:role 'image))
+  (until "a click to go on" (lambda () (eqv? (signal-peek (show-at its)) 2)))
+  (headless-window-key! w #\space)
+  (until "the end" (lambda () (eq? (signal-peek (show-at its)) 'end)))
+  (check-equal? (shows 'ground w) 'end)
+  (window-run-frame! w)
+  (headless-window-key! w 'left)
+  (until "the last slide again" (lambda () (eqv? (signal-peek (show-at its)) 2)))
+  (headless-window-key! w 'escape)
+  (until "the show to be over" (lambda () (not (running-show))))
+  (check-true (window-closed? w))
+  (check-equal? (at) 2)
+  (check-false (window-closed? shell)))
+
+(test-case "it starts from the slide that shows, with the key too"
+  (until "the slides to have the keyboard" (lambda () (eq? (root-focused (window-root shell)) (large))))
+  (headless-window-key! shell 'enter #:mods mod)
+  (until "the show" running-show)
+  (check-equal? (signal-peek (show-at (running-show))) 2)
+  (end-slide-show!)
+  (check-false (running-show)))
+
+(test-case "the speaker's window has the slide, the next one and the notes, and the two go and close together"
+  (define shown (read-shown-slides (bytes->slide-file talk)))
+  (define went '())
+  (define its (open-show! shown 0 (lambda (i) (set! went (cons i went))) 0 0))
+  (define-values (w notes) (values (show-slides-window its) (show-notes-window its)))
+  (turns)
+  (window-run-frame! notes)
+  (check-equal? (map (lambda (el) (property el 'index)) (all-of 'slide-canvas notes)) '(0 1))
+  (check-equal? (length (find-all notes #:name #rx"Say hello")) 1)
+  (click! (find notes #:role 'button #:name "Next Slide"))
+  (until "the second slide" (lambda () (eqv? (signal-peek (show-at its)) 1)))
+  (check-equal? (shows 'index w) 1)
+  (check-equal? went '(1))
+  (headless-window-key! w 'end)
+  (until "the last slide" (lambda () (eqv? (signal-peek (show-at its)) 2)))
+  (window-run-frame! notes)
+  (check-equal? (length (find-all notes #:name "This is the last slide.")) 1)
+  (headless-close-box! notes)
+  (until "both to close" (lambda () (and (window-closed? w) (window-closed? notes))))
+  (check-false (running-show)))
+
+(test-case "closing the show leaves the small slides of the pane as they were"
+  (turns)
+  (check-equal? (length (all-of 'slide-thumb)) 3)
+  (check-equal? (faults) '()))
 
 (test-case "nothing in it can be changed, and it is as it was"
   (check-false (unsaved? view))
