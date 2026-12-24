@@ -22,6 +22,8 @@
           [docx-bullets (-> docx? string?)]
           ;; The labels of numbered paragraphs, given in order as (list list-id level).
           [docx-labels (-> docx? (listof (list/c string? (integer-in 0 8))) (listof string?))]
+          ;; The document with these styles, a name and the w:style each, where it has none of the name; and their ids.
+          [with-named-styles (-> docx? (listof (list/c string? x?)) (values docx? (listof string?)))]
           ;; The document with the styles and lists that are named here and it has not, and list name -> its number in the document.
           [with-definitions (-> docx? (listof string?) (listof string?) (values docx? (hash/c string? string?)))]))
 
@@ -70,6 +72,19 @@
      (define root (xdoc-root xd))
      (struct-copy docx d [pkg (package-with-part (docx-pkg d) (docx-main d) name (struct-copy xdoc xd [root (struct-copy x root [kids (append (x-kids root) elements)])])
                                                  styles-type styles-content-type)])]))
+;; Of styles that are given as (name element) each, those that the document has none of this name for are put in it. -> the document, and the id of each, in order.
+(define (with-named-styles d wanted)
+  (define its (hash-values (styles-table (parse-styles (part-root d "styles")))))
+  (define (id-of name) (for/or ([s (in-list its)]) (and (string-ci=? (or (style-name s) "") name) (style-id s))))
+  (define new (filter (lambda (w) (not (id-of (first w)))) wanted))
+  (define-values (name xd) (definitions-part d styles-type "styles.xml" 'w:styles))
+  (define root (xdoc-root xd))
+  (values (if (null? new)
+              d
+              (struct-copy docx d [pkg (package-with-part (docx-pkg d) (docx-main d) name (struct-copy xdoc xd [root (struct-copy x root [kids (append (x-kids root) (map second new))])])
+                                                          styles-type styles-content-type)]))
+          (for/list ([w (in-list wanted)]) (or (id-of (first w)) (x-attr (second w) 'w:styleId)))))
+
 ;; The part that the document has for this, or an empty one: its name and its content.
 (define (definitions-part d type file element)
   (define r (for/first ([r (in-list (part-rels (docx-pkg d) (docx-main d)))] #:when (equal? (rel-type r) type)) r))

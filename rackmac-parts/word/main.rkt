@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Word documents (docs/WORD-EDITOR.md). A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed.
-(require racket/list rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -34,5 +34,8 @@
 
 (define (link-in record place)
   (define document (document-record-value record))
-  (for/first ([p (in-list (property-set-in (document-properties document) place (add1 place)))] #:when (eq? (third p) 'link))
-    (document-link (first p) (second p) (fourth p) (rope-ref-string (document-text document) (first p) (second p)))))
+  (define p (link-of document place))
+  (define heading (and p (heading-of-entry document place)))
+  (define words (and p (rope-ref-string (document-text document) (first p) (second p))))
+  (cond [heading (command-link (first p) (second p) words (second heading) 'word-go-to-entry (list place))]
+        [else (and p (document-link (first p) (second p) (fourth p) words))]))

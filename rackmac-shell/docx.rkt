@@ -26,6 +26,10 @@
   ;; tracked change.
   [reference-added (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? track/c (or/c string? bytes?))]   ; target: where the break of the paragraph is
   [references-updated (-> bytes? track/c (or/c string? bytes?))]
+  [footnote-added (-> bytes? exact-nonnegative-integer? string? track/c (or/c string? bytes?))]
+  [note-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]                       ; at: where the mark of the note is
+  [contents-added (-> bytes? exact-nonnegative-integer? (or/c string? bytes?))]
+  [contents-removed (-> bytes? (or/c string? bytes?))]
   ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
   [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
   [time-stamp (-> string?)]))
@@ -73,16 +77,26 @@
     (docx->bytes (change (open-docx bytes)))))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
+(define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))
+(define (note-changed bytes at words) (remade bytes (lambda (d) (with-note-changed d at words))))
+(define (contents-added bytes at) (remade bytes (lambda (d) (with-contents d at))))
+(define (contents-removed bytes) (remade bytes without-contents))
+;; Cross-references and tables of contents. Those are made and not written by anybody, so they change also while changes are tracked, as no change of a person's.
 (define (references-updated bytes track)
   (remade bytes
           (lambda (d)
-            (define-values (new updated left) (with-references-updated d track))
-            (when (zero? updated)
+            (define-values (with-references references missing) (with-references-updated d track))
+            (define-values (new tables shown-only) (with-contents-updated with-references))
+            (define left (+ missing shown-only))
+            (when (zero? (+ references tables))
               (raise-user-error
-               (cond [(zero? left) "Every cross-reference is up to date."]
-                     [(= left 1) "One cross-reference is to a place that is gone, or cannot be brought up to date here. Every other one is up to date."]
-                     [else (format "~a cross-references are to places that are gone, or cannot be brought up to date here. Every other one is up to date." left)])))
+               (cond [(zero? left) "Everything is up to date."]
+                     [else (string-append (sentences missing "cross-reference is to a place that is gone, or cannot be brought up to date here." "cross-references are to places that are gone, or cannot be brought up to date here.")
+                                          (sentences shown-only "table of contents can only be brought up to date in Word." "tables of contents can only be brought up to date in Word.")
+                                          "Everything else is up to date.")])))
             new)))
+
+(define (sentences n one several) (cond [(zero? n) ""] [(= n 1) (string-append "One " one " ")] [else (format "~a ~a " n several)]))
 
 ;; Without the name of the procedure that Racket puts before a message.
 (define (sentence message)

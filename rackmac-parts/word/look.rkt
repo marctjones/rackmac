@@ -2,7 +2,7 @@
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt")
-(provide word-look word-pictures headings notes)
+(provide word-look word-pictures headings notes link-of heading-of-entry)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -159,6 +159,15 @@
               [shown (in-value (string-trim (string-replace title "\uFFFC" "")))]
               #:unless (string=? shown ""))
     (list (fourth p) shown (first p))))
+
+(define (link-of document place)
+  (and (< place (rope-length (document-text document)))
+       (findf (lambda (p) (eq? (third p) 'link)) (property-set-in (document-properties document) place (add1 place)))))
+;; Of an entry in a table of contents its heading, which has its words, as `headings` gives it; #f for any other place.
+(define (heading-of-entry document place)
+  (define p (link-of document place))
+  (define words (and p (string-prefix? (fourth p) "#") (string-normalize-spaces (rope-ref-string (document-text document) (first p) (second p)))))
+  (and words (findf (lambda (h) (and (not (<= (first p) (third h) (second p))) (string-suffix? words (string-normalize-spaces (second h))))) (headings document))))
 
 ;; ---- beside the text --------------------------------------------------------------------------------
 
