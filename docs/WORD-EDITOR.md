@@ -1,0 +1,88 @@
+# The simple Word editor: how it is built, and in which steps
+
+_Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `eeaba22`). What is decided is in [DECISIONS.md](DECISIONS.md), entries 19, 20 and 25, and in
+[FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is built, run or measured yet.**
+Where this differs from [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md), which was written before documents and undo left the core, this document holds._
+
+## 1. What it is
+
+A `.docx` opens as a formatted text and is edited as one. Reading well comes first, then the ordinary editing. No view of pages: headers, footers, page
+numbers and page breaks as pages belong to the fuller editor (#956). What cannot be shown stays in the file, and a mark stands in its place.
+
+## 2. The choices
+
+**1. The value is an ordinary rich text, and the file it came from is kept beside it.** The pane, Find, the status line, the session and undo all ask for a
+rich text (`document?`), so a Word document is one. The bytes of the package cannot be in it: a change gives a plain rich text again and would drop them. So
+the record of an open document gets one more field, `origin`: what decoding gave besides the value. No change touches it. `write-record!` in
+`rackmac-shell/files.rkt` has the whole record, so saving, the copies of unsaved work and recovery can all hand it to `encode`.
+
+- *Rejected:* a value that wraps text and package, with a change that wraps a text's change. Every place that asks for a rich text would have to learn it.
+- *Rejected:* the package as a property of the text. Select All and Delete would take the package with it.
+- *Later:* headers and notes that can be edited are texts of their own and need the wrapped change (RICH-TEXT-DESIGN.md §3). The fuller editor decides that.
+
+**2. `rackmac-docx` stays a library of its own.** Its new module `text.rkt` takes an opened file to a string and a list of `(from to key value)`, and
+requires nothing of Rally. Every value is plain data, which `rackmac/text` demands: no XML structs in properties, only strings, numbers, symbols and lists.
+
+**3. The kind comes from a part, `rackmac-parts/word`.** Two doors are missing today:
+
+- `make-text-kind` always reads and writes UTF-8. It needs `#:decode` and `#:encode` for kinds whose value is a rich text and whose file is something else.
+  They run as the part. Their time limit has to be looked at: a long contract takes longer to read than a command may take.
+- A part cannot require `rackmac-docx`. It is offered as `rackmac/docx`, as `rackmac/editor` is, with only the functions that take and give bytes and plain data.
+
+**4. An unedited file is written back byte for byte.** `read-content` refuses a file that does not survive `encode` after `decode`, and the zip is written anew today (#798). The
+origin therefore holds the bytes as read and what they were read as. When text and properties are still equal to that, the bytes are the answer.
+
+**5. While there is only a reader, nothing can be typed.** The pane says so to the text view (`#:read-only?`), and a `change-filter` in the kind's scope refuses
+every change, so no command or other part can make one that Save could not write. To be checked first: what a person is told when a filter refuses.
+
+**6. Limits come before the reader** (#861): number of parts, size of one and of all when inflated, number and depth of elements; two parts of one name and a DOCTYPE are
+refused. The message is a plain sentence.
+
+## 3. What the text holds
+
+Rally 0.11 draws the first group without help: its text view reads them from the text's properties. The others need a look from the part.
+
+| In the file | Property | Where |
+|---|---|---|
+| Bold, italic, underline, strike, link, heading 1 to 6 | Rally's `bold` `italic` `underline` `strike` `link` `heading` | characters |
+| Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
+| Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
+| Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
+| Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
+| Number of a clause or item | `word-number`: list, level and the label as read. The look shows the label as the line's prefix. The writer ignores the label | the break |
+| Inserted, deleted | `inserted` `deleted`, each an author and a time | characters, or the break |
+| Comment | `(comment . "3")` with author, time and words | characters |
+| Picture, chart, note, equation | one character U+FFFC with `word-object` | characters |
+
+- **Content controls** (`w:sdt`) are gone into, both blocks and inline, since tables of contents and cover pages are in them. The library's older projection shows them as flat text.
+- **A table inside a cell** is shown as lines, and kept. Rally's tables do not nest.
+- **The last paragraph gets a break too**, or its alignment would have no place. An empty line follows it, as after a table.
+
+**Numbering clauses.** Rally's own numbered lists come later, so Rackmac counts. `numbering.rkt` already does it as Word does, over the old model's paragraphs. Its
+counter is taken out as a function from a list of (list, level) to labels. The reader uses it on opening; from step 4 on the same function runs over the breaks after an edit.
+
+**The look** is a decoration set that is computed in the background, as Markdown's is.
+
+## 4. The steps
+
+Each is merged by itself. The app stays usable after each.
+
+| | Step | What Marc sees |
+|---|---|---|
+| 1 | Limits for hostile files, and `rackmac-docx/text.rkt` | Nothing yet. Timings on a made-up 200-page file |
+| 2 | `origin`, the two doors, and the part with its look | **Opens a memo or contract and reads it formatted**: styles, fonts, lists, clause numbers, alignment, links, tables, tracked changes in colour. Find and the outline work. It cannot be edited, and says so |
+| 3 | Pictures, comments beside the text, notes' words, shading and borders where Rally can draw them | The same files look close to Word |
+| 4 | Typing and Save: a changed paragraph is written new, every other as it was; bold, italic, underline, styles, headings, alignment, lists; numbers follow | **Writes and saves a memo** |
+| 5 | Links, find and replace across formatting, spacing, a new Word document | |
+| 6 | Tables edited (#451), then comments answered (#499), then tracked changes made and answered (#497) | |
+
+## 5. What Rally 0.11 does not draw
+
+Read in `text-decoration.rkt` and `text-flow.rkt`, not tried: line spacing of a single paragraph, tab stops with leaders, borders round a paragraph. Indents are in pixels and
+do not grow with the text's size when it is zoomed. The first three are left out until Rally has them; they are to be reported to Rally's project.
+
+## 6. Where the work stands
+
+**Stopped on 2026-12-24 at 17:30 UTC, before any code**, for the Mac's restart. To go on: step 1, in `rackmac-docx/package.rkt` (`read-package` reads each part whole), `xml.rkt`
+(`bytes->xdoc`) and `numbering.rkt` (`numbering-labels`, the loop over paragraphs). `rackmac-docx/projection.rkt` has most of the walk that `text.rkt` needs. Step 1
+needs no Skia. Step 2 needs Rally's drawing library built from the pinned version: `nice cargo build --release --locked -j 2` in `rally/native/rally-skia`.
