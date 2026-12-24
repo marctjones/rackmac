@@ -499,8 +499,9 @@ It is that recommendation, made exact. These points go beyond it or differ:
 
 1. **The wall inside Racket is unproven.** It rests on a restricted language that has to be right, in a runtime that was not built as a security boundary.
    The old core failed at exactly this. It needs the bypass tests of #851 to #856 and more before anyone relies on it.
-2. **Three costs are unmeasured:** entering a part at each key, loading some thirty shipped parts one by one within the 50 ms allowed, and compiling a part
-   under a weaker inspector. Any of them can force a thinner wall for shipped parts.
+2. **Three costs were unmeasured** and now have first numbers (section 16): entering a part at each key is cheap; loading thirty shipped parts takes 34 ms
+   of the 50 ms allowed, from kept compiled forms only, which is tight; and compiled parts cannot be declared under a weaker inspector, so the kept forms
+   must lie where no part can write. **A part's own thread that never rests** is under no deadline and slows every call (section 16).
 3. **Two grants make the wall mostly a name:** `full` and `view elements`. If most useful parts need one of them, the design has gained order and
    replaceability but little safety. The editor pane and the picker will need `view elements` from the first day.
    Rally has no walls inside a window (section 14), so for these parts the wall is the list of names Rackmac passes on, and has to be kept right by hand.
@@ -566,7 +567,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 
 | | Step | Ends in |
 |---|---|---|
-| 1 | **Five studies, without a window.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the wall as it will really be. Any of them can change section 3.5 or 3.6 |
+| 1 | **Five studies, without a window. Done on 2026-12-24 but for (e), which waits for `rackmac/elements`; section 16 has what was found.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the wall as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
 | 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
 | 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
@@ -615,7 +616,7 @@ parts and Marc's own code draw their own controls. Questions 2, 4 and 5 wait for
 | Under a changed code inspector, compiled code loaded by the default handler is not runnable | Yes (§14.10) |
 | A module cannot require a module declared under a weaker code inspector | Yes (§14.10, since 8.1.0.8) |
 | Protected exports need a controlling inspector | Yes (§14.10) |
-| **The unsafe operations are all protected exports** | **Not confirmed.** `ffi/unsafe` protects some of its exports by `protect-out`; `racket/unsafe/ops` re-exports a primitive module, and the reference does not say on that page whether it is protected. TRUST.md §11 assumes it. The allow-list must carry the weight until study (c) settles it |
+| **The unsafe operations are all protected exports** | **Confirmed by a run on 2026-12-24 (section 16):** code under a weaker inspector that names `unsafe-car` or `unsafe-vector-ref` is refused with "access disallowed by code inspector to protected variable", and foreign calls, programs, the network and places are refused too. Before that: not confirmed. `ffi/unsafe` protects some of its exports by `protect-out`; `racket/unsafe/ops` re-exports a primitive module, and the reference does not say on that page whether it is protected. TRUST.md §11 assumes it. The allow-list must carry the weight until study (c) settles it |
 | Racket's sandbox may be escaped through a flaw in Racket or an installed library, and the manual advises system-level protection as well | Yes (§14.12.1) |
 | Places are separate instances of Racket in one system process, with separate collection; messages are copied, except a few shared kinds | Yes (§11.5) |
 | Parallel threads exist (`thread #:pool`), share memory, and belong to a custodian | Yes (§11.1) |
@@ -688,3 +689,54 @@ window" now reads "the documents and history parts load no window": the kernel i
 
 Everything else Rackmac should use as it is: the text view, the history, rich text, lists, trees and grids with their sources, the dock, views as data, the
 forms and the rest of the kit, the platform services, printing and the clipboard's forms.
+
+## 16. What the studies found
+
+Run on 2026-12-24 on this Mac, Racket 9.3, with no window. The programs are in `studies/redesign/`. They use a stand-in for the part language with about
+250 names and five libraries, and the pinned Rally's text library. **None of it is proof.** The attacks are the author's own, the stand-in is smaller than
+the real language will be, and nothing ran on Windows or Linux, drew anything, or had tables.
+
+**Speed** (section 3.6 has the table). A crossing costs 0.002 to 0.003 ms, and 0.005 ms with the deadline's watcher. Documents and undo outside the kernel
+cost about 0.03 ms a key. The pauses of the garbage collector, up to 126 ms a few times in ten thousand keys, are the same either way.
+
+**Does the wall hold?** 43 attacks on the language and 12 on the second nets; all held.
+
+| Tried | Result |
+|---|---|
+| Reader code, `#lang` and compiled code in the source (#851) | Refused when read |
+| Requiring `ffi/unsafe`, `racket/base`, `racket/system`, a file, `for-syntax`, `only-in`; `#%require` directly and from a macro; submodules (#854) | Refused when compiled |
+| `eval`, `dynamic-require`, the namespace, the custodian, the guard, the inspector, files, the environment, `exit`, phase-1 code (#856) | Unbound: the name cannot be written |
+| Structs whose printing, equality or waiting runs their code in the caller | Refused: the language has no struct properties |
+| Endless loops, also ones that catch everything; recursion without end; waiting for ever; threads without end; a clean-up that never ends | Ended at the deadline or the memory limit; the caller went on |
+| One long primitive: a huge power, a regexp that backtracks | Ended at the deadline, on time |
+| One allocation of 1.6 GB; a number of a hundred million digits | Refused by the memory limit before it was made |
+| **With all of Racket as the language**, as if the allow-list had a hole: files, programs, the network, foreign calls, unsafe operations, a place, `exit`, a guard of its own | Each stopped by the guard or the weaker inspector by itself |
+
+**What it showed about building the wall.**
+
+1. **A part is compiled outside its guard and run inside it.** The expander reads compiled libraries while it works, and the guard refuses that. It is
+   safe because a part has no phase-1 code: only its language's macros run then. Libraries are loaded under the loader's own inspector, as `racket/sandbox` does.
+2. **A kept compiled part must be declared under the loader's own inspector.** Under a weaker one Racket refuses it, because ordinary macros (`for`,
+   `match`) expand to unsafe operations and to names their library does not export. So the weaker inspector checks a part's source when it is compiled,
+   and after that the kept form is trusted. It has to be kept where no part can write, under the hash of its source.
+3. **Compiling at the start is far too slow:** 68 ms for a part of 200 lines, 2 seconds for thirty. From kept forms it is 1.1 ms a part, **34 ms for
+   thirty against the 50 ms allowed**, before any file is read or hash checked. If that does not fit, parts are loaded when first used.
+4. **A part's own thread that never rests is under no deadline.** A call into another part went from 0.005 ms to 0.08 ms with one such thread and to
+   0.65 ms with nine. The kernel has to give a part's own threads a budget, or give out threads itself.
+5. **What crosses must be inert.** The language gives no struct property, and that is what keeps a returned value from running code in the caller. A
+   library on the list that brings a generic interface (`racket/set` does) brings such a property back, so each library is read for that before it is listed.
+6. **The part's standard input and `exit` have to be closed** by the loader. Both were open at first.
+7. **The cell's swap must try again:** `box-cas!` failed on this Mac with nothing changed.
+
+**Replacing documents and undo with documents open.**
+
+- Both parts were ended without being asked for anything. New instances took the cells over in 10 ms, loaded from source, and undid all 510 steps, 500 of
+  them made by the parts that were gone.
+- A part with a copy of the text library of its own does not recognise the history. The library has to be attached once for all parts.
+- A history whose queue was a part's closure went on answering after that part was ended. The queue has to come from a library that is no part (3.12).
+- A faulty documents part on trial, 1,000 keys, then going back in 7 ms. When it wrote wrong characters, playing the kept calls again gave exactly the
+  honest document. When it lost every third change, later keys had been made against a damaged text: 667 were recovered and 333 were refused and shown.
+  That is the limit section 3.12 names.
+
+**What it changes.** The shape holds. Points 2, 3 and 4 are new work for the kernel, and point 3 is the one number that is close to its allowance.
+

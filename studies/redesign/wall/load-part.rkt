@@ -3,8 +3,9 @@
 ;; A part is source text. It is read as data with every reader extension off, wrapped in the part language, and
 ;; declared in a namespace of its own, under the part's custodian, a guard that refuses files and the network, and a
 ;; weaker code inspector. A call into it runs in a nested thread under a custodian of its own, with a deadline.
-(require racket/runtime-path racket/list racket/string racket/math racket/match racket/set)
-(provide load-part part? part-custodian call-part call-ended? call-ended-why
+(require racket/runtime-path (only-in racket/port open-output-nowhere) racket/list racket/string racket/math racket/match racket/set)
+(require (only-in "part-lang.rkt"))   ; declared here so that it can be attached to each part's namespace
+(provide compile-part load-part part? part-custodian part-start call-part call-ended? call-ended-why
          load-refused? load-refused-message deny-all-guard part-language-path)
 
 (define-runtime-path part-language-path "part-lang.rkt")
@@ -39,27 +40,63 @@
 
 ;; #:language is for the study only: the same loading with another module language, to see what the second nets
 ;; hold when the allow-list has a hole.
-(define (load-part name source #:memory-limit [limit (* 64 1024 1024)] #:language [language `(file ,(path->string part-language-path))])
+;; #:language is for the study only: the same loading with another module language, to see what the second nets
+;; hold when the allow-list has a hole. #:compiled is the bytes that compile-part gave for this source earlier: the
+;; loader then reads them itself, under its own inspector, and compiles nothing.
+(define (load-part name source #:memory-limit [limit (* 64 1024 1024)] #:language [language `(file ,(path->string part-language-path))]
+                   #:compiled [kept #f] #:declare-strong? [declare-strong? #f])
   (define custodian (make-custodian))
   (custodian-limit-memory custodian limit custodian)
   (define guard (deny-all-guard (current-security-guard)))
-  (define weak (make-inspector (current-code-inspector)))
+  (define strong (current-code-inspector))
+  (define weak (make-inspector strong))
   (define ns (make-base-empty-namespace))
   (for ([m (in-list attached)]) (namespace-attach-module kernel-namespace m ns))
   (namespace-attach-module kernel-namespace part-language-path ns)
   (with-handlers ([(lambda (e) #t)
                    (lambda (e) (custodian-shutdown-all custodian)
                      (load-refused (if (exn? e) (exn-message e) (format "~s" e))))])
-    (define forms (read-part-forms source name))
-    (define module-form (datum->syntax #f `(module ,name ,language ,@forms)))
+    (define compiled
+      (if kept
+          (parameterize ([read-accept-compiled #t]) (read (open-input-bytes kept)))
+          (compile-part-form name source language ns weak)))
     (define start
       (parameterize ([current-namespace ns] [current-custodian custodian] [current-security-guard guard]
-                     [current-code-inspector weak] [current-output-port (open-output-nowhere)])
+                     [current-code-inspector weak] [current-output-port (open-output-nowhere)]
+                     [current-input-port (open-input-bytes #"")] [exit-handler (lambda (code) (error 'exit "a part cannot end Rackmac"))])
         (call-in-nested-thread
          (lambda ()
-           (eval (namespace-syntax-introduce module-form))
+           ;; Declared under the loader's own inspector: Racket refuses compiled code that uses unsafe operations when
+           ;; it is declared under a weaker one, and ordinary macros (for, match) expand to such operations. What the
+           ;; part's own source may name was already checked under the weaker inspector when it was compiled.
+           (if declare-strong? (parameterize ([current-code-inspector strong]) (eval compiled)) (eval compiled))
            (dynamic-require `',name 'start)))))
     (part name ns custodian guard weak start)))
+
+;; Expanding and compiling runs no code of the part, since a part has no phase-1 code: only the macros of its
+;; language and of the libraries on its list. So it is done without the part's guard, which would refuse the
+;; expander its own reading of compiled libraries. Declaring and running the module is done as the part.
+(define (compile-part-form name source language ns weak)
+  (define forms (read-part-forms source name))
+  ;; `module` is this file's own binding of it; the rest has no context, so the part sees only its language.
+  (define module-form (datum->syntax #f (list* #'module name language forms)))
+  ;; The expander may load more of an allowed library while it expands (the phase-1 half of racket/match, say).
+  ;; Racket refuses library code that was loaded under a weaker inspector, so libraries are loaded under the
+  ;; loader's own, as racket/sandbox does. The part's own source is still expanded under the weaker one.
+  (define strong (current-code-inspector))
+  (define load (current-load/use-compiled))
+  (parameterize ([current-namespace ns] [current-code-inspector weak]
+                 [current-load/use-compiled (lambda (path name) (parameterize ([current-code-inspector strong]) (load path name)))])
+    (compile module-form)))
+
+;; The compiled form of a part as bytes, to keep beside the hash of its source.
+(define (compile-part name source)
+  (define ns (make-base-empty-namespace))
+  (for ([m (in-list attached)]) (namespace-attach-module kernel-namespace m ns))
+  (namespace-attach-module kernel-namespace part-language-path ns)
+  (define out (open-output-bytes))
+  (write (compile-part-form name source `(file ,(path->string part-language-path)) ns (make-inspector (current-code-inspector))) out)
+  (get-output-bytes out))
 
 ;; Calls proc, a procedure of the part, as the part: its guard, a custodian for this call, and a deadline. Gives what
 ;; it returned, or a call-ended saying why it did not return.
@@ -78,7 +115,8 @@
                                                    [(exn? e) (exn-message e)]
                                                    [else 'raised-a-value])))])
       (parameterize ([current-custodian c] [current-security-guard (part-guard p)] [current-namespace (part-namespace p)]
-                     [current-code-inspector (part-inspector p)] [current-output-port (open-output-nowhere)])
+                     [current-code-inspector (part-inspector p)] [current-output-port (open-output-nowhere)]
+                     [current-input-port (open-input-bytes #"")] [exit-handler (lambda (code) (error 'exit "a part cannot end Rackmac"))])
         (call-in-nested-thread (lambda () (apply proc args)))))
     (semaphore-post done)
     (custodian-shutdown-all c)))
