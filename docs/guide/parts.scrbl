@@ -104,7 +104,7 @@ nothing uses. When a command of Rackmac's or of another part has it, your part m
 In both programs so far, @tt{run} does the same four things. They are worth knowing well.
 
 @itemlist[#:style 'ordered
- @item{@bold{Read.} @tt{(call-service 'documents 'read document)} gives the document as it is at this moment. It never changes
+ @item{@bold{Read.} @racket[(call-service 'documents 'read document)] gives the document as it is at this moment. It never changes
        after that, whatever you type meanwhile. @tt{snapshot-value} is what is in it, and @tt{snapshot-version} is a number
        that says which moment it was.}
  @item{@bold{Find the place.} @tt{(context-selection context)} gives two positions, where the selection starts and where it ends. They are the same when only
@@ -113,7 +113,7 @@ In both programs so far, @tt{run} does the same four things. They are worth know
        positions. @tt{(text-change content edits)} takes a list of them. All positions are those of the text as you read
        it, so you never have to work out how one edit moves the next. Two edits may not overlap.}
  @item{@bold{Hand it in.} @tt{(call-service 'documents 'commit-one document (snapshot-version now) … )} makes the change. The
-       last part, @tt{(hasheq 'label "Capitals")}, is the name of the step for Undo.}]
+       last part, @racket[(hasheq 'label "Capitals")], is the name of the step for Undo.}]
 
 @bold{Undo.} All that one command changes is one step, whatever it does. So hand in a list of a hundred edits as one change,
 not as a hundred changes. If the command fails halfway or you stop it, what it had changed is taken back.
@@ -180,7 +180,7 @@ new in the list.
  @item{@tt{make-text-kind} makes the kind. @tt{#:files} says which files are of this kind, and @tt{#:examples} holds a text or two that Rackmac
        tries when the part is loaded. The file stays plain text that any program can open. Typing, Find, Undo and saving
        work without another line from you.}
- @item{@tt{(in-kind 'task-list)} is where something holds. With @tt{#:scope here}, the command and its key are there in these
+ @item{@racket[(in-kind 'task-list)] is where something holds. With @tt{#:scope here}, the command and its key are there in these
        files and nowhere else, so the key can mean something different in your notes.}
  @item{@tt{text-outline} gives the headings, each as @tt{(outline-entry level title position)}. It is asked at every key while the
        outline shows, so it should be quick.}]
@@ -207,7 +207,7 @@ longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-te
 @itemlist[
  @item{@tt{(start-work (lambda () …))} does something beside your typing, and the command goes on at once. A part may have
        four of these at a time.}
- @item{@tt{(ask-for-command 'insert-quotation context document words)} runs a command when the work is done. You have gone on typing in the meantime,
+ @item{@racket[(ask-for-command 'insert-quotation context document words)] runs a command when the work is done. You have gone on typing in the meantime,
        so that command reads the document again before it changes it.}
  @item{@menu{Help > Stop the Running Command}, or @keys["Cmd+." "Ctrl+."], ends a command while it runs, with the work it
        started. Work goes on when its command has ended by itself, so give it an end of its own.}]
@@ -326,7 +326,7 @@ What a part keeps in its own variables is gone when it is loaded again. What mat
 @section{Everything a part can add}
 
 @tt{(register! kind name value)} adds something, and it goes away with the part. @tt{#:scope} says where it holds:
-@tt{everywhere}, @tt{(in-kind 'markdown)}, @tt{(in-mode …)} or @tt{(in-document …)}.
+@tt{everywhere}, @racket[(in-kind 'markdown)], @tt{(in-mode …)} or @tt{(in-document …)}.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list @bold{Kind} @bold{Value} @bold{For})

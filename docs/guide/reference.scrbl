@@ -5,10 +5,10 @@
 @title{What a part can use: reference}
 @author["marctjones"]
 
-This page has every name that is Rackmac's own in the language of a @tech{part} and in the libraries a part can require. How to
+This page has every name that is Rackmac's own in the language of a part and in the libraries a part can require. How to
 make a part is in the guide, @tt{docs/guide/parts.scrbl}, and its programs, in @tt{docs/guide/parts}, show most of these names at work.
 
-A @deftech{part} begins with @tt{#lang rackmac/part}, and provides a procedure @tt{start} that is called with the part's grants.
+A @italic{part} begins with @tt{#lang rackmac/part}, and provides a procedure @tt{start} that is called with the part's grants.
 Everything a part registers is taken away when the part is turned off or loaded again.
 
 @table-of-contents[]
@@ -34,13 +34,13 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @elem{@tt{racket/list}, @tt{racket/math}, @tt{racket/string}} "As in Racket" "nothing")
        (list @tt{racket/match} @elem{As in Racket, without @tt{define-match-expander}} "nothing")
        (list @tt{racket/set} "As in Racket, without sets that have an equality of their own, and without contracts for sets" "nothing")
-       (list @tt{rackmac/text} @secref["text"] "nothing")
-       (list @tt{rackmac/documents} @secref["documents"] "nothing")
-       (list @tt{rackmac/undo} @secref["undo"] "nothing")
-       (list @tt{rackmac/data} @secref["data"] "nothing")
-       (list @tt{rackmac/views} @secref["views"] "nothing")
-       (list @tt{rackmac/shell} @secref["shell"] "nothing")
-       (list @elem{@tt{rackmac/elements}, @tt{rackmac/editor}} @secref["elements"] @tt{(view elements)}))]
+       (list @secref["text"] "A text with properties, and changes to it" "nothing")
+       (list @secref["documents"] "What the service documents gives and takes" "nothing")
+       (list @secref["undo"] "Histories, for a part that does undo" "nothing")
+       (list @secref["data"] "Files that hold one list of plain data" "nothing")
+       (list @secref["views"] "Views described as data, and the keys" "nothing")
+       (list @secref["shell"] "What the window's services give and take" "nothing")
+       (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
 The last four are there only in a program with a window.
 
@@ -51,7 +51,7 @@ ready when the work has ended. Stop ends the work while the command that started
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "grants"]{Grants}
 
-A @deftech{grant} is a value that opens one thing. A part writes what it asks for in @tt{part.rktd}, the person allows it, and @tt{start}
+A @italic{grant} is a value that opens one thing. A part writes what it asks for in @tt{part.rktd}, the person allows it, and @tt{start}
 is called with a hash from each request to its grant. A command that needs less is best handed only the grant it uses.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
@@ -96,7 +96,7 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@tt{make-text-kind} or @tt{make-document-kind}} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @tt{outline-entry}} "nothing")
        (list @tt{view} "a symbol" @elem{@tt{described-view} or @tt{element-view}} @elem{for the second, @tt{(view elements)}})
-       (list @tt{wrap} @elem{a pair, such as @tt{(cons 'command 'save)}} "a procedure that takes a procedure and gives another"
+       (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
@@ -142,7 +142,7 @@ A kind of document whose value is the part's own plain data. It has other argume
  @item{@tt{present} gives the value as text, and @tt{encode} and @tt{decode} write and read a file.}
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
-       @tt{round-trip} is @tt{'lossy}. A kind that fails this is refused.}]}
+       @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}]}
 
 @defproc[#:link-target? #f (kind-value? [v any/c]) boolean?]{Whether @tt{v} is a value of a kind made with @tt{make-document-kind}.}
 @defproc[#:link-target? #f (kind-value-data [v kind-value?]) any/c]{The part's data in it.}
@@ -216,7 +216,7 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Service" "What it is given, and what it gives" "Time")
        (list @tt{picker} @elem{A @tt{pick-request} and a procedure to call with the answer: a @tt{candidate}, a string, or @tt{#f} for none. Gives a view} "200")
-       (list @tt{keys} @elem{A state and a list of @tt{key-row}. Gives a hash from a key's name, or @tt{'other}, to a @tt{key-step}} "100")
+       (list @tt{keys} @elem{A state and a list of @tt{key-row}. Gives a hash from a key's name, or @racket['other], to a @tt{key-step}} "100")
        (list @tt{menus} @elem{@tt{menu-bar}: the @tt{menu-heading}s and everything @tt{offered}; gives a list of @tt{menu-section}. @tt{context-menu}: what is offered; gives a list of entries} "100")
        (list @tt{toolbar} @elem{What is @tt{offered}. Gives a list of entries} "100")
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @tt{panel-item}, each with the number of its heading, from 0, for a value} "200")
@@ -229,7 +229,7 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
        (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
-An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @tt{'separator}, or for menus also a @tt{menu-section}.
+An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @racket['separator], or for menus also a @tt{menu-section}.
 
 @bold{The operations of} @tt{documents}@bold{,} @tt{history} @bold{and} @tt{settings}
 
@@ -280,7 +280,7 @@ Each of these takes the grant for it first. It is refused when the grant is of a
 
 @defproc[#:link-target? #f (file-read [file grant?]) bytes?]{What is in the file. One that is larger than half the memory the part may use is refused.}
 @defproc[#:link-target? #f (file-write! [file grant?] [content bytes?]) any]{Writes the whole file. It always is the old one or the new one, never half of each. It needs a grant with @tt{read-write}.}
-@defproc[#:link-target? #f (file-facts [file grant?]) (or/c #f hash?)]{Its size in bytes, as @tt{'size}, and when it was changed, in seconds, as @tt{'modified}. @tt{#f} when there is no such file.}
+@defproc[#:link-target? #f (file-facts [file grant?]) (or/c #f hash?)]{Its size in bytes, as @racket['size], and when it was changed, in seconds, as @racket['modified]. @tt{#f} when there is no such file.}
 @defproc[#:link-target? #f (folder-list [folder grant?]) (listof (cons/c string? (or/c 'file 'folder)))]{What is in the folder.}
 @defproc[#:link-target? #f (folder-file [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{
 A grant for one file in the folder, which need not exist yet. It gives no more than the folder's own, and ends with it.}
@@ -336,8 +336,8 @@ What the service @tt{documents} speaks in.
 
 @defstruct*[#:link-target? #f snapshot ([document exact-positive-integer?] [kind symbol?] [version exact-nonnegative-integer?] [value any/c])]{A document as it was at one moment.}
 @defstruct*[#:link-target? #f edit ([document any/c] [base exact-nonnegative-integer?] [change change?] [note hash?])]{
-A change to make, for the document at version @tt{base}. @tt{note} is an immutable hash with any of these: @tt{'label}, a string for the Undo menu; @tt{'purpose}, which is
-@tt{'edit}, @tt{'undo}, @tt{'redo} or, for a change that is no step of undo, @tt{'background}; and @tt{'typing?}, whether it may join the typing before it.}
+A change to make, for the document at version @tt{base}. @tt{note} is an immutable hash with any of these: @racket['label], a string for the Undo menu; @racket['purpose], which is
+@racket['edit], @racket['undo], @racket['redo] or, for a change that is no step of undo, @racket['background]; and @racket['typing?], whether it may join the typing before it.}
 @defstruct*[#:link-target? #f commit ([document exact-positive-integer?] [version exact-nonnegative-integer?] [change any/c] [inverse any/c] [before any/c] [after any/c]
                                       [note hash?] [by (or/c #f symbol?)] [run (or/c #f exact-integer?)] [time real?])]{
 A change that was made. @tt{version} is the document's after it, @tt{inverse} takes it back, and @tt{before} and @tt{after} are the values. @tt{by} is the part that asked.
@@ -350,7 +350,7 @@ What the provider of @tt{documents} keeps for each open document. @tt{log} has i
 
 For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{history?}, @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
 @tt{history-can-undo?}, @tt{history-can-redo?}, @tt{history-undo-step}, @tt{history-redo-step}, @tt{history-current}, @tt{history-steps}, @tt{history-node-label}, @tt{history-node-time} and
-@tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @tt{'person}.
+@tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @racket['person].
 
 @defstruct*[#:link-target? #f past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c])]{
 What is kept for each document: the version up to which it is recorded, its history, what the last step is grouped by, and the commit that made that step, or @tt{#f}.}
@@ -397,7 +397,7 @@ Rally's manual, @tt{rally/scribblings/rally.scrbl}, says what each takes. @tt{do
 
 @defproc[#:link-target? #f (key-press? [v any/c]) boolean?]{Whether @tt{v} is a key that was pressed.}
 @defproc[#:link-target? #f (key-press-type [k key-press?]) (or/c 'key-down 'key-up)]{Whether it went down or up.}
-@defproc[#:link-target? #f (key-press-key [k key-press?]) (or/c char? symbol?)]{Which key, such as @tt{#\a} or @tt{'return}.}
+@defproc[#:link-target? #f (key-press-key [k key-press?]) (or/c char? symbol?)]{Which key, such as @tt{#\a} or @racket['return].}
 @defproc[#:link-target? #f (key-press-mods [k key-press?]) (listof symbol?)]{What was held: any of @tt{shift}, @tt{control}, @tt{alt} and @tt{meta}.}
 
 @; ------------------------------------------------------------------------------------------------
