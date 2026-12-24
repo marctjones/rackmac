@@ -20,6 +20,7 @@
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
+  [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
   [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
   [empty-workbook-bytes (-> bytes?)]))
 
@@ -136,8 +137,7 @@
 ;; The sheets with the charts that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
 (define (with-charts p theme-tree date1904? tabs sheets)
   (define colors (palette (read-theme theme-tree) (read-color-map #f) #f))
-  (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
-  (define (values-at reference) (cells-named by-name reference))
+  (define values-at (values-in sheets))
   (for/list ([s (in-list sheets)] [t (in-list tabs)])
     (with-handlers ([exn:fail? (lambda (e)
                                 (log-warning "rackmac: the charts of a sheet were not read: ~a" (exn-message e))
@@ -149,10 +149,10 @@
         [else
          (define relations (office-relations p path))
          (define-values (charts others?)
-           (for*/fold ([charts '()] [others? #f]) ([anchor (in-list (x-elements tree))] [e (in-list (drawn-in anchor))])
+           (for*/fold ([charts '()] [others? #f]) ([(anchor i) (in-indexed (x-elements tree))] [all (in-value (drawn-in anchor))] [e (in-list all)])
              (define data (and (string=? (local-name e) "graphicFrame") (first-named (first-named e "graphic") "graphicData")))
              (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? date1904?)))
-             (if c (values (cons (place-chart s anchor c) charts) others?) (values charts #t))))
+             (if c (values (cons (place-chart s anchor c (and (null? (cdr all)) i)) charts) others?) (values charts #t))))
          (struct-copy sheet s
                       [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
                                                                        (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))]
@@ -167,7 +167,7 @@
                [("AlternateContent") (let ([its (drawn-in (or (first-named k "Choice") k))]) (if (null? its) (let ([f (first-named k "Fallback")]) (if f (drawn-in f) '())) its))]
                [else '()]))))
 
-(define (place-chart s anchor c)
+(define (place-chart s anchor c id)
   (define (index e name) (let* ([k (and e (first-named e name))] [n (and k (read-number (string-trim (x-text k))))]) (if (exact-nonnegative-integer? n) n 0)))
   (define-values (from to) (values (first-named anchor "from") (first-named anchor "to")))
   (define (place e name hidden) (visible-index hidden (index e name)))
@@ -179,11 +179,14 @@
   (define (held v usual) (inexact->exact (round (if (and v (> v 40)) (min v 4000) usual))))
   (placed-chart c row column
                 (held (if to (span column "col" (sheet-hidden-columns s) (sheet-widths s) (sheet-width s)) (said 'cx)) 480)
-                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288)))
+                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288) id))
 
 ;; What cells hold, by a reference as Sheet1!$B$2:$B$7 or 'My sheet'!$A$1; #f for one that is not such a part of a row or a column. Hidden ones are left
 ;; out, as Excel does.
 (define max-referred 50000)
+(define (values-in sheets)
+  (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
+  (lambda (reference) (cells-named by-name reference)))
 (define (cells-named by-name reference)
   (define m (regexp-match #px"^(?:'((?:[^']|'')+)'|([^'!]+))!([^:!,]+)(?::([^:!,]+))?$" (string-trim reference "=" #:right? #f)))
   (define s (and m (hash-ref by-name (string-foldcase (if (cadr m) (string-replace (cadr m) "''" "'") (caddr m))) #f)))

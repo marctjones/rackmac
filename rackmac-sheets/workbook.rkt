@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -127,6 +127,8 @@
     [(copies) (cells-copied w st i (cadr change))]
     [(order-rows) (apply rows-ordered w st i (cdr change))]
     [(look) (cells-looked w st i (cadr change) (caddr change))]
+    [(add-chart) (apply chart-added w st i (cdr change))]
+    [(delete-chart) (chart-deleted w st i (cadr change))]
     [else (moved-about w st i change)]))
 (define (sheet-of st i) (vector-ref (contents-sheets (state-contents st)) i))
 
@@ -542,17 +544,13 @@
   (define (part-of name) (or (office-part file name max-large) (refuse "This file has no room for another sheet.")))
   (define-values (book-bytes link-bytes type-bytes) (values (part-of path) (part-of links) (part-of "[Content_Types].xml")))
   (define (found rx bs) (let ([m (regexp-match rx bs)]) (or (and m (cadr m)) (refuse "This file has no room for another sheet."))))
+  (define (before-end bs name element) (or (with-last-element bs name element) (refuse "This file has no room for another sheet.")))
   (define id (for/first ([n (in-naturals 1)] #:unless (hash-has-key? (book-file-relations b) (format "rId~a" n))) (string->bytes/latin-1 (format "rId~a" n))))
   (define number (add1 (apply max 0 (map (lambda (n) (string->number (bytes->string/latin-1 n))) (regexp-match* #px#"\\ssheetId=[\"']([0-9]+)[\"']" book-bytes #:match-select cadr)))))
   ;; the words of the edition of the standard that the file is written in
   (define space (found #px#"xmlns(?::[^=\\s]+)?=[\"']([^\"']*/spreadsheetml/(?:2006/)?main)[\"']" book-bytes))
   (define type (found #px#"Type=[\"']([^\"']*/worksheet)[\"']" link-bytes))
   (define id-name (found #px#"<(?:[^:<> /]+:)?sheet\\s[^>]*?([^\\s:=]+:id)=" book-bytes))
-  (define (before-end bs name element)      ; element: given the prefix of the list that it goes into
-    (define m (regexp-match-positions (byte-pregexp (bytes-append #"</((?:[^:<> /]+:)?)" name #"\\s*>")) bs))
-    (unless m (refuse "This file has no room for another sheet."))
-    (bytes-append (subbytes bs 0 (caar m)) (element (subbytes bs (caadr m) (cdadr m))) (subbytes bs (caar m))))
-  (define utf-8 string->bytes/utf-8)
   (define parts
     (hash-set* (state-parts st)
                path (before-end book-bytes #"sheets" (lambda (p) (bytes-append #"<" p #"sheet name=\"" (utf-8 (escaped name)) #"\" sheetId=\"" (utf-8 (number->string number)) #"\" " id-name #"=\"" id #"\"/>")))
@@ -567,6 +565,83 @@
   (define (with-last v x) (list->vector (append (vector->list v) (list x))))
   (struct-copy state st [parts parts] [contents (struct-copy contents c [sheets (with-last (contents-sheets c) s)] [hidden (with-last (contents-hidden c) hidden)])] [shown #f]))
 
+;; ---- charts -----------------------------------------------------------------------------------------
+
+(define utf-8 string->bytes/utf-8)
+;; A part with one more element at the end of the list of this name, or #f without such a list. element: given the prefix of the list's name.
+(define (with-last-element bs name element)
+  (define m (regexp-match-positions (byte-pregexp (bytes-append #"</((?:[^:<> /]+:)?)" name #"\\s*>")) bs))
+  (and m (bytes-append (subbytes bs 0 (caar m)) (element (subbytes bs (caadr m) (cdadr m))) (subbytes bs (caar m)))))
+
+(define (put parts name bytes)      ; a part has one place there, however its name is written
+  (hash-set parts (or (for/first ([n (in-hash-keys parts)] #:when (string=? (part-key n) (part-key name))) n) name) bytes))
+(define (no-room) (refuse "This sheet has no room for a chart."))
+(define relations-type #"http://schemas.openxmlformats.org/package/2006/relationships")
+(define (links-of name) (let ([m (regexp-match #rx"^(.*/)?([^/]*)$" name)]) (string-append (or (cadr m) "") "_rels/" (caddr m) ".rels")))
+;; The bytes of a part's relationships with one more, and its id. type: chart, or drawing. target: from the package's root.
+(define (one-more-link bs type target)
+  (define now (or bs (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"" relations-type #"\"></Relationships>")))
+  (define open (regexp-replace #px#"<((?:[^:<> /]+:)?Relationships)((?:\\s[^>]*)?)/>\\s*$" now #"<\\1\\2></\\1>"))      ; one that is empty
+  (define id (for/first ([n (in-naturals 1)] #:unless (regexp-match? (byte-regexp (bytes-append #"[\"']rId" (utf-8 (number->string n)) #"[\"']")) open)) (utf-8 (format "rId~a" n))))
+  (values (or (with-last-element open #"Relationships"
+                (lambda (p) (bytes-append #"<" p #"Relationship Id=\"" id #"\" Type=\"" (utf-8 relationships-type) #"/" type #"\" Target=\"/" (utf-8 target) #"\"/>")))
+              (no-room))
+          id))
+
+(define (chart-added w st i kind heading rows words columns)
+  (define b (book-of w st))
+  (define file (book-file-file b))
+  (define its (list-ref (book-file-tabs b) i))
+  (define s (sheet-of st i))
+  (define (part name) (office-part file name max-large))
+  (define taken (for/hash ([n (in-list (office-part-names file))]) (values (part-key n) #t)))
+  (define (free pattern) (for/first ([n (in-naturals 1)] #:unless (hash-ref taken (format pattern n) #f)) (format pattern n)))
+  ;; the other edition of the standard has other names for all of this
+  (unless (regexp-match? #rx#"schemas[.]openxmlformats[.]org/spreadsheetml/" (sheet-xml-head (hash-ref (state-xml st) i))) (no-room))
+
+  (define (value r c) (let* ([found (cell-at s r c)] [v (and found (cell-value found))]) (if (or (real? v) (string? v)) v #f)))
+  (define every-row (range (car rows) (add1 (cdr rows))))
+  (define (range-of from c to) (range-name (tab-name its) from c to c))
+  (define (numbers-of c) (source (range-of (car rows) c (cdr rows)) (for/list ([r (in-list every-row)]) (value r c)) "General"))
+  (define (words-of c)
+    (define all (for/list ([r (in-list every-row)]) (value r c)))
+    (define day? (for/or ([r (in-list every-row)] [v (in-list all)]) (and (real? v) (date-format? (look-format (look-of s (cell-at s r c)))))))
+    (define code (and (andmap (lambda (v) (or (not v) (real? v))) all) (if day? "yyyy\\-mm\\-dd" "General")))
+    (source (range-of (car rows) c (cdr rows)) (if code all (for/list ([r (in-list every-row)]) (cell-text s r c))) code))
+  (define chart
+    (chart-part kind (and words (words-of words))
+                (for/list ([c (in-list columns)]) (cons (and heading (value heading c) (source (range-of heading c heading) (list (cell-text s heading c)) #f)) (numbers-of c)))))
+
+  (define chart-path (free "xl/charts/chart~a.xml"))
+  (define old-drawing (for/first ([r (in-hash-values (office-relations file (tab-path its)))] #:when (string=? (car r) "drawing")) (cdr r)))
+  (define drawing-path (or old-drawing (free "xl/drawings/drawing~a.xml")))
+  (define drawing (if old-drawing (or (part old-drawing) (no-room)) empty-drawing))
+  (define-values (drawing-links chart-id) (one-more-link (and old-drawing (part (links-of drawing-path))) #"chart" chart-path))
+  ;; at the right of the cells, below what is there already
+  (define placed (or (drawing-with-chart drawing chart-id (max (drawing-end drawing) (or heading (car rows))) (add1 (sheet-columns s))) (no-room)))
+  (define (typed bs name type)
+    (or (with-last-element bs #"Types" (lambda (p) (bytes-append #"<" p #"Override PartName=\"/" (utf-8 name) #"\" ContentType=\"application/vnd.openxmlformats-officedocument." type #"+xml\"/>"))) (no-room)))
+  (define types (typed (or (part "[Content_Types].xml") (no-room)) chart-path #"drawingml.chart"))
+  (define with-chart (put (put (put (state-parts st) chart-path chart) drawing-path placed) (links-of drawing-path) drawing-links))
+  (cond
+    [old-drawing (struct-copy state st [parts (put with-chart "[Content_Types].xml" types)] [shown #f])]
+    [else
+     (define links (links-of (tab-path its)))
+     (define-values (sheet-links drawing-id) (one-more-link (part links) #"drawing" drawing-path))
+     (define sx (hash-ref (state-xml st) i))
+     (struct-copy state st
+                  [parts (put (put with-chart "[Content_Types].xml" (typed types drawing-path #"drawing")) links sheet-links)]
+                  [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail (tail-with-drawing (sheet-xml-tail sx) (sheet-xml-prefix sx) drawing-id)]))]
+                  [shown #f])]))
+
+;; Its own parts stay in the file, where nothing names their place any more; Excel leaves them out when it saves.
+(define (chart-deleted w st i id)
+  (define b (book-of w st))
+  (define path (for/first ([r (in-hash-values (office-relations (book-file-file b) (tab-path (list-ref (book-file-tabs b) i))))] #:when (string=? (car r) "drawing")) (cdr r)))
+  (define bs (and path (office-part (book-file-file b) path max-large)))
+  (define without (or (and bs (drawing-without bs id)) (refuse "This chart is not in the file.")))
+  (struct-copy state st [parts (put (state-parts st) path without)] [shown #f]))
+
 ;; ---- the file ---------------------------------------------------------------------------------------
 
 (define (workbook-bytes w)
@@ -579,9 +654,16 @@
      (define with-sheets
        (for/fold ([parts (state-parts st)]) ([(i sx) (in-hash (state-xml st))])
          (hash-set parts (tab-path (list-ref tabs i)) (sheet-xml->bytes (with-dimension sx (sheet-of st i))))))
+     ;; the values that charts keep are those of the cells now, for programs that do not read the cells
+     (define values-at (values-in (vector->list (contents-sheets (state-contents st)))))
+     (define with-charts
+       (for/fold ([parts with-sheets]) ([name (in-list (office-part-names (book-file-file b)))] #:when (regexp-match? #rx"/charts/chart[^/]*[.]xml$" (part-key name)))
+         (define old (office-part (book-file-file b) name max-large))
+         (define now (and old (chart-with-values old values-at)))
+         (if (or (not now) (equal? old now)) parts (put parts name now))))
      (define p (read-package (workbook-file w)))
      (define book-path (book-file-path b))
-     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-sheets)]) (package-set p name bytes)))
+     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-charts)]) (package-set p name bytes)))
      (define calculated (package-set changed book-path (calculated-on-opening (package-ref changed book-path))))
      (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
 
