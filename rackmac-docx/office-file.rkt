@@ -9,6 +9,9 @@
   [office-file? (-> any/c boolean?)]
   ;; not-one: the end of a sentence for a file that is no zip. locked: a sentence for one with a password, or in the format before 2007.
   [open-office-file (-> bytes? #:not-one string? #:locked string? office-file?)]
+  ;; The file with other bytes for some of its parts, by their names, and without those that are #f.
+  [office-file-with (-> office-file? (hash/c string? (or/c #f bytes?)) office-file?)]
+  [office-part-names (-> office-file? (listof string?))]
   [refuse-file (-> string? none/c)]                                            ; "This file cannot be opened: " and why
   [office-part (-> office-file? (or/c #f string?) bytes/c (or/c #f bytes?))]   ; its bytes, or #f when there is no such part
   [office-tree (->* (office-file? (or/c #f string?)) (bytes/c) (or/c #f x?))]  ; its outermost element
@@ -28,7 +31,7 @@
 (define max-tree (* 32 1024 1024))      ; a part that is read as a tree
 
 ;; Its parts by name, in one case.
-(struct office-file (in directory names))
+(struct office-file (in directory names others))      ; others: name -> bytes or #f
 (define (open-office-file bytes #:not-one not-one #:locked locked)
   (when (regexp-match? #rx#"^\320\317\21\340\241\261\32\341" bytes) (raise-user-error locked))
   (define in (open-input-bytes bytes))
@@ -37,10 +40,19 @@
   (when (> (length entries) max-parts) (refuse-file "it has too many parts."))
   (define names (for/hash ([e (in-list entries)]) (values (key-of (bytes->string/utf-8 e #\?)) e)))
   (unless (= (hash-count names) (length entries)) (refuse-file "it has two parts of the same name, so programs would not agree on what it says."))
-  (office-file in directory names))
+  (office-file in directory names (hash)))
+(define (office-file-with f parts)
+  (struct-copy office-file f [others (for/fold ([all (office-file-others f)]) ([(name bytes) (in-hash parts)]) (hash-set all (key-of name) bytes))]))
+(define (office-part-names f)
+  (define its (office-file-others f))
+  (append (for/list ([k (in-hash-keys (office-file-names f))] #:when (hash-ref its k #t)) k)
+          (for/list ([(k v) (in-hash its)] #:when (and v (not (hash-has-key? (office-file-names f) k)))) k)))
 (define (key-of name) (string-foldcase (string-trim name "/" #:right? #f)))
 
 (define (office-part f name most)
+  (define other (if name (hash-ref (office-file-others f) (key-of name) 'none) 'none))
+  (if (eq? other 'none) (own-part f name most) other))
+(define (own-part f name most)
   (define entry (and name (hash-ref (office-file-names f) (key-of name) #f)))
   (define content #f)
   (when entry

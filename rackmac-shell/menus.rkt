@@ -188,11 +188,14 @@
 ;; One of Rally's editing commands. A text has Copy for itself; what is chosen in a panel is copied here.
 (define (standard-action s #:subject [subject subject-signal])
   (define a (first (edit-menu #:commands (list (standard-command s)))))
-  (if (eq? (action-edit a) 'copy)
-      (action 'copy (action-title a) #:edit 'copy #:keys (action-keys a)
-              #:enabled? (signal-map (lambda (s) (pair? (subject-values s))) subject)
-              #:run (lambda () (set-clipboard! (clip (as-text (subject-text (signal-peek subject)))))))
-      a))
+  (define name (action-edit a))
+  (define (with enabled? run) (action name (action-title a) #:edit name #:keys (action-keys a) #:enabled? enabled? #:run run))
+  (case name
+    [(copy)
+     (with (signal-map (lambda (s) (pair? (subject-values s))) subject)
+           (lambda () (unless (and (eq? subject subject-signal) (do-in-focus! 'copy)) (set-clipboard! (clip (as-text (subject-text (signal-peek subject))))))))]
+    [(cut paste) (with (focus-does? name) (lambda () (void (do-in-focus! name))))]
+    [else a]))
 (define (subject-values s)
   (if (null? (subject-selection s)) (filter values (list (subject-focus s))) (subject-selection s)))
 ;; Their text, one line a row. A part of another that is chosen too is in that one's text (docs/PRESENTATIONS.md §7.1).

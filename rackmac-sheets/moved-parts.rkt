@@ -1,0 +1,114 @@
+#lang racket/base
+;; What else of a workbook names cells, when rows or columns of a sheet move: the bytes of its parts with the places that they are at then. All that
+;; is not such a name stays as it is written.
+;;
+;; moved gives, for a first and a last number from 0, those that they have then, or #f when none is left. It raises exn:fail:user for a range that comes apart.
+(require racket/contract/base racket/list racket/string "references.rkt" "sheet-xml.rkt")
+(define axis/c (or/c 'row 'column))
+(define moved/c (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))))
+(provide
+ (contract-out
+  [around-moved (-> bytes? axis/c moved/c string? bytes?)]                 ; what is round the rows in the sheet's own part, whose name is given
+  [formulas-moved (-> bytes? string? boolean? axis/c moved/c bytes?)]      ; in charts and among the workbook's names; own?: whether it is about the sheet itself
+  [ranges-moved (-> bytes? axis/c moved/c bytes?)]                         ; in ref and sqref, as tables and comments have
+  [anchors-moved (-> bytes? axis/c moved/c bytes?)]                        ; of a drawing
+  [notes-moved (-> bytes? axis/c moved/c bytes?)]                          ; of the boxes that show comments
+  [columns-rearranged (-> bytes? (-> exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?)) bytes?)]      ; the widths: which column stands at each place now
+  [pivot-source-moved (-> bytes? string? axis/c moved/c bytes?)]))
+
+(define (text-of b) (bytes->string/utf-8 b #\?))
+(define gone #"#GONE")
+
+(define (list-moved all axis moved)      ; "A1:B2 D4"
+  (string-join (filter values (for/list ([r (in-list (string-split all))]) (range-after r axis moved))) " "))
+(define (ranges-moved bs axis moved)
+  (define marked
+    (regexp-replace* #px#"(\\s(?:ref|sqref|activeCell|topLeftCell)=)(?:\"([^\"]*)\"|'([^']*)')" bs
+                     (lambda (_all name a b)
+                       (define now (list-moved (text-of (or a b)) axis moved))
+                       (bytes-append name #"\"" (if (string=? now "") gone (string->bytes/utf-8 now)) #"\""))))
+  ;; one whose cells are gone goes too, but what says where somebody looked
+  (define without
+    (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?(?:mergeCell|hyperlink|conditionalFormatting|dataValidation|ignoredError|protectedRange|sortState|autoFilter|comment|threadedComment|sortCondition))(?=\\s)[^>]*?\\s(?:ref|sqref)=\"#GONE\"[^>]*(?:(?<=/)>|>.*?</\\1>))"
+                     marked #""))
+  (define tidy (regexp-replace* #px#"\\s(?:ref|sqref|activeCell|topLeftCell)=\"#GONE\"" without #""))
+  (recounted (recounted tidy #"mergeCells" #"mergeCell") #"dataValidations" #"dataValidation"))
+;; A list's count, and no list when it is empty.
+(define (recounted bs list-name name)
+  (regexp-replace (byte-pregexp (bytes-append #"(?s:(<(?:[^:<> /]+:)?" list-name #")((?:\\s[^>]*)?)>(.*?)</(?:[^:<> /]+:)?" list-name #">)")) bs
+                  (lambda (all open attributes inside)
+                    (define n (length (regexp-match-positions* (byte-pregexp (bytes-append #"<(?:[^:<> /]+:)?" name #"[\\s/>]")) inside)))
+                    (define count (regexp-replace #px#"\\scount=\"[^\"]*\"" attributes (string->bytes/latin-1 (format " count=\"~a\"" n))))
+                    (if (zero? n) #"" (bytes-append open count (subbytes all (+ (bytes-length open) (bytes-length attributes))))))))
+
+(define (elements-changed bs names change)      ; the text in each of these elements that has no others in it
+  (regexp-replace* (byte-pregexp (bytes-append #"(<((?:[^:<> /]+:)?(?:" names #"))(?:\\s[^>]*)?(?<!/)>)([^<]*)(</\\2>)")) bs
+                   (lambda (_all open _name inside close) (bytes-append open (string->bytes/utf-8 (escaped (change (unescaped (text-of inside))))) close))))
+(define (formulas-moved bs sheet own? axis moved) (elements-changed bs #"f|definedName" (lambda (f) (formula-after f sheet own? axis moved))))
+
+(define (around-moved bs axis moved sheet)
+  (define (formula f) (formula-after f sheet #t axis moved))
+  (define with-formulas (elements-changed bs #"formula|formula1|formula2|xm:f" formula))
+  (define with-lists (elements-changed with-formulas #"xm:sqref" (lambda (all) (let ([now (list-moved all axis moved)]) (if (string=? now "") "#GONE" now)))))
+  ;; what newer versions say of conditions, for cells that are gone
+  (define without (regexp-replace* #px#"(?s:<(x14:(?:conditionalFormatting|dataValidation))(?=[\\s>])(?:(?!</\\1>).)*<xm:sqref>#GONE</xm:sqref>.*?</\\1>)" with-lists #""))
+  (breaks-moved (ranges-moved without axis moved) axis moved))
+(define (breaks-moved bs axis moved)
+  (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?" (if (eq? axis 'row) #"rowBreaks" #"colBreaks") #"[\\s>].*?</[^>]*Breaks>)")) bs
+                  (lambda (all)
+                    (regexp-replace* #px#"(<(?:[^:<> /]+:)?brk\\s[^>]*?\\bid=\")([0-9]+)\"" all
+                                     (lambda (_all before id)
+                                       (define n (string->number (text-of id)))
+                                       (define now (if (zero? n) '(0 . 0) (moved (sub1 n) (sub1 n))))
+                                       (bytes-append before (string->bytes/latin-1 (number->string (if now (add1 (cdr now)) n))) #"\""))))))
+
+(define (anchors-moved bs axis moved)
+  (define name (if (eq? axis 'row) #"row" #"col"))
+  (define (number-in all) (string->number (text-of all)))
+  (define end (byte-pregexp (bytes-append #"(<(?:[^:<> /]+:)?" name #">)\\s*([0-9]+)\\s*(</)")))
+  (define (at bs) (let ([m (regexp-match end bs)]) (and m (number-in (caddr m)))))
+  (define (put bs n) (regexp-replace end bs (lambda (_all open _n close) (bytes-append open (string->bytes/latin-1 (number->string n)) close))))
+  (define from-to #px#"(?s:(<((?:[^:<> /]+:)?)from>.*?</\\2from>)(\\s*)((?:<\\2to>.*?</\\2to>)?))")
+  (regexp-replace* from-to bs
+                   (lambda (all from _prefix space to)
+                     (define-values (a b) (values (at from) (and (not (equal? to #"")) (at to))))
+                     (define now (and a (moved a (max a (or b a)))))
+                     (cond [now (bytes-append (put from (car now)) space (if b (put to (cdr now)) to))]
+                           [a       ; its cells are gone: it stays, at the first place that is left
+                            (define left (let next ([i a]) (cond [(moved i i) => car] [else (next (add1 i))])))
+                            (bytes-append (put from left) space (if b (put to (+ left (- b a))) to))]
+                           [else all]))))
+(define (notes-moved bs axis moved)
+  (elements-changed bs (if (eq? axis 'row) #"x:Row" #"x:Column")
+                    (lambda (s) (let* ([n (string->number (string-trim s))] [now (and n (moved n n))]) (if now (number->string (car now)) s)))))
+
+(define last-column 16384)
+(define (columns-rearranged bs which)
+  (regexp-replace #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)" bs
+                  (lambda (_all prefix inside)
+                    (define old (make-vector last-column #f))
+                    (for ([e (in-list (regexp-match* #px#"<(?:[^:<> /]+:)?col\\s[^>]*>" inside))])
+                      (define (number name) (let ([m (regexp-match (byte-pregexp (bytes-append #"\\s" name #"=[\"']([0-9]+)[\"']")) e)]) (and m (string->number (text-of (cadr m))))))
+                      (define rest (regexp-replace* #px#"\\s(?:min|max)=(?:\"[^\"]*\"|'[^']*')" e #""))
+                      (when (and (number #"min") (number #"max"))
+                        (for ([c (in-range (max 0 (sub1 (number #"min"))) (min last-column (number #"max")))]) (vector-set! old c rest))))
+                    (define (now c) (let ([from (which c)]) (and from (< from last-column) (vector-ref old from))))
+                    (define groups
+                      (let next ([c 0] [out '()])
+                        (cond [(>= c last-column) (reverse out)]
+                              [else (define its (now c))
+                                    (define end (let to ([e c]) (if (and (< e last-column) (equal? (now e) its)) (to (add1 e)) e)))
+                                    (next end (if its (cons (list (add1 c) end its) out) out))])))
+                    (if (null? groups)
+                        #""
+                        (bytes-append #"<" prefix #"cols>"
+                                      (apply bytes-append (for/list ([g (in-list groups)])
+                                                            (regexp-replace #px#"^<[^ \t\r\n/>]+" (third g)
+                                                                            (lambda (all) (bytes-append all (string->bytes/latin-1 (format " min=\"~a\" max=\"~a\"" (first g) (second g))))))))
+                                      #"</" prefix #"cols>")))))
+
+(define (pivot-source-moved bs sheet axis moved)
+  (regexp-replace* #px#"<(?:[^:<> /]+:)?worksheetSource\\s[^>]*>" bs
+                   (lambda (all)
+                     (define m (regexp-match #px#"\\ssheet=\"([^\"]*)\"" all))
+                     (if (and m (string-ci=? (unescaped (text-of (cadr m))) sheet)) (ranges-moved all axis moved) all))))
