@@ -36,6 +36,6 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 
 ## Never
 
-- Open pull requests, or wait for or start GitHub CI.
+- Open pull requests, or wait for or start GitHub CI. The exception is testing Rally and Rackmac on GitHub's machines when Marc asks for tests, never on a push.
 - Launch the app, open windows, send keystrokes or take screenshots on Marc's Mac, unless he asks.
 - Run `raco fmt` on existing modules: its style is not this code base's.
