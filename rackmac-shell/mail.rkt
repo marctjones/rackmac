@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
-         (prefix-in m: "../rackmac-mail/main.rkt") (only-in "../rackmac-mail/decode.rkt" decode-bytes) "file-names.rkt")
+         (prefix-in m: "../rackmac-mail/main.rkt") "file-names.rkt" "page-words.rkt")
 (provide
  (contract-out
   ;; The message as a document, or in words for the person why it cannot be shown. All of its text has the property 'mail-file, the bytes, and the name of each
@@ -110,22 +110,6 @@
   (define lines (regexp-replace* #rx"\r\n?" s "\n"))
   (string-trim (list->string (for/list ([c (in-string lines)] #:unless (and (char-iso-control? c) (not (memv c '(#\newline #\tab))))) c)) #rx"\n+"))
 
-;; The words alone of a page that is past the limits of Rally's reader: gone through once, tag by tag.
-(define (words-of-page page)
-  (define out (open-output-string))
-  (define pieces (regexp-split #rx"<" page))
-  (write-string (car pieces) out)
-  (for/fold ([inside #f]) ([piece (in-list (cdr pieces))])      ; inside: the name of what is left out until it ends
-    (define tag (string-downcase (cadr (regexp-match #px"^(/?[a-zA-Z0-9]{0,20})" piece))))
-    (define now (cond [inside (and (not (string=? tag (string-append "/" inside))) inside)] [(member tag '("script" "style" "head" "title" "iframe")) tag] [else #f]))
-    (unless (or now inside)
-      (when (member tag '("br" "/p" "/div" "/tr" "/li" "/h1" "/h2" "/h3" "/table")) (newline out))
-      (when (member tag '("/td" "/th")) (write-string "\t" out)))
-    (unless now (write-string (cond [(regexp-match #rx"^[^>]*>(.*)$" piece) => cadr] [else ""]) out))
-    now)
-  (for/fold ([s (get-output-string out)]) ([e (in-list '(("&nbsp;" . " ") ("&lt;" . "<") ("&gt;" . ">") ("&quot;" . "\"") ("&#39;" . "'") ("&amp;" . "&")))])
-    (string-replace s (car e) (cdr e))))
-
 (define most-links 2000)
 (define (web-links s)
   (for/list ([m (in-list (regexp-match-positions* #px"(?i:https?://)[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]" s))] [_ (in-range most-links)])
@@ -176,7 +160,7 @@
   (define p (mark-of document a))
   (unless p (raise-user-error "That attachment is not in this message."))
   (define v (third p))
-  (decode-bytes (mail-document-file document) (vector-ref v 3) (vector-ref v 4) (vector-ref v 5)))
+  (m:attachment-bytes (mail-document-file document) (m:attachment (vector-ref v 1) "" (vector-ref v 2) #f (vector-ref v 3) (vector-ref v 4) (vector-ref v 5))))
 
 (define (name-for-copy name n)
   (define m (regexp-match #rx"^(.+)([.][^.]*)$" name))

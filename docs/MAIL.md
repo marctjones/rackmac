@@ -4,7 +4,7 @@ _Written by Claude on 2026-12-24 (#962). What is decided is in [FORMATS.md](FORM
 
 ## 1. What it is
 
-An `.eml` file opens as a text that cannot be changed: the subject, who sent it to whom and when, what is attached, and the words. Since it is a text, Find, Copy, zoom and links work in it as in any other.
+An `.eml` file, or Outlook's `.msg`, opens as a text that cannot be changed: the subject, who sent it to whom and when, what is attached, and the words. Since it is a text, Find, Copy, zoom and links work in it as in any other.
 
 - **The sender's address always shows**, beside the name. When an answer would go to another address, or somebody else sent it, a line says so.
 - **The date** is in the time of the person who reads it.
@@ -27,15 +27,17 @@ An `.eml` file opens as a text that cannot be changed: the subject, who sent it 
 ## 3. How it is made
 
 `rackmac-mail/` reads a message and has no window: `decode.rkt` has base64, quoted-printable, character sets and the words in headers, and `main.rkt` the parts. An attachment is a place in the file until it is asked for.
+`outlook.rkt` reads `.msg`, on the container reader `rackmac-compound/`, and `rich-text.rkt` the text that Outlook keeps as RTF, which is most often the message's HTML wrapped up. Both give the same `mail` value as `.eml`.
+A message attached inside an Outlook message has no file of its own, so one is written for it when it is opened or saved.
 `rackmac-shell/mail.rkt`, the library `rackmac/mail`, makes a text with properties of it, and `rackmac-parts/mail/` is the part. The shell's command `open-copy` opens the content of a file that is inside another one, for any part that was given it.
 
 ## 4. Left for later
 
-Outlook's `.msg`, which needs the container reader (#604); pictures in the text; saving as a note; encrypted messages and `winmail.dat`; whether a signature is good, which nothing says. A program that is saved is not marked as one from the internet, as mail
+Pictures in the text; saving as a note; encrypted messages, Outlook's signed ones (their words are in an attachment) and `winmail.dat`; whether a signature is good, which nothing says. A program that is saved is not marked as one from the internet, as mail
 programs do, so macOS and Windows do not warn before it is started.
 
 ## 5. Where the work stands
 
-Done on 2026-12-24. Tested with made-up messages, without a window: `rackmac-mail/tests/mail-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`. A message of 95 MB opened in 1.5 seconds on Marc's Mac.
+Done on 2026-12-24. Tested with made-up messages, without a window: `rackmac-mail/tests/` and `rackmac-shell/tests/shown-files-test.rkt`. A message of 95 MB opened in 1.5 seconds on Marc's Mac.
 
 Not tested: a message saved by Outlook, Apple Mail or Gmail; a click with a real mouse; the Message menu where it asks which attachment; a copy in a tab across a restart.
