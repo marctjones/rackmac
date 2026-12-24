@@ -316,7 +316,7 @@
       ;; an object of another kind, such as a formula, has no chart in it
       (define chart? (let ([b (and (member (string-append folder "/content.xml") names) (office-part f (string-append folder "/content.xml") (* 32 1024 1024)))]) (and b (regexp-match? #rx#"<chart:chart[ >]" b))))
       (if chart?
-          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels width 480) (pixels height 288)) charts) others?)
+          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels width 480) (pixels height 288) #f) charts) others?)
           (values charts #t))))
   (values (sort charts (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b)) (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))
           (if (and others? (not (member others (draft-notes d)))) (list others) '())))

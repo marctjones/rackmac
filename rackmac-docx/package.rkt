@@ -67,7 +67,8 @@
 
 (define (package-xdoc p name)
   (define bs (package-ref p name))
-  (and bs (bytes->xdoc bs)))
+  (define xd (and bs (bytes->xdoc bs)))
+  (and xd (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))])))
 
 ;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
 (define (package-set p name data)

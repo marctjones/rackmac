@@ -96,7 +96,21 @@
   (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
-        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet"))))
+        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
+
+  (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
+  (define (add-chart! name title kind help order)
+    (define (run ctx)
+      (define chosen (selection-in (context-subject ctx)))
+      (define s (selection-sheet chosen))
+      (define change (charted s (selection-area chosen) (selection-active chosen) kind))
+      (unless change (error "There are no numbers here to draw. Click in a table that has some, or select its cells."))
+      (commit! ctx (sheet-name s) change "Insert Chart"))
+    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-chart 10 order))
+  (add-chart! 'sheet-chart-columns "Insert &Column Chart" 'column "Draws the numbers of the table, or of the selected cells, as columns." 10)
+  (add-chart! 'sheet-chart-bars "Insert &Bar Chart" 'bar "Draws the numbers as bars from left to right, which leaves room for long names." 20)
+  (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)
+  (add-chart! 'sheet-chart-pie "Insert &Pie Chart" 'pie "Draws the chosen column as parts of a whole." 40))
 
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))

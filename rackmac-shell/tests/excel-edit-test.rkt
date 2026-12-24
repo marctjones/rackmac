@@ -7,7 +7,7 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook read-sheets sheet-columns sheet-rows)
+         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-rows)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
@@ -155,6 +155,21 @@
   (type-text! shell "7")
   (press! shell 'enter)
   (check-equal? (third (saved view)) '(("7")))
+  (close-all!))
+
+(test-case "a chart is made from the menu, saved, and deleted beside it"
+  (define-values (view grid) (opened-book "new-chart.xlsx" (workbook-of #:styles styles (list (list "Goods" "visible" goods)))))
+  (go! grid 1 1)
+  (menu! view 'sheet-chart-columns)
+  (define (charts) (map (lambda (e) (void)) (find-all shell #:name #rx"^Delete Chart at")))
+  (until "the chart" (lambda () (frame!) (= 1 (length (charts)))))
+  (check-true (says? #rx"^Column chart"))
+  (define its (begin (saved view) (car (sheet-charts (car (read-sheets (open-workbook (file->bytes (file "new-chart.xlsx")))))))))
+  (check-equal? (group-kind (car (chart-groups (placed-chart-chart its)))) 'bar)
+  (click! (find shell #:name #rx"^Delete Chart at"))
+  (until "no chart" (lambda () (frame!) (null? (charts))))
+  (menu! view 'undo)
+  (until "the chart again" (lambda () (frame!) (= 1 (length (charts)))))
   (close-all!))
 
 (test-case "a protected sheet says so"

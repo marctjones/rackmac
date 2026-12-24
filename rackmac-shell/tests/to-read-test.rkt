@@ -7,9 +7,10 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
          (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
+(define-runtime-path old-powerpoint-file "../../rackmac-old-office/tests/files/deck.ppt")
 (define-runtime-path secret-file "../../rackmac-old-office/tests/files/secret.xls")
 (start-shell!)
 (define seen #f)
@@ -70,6 +71,26 @@
   (check-equal? (file->bytes (file "Old.xls")) bytes)
   (check-false (answering "OK" (open-file! (put! "secret.xls" (file->bytes secret-file)))))
   (check-regexp-match #rx"secret.xls" (format "~a" asked))
+  (close-all!))
+
+(test-case "an old PowerPoint file shows as slides, and its bytes stay as they are"
+  (define bytes (file->bytes old-powerpoint-file))
+  (define view (opened "Old.ppt" bytes))
+  (define slides (computed view 'old-powerpoint))
+  (check-equal? (for/list ([i (in-range (shown-slides-count slides))]) (shown-slide-title slides i)) '("Pictures" "Shapes and a group" "Link and numbered list" "Hidden slide" "Last slide"))
+  (void (until "the slide" (lambda () (says? #rx"Slide 1 of 5"))))
+  (click! (find shell #:role 'button #:name "Next Slide"))
+  (check-says #rx"Slide 2 of 5")
+  (press! shell 'delete)
+  (type-text! shell "x")
+  (frame!)
+  (check-false (unsaved? view))
+  (for ([_ 2]) (click! (find shell #:role 'button #:name "Next Slide")) (frame!))
+  (check-says #rx"This slide is hidden")
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "Old.ppt")) bytes)
+  (check-false (answering "OK" (open-file! (put! "false.ppt" "not at all"))))
+  (check-regexp-match #rx"false.ppt" (format "~a" asked))
   (close-all!))
 
 (test-case "what is no OpenDocument spreadsheet is not opened, and the person is told"

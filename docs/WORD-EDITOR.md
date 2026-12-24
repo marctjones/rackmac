@@ -138,4 +138,6 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Defined terms (#956): found from the words alone each time they are asked for, in English: what stands in quotation marks and is said to mean something, or is named in brackets
   (`rackmac-docx/terms.rkt`). Defined Terms lists them with how often each is used, those not used and those defined twice too, and goes to the definition; Go to Definition does so from a
   use. Nothing is marked in the text, and a word with a capital that is defined nowhere is not told.
+- A saved file has to be read by others, and this library's reader is not strict. So `package-xdoc` gives every part with Office's usual prefixes, `xdoc->bytes` declares each that is used,
+  and the tests read each file that they save with a reader of their own that refuses what others refuse (`file-faults` in `rackmac-docx/tests/build.rkt`).
 - Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).

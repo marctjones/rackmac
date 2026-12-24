@@ -24,7 +24,7 @@
     ("rackmac-kernel"   ("base" "rally-text") ())
     ("rackmac-docx"     ("base") ())
     ("rackmac-compound" ("base") ())
-    ("rackmac-old-office" ("base" "rackmac-compound" "rackmac-docx" "rackmac-sheets") ())
+    ("rackmac-old-office" ("base" "rackmac-compound" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx") ())
     ("rackmac-mail"     ("base" "rackmac-compound") ())
     ("rackmac-sheets"   ("base" "rackmac-docx") ())
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides") ())
