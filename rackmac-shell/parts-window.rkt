@@ -53,7 +53,7 @@
 
 (define (own-section parts)
   (apply section "Your Parts"
-         (append (if (safe-mode?) (list (text "Rackmac is in safe mode, so your parts are off. Tools > Restart Normally turns them on again." #:wrap? #t)) '())
+         (append (if (safe-mode?) (list (text "Rackmac is in safe mode, so your parts are off. Help > Restart Normally turns them on again." #:wrap? #t)) '())
                  (if (null? parts) (list (text "You have none yet. Tools > New Command makes one." #:wrap? #t)) (map own-line parts)))))
 
 (define (own-line p)

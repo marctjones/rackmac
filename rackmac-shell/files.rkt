@@ -81,7 +81,9 @@
          (tell! "\u201C~a\u201D was changed by the part that opens files. Saving it writes it as it is shown." path)
          (first given)]))
 
-(define (save-file! path content)
+;; The provider gets bytes that it cannot change: they are what the file is compared with.
+(define (save-file! path encoded)
+  (define content (bytes->immutable-bytes encoded))
   (cond
     [(own? path) (write-whole-file! path content)]
     [(and (ask-service 'save path 'read-write content) (has-content? path content)) (void)]
@@ -106,7 +108,7 @@
   (define bytes (read-file path))
   (define value ((document-kind-decode kind) bytes #:source path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? ((document-kind-encode kind) value) bytes))
-    (raise-user-error "It is not a text in UTF-8, and saving it from here would damage it."))
+    (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))
   (content (document-kind-name kind) value))
 (define (write-record! record path)
   (save-file! path ((document-kind-encode (kind-named (document-record-kind record))) (document-record-value record))))

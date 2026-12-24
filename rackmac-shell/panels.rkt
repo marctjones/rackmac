@@ -155,7 +155,7 @@
     (define command (and p (default-command (part-type p))))
     (when command
       (choose! key)
-      (define outcome (run! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))
+      (define outcome (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))
       (define view (active-view (signal-peek workspace-signal)))
       (when (and view (eq? outcome 'done)) (on-open view))))
   ;; the key of the row that is current by what the panel says, such as the heading the caret is under
@@ -173,10 +173,10 @@
       (panel-request (panel-title p) (panel-columns p) (panel-activate-on p) (panel-empty p) rows source at chosen finding?
                      ;; what a part calls runs on a thread of the kernel's
                      (kernels-own (lambda (key) (call-soon (lambda () (open! key)))))))))
-  (define providers (providers-signal 'panels))
+  (define provider (following (lambda (chain) (provider-of 'panels chain)) active-view))
   ;; Again when another part provides the service. When none does, asking for it brings back the one Rackmac ships.
   (define drawn
-    (signal-view #:grow 1 (computed (lambda () (list (signal-ref the-panel) (signal-ref providers))) #:equal? equal?)
+    (signal-view #:grow 1 (computed (lambda () (list (signal-ref the-panel) (signal-ref provider))) #:equal? equal?)
                  (lambda (now)
                    (define p (first now))
                    (cond [(not p) (text "The part that shows this is not loaded.")]

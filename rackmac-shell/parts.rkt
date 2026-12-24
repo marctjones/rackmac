@@ -24,6 +24,8 @@
   [replaceables (-> (listof replaceable?))]
   [choose-provider! (-> symbol? (or/c #f symbol?) void?)]
   [keep-choice! (-> symbol? void?)]
+  ;; Runs what may put a service on trial, with the unsaved work copied as it was before.
+  [call-with-copies-from-before (-> (-> any) any)]
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
@@ -125,11 +127,13 @@
     [(not (has-cell? (slot-named service)))
      (if id (set-setting! (choice-setting service) id) (reset-settings! (list (choice-setting service))))]
     [id (define o (findf (lambda (o) (and (eq? (owner-id o) id) (persons? o))) (loaded-owners)))
-        (keep-copies-from-before!)
-        (dynamic-wind void (lambda () (appoint-provider! o service)) drop-copies-after-trials!)]
+        (call-with-copies-from-before (lambda () (appoint-provider! o service)))]
     [(provider-on-trial? service) (void (go-back! service))]
     [else (appoint-provider! (shipped-provider service) service #:on-trial? #f)
           (forget-provider! service)]))
+(define (call-with-copies-from-before thunk)
+  (keep-copies-from-before!)
+  (dynamic-wind void thunk drop-copies-after-trials!))
 (define (drop-copies-after-trials!)
   (unless (for/or ([e (in-list (registry-entries 'service-slot))]) (and (has-cell? (entry-value e)) (provider-on-trial? (entry-key e))))
     (drop-copies-from-before!)))

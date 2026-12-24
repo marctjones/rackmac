@@ -1,0 +1,23 @@
+Keys, menus and the toolbar as parts, 2026-12-24. Racket 9.3, Marc's Mac, no window on the screen, load average 5 to 8. Milliseconds.
+Before is develop at 2ed82c4 (five shipped parts). After is this work merged with 3ea33b2, which also has the files and session parts (nine).
+
+A key in the document, from the key to the end of the frame (rackmac-shell/bench/start.rkt), by turns, after first, six starts each
+             a typed key                                    a bound key (Undo and Redo by turns)
+  before     1.332 1.332 1.308 1.489 1.358 1.340  -> 1.34   1.332 1.249 1.297 1.337 1.258 1.319  -> 1.31
+  after      1.247 1.231 1.227 1.467 1.465 1.245  -> 1.25   1.263 1.188 1.210 1.354 1.388 1.180  -> 1.24
+Four pairs with before first, just earlier
+  before     1.366 1.335 1.302 1.423  -> 1.35               1.236 1.264 1.219 1.403  -> 1.25
+  after      1.252 1.237 1.364 1.517  -> 1.31               1.460 1.174 1.304 1.548  -> 1.38
+The slowest 1% is 2.1 to 2.8 before and 2.0 to 3.7 after, all runs. No difference that stands out of the noise.
+The record of earlier the same day (shell-2026-12-24.txt): 1.33.
+
+From a new process to the first frame, the same first four pairs, median
+             modules   parts   window   all
+  before     719       41      17       780
+  after      695       34      12       740
+  The parts take less although there are more of them; not looked into (the merged kernel changed the folder of the kept forms).
+
+A key, the app's own time (rackmac-shell/bench/key.rkt), a note of 100 KB, first round of one quiet run
+  before     0.198
+  after      0.195
+  It opens no window, so it does not go through the keys or the menus. Later runs had other work beside them: 0.38 to 0.59 for both.

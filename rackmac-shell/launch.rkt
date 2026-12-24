@@ -3,10 +3,10 @@
 ;; the person approved or chose. It is entered with --safe, with the command Restart in Safe Mode, or by itself after a start that did not
 ;; finish: a part that stops the window from opening leaves no other way back.
 (require racket/contract/base racket/file racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../rally/main.rkt" ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
+         (only-in "../rally/main.rkt" action ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -39,7 +39,7 @@
   (void (call-after settled finished!))
   (when unfinished?
     (ask-choice window "Rackmac is in safe mode." '("OK") void #:default 0
-                #:detail "The last start did not finish, so your own parts are off for now. Tools > Parts shows them, and Tools > Restart Normally turns them on again."))
+                #:detail "The last start did not finish, so your own parts are off for now. Tools > Parts shows them, and Help > Restart Normally turns them on again."))
   (void))
 
 ;; ---- starting again ---------------------------------------------------------------------------------
@@ -76,6 +76,9 @@
   #:title "Restart &Normally" #:help "Leaves safe mode: starts Rackmac again with your own parts." #:repeatable? #f
   #:applies (lambda (_ctx) (safe-mode?))
   (call-soon (lambda () (restart!))))
-(void (register! 'menu 'tools (menu-title "&Tools" 80))
-      (register! 'menu-item 'restart-in-safe-mode (menu-item 'restart-in-safe-mode 'tools 90 10))
-      (register! 'menu-item 'restart-normally (menu-item 'restart-normally 'tools 90 20)))
+(void (register! 'menu 'tools (menu-title "&Tools" 80)))
+;; In the menu that no part arranges, and not through the command, so that it is there whatever a part broke.
+(add-way-out! (lambda ()
+                (if (safe-mode?)
+                    (action 'restart "Restart &Normally" #:run (lambda () (restart!)))
+                    (action 'restart "Restart in &Safe Mode" #:run (lambda () (restart! "--safe"))))))

@@ -8,7 +8,7 @@
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/main.rkt" call-soon choose-file computed setting signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide add-notes-folder remove-notes-folder refresh-notes open-note)
 
 ;; (list-notes folders answer): it calls answer with the rows, from any thread, once it has looked.
@@ -83,14 +83,14 @@
 
 ;; They are listed when the panel first shows, and again when another part provides the service or a note that is not among them has
 ;; been saved.
-(define providers (providers-signal 'folders))
+(define provider (following (lambda (chain) (provider-of 'folders chain)) active-view))
 (define listing? #f)
 (define (note-items _ctx)
   (unless listing?
     (set! listing? #t)
     (call-soon (lambda ()
                  (list-them!)
-                 (void (signal-observe! providers (lambda (_) (call-soon list-them!)))
+                 (void (signal-observe! provider (lambda (_) (call-soon list-them!)))
                        (signal-observe! open-files (lambda (paths) (when (ormap missing? paths) (call-soon list-them!))))))))
   (signal-ref items))
 (define open-files

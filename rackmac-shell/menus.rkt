@@ -1,22 +1,26 @@
 #lang racket/base
-;; The menu bar and the toolbar, built from the kernel's registry (docs/SERVICES.md §7.4, §7.5; rackmac #892).
+;; The menu bar, the menus of a right click and the toolbar, from the kernel's registry (docs/SERVICES.md §7.4, §7.5; rackmac #892, #942).
 ;;
-;; An extension adds to them by registering entries, with the scope they apply in:
+;; A part adds to them by registering entries, with the scope they apply in:
 ;;
 ;;   (register! 'menu 'format (menu-title "F&ormat" 30))
 ;;   (register! 'menu-item 'sort-lines (menu-item 'sort-lines 'edit 30 10) #:scope (in-kind 'markdown))
 ;;   (register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
 ;;
-;; The command says its title and whether it applies; the keys service (keys.rkt) says its keys. What is drawn from them is a replaceable
-;; service, 'menus (the menu bar and context menus) and 'toolbar: a provider changes how the entries are drawn and nothing else.
+;; The command says its title and whether it applies; the keys service (keys.rkt) says its keys. An item runs its command with the
+;; person's power, as a key does, so a part adds its own commands, and another's only when it was given that one to call.
+;;
+;; How the entries are arranged is said by the services 'menus and 'toolbar, a part (rackmac-parts/menus). It is told what there is,
+;; as data, and gives an arrangement as data (entries.rkt), when what there is changes and not at each key. The menus are made here, so a part that arranges a command
+;; needs no grant for it. Without that part everything is there, in its order and without lines between the groups.
 ;;
 ;; New, Open, Save and Close belong to the documents, not to the registry: the window gives them in.
 ;;
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action action-edit action-enabled? action-keys action-title as-text bar-menu call-soon clip computed edit-menu menu-bar
-                  menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-ref signal-view toolbar)
-         "../rackmac-kernel/main.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? as-text bar-menu call-soon clip edit-menu
+                  menu-bar menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-view submenu toolbar)
+         "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
@@ -29,8 +33,8 @@
   [struct menu-title ([label string?] [order exact-integer?])]
   [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
   [struct toolbar-item ([what toolbar-content/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]
-  [struct menu-section ([title string?] [groups (listof list?)])]
-  [install-menus! (-> #:documents list? void?)]
+  ;; always: menus that come last, whatever the service gives.
+  [install-menus! (->* (#:documents list?) (#:always (listof any/c)) void?)]
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
   [context-menu-for (-> view-id? list?)]
   [value-menu (-> (listof presented?) #:more (listof list?) list?)]))
@@ -38,104 +42,130 @@
 (struct menu-title (label order) #:transparent)
 (struct menu-item (what menu group order) #:transparent)
 (struct toolbar-item (what icon group order) #:transparent)
-;; What the 'menus service is given: a menu's title and its entries, which it draws as it likes. An entry is whatever a Rally
-;; menu takes.
-(struct menu-section (title groups) #:transparent)
 
+;; Only a command by name can be another's. The rest is the window's own, under its own titles.
+(define ((access-by what) r e)
+  (define name (what (entry-value e)))
+  (if (symbol? name) (access-to-run r (list name) (entry-owner e)) 'anyone))
 (define-registry-kind menu #:key symbol? #:value menu-title? #:doc "A menu of the menu bar.")
-(define-registry-kind menu-item #:key symbol? #:value menu-item? #:doc "Something a menu shows.")
-(define-registry-kind toolbar-item #:key symbol? #:value toolbar-item? #:doc "A button of the toolbar.")
+(define-registry-kind menu-item #:key symbol? #:value menu-item? #:access (access-by menu-item-what) #:doc "Something a menu shows.")
+(define-registry-kind toolbar-item #:key symbol? #:value toolbar-item? #:access (access-by toolbar-item-what) #:doc "A button of the toolbar.")
 
 ;; ---- the services -----------------------------------------------------------------------------------
 
-(define (default-menu-bar sections)
-  (apply menu-bar
-         (for/list ([section (in-list sections)])
-           (bar-menu (menu-section-title section) (with-separators (menu-section-groups section))))))
-(define (default-toolbar groups) (with-separators groups))
-(define (with-separators groups) (flatten (add-between groups menu-separator)))
+;; What an arrangement may hold: what was offered, lines, and menus where there may be some.
+(define ((arranges? offers menus?) v)
+  (define keys (map offered-key offers))
+  (let ok? ([v v])
+    (and (list? v)
+         (for/and ([e (in-list v)])
+           (or (eq? e 'separator) (memv e keys) (and menus? (menu-section? e) (ok? (menu-section-entries e)))))
+         #t)))
+(define (arrangement/c offers menus?) (flat-named-contract 'arrangement-of-what-was-offered (arranges? offers menus?)))
+(define (sections/c offers) (and/c (listof menu-section?) (arrangement/c offers #t)))
+
+(define (plain-menu-bar menus offers)
+  (for*/list ([m (in-list menus)]
+              [its (in-value (filter (lambda (o) (eq? (offered-menu o) (menu-heading-name m))) offers))]
+              #:when (pair? its))
+    (menu-section (menu-heading-title m) (map offered-key its))))
+(define (plain-list offers) (map offered-key offers))
 
 (define (declare-slot! name contract default doc)
-  (register! 'service-slot name (make-service-slot name contract default #:doc doc) #:doc doc)
+  (register! 'service-slot name (make-service-slot name contract default #:deadline 100 #:doc doc) #:doc doc)
   (define setting (string->symbol (format "services.~a" name)))
   (void (register! 'setting setting (make-setting-spec setting symbol? 'default #:doc (format "Which provider the service ~a uses." name)))))
-(define (default-context-menu groups) (with-separators groups))
-(declare-slot! 'menus (hash/c symbol? procedure? #:immutable #t)
-               (hasheq 'menu-bar default-menu-bar 'context-menu default-context-menu)
-               "Draws the menu bar and context menus from their entries.")
-(declare-slot! 'toolbar (-> (listof list?) list?) default-toolbar "Draws the toolbar from its groups of buttons.")
+(declare-slot! 'menus
+               (and/c (flat-named-contract 'both-operations (lambda (h) (and (hash? h) (equal? (sort (hash-keys h) symbol<?) '(context-menu menu-bar)))))
+                      (hash/dc [operation symbol?]
+                               [_ (operation)
+                                  (if (eq? operation 'menu-bar)
+                                      (->i ([menus (listof menu-heading?)] [offers (listof offered?)]) [result (offers) (sections/c offers)])
+                                      (->i ([offers (listof offered?)]) [result (offers) (arrangement/c offers #t)]))]
+                               #:immutable #t #:kind 'impersonator))
+               (hasheq 'menu-bar plain-menu-bar 'context-menu plain-list)
+               "Arranges the menu bar and the menus of a right click.")
+(declare-slot! 'toolbar (->i ([offers (listof offered?)]) [result (offers) (arrangement/c offers #f)]) plain-list "Arranges the toolbar.")
 
-;; ---- what the registry says here --------------------------------------------------------------------
+;; ---- what there is here -----------------------------------------------------------------------------
 
 ;; The entries of a kind that apply, one for each key: where scopes give two, the narrowest.
 (define (applying kind chain) (remove-duplicates (resolve-every kind chain) #:key entry-key))
 
-;; Entries' values, sorted and cut into their groups.
-(define (grouped entries group order)
-  (define sorted
-    (sort (sort entries symbol<? #:key entry-key)
-          (lambda (a b) (or (< (group a) (group b)) (and (= (group a) (group b)) (< (order a) (order b)))))
-          #:key entry-value))
-  (map (lambda (es) (map entry-value es)) (group-by (lambda (e) (group (entry-value e))) sorted)))
+;; What an offer stands for: one of these, or an entry of a Rally menu that the window gave. All are plain data or stay the same, so that a
+;; menu is made again only when what it shows changes.
+(struct shown (name title chords) #:transparent)    ; a command
+(struct shown-panel (name title) #:transparent)
+(struct standard (command title) #:transparent)     ; an editing command of Rally's
+(struct button (what icon) #:transparent)           ; one of these with its picture, for the toolbar
 
-;; A command as it is to be shown. Plain data, so that the bar is drawn again only when what it shows changes.
-(struct shown (name title chords) #:transparent)
 (define (shown-command name chain chords)
   (define found (resolve 'command name chain))
   (and found (shown name (command-title (entry-value found)) (hash-ref chords name '()))))
-
-;; The groups of the menu of a name.
-(define (menu-groups name items chain chords)
-  (define its (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) name)) items))
-  (for*/list ([group (in-list (grouped its menu-item-group menu-item-order))]
-              [shown (in-value (shown-items group chain chords))]
-              #:when (pair? shown))
-    shown))
-(define (shown-items group chain chords)
-  (append*
-   (for/list ([item (in-list group)])
-     (define what (menu-item-what item))
-     (cond [(symbol? what) (let ([command (shown-command what chain chords)]) (if command (list command) '()))]
-           [(equal? what '(panels)) (shown-panels chain)]
-           [else (list what)]))))
-;; Every panel there is here, by title.
-(struct shown-panel (name title) #:transparent)
 (define (shown-panels chain)
   (sort (for/list ([e (in-list (applying 'panel chain))]) (shown-panel (entry-key e) (panel-title (entry-value e))))
         string-ci<? #:key shown-panel-title))
+(define (standard-groups commands)
+  (for/list ([group (in-list (between-lines (edit-menu #:commands commands)))])
+    (for/list ([a (in-list group)]) (standard (action-edit a) (action-title a)))))
+;; A Rally menu's entries, cut where it has a line.
+(define (between-lines entries)
+  (define-values (group rest) (splitf-at entries (lambda (e) (not (eq? e menu-separator)))))
+  (if (null? rest) (list group) (cons group (between-lines (cdr rest)))))
 
-;; A list of (title . groups); an item of a group is a shown command or a menu item's own content.
-(define (menu-plan chain)
-  (define chords (bound-chords chain))
-  (define items (applying 'menu-item chain))
-  (define menus
-    (sort (applying 'menu chain) < #:key (lambda (e) (menu-title-order (entry-value e)))))
-  ;; a menu that nothing is in is not shown
-  (for*/list ([m (in-list menus)]
-              [groups (in-value (menu-groups (entry-key m) items chain chords))]
-              #:when (pair? groups))
-    (cons (menu-title-label (entry-value m)) groups)))
+;; Everything offered, with what each stands for: things is a hash from the offer's key.
+(struct plan (menus offers things provider) #:transparent)
 
-(define (toolbar-plan chain)
+;; found: a list of (list menu group order thing). Those that go equally keep their order.
+(define (make-plan menus found provider)
+  (define in-order (sort (sort found < #:key third) < #:key second))
+  (define-values (offers things)
+    (for/lists (offers things) ([f (in-list in-order)] [key (in-naturals)])
+      (define thing (fourth f))
+      (define-values (kind name title) (facts-of (if (button? thing) (button-what thing) thing)))
+      (values (offered key kind name title (first f) (second f)) thing)))
+  (plan menus offers (for/hasheqv ([thing (in-list things)] [key (in-naturals)]) (values key thing)) provider))
+(define (facts-of thing)
+  (cond [(shown? thing) (values 'command (shown-name thing) (shown-title thing))]
+        [(shown-panel? thing) (values 'panel (shown-panel-name thing) (shown-panel-title thing))]
+        [(standard? thing) (values 'edit (standard-command thing) (standard-title thing))]
+        [(action? thing) (values 'document (action-id thing) (action-title thing))]
+        [else (values 'document 'more "")]))   ; a menu that changes by itself, such as that of the recent files
+
+(define (menu-offers entries documents chain chords)
+  (for*/list ([e (in-list (sort entries symbol<? #:key entry-key))]
+              [item (in-value (entry-value e))]
+              [(group part) (in-indexed (things-of (menu-item-what item) documents chain chords))]
+              [thing (in-list group)])
+    ;; the lines in the window's own entries make groups inside the item's
+    (list (menu-item-menu item) (+ (menu-item-group item) (/ part 100)) (menu-item-order item) thing)))
+(define (things-of what documents chain chords)
+  (cond [(symbol? what) (list (filter values (list (shown-command what chain chords))))]
+        [(equal? what '(panels)) (list (shown-panels chain))]
+        [(equal? what '(documents)) (between-lines documents)]
+        [else (standard-groups (cdr what))]))
+
+(define (menu-plan chain documents)
+  (define titles (sort (applying 'menu chain) < #:key (lambda (e) (menu-title-order (entry-value e)))))
+  (define names (map entry-key titles))
+  (define offers (menu-offers (applying 'menu-item chain) documents chain (bound-chords chain)))
+  (define (place menu) (index-of names menu))
+  (make-plan (for/list ([e (in-list titles)]) (menu-heading (entry-key e) (menu-title-label (entry-value e))))
+             (filter (lambda (o) (place (first o))) offers)
+             (provider-of 'menus chain)))
+
+(define (toolbar-plan chain document-action)
   (define chords (bound-chords chain))
-  (for/list ([group (in-list (grouped (applying 'toolbar-item chain) toolbar-item-group toolbar-item-order))])
-    (filter values
-            (for/list ([item (in-list group)])
-              (define what (toolbar-item-what item))
-              (define button (if (symbol? what) (shown-command what chain chords) what))
-              (and button (cons button (toolbar-item-icon item)))))))
+  (make-plan '()
+             (for*/list ([e (in-list (sort (applying 'toolbar-item chain) symbol<? #:key entry-key))]
+                         [item (in-value (entry-value e))]
+                         [what (in-value (toolbar-item-what item))]
+                         [thing (in-value (if (symbol? what) (shown-command what chain chords) (document-action (cadr what))))]
+                         #:when thing)
+               (list #f (toolbar-item-group item) (toolbar-item-order item) (button thing (toolbar-item-icon item))))
+             (provider-of 'toolbar chain)))
 
 ;; ---- as Rally's actions -----------------------------------------------------------------------------
-
-(define (context-of w) (make-context w #:view (active-view w) #:source 'menu))
-
-;; plan of the scope chain at the front view, again after a change of the workspace or the registry.
-(define (following plan)
-  (define changes (registry-signal))
-  (computed (lambda ()
-              (signal-ref changes)
-              (plan (context-scope (context-of (signal-ref workspace-signal)))))
-            #:equal? equal?))
 
 (define (applies? w view name subject)
   (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
@@ -155,23 +185,23 @@
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
-          #:run (lambda () (run! (target) name #:source source #:subject (signal-peek subject)))))
+          #:run (lambda () (run-from-window! (target) name #:source source #:subject (signal-peek subject)))))
 
 ;; Shows a panel or hides it; checked while a person sees it.
 (define (panel-action p source)
   (define name (shown-panel-name p))
   (action name (shown-panel-title p)
           #:checked? (signal-map (lambda (w) (panel-in-front? (shown-layout w) name)) workspace-signal)
-          #:run (lambda () (run! (front-view) 'show-panel #:source source name))))
+          #:run (lambda () (run-from-window! (front-view) 'show-panel #:source source name))))
 
-;; Rally's editing commands. A text has Copy for itself; what is chosen in a panel is copied here.
-(define (standard-actions commands #:subject [subject subject-signal])
-  (for/list ([a (in-list (edit-menu #:commands commands))])
-    (if (and (not (eq? a menu-separator)) (eq? (action-edit a) 'copy))
-        (action 'copy (action-title a) #:edit 'copy #:keys (action-keys a)
-                #:enabled? (signal-map (lambda (s) (pair? (subject-values s))) subject)
-                #:run (lambda () (set-clipboard! (clip (as-text (subject-text (signal-peek subject)))))))
-        a)))
+;; One of Rally's editing commands. A text has Copy for itself; what is chosen in a panel is copied here.
+(define (standard-action s #:subject [subject subject-signal])
+  (define a (first (edit-menu #:commands (list (standard-command s)))))
+  (if (eq? (action-edit a) 'copy)
+      (action 'copy (action-title a) #:edit 'copy #:keys (action-keys a)
+              #:enabled? (signal-map (lambda (s) (pair? (subject-values s))) subject)
+              #:run (lambda () (set-clipboard! (clip (as-text (subject-text (signal-peek subject)))))))
+      a))
 (define (subject-values s)
   (if (null? (subject-selection s)) (filter values (list (subject-focus s))) (subject-selection s)))
 ;; Their text, one line a row. A part of another that is chosen too is in that one's text (docs/PRESENTATIONS.md §7.1).
@@ -184,53 +214,61 @@
     (for/or ([n (in-range (length path))]) (hash-ref places (address (address-root where) (take path n)) #f)))
   (parts->text (map presented-value (filter-not inside-another? chosen))))
 
-(define (entries-of-group group documents source #:target [target front-view])
-  (flatten
-   (for/list ([item (in-list group)])
-     (cond [(shown? item) (command-action item source #:target target)]
-           [(shown-panel? item) (panel-action item source)]
-           [(equal? item '(documents)) documents]
-           [else (standard-actions (cdr item))]))))
+;; What a menu or the toolbar shows for a thing.
+(define (drawn thing source #:target [target front-view] #:subject [subject subject-signal])
+  (cond [(shown? thing) (command-action thing source #:target target #:subject subject)]
+        [(shown-panel? thing) (panel-action thing source)]
+        [(standard? thing) (standard-action thing #:subject subject)]
+        [(button? thing)
+         (define what (button-what thing))
+         (if (shown? what)
+             (command-action what source #:icon (button-icon thing))
+             (action (action-id what) (action-title what) #:enabled? (action-enabled? what) #:icon (button-icon thing) #:run what))]
+        [else thing]))
 
-(define (menu-sections plan documents)
-  (for/list ([menu (in-list plan)])
-    (menu-section (car menu) (for/list ([group (in-list (cdr menu))]) (entries-of-group group documents 'menu)))))
+;; An arrangement of the service's as entries of a Rally menu. draw: from a thing to its entry.
+(define (as-entries arrangement things draw)
+  (let entries ([arrangement arrangement])
+    (for/list ([e (in-list arrangement)])
+      (cond [(eq? e 'separator) menu-separator]
+            [(menu-section? e) (submenu (menu-section-title e) (entries (menu-section-entries e)))]
+            [else (draw (hash-ref things e))]))))
 
-(define (toolbar-groups plan document-action)
-  (for/list ([group (in-list plan)])
-    (for/list ([button (in-list group)])
-      (define what (car button))
-      (cond [(shown? what) (command-action what 'toolbar #:icon (cdr button))]
-            [else
-             (define it (document-action (cadr what)))
-             (action (cadr what) (action-title it) #:enabled? (action-enabled? it) #:icon (cdr button) #:run it)]))))
-
-(define (provider service)
-  (service-ref service (context-scope (context-of (signal-peek workspace-signal)))))
+(define (front-chain) (chain-at (signal-peek workspace-signal) (front-view)))
 
 (define stop-menus void)
 ;; Sets the application's menu bar, and sets it again when what it shows changes. documents: the File entries of the
 ;; documents.
-(define (install-menus! #:documents documents)
-  (define plan (following menu-plan))
-  (define (show! now) (set-menu-bar! ((hash-ref (provider 'menus) 'menu-bar) (menu-sections now documents))))
+(define (install-menus! #:documents documents #:always [always '()])
+  (define now (following (lambda (chain) (menu-plan chain documents)) active-view))
+  (define (show! p)
+    (define things (plan-things p))
+    (define sections ((hash-ref (service-ref 'menus (front-chain)) 'menu-bar) (plan-menus p) (plan-offers p)))
+    (set-menu-bar!
+     (apply menu-bar
+            (append (for/list ([s (in-list sections)])
+                      (bar-menu (menu-section-title s) (as-entries (menu-section-entries s) things (lambda (t) (drawn t 'menu)))))
+                    always))))
   (stop-menus)
-  (show! (signal-peek plan))
+  (show! (signal-peek now))
   ;; at the loop's next turn: the change may be told in the middle of a command
-  (set! stop-menus (signal-observe! plan (lambda (now) (call-soon (lambda () (show! now)))))))
+  (set! stop-menus (signal-observe! now (lambda (p) (call-soon (lambda () (show! p)))))))
 
 ;; The toolbar as an element of the window.
 (define (toolbar-view #:document-action document-action)
-  (signal-view (following toolbar-plan)
-               (lambda (plan) (toolbar ((provider 'toolbar) (toolbar-groups plan document-action)) #:name "Main"))))
+  (signal-view (following (lambda (chain) (toolbar-plan chain document-action)) active-view)
+               (lambda (p)
+                 (define arrangement ((service-ref 'toolbar (front-chain)) (plan-offers p)))
+                 (toolbar (as-entries arrangement (plan-things p) (lambda (t) (drawn t 'toolbar))) #:name "Main"))))
 
 ;; What a right click in a view offers, asked at the click: the items of the menu 'context where the view is.
 (define (context-menu-for view)
-  (define chain (context-scope (make-context (signal-peek workspace-signal) #:view view #:source 'context-menu)))
-  (define groups (menu-groups 'context (applying 'menu-item chain) chain (bound-chords chain)))
-  ((hash-ref (service-ref 'menus chain) 'context-menu)
-   (for/list ([group (in-list groups)])
-     (entries-of-group group '() 'context-menu #:target (lambda () view)))))
+  (define chain (chain-at (signal-peek workspace-signal) view))
+  (define items (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) 'context)) (applying 'menu-item chain)))
+  (context-entries chain (menu-offers items '() chain (bound-chords chain)) (lambda (t) (drawn t 'context-menu #:target (lambda () view)))))
+(define (context-entries chain found draw)
+  (define p (make-plan '() found #f))
+  (as-entries ((hash-ref (service-ref 'menus chain) 'context-menu) (plan-offers p)) (plan-things p) draw))
 
 ;; What a right click on values in a panel offers: the commands that take them, the default first, then Copy and Select All.
 ;; more: the panel's own groups, after those.
@@ -241,11 +279,11 @@
   (define chords (bound-chords chain))
   (define commands (if (null? chosen) '() (commands-for ctx chosen)))
   (define groups
-    (list* (for/list ([c (in-list commands)])
-             (command-action (shown-command (command-name c) chain chords) 'context-menu #:subject (signal acts-on)))
-           (standard-actions '(copy select-all) #:subject (signal acts-on))
-           more))
-  ((hash-ref (service-ref 'menus chain) 'context-menu) (filter pair? groups)))
+    (append (list (filter values (for/list ([c (in-list commands)]) (shown-command (command-name c) chain chords))))
+            (standard-groups '(copy select-all))
+            more))
+  (define found (for*/list ([(group n) (in-indexed groups)] [(thing place) (in-indexed group)]) (list 'context n place thing)))
+  (context-entries chain found (lambda (t) (drawn t 'context-menu #:subject (signal acts-on)))))
 
 ;; ---- the shell's own entries ------------------------------------------------------------------------
 

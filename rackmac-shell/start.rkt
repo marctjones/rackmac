@@ -14,7 +14,7 @@
 (define-runtime-path shipped "../rackmac-parts")
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
-(define others '(picker files session panels outline folders))
+(define others '(picker files session keys menus panels outline folders))
 
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)

@@ -4,7 +4,7 @@
 (require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/string
          "ambient.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "value.rkt" "workspace.rkt")
-(provide (struct-out command) make-command (struct-out argument) make-argument define-command call-command command-of
+(provide (struct-out command) make-command access-to-run (struct-out argument) make-argument define-command call-command command-of
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
          make-invocation check-may-run cancelled cancelled? call-with-answers next-answer have-answers? current-answers
@@ -50,11 +50,16 @@
 
 (define-registry-kind key-binding
   #:key key-chord? #:value invocation-template?
-  ;; The key runs it with the person's power, so a part binds its own commands and those it may run.
-  #:access (lambda (r e)
-             (define name (invocation-template-command (entry-value e)))
-             (if (own-name? r 'command name (entry-owner e)) 'anyone (name-request 'call 'command name)))
+  #:access (lambda (r e) (access-to-run r (list (invocation-template-command (entry-value e))) (entry-owner e)))
   #:doc "What a key does, in a scope.")
+
+;; What a part has to have been given to register something that runs these commands with a person's power, such as a key or an
+;; item of a menu: nothing for its own and the open ones, and for another's the grant to call it. The first that it lacks.
+(define (access-to-run r names o)
+  (or (for/first ([name (in-list names)] #:unless (may-have-run? r name o)) (name-request 'call 'command name)) 'anyone))
+(define (may-have-run? r name o)
+  (define e (newest-entry r 'command name))
+  (or (own-name? r 'command name o) (and e (command-open? (entry-value e))) (holds? o (name-request 'call 'command name))))
 
 ;; ---- define-command (§7.1) ------------------------------------------------------------------------
 

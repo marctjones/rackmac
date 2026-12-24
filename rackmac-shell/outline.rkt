@@ -12,7 +12,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" signal-ref)
          (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide go-to-heading heading-type (struct-out outline-entry))
 
 (define-registry-kind text-outline
@@ -30,15 +30,15 @@
 
 ;; ---- the rows ---------------------------------------------------------------------------------------
 
-(define providers (providers-signal 'outline))
+(define provider (following (lambda (chain) (provider-of 'outline chain)) active-view))
 
 ;; The last answer, and what it was the answer to.
-(struct answer (question providers items))
+(struct answer (question provider items))
 (define last-answer (answer #f #f '()))
 (define (items-for entries chain)
   (define question (for/list ([e (in-list entries)]) (cons (outline-entry-level e) (outline-entry-title e))))
-  (define now (signal-ref providers))
-  (unless (and (equal? now (answer-providers last-answer)) (equal? question (answer-question last-answer)))
+  (define now (signal-ref provider))
+  (unless (and (equal? now (answer-provider last-answer)) (equal? question (answer-question last-answer)))
     (set! last-answer (answer question now '()))   ; one that fails is not asked the same at every key
     (unless (null? question) (set! last-answer (answer question now ((service-ref 'outline chain) question)))))
   (answer-items last-answer))
@@ -58,7 +58,7 @@
 ;; Both what the panel shows and where the caret is in it are asked for one record, one after the other.
 (define last-rows (cons #f '()))
 (define (outline-rows ctx)
-  (define asked (list (context-record ctx) (signal-ref providers)))
+  (define asked (list (context-record ctx) (signal-ref provider)))
   (unless (and (car last-rows) (eq? (first asked) (first (car last-rows))) (equal? (second asked) (second (car last-rows))))
     (set! last-rows (cons asked (rows ctx))))
   (cdr last-rows))

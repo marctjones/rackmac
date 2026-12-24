@@ -252,6 +252,10 @@ These hold with any provider in any slot, because the kernel implements them and
 1. **Stop is not a key binding.** The kernel reads the Stop key (Escape, and Cmd-. on macOS) before the keys service
    and stops the running command (KERNEL.md, the command loop). The keys service can bind Escape for other uses only
    when no command is running.
+   **As built (2026-12-24, `rackmac-shell/stop.rkt`):** the window hears Cmd-. (Ctrl+. elsewhere) and Escape before any element or binding. Cmd-. is taken; Escape stops
+   and goes on to what else it does. A binding for Cmd-. is ignored. Help > Stop the Running Command and the restart in safe mode are in a menu that no
+   service arranges. A command begun by a key, a menu or Find a Command holds the window for a quarter of a second at most, so that Stop can be reached.
+   **Not yet:** typing itself still waits for its edit (#932), and so do commands begun in a panel or the status line; and only the main window hears Stop.
 2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.
 3. **The shipped Explain is always reachable.** The command "Explain (Rackmac's own)" uses the default Explain
@@ -345,6 +349,13 @@ chooses among bindings.
 "No Emacs compatibility preset ships" (carried-over decision of 2026-10-10) is unchanged: the service makes one
 possible as an extension; Rackmac does not ship it.
 
+**As built (2026-12-24, `rackmac-shell/keys.rkt`, `rackmac-parts/keys`).** The service has no `step`. It is a procedure of a state and the rows of keys that are
+bound where the person is, and gives **what every key does from there, as data**: a hash from a key to a `key-step`, which has the row to run, the next
+state and a hint for the status line. `'other` stands for all keys that type or move, so modes are possible. The window asks again when the state or
+the bindings change, and never at a key: no code of the part runs between a key and its command, and a slow part cannot make typing slow. What this
+gives up: a provider cannot decide by something that changes at each key, such as the time between two. A row of keys and a preset may name only
+commands that their owner may run, as a key binding (KERNEL.md §9.1). Without the part, the single keys work and rows of keys do not.
+
 ### 7.4 Menus
 
 The menu bar and context menus, drawn from command declarations.
@@ -359,6 +370,13 @@ The menu bar and context menus, drawn from command declarations.
 | **Replacing it means** | a different arrangement of the same commands: fewer menus, a ribbon-like grouping, a menu built from usage |
 | **Absorbs** | part of #892; #836 (right-click menus) |
 
+**As built (2026-12-24, `rackmac-shell/menus.rkt`, `rackmac-parts/menus`).** The provider gets no registry and no context: it is told what there is, as `offered` values
+with a number each, and gives an arrangement of those numbers, lines and menus. The window makes Rally's actions from that. So a part that arranges the menus can
+neither run a command nor add one, and needs no grant for those it arranges; an arrangement with a number that was not offered is refused, and the plain one
+is shown. It is asked when what is offered changes. A `menu-item` names a command that its owner may run, or something of the window's own (the documents'
+entries, the panels, Cut and Copy). There is no `menu-group-scope` and no `#:menu` in a command declaration. After the arrangement the window adds
+the Help menu with the ways out (§6). Without the part, everything is there in its order, without lines.
+
 ### 7.5 Toolbar
 
 | | |
@@ -369,6 +387,10 @@ The menu bar and context menus, drawn from command declarations.
 | **Default** | today's `toolbar.rkt` rules: a group for another kind of document is hidden, the start screen shows only items with `#:document? #f`, a read-only document drops `#:edits?` items, a command's condition dims |
 | **Replacing it means** | a different bar: icons with labels, a ribbon, none |
 | **Absorbs** | `toolbar.rkt`, `toolbar/`, part of #892 and #836 |
+
+**As built (2026-12-24, `rackmac-parts/menus`, which provides both).** A procedure that arranges the buttons, as for menus. It has no `view`: a provider orders, groups
+and leaves out buttons, and cannot draw the bar another way. There is no `toolbar-group`, `#:document?` or `#:edits?`; a button's scope and its
+command's condition decide.
 
 ### 7.6 Status
 
@@ -396,6 +418,26 @@ Side panels, the Library sidebar's sections, panel dialogs: views of presented v
 
 A confined extension's panel is always a view description (data), never a procedure: that is how it shows a surface
 without holding code that touches the window.
+
+**As built (2026-12-24, `rackmac-shell/panels.rkt`, `outline.rkt`, `folders.rkt`; `rackmac-parts/panels`, `outline`, `folders`).** Three services, each
+provided by a part that comes back when it is ended.
+
+- **`panels`**: `place` (a name, a place and the layout, to a layout) and `view` (a `panel-request` to a view). The provider is given the words of the rows
+  and never what they stand for, so it draws and no more. Find, Copy, Select All, the menu of a right click and the commands are the window's, in every
+  panel, whoever draws it. So a panel is always there as text, and each row is also the object behind it, which commands take.
+- **`outline`**: from (level . title) of each heading to rows. It is asked when one of those changes, and not at each key; the window knows where the
+  headings are and which one the caret is under.
+- **`folders`**: from grants to read the folders that the person added, to rows, which it gives from a thread of its own. Picking the folder in the
+  system's dialog is the approval. A row's value is a grant for that one file or folder, and ends when the folder is removed from the list.
+
+A `panel` has a type for its rows, or a procedure that gives one for each row; opening a row runs the type's default command, and a row whose type has none
+shows or hides what is below it. Not as above: which panels show is kept with the session but is not undoable; there is no place `dialog`; the panels of a
+side are tabs, not stacked sections; and the part `panels` draws with elements, with the grant `(view elements)`, not with a view as data. The kernel makes
+new grants for the folders at each start, from paths that the window keeps in Rally's settings. A folder is looked at when its panel first shows, when a file
+in it is opened or saved that is not listed, and on Refresh Notes Folders: nothing watches the disk.
+
+Timed without a window (`rackmac-shell/bench/panels.rkt`, 300 headings, 1,000 notes): the outline adds 3 to 5 ms to a key, of which 1.8 ms is reading the
+headings from the note's look; the folder panel adds under 1.5 ms; a part that is ended is back in 10 to 25 ms.
 
 ### 7.8 Settings pages
 

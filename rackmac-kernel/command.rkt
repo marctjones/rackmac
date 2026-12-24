@@ -2,8 +2,8 @@
 ;; Command: what a person can do, with typed arguments, and a context as a value
 ;; (docs/KERNEL.md §7).
 (require racket/contract/base
-         "private/ambient.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/presentation-type.rkt" "private/presented.rkt"
-         "private/resolve.rkt" "private/step.rkt" "private/value.rkt")
+         "private/ambient.rkt" "private/command.rkt" "private/context.rkt" (only-in "private/grant.rkt" known-request?) "private/key-chord.rkt" "private/presentation-type.rkt" "private/presented.rkt"
+         (only-in "private/registry.rkt" registry?) "private/resolve.rkt" "private/step.rkt" "private/value.rkt")
 
 (define source/c (apply or/c sources))
 (define run-id/c exact-nonnegative-integer?)
@@ -28,6 +28,7 @@
         (#:prompt (or/c #f string?) #:default (or/c #f (-> context? any/c)) #:optional? boolean? #:from-subject? boolean? #:many? boolean?)
         argument?)]
   [command-asks-for (-> command? string?)]
+  [access-to-run (-> registry? (listof symbol?) owner? (or/c 'anyone known-request?))]
   [commands-for (-> context? (listof presented?) (listof command?))]
   [struct context
     ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f document-number?)] [subject subject?] [scope scope-chain?]

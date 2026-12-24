@@ -11,9 +11,9 @@
 ;; A panel that shows is a pane of the dock whose id is the panel's name, a symbol; a document's is a view's, a number. So which
 ;; panels show, where and how large is a part of the workspace's layout, and is kept with the session.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" computed dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-selected? dock-side-open?
-                  dock-side-side signal-ref signal?)
-         "../rackmac-kernel/main.rkt" "registry-changes.rkt" "settings.rkt")
+         (only-in "../rally/main.rkt" dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-selected? dock-side-open?
+                  dock-side-side)
+         "../rackmac-kernel/main.rkt")
 
 (define place/c (or/c 'sidebar 'right 'bottom))
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
@@ -36,9 +36,7 @@
   [panel-named (-> symbol? (or/c #f panel?))]
   [panel-pane? (-> any/c boolean?)]
   [panel-in-front? (-> dock-layout? symbol? boolean?)]
-  [take-panel-away (-> symbol? dock-layout? dock-layout?)]
-  ;; Changes when another part provides the service: '() while none does.
-  [providers-signal (-> symbol? signal?)]))
+  [take-panel-away (-> symbol? dock-layout? dock-layout?)]))
 
 ;; type: the presentation type of the rows, or a procedure that gives it for a row's value; a row that is opened runs its default command. current: gives the value whose row is
 ;; the current one, such as the heading the caret is under, or #f. activate-on: whether one click opens a row, or two.
@@ -70,14 +68,3 @@
        (or (eq? (car path) 'center) (dock-side-open? (side-in layout (car path))))))
 
 (define (take-panel-away name layout) (dock-apply layout (dock-close-edit name)))
-
-;; ---- who provides a service ---------------------------------------------------------------------------
-
-(define (providers-signal service)
-  (define changes (registry-signal))
-  (define chosen (setting-signal (string->symbol (format "services.~a" service))))
-  (computed (lambda ()
-              (signal-ref changes)
-              (define ids (map entry-id (registry-entries 'service service)))
-              (if (null? ids) '() (cons (signal-ref chosen) ids)))
-            #:equal? equal?))

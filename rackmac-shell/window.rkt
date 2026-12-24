@@ -8,7 +8,7 @@
                   document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" (only-in "folders.rkt") "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
-         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
+         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -68,12 +68,12 @@
     [else
      (keep-session!)
      (set! shell
-           (open-document-set-window files (tell-input-observers!
+           (open-document-set-window files (hear-stop! (tell-input-observers!
                                             (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
-                                                    (picker-layer)))
+                                                    (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))
-     (install-menus! #:documents (file-entries))])
+     (install-menus! #:documents (file-entries) #:always (list (ways-out-menu)))])
   shell)

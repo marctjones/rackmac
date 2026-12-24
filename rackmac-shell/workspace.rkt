@@ -22,6 +22,7 @@
   [subject-signal signal?]
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
+  [run-from-window! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
   [change-workspace! (-> step/c ... void?)]
   [arrange! (-> step/c ... void?)]
@@ -208,6 +209,26 @@
 (define (run! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
   (begin0 (run-command name (make-context (workspace-now) #:view view #:source source #:subject subject) #:arguments arguments)
           (show-latest!)))
+
+;; The same for a key or a click in a menu. After a while the window goes on without the answer, so that Stop can still be reached
+;; (stop.rkt), and gives 'running. What the command changes is shown when it has, and a failure is told as a message then.
+(define patience 0.25)   ; seconds
+(define (run-from-window! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
+  (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
+  (define answer (make-channel))
+  (define gone-on (make-semaphore))
+  (void (thread (lambda ()
+                  (define outcome (with-handlers ([exn:fail? values]) (run-command name ctx #:arguments arguments)))
+                  (sync (channel-put-evt answer outcome)
+                        (handle-evt gone-on
+                                    (lambda (_)
+                                      (if (exn? outcome)
+                                          (arrange! (message-change (make-message (exn-message outcome) #:level 'error)))
+                                          (signal-post! news (list outcome)))))))))
+  (define outcome (sync/timeout patience answer))
+  (unless outcome (semaphore-post gone-on))
+  (show-latest!)
+  (if (exn? outcome) (raise outcome) (or outcome 'running)))
 
 ;; The view's state with another selection, scroll or modes.
 (define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)] #:modes [modes (view-state-modes v)])
