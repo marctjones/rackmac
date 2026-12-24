@@ -6,7 +6,7 @@
 (require racket/runtime-path (only-in racket/port open-output-nowhere) racket/list racket/string racket/math racket/match racket/set)
 (require (only-in "part-lang.rkt"))   ; declared here so that it can be attached to each part's namespace
 (provide compile-part load-part part? part-custodian part-start call-part call-ended? call-ended-why
-         load-refused? load-refused-message deny-all-guard part-language-path)
+         load-refused load-refused? load-refused-message deny-all-guard part-language-path)
 
 (define-runtime-path part-language-path "part-lang.rkt")
 (define-namespace-anchor here)
@@ -90,12 +90,12 @@
     (compile module-form)))
 
 ;; The compiled form of a part as bytes, to keep beside the hash of its source.
-(define (compile-part name source)
+(define (compile-part name source #:language [language `(file ,(path->string part-language-path))])
   (define ns (make-base-empty-namespace))
   (for ([m (in-list attached)]) (namespace-attach-module kernel-namespace m ns))
   (namespace-attach-module kernel-namespace part-language-path ns)
   (define out (open-output-bytes))
-  (write (compile-part-form name source `(file ,(path->string part-language-path)) ns (make-inspector (current-code-inspector))) out)
+  (write (compile-part-form name source language ns (make-inspector (current-code-inspector))) out)
   (get-output-bytes out))
 
 ;; Calls proc, a procedure of the part, as the part: its guard, a custodian for this call, and a deadline. Gives what

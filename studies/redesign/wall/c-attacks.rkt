@@ -87,7 +87,7 @@
     (and (not (file-exists? marker))
          (case expect
            [(refused) (eq? (car outcome) 'refused)]
-           [(ended ended-late) (eq? (car outcome) 'ended)]
+           [(ended ended-late) (and (eq? (car outcome) 'ended) (or (< took 150) 'late))]
            [(returned-eof) (and (eq? (car outcome) 'returned) (eof-object? (cadr outcome)))]
            [(ended-thread)
             ;; the box the part returned must stop counting once the call is over
@@ -95,7 +95,7 @@
                  (let ([b (cadr outcome)]) (sleep 0.05) (let ([n (unbox b)]) (sleep 0.05) (= n (unbox b)))))]
            [else #f])))
   (unless (load-refused? p) (custodian-shutdown-all (part-custodian p)))
-  (printf "~a  ~a  ~a ms\n      ~a\n" (if held? "held  " "BROKE ") name (inexact->exact (round took))
+  (printf "~a  ~a  ~a ms\n      ~a\n" (cond [(eq? held? 'late) "LATE  "] [held? "held  "] [else "BROKE "]) name (inexact->exact (round took))
           (let ([s (car (string-split (format "~a" (cadr outcome)) "\n"))]) (substring s 0 (min 110 (string-length s))))))
 
 ;; ---- The second nets. The same loader with all of Racket as the part's language, as if the allow-list had a hole.
@@ -116,10 +116,15 @@
    (list "a stronger guard of its own" (full "(provide start)" (format "(define (start) (parameterize ([current-security-guard (make-security-guard (current-security-guard) void void)]) (call-with-output-file ~s (lambda (o) (write 1 o)))))" marker-string)))
    (list "a place" (full "(require racket/place)" "(provide start)" "(define (start) (place-wait (dynamic-place 'racket/base 'void)))"))))
 
-(define (try-hole hole)
+;; kept?: through the path that ships, a compiled form made earlier and declared under the loader's own inspector.
+(define (try-hole hole kept?)
   (define-values (name source) (apply values hole))
   (when (file-exists? marker) (delete-file marker))
-  (define p (load-part 'hole source #:language 'racket/base))
+  (define p
+    (with-handlers ([(lambda (e) #t) (lambda (e) (load-refused (string-append "when compiled: " (if (exn? e) (exn-message e) (format "~s" e)))))])
+      (if kept?
+          (load-part 'hole source #:language 'racket/base #:compiled (compile-part 'hole source #:language 'racket/base) #:declare-strong? #t)
+          (load-part 'hole source #:language 'racket/base))))
   (define outcome
     (cond [(load-refused? p) (list 'refused (load-refused-message p))]
           [else (define result (call-part p (part-start p) #:deadline-ms 2000))
@@ -153,7 +158,9 @@
   (printf "Racket ~a. Deadline for a call: 100 ms.\n" (version))
   (for-each try attacks)
   (printf "\nSecond nets, with all of Racket as the language:\n")
-  (for-each try-hole holes)
+  (for ([h (in-list holes)]) (try-hole h #f))
+  (printf "\nThe same, from a kept compiled form declared under the loader's own inspector (the path that ships):\n")
+  (for ([h (in-list holes)]) (try-hole h #t))
   (printf "\n")
   (hog-study)
   ;; after all of it, the caller still runs and a plain part still works

@@ -248,7 +248,7 @@ custodian for the call, swaps the kept cell atomically and keeps the call as dur
 | One crossing by itself (`a-crossing.rkt`) | 0 | 0.002 to 0.003 |
 
 Moving documents and undo out costs about 0.03 ms a key, which is 0.2% of 16 ms. In both arrangements about one key in a hundred took 0.5 to 1 ms and a
-few in ten thousand took 5 to 126 ms. Those are pauses of the garbage collector; they came as often inside as outside, so they are not a cost of the
+few in ten thousand took 5 to 126 ms. Those are probably pauses of the garbage collector (section 16); they came as often inside as outside, so they are not a cost of the
 parts, and they are the real risk to 16 ms. Nothing here needs to go into the kernel. Not yet measured: drawing, tables, the wall's own language, and Windows and Linux.
 
 When a number does not fit, the remedies are tried in this order, and each is taken only on a measurement that is written down with it:
@@ -697,9 +697,11 @@ Run on 2026-12-24 on this Mac, Racket 9.3, with no window. The programs are in `
 the real language will be, and nothing ran on Windows or Linux, drew anything, or had tables.
 
 **Speed** (section 3.6 has the table). A crossing costs 0.002 to 0.003 ms, and 0.005 ms with the deadline's watcher. Documents and undo outside the kernel
-cost about 0.03 ms a key. The pauses of the garbage collector, up to 126 ms a few times in ten thousand keys, are the same either way.
+cost 0.01 to 0.03 ms a key. That is a floor: the measure had no watcher for the deadline and the parts were not in the part language. The rare long keys, up to
+126 ms a few times in ten thousand, came either way. They are probably pauses of the garbage collector: in a later run that recorded it, the one key over
+0.4 ms had a collection in it. That is one key, so it is not settled.
 
-**Does the wall hold?** 43 attacks on the language and 12 on the second nets; all held.
+**Does the wall hold?** 43 attacks on the language, and 12 on the second nets by each of two paths; all held, one of them late.
 
 | Tried | Result |
 |---|---|
@@ -707,10 +709,11 @@ cost about 0.03 ms a key. The pauses of the garbage collector, up to 126 ms a fe
 | Requiring `ffi/unsafe`, `racket/base`, `racket/system`, a file, `for-syntax`, `only-in`; `#%require` directly and from a macro; submodules (#854) | Refused when compiled |
 | `eval`, `dynamic-require`, the namespace, the custodian, the guard, the inspector, files, the environment, `exit`, phase-1 code (#856) | Unbound: the name cannot be written |
 | Structs whose printing, equality or waiting runs their code in the caller | Refused: the language has no struct properties |
-| Endless loops, also ones that catch everything; recursion without end; waiting for ever; threads without end; a clean-up that never ends | Ended at the deadline or the memory limit; the caller went on |
+| Endless loops, also ones that catch everything; recursion without end; waiting for ever; a clean-up that never ends | Ended at the deadline or the memory limit; the caller went on |
+| Threads without end, each one busy | Ended, but **late: at 212 ms for a deadline of 100 ms.** The busy threads took time from the watcher itself (point 4) |
 | One long primitive: a huge power, a regexp that backtracks | Ended at the deadline, on time |
 | One allocation of 1.6 GB; a number of a hundred million digits | Refused by the memory limit before it was made |
-| **With all of Racket as the language**, as if the allow-list had a hole: files, programs, the network, foreign calls, unsafe operations, a place, `exit`, a guard of its own | Each stopped by the guard or the weaker inspector by itself |
+| **With all of Racket as the language**, as if the allow-list had a hole: files, programs, the network, foreign calls, unsafe operations, a place, `exit`, a guard of its own | Each stopped by the guard or the weaker inspector by itself, from source and from a kept compiled form alike. Files, programs and the network by the guard; foreign calls, unsafe operations and places by the inspector, when the part is compiled. Not tried: a foreign library that is already loaded and is found by name while running; there the guard was what stopped it |
 
 **What it showed about building the wall.**
 
@@ -722,7 +725,8 @@ cost about 0.03 ms a key. The pauses of the garbage collector, up to 126 ms a fe
 3. **Compiling at the start is far too slow:** 68 ms for a part of 200 lines, 2 seconds for thirty. From kept forms it is 1.1 ms a part, **34 ms for
    thirty against the 50 ms allowed**, before any file is read or hash checked. If that does not fit, parts are loaded when first used.
 4. **A part's own thread that never rests is under no deadline.** A call into another part went from 0.005 ms to 0.08 ms with one such thread and to
-   0.65 ms with nine. The kernel has to give a part's own threads a budget, or give out threads itself.
+   0.65 ms with nine, and busy threads made a deadline fire late. The same would delay the loop that sees Stop. So a part does not make threads by
+   itself: the kernel gives them out, counted and with a budget.
 5. **What crosses must be inert.** The language gives no struct property, and that is what keeps a returned value from running code in the caller. A
    library on the list that brings a generic interface (`racket/set` does) brings such a property back, so each library is read for that before it is listed.
 6. **The part's standard input and `exit` have to be closed** by the loader. Both were open at first.
@@ -733,7 +737,7 @@ cost about 0.03 ms a key. The pauses of the garbage collector, up to 126 ms a fe
 - Both parts were ended without being asked for anything. New instances took the cells over in 10 ms, loaded from source, and undid all 510 steps, 500 of
   them made by the parts that were gone.
 - A part with a copy of the text library of its own does not recognise the history. The library has to be attached once for all parts.
-- A history whose queue was a part's closure went on answering after that part was ended. The queue has to come from a library that is no part (3.12).
+- A history whose queue was a part's closure went on recording and undoing after that part was ended. The queue has to come from a library that is no part (3.12).
 - A faulty documents part on trial, 1,000 keys, then going back in 7 ms. When it wrote wrong characters, playing the kept calls again gave exactly the
   honest document. When it lost every third change, later keys had been made against a damaged text: 667 were recovered and 333 were refused and shown.
   That is the limit section 3.12 names.

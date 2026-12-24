@@ -128,10 +128,13 @@
 
   ;; 4. a history made with a queue that is a closure of a part keeps that part's code alive
   (define-values (own own-custodian) (start-part 'history4 own-queue-history-body history-cell))
-  (define closure-of-part? (not (eq? (object-name (car (history-queues (cell-value history-cell)))) 'x)))
   (custodian-shutdown-all own-custodian)
-  (define-values (h2 change sel) (history-undo (cell-value history-cell) (cell-value documents-cell)))
-  (say #t "a history whose queue is a part's closure still answers after that part is ended: its code lives on in the value")
+  ;; the part is ended; recording a step for 'person and undoing it asks the queue's procedure, which the ended part made
+  (let* ([d (cell-value documents-cell)]
+         [h (history-record (cell-value history-cell) (typing d 0) d #:source 'person)])
+    (define-values (d2 inv) (change-apply (typing d 0) d))
+    (define-values (h2 change sel) (history-undo h d2))
+    (say (and h2 change #t) "a history whose queue is a part's closure still records and undoes after that part is ended: its code lives on in the value"))
   (set-cell-value! history-cell (make-history #:queues (list (queue-for 'person))))
 
   ;; 5. a faulty replacement on trial, and going back
