@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The numbers and words that a compound file is made of, and writing one.
-(require racket/list)
+(require racket/list "numbers.rkt")
 (provide signature header-size entry-size mini-size in-header last-sector nothing u16 u32 utf-16->string write-compound)
 
 (define signature (bytes #xD0 #xCF #x11 #xE0 #xA1 #xB1 #x1A #xE1))
@@ -11,20 +11,6 @@
 (define last-sector #xFFFFFFFE)
 (define nothing #xFFFFFFFF)
 
-(define (u16 bs i) (integer-bytes->integer bs #f #f i (+ i 2)))
-(define (u32 bs i) (integer-bytes->integer bs #f #f i (+ i 4)))
-;; Half of a pair without its other half is shown as what cannot be read.
-(define (utf-16->string bs [from 0] [to (bytes-length bs)])
-  (define end (- to (remainder (- to from) 2)))
-  (define out (open-output-string))
-  (let loop ([i from])
-    (when (< i end)
-      (define c (u16 bs i))
-      (define d (if (and (<= #xD800 c #xDBFF) (<= (+ i 4) end)) (u16 bs (+ i 2)) 0))
-      (cond
-        [(<= #xDC00 d #xDFFF) (write-char (integer->char (+ #x10000 (* 1024 (- c #xD800)) (- d #xDC00))) out) (loop (+ i 4))]
-        [else (write-char (if (<= #xD800 c #xDFFF) #\uFFFD (integer->char c)) out) (loop (+ i 2))])))
-  (get-output-string out))
 (define (string->utf-16 s)
   (define out (open-output-bytes))
   (define (put! n) (write-bytes (le n 2) out))
