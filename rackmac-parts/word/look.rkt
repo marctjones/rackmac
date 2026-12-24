@@ -178,11 +178,34 @@
                 [words (in-value (change-words (document-text document) (first p) (second p)))]
                 #:unless (string=? words ""))
       (list (string-append (if (eq? (third p) 'inserted) "Inserted: " "Deleted: ") (by (first (fourth p)) (second (fourth p)) "Unknown")) words (first p) #f)))
+  (define (of-key key) (sort (filter (lambda (p) (eq? (third p) key)) (property-set->list (document-properties document))) < #:key first))
+  (define (change-title what said) (string-append what (by (first said) (second said) "Unknown")))
+  ;; one change can be of words that looked different before, and then stands there in pieces
+  (define formatted
+    (for*/list ([p (in-list (for/fold ([joined '()] #:result (reverse joined)) ([p (in-list (of-key 'word-was))])
+                              (define q (and (pair? joined) (first joined)))
+                              (if (and q (= (second q) (first p)) (equal? (take (fourth q) 2) (take (fourth p) 2)))
+                                  (cons (list (first q) (second p) (third q) (fourth q)) (rest joined))
+                                  (cons p joined))))]
+                [words (in-value (change-words (document-text document) (first p) (second p)))]
+                #:unless (string=? words ""))
+      (list (change-title "Formatted: " (fourth p)) words (first p) #f)))
+  (define reformatted
+    (for*/list ([p (in-list (of-key 'word-paragraph-was))] [at (in-range (first p) (second p))])
+      (define text (document-text document))
+      (list (change-title "Paragraph formatted: " (fourth p)) (change-words text (rope-line->offset text (rope-offset->line text at)) at) at #f)))
+  (define rows
+    (for*/list ([key (in-list '(inserted deleted))] [p (in-list (of-key key))] [at (in-range (first p) (second p))]
+                #:when (eq? (hash-ref (property-set-at (document-properties document) at) 'ends #f) 'row)
+                [t (in-value (text-table-at document at))] #:when t
+                [r (in-list (text-table-rows t))] #:when (eqv? (text-table-row-break r) at))
+      (list (change-title (if (eq? key 'inserted) "Inserted row: " "Deleted row: ") (fourth p))
+            (change-words (document-text document) (text-table-row-from r) (text-table-row-to r)) at #f)))
   ;; an answer has the place of its comment, and the sort leaves it after that
   (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
   (sort (append (for/list ([c (in-list comments)])
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
-                notes changes)
+                notes changes formatted reformatted rows)
         < #:key third))
 (define most-words 120)        ; characters of a change that are shown
 (define (change-words text from to)

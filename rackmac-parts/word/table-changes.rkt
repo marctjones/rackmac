@@ -5,12 +5,15 @@
 ;;
 ;; A new row or column is an empty copy of the one it is put beside. Cells that a merged one runs through are left as they are: those commands
 ;; say no, since what becomes of the merged cell is not plain. A new row may have cells merged from left to right, as the one it is like.
-(require racket/list rackmac/docx rackmac/text)
-(provide of-its-own table-here? row-inserted column-inserted rows-deleted columns-deleted table-deleted table-inserted row-by-tab)
+;;
+;; While changes are tracked a new row says in 'inserted who put it in and when, which is `state` below, and one that is deleted stays and says 'deleted
+;; (rows-struck). Word's file has no such thing for a column that this program can write.
+(require racket/list rackmac/docx rackmac/text "tracked.rkt")
+(provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab)
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(word-paragraph word-break word-object word-moved inserted deleted ends column-span row-span fill column-widths word-table word-columns word-row))
+  '(word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))
@@ -54,9 +57,10 @@
   (define-values (cell) (hash-set (copied said) 'ends 'cell))
   (define with-shape (for/fold ([h cell]) ([k (in-list '(column-span fill))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
   (if (hash-ref said 'word-paragraph #f) (hash-set with-shape 'word-paragraph name) with-shape))
-(define (row-like said)
+(define (row-like said state)
   (define of (hash-ref said 'word-row))
-  (hash-set* (copied said) 'ends 'row 'word-row (if (= (length of) 2) (append of '(new)) of)))
+  (as-inserted (hash-set* (copied said) 'ends 'row 'word-row (if (= (length of) 2) (append of '(new)) of)) state))
+(define (as-inserted said state) (if state (hash-set said 'inserted state) said))
 
 ;; ---- the table at a place ---------------------------------------------------------------------------------
 
@@ -83,30 +87,30 @@
 
 ;; ---- rows -----------------------------------------------------------------------------------------------
 
-(define (row-inserted document selection below?)
+(define (row-inserted document selection below? [state #f])
   (define-values (t a b) (table-of document selection))
   (define n (if below? (max (text-table-cell-row a) (text-table-cell-row b)) (min (text-table-cell-row a) (text-table-cell-row b))))
   (define r (row-of t n))
-  (row-put document t n (if below? (text-table-row-to r) (text-table-row-from r))))
-(define (row-put document t n at)
+  (row-put document t n (if below? (text-table-row-to r) (text-table-row-from r)) state))
+(define (row-put document t n at state)
   (define cells (cells-of-row t n))
   (unless (andmap (lambda (c) (one-row? c n)) cells) (error merged))
   (unless (and (andmap own? cells) (text-table-row-break (row-of t n))) (error cannot))
   (define name (cell-names document))
   (changed document
            #:new (list (cons at (append (for/list ([b (in-list (breaks-of-row document t n))] [i (in-naturals)]) (cell-like (said-at document b) (name i)))
-                                        (list (row-like (text-table-row-properties (row-of t n)))))))))
+                                        (list (row-like (text-table-row-properties (row-of t n)) state)))))))
 
 ;; Tab in the last cell puts in a row of bare breaks (Rally's). The change that does so in a document of this kind; #f when `edits` is not that, or
 ;; the row cannot be.
-(define (row-by-tab document edits)
+(define (row-by-tab document edits state)
   (define at (and (= (length edits) 1) (= (first (first edits)) (second (first edits))) (first (first edits))))
   (define t (and at (< at (rope-length (document-text document))) (eq? (hash-ref (said-at document at) 'ends #f) 'table) (text-table-at document at)))
   (define n (and t (sub1 (length (text-table-rows t)))))
   (and t (hash-ref (text-table-properties t) 'word-table #f)
        (string=? (third (first edits)) (make-string (add1 (text-table-column-count t)) #\newline))
        (andmap (lambda (c) (and (one-row? c n) (own? c))) (cells-of-row t n))
-       (row-put document t n at)))
+       (row-put document t n at state)))
 
 (define (rows-deleted document selection)
   (define-values (t a b) (table-of document selection))
@@ -117,6 +121,40 @@
     [else
      (unless (for*/and ([n (in-list rows)] [c (in-list (cells-of-row t n))]) (one-row? c n)) (error merged))
      (changed document #:gone (list (cons (text-table-row-from (row-of t from)) (text-table-row-to (row-of t to)))))]))
+
+;; The rows of a selection as deleted, with the words in them. Those that the same person put in go.
+(define (rows-struck document selection state)
+  (define-values (t a b) (table-of document selection))
+  (define rows
+    (filter (lambda (r) (<= (min (text-table-cell-row a) (text-table-cell-row b)) (text-table-row-index r) (max (text-table-cell-row a) (text-table-cell-row b))))
+            (text-table-rows t)))
+  (struck document t rows state))
+(define (table-struck document selection state)
+  (define-values (t _a _b) (table-of document selection))
+  (struck document t (text-table-rows t) state))
+(define (struck document t rows state)
+  (define (own-row? r) (let ([by (hash-ref (text-table-row-properties r) 'inserted #f)]) (and by (equal? (first by) (first state)))))
+  (define-values (gone kept) (partition own-row? rows))
+  (unless (for*/and ([r (in-list rows)] [c (in-list (cells-of-row t (text-table-row-index r)))]) (one-row? c (text-table-row-index r))) (error merged))
+  (unless (andmap text-table-row-break rows) (error cannot))
+  (cond
+    [(= (length gone) (length (text-table-rows t))) (whole-table-deleted document t)]
+    [else
+     (define edits (for/list ([r (in-list gone)]) (list (text-table-row-from r) (text-table-row-to r) "")))
+     (define words
+       (for*/list ([r (in-list kept)] [c (in-list (remove-duplicates (cells-of-row t (text-table-row-index r))))] #:when (own? c)
+                   [w (in-list (words-to-strike document (text-table-cell-from c) (text-table-cell-break c)))])
+         w))
+     (define breaks (for/list ([r (in-list kept)] #:unless (hash-ref (text-table-row-properties r) 'deleted #f)) (cons (text-table-row-break r) (add1 (text-table-row-break r)))))
+     (text-change document edits
+                  #:set (for/list ([s (in-list (append breaks words))])
+                          (define from (moved-place edits (car s)))
+                          (list from (+ from (- (cdr s) (car s))) 'deleted state)))]))
+;; What of a cell's text is to be struck through: no break, no field, and nothing that is deleted already.
+(define (words-to-strike document from to)
+  (define text (document-text document))
+  (define lines (for/list ([i (in-range (rope-offset->line text from) (add1 (rope-offset->line text to)))]) (let ([end (rope-line-end text i)]) (cons end (add1 end)))))
+  (outside from to (append lines (for/list ([p (in-list (property-set-in (document-properties document) from to))] #:when (memq (third p) '(deleted word-field))) (cons (first p) (second p))))))
 
 ;; ---- columns ---------------------------------------------------------------------------------------------
 
@@ -171,6 +209,8 @@
 
 (define (table-deleted document selection)
   (define-values (t _a _b) (table-of document selection))
+  (whole-table-deleted document t))
+(define (whole-table-deleted document t)
   (define-values (from to) (values (text-table-from t) (text-table-to t)))
   (when (and (= from 0) (= to (rope-length (document-text document)))) (error "The table is all there is in the document. Type a line below it first."))
   (changed document #:gone (list (cons from to))))
@@ -179,7 +219,7 @@
 
 ;; A new table by the paragraph from `start` to its break at `end`: before it when before? is true, else after it. A table needs an ordinary
 ;; paragraph at each side, and gets a new empty one where it has none.
-(define (table-inserted document start end before? rows columns)
+(define (table-inserted document start end before? rows columns [state #f])
   (define text (document-text document))
   (define n (rope-length text))
   (define file (hash-ref (said-at document end) 'word-file))
@@ -197,7 +237,7 @@
   (define breaks
     (append (append* (for/list ([r (in-range rows)])
                        (append (for/list ([c (in-range columns)]) (cell-like of-cell (name (+ (* r columns) c))))
-                               (list (hash 'ends 'row 'word-row '(new) 'word-file file)))))
+                               (list (as-inserted (hash 'ends 'row 'word-row '(new) 'word-file file) state)))))
             (list (hash 'ends 'table 'word-table 'new 'word-columns (make-list columns '(new 0)) 'column-widths widths 'word-file file))
             (if line-below? (list plain-line) '())))
   (changed document #:new (list (cons at breaks))))

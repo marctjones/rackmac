@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
-(require racket/list rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
-(provide add-commands! add-command! commit! commit-structure! commit-always! chosen-words words-in ends-in breaks-of)
+(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
+(provide add-commands! add-command! commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
@@ -23,19 +23,41 @@
   (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 
-;; set, remove: as text-change has them. Nothing at all to do is no step of undo.
+;; What the person is called at comments and tracked changes, and with the time of now.
+(define (author ctx) (let ([name (string-trim (context-setting ctx 'author.name))]) (if (string=? name "") "Author" (string->immutable-string name))))
+(define (stamp ctx) (list (author ctx) (time-stamp)))
+
+;; A change of how paragraphs look. set, remove: as text-change has them. Nothing at all to do is no step of undo. While changes are tracked each
+;; paragraph also says what it was before.
 (define (commit! ctx label set remove)
-  (untracked! ctx)
+  (define document (context-value ctx))
+  (define-values (marks unmarks) (if (tracking? document) (paragraphs-marked document set remove (stamp ctx)) (values '() '())))
+  (commit-formatting! ctx label (append set marks) (append remove unmarks)))
+(define (commit-formatting! ctx label set remove)
   (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
-;; A change that puts in or takes out what typing may not, such as a row of a table.
-(define (commit-structure! ctx label change)
-  (untracked! ctx)
-  (commit-always! ctx label change))
-;; One that is no change of the text to be tracked: a comment, and what is done about tracked changes themselves.
-(define (commit-always! ctx label change) (commit-change! ctx change (hasheq 'label label 'word-structure #t)))
-;; Formatting and tables cannot be tracked here. Done all the same they would be changes that nobody is shown, so the person is told instead.
-(define (untracked! ctx)
-  (when (tracking? (context-value ctx)) (error "Only typing and deleting can be tracked here. Turn off Track Changes to do this.")))
+;; One that says itself what the text is to be, tracked or not: a row of a table, a comment, and what is done about tracked changes themselves.
+(define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'word-structure #t)))
+(define commit-always! commit-structure!)
+
+(define (paragraphs-marked document set remove state)
+  ;; what the change says of single places: (cons place key) -> its value, or #f for none
+  (define said
+    (for/fold ([h (for/hash ([r (in-list remove)] #:when (= (add1 (first r)) (second r))) (values (cons (first r) (third r)) #f))])
+              ([s (in-list set)] #:when (= (add1 (first s)) (second s)))
+      (hash-set h (cons (first s) (third s)) (fourth s))))
+  (define ends (remove-duplicates (for*/list ([s (in-list (append set remove))] [end (in-value (paragraph-end document (first s)))] #:when end) end)))
+  (for/fold ([sets '()] [removals '()]) ([end (in-list ends)])
+    (define start (first (breaks-of document end)))
+    (define-values (at-start at-end) (values (property-set-at (document-properties document) start) (property-set-at (document-properties document) end)))
+    (define (now key) (hash-ref (if (memq key of-first-line) at-start at-end) key #f))
+    (define (after key) (hash-ref said (cons (if (memq key of-first-line) start end) key) (lambda () (now key))))
+    (define record (hash-ref at-end 'word-paragraph-was #f))
+    (define next (next-record record (paragraph-says now) (paragraph-says after) paragraph-properties (first state) (second state)))
+    ;; a paragraph that the same person put in is new as a whole
+    (if (or (equal? next record) (equal? (first (hash-ref at-end 'inserted '(#f))) (first state)))
+        (values sets removals)
+        (values (if next (cons (list end (add1 end) 'word-paragraph-was next) sets) sets)
+                (list* (list end (add1 end) 'word-paragraph-was) (list end (add1 end) 'word-paragraph-restored) removals)))))
 (define (commit-change! ctx change note)
   (define version (snapshot-version (call-service 'documents 'read (context-document ctx))))
   (unless (call-service 'documents 'commit-one (context-document ctx) version change note)
@@ -50,8 +72,15 @@
   (define on? (for/and ([s (in-list stretches)]) (all-of? document key (car s) (cdr s))))
   (cond
     [(null? stretches) (when (< from to) (error "That part of the document cannot be changed here."))]
-    [on? (commit! ctx label '() (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key)))]
-    [else (commit! ctx label (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key #t)) '())]))
+    [else
+     (define-values (marks unmarks)
+       (if (tracking? document)
+           (letters-marked document stretches (lambda (said) (if on? (hash-remove said key) (hash-set said key #t))) (author ctx) (time-stamp))
+           (values '() '())))
+     (define its (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key)))
+     (if on?
+         (commit-formatting! ctx label marks (append its unmarks))
+         (commit-formatting! ctx label (append (map (lambda (s) (append s '(#t))) its) marks) unmarks))]))
 
 ;; With nothing chosen it is the word that the caret is in, as in Word.
 (define (chosen-words document selection)
