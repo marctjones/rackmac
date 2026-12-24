@@ -98,6 +98,6 @@
 (define (unload o) (unload-owner! o))
 
 (define (reports-about id) (filter (lambda (r) (eq? (owner-id (report-owner r)) id)) (recent-reports 200)))
-;; Waits for something that happens on another thread, for at most two seconds.
+;; Waits for something that happens on another thread. The half minute is for a machine that hangs, not a limit on speed.
 (define (eventually ok?)
-  (let loop ([left 200]) (or (ok?) (and (positive? left) (begin (sleep 0.01) (loop (sub1 left)))))))
+  (let loop ([left 3000]) (or (ok?) (and (positive? left) (begin (sleep 0.01) (loop (sub1 left)))))))

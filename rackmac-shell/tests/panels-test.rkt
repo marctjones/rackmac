@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A panel that is only a title, a place and values: choosing, Copy, Find, and the command that opens a value of its type (#894).
 ;; Off screen, on Rally's headless host, with a clipboard in memory.
-(require rackunit racket/file racket/list
+(require "isolated.rkt" rackunit racket/file racket/list
          (only-in "../../rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
                   request-clipboard signal-peek)
          (only-in "../../rally/element.rkt" element-descendants root-focus!)
