@@ -84,9 +84,27 @@
   (check-equal? (typed-in "dd/mm/yyyy" "3/4/2026") "03/04/2026")
   (check-equal? (typed-in "m/d/yyyy" "3/4/2026") "3/4/2026")
   (check-equal? (typed-in "dd/mm/yyyy" "2026-04-03") "03/04/2026")
+  (check-equal? (typed-in "yyyy-mm-dd" "04/03/2026") "2026-04-03" "a day may begin with a zero, and a time")
+  (check-equal? (typed-in "h:mm AM/PM" "09:30") "9:30 AM")
   (check-equal? (typed-in "General" "3/4/2026") "3/4/2026" "without a format the month comes first")
   (for ([t '("24 Dec 2026" "24-Dec-26" "December 24, 2026")]) (check-equal? (typed-in "yyyy-mm-dd" t) "2026-12-24"))
   (check-equal? (typed-in "yyyy-mm-dd" "24 Dez 2026") "24 Dez 2026"))
+
+(test-case "a cell is edited from a text that gives the same when it is typed again"
+  (define (edited code text)
+    (define w (after (book goods) (list 'look '((6 0 6 0)) (list 'format code)) (list 'cells (list (list 6 0 text)))))
+    (define its (text-to-edit (sheet-named w "Goods") 6 0))
+    (define again (after w (list 'cells (list (list 6 0 its)))))
+    (check-equal? (cell-value (cell-at (sheet-named again "Goods") 6 0)) (cell-value (cell-at (sheet-named w "Goods") 6 0)) code)
+    its)
+  (check-equal? (edited "0.00" "3.14159") "3.14159")
+  (check-equal? (edited "0%" "12.5%") "12.5%")
+  (check-equal? (edited "dd/mm/yyyy" "4/3/2026") "04/03/2026")
+  (check-equal? (edited "mmm yy" "2026-03-04") "2026-03-04")
+  (check-equal? (edited "dd/mm/yyyy" "2026-03-04 15:30") "2026-03-04 15:30:00")
+  (check-equal? (edited "h AM/PM" "15:30") "15:30:00")
+  (check-equal? (edited "General" "=1+2") "=1+2")
+  (check-equal? (edited "General" "007") "007"))
 
 (test-case "a percent is typed as it shows"
   (define w (book (rows (list (c "A1" "1.5" #:s 1)))))
