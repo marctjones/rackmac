@@ -57,35 +57,12 @@ in [SECURITY.md](../SECURITY.md). This page covers the boundary between extensio
 
 ## 3. Stability, trust and authority are three questions
 
-The old tier rule answered three questions with one rule, which is why "the person's own code" ended up treated as a
-stranger's (#843). They are now separate.
-
-| Question | Mechanism | Set by |
-|---|---|---|
-| **Stability**: which interfaces does Rackmac promise not to break? | A label on modules: the stable API (`rackmac/api` and the service contracts) versus internals ("may break on update") | Rackmac's developers |
-| **Trust**: whose code is this, and where did it come from? | The unit's layer, recorded in the trust store against its content hash (§6) | The person, by an approval |
-| **Authority**: what may it touch? | Trusted: everything. Confined: only the capability values it holds (§9) | Follows from trust, plus grants for confined code |
-
-A trusted extension may use internals and accepts that they break. A confined extension uses only the stable API.
-Stability never grants authority, and authority never promises stability.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). What a part may do is its grants, and nothing else: [REDESIGN.md](REDESIGN.md) §3.3 to §3.5._
 
 ## 4. The four layers
 
-| Layer | What runs there | May reach | How code gets there | How it leaves |
-|---|---|---|---|---|
-| 0 Kernel | The seven concepts, the loader, the broker, the trust store | Everything | Ships with Rackmac | Never |
-| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | The kernel's interfaces and Rally; full authority | Ships with Rackmac, or a unit that was given a service's slot | Replaced in its slot; the default returns on unload |
-| 2 Trusted | Built-ins; the person's own code; units the person promoted | Everything, internals included | Shipped, or approved by the person pinned to content hash (§6) | The file changes, the person withdraws trust, or safe mode (§13) |
-| 3 Confined | Every installed unit that is not trusted | `#lang rackmac/extension` and the capabilities it holds | Installed through the install command (§5.3) | Uninstalled, or promoted to layer 2 by the person |
-
-A confined unit may add registry entries (commands, presentations, value kinds). To replace a service, or an entry of another owner, it needs the access to
-that one, by name, which its manifest asks for and the person gives (DECISIONS.md entry 21, in place of entry 9). A provider sees everything its service
-sees, and the prompt says so. The names of these accesses, and one for calling another owner's command, are proposed in
-[FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.1. The code still refuses a confined unit every service, and does not yet refuse it wraps and calls (#936, #937).
-
-Every layer, the kernel's own services included, registers through the registry under an owner. So Explain can show
-who registered what, and unloading a trusted unit removes everything it added. Trust removes confinement, not
-ownership.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). There are no layers: every part, shipped ones too, is held to its grants. A part may stand in for a service that it was given
+(entry 21); the names of the requests are in [KERNEL.md](KERNEL.md) §9._
 
 ## 5. Units, identity and the manifest
 
@@ -157,49 +134,12 @@ Rackmac compiles every extension from its source, into a cache it owns, keyed by
 
 ## 6. The person's own code (owner decision 5)
 
-The person's code lives in `<config>/code/`: `init.rkt` and any files and folders beside it. Each file joins the
-trusted layer after the person approves it once. The approval records the file's content hash in the trust store,
-and a copy of its text in `<config>/trust/approved/`, so a later change can be shown as a difference.
-
-The loader reads each file's bytes once, hashes them and compiles from those same bytes, so the file cannot change
-between the check and the load. A `require` from an approved file of another file under `<config>/code/` is refused
-unless that file is approved at its current hash too: an approved `init.rkt` does not lend its trust to a changed
-helper beside it.
-
-**At launch**, for each file in `<config>/code/`:
-
-| Trust store says | Result |
-|---|---|
-| Approved at this hash | Loads trusted |
-| Approved at another hash (the file changed) | Not loaded; Rackmac asks, showing what changed since the approved text |
-| No record (new file) | Not loaded; Rackmac asks, showing the file |
-
-Not loaded means not loaded at all, rather than loaded confined: the person's code is written in full Racket and
-would fail under `#lang rackmac/extension`. The editor starts without it and asks once, in one prompt that lists
-every waiting file. "Not now" leaves them unloaded for this session and asks again at the next launch.
-
-**Saving your own code in Rackmac.** A person who edits `init.rkt` in Rackmac and saves it should not then be asked
-to approve their own typing. So a save re-pins the hash with no prompt when every transaction applied to that
-document since it was opened came from the person's own input (the transaction's origin, `KERNEL.md`). If any
-change came from extension code, or the file changed on disk outside Rackmac, the save asks.
-
-**What the prompt says.** It is drawn by the shell in a place no extension can draw (§10.3). It names the file,
-says "This file will run with full access to everything you can access", shows the text or the change, and offers
-Approve, Show file and Not now. There is no "approve everything in the folder" button.
-
-This replaces the setting `own-extensions-use-internals` (#843). It closes #848, because "own" is no longer judged
-by folder (a file that appears there gains nothing), and #849, because no setting grants trust: approvals live in
-the trust store, which no extension code and no setting can write (§10.2).
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). A person's own part is approved like any other: by its files' content and what it asks for. How much it gets without asking is
+still open (REDESIGN.md §12, question 2)._
 
 ## 7. Promoting an installed unit to trusted
 
-A person may move a confined unit to layer 2. The prompt names the unit, its source and the date it was installed,
-says that it will have full access, and records the content hash. An update of a trusted unit is a new content hash
-and returns it to layer 3 until the person approves the new version. A manifest that asks for `trusted` only causes
-the install prompt to ask this question; it grants nothing.
-
-Built-ins are trusted because they ship inside Rackmac's installation, not because of a record. "Customize a Copy"
-(#840) copies a built-in into `<config>/code/`, where it is the person's own code and follows §6.
+_Replaced on 2026-12-24 (DECISIONS.md, entry 22). A part that needs everything asks for `(full)`, and the approval says what that means ([ELEMENTS.md](ELEMENTS.md) §4)._
 
 ## 8. Live code: Run Selection, Run Document, eval
 

@@ -446,7 +446,7 @@ tests assert them with a 3× margin, and 5× more on CI runners.
 | `mdlib-block-incremental` | §3.3, only if `mdlib-bench` shows the block pass over 10 ms at 300 KB; otherwise closed with the measurement | L | incremental-test unchanged and green | `mdlib-bench` |
 
 **Later** (v0.5–v0.6): `mdlib-layout` (boxes and line breaking, M), `mdlib-pdf` (`pdf-dc%` renderer replacing
-`print-to-dc`, L), `mdlib-docs` (Scribble manual and catalog publication as `rackmac-markdown`, S), `mdlib-code-in-fences`
+`print-to-dc`, L), `mdlib-docs` (Scribble manual, S), `mdlib-code-in-fences`
 (hand fenced content to the code Languages' lexers for coloring, S, with `lang-racket-lexer`).
 
 ## 7. Risks and open questions

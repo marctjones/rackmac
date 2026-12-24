@@ -1,17 +1,10 @@
 # Rackmac's architecture
 
-_Status: adopted by the owner on 2026-12-21 ([DECISIONS.md](DECISIONS.md), entry 1). This is the target
-architecture. Its kernel is built beside the old core, as the package `rackmac-kernel` (Core 1); the app does not use it
-yet: today's core (`rackmac/*.rkt`) is the old design and is
-replaced stage by stage (§8). Where this page and an older design document disagree, this page wins._
+_The architecture as it is, in short. It was adopted on 2026-12-21 ([DECISIONS.md](DECISIONS.md), entry 1) and changed on 2026-12-24, when
+[REDESIGN.md](REDESIGN.md) became Rackmac's design (entry 22): that page has the reasons and the order of building, and wins where the two differ._
 
-_Reviewed on 2026-12-23 against Rally 0.9 and its plans: [RALLY-REVIEW.md](RALLY-REVIEW.md) and
-[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) propose changes to this page, and so does
-[FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md), on what a person may modify and on text views of everything. What Marc has agreed is in
-[DECISIONS.md](DECISIONS.md), entries 19 to 21. For the rest, this page stands._
-
-_The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, services, registry, scope, commands,
-time), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md) and [SERVICES.md](SERVICES.md)._
+_The detail is in [KERNEL.md](KERNEL.md), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md), [SERVICES.md](SERVICES.md) and [ELEMENTS.md](ELEMENTS.md).
+To work on the code, begin with the guide, `docs/guide/rackmac.scrbl`._
 
 ## 1. The idea
 
@@ -24,22 +17,18 @@ Rackmac keeps the uniformity and the late binding and changes what they are made
 
 > Everything is a typed immutable value that can always be presented as text, and a document changes only through one door.
 
-## 2. The seven concepts
+## 2. The eight concepts
 
-Each concept is one module of the kernel, with `contract-out` on every binding, a Scribble entry with a running
-example for every binding, and tests that need no window.
-
-| # | Concept | What it is | Racket form |
-|---|---------|------------|-------------|
-| 1 | Value | Everything the editor holds or shows is an immutable value with a contract: a note, a table, a task, a search result, a command, the window layout | structs with contracts, persistent collections, a rope for text, `racket/generic` for protocols |
-| 2 | Change | The only way a document changes: a described change, committed by the service `documents`, whose provider is a shipped part and can be replaced ([REDESIGN.md](REDESIGN.md) §3.12) | `gen:change` of the text package; the kernel keeps the documents' table and knows nothing of what is in it |
-| 3 | Presentation | A value shown somewhere. Every kind has a text presentation; richer ones are optional. What is on screen remembers the value it presents | `gen:presentable`; presentation types as contracts |
-| 4 | Command | A named function declared once, with typed arguments and a condition. Any presented value of the right type is a valid argument | `define-command` over a contracted procedure; context passed as a value |
-| 5 | Registry and scope | One table of everything extensible, looked up at call time. Each entry has an owner, a definition site, a contract and a scope | one immutable hash in one box; `define-registry-kind` |
-| 6 | Layers of trust | Kernel, replaceable services, trusted extensions, confined extensions. Authority is a capability value that is handed over, never ambient | custodians, a restricted `#lang`, later a process |
-| 7 | Time | Typing never waits. Work reads a snapshot on a worker and commits only if the document has not moved on | threads, places, `sync`, budgets owned by the kernel |
-
-An eighth concept needs an owner decision.
+| # | Concept | What it is |
+|---|---------|------------|
+| 1 | Value | What Rackmac holds or shows: a note, a table, a setting, the window's arrangement. It never changes; there is a new one instead |
+| 2 | Change | The only way a document becomes another: a described step, made by the service `documents` and kept for Undo by `history`. Both are parts |
+| 3 | Name | Everything that can be replaced is an entry in one table, looked up when it is used, with an owner and a scope. This is the registry |
+| 4 | Part | A unit of code: a manifest, modules, and a life that the kernel can end |
+| 5 | Grant | One thing that a part may do, as a value it is handed. Without the value there is no access |
+| 6 | Presentation | A value shown somewhere, with its text and the way back to the value |
+| 7 | Command | A named function with typed arguments, declared once. Any value on screen of the right type is an argument |
+| 8 | Time | Typing never waits, and Stop always works |
 
 ### 2.1 Value
 
@@ -50,7 +39,7 @@ versions can be compared in a test.
 
 The app registers the kind text: the rope, changes, history, markers and decorations are the text package's.
 Plain text, Markdown and code are that kind with a grammar. Tables, Word documents and task lists are kinds of their
-own, defined by extensions.
+own, defined by parts.
 
 ### 2.2 Change
 
@@ -72,31 +61,27 @@ Three things follow with no code per surface:
 
 ### 2.4 Command
 
-A command is declared once and appears in the menu, the palette, a key, a form, a recording and the scripting API.
+A command is declared once and appears in the menu, the picker, a key, a form, a recording and the scripting API.
 Its arguments have presentation types, so the editor can ask for a missing one, offer what is on screen that fits,
 and check a scripted call. A command receives its context as a value and changes documents through their service; it reads no global
 "current document".
 
 ### 2.5 Registry and scope
 
-Every extension point is a kind of registry entry, and kinds are entries too, so an extension can define an
+Every extension point is a kind of registry entry, and kinds are entries too, so a program can define an
 extension point without a change to the kernel. One function resolves an entry by scope: this document, this region,
 this mode, this document kind, this folder, everywhere. That rule covers settings, key bindings, region behaviour
-and command conditions. A mode is a named bundle of entries with a scope. Unloading an extension removes its
-entries. A wrap of an entry is itself an entry, so it is always visible.
+and command conditions. A mode is a named bundle of entries with a scope. When a part ends, its
+entries go. A wrap of an entry is itself an entry, so it is always visible.
 
-### 2.6 Layers of trust
+### 2.6 Parts and grants
 
-| Layer | Holds | Power |
-|-------|-------|-------|
-| 0 Kernel | The seven concepts | Not replaceable |
-| 1 Services | Picker, panels, keys and menus, settings pages, recovery, Explain, recording | Each is a contract, a registry slot and a default; any can be replaced |
-| 2 Trusted extensions | Built-ins, the person's own code, code approved by name and content hash | The full API, and internals |
-| 3 Confined extensions | Everything else | `#lang rackmac/extension`; only the capabilities it was handed, which may include replacing a service |
+Everything but the kernel, the elements and the window is a part, whether Rackmac brings it or a person writes it. A part runs in a compartment of its own, with a limit on memory
+and on time. It reaches a file, the network, another program, the documents or the window only through a grant that it asked for in its manifest and that the person allowed.
+A service, such as the picker or the documents, is a name with a contract that a part can take over.
 
-Confinement inside the process protects against mistakes, and is described that way. Code assumed hostile runs in
-a process of its own, in the system's sandbox, which comes later (DECISIONS.md, entry 21).
-The specification is [TRUST.md](TRUST.md).
+A compartment inside the process protects against mistakes and not against a program that means harm, and is described that way. For that, a process of its own in the
+system's sandbox comes later (DECISIONS.md, entry 21). The kernel's side is [KERNEL.md](KERNEL.md) §9 and the threats are in [TRUST.md](TRUST.md).
 
 ### 2.7 Time
 
@@ -126,13 +111,14 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 
 | Package | Contents | May require |
 |---------|----------|-------------|
-| the text package (in Rally's repository; name open) | rope, changes, history, markers, decorations | `racket/base` libraries only |
-| `rackmac-kernel` | the seven concepts | the text package |
-| `rackmac-services` | the default services | the kernel, Rally |
-| `rackmac` | the shell (a view of the workspace value) and the built-in extensions | all of the above |
-| format libraries (`rackmac-markdown`, `rackmac-docx`, ...) | readers, writers and models | no part of the editor |
+| `rally/rally-text` (in Rally's repository) | text, changes, history, markers, decorations | `racket/base` libraries only |
+| `rackmac-kernel` | names, commands, grants, parts, Stop | the text package. No window |
+| `rackmac-elements` | what a part may draw with | the kernel, Rally |
+| `rackmac-parts` | the parts that come with Rackmac, in `#lang rackmac/part` | only what any part may |
+| `rackmac-shell` | the window, and everything in it that is not a part yet | all of the above |
+| `rackmac-markdown`, `-docx`, `-flow`, `-slides`, `-mdslides`, `-lens` | file formats and their models | no part of the editor |
 
-The kernel requires neither Rally nor a window. A layering test holds that for every module.
+`rackmac/`, `main.rkt` and most of `tests/` are the old core ([DEVELOPMENT.md](DEVELOPMENT.md), "The old core is frozen").
 
 ## 5. Rally
 
@@ -156,49 +142,33 @@ Rally stays an independent toolkit that knows nothing of Rackmac. It supplies:
 
 Rally keeps one process and one interface thread.
 
-## 6. An extension
+## 6. A part
 
-An extension is a folder with a data manifest and modules that require `rackmac/api`. It registers value kinds,
-presentations, commands and modes. It sees no window, no class and no other extension's state. A trusted extension
-may also require kernel and service internals; a confined one is written in `#lang rackmac/extension` and receives
-its capabilities as arguments.
+A folder with `part.rktd`, which is data and says what the part is and asks for, and modules in `#lang rackmac/part`. Its main module provides `start`, which is handed the grants and registers
+what the part offers: commands, keys, settings, kinds of text, or a service. The guide to making one is `docs/guide/parts.scrbl`.
 
-## 7. Rules, each with a check
+## 7. Rules
 
-| Rule | Check |
-|------|-------|
-| The kernel has no GUI | layering test over `rackmac-kernel` |
-| Every public binding has a contract and a documented example | a test over each package's exports |
-| Every value kind and every surface presents as text | one test over the registry |
-| State is in few places | no `set!` or mutable struct in the kernel outside the boxes that KERNEL.md §2 names |
-| Everything extensible is a registry entry with an owner | unload test: after unloading, the registry equals what it was before loading |
-| Typing never waits | the time of a key, compared with the results before |
-| A confined extension holds only what it was handed | the bypass tests of the 2026-12-21 security evaluation (#851 to #856) |
+| Rule | Held by |
+|------|---------|
+| The kernel has no window and knows nothing of documents, undo or settings | `rackmac-kernel/tests/layering-test.rkt` |
+| State is in few places | the same test, over the boxes that KERNEL.md §2 names |
+| Every public name of the kernel has a contract and an entry in its manual | `rackmac-kernel/tests/interface-test.rkt` |
+| Everything that can be replaced is an entry with an owner, and goes with its owner | the kernel's registry |
+| A part has only what it was handed | the kernel's compartments and grants |
+| Typing never waits | the time of a key, compared with the results before (REDESIGN.md §3.6) |
 
-## 8. Getting there
+## 8. Where it stands
 
-The current state is the GitHub milestones: in this repository one for each step of `REDESIGN.md` §11 that is still ahead, numbered in their order
-(`DECISIONS.md`, entry 7). In outline: specifications; the kernel; Rally's changes beside it; a walking skeleton (one window, text and Markdown,
-the services); extensions ported in parallel, then the old core deleted in one commit; trust; release gates. No
-compatibility layer between the old API and the new one is written at any point.
+The state of the work is the GitHub milestones, one for each step of REDESIGN.md §11. The shell as it is now, file by file:
 
-The walking skeleton's first part is `rackmac-shell/`: one window with plain text documents in tabs. `workspace.rkt` holds the
-kernel's workspace as one Rally signal, from which everything shown is computed. `text-pane.rkt` sends what a person types to the
-kernel as a command and shows the kernel's answer. `files.rkt` has the open documents as a Rally `document-set`, which does the
-saving, recovery and questions about files; showing one is a change of the workspace, and the dock's focus follows it. `session.rkt` keeps the open files, the tabs, each view's selection and scroll and the
-window's place in Rally's settings file, and brings them back at the next start. `window.rkt` is the window. `settings.rkt` keeps the
-person's settings, the kernel's settings document, in Rally's settings file, and has the registry kind `settings-item`: an entry
-gives a setting its line in the Settings window (`settings-window.rkt`), so an extension's settings appear there beside the shell's.
-`look.rkt` has the settings of the look (light or dark, text size, font, line spacing, wrapping) and Bigger, Smaller and Usual Text
-Size. `recovery.rkt` deletes the copies of unsaved work that nobody recovered in 30 days (a setting), has the button that clears them
-all, and shows a bar while a document has unsaved work of which no copy can be made. `menus.rkt` builds the menu bar and
-the toolbar from the registry's `menu`, `menu-item`, `toolbar-item` and `key-binding` entries (#892), and draws each through a
-replaceable service, `menus` (which draws context menus too, from the items of the menu `context`) and `toolbar`. `keys.rkt` is the
-`keys` service over `key-binding`, `key-sequence` and `key-preset` entries, and `status.rkt` the `status` service over
-`status-segment` entries. Each view's selection and scroll are in the workspace, so a command reads the selection there and
-moves it with a `view-change`; Undo and Redo put the caret where the text changed. `decorations.rkt` has the registry kind
-`text-decorations`, by which a kind of document says how its text looks. `kinds/markdown.rkt` is the first kind of its own: its look is
-a derived field, a decoration set computed off the typing path, so an edit only moves the one there is. The Source look is the same
-set read another way, registered under the same name for the mode `markdown-source`. `kinds/markdown-commands.rkt` has its
-commands, with their menu and keys, all in the kind's scope; its `edit-text` stands in for the shell's, which is how Enter goes on
-with a list. `outline.rkt` shows the headings that a kind's `text-outline` entry reads from its value.
+| Module of `rackmac-shell` | What it does |
+|---|---|
+| `workspace.rkt` | What is open, as one value in a signal from which everything on screen is computed |
+| `window.rkt`, `main.rkt`, `launch.rkt`, `start.rkt` | The window, starting the kernel and the parts, safe mode |
+| `files.rkt`, `session.rkt`, `recovery.rkt`, `folders.rkt` | Open documents and saving, over Rally's document set; what was open last time; copies of unsaved work; folders with notes |
+| `menus.rkt`, `keys.rkt`, `status.rkt`, `picker.rkt`, `asker.rkt`, `panels.rkt`, `outline.rkt` | The services for what is round the text. The parts give most of them |
+| `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |
+| `kinds/` | The kinds of document of the shell's own: text and Markdown |
+| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt` | Settings, the question before a part is turned on, the Parts window, New Command |
+| `entries.rkt`, `views.rkt` | What parts and the window exchange, and the libraries that parts may require |
