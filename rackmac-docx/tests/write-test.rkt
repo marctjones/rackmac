@@ -97,3 +97,26 @@
 (test-case "labels are counted anew, each list by itself"
   (define d (opened (p (r "One"))))
   (check-equal? (docx-labels d '(("numbers-1" 0) ("numbers-1" 1) ("numbers-1" 0) ("numbers-2" 0))) '("1." "a." "2." "1.")))
+
+;; The document with a link on from..to of its text, or none there for #f. No link may be there in part.
+(define (with-link d from to target)
+  (define t (docx->text d))
+  (docx-with-text d (word-text (word-text-string t)
+                               (append (if target (list (list from to 'link target)) '())
+                                       (filter (lambda (s) (not (and (eq? (third s) 'link) (<= from (first s)) (<= (second s) to)))) (word-text-settings t))))))
+(define (links d) (for/list ([s (in-list (word-text-settings (docx->text d)))] #:when (eq? (third s) 'link)) (list (first s) (second s) (fourth s))))
+
+(test-case "a link put on, changed and taken off"
+  (define d (opened (p (r "One two three"))))
+  (define on (with-link d 4 7 "https://example.org/"))
+  (check-equal? (links on) '((4 7 "https://example.org/")))
+  (check-equal? (links (with-link on 4 7 "#place")) '((4 7 "#place")))
+  (define off (with-link on 4 7 #f))
+  (check-equal? (links off) '())
+  (check-false (ormap wrap? (para-kids (first (docx-body off))))))
+
+(test-case "space chosen by hand is written, and the line spacing beside it stays"
+  (define d (opened (p "<w:pPr><w:spacing w:before=\"100\" w:line=\"360\"/></w:pPr>" (r "One"))))
+  (define after (said-of d 3 '(word-spacing 240 #f)))
+  (check-equal? (its after 3 'space-before) 16)
+  (check-equal? (its after 3 'word-line-spacing) '(360 "auto")))

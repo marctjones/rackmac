@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list rackmac/documents rackmac/shell rackmac/text "typing.rkt")
-(provide add-commands! add-command! commit! ends-in breaks-of)
+(provide add-commands! add-command! commit! chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
@@ -18,8 +18,8 @@
   (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
 
-(define (add-command! here name title help run keys group order)
-  (register! 'command name (make-command name run #:title title #:help help #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
+(define (add-command! here name title help run keys group order #:arguments [arguments '()])
+  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
   (register! 'menu-item name (menu-item name 'word-format group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 

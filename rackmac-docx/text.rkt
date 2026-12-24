@@ -30,6 +30,7 @@
 ;;                                    change: what is in a content control or in a table in a cell, has a content control in it, or part of a field; and all of a
 ;;                                    document that is signed or restricted, or whose changes are to be tracked
 ;;   word-style                       the style's id
+;;   word-spacing                     (list before after), twips or #f: the space round it that was chosen by hand since the file was read. The reader never says it
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
 ;;   word-next                        what the break of a new paragraph after this one says, as a list of pairs, when its style asks for another style
 ;;   word-outline                     the paragraph's heading level, also where it has no words to be a 'heading

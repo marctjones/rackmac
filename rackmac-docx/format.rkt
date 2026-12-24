@@ -26,6 +26,7 @@
          style-id-for paragraph-style-ids set-paragraph-style
          list-kind-of toggle-list change-list-level set-hyperlink hyperlink-at
          add-list-definition find-num num-level-kind        ; for looks.rkt
+         with-link-rel                                      ; for write.rkt
          (struct-out para-state))
 
 ;; ---- reading the document ----------------------------------------------------------------------

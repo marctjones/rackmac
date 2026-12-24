@@ -87,7 +87,7 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 to 4 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+**Steps 1 to 5 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
@@ -101,4 +101,7 @@ do not grow with the text's size when it is zoomed. The first three are left out
 - Until Save is tested, the file as it was read is kept in the folder `originals` of Rackmac's own data before a changed one is written over it, once for each content
   (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out after the tests. Nothing is saved when the copy cannot be made.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
-- Next: step 5.
+- Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
+  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). A new Word document has Word's usual look, but no command in the menus makes one yet:
+  New is the window's own (`rackmac-shell/window.rkt`), and a part cannot reach it.
+- Next: step 6.

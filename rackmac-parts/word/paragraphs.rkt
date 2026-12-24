@@ -19,6 +19,8 @@
   (add! 'word-numbering "Num&bered List" "Numbers the selected paragraphs, or no longer." (toggle-list 'number) "Mod+Shift+7" 40 20)
   (add! 'word-list-in "Inc&rease List Level" "Moves the selected items of a list one level in." (change-level 1) "Mod+]" 40 30)
   (add! 'word-list-out "D&ecrease List Level" "Moves the selected items of a list one level out." (change-level -1) "Mod+[" 40 40)
+  (add! 'word-space-before "Space Be&fore" "Puts a line's space before the selected paragraphs, or takes it away." (toggle-space 'space-before "Space Before") #f 50 10)
+  (add! 'word-space-after "Space Aft&er" "Puts a line's space after the selected paragraphs, or takes it away." (toggle-space 'space-after "Space After") #f 50 20)
   (register! 'toolbar-item 'word-bullets (toolbar-item 'word-bullets 'text-bullet-list 30 30) #:scope here))
 
 (define (said document at) (property-set-at (document-properties document) at))
@@ -96,6 +98,23 @@
         (define next (if (null? ranges) to (first (first ranges))))
         (append (if (< at next) (list (cons at next)) '())
                 (if (null? ranges) '() (loop (second (first ranges)) (rest ranges)))))))
+
+;; ---- the space round a paragraph ----------------------------------------------------------------------
+
+;; 12 points or nothing. What was chosen is said in 'word-spacing too: only that is written in the file, for the space that shows also
+;; depends on the paragraphs beside it.
+(define ((toggle-space key label) ctx)
+  (define ends (chosen ctx))
+  (define (place document end) (if (eq? key 'space-before) (first (breaks-of document end)) end))
+  (define on? (for/and ([end (in-list ends)]) (hash-ref (said (context-value ctx) (place (context-value ctx) end)) key #f)))
+  (change-paragraphs! ctx label ends
+    (lambda (document end)
+      (define before (or (hash-ref (said document end) 'word-spacing #f) '(#f #f)))
+      (define twips (if on? 0 240))
+      (define spacing (if (eq? key 'space-before) (list twips (second before)) (list (first before) twips)))
+      (define at (place document end))
+      (values (append (if on? '() (list (list at (add1 at) key 16))) (list (list end (add1 end) 'word-spacing spacing)))
+              (if on? (list (list at (add1 at) key)) '())))))
 
 ;; ---- lists ------------------------------------------------------------------------------------------
 
