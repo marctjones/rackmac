@@ -40,7 +40,7 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 | Boundary | What crosses it | Threat | Controls | Open issues |
 |---|---|---|---|---|
 | Document to parser | Bytes of Markdown, Word, PDF, CSV, settings | Code runs on open; a parser exhausts memory or time; a link runs a program | Opening a document runs nothing; settings are parsed, never evaluated; link schemes are allow-listed with no shell; raw HTML dropped; remote pictures never fetched | docx size limits #861; local-program links #862; hostile-input tests for XML |
-| Extension to kernel | Extension code and its callbacks | A mistake reaches files, other extensions or private data; a loop or leak freezes the editor | The four layers, a data manifest, consent pinned to content hash, capabilities as values, one owned invoker, limits (docs/TRUST.md) | Core 4 milestone: #908 to #911, #857, #860, #134 |
+| Extension to kernel | Extension code and its callbacks | A mistake reaches files, other extensions or private data; a loop or leak freezes the editor | A manifest as data, approval of exactly these files, grants as values, a compartment with limits for each part, one owned invoker (docs/KERNEL.md §9) | Core 4 milestone: #908 to #911, #857, #860, #134 |
 | Kernel to Rally and native code | Callbacks from the platform; foreign calls in Rally's hosts and `rally-platform` | A callback runs without its owner's limits; a foreign-call bug corrupts memory | Foreign calls only in Rally's `host/` and `rally-platform`; one guarded invoker for every host callback | rally #117, #118 |
 | App to operating system | File writes, processes, opening files and links, the clipboard | A partial write loses a document; a shell string is injected; a file opens a program | Atomic saves that keep permissions; every subprocess takes an argument vector, never a shell string; the recovery store is 0700/0600; no telemetry and no network client | flush before rename #865; recovery retention #869 |
 | Build to shipped app | Racket, packages, CI actions, the macOS bundle | A tampered dependency or an unsigned app | Standard Racket distribution only, no new dependencies without the owner's approval; CI is manual-only | action pins and dependency record #864; signing and notarization #676 |
@@ -62,14 +62,10 @@ trust. A trusted extension, like an Emacs package, can do anything the person ca
 
 ## Known gaps
 
-The current core on `develop` (`rackmac/*.rkt`, frozen since 2026-12-21 and replaced by the new kernel) has a
-capability guard for third-party extensions that is **not a security boundary**. It is a per-thread filter on files
-and the network and was bypassed in seven ways by test extensions in the evaluation of 2026-12-21: #851 to #856,
-with #857 for limits. Its header comment (`rackmac/capabilities.rkt`) describes it as enforcement; the comments in
-`rackmac/owner.rkt` and `rackmac/eval.rkt` ("hygiene, not a sandbox") are the accurate ones. Because the old core is
-frozen and is deleted at the cut, those comments are not being rewritten; this page is the correction (#859).
+**A part's compartment protects against mistakes, and not against a program that means harm.** A part gets only what it asked for and the person allowed, and it can be ended. But it runs inside
+Rackmac's own process. Until a part can have a process of its own in the system's sandbox (#911), turn on only parts from people you trust. A part with `(view elements)` or `(full)` can do more
+than its list says, and the approval says so.
 
-No third-party extension exists and there is no way to install one, so nobody is exposed through this today. Do not
-run extension code you would not run as your own until docs/TRUST.md's Core 4 milestone has landed.
+The old core (`rackmac/`, frozen and not in use) has a guard for extensions that is no security boundary: it was got round in seven ways (#851 to #856, #859). It is deleted at the cut (#907).
 
 The app bundle is not signed or notarized (#676), and Rackmac has no licence file yet (#863).

@@ -10,9 +10,11 @@ Work goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kerne
 file what Rally gets wrong in Rally's repository. The old core, `rackmac/` and `main.rkt`, is frozen and
 does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is frozen").
 
-- Product and rules: `docs/PRODUCT.md` and `docs/DEVELOPMENT.md`. The new core: `docs/ARCHITECTURE.md`, `docs/KERNEL.md`.
-- Finding your way: `racket tools/module-map.rkt map --brief [PREFIX]`, then `deps FILE`, `impact FILE` and
-  `who-uses NAME`; the LSP tool (racket-langserver) for definitions and references.
+- How the code fits together and where a change belongs: `docs/guide/rackmac.scrbl`. Making a part: `docs/guide/parts.scrbl`.
+- What people see and press follows `docs/PRODUCT.md`, "The interface"; the other rules are in `docs/DEVELOPMENT.md`. The architecture in short:
+  `docs/ARCHITECTURE.md`; the kernel: `docs/KERNEL.md`.
+- Finding your way: the LSP tool (racket-langserver) and `git grep`. For the kernel, the format libraries and Rally, also
+  `racket tools/module-map.rkt map --brief [PREFIX]`, `deps FILE`, `impact FILE` and `who-uses NAME`; it does not know the shell, the elements or the parts.
 - Racket 9.3 is installed. Never build or install Racket.
 
 ## How work is done
@@ -31,7 +33,7 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 - When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
 - Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
 - A test run uses `raco test tests/<file>.rkt`; `racket tests/<file>.rkt` exits 0 on failure.
-- A test that reads a setting or makes temporary files requires `tests/isolated-home.rkt` right after `no-front.rkt`.
+- A test that reads a setting or makes temporary files requires `rackmac-shell/tests/isolated.rkt` first (old core: `tests/isolated-home.rkt` right after `no-front.rkt`).
 - Don't build or test while an Excise performance test is running.
 
 ## Never

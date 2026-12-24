@@ -11,7 +11,7 @@ are in [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md); this page is the rest._
   it, and Time gets a rule for when the window may stop waiting.
 - **Rackmac should not become a UI framework.** Rally draws; Rackmac says what there is. What Rackmac owns is documents, commands, the registry, undo,
   trust, and the file formats.
-- **Two parts of the specifications are better dropped than built**: a drawing interface for things inside text, and saving as a replaceable service. _([FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.2 now proposes otherwise.)_
+- **Two parts of the specifications are better dropped than built**: a drawing interface for things inside text, and saving as a replaceable service. _(FREEDOM-AND-TEXT.md (git history) §5.2 now proposes otherwise.)_
   The grid view of TABULAR-MODE-DESIGN.md, a native Mac control, gives way to Rally's grid.
 - **One danger found on the way:** unloading an extension while its background work runs may freeze Rackmac (#935).
 - **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor. Marc chose to put Word ahead of the Library (entry 20).
@@ -27,7 +27,7 @@ Emacs can be changed everywhere because everything is a command or a value that 
 3. **A replaceable service has to earn it.** A slot costs a contract, versions, state that survives a swap, and tests (SERVICES.md §9).
    Rule proposed: write each part as one plain function of its entries first, and make it a service when a second provider is really
    wanted. The picker, keys and asker clearly qualify, as Emacs shows. Menus, toolbar, status and panels are services already and stay.
-   Settings pages, Explain and recording start as functions. [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.2 proposes that such functions have a name in the
+   Settings pages, Explain and recording start as functions. FREEDOM-AND-TEXT.md (git history) §5.2 proposes that such functions have a name in the
    registry, so that a person's own code can replace or wrap them from the first day.
 4. **What is missing in Rally is asked of Rally**, and not built beside it here.
 
@@ -146,7 +146,7 @@ To be done with the work they belong to, not before it is agreed.
 | ARCHITECTURE §5 | What Rally "supplies", as wishes | It has all of them. Say what is used, and point to Rally's manual |
 | PRESENTATIONS §9.2 | Drawing inside text | As in section 4 |
 | SERVICES §7.8, 7.10, 7.11 | Settings pages, Explain and recording are services | Functions first |
-| SERVICES §7.9 | Save and recovery are a replaceable service | Not a service. Rally's `document-set` does it, and losing work is no place for a swap. `restorer` entries stay. _([FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.2 now proposes otherwise.)_ |
+| SERVICES §7.9 | Save and recovery are a replaceable service | Not a service. Rally's `document-set` does it, and losing work is no place for a swap. `restorer` entries stay. _(FREEDOM-AND-TEXT.md (git history) §5.2 now proposes otherwise.)_ |
 | KERNEL §3.3, 3.7, 4.1, 4.6, 10.1, 10.2 | Kinds, text change, filters, the loop, the gate | As in section 4 |
 | PRODUCT, "The interface" | Controls are drawn with `racket/draw` | Rally draws them, with Skia |
 | PRODUCT, "Not a Word replacement" | No page layout | Until the fuller editor (entry 19) |
