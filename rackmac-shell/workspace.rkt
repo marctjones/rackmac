@@ -222,7 +222,8 @@
           (show-latest!)))
 
 ;; The same for a key or a click in a menu. After a while the window goes on without the answer, so that Stop can still be reached
-;; (stop.rkt), and gives 'running. What the command changes is shown when it has, and a failure is told as a message then.
+;; (stop.rkt), and gives 'running. What the command changes is shown when it has. A failure is told as a message and gives 'failed: whoever calls
+;; this is a callback of Rally's, where an exception would only be logged.
 (define patience 0.25)   ; seconds
 (define (run-from-window! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
@@ -234,12 +235,17 @@
                         (handle-evt gone-on
                                     (lambda (_)
                                       (if (exn? outcome)
-                                          (arrange! (message-change (make-message (exn-message outcome) #:level 'error)))
+                                          (arrange! (failure-told outcome))
                                           (signal-post! news (list outcome)))))))))
   (define outcome (sync/timeout patience answer))
   (unless outcome (semaphore-post gone-on))
   (show-latest!)
-  (if (exn? outcome) (raise outcome) (or outcome 'running)))
+  (cond [(exn? outcome) (change-workspace! (failure-told outcome)) 'failed]
+        [else (or outcome 'running)]))
+;; In the command's own words, without the name of its part.
+(define (failure-told e)
+  (define cause (and (exn:fail:kernel:owner? e) (exn:fail:kernel:owner-cause e)))
+  (message-change (make-message (exn-message (if (exn? cause) cause e)) #:level 'error)))
 
 ;; For a menu or a key: what has the keyboard may do some commands itself, as a panel finds in its own rows. focus-commands says which,
 ;; by name, and takes the place of what was said before.
