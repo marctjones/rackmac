@@ -1,15 +1,16 @@
 #lang racket/base
-;; Layers of trust: whose code is running, and what it registered (docs/KERNEL.md §9). Making an owner and running code
-;; as one are the kernel's alone: nothing here takes an owner from an extension to act in its name.
+;; Owners: whose code is running, what it registered and what it was given (docs/KERNEL.md §9). Making an owner and running
+;; code as one are the kernel's alone: nothing here takes an owner from a part to act in its name.
 (require racket/contract/base
-         "private/ambient.rkt" "private/capability.rkt" "private/errors.rkt" "private/invoker.rkt" "private/register.rkt" "private/registry.rkt")
+         "private/ambient.rkt" "private/errors.rkt" "private/grant.rkt" "private/invoker.rkt" "private/register.rkt" "private/registry.rkt")
 
 (provide
  (contract-out
   [owner? (-> any/c boolean?)]
   [owner-id (-> owner? symbol?)]
-  [owner-layer (-> owner? (or/c 'kernel 'service 'trusted 'confined))]
-  [owner-builtin? (-> owner? boolean?)]
+  [owner-from (-> owner? (or/c 'kernel 'person 'installed 'shipped))]
+  [owner-requests (-> owner? (listof known-request?))]
+  [holds? (-> owner? known-request? boolean?)]
   [owner-source (-> owner? any/c)]
   [owner-rank (-> owner? exact-nonnegative-integer?)]
   [rename owner-now current-owner (-> owner?)]
@@ -22,7 +23,10 @@
   [loaded-owners (-> (listof owner?))]
   [owner-entries (-> owner? (listof entry?))]
   [turned-off? (-> symbol? boolean?)]
-  [capability? (-> any/c boolean?)]
+  [turn-on! (-> symbol? void?)]
+  [grant? (-> any/c boolean?)]
+  [grant-request (-> grant? known-request?)]
+  [rename known-request? request? (-> any/c boolean?)]
   [exn:fail:kernel? (-> any/c boolean?)]
   [exn:fail:kernel:stale? (-> any/c boolean?)]
   [exn:fail:kernel:unknown? (-> any/c boolean?)]
@@ -33,3 +37,5 @@
 
 ;; A reader only: the parameter itself could be set.
 (define (owner-now) (current-owner))
+;; What it was given, for the list of parts and Explain. The kernel and the person are held to no list, and have none.
+(define (owner-requests o) (hash-keys (owner-grants o)))

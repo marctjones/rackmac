@@ -27,7 +27,7 @@
 (define (raise-unrecordable fmt . args) (raise (exn:fail:kernel (apply format fmt args) (current-continuation-marks))))
 
 (define (invocation->step inv)
-  (match-define (invocation name arguments ctx key) inv)
+  (match-define (invocation name arguments ctx key _by) inv)
   (define w (context-workspace ctx))
   (define step
     (cond

@@ -102,7 +102,7 @@ built-in list, launch points, undoable registrations, hooks, doors):
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
 - `rackmac-kernel/` (docs/KERNEL.md, Core 1) is the new core: values, transactions, presentations, commands, the registry
-  and scope, layers of trust, and time, with no window and no other dependency than rally-text. Nothing in `rackmac/`
+  and scope, parts and grants, and time, with no window and no other dependency than rally-text. Nothing in `rackmac/`
   may require it, nor it `rackmac/` (`tools/layers.rkt`). `raco test rackmac-kernel` runs its tests; they need rackcheck
   and `rackmac-lens`. Two of them are gates: every export has a contract and a manual entry with a running example
   (`rackmac-kernel/tests/interface-test.rkt`), and the order of the modules and the three boxes of state are fixed

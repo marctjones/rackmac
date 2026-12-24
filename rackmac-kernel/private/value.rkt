@@ -28,13 +28,14 @@
   (document-encode document)     ; -> bytes?
   (document-summary document))   ; -> string?, one line
 
-(struct document-kind (name parent value/c decode empty files examples doc round-trip type generator place-message)
+;; methods: for a kind that a part defines, its functions by name (part-kind.rkt); else #f, and its values have their own.
+(struct document-kind (name parent value/c decode empty files examples doc round-trip type generator place-message methods)
   #:transparent)
 
 (define (make-document-kind name #:value/c value/c #:decode decode #:empty empty #:examples examples #:doc doc
                             #:parent [parent #f] #:files [files '()] #:round-trip [round-trip 'exact] #:type [type #f]
                             #:generator [generator #f] #:place-message [place-message #f])
-  (define kind (document-kind name parent value/c decode empty files examples doc round-trip type generator place-message))
+  (define kind (document-kind name parent value/c decode empty files examples doc round-trip type generator place-message #f))
   (for ([e (in-list (cons (empty) examples))])
     (define problem (document-kind-problem kind e))
     (when problem (raise-arguments-error 'make-document-kind problem "kind" name "example" e)))

@@ -7,9 +7,12 @@
 ;; made with it may run the part's code in whoever holds the value (no struct property, no generic interface).
 (require (for-syntax racket/base)
          (only-in "../private/compartment.rkt" start-work)
+         "../private/part-doors.rkt"
          ;; Required so that they are there to be attached to a part's namespace with this module.
          (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt"))
 (provide (rename-out [#%plain-module-begin #%module-begin] [part-require require])
+         ;; What the kernel gives: names, services, commands, grants (REDESIGN.md §3.4).
+         (all-from-out "../private/part-doors.rkt")
          provide struct-out all-defined-out rename-out except-out
          #%app #%datum quote quasiquote unquote unquote-splicing
          define define-values lambda λ case-lambda let let* letrec let-values let*-values letrec-values

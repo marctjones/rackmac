@@ -1,31 +1,18 @@
 #lang racket/base
 ;; Committing: the only way the running editor's state changes (docs/KERNEL.md §4.4 to §4.6), and Stop's rollback (§10.3).
 (require racket/contract/base racket/match racket/treelist
-         "ambient.rkt" "change.rkt" "errors.rkt" "invoker.rkt" "kinds.rkt" "kstate.rkt" "registry.rkt" "resolve.rkt"
+         "ambient.rkt" "change.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "kinds.rkt" "kstate.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "transaction.rkt" "value.rkt")
-(provide commit! commit-on-loop! call-on-loop-thread on-loop? recent-commits recent-runs last-run allocate-run! record-run! roll-back-run!)
-
-;; Which thread is the loop's: a cell no other thread inherits.
-(define loop-cell (make-thread-cell #f))
-(define (on-loop?) (thread-cell-ref loop-cell))
-(define (call-on-loop-thread thunk) (thread-cell-set! loop-cell #t) (thunk))
+(provide commit! commit-on-loop! recent-commits recent-runs last-run allocate-run! record-run! roll-back-run!)
 
 (define (as-list v) (if (list? v) v (list v)))
 
-;; From a command's body, a hook or a listener. A confined body's thread hands the commit to the loop, which waits for it.
+;; From a command's body, a hook or a listener.
 (define (commit! txs)
-  (cond
-    [(on-loop?) (commit-on-loop! (as-list txs) (current-run))]
-    [(current-door) => (lambda (door)
-                         (define run (current-run))
-                         (door-call door (lambda () (if (on-loop?) (commit-on-loop! (as-list txs) run) (raise-off-loop)))))]
-    [else (raise-off-loop)]))
-(define (raise-off-loop)
-  (raise-refused "commit!: only a running command commits directly; a task or another thread uses task-commit!"))
+  (unless (on-loop?) (raise-refused "commit!: only a running command commits directly; a task or another thread uses task-commit!"))
+  (commit-on-loop! (as-list txs) (current-run)))
 
 (define depth-limit 20)
-(define commit-depth (make-parameter 0))   ; commits inside listeners
-(define filtering? (make-parameter #f))
 
 ;; run: the active-run the transactions are made in, or #f.
 (define (commit-on-loop! txs run)
@@ -94,16 +81,16 @@
                (loop (sub1 i) (sub1 n) (cons (transaction-change tx) found))
                (loop (sub1 i) n found))])))
 
-;; A confined owner changes the document its command was run on, and may show a message. Anything else needs a capability,
-;; which the broker's own commands check (docs/TRUST.md §9).
+;; A part changes the document its command was run on, and may show a message. Another document takes a grant; opening,
+;; closing and arranging are the kernel's until the documents part has them.
 (define (check-authority tx run)
   (define o (origin-owner (transaction-origin tx)))
-  (when (eq? (owner-layer o) 'confined)
+  (when (held? o)
     (define root (transaction-root tx))
     (define change (transaction-change tx))
     (unless (or (and (message-change? change) (eq? (message-owner (message-change-message change)) o))
-                (and run (docref? root) (equal? root (active-run-document run))))
-      (raise-refused "~a is confined and may change only the document its command was run on" (owner-id o)))))
+                (and (docref? root) (or (and run (equal? root (active-run-document run))) (holds? o '(documents change)))))
+      (raise-refused "~a may change only the document its command was run on" (owner-id o)))))
 
 ;; Innermost scope first. A filter that fails was reported, and is passed over.
 (define (apply-filters tx w r)
@@ -117,9 +104,6 @@
        (cond
          [(not answer) (raise-refused "~a refused the change (~a)" (entry-key e) (owner-id o))]
          [(eq? answer tx) tx]
-         [(eq? (owner-layer o) 'confined)
-          (report! (report 'refused o (entry-key e) "a confined filter may refuse a change, not rewrite it" #f))
-          tx]
          ;; Only what is changed may be rewritten: not where, against what, or in whose name.
          [else (with-change tx (transaction-change answer))]))]))
 

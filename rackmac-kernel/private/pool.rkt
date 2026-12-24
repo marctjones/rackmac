@@ -38,9 +38,9 @@
 (define manager (call-in-kernel (lambda () (thread manage))))
 
 ;; Applies the function `name` of the module to a message in a place, and waits. A place has no guard and no limits, so
-;; only trusted code computes there (confined code gets places of its own, #911).
+;; no part computes there (a part gets places of its own, #911).
 (define (place-apply module name message)
-  (when (eq? (owner-layer (current-owner)) 'confined) (raise-refused "~a is confined and may not compute in a place" (owner-id (current-owner))))
+  (when (held? (current-owner)) (raise-refused "~a is a part and may not compute in a place" (owner-id (current-owner))))
   (unless (place-message-allowed? message) (raise-argument-error 'place-apply "place-message-allowed?" message))
   (define reply (make-async-channel))
   (thread-send manager (request (list module name message) reply (current-thread)))

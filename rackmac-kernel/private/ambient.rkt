@@ -1,36 +1,49 @@
 #lang racket/base
-;; Who is running, and in which run (docs/KERNEL.md §2 rule 4). Both are parameters, so a thread or a timer an owner
-;; starts still belongs to it. Only kernel modules can set them: the public modules export readers.
+;; Who is running, for whom, and in which run (docs/KERNEL.md §2 rule 4, §9.1). Only kernel modules can set any of it: the
+;; public modules export readers.
 (provide (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
-         owner-rank current-owner (struct-out active-run) current-run call-in-kernel)
+         held? same-owner? owner-ended? owner-rank current-owner
+         (struct-out active-run) current-run call-in-kernel
+         (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop?
+         make-clock clock-left clock-rest! clock-go-on!
+         commit-depth filtering? in-report? in-clock? carrying)
 
-;; id: symbol. layer: 'kernel 'service 'trusted 'confined. builtin?: shipped with Rackmac, which only lowers its rank.
-;; source: a path, a module path or #f. custodian: owns every thread and port of the owner's code.
-(struct owner (id layer builtin? source custodian limits)
+;; id: symbol; a part's is its manifest's. from: 'kernel, 'person, 'installed or 'shipped: where the code came from, which
+;; orders entries and is no measure of power. source: a path or #f. custodian: owns every thread and port of the owner's
+;; code. grants: request -> grant (grant.rkt). enter: the one way into a part's code, (thunk milliseconds subject) -> any;
+;; #f for the kernel and the person, which are not held to a list. ended: posted when it is ended on purpose, which tells
+;; that from the memory limit.
+(struct owner (id from source custodian limits grants enter ended)
   #:authentic
   #:property prop:custom-write (lambda (o port mode) (fprintf port "#<owner:~a>" (owner-id o))))
 
-;; memory: bytes (confined owners only). The rest are milliseconds: a confined callback, a confined command body, loading.
+;; memory: bytes. The rest are milliseconds: a callback, a command's body, loading.
 (struct limits (memory callback-ms command-ms load-ms) #:transparent)
 (define default-limits (limits (* 256 1024 1024) 100 2000 10000))
 
+;; Whether the owner is a part, and so held to its grants and limits.
+(define (held? o) (and (owner-enter o) #t))
+;; While a part is replaced by a newer copy of itself both are loaded, under one name.
+(define (same-owner? a b) (or (eq? a b) (eq? (owner-id a) (owner-id b))))
+(define (owner-ended? o) (custodian-shut-down? (owner-custodian o)))
+
 ;; The kernel's threads and places belong to this custodian, never to whoever first needed one (#866).
 (define kernel-custodian (make-custodian))
-;; What a kernel thread starts with is what held when the kernel was loaded, so none inherits an extension's owner,
-;; security guard or run from the caller that happened to start it.
+;; What a kernel thread starts with is what held when the kernel was loaded, so none inherits a part's owner, security
+;; guard or run from the caller that happened to start it.
 (define kernel-parameterization (current-parameterization))
 (define (call-in-kernel thunk)
   (call-with-parameterization kernel-parameterization
                               (lambda () (parameterize ([current-custodian kernel-custodian]) (thunk)))))
 
-(define kernel-owner (owner 'kernel 'kernel #t #f kernel-custodian default-limits))
-(define person-owner (owner 'person 'trusted #f #f (make-custodian kernel-custodian) default-limits))
+(define kernel-owner (owner 'kernel 'kernel #f kernel-custodian default-limits (hash) #f (make-semaphore)))
+;; Whose the lines of the settings document are. No code runs as the person: a person's own code is a part.
+(define person-owner (owner 'person 'person #f (make-custodian kernel-custodian) default-limits (hash) #f (make-semaphore)))
 
-;; Who wins at equal scope (§8.4). A confined owner has a built-in's rank and loses a tie to it (resolve.rkt).
+;; Who wins at equal scope (§8.4): what the person set, the person's own parts, installed ones, then shipped ones.
 (define (owner-rank o)
   (cond [(eq? o person-owner) 3]
-        [(owner-builtin? o) 0]
-        [else (case (owner-layer o) [(trusted) 2] [(service) 1] [else 0])]))
+        [else (case (owner-from o) [(person) 2] [(installed) 1] [else 0])]))
 
 (define current-owner (make-parameter kernel-owner))
 
@@ -38,3 +51,49 @@
 ;; ready once the run has been stopped, which its tasks watch.
 (struct active-run (id command event document stopped) #:authentic)
 (define current-run (make-parameter #f))
+
+;; ---- one call into another owner's code -----------------------------------------------------------
+
+;; caller: the owner that called. thread: the one the callee runs on. A thread the callee starts inherits the parameter and
+;; is not in the call, so what a visit says is true only on its own thread (visit-now). clock: the callee's time, or #f.
+;; turn?: whether the call has the loop's turn. root: the thread that the whole chain of calls began on. depth: its length.
+(struct visit (caller thread clock turn? root depth) #:authentic)
+(define current-visit (make-parameter #f))
+(define (visit-now)
+  (define v (current-visit))
+  (and v (eq? (visit-thread v) (current-thread)) v))
+;; Who called the code that is running, or #f outside a call.
+(define (caller-now) (let ([v (visit-now)]) (and v (visit-caller v))))
+
+;; Which thread is the loop's: a cell no other thread inherits. What a part does in a call from the loop happens in the
+;; loop's turn too, on a thread that the loop waits for.
+(define loop-cell (make-thread-cell #f))
+(define (loop-thread?) (thread-cell-ref loop-cell))
+(define (call-on-loop-thread thunk) (thread-cell-set! loop-cell #t) (thunk))
+(define (on-loop?) (let ([v (visit-now)]) (if v (visit-turn? v) (loop-thread?))))
+
+;; The time a call has left. It rests while another owner's code runs, which has a time of its own: so nobody pays for
+;; another's slowness, and no deadline ends another's work half-way. Written only by the thread of the call.
+(struct clock (state) #:authentic)   ; a box of (cons left since); since is #f while it rests
+(define (now) (current-inexact-monotonic-milliseconds))
+(define (make-clock ms) (clock (box (cons ms (now)))))
+(define (clock-left c)
+  (define s (unbox (clock-state c)))
+  (if (cdr s) (- (car s) (- (now) (cdr s))) (car s)))
+(define (clock-rest! c) (set-box! (clock-state c) (cons (clock-left c) #f)))
+(define (clock-go-on! c) (set-box! (clock-state c) (cons (clock-left c) (now))))
+
+;; ---- what goes along into a part ------------------------------------------------------------------
+
+;; A part's code starts from a parameterization of its own. These still hold inside it.
+(define commit-depth (make-parameter 0))   ; commits inside listeners
+(define filtering? (make-parameter #f))
+(define in-report? (make-parameter #f))
+(define in-clock? (make-parameter #f))
+;; Gives a procedure that calls a thunk with them as they are now.
+(define (carrying)
+  (define-values (run depth filter? report? clock?)
+    (values (current-run) (commit-depth) (filtering?) (in-report?) (in-clock?)))
+  (lambda (thunk)
+    (parameterize ([current-run run] [commit-depth depth] [filtering? filter?] [in-report? report?] [in-clock? clock?])
+      (thunk))))

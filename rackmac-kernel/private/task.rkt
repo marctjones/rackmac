@@ -12,10 +12,11 @@
 (define (task-done-evt t) (wrap-evt (semaphore-peek-evt (task-done t)) (lambda (_) t)))
 (define (task-cancel! t) (semaphore-post (task-cancel t)))
 
-;; thunk's thread belongs to the owner, so unloading ends it; a thread of the kernel's watches it, so that cancelling and
-;; Stop end it whatever it does, and its end is always announced. It is a parallel thread, on a processor of its own, so
-;; that a long computation takes no turns from the loop's (measured: a keystroke's 99th percentile is 0.2 ms beside one,
-;; against 1.0 ms when they share).
+;; The thread is the kernel's, and enters the owner, so unloading ends what it does; a thread of the kernel's watches it, so that cancelling and
+;; Stop end it whatever it does, and its end is always announced. The kernel's own is a parallel thread, on a processor of
+;; its own, so that a long computation takes no turns from the loop's (measured: a keystroke's 99th percentile is 0.2 ms
+;; beside one, against 1.0 ms when they share). A part's is an ordinary one: its custodian can be shut down at any time, and
+;; under a running parallel thread that can stop Racket for good (#935, rally #396).
 (define (spawn-task work #:name [name (or (object-name work) 'task)])
   (define w (current-workspace))
   (start-task (current-owner) name (lambda () (work w))))
@@ -24,7 +25,7 @@
 
 ;; then: given what the owner's thunk returned, run as the kernel.
 (define (start-task o name thunk #:after [ms 0] #:then [then void] #:run [r (current-run)])
-  (when (custodian-shut-down? (owner-custodian o)) (raise-refused "~a is not loaded" (owner-id o)))
+  (when (owner-ended? o) (raise-refused "~a is not loaded" (owner-id o)))
   (define t (task name (make-semaphore) (make-semaphore)))
   (define (work)
     (with-handlers ([exn:fail:kernel:owner? void]   ; reported by the invoker
@@ -34,7 +35,7 @@
       (parameterize ([current-run r] [current-load/use-compiled (reporting-loads o name (current-load/use-compiled))])
         (then (call-as-owner o thunk #:role 'task #:subject name)))))
   (define (watch)
-    (define worker (parameterize ([current-custodian (owner-custodian o)]) (thread work #:pool 'own)))
+    (define worker (thread work #:pool (and (not (held? o)) 'own)))
     (sync (thread-dead-evt worker)
           (semaphore-peek-evt (task-cancel t))
           (if r (active-run-stopped r) never-evt))
@@ -62,13 +63,13 @@
   (derived-spec name kind compute field debounce))
 
 (define-registry-kind derived
-  #:key symbol? #:value derived-spec? #:combine 'all #:role 'task
+  #:key symbol? #:value derived-spec? #:combine 'all #:role 'task #:access '(documents read)
   #:prepare (lambda (r e)
               (define s (entry-value e))
               (unless (kind-is-a? (derived-spec-kind s) 'text r)
                 (raise-arguments-error 'register! "a derived value is a field of a text kind" "derived value" (entry-key e) "kind" (derived-spec-kind s)))
-              (when (and (pair? (derived-spec-compute s)) (eq? (owner-layer (entry-owner e)) 'confined))
-                (raise-refused "~a is confined and may not compute in a place" (owner-id (entry-owner e))))
+              (when (and (pair? (derived-spec-compute s)) (held? (entry-owner e)))
+                (raise-refused "~a is a part and may not compute in a place" (owner-id (entry-owner e))))
               s)
   #:doc "A value computed in the background from a document, and kept in one of its fields.")
 

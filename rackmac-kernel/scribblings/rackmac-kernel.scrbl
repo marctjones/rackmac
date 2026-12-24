@@ -4,17 +4,17 @@
 
 @(define ev (make-base-eval))
 @(ev '(require rackmac-kernel racket/contract/base racket/treelist racket/list
-               (only-in rackmac-text/main selection-cursor)))
+               racket/file (only-in rackmac-text/main selection-cursor)))
 
 @title{rackmac-kernel: the kernel of Rackmac}
 @author["marctjones"]
 
 @defmodule[rackmac-kernel]
 
-The kernel is what every part of Rackmac, and every extension, is built on: documents as immutable
+The kernel is what every part of Rackmac is built on: documents as immutable
 values, one stream of @tech{transactions} that changes them, a @tech{registry} that holds everything
-extensions add, @tech{commands} with typed arguments, one rule that says which entry applies where,
-owners with layers of trust, and a loop that keeps typing fast. It has no GUI and needs only
+parts add, @tech{commands} with typed arguments, one rule that says which entry applies where,
+owners that do no more than they were given, and a loop that keeps typing fast. It has no GUI and needs only
 @racketmodname[racket/base] and the text package.
 
 Everything below is provided by @racketmodname[rackmac-kernel], and each section names a smaller
@@ -128,7 +128,8 @@ values. @racket[generator] makes a random value from a @racket[pseudo-random-gen
                            [decode procedure?] [empty (-> any/c)] [files (listof string?)]
                            [examples (non-empty-listof any/c)] [doc string?]
                            [round-trip (or/c 'exact 'lossy)] [type (or/c #f symbol?)]
-                           [generator any/c] [place-message (or/c #f procedure?)])
+                           [generator any/c] [place-message (or/c #f procedure?)]
+                           [methods (or/c #f hash?)])
             #:omit-constructor]{
 What @racket[make-document-kind] makes.
 
@@ -797,8 +798,8 @@ Something drawn for a value inside a text view, in place of its text or beside i
 
 @defmodule[rackmac-kernel/registry]
 
-The @deftech{registry} is one immutable value that holds everything extensions add: commands, keys,
-settings, document kinds and the rest. Each entry knows its owner, so unloading an extension leaves
+The @deftech{registry} is one immutable value that holds everything parts add: commands, keys,
+settings, document kinds and the rest. Each entry knows its owner, so ending a part leaves
 the registry as it was.
 
 @defform[(register! kind key value maybe-scope maybe-doc)
@@ -818,7 +819,7 @@ with the same arguments.
 ]}
 
 @defproc[(unregister! [id entry-id?]) void?]{
-Takes out an entry. An extension may take out only its own.
+Takes out an entry. A part may take out only its own.
 
 @examples[#:eval ev
 (unregister! id)
@@ -878,17 +879,24 @@ have been more, for rebuilding a menu.
 @deftogether[(
 @defform[(define-registry-kind name #:key key/c #:value value/c #:doc doc option ...)
          #:grammar [(option (code:line #:combine combine) (code:line #:role role)
-                            (code:line #:prepare prepare))]]
+                            (code:line #:prepare prepare) (code:line #:access access)
+                            (code:line #:shared? shared?))]]
 @defstruct*[registry-kind ([name symbol?] [key/c contract?] [value/c contract?]
                            [combine (or/c 'resolve 'all)] [doc string?]
                            [role (or/c 'callback 'command 'service 'data 'task)]
-                           [prepare (or/c #f procedure?)])
+                           [prepare (or/c #f procedure?)]
+                           [access (or/c 'anyone 'kernel request? procedure?)] [shared? boolean?])
             #:omit-constructor]
 )]{
 A new extension point, which others can then @racket[register!] for. Binds @racketidfont{name-kind}.
 @racket[combine] says whether the entry that applies best is used or all are. @racket[role] chooses the
-limits a confined owner's procedures get. @racket[prepare] is given the registry and the entry, and
+limits a part's procedures get. @racket[prepare] is given the registry and the entry, and
 gives the value to store or raises. When the kind's owner is unloaded, its entries go with it.
+
+@racket[access] is what a part must have been given to add an entry: nothing for @racket['anyone], a
+request, or a procedure that gives one of these for a registry and an entry; for @racket['kernel] no part
+may. Whoever has a name first has it: a part that registers it too, in any scope, needs the grant
+@racket[(replace (_kind _name))], unless the kind is @racket[shared?] or all its entries apply.
 
 @examples[#:eval ev
 (define-registry-kind greeting #:key symbol? #:value string? #:doc "Words to start a letter with.")
@@ -915,29 +923,103 @@ of another entry, which its key names; its value is given the procedure and give
 
 @deftogether[(
 @defstruct*[service-slot ([name symbol?] [contract contract?] [default any/c]
-                          [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?])]
-@defstruct*[provider ([name symbol?] [implementation any/c] [title string?])]
+                          [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
+                          [operations (hash/c symbol? operation?)] [cell any/c])
+            #:omit-constructor]
+@defproc[(make-service-slot [name symbol?] [contract contract?] [default any/c] [#:doc doc string?]
+                            [#:deadline deadline (and/c real? positive?) 20]
+                            [#:scopes scopes (listof symbol?) '(everywhere)]
+                            [#:operations operations (hash/c symbol? operation?) (hasheq)]
+                            [#:cell-form form (or/c #f 'any 'list 'vector 'treelist 'hash 'string 'symbol 'number 'boolean) #f]
+                            [#:cell-value value any/c #f])
+         service-slot?]
+@defstruct*[operation ([needs (or/c #f 'anyone request?)] [kept? boolean?])]
+@defstruct*[provider ([name symbol?] [implementation any/c] [title string?] [cell-grant any/c])
+            #:omit-constructor]
+@defproc[(make-provider [name symbol?] [implementation any/c] [title string?]) provider?]
 @defproc[(service-ref [name symbol?] [chain scope-chain?]) any/c]
 )]{
-A @deftech{service} is one procedure that can be replaced as a whole. A slot declares it, with a
+A @deftech{service} is one procedure, or a hash of them by operation, that can be replaced as a whole. A slot declares it, with a
 contract and the provider that is always there; others are offered as entries of the kind
 @racket['service], and the person's setting @racketidfont{services.name} chooses. A provider that
 raises, breaks the contract or takes longer than the deadline, in milliseconds, is passed over for the
-default, and after three failures it is set aside. Only trusted code may register either.
+default, and after three failures it is set aside. A part offers a provider only with the grant
+@racket[(provide _name)], and only the kernel declares a slot.
+
+An @racket[operation] says what a part must have been given to call it: @racket[(call (service _name))] when
+@racket[needs] is @racket[#f]. @racket[kept?] is false for an operation that only reads.
 
 @examples[#:eval ev
 (register! 'service-slot 'spell
-           (service-slot 'spell (-> string? boolean?) (lambda (word) #t) 100 '(everywhere)
-                         "Says whether a word is spelt well."))
+           (make-service-slot 'spell (-> string? boolean?) (lambda (word) #t) #:deadline 100
+                              #:doc "Says whether a word is spelt well."))
 (register! 'setting 'services.spell
            (make-setting-spec 'services.spell symbol? 'default #:doc "The speller."))
 (register! 'service 'spell
-           (provider 'strict (lambda (word) (equal? word "word")) "Strict"))
+           (make-provider 'strict (lambda (word) (equal? word "word")) "Strict"))
 ((service-ref 'spell (context-scope (here))) "wrod")
 (task-commit! (make-transaction settings-docref (setting-change 'services.spell 'strict)
                                 #:base (root-version (current-workspace) settings-docref)))
 ((service-ref 'spell (context-scope (here))) "wrod")
 (service-slot-doc (entry-value (registry-lookup 'service-slot 'clock)))
+(operation-kept? (operation 'anyone #f))
+]}
+
+@deftogether[(
+@defproc[(appoint-provider! [o owner?] [service symbol?] [#:on-trial? on-trial? boolean? #t]) void?]
+@defproc[(appointed-provider [service symbol?]) (or/c #f owner?)]
+@defproc[(accept-provider! [service symbol?]) void?]
+@defproc[(restore-provider! [o owner?] [service symbol?]) (listof refused-call?)]
+@defstruct*[refused-call ([call any/c] [reason exn?]) #:omit-constructor]
+)]{
+A service with a @racket[_cell-form] keeps its value in the kernel, so the value stays while the part that
+provides the service is replaced. It has one provider, which the kernel appoints; there is no default, and a
+failure goes to the caller. The part must offer the service and hold the grant to provide it. On trial, the
+value from before and the calls from then on are kept: @racket[accept-provider!] drops them, and
+@racket[restore-provider!] gives the service back to an earlier provider, which plays the calls again from the
+value of before. It gives the calls that no longer fit; the trial goes on until @racket[accept-provider!].
+
+@examples[#:eval ev
+(define shelf-home (make-temporary-directory))
+(define (write-shelf! id)
+  (define folder (build-path shelf-home (symbol->string id)))
+  (make-directory folder)
+  (with-output-to-file (build-path folder "part.rktd")
+    (lambda () (write `(part 1 (id ,id) (provides (service shelf))))))
+  (with-output-to-file (build-path folder "main.rkt")
+    (lambda ()
+      (displayln "#lang rackmac/part")
+      (for-each writeln
+                '((provide start)
+                  (define (start granted)
+                    (define cell
+                      (provide-service! 'shelf
+                                        #:add (lambda (n) (cell-swap! cell (cell-ref cell) (cons n (cell-ref cell))))
+                                        #:all (lambda () (cell-ref cell))))
+                    (void))))))
+  folder)
+(register! 'service-slot 'shelf
+           (make-service-slot 'shelf hash? #f #:deadline 200 #:doc "Keeps numbers."
+                              #:operations (hasheq 'all (operation #f #f))
+                              #:cell-form 'list #:cell-value '()))
+(define (load-shelf id)
+  (define folder (write-shelf! id))
+  (define-values (manifest hash) (read-part-manifest folder))
+  (load-part! folder #:approval (make-approval hash id '((provide shelf)))))
+(define old-shelf (load-shelf 'old-shelf))
+(define new-shelf (load-shelf 'new-shelf))
+(define (shelf operation . arguments)
+  (apply (hash-ref (service-ref 'shelf (context-scope (here))) operation) arguments))
+(appoint-provider! (part-owner old-shelf) 'shelf #:on-trial? #f)
+(shelf 'add 1)
+(appoint-provider! (part-owner new-shelf) 'shelf)
+(shelf 'add 2)
+(owner-id (appointed-provider 'shelf))
+(map refused-call-reason (restore-provider! (part-owner old-shelf) 'shelf))
+(accept-provider! 'shelf)
+(shelf 'all)
+(for-each end-part! (list old-shelf new-shelf))
+(delete-directory/files shelf-home)
 ]}
 
 @deftogether[(
@@ -963,8 +1045,8 @@ What went wrong, and in whose code, newest first. The service @racketidfont{repo
 @defmodule[rackmac-kernel/scope]
 
 A @deftech{scope} says where an entry applies. One rule finds the entry to use anywhere: the narrowest
-scope wins; in the same scope, the person's own entry, then an extension's, then a service's, then the
-kernel's; and then the newest.
+scope wins; in the same scope, what the person set, then the person's own parts, then installed ones, then
+shipped ones and the kernel; and then the newest.
 
 @deftogether[(
 @defstruct*[scope ([level (or/c 'region 'document 'mode 'kind 'folder 'everywhere)] [value any/c]
@@ -1170,10 +1252,10 @@ greyed out.
 @defproc[(make-command [name symbol?] [procedure procedure?] [#:title title string?] [#:help help string?]
                        [#:arguments arguments (listof argument?) '()]
                        [#:applies applies (-> context? any) (lambda (ctx) #t)]
-                       [#:repeatable? repeatable? boolean? #t])
+                       [#:repeatable? repeatable? boolean? #t] [#:open? open? boolean? #f])
          command?]
 @defstruct*[command ([name symbol?] [title string?] [help string?] [arguments (listof argument?)]
-                     [applies procedure?] [procedure procedure?] [repeatable? boolean?])
+                     [applies procedure?] [procedure procedure?] [repeatable? boolean?] [open? boolean?])
             #:omit-constructor]
 @defproc[(make-argument [name symbol?] [type presentation-type?] [#:prompt prompt (or/c #f string?) #f]
                         [#:default default (or/c #f (-> context? any/c)) #f]
@@ -1186,7 +1268,7 @@ greyed out.
             #:omit-constructor]
 )]{
 The same as data, for commands made by a program; @racket[register!] one as a @racket['command] under
-its own name.
+its own name. A part may run a command that is @racket[open?], its own, and those it was given.
 
 @examples[#:eval ev
 (for ([sign '("?" "!")] [name '(ask exclaim)])
@@ -1222,24 +1304,26 @@ comes first.
 @deftogether[(
 @defproc[(make-context [w workspace?] [#:view view (or/c #f view-id?) (workspace-focus w)]
                        [#:subject subject subject? no-subject] [#:source source symbol? 'script]
-                       [#:extend? extend? boolean? #f]
-                       [#:capabilities capabilities (listof capability?) '()])
+                       [#:extend? extend? boolean? #f])
          context?]
 @defstruct*[context ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f docref?)]
                      [subject subject?] [scope scope-chain?]
                      [source (or/c 'key 'menu 'palette 'toolbar 'context-menu 'script 'replay 'follow-up)]
-                     [extend? boolean?] [capabilities (listof capability?)]
+                     [extend? boolean?] [caller symbol?]
                      [run (or/c #f exact-nonnegative-integer?)] [addresses hash?])
             #:omit-constructor]
 )]{
 Everything a command is told, as a value: there is no current document or current window to ask for.
-@racket[extend?] says that Shift was held, so that a motion extends the selection.
+@racket[extend?] says that Shift was held, so that a motion extends the selection. @racket[caller] is
+@racket['person], @racket['kernel] or the name of the part that asked. A part without the grant
+@racket[(documents read)] is given a workspace with the one document of the context.
 
 @examples[#:eval ev
 (define ctx (here))
 (equal? (context-document ctx) note)
 (context-source ctx)
 (context-extend? ctx)
+(context-caller ctx)
 ]}
 
 @deftogether[(
@@ -1292,7 +1376,8 @@ cancelled
 @defproc[(make-invocation [command symbol?] [ctx context?] [#:arguments arguments list? '()]
                           [#:key key (or/c #f key-chord?) #f])
          invocation?]
-@defstruct*[invocation ([command symbol?] [arguments list?] [context context?] [key (or/c #f key-chord?)])
+@defstruct*[invocation ([command symbol?] [arguments list?] [context context?] [key (or/c #f key-chord?)]
+                        [by owner?])
             #:omit-constructor]
 @defstruct*[invocation-template ([command symbol?] [arguments list?])]
 )]{
@@ -1346,9 +1431,10 @@ A @deftech{hook} is a named moment that is not a change to a document. (To hear 
 @defproc[(run-hook [name symbol?] [argument any/c] ...) void?]
 )]{
 Declares a hook, adds a procedure to one, and calls every procedure of one in the order they were
-added. A procedure that cannot take the arguments is refused when it is added. To add to a hook of an
-extension that may load later, name the extension with @racket[#:declared-by]. A procedure that raises
-is reported and the others still run. An extension may run only the hooks it declared.
+added. A procedure that cannot take the arguments is refused when it is added. To add to a hook of a
+part that may load later, name it with @racket[#:declared-by]. A procedure that raises
+is reported and the others still run. A part may run only the hooks it declared, and needs the grant
+@racket[(wrap (hook _name))] to hear another's.
 
 @examples[#:eval ev
 (define-hook letter-sent [to string?] #:doc "A letter left the building.")
@@ -1360,34 +1446,32 @@ is reported and the others still run. An extension may run only the hooks it dec
 ]}
 
 @; ===================================================================================================
-@section[#:tag "owners"]{Owners and trust}
+@section[#:tag "owners"]{Owners and grants}
 
 @defmodule[rackmac-kernel/owner]
 
-Every piece of code runs as an @deftech{owner}: the kernel, a service, the person, or an extension.
-A @emph{trusted} extension can do what the program can. A @emph{confined} one is given no files,
-network or programs, may change only the document its command was run on, and has limits on its memory
-and time.
+Every piece of code runs as an @deftech{owner}: the kernel or a part. A part does only what it was
+given: a @deftech{grant} is one thing it may do, which its manifest asked for and the person approved. It has
+limits on its memory and time, and may change only the document its command was run on unless a grant says more.
 
 @deftogether[(
 @defproc[(owner? [v any/c]) boolean?]
 @defproc[(current-owner) owner?]
 @defthing[person-owner owner?]
 @defproc[(owner-id [o owner?]) symbol?]
-@defproc[(owner-layer [o owner?]) (or/c 'kernel 'service 'trusted 'confined)]
-@defproc[(owner-builtin? [o owner?]) boolean?]
+@defproc[(owner-from [o owner?]) (or/c 'kernel 'person 'installed 'shipped)]
 @defproc[(owner-source [o owner?]) any/c]
 @defproc[(owner-rank [o owner?]) exact-nonnegative-integer?]
 )]{
 Whose code is running, the owner of what the person sets, and what is known of an owner. A higher rank
-wins between entries of the same scope. Code cannot choose whom it runs as.
+wins between entries of the same scope. Where a part came from decides its rank and nothing about what it may
+do. Code cannot choose whom it runs as.
 
 @examples[#:eval ev
 (owner? person-owner)
 (owner-id (current-owner))
-(owner-layer person-owner)
+(owner-from person-owner)
 (owner-source person-owner)
-(owner-builtin? (current-owner))
 (> (owner-rank person-owner) (owner-rank (current-owner)))
 ]}
 
@@ -1396,14 +1480,17 @@ wins between entries of the same scope. Code cannot choose whom it runs as.
 @defproc[(owner-entries [o owner?]) (listof entry?)]
 @defproc[(unload-owner! [o owner?]) void?]
 @defproc[(turned-off? [id symbol?]) boolean?]
+@defproc[(turn-on! [id symbol?]) void?]
 )]{
 The owners that are loaded; what one has registered; taking one away, with its entries, its threads and
-its fields in documents; and whether an extension was turned off because it failed too often.
+its fields in documents; and whether a part was turned off because it failed too often, which lasts until it
+is turned on again.
 
 @examples[#:eval ev
 (map owner-id (loaded-owners))
 (map entry-key (owner-entries person-owner))
-(turned-off? 'my-extension)
+(turned-off? 'my-part)
+(turn-on! 'my-part)
 (eval:error (unload-owner! (current-owner)))
 ]}
 
@@ -1412,7 +1499,7 @@ its fields in documents; and whether an extension was turned off because it fail
                     [command-ms (and/c real? positive?)] [load-ms (and/c real? positive?)])]
 @defthing[default-limits limits?]
 )]{
-What a confined owner gets: bytes of memory, and milliseconds for a callback, for a command and for
+What a part gets: bytes of memory, and milliseconds for a callback, for a command and for
 loading.
 
 @examples[#:eval ev
@@ -1428,12 +1515,28 @@ Whether a procedure came out of the registry, and so runs as its owner whoever c
 (owned? car)
 ]}
 
-@defproc[(capability? [v any/c]) boolean?]{
-Whether a value is a capability: a right to one folder, host or program that a person gave. None can be
-made yet; they come with the services that need them.
+@deftogether[(
+@defproc[(request? [v any/c]) boolean?]
+@defproc[(holds? [o owner?] [request request?]) boolean?]
+@defproc[(owner-requests [o owner?]) (listof request?)]
+@defproc[(grant? [v any/c]) boolean?]
+@defproc[(grant-request [g grant?]) request?]
+)]{
+A request is plain data, as a manifest writes it: @racket[(documents titles)], @racket[(documents read)],
+@racket[(documents change)], @racket[(provide _service)], @racket[(call (_kind _name))],
+@racket[(wrap (_kind _name))], @racket[(replace (_kind _name))], @racket[(view data)] and some more that nothing
+uses yet: @racket[(file _path read)], @racket[(folder _path read)], @racket[(network _host _port)],
+@racket[(program _path)], @racket[(environment _name)], @racket[(clipboard-read)], @racket[(open-with-system)],
+@racket[(view elements)], @racket[(observe-input)] and @racket[(full)]. A part's @tt{start} is given a hash from each
+request it was given to its grant. The kernel and the person hold everything and are given nothing.
 
 @examples[#:eval ev
-(capability? "/tmp")
+(request? '(documents read))
+(request? '(everything))
+(holds? (current-owner) '(documents read))
+(owner-requests (current-owner))
+(grant? '(documents read))
+(eval:error (grant-request '(documents read)))
 ]}
 
 @deftogether[(
@@ -1446,7 +1549,7 @@ made yet; they come with the services that need them.
 @defproc[(exn:fail:kernel:owner-cause [e exn:fail:kernel:owner?]) any/c]
 )]{
 The kernel's exceptions, all kinds of the first: a change made for another version; no such entry; not
-allowed; and an extension's code that failed, with whose it was and what it raised.
+allowed; and a part's code that failed, with whose it was and what it raised.
 
 @examples[#:eval ev
 (define (caught thunk) (with-handlers ([exn:fail? values]) (thunk)))
@@ -1548,7 +1651,7 @@ started it, and ends with them, with the command it was started from if that is 
 cancelled. It commits with @racket[task-commit!], which waits for the loop; the answer
 @racket['stale] means that the document moved on in a way the change cannot follow.
 
-A task loads no module: require what it uses in a module of the extension's, not lazily in the task. Racket
+A task loads no module: require what it uses in a module of its owner's, not lazily in the task. Racket
 does not guard loading between threads, so a module first needed in the background can be seen half made. One
 that is loaded there anyway is reported by name.
 
@@ -1605,27 +1708,27 @@ places run fully beside the loop, and take only messages. Confined code may not 
 ]}
 
 @; ===================================================================================================
-@section[#:tag "loader"]{Loading extensions}
+@section[#:tag "loader"]{Loading parts}
 
 @defmodule[rackmac-kernel/loader]
-
-@subsection{Parts}
 
 A part is a folder with a file @filepath{part.rktd}, its manifest, and modules in the language
 @tt{#lang rackmac/part}, which names only what is harmless. It runs in a compartment of its own, with a
 memory limit and a deadline on each call. A single module is a part too, named after its file.
 
 @defproc[(load-part! [path path-string?]
+                     [#:from from (or/c 'person 'installed 'shipped) 'installed]
+                     [#:approval approval (or/c #f approval?) #f]
                      [#:limits limits limits? default-limits]
                      [#:kept-in folder (or/c #f path-string?) #f])
          part?]{
-Reads a part as data, compiles it, runs its modules and calls its @tt{start} with its grants, which are none as
-yet. With a folder, the compiled form is kept there and used the next time if the source is the same; no part
+Reads a part as data, compiles it, runs its modules and calls its @tt{start} with its grants: what its
+manifest asks for and the approval names. An approval of other content than the part's is refused, and so is a
+part that is turned off. With a folder, the compiled form is kept there and used the next time if the source is the same; no part
 may be able to write that folder. A part that fails is ended, and the failure is raised. Only the kernel and
 services may call this.
 
 @examples[#:eval ev
-(require racket/file)
 (define part-folder (make-temporary-directory))
 (call-with-output-file (build-path part-folder "adder.rkt")
   (lambda (out)
@@ -1653,6 +1756,7 @@ what its @tt{start} returned.
 (owner-id (part-owner adder))
 (procedure? (part-started adder))
 (part? 'adder)
+((part-started adder) 1 2)
 ]}
 
 @defproc[(call-part [part part?] [proc procedure?] [arg any/c] ...
@@ -1660,7 +1764,7 @@ what its @tt{start} returned.
          any]{
 Calls a procedure of the part's as the part. When its code fails or misses the deadline, which is the part's
 limit for a callback unless it is given, this raises an exception for which @racket[exn:fail:kernel:owner?]
-holds. Called without this, a part's procedure would run as its caller.
+holds. A procedure that a part gives runs as the part without this too; this gives it another deadline.
 
 @examples[#:eval ev
 (call-part adder (part-started adder) 20 22 #:deadline-ms 50)
@@ -1679,82 +1783,45 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 ]}
 
 @deftogether[(
-@defstruct*[part-manifest ([id symbol?] [provides (listof request?)] [needs (listof request?)]
+@defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
                            [compartment (or/c 'language 'place 'process)] [main string?])
             #:omit-constructor]
-@defproc[(request? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
 )]{
-What a manifest says. A request is a list that begins with a name; what it asks for is not granted by being
-asked. Only the @racket['language] compartment is built, so a part that asks for another is not loaded. What is
+What a manifest says. What it asks for is not granted by being asked. Only the @racket['language] compartment is built, so a part that asks for another is not loaded. What is
 wrong in a manifest is an exception that names the field.
 
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
-(request? '(service picker))
 ]}
-
-@subsection{Extensions}
-
-An extension is a folder with a file @filepath{extension.rktd}, its manifest, and a main module. The
-manifest is read as plain data, before any of the extension's code is.
 
 @deftogether[(
-@defproc[(read-manifest [file path-string?]) manifest?]
-@defstruct*[manifest ([name string?] [id string?] [version string?] [api exact-positive-integer?]
-                      [main string?] [layer (or/c 'confined 'trusted)]
-                      [requests (listof capability-request?)] [source (or/c #f string?)])
-            #:omit-constructor]
-@defproc[(capability-request? [v any/c]) boolean?]
-@defproc[(exn:fail:rackmac:manifest? [v any/c]) boolean?]
-@defproc[(exn:fail:rackmac:manifest-field [e exn:fail:rackmac:manifest?]) symbol?]
+@defproc[(read-part-manifest [path path-string?]) (values part-manifest? string?)]
+@defproc[(make-approval [hash string?] [part symbol?] [grants (listof request?)]) approval?]
+@defproc[(approval? [v any/c]) boolean?]
+@defproc[(approval-hash [a approval?]) string?]
+@defproc[(approval-part [a approval?]) symbol?]
+@defproc[(approval-grants [a approval?]) (listof request?)]
 )]{
-Reads a manifest. What is wrong in one is an exception that names the field. The layer and the requests
-are what the extension asks for; whoever loads it decides.
+What a part asks for and the hash of its content, read without running anything of it; and an approval, which is
+for that content and no other, so a part that has changed is asked about again.
 
 @examples[#:eval ev
-(require racket/file)
-(define folder (make-temporary-directory))
-(define (write-manifest! . fields)
-  (call-with-output-file (build-path folder "extension.rktd") #:exists 'truncate
-    (lambda (out) (write (cons 'extension fields) out))))
-(write-manifest! '(name "Hello") '(id "hello") '(version "1.0") '(api 1)
-                 '(capabilities (network "example.com" 443)))
-(define hello (read-manifest (build-path folder "extension.rktd")))
-(manifest-layer hello)
-(manifest-main hello)
-(andmap capability-request? (manifest-requests hello))
-(write-manifest! '(name "Hello"))
-(define problem (caught (lambda () (read-manifest (build-path folder "extension.rktd")))))
-(exn:fail:rackmac:manifest? problem)
-(exn:fail:rackmac:manifest-field problem)
-]}
-
-@defproc[(load-unit! [path path-string?]
-                     [#:layer layer (or/c 'service 'trusted 'confined) 'confined]
-                     [#:limits limits limits? default-limits]
-                     [#:id id (or/c #f symbol?) #f])
-         (values owner? (or/c 'loaded (list/c 'failed string?)))]{
-Loads a folder with a manifest, or one module, as an owner of its own. Reading, expanding and running it
-all happen as that owner and inside its limits. Only its source is read, so loading again after an edit
-runs what the file says now. A unit that fails, or is stopped, leaves nothing behind. Only the kernel and services may
-call this.
-
-@examples[#:eval ev
-(call-with-output-file (build-path folder "polite.rkt")
-  (lambda (out)
-    (displayln "#lang racket/base" out)
-    (displayln "(require rackmac-kernel)" out)
-    (displayln "(define-command (greet) #:title \"Greet\" #:help \"Says hello.\" (void))" out)))
-(define-values (polite status) (load-unit! (build-path folder "polite.rkt") #:id 'polite))
-status
-(owner-layer polite)
-(map entry-key (owner-entries polite))
-(unload-owner! polite)
-(registry-lookup 'command 'greet)
-(delete-directory/files folder)
+(define asking (make-temporary-directory))
+(with-output-to-file (build-path asking "part.rktd")
+  (lambda () (write '(part 1 (id asking) (needs (documents read))))))
+(with-output-to-file (build-path asking "main.rkt")
+  (lambda () (displayln "#lang rackmac/part\n(provide start)\n(define (start granted) (hash-keys granted))")))
+(define-values (manifest hash-of-it) (read-part-manifest asking))
+(define approved (make-approval hash-of-it (part-manifest-id manifest) (part-manifest-needs manifest)))
+(list (approval? approved) (approval-part approved) (approval-grants approved))
+(equal? (approval-hash approved) hash-of-it)
+(define given (load-part! asking #:approval approved))
+(part-started given)
+(end-part! given)
+(delete-directory/files asking)
 ]}
 
 @(close-eval ev)

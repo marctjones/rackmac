@@ -2,18 +2,19 @@
 ;; Commands (docs/KERNEL.md §7): declaring one, its context, filling its arguments and describing it. Running one is the
 ;; loop's (loop.rkt).
 (require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/string
-         "ambient.rkt" "context.rkt" "errors.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
+         "ambient.rkt" "context.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
          "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "transaction.rkt" "value.rkt")
 (provide (struct-out command) make-command (struct-out argument) make-argument define-command call-command command-of
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
-         make-invocation cancelled cancelled? call-with-answers next-answer have-answers? current-answers
+         make-invocation check-may-run cancelled cancelled? call-with-answers next-answer have-answers? current-answers
          fill-arguments complete-arguments (struct-out filled) commands-for)
 
-;; repeatable?: whether Repeat may take a run of it.
-(struct command (name title help arguments applies procedure repeatable?)
+;; repeatable?: whether Repeat may take a run of it. open?: whether any part may run it, because it touches nothing but its
+;; arguments; another command takes a grant.
+(struct command (name title help arguments applies procedure repeatable? open?)
   #:transparent
-  #:guard (struct-guard/c symbol? string? string? list? procedure? procedure? boolean?))
+  #:guard (struct-guard/c symbol? string? string? list? procedure? procedure? boolean? boolean?))
 ;; type: presentation-type?. default: (context -> value) or #f, a proposed answer. many?: the argument is a list of them.
 (struct argument (name type prompt default optional? from-subject? many?)
   #:transparent
@@ -27,10 +28,10 @@
 
 (define (always _ctx) #t)
 (define (make-command name procedure #:title title #:help help #:arguments [arguments '()] #:applies [applies always]
-                      #:repeatable? [repeatable? #t])
+                      #:repeatable? [repeatable? #t] #:open? [open? #f])
   (define twice (check-duplicates (map argument-name arguments)))
   (when twice (raise-arguments-error 'make-command "an argument is declared twice" "command" name "argument" twice))
-  (command name title help arguments applies procedure repeatable?))
+  (command name title help arguments applies procedure repeatable? open?))
 
 (define-registry-kind command
   #:key symbol? #:value command? #:role 'command
@@ -49,6 +50,10 @@
 
 (define-registry-kind key-binding
   #:key key-chord? #:value invocation-template?
+  ;; The key runs it with the person's power, so a part binds its own commands and those it may run.
+  #:access (lambda (r e)
+             (define name (invocation-template-command (entry-value e)))
+             (if (own-name? r 'command name (entry-owner e)) 'anyone (name-request 'call 'command name)))
   #:doc "What a key does, in a scope.")
 
 ;; ---- define-command (§7.1) ------------------------------------------------------------------------
@@ -80,6 +85,7 @@
     [(_ (name:id a:argument-spec ...)
         (~alt (~once (~seq #:title title:expr) #:name "#:title option") (~once (~seq #:help help:expr) #:name "#:help option")
               (~optional (~seq #:applies applies:expr)) (~optional (~seq #:repeatable? repeatable:expr))
+              (~optional (~seq #:open? open:expr))
               (~optional (~seq #:scope scope:expr))) ...
         body:expr ...+)
      #:with ctx (format-id #'name "ctx" #:source #'name)
@@ -88,7 +94,7 @@
            (register!* 'command 'name
                        (make-command 'name (let ([name (lambda (ctx a.id ...) body ...)]) name)
                                      #:title title #:help help #:arguments (list a.code ...)
-                                     (~? (~@ #:applies applies)) (~? (~@ #:repeatable? repeatable)))
+                                     (~? (~@ #:applies applies)) (~? (~@ #:repeatable? repeatable)) (~? (~@ #:open? open)))
                        #:scope (~? scope everywhere) #:doc help #:site #,(site-of stx))
            (command-caller 'name)))]))
 
@@ -98,11 +104,20 @@
 (define (command-of name chain)
   (or (resolve 'command name chain) (raise-unknown "there is no command named ~a" name)))
 
+;; A command has its own owner's power, so a part may have run only its own, those it was given, and the open ones (#937).
+(define (check-may-run e by)
+  (define c (entry-value e))
+  (unless (or (same-owner? by (entry-owner e)) (command-open? c))
+    (need! by (name-request 'call 'command (command-name c)) (format "run the command ~a" (command-name c)))))
+
 ;; The command's body, with its wraps, inside whatever run is going on (§7.8): no hooks, nothing recorded, nothing
 ;; committed. Gives what it returned, as a list.
 (define (call-command name ctx arguments)
+  (define by (current-owner))
   (define e (command-of name (context-scope ctx)))
   (define c (entry-value e))
+  (check-may-run e by)
+  (define here (if (held? by) (asked-by (context-refresh ctx) by) ctx))
   (define declared (command-arguments c))
   (unless (<= (length arguments) (length declared)) (too-many c arguments))
   (define all
@@ -111,7 +126,7 @@
             [(< i (length arguments)) (check-argument c a (let ([v (list-ref arguments i)]) (if (presented? v) (presented-value v) v)))]
             [(argument-optional? a) #f]
             [else (raise-arguments-error name "an argument is missing" "argument" (argument-name a))])))
-  (body-result name (apply (wrapped-value e (command-procedure c)) ctx all)))
+  (body-result name (apply (wrapped-value e (command-procedure c)) here all)))
 
 (define (body-result name v)
   (define results (cond [(void? v) '()] [(list? v) v] [else (list v)]))
@@ -129,18 +144,22 @@
 ;; ---- context (§7.4) -------------------------------------------------------------------------------
 
 (define (make-context w #:view [view (workspace-focus w)] #:subject [subject no-subject] #:source [source 'script]
-                      #:extend? [extend? #f] #:capabilities [capabilities '()])
+                      #:extend? [extend? #f])
   (define v (and view (hash-ref (workspace-views w) view #f)))
   (when (and view (not v)) (raise-arguments-error 'make-context "there is no such view" "view" view))
-  (context w view (and v (view-state-ref v)) subject (make-scope-chain w (current-registry) view) source extend? capabilities #f (hasheq)))
+  (context w view (and v (view-state-ref v)) subject (make-scope-chain w (current-registry) view) source extend?
+           (caller-named (current-owner) source) #f (hasheq)))
+;; Who had a command run, as it is told.
+(define (caller-named by source) (if (and (not (held? by)) (memq source person-sources)) 'person (owner-id by)))
 
-;; The same context over the workspace as it is now: for a body that committed and goes on.
+;; The same context over the whole workspace as it is now: for a body that committed and goes on, and for what a part had
+;; run. The invoker cuts it down again for a callee that is a part.
 (define (context-refresh ctx)
   (define w (current-workspace))
   (define r (current-registry))
   (define chain (context-scope ctx))
   (cond
-    [(and (eq? w (scope-chain-workspace chain)) (eq? r (scope-chain-registry chain))) ctx]
+    [(and (eq? w (context-workspace ctx)) (eq? w (scope-chain-workspace chain)) (eq? r (scope-chain-registry chain))) ctx]
     [else
      (define view (and (hash-has-key? (workspace-views w) (context-view ctx)) (context-view ctx)))
      (struct-copy context ctx [workspace w] [scope (if view (make-scope-chain w r view) (root-scope-chain w r (context-document ctx)))])]))
@@ -245,10 +264,15 @@
 
 ;; ---- invocations (§7.7) ---------------------------------------------------------------------------
 
-;; Only the shell and services say that a person's key or click started something; from any other code it is a script's.
+;; What a part passes on when it has a command run: the document it was given and its own name, never the person's (docs/
+;; REDESIGN.md §3.4, rule 2).
+(define (asked-by ctx by)
+  (struct-copy context ctx [source 'script] [caller (owner-id by)] [extend? #f]))
+
+;; Only the kernel's own code says that a person's key or click started something; from a part it is a script's.
 (define (make-invocation name ctx #:arguments [arguments '()] #:key [key #f])
-  (define trusted? (memq (owner-layer (current-owner)) '(kernel service)))
-  (invocation name arguments (if trusted? ctx (context-is ctx #:source 'script)) key))
+  (define by (current-owner))
+  (invocation name arguments (if (held? by) (asked-by ctx by) ctx) key by))
 
 ;; ---- what can be done with a value (PRESENTATIONS.md §8.3) ----------------------------------------
 

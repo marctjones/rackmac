@@ -4,20 +4,23 @@
 ;; handed out here, counted and with a budget. The first line of defence is not here but in the part language, which
 ;; names only what is harmless (part/language.rkt). This stops mistakes and ordinary bad behaviour, not an attacker.
 (require (only-in racket/port open-output-nowhere) (only-in racket/string string-prefix?)
-         "ambient.rkt" "errors.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt")
 (provide make-compartment compartment? compartment-owner compartment-namespace
-         call-in-compartment call-on-account end-compartment! compartment-ended? start-work)
+         call-in-compartment call-on-account start-work)
 
-;; owner: who the part's code runs as; it has the custodian and the limits. parameterization: what its code starts with,
-;; made once. ended: posted when it is ended on purpose, which tells that from the memory limit.
-(struct compartment (owner namespace parameterization ended) #:authentic)
+;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
+;; starts with, made once.
+(struct compartment (owner namespace parameterization) #:authentic)
 
-(define (make-compartment id source namespace limits)
+;; from: 'person, 'installed or 'shipped. asked, approved: requests; what is in both is granted (grant.rkt).
+(define (make-compartment id source namespace limits #:from [from 'installed] #:asked [asked '()] #:approved [approved '()])
   (define custodian (make-custodian kernel-custodian))
   (custodian-limit-memory custodian (limits-memory limits) custodian)
-  (define o (owner id 'confined #f source custodian limits))
+  (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
+  (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
   (define crew (make-crew o))
-  (compartment o namespace (call-in-kernel (lambda () (part-parameterization o namespace crew))) (make-semaphore)))
+  (define c (compartment o namespace (call-in-kernel (lambda () (part-parameterization o namespace crew)))))
+  c)
 
 (define (part-parameterization o namespace crew)
   (define (refuse what) (raise-refused "~a was not given access to ~a" (owner-id o) what))
@@ -46,17 +49,15 @@
   (define asked (path->string (path->directory-path (simplify-path (path->complete-path path) #f))))
   (for/or ([prefix (in-list library-prefixes)]) (string-prefix? asked prefix)))
 
-(define (compartment-ended? c) (custodian-shut-down? (owner-custodian (compartment-owner c))))
-;; A part has ordinary threads only, so its custodian can be shut down under them (rally #396 is about parallel ones).
-(define (end-compartment! c)
-  (semaphore-post (compartment-ended c))
-  (custodian-shutdown-all (owner-custodian (compartment-owner c))))
-
 ;; ---- calls ----------------------------------------------------------------------------------------
 
-;; Runs the thunk as the part. Raises exn:fail:kernel:owner, already reported, when the part's code fails or is ended.
-(define (call-in-compartment c thunk #:deadline-ms [ms (limits-callback-ms (owner-limits (compartment-owner c)))] #:subject [subject #f])
-  (bounded c ms subject (compartment-parameterization c) thunk))
+;; Runs the thunk as the part, and gives what it gave, fit to cross. Raises exn:fail:kernel:owner, already reported, when the
+;; part's code fails or is ended. ms: #f for no deadline.
+(define (call-in-compartment c thunk #:deadline-ms ms #:subject [subject #f])
+  (define o (compartment-owner c))
+  (define (work)
+    (call-with-values thunk (lambda results (apply values (for/list ([v (in-list results)]) (crossing v o))))))
+  (bounded c ms subject (compartment-parameterization c) work))
 
 ;; Runs the kernel's own work for a part, such as compiling it, with the part's memory limit and a deadline, and
 ;; without its guard: a macro of the part's that never ends its expansion is the part's doing.
@@ -67,31 +68,27 @@
 ;; with the thread that waits for it, and shutting that custodian down ends it whatever it does.
 (define (bounded c ms subject parameterization thunk)
   (define o (compartment-owner c))
-  (when (compartment-ended? c) (raise-refused "~a is not loaded" (owner-id o)))
+  (when (owner-ended? o) (raise-refused "~a is not loaded" (owner-id o)))
+  (define caller (current-owner))
+  (define carry (carrying))
+  (define clock (and ms (make-clock ms)))
   (define mine (make-custodian (owner-custodian o)))
-  (define done (make-semaphore))
-  (define late (make-semaphore))
-  (define (watch)
-    (unless (sync/timeout (/ ms 1000.0) done)
-      (semaphore-post late)
-      (custodian-shutdown-all mine)))
-  (define (not-ended e)
-    (cond [(semaphore-try-wait? late) (ended-early o subject 'late ms)]
-          [(sync/timeout 0 (semaphore-peek-evt (compartment-ended c))) (raise-refused "~a was ended" (owner-id o))]
-          [(compartment-ended? c) (ended-early o subject 'memory ms)]
-          [(exn:fail:kernel? e) (raise e)]   ; a refusal, or another owner's failure, which was reported
-          [else (raise (failure o subject (message-of e) e))]))
-  (call-in-kernel (lambda () (thread watch)))
-  (dynamic-wind
-   void
-   (lambda ()
+  (watch-call
+   mine #:clock clock
+   (lambda (late? _finish! turn? root depth)
+     (define (not-ended e)
+       (cond [(late?) (ended-early o subject 'late ms)]
+             [(sync/timeout 0 (semaphore-peek-evt (owner-ended o))) (raise-refused "~a was ended" (owner-id o))]
+             [(owner-ended? o) (ended-early o subject 'memory ms)]
+             [(exn:fail:kernel? e) (raise e)]   ; a refusal, or another owner's failure, which was reported
+             [else (raise (failure o subject (message-of e) e))]))
+     (define (work)
+       (parameterize ([current-visit (visit caller (current-thread) clock turn? root depth)])
+         (carry thunk)))
      (with-handlers ([(lambda (e) (not (exn:break? e))) not-ended])
        (call-with-parameterization
         parameterization
-        (lambda () (parameterize ([current-custodian mine]) (call-in-nested-thread thunk mine))))))
-   (lambda ()
-     (semaphore-post done)
-     (custodian-shutdown-all mine))))
+        (lambda () (parameterize ([current-custodian mine]) (call-in-nested-thread work mine))))))))
 
 ;; A value that is no exception is not printed: printing a value with much sharing in it can take for ever.
 (define (message-of e) (if (exn? e) (exn-message e) "it raised something that is not an exception"))

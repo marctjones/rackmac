@@ -3,7 +3,7 @@
 ;; kinds `command`, `key-binding`, `hook`, `hook-entry`, `derived` and `presentation-type` are registered by the modules
 ;; that define their values.
 (require racket/contract/base (only-in racket/contract/combinator contract-first-order-passes?)
-         "ambient.rkt" "errors.rkt" "kstate.rkt" "log.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt"
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "kstate.rkt" "log.rkt" "part-kind.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt"
          "settings.rkt" "text-kind.rkt" "transaction.rkt" "value.rkt")
 (provide (struct-out mode-spec) kernel-setting-names)
 
@@ -13,7 +13,14 @@
               (define k (entry-value e))
               (unless (eq? (entry-key e) (document-kind-name k))
                 (raise-arguments-error 'register! "a document kind is registered under its own name" "key" (entry-key e) "name" (document-kind-name k)))
-              k)
+              ;; Its methods run while a person waits, so they have a command's time and not a load's.
+              (define methods (document-kind-methods k))
+              (if methods
+                  (struct-copy document-kind k
+                               [value/c (value-of-kind? (entry-key e))]
+                               [methods (for/hasheq ([(name m) (in-hash methods)])
+                                          (values name (if (owned? m) (owned (owned-owner m) 'command (owned-proc m)) m)))])
+                  k))
   #:doc "A kind of document: how its files are read, and what its values are.")
 
 ;; ---- settings (§8.4) ------------------------------------------------------------------------------
@@ -31,9 +38,11 @@
               s)
   #:doc "Something a person can set: its contract, its default and where it may be set.")
 
-;; The kernel's limits and the choice of services are the person's alone (§10.2): an extension's value is refused.
+;; The kernel's limits and the choice of services are the person's alone (§10.2): a part's value is refused. A part gives
+;; values to the settings it declared; for another's it needs the grant to replace that setting.
 (define-registry-kind setting-value
-  #:key symbol? #:value any/c #:role 'data
+  #:key symbol? #:value any/c #:role 'data #:shared? #t
+  #:access (lambda (r e) (if (own-name? r 'setting (entry-key e) (entry-owner e)) 'anyone (name-request 'replace 'setting (entry-key e))))
   #:prepare
   (lambda (r e)
     (define name (entry-key e))
@@ -71,30 +80,32 @@
   #:doc "A named bundle of entries that apply while it is on.")
 
 (define-registry-kind region-provider
-  #:key symbol? #:combine 'all
+  #:key symbol? #:combine 'all #:access '(documents read)
   #:value (-> any/c exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
   #:doc "Finds the region of this name that holds a position of a document's value.")
 
 ;; ---- the stream (§4.6) ----------------------------------------------------------------------------
 
 (define-registry-kind commit-filter
-  #:key symbol? #:combine 'all #:value (-> transaction? workspace? (or/c #f transaction?))
+  #:key symbol? #:combine 'all #:access '(documents change) #:value (-> transaction? workspace? (or/c #f transaction?))
   #:doc "Sees each transaction before it is applied: gives it back, another in its place, or #f to refuse it.")
 (define-registry-kind commit-listener
-  #:key symbol? #:combine 'all #:value (-> commit? any)
+  #:key symbol? #:combine 'all #:access '(documents read) #:value (-> commit? any)
   #:doc "Told of each commit, after it.")
 
 ;; ---- services (§7.6.1) ----------------------------------------------------------------------------
 
 (define-registry-kind service-slot
-  #:key symbol? #:value service-slot? #:role 'service
+  #:key symbol? #:value service-slot? #:role 'service #:access 'kernel
   #:prepare (lambda (r e)
               (define s (entry-value e))
-              (struct-copy service-slot s [default (contract (service-slot-contract s) (service-slot-default s) (owner-id (entry-owner e)) 'kernel)]))
+              (define default (service-slot-default s))
+              (struct-copy service-slot s [default (and default (contract (service-slot-contract s) default (owner-id (entry-owner e)) 'kernel))]))
   #:doc "A replaceable service: its contract and the provider that is always there.")
 
 (define-registry-kind service
   #:key symbol? #:value provider? #:combine 'all #:role 'service
+  #:access (lambda (r e) (list 'provide (entry-key e)))
   #:prepare (lambda (r e)
               (define slot (newest-entry r 'service-slot (entry-key e)))
               (unless slot (raise-unknown "register!: there is no service named ~a" (entry-key e)))
@@ -103,15 +114,18 @@
               (unless (contract-first-order-passes? c (provider-implementation p))
                 (raise-arguments-error 'register! "the provider does not satisfy the service's contract" "service" (entry-key e) "provider" (provider-name p)))
               (struct-copy provider p [implementation (contract c (provider-implementation p) (owner-id (entry-owner e)) 'kernel)]))
-  #:doc "A provider offered for a service. The setting services.<name> chooses one.")
+  #:doc "A provider offered for a service. The setting services.<name> chooses one, or the kernel appoints one when the service has a cell.")
 
 ;; ---- the rest -------------------------------------------------------------------------------------
 
 (define-registry-kind wrap
   #:key (cons/c symbol? any/c) #:combine 'all #:role 'command #:value (-> procedure? procedure?)
+  #:access (lambda (r e)
+             (define key (entry-key e))
+             (if (own-name? r (car key) (cdr key) (entry-owner e)) 'anyone (name-request 'wrap (car key) (cdr key))))
   #:doc "Goes around the procedure of another entry, which it names by kind and key.")
 (define-registry-kind owner
-  #:key symbol? #:value owner?
+  #:key symbol? #:value owner? #:access 'kernel
   #:doc "An owner of registrations that is loaded.")
 (define-registry-kind undo-action
   #:key symbol? #:combine 'all #:value (-> any)
@@ -125,7 +139,7 @@
 ;; ---- the kernel's three services (§7.6) -----------------------------------------------------------
 
 (define (declare-service! name contract default doc)
-  (register! 'service-slot name (service-slot name contract default 20 '(everywhere) doc) #:doc doc)
+  (register! 'service-slot name (make-service-slot name contract default #:doc doc) #:doc doc)
   (define setting (string->symbol (format "services.~a" name)))
   (void (register! 'setting setting (make-setting-spec setting symbol? 'default #:doc (format "Which provider the service ~a uses." name)))))
 

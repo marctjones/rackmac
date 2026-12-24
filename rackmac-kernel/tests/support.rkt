@@ -1,9 +1,11 @@
 #lang racket/base
-;; What the kernel's tests share: documents opened on the running store, and owners, which only the loader makes.
-(require "../main.rkt" (only-in "../private/register.rkt" make-owner load-owner!) (only-in "../private/ambient.rkt" kernel-owner)
+;; What the kernel's tests share: documents opened on the running store, and owners, which only the kernel makes.
+(require "../main.rkt" (only-in "../private/register.rkt" add-owner!)
+         (only-in "../private/ambient.rkt" kernel-owner kernel-custodian owner)
+         (only-in "../private/compartment.rkt" make-compartment compartment-owner call-in-compartment)
          (only-in "../private/invoker.rkt" call-as-owner))
-(provide open! open-view! text-now insert commit-as-task! context-on with-owner unload quiet-limits reports-about eventually make-owner
-         load-owner! call-as-owner kernel-owner)
+(provide open! open-view! text-now insert commit-as-task! context-on with-owner with-part unload quiet-limits reports-about eventually
+         call-as-owner kernel-owner)
 
 ;; The kernel's own setup: outside a command, a change goes to the loop as a task's does.
 (define (commit-as-task! tx) (task-commit! tx))
@@ -28,10 +30,21 @@
   (make-context (current-workspace) #:view id #:source source #:subject subject))
 
 (define quiet-limits (limits (* 64 1024 1024) 100 400 5000))
-(define (with-owner id layer thunk #:limits [l quiet-limits])
-  (define o (make-owner id layer #f #:limits l))
-  (define status (load-owner! o thunk))
-  (values o status))
+;; Each gives the owner, and 'loaded or (list 'failed message); a failure leaves nothing of it.
+;; An owner held to no list, as the shell's code is.
+(define (with-owner id thunk #:from [from 'installed])
+  (define o (owner id from #f (make-custodian kernel-custodian) quiet-limits (hash) #f (make-semaphore)))
+  (values o (status-of o (lambda () (call-as-owner o thunk #:role 'load)))))
+;; A part, held to the requests given. Its code is the test's and not the part language's, so what stops it is the rest.
+(define (with-part id thunk #:given [requests '()] #:limits [l quiet-limits])
+  (define c (make-compartment id #f (make-base-empty-namespace) l #:asked requests #:approved requests))
+  (define o (compartment-owner c))
+  (values o (status-of o (lambda () (call-in-compartment c thunk #:deadline-ms (limits-load-ms l) #:subject 'start)))))
+(define (status-of o start)
+  (add-owner! o)
+  (with-handlers ([exn:fail? (lambda (e) (unload-owner! o) (list 'failed (exn-message e)))])
+    (start)
+    'loaded))
 (define (unload o) (unload-owner! o))
 
 (define (reports-about id) (filter (lambda (r) (eq? (owner-id (report-owner r)) id)) (recent-reports 200)))

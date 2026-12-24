@@ -176,8 +176,7 @@
 (define slot-doc "Says where a panel goes in the layout, and draws it.")
 (void
  (register! 'service-slot 'panels
-            (service-slot 'panels (hash/c symbol? procedure? #:immutable #t) (hasheq 'place place-panel 'view default-view) 20 '(everywhere)
-                          slot-doc)
+            (make-service-slot 'panels (hash/c symbol? procedure? #:immutable #t) (hasheq 'place place-panel 'view default-view) #:doc slot-doc)
             #:doc slot-doc)
  (register! 'setting 'services.panels
             (make-setting-spec 'services.panels symbol? 'default #:doc "Which provider the service panels uses."))

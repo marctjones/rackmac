@@ -1,10 +1,12 @@
 #lang racket/base
-;; Registering (docs/KERNEL.md §6.2, §6.3, §6.5): the checks between an extension and the registry, and loading an owner.
+;; Registering (docs/KERNEL.md §6.2, §6.3, §6.5): the checks between a part and the registry, what a part needs to take or
+;; go round another's name (docs/REDESIGN.md §3.4), and the list of owners.
 (require (for-syntax racket/base racket/syntax syntax/parse) racket/contract/base (only-in racket/contract/combinator contract-first-order-passes?)
-         "ambient.rkt" "errors.rkt" "scope.rkt" "registry.rkt" "invoker.rkt" "service.rkt")
+         racket/match
+         "ambient.rkt" "errors.rkt" "grant.rkt" "scope.rkt" "registry.rkt" "invoker.rkt" "service.rkt")
 (provide (for-syntax site-of) registered-value
-         register! register!* unregister! define-registry-kind make-registry-kind entry-wraps wrapped-value
-         make-owner load-owner! unload-owner! loaded-owners owner-entries may-manage?)
+         register! register!* unregister! define-registry-kind make-registry-kind own-name? entry-wraps wrapped-value
+         add-owner! unload-owner! loaded-owners owner-entries may-manage?)
 
 ;; ---- registering ----------------------------------------------------------------------------------
 
@@ -21,22 +23,61 @@
                            "kind" kind "registered by" (owner-id owner) "expected" (unquoted-printing-string (format "~a" (contract-name expected))) what v))
   (unless (contract-first-order-passes? (registry-kind-key/c spec) key) (complain "key" key (registry-kind-key/c spec)))
   (unless (contract-first-order-passes? (registry-kind-value/c spec) value) (complain "value" value (registry-kind-value/c spec)))
-  (when (and (eq? (owner-layer owner) 'confined) (memq kind trusted-only))
-    (raise-refused "~a is confined, and only trusted code may register a ~a" (owner-id owner) kind))
   ;; What the contract cannot check now (a procedure's results) it checks at each call, blaming the owner.
   (define guarded (contract (registry-kind-value/c spec) value (owner-id owner) 'kernel key site))
   (define ready (own guarded owner (registry-kind-role spec)))
-  (registry-swap!
-   (lambda (r)
-     (unless (newest-entry r 'kind kind) (raise-unknown "register!: there is no kind of entry named ~a" kind))
-     (define prepare (registry-kind-prepare spec))
-     (define stored (if prepare (prepare r (entry #f kind key ready scope owner site doc)) ready))
-     (registry-add r kind key stored scope owner site doc))))
+  (define added
+    (registry-swap!
+     (lambda (r)
+       (unless (newest-entry r 'kind kind) (raise-unknown "register!: there is no kind of entry named ~a" kind))
+       (define e (entry #f kind key ready scope owner site doc))
+       (check-access r spec e)
+       (define prepare (registry-kind-prepare spec))
+       (define stored (if prepare (prepare r e) ready))
+       (define gone (squatters r spec e))
+       (define-values (new id) (registry-add (if (null? gone) r (registry-remove r gone)) kind key stored scope owner site doc))
+       (values new (cons id gone)))))
+  (for ([e (in-list (cdr added))])
+    (report! (report 'refused (entry-owner e) key
+                     (format "its ~a ~a was removed: the name is ~a's, and it was not given that name to replace" kind key (owner-id owner)) e)))
+  (car added))
+
+;; ---- names that are someone's ---------------------------------------------------------------------
+
+;; Whoever has a name first has it. A part that registers an entry of that name in any scope, however narrow, stands in for
+;; the other one and needs the grant to replace it (#936). For kinds whose entries all apply there is no name to take.
+(define (names-taken? spec) (and (eq? (registry-kind-combine spec) 'resolve) (not (registry-kind-shared? spec))))
+(define (others-of r e)
+  (filter (lambda (x) (not (same-owner? (entry-owner x) (entry-owner e)))) (entries-for r (entry-kind e) (entry-key e))))
+
+(define (check-access r spec e)
+  (define o (entry-owner e))
+  (when (held? o)
+    (define kind (entry-kind e))
+    (define key (entry-key e))
+    (define doing (format "register the ~a ~a" kind key))
+    (define asked (registry-kind-access spec))
+    (match (if (procedure? asked) (asked r e) asked)
+      ['anyone (void)]
+      ['kernel (raise-refused "~a may not ~a: only the kernel does" (owner-id o) doing)]
+      [needed (need! o needed doing)])
+    (when (and (names-taken? spec) (pair? (others-of r e)))
+      (need! o (name-request 'replace kind key) (format "take the name of the ~a ~a from ~a" kind key (owner-id (entry-owner (car (others-of r e)))))))))
+
+;; The kernel is refused nothing, so when it registers a name that a part had first, the part's entry goes.
+(define (squatters r spec e)
+  (if (and (names-taken? spec) (not (held? (entry-owner e))))
+      (for/list ([x (in-list (others-of r e))]
+                 #:unless (holds? (entry-owner x) (name-request 'replace (entry-kind e) (entry-key e))))
+        x)
+      '()))
+
+;; Whether the name is the owner's, and nobody else's.
+(define (own-name? r kind key o)
+  (define es (entries-for r kind key))
+  (and (pair? es) (for/and ([e (in-list es)]) (same-owner? (entry-owner e) o))))
 
 (define (registered-value id) (entry-value (hash-ref (registry-entries (current-registry)) id)))
-
-;; A provider sees all its service sees, so replacing one takes trust (DECISIONS.md entry 9). Owners are the loader's.
-(define trusted-only '(service service-slot))
 
 (define (find-kind kind)
   (define e (newest-entry (current-registry) 'kind kind))
@@ -55,8 +96,8 @@
   #`(srcloc '#,(let ([s (syntax-source stx)]) (if (path? s) (path->string s) (and (or (string? s) (symbol? s)) s)))
             '#,(syntax-line stx) '#,(syntax-column stx) '#,(syntax-position stx) '#,(syntax-span stx)))
 
-;; An owner manages its own entries; the person, services and the kernel manage anyone's.
-(define (may-manage? caller o) (or (eq? caller o) (eq? caller person-owner) (memq (owner-layer caller) '(kernel service))))
+;; A part manages its own entries; the kernel manages anyone's.
+(define (may-manage? caller o) (or (eq? caller o) (not (held? caller))))
 
 (define (unregister! id)
   (define e (hash-ref (registry-entries (current-registry)) id #f))
@@ -69,25 +110,33 @@
 ;; ---- kinds ----------------------------------------------------------------------------------------
 
 (define (make-registry-kind name #:key key/c #:value value/c #:combine [combine 'resolve] #:doc doc
-                            #:role [role 'callback] #:prepare [prepare #f])
-  (registry-kind name key/c value/c combine doc role prepare))
+                            #:role [role 'callback] #:prepare [prepare #f] #:access [access 'anyone] #:shared? [shared? #f])
+  (registry-kind name key/c value/c combine doc role prepare access shared?))
 
 (define-syntax (define-registry-kind stx)
   (syntax-parse stx
     [(_ name:id (~alt (~once (~seq #:key key:expr)) (~once (~seq #:value value:expr)) (~once (~seq #:doc doc:expr))
                       (~optional (~seq #:combine combine:expr)) (~optional (~seq #:role role:expr))
-                      (~optional (~seq #:prepare prepare:expr))) ...)
+                      (~optional (~seq #:prepare prepare:expr)) (~optional (~seq #:access access:expr))
+                      (~optional (~seq #:shared? shared?:expr))) ...)
      #:with kind-id (format-id #'name "~a-kind" #'name #:source #'name)
      #`(define kind-id
          (let ([k (make-registry-kind 'name #:key key #:value value #:combine (~? combine 'resolve) #:doc doc
-                                      #:role (~? role 'callback) #:prepare (~? prepare #f))])
+                                      #:role (~? role 'callback) #:prepare (~? prepare #f)
+                                      #:access (~? access 'anyone) #:shared? (~? shared? #f))])
            (register!* 'kind 'name k #:doc doc #:site #,(site-of stx))
            k))]))
 
 ;; ---- wraps (§6.5) ---------------------------------------------------------------------------------
 
-;; Oldest first: the order they are applied in, the oldest innermost.
-(define (entry-wraps e) (reverse (entries-for (current-registry) 'wrap (cons (entry-kind e) (entry-key e)))))
+;; Oldest first: the order they are applied in, the oldest innermost. A part's wrap of its own entry does not go round one
+;; that another owner registered under that name later.
+(define (entry-wraps e)
+  (define kind (entry-kind e))
+  (define key (entry-key e))
+  (for/list ([w (in-list (reverse (entries-for (current-registry) 'wrap (cons kind key))))]
+             #:when (or (same-owner? (entry-owner w) (entry-owner e)) (holds? (entry-owner w) (name-request 'wrap kind key))))
+    w))
 ;; A procedure of the entry with its wraps around it, as they are now. What a wrap returns is its owner's code too.
 (define (wrapped-value e proc)
   (for/fold ([proc proc]) ([w (in-list (entry-wraps e))])
@@ -95,24 +144,9 @@
 
 ;; ---- owners (§9.1, §9.3) --------------------------------------------------------------------------
 
-(define (make-owner id layer source #:limits [limits default-limits] #:builtin? [builtin? #f])
-  (define custodian (make-custodian kernel-custodian))
-  (when (eq? layer 'confined) (custodian-limit-memory custodian (limits-memory limits)))
-  (owner id layer builtin? source custodian limits))
-
-;; Runs the thunk (an extension's modules being read, expanded and instantiated) as the owner. Failing part-way leaves
-;; nothing behind.
-(define (load-owner! o thunk)
-  (define id (owner-id o))
-  (when (newest-entry (current-registry) 'owner id) (raise-arguments-error 'load-owner! "an owner of that name is loaded" "id" id))
-  (add-entry! o 'owner id o everywhere #f #f)
-  (with-handlers ([exn:break? (lambda (e) (unload! o) (raise e))]   ; stopped half-way: nothing of it stays
-                  [exn:fail? (lambda (e)
-                               (unload! o)
-                               (report! (report 'load-failed o id (exn-message e) e))
-                               (list 'failed (exn-message e)))])
-    (call-as-owner o thunk #:role 'load #:subject id)
-    'loaded))
+;; An owner is loaded while the registry has an entry for it. Two copies of one part may be, while one replaces the other.
+(define (add-owner! o)
+  (void (registry-swap! (lambda (r) (registry-add r 'owner (owner-id o) o everywhere o #f #f)))))
 
 (define (unload-owner! o)
   (when (eq? o kernel-owner) (raise-refused "the kernel cannot be unloaded"))
@@ -122,6 +156,6 @@
 (define (loaded-owners) (map entry-value (entries-of (current-registry) 'owner)))
 
 (define (owner-entries o)
-  (unless (or (eq? o (current-owner)) (not (eq? (owner-layer (current-owner)) 'confined)))
+  (unless (may-manage? (current-owner) o)
     (raise-refused "~a may not read the entries of ~a" (owner-id (current-owner)) (owner-id o)))
   (owner-entries-in (current-registry) o))

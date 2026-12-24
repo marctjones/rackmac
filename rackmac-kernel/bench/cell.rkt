@@ -15,7 +15,7 @@
   (define (r x) (real->decimal-string x 3))
   (printf "~a: median ~a, slowest ~a ~a\n" label (r (list-ref times 3)) (r (last times)) unit))
 
-;; Two values taken in turn, as large as the shape check of a table of documents would see.
+;; Two values taken in turn, of the size of a table of open documents.
 (define a (for/hasheqv ([i (in-range 20)]) (values i (list i))))
 (define b (hash-set a 0 '(changed)))
 (define (swaps g #:before [before void])
@@ -24,8 +24,10 @@
     (before i)
     (cell-swap! g old (if (eq? old a) b a))))
 (define (new-cell #:on-trial? on-trial?)
-  (define c (make-cell 'documents a #:shape hash? #:ask-at (* 10 steps)))
-  (values c (cell-appoint! c #:on-trial? on-trial?)))
+  (define c (make-cell 'documents a #:form 'hash #:ask-at (* 10 steps)))
+  (define g (make-cell-grant c 'bench))
+  (cell-appoint! c g #:on-trial? on-trial?)
+  (values c g))
 
 (module+ main
   (define-values (_plain plain) (new-cell #:on-trial? #f))
@@ -34,9 +36,9 @@
        (lambda ()
          (define-values (c g) (new-cell #:on-trial? #t))
          (swaps g #:before (lambda (i) (cell-keep-call! c i)))))
-  (define-values (long _g) (new-cell #:on-trial? #t))
+  (define-values (long long-grant) (new-cell #:on-trial? #t))
   (for ([i (in-range 100000)]) (cell-keep-call! long i))
-  (row "going back with 100,000 kept calls, without playing them" (lambda () (cell-go-back! long)) 1000 "milliseconds")
+  (row "going back with 100,000 kept calls, without playing them" (lambda () (cell-go-back! long long-grant)) 1000 "milliseconds")
 
   (define folder (make-temporary-file "rackmac-bench-~a" 'directory))
   (define file (build-path folder "kernel.rktd"))

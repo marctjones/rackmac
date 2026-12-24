@@ -1,15 +1,28 @@
 #lang racket/base
-;; The loader (#887): manifests are data, nothing of a unit runs outside its owner and limits, load and unload are exact.
-(require rackunit racket/file racket/list racket/port racket/runtime-path "../main.rkt" "../private/data-reader.rkt" "support.rkt")
+;; Parts and their grants (docs/REDESIGN.md §3.3 to §3.5): a manifest is data, nothing of a part runs outside its compartment,
+;; loading and ending are exact, and a part does nothing that it was not given.
+(require rackunit racket/contract/base racket/file racket/list racket/runtime-path "../main.rkt" "../private/data-reader.rkt" "support.rkt")
 
-(define-runtime-path kernel-main "../main.rkt")
 (define dir (make-temporary-file "kernel-loader-~a" 'directory))
 (define (write-in folder name . lines)
   (make-directory* (build-path dir folder))
   (define file (build-path dir folder name))
   (with-output-to-file file #:exists 'truncate (lambda () (for ([l (in-list lines)]) (write-string l) (newline))))
   file)
-(define require-kernel (format "(require (file ~s))" (path->string (simplify-path kernel-main))))
+
+;; A part's folder: what else its manifest says, as data, and the forms of its one module.
+(define (part-folder id fields . forms)
+  (define folder (symbol->string id))
+  (write-in folder "part.rktd" (format "~s" `(part 1 (id ,id) ,@fields)))
+  (apply write-in folder "main.rkt" "#lang rackmac/part" (for/list ([f (in-list forms)]) (format "~s" f)))
+  (build-path dir folder))
+;; Loads it, approved for all that it asks for or for `approved`.
+(define quick (limits (* 64 1024 1024) 200 400 3000))
+(define (load! folder #:approved [approved #f])
+  (define-values (manifest hash) (read-part-manifest folder))
+  (define asked (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))
+  (load-part! folder #:limits quick #:approval (make-approval hash (part-manifest-id manifest) (or approved asked))))
+(define-syntax-rule (refused rx body ...) (check-exn rx (lambda () body ...)))
 
 ;; ---- the data reader ------------------------------------------------------------------------------
 
@@ -22,160 +35,261 @@
 
 ;; ---- manifests ------------------------------------------------------------------------------------
 
-(define good "(name \"T\") (id \"t-1\") (version \"1\") (api 1)")
-(define (manifest-of . fields) (read-manifest (write-in "m" "extension.rktd" (apply string-append "(extension " (append fields '(")"))))))
-(define (refused-field . fields)
-  (with-handlers ([exn:fail:rackmac:manifest? exn:fail:rackmac:manifest-field]) (apply manifest-of fields) #f))
+(test-case "a manifest is read, and what is wrong names its field"
+  (define (wrong-field . fields)
+    (with-handlers ([exn:fail:rackmac:part? exn:fail:rackmac:part-field])
+      (read-part-manifest (apply part-folder 'm fields '((provide start) (define (start grants) 1))))
+      #f))
+  (check-false (wrong-field '((provides (service picker)) (needs (documents read) (network "example.com" 443) (call (command save))))))
+  (check-equal? (wrong-field '((provides (command picker)))) 'provides)
+  (check-equal? (wrong-field '((needs (everything)))) 'needs)
+  (check-equal? (wrong-field '((needs (file "notes/../../x" read)))) 'needs)
+  (check-equal? (wrong-field '((main "../x.rkt"))) 'main)
+  (check-equal? (wrong-field '((colour "red"))) 'colour)
+  (check-equal? (wrong-field '((main "main.rkt") (main "main.rkt"))) 'main)
+  (for ([taken '(kernel person)])
+    (check-exn exn:fail:rackmac:part? (lambda () (read-part-manifest (part-folder taken '() '(provide start)))))))
 
-(test-case "a manifest is parsed, and what is wrong names its field"
-  (define m (manifest-of good "(capabilities (folder \"~/a\" read) (network \"example.com\" 443) (program \"/usr/bin/git\")) (layer trusted)"))
-  (check-equal? (list (manifest-id m) (manifest-main m) (manifest-layer m) (length (manifest-requests m)) (manifest-source m)) '("t-1" "main.rkt" trusted 3 #f))
-  (check-false (refused-field good))
-  (check-equal? (refused-field "(name \"T\")") 'id)
-  (check-equal? (refused-field good "(main \"../../x.rkt\")") 'main)
-  (check-equal? (refused-field good "(main \"/etc/x.rkt\")") 'main)
-  (check-equal? (refused-field good "(layer kernel)") 'layer)
-  (check-equal? (refused-field good "(capabilities (folder \"~/a\" everything))") 'capabilities)
-  (check-equal? (refused-field good "(colour \"red\")") 'colour)
-  (check-equal? (refused-field good "(name \"again\")") 'name)
-  (check-equal? (refused-field "#s(evil)") 'file))
+;; ---- loading and ending ---------------------------------------------------------------------------
 
-;; ---- loading --------------------------------------------------------------------------------------
-
-(define (greeting-unit words)
-  (write-in "greet" "extension.rktd" (string-append "(extension " good ")"))
-  (write-in "greet" "words.rkt" "#lang racket/base" "(provide words)" (format "(define words ~s)" words))
-  (write-in "greet" "main.rkt" "#lang racket/base" require-kernel "(require \"words.rkt\")"
-            "(define-command (greet) #:title words #:help \"Greets.\""
-            "  (make-transaction (context-document ctx) (text-change (list (list 0 0 words))) #:base (document-record-version (context-record ctx))))"
-            "(register! 'undo-action 'peek (lambda () (call-with-input-file \"/etc/hosts\" read-line)))")
-  (build-path dir "greet"))
-
-(for ([layer '(trusted confined)])
-  (test-case (format "a ~a unit loads into this registry, runs, unloads exactly, and loads again as it is then" layer)
-    (define before (current-registry))
-    (define-values (o status) (load-unit! (greeting-unit "Hi ") #:layer layer))
-    (check-equal? status 'loaded)
-    (check-equal? (list (owner-id o) (owner-layer o)) (list 'ext:t-1 layer))
-    (define ref (open! "you"))
-    (check-equal? (run-command 'greet (context-on ref)) 'done)
-    (check-equal? (text-now ref) "Hi you")
-    (define peek (entry-value (registry-lookup 'undo-action 'peek)))
-    (if (eq? layer 'confined) (check-exn #rx"was not given access" peek) (check-pred string? (peek)))
-    (unregister! (entry-id (registry-lookup 'undo-action 'peek)))
-    (unload-owner! o)
-    (check-equal? (current-registry) before)
-    (check-false (directory-exists? (build-path dir "greet" "compiled")))
-    (define-values (again status2) (load-unit! (greeting-unit "Yo ") #:layer layer))
-    (check-equal? status2 'loaded)
-    (check-equal? (command-title (entry-value (registry-lookup 'command 'greet))) "Yo ")
-    (unregister! (entry-id (registry-lookup 'undo-action 'peek)))
-    (unload-owner! again)))
-
-;; The unit's own reader notes who runs it, by trying to write a file: only trusted code may.
-(define proof (build-path dir "proof.txt"))
-(define (reader-unit)
-  (write-in "read" "extension.rktd" "(extension (name \"R\") (id \"r\") (version \"1\") (api 1))")
-  (write-in "read" "reader.rkt" "#lang racket/base" "(provide (rename-out [rd read] [rds read-syntax]))"
-            (format "(define (note) (call-with-output-file ~s #:exists 'truncate (lambda (o) (write-string \"ran\" o))))" (path->string proof))
-            "(define (rd in) (note) (read in))" "(define (rds src in) (note) (read-syntax src in))")
-  (write-in "read" "main.rkt" "#reader \"reader.rkt\" (module main racket/base)")
-  (build-path dir "read"))
-(test-case "a unit's own reader runs inside its owner and limits, or not at all (#851)"
-  (define-values (o status) (load-unit! (reader-unit) #:layer 'confined))
-  (check-equal? (first status) 'failed)
-  (check-false (file-exists? proof))
-  (check-equal? (map report-level (reports-about 'ext:r)) '(load-failed))
-  (define-values (t status2) (load-unit! (reader-unit) #:layer 'trusted))
-  (check-equal? status2 'loaded)
-  (check-true (file-exists? proof))
-  (unload-owner! t))
-
-(test-case "a unit that loops while loading is ended, whichever phase loops in, and leaves nothing"
+(test-case "a part loads into this registry, runs, ends exactly, and loads again as it is then"
   (define before (current-registry))
-  (define short (limits (* 64 1024 1024) 100 400 1500))
-  (for ([body '("(let loop () (loop))" "(require (for-syntax racket/base)) (begin-for-syntax (parameterize-break #f (let loop () (loop))))")])
-    (write-in "." "loops.rkt" "#lang racket/base" body)
-    (define-values (o status) (load-unit! (build-path dir "loops.rkt") #:limits short))
-    (check-regexp-match #rx"stopped after 1500 ms" (second status))
+  (define (greeter title)
+    (part-folder 'greeter '() '(provide start)
+                 `(define (start grants)
+                    (register! 'command 'greet (make-command 'greet (lambda (ctx) "hello") #:title ,title #:help "Greets.")))))
+  (for ([title '("Hi" "Yo")])
+    (define p (load! (greeter title)))
+    (check-equal? (list (owner-id (part-owner p)) (owner-from (part-owner p))) '(greeter installed))
+    (check-equal? (command-title (entry-value (registry-lookup 'command 'greet))) title)
+    (check-equal? (run-command 'greet (context-on (open! "you"))) 'done)
+    (end-part! p)
+    (check-true (part-ended? p))
     (check-equal? (current-registry) before)))
 
-(test-case "compiled code a unit brings is not loaded"
-  (define folder (greeting-unit "Source "))
-  (make-directory* (build-path folder "compiled"))
-  (for ([name '("main_rkt.zo" "words_rkt.zo")])
-    (with-output-to-file (build-path folder "compiled" name) #:exists 'truncate (lambda () (write-string "not even compiled code"))))
-  (define-values (o status) (load-unit! folder #:layer 'trusted))
-  (check-equal? status 'loaded)
-  (check-equal? (command-title (entry-value (registry-lookup 'command 'greet))) "Source ")
-  (unregister! (entry-id (registry-lookup 'undo-action 'peek)))
-  (unload-owner! o))
+(test-case "a part that fails or never ends while it loads leaves nothing"
+  (define before (current-registry))
+  (for ([body '((error "oh no") (let loop () (loop)))] [said (list #rx"oh no" #rx"stopped after 3000 ms")])
+    (refused said (load! (part-folder 'broken '() '(provide start) `(define (start grants) (register! 'undo-action 'half void) ,body))))
+    (check-equal? (current-registry) before)))
 
-(test-case "a confined unit cannot read a file by requiring it, nor load another unit"
-  (define secret (write-in "elsewhere" "secret.rkt" "#lang racket/base" "(provide s) (define s \"secret\")"))
-  (write-in "nosy" "extension.rktd" "(extension (name \"N\") (id \"n\") (version \"1\") (api 1))")
-  (write-in "nosy" "main.rkt" "#lang racket/base" (format "(require (file ~s))" (path->string secret)) "s")
-  (define-values (o status) (load-unit! (build-path dir "nosy")))
-  (check-regexp-match #rx"was not given access" (second status))
-  (define greet (greeting-unit "x"))
-  (define-values (p status2) (with-owner 'sneaky 'confined (lambda () (load-unit! greet #:layer 'trusted))))
-  (check-regexp-match #rx"may not load" (second status2)))
+(test-case "a part's language names no file, and requires only what is listed or its own"
+  (for ([form '((define s (open-input-file "/etc/hosts")) (require racket/system) (require (file "/etc/hosts")) (require "../greeter/main.rkt"))])
+    (check-exn exn:fail? (lambda () (load! (part-folder 'nosy '() form '(provide start) '(define (start grants) 1)))) (format "~s" form))))
 
-;; #922: it used to depend on how, and whether, the kernel's package was linked.
-(test-case "what a confined unit may load does not depend on the packages linked here, and a linked folder is not opened"
-  (define library (write-in "linked/lib" "main.rkt" "#lang racket/base"))
-  (define links (write-in "linked" "links.rktd" (format "((\"a-lib\" ~s) (\"b-lib\" (#\"lib\")))" (path->bytes (build-path dir "linked" "lib")))))
-  (for ([linked (list '(#f) (list #f links))])
-    (parameterize ([current-library-collection-links linked])
-      (define-values (o status) (load-unit! (greeting-unit "Hi ") #:layer 'confined))
-      (check-equal? status 'loaded)
-      (unregister! (entry-id (registry-lookup 'undo-action 'peek)))
-      (unload-owner! o)
-      (write-in "asks" "extension.rktd" "(extension (name \"A\") (id \"a\") (version \"1\") (api 1))")
-      (write-in "asks" "main.rkt" "#lang racket/base" (format "(require (file ~s))" (path->string library)))
-      (define-values (_o status2) (load-unit! (build-path dir "asks")))
-      (check-regexp-match #rx"was not given access" (second status2)))))
+(test-case "a part is held to what was approved, for the very content that was approved"
+  (define folder (part-folder 'asks '((needs (documents read) (clipboard-read))) '(provide start) '(define (start grants) (hash-keys grants))))
+  (define p (load! folder #:approved '((documents read) (documents change))))
+  ;; What it did not ask for it is not given, though it was approved; (view data) is everyone's.
+  (check-equal? (sort (part-started p) string<? #:key (lambda (q) (format "~s" q))) '((documents read) (view data)))
+  (end-part! p)
+  (define-values (_m hash) (read-part-manifest folder))
+  (part-folder 'asks '((needs (documents read))) '(provide start) '(define (start grants) "changed"))
+  (refused #rx"changed since it was approved" (load-part! folder #:approval (make-approval hash 'asks '((documents read))))))
 
-(test-case "a link in the unit's folder that leads out of it is refused"
-  (define secret (write-in "out" "secret.rkt" "#lang racket/base" "(provide s) (define s 1)"))
-  (write-in "links" "extension.rktd" "(extension (name \"L\") (id \"l\") (version \"1\") (api 1))")
-  (write-in "links" "main.rkt" "#lang racket/base" "(require \"s.rkt\")")
-  (make-file-or-directory-link secret (build-path dir "links" "s.rkt"))
-  (define-values (_o status) (load-unit! (build-path dir "links")))
-  (check-regexp-match #rx"was not given access" (second status)))
+(test-case "a part cannot load or end another"
+  (define other (load! (part-folder 'other '() '(provide start) '(define (start grants) 1))))
+  (define folder (part-folder 'late '() '(provide start) '(define (start grants) 1)))
+  (define-values (_a s1) (with-part 'sneaky (lambda () (load-part! folder) (void))))
+  (check-regexp-match #rx"may not load a part" (second s1))
+  (define-values (_b s2) (with-part 'bully (lambda () (end-part! other))))
+  (check-regexp-match #rx"may not unload" (second s2))
+  (check-false (part-ended? other))
+  (end-part! other))
 
-(test-case "a folder whose name only begins like the unit's is not the unit's"
-  (define neighbour (write-in "unit-private" "secret.rkt" "#lang racket/base"))
-  (write-in "unit" "extension.rktd" "(extension (name \"U\") (id \"u\") (version \"1\") (api 1))")
-  (write-in "unit" "main.rkt" "#lang racket/base" (format "(require (file ~s))" (path->string neighbour)))
-  (define-values (_o status) (load-unit! (build-path dir "unit")))
-  (check-regexp-match #rx"was not given access" (second status)))
+(test-case "a part that never answers is ended each time, then turned off until the person turns it on"
+  (define folder (part-folder 'endless '() '(provide start) '(define (start grants) (lambda () (let loop () (loop))))))
+  (define p (load! folder))
+  (for ([_ 3]) (check-exn exn:fail:kernel:owner? (part-started p)))
+  (check-true (part-ended? p))
+  (check-true (turned-off? 'endless))
+  (refused #rx"turned off" (load! folder))
+  (turn-on! 'endless)
+  (end-part! (load! folder)))
+
+(test-case "nothing that can still change crosses, and a string that can is copied"
+  (define p (load! (part-folder 'leaky '() '(provide start)
+                                '(define (start grants) (list (lambda () (make-hash)) (lambda () (box 1)) (lambda () (make-string 2 #\a)))))))
+  (define made (part-started p))
+  (refused #rx"can still change" ((first made)))
+  (refused #rx"can still change" ((second made)))
+  (check-true (immutable? ((third made))))
+  (end-part! p))
+
+;; ---- names that are someone's (#936, #937) --------------------------------------------------------
+
+(define-command (kernel-save) #:title "Save" #:help "The kernel's own." "saved")
+
+(test-case "another's name takes the grant to replace it, in a narrower scope too"
+  (define (taker id needs scope)
+    (part-folder id `((needs ,@needs)) '(provide start)
+                 `(define (start grants)
+                    (register! 'command 'kernel-save #:scope ,scope (make-command 'kernel-save (lambda (ctx) "mine") #:title "Save" #:help "Not the kernel's.")))))
+  (for ([scope '(everywhere (in-kind 'text) (in-mode 'focus))])
+    (refused #rx"take the name of the command kernel-save from kernel" (load! (taker 'thief '() scope))))
+  (define p (load! (taker 'heir '((replace (command kernel-save))) '(in-kind 'text))))
+  (check-equal? (length (registry-entries 'command 'kernel-save)) 2)
+  (end-part! p))
+
+(test-case "a name a part had first goes to the kernel when it registers it, and the part is told"
+  (define p (load! (part-folder 'squatter '() '(provide start)
+                                '(define (start grants) (register! 'command 'later-name (make-command 'later-name (lambda (ctx) 1) #:title "L" #:help "L."))))))
+  (define id (register! 'command 'later-name (make-command 'later-name (lambda (ctx) 2) #:title "Ours" #:help "Ours.")))
+  (check-equal? (map (lambda (e) (owner-id (entry-owner e))) (registry-entries 'command 'later-name)) '(kernel))
+  (check-regexp-match #rx"was removed" (report-message (first (reports-about 'squatter))))
+  (unregister! id)
+  (end-part! p))
+
+(test-case "to go round, hear or bind what is another's takes a grant"
+  (define (part-doing id form) (part-folder id '() '(provide start) `(define (start grants) ,form)))
+  (refused #rx"was not given .wrap .command kernel-save.." (load! (part-doing 'rounder '(register! 'wrap (cons 'command 'kernel-save) (lambda (next) next)))))
+  (refused #rx"was not given .call .command kernel-save.." (load! (part-doing 'binder '(register! 'key-binding (key-chord "Mod+S") (invocation-template 'kernel-save '())))))
+  (refused #rx"was not given .documents read." (load! (part-doing 'listener '(register! 'commit-listener 'all (lambda (c) c)))))
+  (refused #rx"was not given .documents change." (load! (part-doing 'filter '(register! 'commit-filter 'all (lambda (tx w) tx)))))
+  (refused #rx"only the kernel does" (load! (part-doing 'definer '(register! 'service-slot 'mine 1)))))
+
+;; ---- commands, and one document (#919) ------------------------------------------------------------
+
+(test-case "a part runs another's command only with the grant, or when it is open to anyone"
+  (define-command (anyones) #:title "Anyone's" #:help "Open." "open")
+  (define (runner id needs)
+    (part-folder id `((needs ,@needs)) '(provide start)
+                 '(define (start grants)
+                    (register! 'command 'relay (make-command 'relay (lambda (ctx) (run-named-command 'kernel-save ctx)) #:title "Relay" #:help "Runs another.")))))
+  (define ref (open! ""))
+  (define p (load! (runner 'pushy '())))
+  (refused #rx"was not given .call .command kernel-save.." (run-command 'relay (context-on ref)))
+  (end-part! p)
+  (define q (load! (runner 'allowed '((call (command kernel-save))))))
+  (check-equal? (run-command 'relay (context-on ref)) 'done)
+  (end-part! q))
+
+(test-case "a part's command sees the one document it was run on, whoever hands it the context"
+  (open! "another")
+  (define ref (open! "this one"))
+  (define seen (box #f))
+  (define (look! ctx) (set-box! seen (hash-count (workspace-documents (context-workspace ctx)))))
+  (define (looking id . given)
+    (define-values (o status)
+      (with-part id #:given given
+        (lambda () (register! 'command 'look (make-command 'look (lambda (ctx) (look! ctx) (void)) #:title "Look" #:help "Looks.")))))
+    (check-equal? status 'loaded)
+    (run-command 'look (context-on ref))
+    (unload o)
+    (unbox seen))
+  (check-equal? (looking 'narrow-one) 1)
+  (check-true (> (looking 'wide-one '(documents read)) 1)))
+
+;; ---- services, and who calls ----------------------------------------------------------------------
+
+(register! 'service-slot 'greeting
+           (make-service-slot 'greeting (-> string? string?) (lambda (name) (string-append "Hello " name)) #:deadline 100 #:doc "Greets."))
+(register! 'setting 'services.greeting (make-setting-spec 'services.greeting symbol? 'default #:doc "Which."))
+(define asker '(define (start grants) (lambda (what) (call-service 'greeting 'greeting what))))
+
+(test-case "a service is offered and called with a grant, and is told by the kernel who calls"
+  (define offering '(define (start grants) (provide-service! 'greeting (lambda (name) (format "~a from ~a" name (current-caller)))) (void)))
+  (refused #rx"was not given .provide greeting." (load! (part-folder 'usurper '() '(provide start) offering)))
+  (define host (load! (part-folder 'host '((provides (service greeting))) '(provide start) offering)))
+  (define (choose! v) (task-commit! (make-transaction settings-docref (setting-change 'services.greeting v) #:base (root-version (current-workspace) settings-docref))))
+  (choose! 'host)
+  (define stranger (load! (part-folder 'stranger '() '(provide start) asker)))
+  (refused #rx"was not given .call .service greeting.." ((part-started stranger) "Al"))
+  (define guest (load! (part-folder 'guest '((needs (call (service greeting)))) '(provide start) asker)))
+  (check-equal? ((part-started guest) "Al") "Al from guest")
+  (choose! 'default)
+  (for-each end-part! (list guest stranger host)))
+
+;; ---- a service with a cell, a trial, and a handle for one document --------------------------------
+
+(register! 'service-slot 'shelf
+           (make-service-slot 'shelf (hash/c symbol? procedure?) #f #:deadline 200 #:doc "Keeps texts by name."
+                              #:operations (hasheq 'read (operation #f #f))
+                              #:cell-form 'hash #:cell-value (hash)))
+(define (shelf id)
+  (part-folder id '((provides (service shelf))) '(provide start)
+               '(define (start grants)
+                  (define cell
+                    (provide-service! 'shelf
+                                      #:write (lambda (name text)
+                                                (when (string=? text "") (error "nothing to keep"))
+                                                (let retry ()
+                                                  (define now (cell-ref cell))
+                                                  (unless (cell-swap! cell now (hash-set now name text)) (retry))))
+                                      #:read (lambda (what)
+                                               (hash-ref (cell-ref cell) (if (document-handle? what) (document-handle-value what) what)))))
+                  (lambda (name) (make-document-handle 'shelf name '(read))))))
+(define (shelf-call operation . arguments)
+  (apply (hash-ref (service-ref 'shelf (root-scope-chain (current-workspace) (current-registry) 'workspace)) operation) arguments))
+
+(test-case "a replaced provider: what it did can be taken back, and the one before plays the calls again"
+  (define first-one (load! (shelf 'first-shelf)))
+  (define second-one (load! (shelf 'second-shelf)))
+  (check-false (appointed-provider 'shelf))
+  (appoint-provider! (part-owner first-one) 'shelf #:on-trial? #f)
+  (shelf-call 'write 'a "one")
+  (appoint-provider! (part-owner second-one) 'shelf)
+  (shelf-call 'write 'b "two")
+  (check-equal? (shelf-call 'read 'a) "one")
+  (check-equal? (restore-provider! (part-owner first-one) 'shelf) '())
+  (accept-provider! 'shelf)
+  (check-equal? (owner-id (appointed-provider 'shelf)) 'first-shelf)
+  (check-equal? (list (shelf-call 'read 'a) (shelf-call 'read 'b)) '("one" "two"))
+  ;; It has no provider to fall back to, so the caller is told of a failure.
+  (check-exn #rx"nothing to keep" (lambda () (shelf-call 'write 'c "")))
+  (end-part! second-one)
+
+  ;; A handle for one of its texts is all that a part without the grant needs, and it opens nothing else.
+  (define reader
+    (load! (part-folder 'reader '() '(provide start) '(define (start grants) (lambda (operation what) (call-service 'shelf operation what))))))
+  (define handle ((part-started first-one) 'a))
+  (check-equal? ((part-started reader) 'read handle) "one")
+  (refused #rx"was not given .call .service shelf.." ((part-started reader) 'read 'a))
+  (refused #rx"was not given .call .service shelf.." ((part-started reader) 'write handle))
+  (for-each end-part! (list reader first-one)))
+
+;; ---- a kind of document that a part defines (#918) ------------------------------------------------
+
+(test-case "a part's kind of document: its functions run as the part, under its limits"
+  (define p
+    (load! (part-folder 'counting '() '(provide start)
+                        '(define (start grants)
+                           (register! 'document-kind 'count
+                                      (make-document-kind 'count #:empty 0 #:doc "A number."
+                                                          #:apply (lambda (n old) (values (+ old n) (- n)))
+                                                          #:present number->string
+                                                          #:encode (lambda (n) (string->bytes/utf-8 (number->string n)))
+                                                          #:decode (lambda (b) (string->number (bytes->string/utf-8 b)))))
+                           (lambda (n) (kind-change 'count n))))))
+  (define kind (entry-value (registry-lookup 'document-kind 'count)))
+  (define w (current-workspace))
+  (define ref (workspace-next-docref w))
+  (task-commit! (make-transaction 'workspace (open-change 'count ((document-kind-decode kind) #"5") #f) #:base (workspace-version w)))
+  (task-commit! (make-transaction ref ((part-started p) 3) #:base (root-version (current-workspace) ref)))
+  (define (now) (document-encode (workspace-ref (current-workspace) ref)))
+  (check-equal? (now) #"8")
+  (task-commit! (undo-transaction (current-workspace) ref))
+  (check-equal? (now) #"5")
+  (end-part! p)
+  (refused #rx"no kind of document named count" (now)))
 
 ;; ---- one thread loads the kernel (#923) -----------------------------------------------------------
 
 (define-runtime-path loader-door "../loader.rkt")
 (test-case "the first load may be killed at any moment, or be two at once, and the kernel is whole for the next"
-  (define unit (greeting-unit "Hi "))
+  (define (plain id) (part-folder id '() '(provide start) '(define (start grants) "started")))
+  (define folders (map plain '(killed one two)))
   (for ([ms '(0 1 3 10 30)])
     ;; A kernel of its own, of which only the loader is loaded yet.
     (parameterize ([current-namespace (make-base-namespace)])
-      (define load! (dynamic-require loader-door 'load-unit!))
-      (define (load-as id) (let-values ([(_o status) (load! unit #:layer 'trusted #:id id)]) status))
-      (define killed (thread (lambda () (load-as 'killed))))
+      (define load-there! (dynamic-require loader-door 'load-part!))
+      (define started (dynamic-require loader-door 'part-started))
+      (define (load-one folder) (started (load-there! folder)))
+      (define killed (thread (lambda () (load-one (first folders)))))
       (sleep (/ ms 1000))
       (kill-thread killed)
-      (define statuses (make-channel))
-      (for ([id '(one two)]) (thread (lambda () (channel-put statuses (load-as id)))))
-      (check-equal? (list (sync/timeout 20 statuses) (sync/timeout 20 statuses)) '(loaded loaded) (format "killed after ~a ms" ms)))))
-
-(test-case "a trusted unit stopped while it loads leaves nothing"
-  (define before (current-registry))
-  (define file (write-in "." "forever.rkt" "#lang racket/base" require-kernel
-                         "(register! 'undo-action 'half void)" "(let loop () (sleep 0.01) (loop))"))
-  (define t (thread (lambda () (with-handlers ([exn:break? void]) (load-unit! file #:layer 'trusted)))))
-  (check-not-false (eventually (lambda () (registry-lookup 'undo-action 'half))))
-  (break-thread t)
-  (thread-wait t)
-  (check-equal? (current-registry) before))
+      (define answers (make-channel))
+      (for ([folder (in-list (rest folders))]) (thread (lambda () (channel-put answers (load-one folder)))))
+      (check-equal? (list (sync/timeout 20 answers) (sync/timeout 20 answers)) '("started" "started") (format "killed after ~a ms" ms)))))
 
 (delete-directory/files dir)

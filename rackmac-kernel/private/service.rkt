@@ -1,11 +1,30 @@
 #lang racket/base
 ;; What a replaceable service is to the kernel (docs/KERNEL.md §7.6.1): a slot, and providers offered for it.
-(provide (struct-out service-slot) (struct-out provider) (struct-out report) report-levels)
+(require "cell.rkt")
+(provide (struct-out service-slot) make-service-slot (struct-out operation) operation-of
+         (struct-out provider) (struct-out report) report-levels)
 
 ;; contract: what an implementation must satisfy: a procedure, or an immutable hasheq of procedures by operation name.
-;; default: an implementation that is always there. deadline: milliseconds one operation may take.
-(struct service-slot (name contract default deadline scopes doc) #:transparent)
-(struct provider (name implementation title) #:transparent)
+;; default: an implementation that is always there, or #f for a service with a cell, whose value only its provider
+;; understands. deadline: milliseconds one operation may take. operations: name -> operation, for those that are not as
+;; operation-of says. cell: where the provider's value is kept, or #f.
+(struct service-slot (name contract default deadline scopes doc operations cell) #:transparent)
+
+;; needs: the request that a part must have been given to call it, or 'anyone, or #f for (call (service <name>)).
+;; kept?: whether a call is kept while a provider is on trial, to be played again: not for one that only reads.
+(struct operation (needs kept?) #:transparent)
+(define usual (operation #f #t))
+(define (operation-of slot name) (hash-ref (service-slot-operations slot) name usual))
+
+;; cell-form: the outer shape of the kept value, as data (cell.rkt); with it the service has a cell.
+(define (make-service-slot name contract default #:doc doc #:deadline [deadline 20] #:scopes [scopes '(everywhere)]
+                           #:operations [operations (hasheq)] #:cell-form [form #f] #:cell-value [value #f])
+  (unless (or default form)
+    (raise-arguments-error 'make-service-slot "a service without a cell needs a default" "service" name))
+  (service-slot name contract default deadline scopes doc operations (and form (make-cell name value #:form form))))
+
+;; cell-grant: what opens the service's cell once this provider is appointed, or #f.
+(struct provider (name implementation title cell-grant) #:transparent)
 
 ;; What the reporter is told. subject: the command, kind or entry it is about. detail: any value, for Explain.
 (struct report (level owner subject message detail) #:transparent)

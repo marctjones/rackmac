@@ -68,7 +68,7 @@
 
 (define step/c
   (-> (hash/c sequence/c invocation-template?) (listof key-chord?) key-chord? (or/c run-it? wait-for-more? #f)))
-(register! 'service-slot 'keys (service-slot 'keys step/c default-step 5 '(everywhere) "Says what a key does.")
+(register! 'service-slot 'keys (make-service-slot 'keys step/c default-step #:deadline 5 #:doc "Says what a key does.")
            #:doc "Says what a key does.")
 (register! 'setting 'services.keys
            (make-setting-spec 'services.keys symbol? 'default #:doc "Which provider the service keys uses."))

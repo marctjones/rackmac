@@ -2,7 +2,7 @@
 ;; The invoker's log, the third of the kernel's boxes (docs/KERNEL.md §2 rule 3): strikes by key, and the recent reports.
 ;; Any thread may add to it, so an update is a compare-and-set that is tried again.
 (require racket/treelist)
-(provide strike! strikes-of keep-report! recent-reports)
+(provide strike! strikes-of forget-strikes! keep-report! recent-reports)
 
 (struct log (strikes reports) #:authentic)
 (define the-log (box (log (hash) (treelist))))
@@ -19,6 +19,8 @@
                                             (log (hash-update (log-strikes l) key (lambda (ts) (cons now (recent ts))) '())
                                                  (log-reports l)))))
                     key)))
+(define (forget-strikes! key)
+  (void (update! (lambda (l) (log (hash-remove (log-strikes l) key) (log-reports l))))))
 (define (strikes-of key) (hash-ref (log-strikes (unbox the-log)) key '()))
 
 (define report-limit 200)

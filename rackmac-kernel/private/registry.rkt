@@ -14,10 +14,13 @@
 
 ;; combine: 'resolve (one entry wins, by scope) or 'all (every entry applies).
 ;; role: how the invoker treats a procedure in a value of this kind (invoker.rkt). prepare: (registry entry) -> the
-;; value to store, raising to refuse the entry, for a check the two contracts cannot say.
-(struct registry-kind (name key/c value/c combine doc role prepare)
+;; value to store, raising to refuse the entry, for a check the two contracts cannot say. access: what a part must have been
+;; given to add an entry: 'anyone, 'kernel (no part may), a request, or (registry entry) -> one of these. shared?: whether
+;; each owner may have an entry of one name without taking the name from another.
+(struct registry-kind (name key/c value/c combine doc role prepare access shared?)
   #:transparent
-  #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'command 'service 'data 'task) (or/c #f procedure?)))
+  #:guard (struct-guard/c symbol? contract? contract? (or/c 'resolve 'all) string? (or/c 'callback 'command 'service 'data 'task) (or/c #f procedure?)
+                          (or/c 'anyone 'kernel list? procedure?) boolean?))
 
 ;; entries: eid -> entry. index: kind -> (key -> entries, newest first). changed: posted when this value is replaced.
 (struct registry (entries index generation next-id changed)
@@ -62,7 +65,7 @@
 
 ;; The one entry nobody registers: the kind of kinds.
 (define kind-of-kinds
-  (registry-kind 'kind symbol? registry-kind? 'resolve "A kind of registry entry: an extension point." 'callback #f))
+  (registry-kind 'kind symbol? registry-kind? 'resolve "A kind of registry entry: an extension point." 'callback #f 'kernel #f))
 (define the-registry
   (box (let-values ([(r _id) (registry-add (registry (hash) (hasheq) 0 0 (make-semaphore))
                                            'kind 'kind kind-of-kinds everywhere kernel-owner #f (registry-kind-doc kind-of-kinds))])

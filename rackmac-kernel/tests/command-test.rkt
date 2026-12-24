@@ -93,7 +93,7 @@
 (test-case "a wrap goes round the command, and is taken away again"
   (define ref (open! ""))
   (define-values (o status)
-    (with-owner 'shouter 'trusted
+    (with-owner 'shouter
       (lambda () (register! 'wrap (cons 'command 'append-text) (lambda (next) (lambda (ctx what times) (next ctx (string-upcase what) times)))))))
   (check-equal? status 'loaded)
   (check-equal? (map (lambda (e) (owner-id (entry-owner e))) (entry-wraps (registry-lookup 'command 'append-text))) '(shouter))
@@ -132,13 +132,13 @@
                (make-command 'hello #:title word #:help "Says it." #:applies (lambda (ctx) (equal? (context-setting ctx 'hello.on) #t))
                              (lambda (ctx) (make-transaction (context-document ctx) (text-change (list (list 0 0 word))) #:base (document-record-version (context-record ctx)))))))
   (define-values (o _)
-    (with-owner 'greeter 'trusted
+    (with-owner 'greeter
       (lambda ()
         (register! 'setting 'hello.on (make-setting-spec 'hello.on boolean? #f #:doc "On."))
         (hello everywhere "wide")
         (hello (in-kind 'text) "narrow"))))
   (check-equal? (run-command 'hello (context-on ref)) 'not-applicable)
-  (define-values (p _2) (with-owner 'switch 'trusted (lambda () (register! 'setting-value 'hello.on #t #:scope (in-document ref)))))
+  (define-values (p _2) (with-owner 'switch (lambda () (register! 'setting-value 'hello.on #t #:scope (in-document ref)))))
   (check-equal? (run-command 'hello (context-on ref)) 'done)
   (check-equal? (text-now ref) "narrow")
   (unload p)
@@ -147,7 +147,7 @@
 (test-case "a menu for a value among 500 commands takes under 5 ms"
   (define ref (open! ""))
   (define-values (o _)
-    (with-owner 'many 'trusted
+    (with-owner 'many
       (lambda ()
         (for ([i 500])
           (define name (string->symbol (format "many-~a" i)))
@@ -179,7 +179,7 @@
 
 (test-case "keys and steps"
   (define ref (open! ""))
-  (define-values (o _s) (with-owner 'keys 'trusted (lambda () (register! 'key-binding (key-chord "Mod+Shift+A") (invocation-template 'append-text '("k"))))))
+  (define-values (o _s) (with-owner 'keys (lambda () (register! 'key-binding (key-chord "Mod+Shift+A") (invocation-template 'append-text '("k"))))))
   (define inv (step->invocation '(key "mod+shift+a") (context-on ref)))
   (run-command (invocation-command inv) (invocation-context inv) #:arguments (invocation-arguments inv) #:key (invocation-key inv))
   (check-equal? (text-now ref) "k")

@@ -46,7 +46,7 @@
         (text (shown-segment-text s)))))
 
 (register! 'service-slot 'status
-           (service-slot 'status (-> (listof shown-segment?) list?) default-status 20 '(everywhere) "Draws the status line.")
+           (make-service-slot 'status (-> (listof shown-segment?) list?) default-status #:doc "Draws the status line.")
            #:doc "Draws the status line.")
 (register! 'setting 'services.status
            (make-setting-spec 'services.status symbol? 'default #:doc "Which provider the service status uses."))

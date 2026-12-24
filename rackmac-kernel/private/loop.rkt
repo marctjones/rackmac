@@ -150,6 +150,7 @@
     [else
      (define e (command-of name (context-scope ctx)))
      (define c (entry-value e))
+     (check-may-run e (invocation-by inv))
      (cond
        [(not (applies? c ctx)) (tell (format "~a does not apply here" (command-title c))) 'not-applicable]
        [else

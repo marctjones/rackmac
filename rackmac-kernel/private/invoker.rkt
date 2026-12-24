@@ -1,14 +1,14 @@
 #lang racket/base
-;; The one invoker (docs/KERNEL.md §9.2, docs/TRUST.md §10.1): the only place an owner's code is entered. It sets who is
-;; running and whose custodian pays, times the call, and turns a failure into a report that names the owner. A confined
-;; owner's code runs on a thread of its own, which a deadline, Stop or the memory limit ends whatever it does.
+;; The one invoker (docs/KERNEL.md §9.2, docs/REDESIGN.md §3.4): the only place an owner's code is entered. It says who is
+;; running and who called, takes what crosses into and out of a part, times the call, and turns a failure into a report that
+;; names the owner. How a part's code runs, on a thread and under limits of its own, is compartment.rkt's.
 ;;
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
-;; owner (which a confined owner that keeps failing brings on itself).
-(require racket/match (only-in racket/path normalize-path) racket/string
-         "ambient.rkt" "errors.rkt" "log.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt" "service.rkt" "strikes.rkt" "library-roots.rkt")
-(provide kernel-setting call-as-owner (struct-out owned) own takes? current-door door-call
-         failure ended-early report! now-ms service-ref unload! turned-off?)
+;; owner (which a part that keeps failing brings on itself).
+(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt"
+         "service.rkt" "strikes.rkt")
+(provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
+         failure ended-early report! now-ms service-ref call-operation unload! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
@@ -18,29 +18,68 @@
   #:property prop:object-name (lambda (o) (object-name (owned-proc o)))
   #:property prop:procedure
   (make-keyword-procedure
-   (lambda (ks vs self . args) (call-as-owner (owned-owner self) (lambda () (keyword-apply (owned-proc self) ks vs args))
-                                              #:role (owned-role self) #:subject (object-name (owned-proc self))))
-   (lambda (self . args) (call-as-owner (owned-owner self) (lambda () (apply (owned-proc self) args))
-                                        #:role (owned-role self) #:subject (object-name (owned-proc self))))))
+   (lambda (ks vs self . args) (call-owned self ks vs args))
+   (lambda (self . args) (call-owned self '() '() args))))
+
+;; What a part passes is made fit to cross while its own code is still what runs; what goes into a part is cut down to what
+;; that part may see.
+(define (call-owned self ks vs args)
+  (define o (owned-owner self))
+  (define caller (current-owner))
+  (define (given v)
+    (define crossed (if (held? caller) (crossing v caller) v))
+    (if (held? o) (narrow crossed o) crossed))
+  (cond
+    [(eq? o caller) (keyword-apply (owned-proc self) ks vs args)]
+    [else
+     (define given-vs (map given vs))
+     (define given-args (map given args))
+     (call-as-owner o (lambda () (keyword-apply (owned-proc self) ks given-vs given-args))
+                    #:role (owned-role self) #:subject (object-name (owned-proc self)))]))
 
 ;; An owned procedure takes whatever it is given and passes it on, so what it accepts is asked of the one inside.
 (define (takes? p n) (procedure-arity-includes? (if (owned? p) (owned-proc p) p) n))
 
 ;; v with every procedure in it owned: v itself, or one inside a list, an immutable hash or a transparent struct. So the
-;; registry holds no bare procedure, whatever shape a kind's values have. An owned one keeps its owner.
-(define (own v owner role)
+;; registry holds no bare procedure, whatever shape a kind's values have. An owned one keeps its owner. Taking a struct
+;; apart and making it again runs its guard, so a part's value is walked while that part's code is what runs.
+(define (own v owner role) (walk v (lambda (p) (owned owner role p)) values))
+
+;; A part's value as it goes to someone else: owned, and with nothing in it that can still change. A text or a vector that
+;; can is copied. A hash or a box is refused: two parts would share it, and a thread that is ended while it uses such a hash
+;; can lock it for good.
+(define (crossing v owner)
+  (walk v (lambda (p) (owned owner 'callback p))
+        (lambda (x)
+          (cond
+            [(string? x) (string->immutable-string x)]
+            [(bytes? x) (bytes->immutable-bytes x)]
+            [(vector? x) (vector->immutable-vector x)]
+            [(or (box? x) (hash? x)) (raise-refused "~a may not hand on a ~a that can still change" (owner-id owner) (if (box? x) "box" "hash"))]
+            [else x]))))
+
+;; own-it: from a bare procedure. still: from a value that can change to one that cannot, or the value itself.
+(define (walk v own-it still)
   (let walk ([v v])
     (cond
       [(owned? v) v]
-      [(procedure? v) (owned owner role v)]
+      [(procedure? v) (own-it v)]
       [(pair? v)
        (define a (walk (car v)))
        (define d (walk (cdr v)))
        (if (and (eq? a (car v)) (eq? d (cdr v))) v (cons a d))]
-      [(and (hash? v) (immutable? v))
-       (for/fold ([h v]) ([(k x) (in-hash v)])
-         (define x* (walk x))
-         (if (eq? x x*) h (hash-set h k x*)))]
+      [(or (string? v) (bytes? v) (box? v) (hash? v) (vector? v))
+       (define kept (if (immutable? v) v (still v)))
+       (cond
+         [(not (immutable? kept)) kept]
+         [(hash? kept)
+          (for/fold ([h kept]) ([(k x) (in-hash kept)])
+            (define x* (walk x))
+            (if (eq? x x*) h (hash-set h k x*)))]
+         [(vector? kept)
+          (define new (for/list ([x (in-vector kept)]) (walk x)))
+          (if (for/and ([x (in-vector kept)] [y (in-list new)]) (eq? x y)) kept (apply vector-immutable new))]
+         [else kept])]
       [(struct? v) (walk-struct v walk)]
       [else v])))
 (define (walk-struct v walk)
@@ -54,85 +93,86 @@
 
 ;; ---- calling --------------------------------------------------------------------------------------
 
-;; While a confined body runs on its own thread, the thread that waits for it serves its requests, so that commit! still
-;; happens on the loop's thread. The door is the channel; #f means there is nobody to ask.
-(define current-door (make-parameter #f))
-(define (door-call door thunk)
-  (define answer (make-channel))
-  (channel-put door (cons thunk answer))
-  (match (channel-get answer)
-    [(cons 'values vs) (apply values vs)]
-    [(cons 'raise e) (raise e)]))
-(define (outcome-of thunk)
-  (with-handlers ([(lambda (e) (not (exn:break? e))) (lambda (e) (cons 'raise e))])
-    (cons 'values (call-with-values thunk list))))
-
 (define (call-as-owner o thunk #:role [role 'callback] #:subject [subject #f])
+  (define caller (current-owner))
   (cond
-    [(eq? o (current-owner)) (thunk)]
-    [(custodian-shut-down? (owner-custodian o)) (raise-refused "~a is not loaded" (owner-id o))]
-    ;; Another owner's code, called from a confined one, runs where the caller waits: not under the caller's guard,
-    ;; memory limit and deadline, which are not its own.
-    [(current-door) => (lambda (door) (door-call door (lambda () (call-as-owner o thunk #:role role #:subject subject))))]
-    [(eq? o kernel-owner) (parameterize ([current-owner o] [current-custodian kernel-custodian]) (thunk))]
+    [(eq? o caller) (thunk)]
+    [(owner-ended? o) (raise-refused "~a is not loaded" (owner-id o))]
     [else
      (define start (current-inexact-monotonic-milliseconds))
-     (define (guarded)
-       (with-handlers ([own-failure? (lambda (e) (raise (failure o subject (exn-message e) e)))])
-         (if (eq? (owner-layer o) 'confined)
-             (call-confined o thunk role subject)
-             (parameterize ([current-owner o] [current-custodian (owner-custodian o)]) (thunk)))))
-     (call-with-values guarded
-                       (lambda results
-                         (check-time o role subject (- (current-inexact-monotonic-milliseconds) start))
-                         (apply values results)))]))
+     (define (enter)
+       (cond
+         [(owner-enter o) => (lambda (into) (into thunk (role-deadline o role) subject))]
+         [(held? caller) (call-outside o caller thunk)]
+         [else
+          (with-handlers ([own-failure? (lambda (e) (raise (failure o subject (exn-message e) e)))])
+            (parameterize ([current-owner o] [current-custodian (owner-custodian o)]) (thunk)))]))
+     (define clock (let ([v (visit-now)]) (and v (visit-clock v))))
+     (define results
+       (dynamic-wind (lambda () (when clock (clock-rest! clock)))
+                     (lambda () (call-with-values enter list))
+                     (lambda () (when clock (clock-go-on! clock)))))
+     (when (held? o) (check-time o role subject (- (current-inexact-monotonic-milliseconds) start)))
+     (apply values (if (held? caller) (for/list ([v (in-list results)]) (narrow v caller)) results))]))
+
+;; The kernel's own code, called from a part. It runs outside the part's guard and custodian, on a thread of the kernel's
+;; that the caller waits for: should the part be ended meanwhile, the thread is sent a break and not killed half-way. Stop
+;; does end it.
+(define (call-outside o caller thunk)
+  (define carry (carrying))
+  (define mine (make-custodian kernel-custodian))
+  (watch-call mine #:caller-ends? #f
+              (lambda (_late? finish! turn? root depth)
+                (call-in-kernel
+                 (lambda ()
+                   (call-in-nested-thread
+                    (lambda ()
+                      (parameterize ([current-owner o] [current-visit (visit caller (current-thread) #f turn? root depth)])
+                        (dynamic-wind void (lambda () (carry thunk)) finish!)))
+                    mine))))))
+
+;; Runs body, which waits for a nested thread under the custodian `mine`, and has a thread of the kernel's shut that down
+;; when the clock runs out or the thread that the chain of calls began on is gone, as after Stop: Racket sends the nested
+;; thread no more than a break then. caller-ends?: also when the thread that waits is gone. body is given a thunk that
+;; tells whether the clock ran out, one that says the callee is done, and what the visit is made of.
+(define deepest 50)
+(define (watch-call mine body #:clock [clock #f] #:caller-ends? [caller-ends? #t])
+  (define here (current-thread))
+  (define v (visit-now))
+  (define root (if v (visit-root v) here))
+  (define depth (if v (add1 (visit-depth v)) 1))
+  (when (> depth deepest) (raise-refused "parts called each other more than ~a deep" deepest))
+  (define done (make-semaphore))
+  (define late (make-semaphore))
+  (define finished (make-semaphore))   ; posted by a callee that goes on without its caller
+  (define (end! _) (custodian-shutdown-all mine))
+  (define stopped (handle-evt (thread-dead-evt root) end!))
+  (define left-alone
+    (handle-evt (thread-dead-evt here) (if caller-ends? end! (lambda (_) (sync stopped (handle-evt finished end!))))))
+  (define (watch)
+    (let look ()
+      (define left (and clock (clock-left clock)))
+      (cond
+        [(and left (<= left 0)) (semaphore-post late) (custodian-shutdown-all mine)]
+        [else
+         ;; While the clock rests its time stands still, so it is looked at again after at least a millisecond.
+         (sync (wrap-evt done void)
+               stopped
+               left-alone
+               (if left (handle-evt (alarm-evt (+ (current-inexact-monotonic-milliseconds) (max 1 left)) #t) (lambda (_) (look))) never-evt))])))
+  (call-in-kernel (lambda () (thread watch)))
+  (dynamic-wind
+   void
+   (lambda () (body (lambda () (semaphore-try-wait? late)) (lambda () (semaphore-post finished)) (on-loop?) root depth))
+   (lambda ()
+     (semaphore-post done)
+     (custodian-shutdown-all mine))))
 
 ;; The kernel's own exceptions pass through: a refusal is not the owner's failure, and an inner owner's was reported.
 (define (own-failure? e) (and (exn:fail? e) (not (exn:fail:kernel? e))))
 (define (failure o subject message cause)
   (report! (report 'error o subject message cause))
   (exn:fail:kernel:owner (format "~a: ~a" (owner-id o) message) (current-continuation-marks) o cause))
-
-;; ---- confined owners ------------------------------------------------------------------------------
-
-;; The caller waits; a guard thread of the kernel's watches the worker. It ends the worker at the deadline, when the caller
-;; is stopped (a break posts `cancel`) and when the caller itself is killed. kill-thread cannot be caught or disabled.
-(define (call-confined o thunk role subject)
-  (define door (make-channel))
-  (define result (make-channel))
-  (define cancel (make-semaphore))
-  (define caller (current-thread))
-  (define deadline (role-deadline o role))
-  (define run (current-run))   ; the worker's thread starts from the kernel's own parameters
-  (define (work)
-    (parameterize ([current-owner o] [current-run run] [current-door door] [current-security-guard (confined-guard o role)])
-      (define outcome (outcome-of thunk))
-      (channel-put result outcome)))
-  (define (guard-worker)
-    (define worker (parameterize ([current-custodian (owner-custodian o)]) (thread work #:pool (and (eq? role 'task) 'own))))
-    (define ended
-      (sync (handle-evt (thread-dead-evt worker) (lambda (_) 'ended))
-            (handle-evt (thread-dead-evt caller) (lambda (_) 'cancelled))
-            (handle-evt cancel (lambda (_) 'cancelled))
-            (if deadline (handle-evt (alarm-evt (+ (current-inexact-milliseconds) deadline)) (lambda (_) 'late)) never-evt)))
-    (kill-thread worker)
-    (define why (cond [(custodian-shut-down? (owner-custodian o)) 'memory] [else ended]))
-    (unless (eq? ended 'cancelled) (sync result-taken (channel-put-evt result (cons 'ended why)) (thread-dead-evt caller))))
-  (define result-taken (make-semaphore))
-  (call-in-kernel (lambda () (thread guard-worker)))
-  (define outcome
-    (with-handlers ([exn:break? (lambda (e) (semaphore-post cancel) (raise e))])
-      (let serve ()
-        (match (sync door result)
-          [(cons (? procedure? request) answer) (channel-put* answer (outcome-of request)) (serve)]
-          [outcome outcome]))))
-  (semaphore-post result-taken)
-  (match outcome
-    [(cons 'values vs) (apply values vs)]
-    [(cons 'raise e) (raise e)]
-    [(cons 'ended why) (ended-early o subject why deadline)]))
-;; The one asking may have been killed while its request was served.
-(define (channel-put* ch v) (call-in-kernel (lambda () (thread (lambda () (sync/timeout 5 (channel-put-evt ch v)))))))
 
 (define (role-deadline o role)
   (define l (owner-limits o))
@@ -141,47 +181,6 @@
     [(command) (limits-command-ms l)]
     [(data load) (limits-load-ms l)]
     [else #f]))
-
-;; Under the restricted language and the capabilities (Core 4), confined code reaches no primitive this guard sees. It is
-;; the second net.
-(define (confined-guard o role)
-  (define (refuse what) (raise-refused "~a is confined and was not given access to ~a" (owner-id o) what))
-  ;; Loading reads the unit's own modules and Racket's own collections, and nothing else.
-  (define folders (if (eq? role 'load) (map folder-string (load-folders o)) '()))
-  (define files (if (eq? role 'load) (map path->string (map real-path (resolver-files))) '()))
-  (define probes (if (eq? role 'load) (map path->string (map real-path (resolver-probes))) '()))
-  (define outer (current-security-guard))   ; following links asks the file system, which is not the owner's asking
-  (define (loading? path modes)   ; no path: asking for the current directory, which resolving a module does
-    (and (eq? role 'load) (andmap (lambda (m) (memq m '(read exists))) modes)
-         (or (not path)
-             (let* ([p (parameterize ([current-security-guard outer]) (real-path path))] [as-folder (path->string (path->directory-path p))])
-               (or (for/or ([f (in-list folders)]) (string-prefix? as-folder f))
-                   (and (member (path->string p) files) #t)
-                   ;; That a folder above one of these exists is asked too, and says nothing its own path does not.
-                   (and (equal? modes '(exists))
-                        (for/or ([r (in-list (append folders files probes))])
-                          (or (string=? r (path->string p)) (string-prefix? r as-folder)))))))))
-  (make-security-guard outer
-                       (lambda (who path modes) (unless (loading? path modes) (refuse (or path "the file system"))))
-                       (lambda (who host port mode) (refuse (or host "the network")))
-                       (lambda (who from to) (refuse from))))
-
-;; Every link followed (docs/TRUST.md §9.5), as far as the path exists: normalize-path takes no other.
-(define (real-path p)
-  (let loop ([p (path->complete-path p)])
-    (define-values (base name _dir?) (split-path p))
-    (cond
-      [(or (file-exists? p) (directory-exists? p)) (simplify-path (normalize-path p) #f)]
-      [(path? base) (simplify-path (build-path (loop base) name) #f)]
-      [else p])))
-;; With its separator at the end, so that "a/lib" is not a prefix of "a/lib-private".
-(define (folder-string p) (path->string (path->directory-path (real-path p))))
-(define (load-folders o)
-  (define source (owner-source o))
-  (define unit
-    (and (path? source)
-         (if (directory-exists? source) source (let-values ([(base _n _d) (split-path (path->complete-path source))]) base))))
-  (append (if unit (list unit) '()) (library-folders)))
 
 (define (ended-early o subject why deadline)
   (define message
@@ -195,8 +194,12 @@
     (unload! o)
     (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off)))
   (raise e))
-;; Whether the kernel turned the owner off in this session (§10.1 of TRUST.md: until the person turns it on again).
+;; Whether the kernel turned the part off in this session. It stays off until the person turns it on again.
 (define (turned-off? id) (pair? (strikes-of (list 'off id))))
+(define (turn-on! id)
+  (when (held? (current-owner)) (raise-refused "~a may not turn a part on" (owner-id (current-owner))))
+  (forget-strikes! (list 'off id))
+  (forget-strikes! (list 'ended id)))
 
 ;; ---- time (§10.2) ---------------------------------------------------------------------------------
 
@@ -220,33 +223,55 @@
 ;; ---- services (§7.6) ------------------------------------------------------------------------------
 
 ;; The implementation in use here, each operation guarded: a provider that raises, breaks the contract or is late gets a
-;; strike and the default answers that call. Three strikes in a minute, and the default answers until the next start.
+;; strike and the default answers that call. Three strikes in a minute, and the default answers until the next start. A
+;; service with a cell has no default to answer: its caller gets the exception.
 (define (service-ref name chain)
   (define-values (slot chosen) (choose-provider name chain))
-  (cond
-    [(or (not chosen) (set-aside? name chosen)) (service-slot-default slot)]
-    [else (guard-implementation name slot chosen)]))
-
-(define (provider-key name e) (list 'provider name (provider-name (entry-value e))))
-(define (set-aside? name e) (pair? (strikes-of (cons 'set-aside (provider-key name e)))))
-
-(define (guard-implementation name slot e)
-  (define implementation (provider-implementation (entry-value e)))
+  (define e (and chosen (not (set-aside? name chosen)) chosen))
   (define default (service-slot-default slot))
-  (define ((guarded operation f fallback) . args)
-    (cond
-      [(set-aside? name e) (apply fallback args)]
-      [else
-       (define start (current-inexact-monotonic-milliseconds))
-       (define outcome (with-handlers ([exn:fail? (lambda (x) x)]) (call-with-values (lambda () (apply f args)) list)))
-       (define late? (> (- (current-inexact-monotonic-milliseconds) start) (service-slot-deadline slot)))
-       (when (or late? (exn? outcome)) (provider-strike! name e operation (if late? "it was late" (exn-message outcome))))
-       (if (exn? outcome) (apply fallback args) (apply values outcome))]))
+  (define implementation (if e (provider-implementation (entry-value e)) default))
+  (unless implementation (raise-unknown "nothing provides the service ~a now" name))
+  (define ((guarded op f fallback) . args) (call-operation name slot e op f fallback args))
   (cond
     [(procedure? implementation) (guarded name implementation default)]
     [(hash? implementation)
-     (for/hasheq ([(operation f) (in-hash implementation)]) (values operation (guarded operation f (hash-ref default operation))))]
+     (for/hasheq ([(op f) (in-hash implementation)]) (values op (guarded op f (and default (hash-ref default op)))))]
     [else implementation]))
+
+;; One call. The caller's grants are looked at first, then the call is kept if a provider is on trial, before the part is
+;; entered: so one that the part hangs in is kept too.
+(define (call-operation name slot e op f fallback given)
+  (define caller (current-owner))
+  (define how (operation-of slot op))
+  (define args (if (held? caller) (for/list ([v (in-list given)]) (crossing v caller)) given))
+  (check-may-call caller name how op e args)
+  (define cell (service-slot-cell slot))
+  (when (and cell (operation-kept? how) (eq? 'ask (cell-keep-call! cell (cons op args))))
+    (report! (report 'info (entry-owner e) name "it is still on trial: accept it, or go back to the one before" 'on-trial)))
+  (cond
+    [(or (not e) (set-aside? name e)) (apply (or fallback f) args)]
+    [else
+     (define start (current-inexact-monotonic-milliseconds))
+     (define outcome (with-handlers ([exn:fail? (lambda (x) x)]) (call-with-values (lambda () (apply f args)) list)))
+     (define late? (> (- (current-inexact-monotonic-milliseconds) start) (service-slot-deadline slot)))
+     ;; A refusal is an answer, such as that there is no such document, and no failure of the provider's.
+     (define failed? (and (exn? outcome) (not (exn:fail:kernel:refused? outcome))))
+     (when (or late? failed?) (provider-strike! name e op (if (exn? outcome) (exn-message outcome) "it was late")))
+     (cond [(not (exn? outcome)) (apply values outcome)]
+           [(and failed? fallback) (apply fallback args)]
+           [else (raise outcome)])]))
+
+;; A part may call what it was given, or what the service leaves to anyone; or it hands over, as the first argument, a handle
+;; that the service made for this operation. The provider itself needs nothing.
+(define (check-may-call caller name how op e args)
+  (define needs (or (operation-needs how) (name-request 'call 'service name)))
+  (unless (or (not (held? caller)) (eq? needs 'anyone) (holds? caller needs)
+              (and e (same-owner? caller (entry-owner e)))
+              (and (pair? args) (handle? (car args)) (handle-opens? (car args) name op)))
+    (need! caller needs (format "ask the service ~a for ~a" name op))))
+
+(define (provider-key name e) (list 'provider name (provider-name (entry-value e))))
+(define (set-aside? name e) (pair? (strikes-of (cons 'set-aside (provider-key name e)))))
 
 (define (provider-strike! name e operation why)
   (define key (provider-key name e))
@@ -259,25 +284,27 @@
                        (format "~a failed at ~a: ~a" (provider-name (entry-value e)) operation why))
                    (and set-aside? 'set-aside))))
 
+;; Runs what the kernel asks for by itself, while a part's code is what runs.
+(define (as-kernel thunk) (call-as-owner kernel-owner thunk #:subject 'kernel))
+
 (define (global-service name)
   (service-ref name (global-scope-chain (current-workspace) (current-registry))))
 
 ;; Milliseconds, from the clock service. Before the slots are registered, and inside a failing clock, the machine's.
-(define in-clock? (make-parameter #f))
 (define (now-ms)
   (if (or (in-clock?) (not (newest-entry (current-registry) 'service-slot 'clock)))
       (current-inexact-milliseconds)
-      (parameterize ([in-clock? #t]) ((global-service 'clock)))))
+      (as-kernel (lambda () (parameterize ([in-clock? #t]) ((global-service 'clock)))))))
 
-;; Tells the reporter. A reporter that fails, or a report made while reporting, goes to the kernel's log.
-(define in-report? (make-parameter #f))
+;; Tells the reporter. A reporter that fails, or a report made while reporting, goes to the kernel's log. It is the kernel
+;; that tells, whoever was running.
 (define (report! r)
   (keep-report! r)
   (cond
     [(or (in-report?) (not (newest-entry (current-registry) 'service-slot 'reporter))) (log-report r)]
     [else
      (with-handlers ([exn:fail? (lambda (e) (log-report r) (log-kernel-problem "the reporter failed: ~a" (exn-message e)))])
-       (parameterize ([in-report? #t]) ((global-service 'reporter) r)))])
+       (as-kernel (lambda () (parameterize ([in-report? #t]) ((global-service 'reporter) r)))))])
   (void))
 (define (log-report r)
   (log-kernel-problem "~a: ~a~a: ~a" (report-level r) (owner-id (report-owner r))
@@ -286,12 +313,14 @@
 ;; ---- unloading (§9.3) -----------------------------------------------------------------------------
 
 ;; Undo actions run first, newest first, while the owner can still run; then its entries and those of the kinds it defined
-;; go in one step; then its custodian ends its threads, ports and timers. A second call finds nothing to do.
+;; go in one step; then its custodian ends its threads, ports and timers. A part has ordinary threads only: shutting a
+;; custodian down under a parallel one can stop Racket for good (#935). A second call finds nothing to do.
 (define (unload! o)
-  (for ([e (in-list (owner-entries-in (current-registry) o))] #:when (eq? (entry-kind e) 'undo-action))
-    (with-handlers ([exn:fail:kernel:owner? void]   ; reported by the invoker
-                    [exn:fail? (lambda (x) (report! (report 'error o (entry-key e) (format "undo failed: ~a" (exn-message x)) x)))])
-      ((entry-value e))))
+  (unless (owner-ended? o)
+    (for ([e (in-list (owner-entries-in (current-registry) o))] #:when (eq? (entry-kind e) 'undo-action))
+      (with-handlers ([exn:fail:kernel:owner? void]   ; reported by the invoker
+                      [exn:fail? (lambda (x) (report! (report 'error o (entry-key e) (format "undo failed: ~a" (exn-message x)) x)))])
+        ((entry-value e)))))
   (define orphans
     (registry-swap!
      (lambda (r)
@@ -303,4 +332,5 @@
     (report! (report 'info (entry-owner e) (entry-key e)
                      (format "~a ~a was removed: ~a, which defined ~a, was unloaded" (entry-kind e) (entry-key e) (owner-id o) (entry-kind e))
                      e)))
+  (semaphore-post (owner-ended o))
   (custodian-shutdown-all (owner-custodian o)))

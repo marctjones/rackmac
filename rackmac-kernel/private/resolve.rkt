@@ -3,7 +3,7 @@
 ;; chain is a snapshot: it is built once for an invocation and everything that invocation resolves is resolved in it, so
 ;; three lookups in one key event ask the region providers once.
 (require racket/contract/base racket/list racket/path
-         "value.rkt" "scope.rkt" "registry.rkt" "ambient.rkt" "settings.rkt" "service.rkt" "text.rkt" "text-kind.rkt" "errors.rkt" "log.rkt")
+         "value.rkt" "scope.rkt" "registry.rkt" "ambient.rkt" "cell.rkt" "settings.rkt" "service.rkt" "text.rkt" "text-kind.rkt" "errors.rkt" "log.rkt")
 (provide (struct-out scope-chain) make-scope-chain root-scope-chain global-scope-chain
          kind-ancestors kind-is-a?
          resolve resolve-all resolve-every setting-ref setting-problems choose-provider)
@@ -86,11 +86,11 @@
        (index-where (scope-chain-levels chain)
                     (lambda (l) (and (eq? (scope-level l) (scope-level s)) (equal? (scope-value l) (scope-value s)))))))
 
-;; Narrower scope first; at one level, an entry also limited to a document kind, then the higher rank, then, against a
-;; confined owner, anyone else; then the newest.
+;; Narrower scope first; at one level, an entry also limited to a document kind, then by where the owner came from, then the
+;; newest.
 (define (order-key e level)
   (define o (entry-owner e))
-  (list level (if (scope-kind (entry-scope e)) 0 1) (- (owner-rank o)) (if (eq? (owner-layer o) 'confined) 1 0) (- (eid-n (entry-id e)))))
+  (list level (if (scope-kind (entry-scope e)) 0 1) (- (owner-rank o)) (- (eid-n (entry-id e)))))
 (define (key<? a b)
   (cond [(null? a) #f] [(= (car a) (car b)) (key<? (cdr a) (cdr b))] [else (< (car a) (car b))]))
 (define (in-order es chain)
@@ -146,12 +146,18 @@
 
 ;; ---- services (§7.6.1) ----------------------------------------------------------------------------
 
-;; (values slot provider-entry-or-#f): the provider the setting services.<name> names here, #f for the slot's default.
+;; (values slot provider-entry-or-#f): the provider the setting services.<name> names here, #f for the slot's default. A
+;; service with a cell has the one provider that the kernel appointed.
 (define (choose-provider name chain)
   (define r (scope-chain-registry chain))
   (define slot (newest-entry r 'service-slot name))
   (unless slot (raise-unknown "there is no service named ~a" name))
-  (define wanted (resolve 'setting-value (string->symbol (format "services.~a" name)) chain))
   (define offered (entries-for r 'service name))
-  (values (entry-value slot)
-          (and wanted (findf (lambda (e) (eq? (provider-name (entry-value e)) (entry-value wanted))) offered))))
+  (define cell (service-slot-cell (entry-value slot)))
+  (define chosen?
+    (cond
+      [cell (define appointed (cell-provider cell))
+            (lambda (e) (eq? (entry-owner e) appointed))]
+      [else (define wanted (resolve 'setting-value (string->symbol (format "services.~a" name)) chain))
+            (lambda (e) (and wanted (eq? (provider-name (entry-value e)) (entry-value wanted))))]))
+  (values (entry-value slot) (findf chosen? offered)))

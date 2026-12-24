@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Registry: every extension point is an entry in one value (docs/KERNEL.md §6), and replaceable services (§7.6.1).
 (require racket/contract/base
-         "private/ambient.rkt" "private/invoker.rkt" "private/kinds.rkt" "private/register.rkt" (except-in "private/registry.rkt" registry-entries) "private/resolve.rkt" "private/strikes.rkt"
-         "private/scope.rkt" "private/service.rkt")
+         "private/ambient.rkt" "private/cell.rkt" "private/grant.rkt" "private/invoker.rkt" "private/kinds.rkt" "private/register.rkt" (except-in "private/registry.rkt" registry-entries) "private/resolve.rkt" "private/strikes.rkt"
+         "private/provide.rkt" "private/scope.rkt" "private/service.rkt")
 
 (define entry-id? eid?)
 
@@ -19,20 +19,37 @@
     #:omit-constructor]
   [struct registry-kind
     ([name symbol?] [key/c contract?] [value/c contract?] [combine (or/c 'resolve 'all)] [doc string?]
-     [role (or/c 'callback 'command 'service 'data 'task)] [prepare (or/c #f procedure?)])
+     [role (or/c 'callback 'command 'service 'data 'task)] [prepare (or/c #f procedure?)]
+     [access (or/c 'anyone 'kernel known-request? procedure?)] [shared? boolean?])
     #:omit-constructor]
   [unregister! (-> entry-id? void?)]
   [rename entries-now registry-entries (->* (symbol?) (any/c) (listof entry?))]
   [registry-lookup (-> symbol? any/c (or/c #f entry?))]
   [entry-wraps (-> entry? (listof entry?))]
   [struct service-slot
-    ([name symbol?] [contract contract?] [default any/c] [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?])]
-  [struct provider ([name symbol?] [implementation any/c] [title string?])]
+    ([name symbol?] [contract contract?] [default any/c] [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
+     [operations (hash/c symbol? operation? #:immutable #t)] [cell (or/c #f cell?)])
+    #:omit-constructor]
+  [make-service-slot
+   (->* (symbol? contract? any/c #:doc string?)
+        (#:deadline (and/c real? positive?) #:scopes (listof symbol?) #:operations (hash/c symbol? operation? #:immutable #t)
+         #:cell-form (or/c #f cell-form?) #:cell-value any/c)
+        service-slot?)]
+  [struct operation ([needs (or/c #f 'anyone known-request?)] [kept? boolean?])]
+  [struct provider ([name symbol?] [implementation any/c] [title string?] [cell-grant (or/c #f cell-grant?)]) #:omit-constructor]
+  [make-provider (-> symbol? any/c string? provider?)]
+  [appoint-provider! (->* (owner? symbol?) (#:on-trial? boolean?) void?)]
+  [appointed-provider (-> symbol? (or/c #f owner?))]
+  [accept-provider! (-> symbol? void?)]
+  [restore-provider! (-> owner? symbol? (listof refused-call?))]
+  [struct refused-call ([call any/c] [reason exn?]) #:omit-constructor]
   [struct report
     ([level (or/c 'error 'refused 'slow 'stopped 'load-failed 'info)] [owner owner?] [subject any/c] [message string?] [detail any/c])
     #:omit-constructor]
   [recent-reports (-> exact-nonnegative-integer? (listof report?))]
   [service-ref (-> symbol? scope-chain? any/c)]))
+
+(define (make-provider name implementation title) (provider name implementation title #f))
 
 (define none (string->uninterned-symbol "none"))
 (define (entries-now kind [key none])

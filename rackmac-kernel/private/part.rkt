@@ -2,24 +2,28 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/list racket/match racket/path
-         "data-reader.rkt" "../part/identity.rkt" (only-in "../part/language.rkt"))
-(provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest request?
+         "data-reader.rkt" "grant.rkt" "../part/identity.rkt" (only-in "../part/language.rkt"))
+(provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
          part-namespace compile-part declare-part! start-of kept-part keep-part!)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
 
-;; provides, needs: requests, as data. Nothing is granted here. main: the name of a module of the part.
+;; provides: services, as (service <name>). needs: requests (grant.rkt), as data. Nothing is granted here. main: the name of a module of the part.
 (struct part-manifest (id provides needs compartment main) #:transparent)
 ;; field: the manifest's field that is wrong, or 'file.
 (struct exn:fail:rackmac:part exn:fail (field))
 (define (bad field fmt . args)
   (raise (exn:fail:rackmac:part (format "part.rktd: ~a: ~a" field (apply format fmt args)) (current-continuation-marks) field)))
 
-(define (part-id? v) (and (symbol? v) (regexp-match? #px"^[a-z0-9][a-z0-9-]*$" (symbol->string v))))
+;; All that the part asks to be given.
+(define (requests-of m) (append (map provided->request (part-manifest-provides m)) (part-manifest-needs m)))
+
+;; An owner goes by its part's id, and these are taken.
+(define (part-id? v) (and (symbol? v) (not (memq v '(kernel person))) (regexp-match? #px"^[a-z0-9][a-z0-9-]*$" (symbol->string v))))
 (define (module-name? v) (and (string? v) (regexp-match? #px"^[A-Za-z0-9][A-Za-z0-9_-]*[.]rkt$" v)))
-;; Such as (service picker), (documents titles) or (call (command open-document)). What each means is the grants'.
-(define (request? v) (and (pair? v) (list? v) (symbol? (car v)) (data? v)))
+;; Such as (documents titles) or (call (command open-document)).
+(define (request? v) (known-request? v))
 
 (define (parse-part-manifest datum)
   (define fields
@@ -36,13 +40,13 @@
       [#f (default)]
       [(list _ (? ok? v)) v]
       [(cons _ vs) (bad name "expected ~a, got ~s" expected vs)]))
-  (define (requests name)
+  (define (all-of name ok? what)
     (define all (cdr (or (assq name fields) '(none))))
-    (for ([q (in-list all)] #:unless (request? q)) (bad name "~s is not a list that begins with a name" q))
+    (for ([q (in-list all)] #:unless (ok? q)) (bad name "~s is not ~a" q what))
     all)
   (part-manifest (one 'id part-id? "small letters, digits and hyphens" (lambda () (bad 'id "it is missing")))
-                 (requests 'provides)
-                 (requests 'needs)
+                 (all-of 'provides provided->request "a service, such as (service picker)")
+                 (all-of 'needs request? "something that Rackmac can give a part")
                  (one 'compartment (lambda (v) (memq v '(language place process))) "language, place or process" (lambda () 'language))
                  (one 'main module-name? "the name of a file of the part, such as main.rkt" (lambda () "main.rkt"))))
 

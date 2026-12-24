@@ -17,7 +17,7 @@ Neighbouring specifications, each written beside this one:
 | Specification | Owns | This page uses from it |
 |---|---|---|
 | `PRESENTATIONS.md` | `gen:presentable`, `present-text`, `text->value`, presentation types, `presented`, `address`, the context's `subject` | `presentation-type?`, `presentation-type-accepts?`, `subject?` |
-| `TRUST.md` and `SECURITY.md` | the four layers' policy, the manifest, consent and content pinning, the capability broker and the kinds of capability, `#lang rackmac/extension`, Run Selection, places for hostile code | the policy that `owner.rkt` enforces |
+| `TRUST.md` and `SECURITY.md` | the policy (its four layers are replaced by parts and grants, §9), the manifest, consent and content pinning, the capability broker and the kinds of capability, `#lang rackmac/extension`, Run Selection, places for hostile code | the policy that `owner.rkt` enforces |
 | `SERVICES.md` | the catalogue of replaceable services, one contract each | the three services the kernel calls (§7.6) |
 | `DATA-IDIOMS.md` | which Racket data structure for what | the conventions of §2 |
 
@@ -25,7 +25,7 @@ Neighbouring specifications, each written beside this one:
 
 Each binding has a **tier**:
 
-- **E**: the extension API. `rackmac/api` re-exports it, and a confined extension may use it.
+- **E**: the extension API. `rackmac/api` re-exports it, and a part may use what `private/part-doors.rkt` lists.
 - **S**: services and trusted code. Exported by the kernel's modules, not by `rackmac/api`.
 - **K**: kernel-private. In `rackmac-kernel/private/`, listed here only where its behaviour is part of the contract.
 
@@ -49,8 +49,8 @@ rackmac-kernel/
   command.rkt         ; 4  Command: define-command, arguments, context, invocation, recording steps
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
-  owner.rkt           ; 6  Layers of trust: owners, unloading, limits, exceptions, capability?
-  loader.rkt          ; 6  loading a part in its compartment (§9.4), and, until grants replace the layers, a unit
+  owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
+  loader.rkt          ; 6  loading a part in its compartment (§9.4)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
@@ -96,7 +96,7 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
    module-level variable.
 5. **Errors** are raised with `raise-argument-error` and its relatives, or by contracts. The kernel defines
    `exn:fail:kernel` and four subtypes: `exn:fail:kernel:stale` (a commit against a moved-on version),
-   `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter or the trust layer refused),
+   `exn:fail:kernel:unknown` (no such entry), `exn:fail:kernel:refused` (a filter refused, or a grant is missing),
    `exn:fail:kernel:owner` (an owner's code failed; it holds the owner and the cause).
    Cancel and Stop are not `exn:fail` (§7.3, §9.3).
 6. **Every public binding has a Scribble entry with a running `@examples` block**, and a test checks that each
@@ -421,8 +421,8 @@ The store is one box holding the current workspace. It is the only way the runni
    violation (#924).
 7. The commit is appended to the log, joined to its run's undo group (§4.7), and the listeners run (§4.6).
 
-**A confined owner's authority.** Its commits are refused unless every transaction is on the document its run was
-given, or is a `message-change` whose message is its own (TRUST.md).
+**A part's authority.** Its commits are refused unless every transaction is on the document its run was given, or is a
+`message-change` whose message is its own; with `(documents change)` it may change any open document.
 
 A worker never calls `commit!` directly: `task-commit!` sends the transaction to the loop (§10.3). Calling `commit!`
 from any thread but the loop's raises.
@@ -454,8 +454,7 @@ must not make every document read-only.
 
 - **Filters** are scoped (§8): a filter registered with `(in-kind 'markdown)` sees only transactions on Markdown
   documents. They run in scope order, innermost first. A filter must be pure: it reads the transaction and the
-  workspace and returns a transaction. A filter registered by a confined owner may only refuse, never rewrite
-  (`TRUST.md`).
+  workspace and returns a transaction. A part's filter takes `(documents change)` (§9.1).
 - **Listeners** run after the box has the new value, in registration order, on the loop thread, each under its
   owner. A listener that raises is reported (§7.6, reporter) and skipped; the others still run. A listener that
   needs to change something commits a new transaction; it never mutates.
@@ -739,7 +738,7 @@ left for Line". A test never opens anything.
    scope         ; scope-chain? (§8.2): resolved once, for this invocation
    source        ; (or/c 'key 'menu 'palette 'toolbar 'context-menu 'script 'replay 'follow-up)
    extend?       ; boolean?: made with Shift held, so a motion extends the selection
-   capabilities  ; (listof capability?): what the command's owner was handed (TRUST.md)
+   caller        ; symbol?: 'person, 'kernel or the id of the part that asked
    run           ; (or/c #f exact-nonnegative-integer?): the run's id, once there is one
    addresses)    ; argument name -> the address its value was taken from; read by context-argument-address
   #:sealed)      ; and opaque (§2 rule 2)
@@ -754,7 +753,7 @@ left for Line". A test never opens anything.
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
 | `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |
 
-- **`source` cannot be claimed.** A context made by code that is neither the kernel nor a service gets `'script`,
+- **`source` and `caller` cannot be claimed.** A context made by a part gets `'script` and the part's id,
   whatever it asked for, since `origin-event` says "a person did this" on its strength (§4.2).
 
 - **The context is captured when the invocation is made**, before asking, from the view the person acted in. A
@@ -766,8 +765,8 @@ left for Line". A test never opens anything.
   context's document is still open; if not, the run is cancelled and the reporter says why ("Go to Line: the
   document was closed"). If it is open but has moved on, the body runs on the fresh workspace (the context's
   `workspace` is refreshed to the current one; `view` and `document` are kept).
-- `capabilities` are the only authority a confined command has (TRUST.md). A trusted one has them too, and may also
-  use internals.
+- **A part's command sees the one document of its context** unless it was given `(documents read)` (§9.2), whoever made the context.
+  `context-refresh` gives the whole workspace, so a part does not have it.
 
 ### 7.5 Applies
 
@@ -802,13 +801,23 @@ against the slot's contract at `register!`.
 | Binding | Contract | Tier |
 |---|---|---|
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); the slot's default when that provider is not registered |
-| `service-slot?`, `provider?` and accessors | `struct-out` | E |
+| `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
+| `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
   deadline, the invoker records a **strike** against the provider and answers that call from the default provider.
   After three strikes in a minute the slot uses the default for the rest of the session, and the reporter says so.
 - A provider is chosen per invocation, when the context is made: a swap takes effect between commands, never inside
   one.
+- **An operation says what calling it takes** (`operation`): a request, `'anyone`, or nothing for `(call (service <name>))`; and whether a call of it is
+  kept during a trial, which one that only reads is not.
+- **A refusal is an answer**, such as that there is no such document. It goes to the caller and is no strike.
+- **A service with a cell** ([REDESIGN.md](REDESIGN.md) §3.12) keeps its value in the kernel. The part gets the grant for the cell from
+  `provide-service!`, and it opens the cell from when the kernel appoints that provider until it appoints another. There is one provider and no default:
+  a failure goes to the caller. Appointing needs the part's `provide` grant, so the approval of its content.
+- **A handle** (`make-document-handle`) stands for one thing of a service's, such as one document, and names the operations it is good for. Whoever is handed it may
+  call those with it as the first argument, without the grant for the service, and learns nothing else from it. Only the provider can look inside.
 
 #### 7.6.2 The write primitive
 
@@ -999,135 +1008,98 @@ Clicks, hover and context-menu items on a region are presentation events: their 
 takes a click; every hover handler called, first cursor wins; every region's menu items, innermost first) is kept in
 §12.3 and specified in `PRESENTATIONS.md`.
 
-## 9. Layers of trust (`owner.rkt`)
+## 9. Parts and grants (`owner.rkt`)
 
-The policy is `TRUST.md`'s. This module is the mechanism every other module goes through.
+The design is [REDESIGN.md](REDESIGN.md) §3.3 to §3.5; it replaced the layers of trust (DECISIONS.md, entry 22). This is what is built (2026-12-24).
 
-### 9.1 Owners
+### 9.1 Owners and grants
 
 ```racket
 (struct owner
-  (id            ; symbol?: 'kernel, 'person, 'markdown, 'ext:matters ...
-   layer         ; (or/c 'kernel 'service 'trusted 'confined)
-   source        ; (or/c #f path? module-path?)
+  (id            ; symbol?: 'kernel, 'person, or the part's id from its manifest
+   from          ; (or/c 'kernel 'person 'installed 'shipped): orders entries at one scope, and gives no power
+   source        ; (or/c #f path?)
    custodian     ; custodian?
-   limits)       ; limits?: memory (bytes) and time budgets (§10.2)
+   limits        ; limits?: memory (bytes) and time budgets (§10.2)
+   grants        ; request -> grant
+   enter         ; the one way into a part's code; #f for the kernel and the person, who are held to no list
+   ended)        ; semaphore: posted when it is ended on purpose
   #:authentic)
-;; An owner is loaded while an entry of kind 'owner names it. Its registrations are the registry's entries whose
-;; owner field is it; undo actions that are not entries (a file it created, say) are entries of kind 'undo-action.
 ```
+
+A **request** is plain data, as a manifest writes it: `(documents read)`, `(provide picker)`, `(call (command save))`. A **grant** is the opaque value the
+kernel makes of a request that the manifest asks for *and* the approval of that very content names. The code asks one question, `(holds? owner request)`.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `owner?`, `owner-id`, `owner-layer`, `owner-source` | | E |
+| `owner?`, `owner-id`, `owner-from`, `owner-source`, `owner-requests` | | E |
 | `current-owner` | `(-> owner?)` | E: read-only; there is no exported parameter to set it |
-| `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: person 3 > trusted 2 > service 1 > built-in or kernel 0 |
-| `person-owner` | `owner?` | S |
-| `limits?`, `default-limits` | memory in bytes, and milliseconds for a callback, a command and a load | S |
-| `turned-off?` | `(-> symbol? boolean?)` | S: the reporter or the memory limit turned this owner off |
-| `make-owner` | `(-> symbol? (or/c 'service 'trusted 'confined) (or/c #f path? module-path?) limits? owner?)` | K: the loader only |
-| `capability?` | `(-> any/c boolean?)` | E: an opaque, `#:authentic` struct; only the broker (TRUST.md) makes one, and it is not a place message |
+| `holds?` | `(-> owner? request? boolean?)` | E |
+| `request?`, `grant?`, `grant-request` | | E: a grant's constructor is not exported |
+| `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: what the person set 3 > the person's parts 2 > installed ones 1 > shipped ones and the kernel 0 |
+| `turned-off?`, `turn-on!` | `(-> symbol? ...)` | S: the third missed deadline, or the memory limit, turned the part off; it is not loaded again before it is turned on |
 
-The kernel guarantees TRUST.md's properties:
+**What takes a grant.**
 
-1. **The loader sets the owner.** No public binding takes an owner from extension code, `current-owner` is exported
-   as a reader only, and a confined owner cannot make an owner.
-2. **Every procedure in the registry is owned**, and one invoker calls it.
-3. **A confined owner's code runs on its own thread** under its custodian, which has a memory limit; the caller waits
-   with a deadline; Stop or the deadline ends it with `kill-thread`, so disabling breaks cannot stop it. Trusted
-   owners run on the calling thread. What confined code calls that is not its own (an entry of a trusted owner) runs on
-   the thread that waits for it, as that owner, so confined limits never end trusted work half-way.
-4. **`capability?` cannot be forged**: its constructor is not exported, and it cannot cross a place channel.
-5. **Every transaction records its origin** (§4.2).
-6. **Unloading is the kernel's, a service's, or the owner's own act.** One extension cannot unload another.
+| To do this | A part needs |
+|---|---|
+| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))` |
+| Go round another's entry, or hear another's hook (#937) | `(wrap (<kind> <name>))` |
+| Run another's command, bind a key to it, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
+| Give another's setting a value | `(replace (setting <name>))`; the kernel's and the choice of services never |
+| Offer a service | `(provide <service>)`, from `(provides (service <name>))` in the manifest |
+| Call a service | what the slot says for the operation; `(call (service <name>))` when it says nothing; or a handle (§7.6.1) |
+| See documents other than its command's (#919); listen to commits; provide regions or derived values | `(documents read)` |
+| Change such documents, or filter commits | `(documents change)` |
+
+A registry kind says what it takes with `#:access`: `'anyone`, `'kernel`, a request, or a procedure of the registry and the entry that gives one of these. The kinds
+`kind`, `owner` and `service-slot` are the kernel's alone. **Whoever has a name first has it.** When the kernel registers a name that a part had, the part's
+entry goes and the part is told.
 
 ### 9.2 The one invoker
 
-```racket
-(struct owned (owner proc) #:authentic
-  #:property prop:procedure
-  (lambda (self . args) (call-as-owner (owned-owner self) (lambda () (apply (owned-proc self) args)))))
-```
+Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and calling it enters its owner, whoever calls. There is one way in:
+`call-as-owner`, which for a part goes on to `call-in-compartment` (§9.4).
 
-| Binding | Contract | Tier |
-|---|---|---|
-| `call-as-owner` | `(-> owner? (-> any) any)` | K |
-| `owned?` | `(-> any/c boolean?)` | E |
+1. **The caller is recorded by the kernel**, not told by the caller. A part reads its name with `current-caller` and asks `(caller-holds? request)`. It is true only
+   on the thread of the call: a thread that `start-work` made is in nobody's call.
+2. **What crosses is made safe to share** (`crossing`). From a part, as an argument or a result: a procedure becomes the part's own, owned; a string, a byte string or a vector that can
+   change is copied; a box or a hash that can change is refused, because a thread ended while it uses such a hash can lock it for good. A transparent struct is
+   taken apart and made again, which runs its guard, so this is done while the part's own code is what runs.
+3. **What goes in is cut down to what the part may see** (`narrow`, `private/narrow.rkt`). Without `(documents read)` a context, an invocation, a run or a workspace holds the one document of the
+   run and its views, and nothing of the others, their messages or the history.
+4. **The caller's clock rests** while another owner's code runs. So nobody pays for another's slowness, and no deadline ends another's work half-way.
+5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
+   half-way; Stop does end it.
+6. A chain of parts calling each other may be 50 deep.
 
-`call-as-owner` parameterizes `current-owner`, installs the owner's custodian as `current-custodian`, starts the
-budget clock (§10.2), and catches `exn:fail`, which it reports with the owner's name and re-raises as
-`exn:fail:kernel` to the caller (a listener's failure is skipped by its caller; a command's ends its run). It is the
-only place an owner's code is entered: command bodies, applies predicates, listeners, filters, hooks, wraps, region
-providers, derived computations, scheduled timers, and, through Rally's guarded invoker (rally #117), every UI
-callback an extension gave. Work an owner starts later (a thread, a timer) runs as that owner because it was started
-inside `call-as-owner`, so its registrations are recorded and its threads die with its custodian. That closes
-EXT-LOADER's two gaps (§12.4).
+### 9.3 Ending
 
-### 9.3 Load and unload
+`unload-owner!` (and `end-part!`): the undo actions run, newest first; the entries go in one step, with others' entries of kinds the owner defined, whose owners are
+told; then the custodian ends its threads, ports and timers. A second call does nothing. A part may end only itself. After loading a part and ending it,
+`(equal? (current-registry) before)` holds.
 
-| Binding | Contract | Tier |
-|---|---|---|
-| `load-owner!` | `(-> owner? (-> any) (or/c 'loaded (list/c 'failed string?)))` | K: runs the thunk (the module's instantiation) as the owner |
-| `unload-owner!` | `(-> owner? void?)` | S: idempotent |
-| `loaded-owners` | `(-> (listof owner?))` | S |
-| `owner-entries` | `(-> owner? (listof entry?))` | E: one's own; another owner's only from trusted code |
-
-Unload, in order:
-
-1. Every `undo-action` entry of the owner runs, newest first; an undo that raises is reported with the owner's name,
-   not swallowed, and the rest still run. Then every entry whose owner is it is removed from the registry in one
-   update.
-2. Entries of kinds the owner defined, whoever registered them, are removed, and their owners are told.
-3. `custodian-shutdown-all` on the owner's custodian: its threads stop, its ports close, its timers (kernel timers,
-   §10.3) stop.
-4. Its `owner` entry is removed, so it is no longer loaded; a second call does nothing.
-
-**The check:** after loading an owner and unloading it, `(equal? (current-registry) before)` holds (ARCHITECTURE.md
-§7). One test per built-in extension.
-
-What the loader reads first (the manifest), in which order owners load (essential first, then priority, then name),
-what a failed built-in shows the person, folder extensions, and the rule that one extension never requires another
-are `TRUST.md`'s loader section, carrying EXT-LOADER's settled points (§12.4). The kernel guarantees that nothing of
-an extension runs before its owner and limits exist (#887).
-
-**Loading a unit** (`loader.rkt`).
-
-| Binding | Contract | Tier |
-|---|---|---|
-| `read-manifest` | `(-> path-string? manifest?)` | S: `extension.rktd`, as data; raises `exn:fail:rackmac:manifest`, naming the field |
-| `load-unit!` | `(->* (path-string?) (#:layer (or/c 'service 'trusted 'confined) #:limits limits? #:id (or/c #f symbol?)) (values owner? (or/c 'loaded (list/c 'failed string?))))` | S: only the kernel and services may call it |
-
-- The unit is read, expanded, compiled and run as its owner, from source, in a module registry of its own with the
-  kernel's modules attached, so loading it twice gives a fresh instance and a reader or macro of its own runs under
-  its limits (#887). A load that fails or is stopped is unloaded whole.
-- **Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a
-  module's instantiation: a second thread sees it half made, and a thread killed meanwhile leaves it so for good. Units
-  are safe from each other, each with a module registry of its own. The kernel, which they share, is made whole by a
-  thread of the kernel's that nobody can stop, before a unit is attached to it. A unit requires what its tasks use
-  (§10.4); a program requires `rackmac-kernel` before it starts threads of its own.
-- While a confined unit loads it may read its own folder and Racket's own collections, and nothing else: it may not
-  write, open a connection, start a program or load native code. The kernel's public modules are attached, so it reads no
-  file of the kernel's. A link that leads
-  out of its folder is refused. Libraries that come as packages wait for TRUST.md §11's allow-list (Core 4).
+**Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a module's instantiation: a second
+thread sees it half made, and a thread killed meanwhile leaves it so for good. A program requires `rackmac-kernel` before it starts threads of its own.
 
 ### 9.4 Parts and compartments
 
-The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. This is what is built (2026-12-24); grants, Stop, names and
-replacing are not, so a part is given an empty hash of grants and nothing of the shell is a part yet.
+The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell is a part yet.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `load-part!` | `(->* (path-string?) (#:limits limits? #:kept-in (or/c #f path-string?)) part?)` | S: only the kernel and services may call it |
+| `load-part!` | `(->* (path-string?) (#:from (or/c 'person 'installed 'shipped) #:approval (or/c #f approval?) #:limits limits? #:kept-in (or/c #f path-string?)) part?)` | S: no part may call it. An approval of other content is refused, and so is a part that is turned off |
+| `read-part-manifest` | `(-> path-string? (values part-manifest? string?))` | S: what it asks for and its hash, for the prompt; runs nothing |
+| `make-approval` | `(-> string? symbol? (listof request?) approval?)` | S |
 | `part-started` | `(-> part? any/c)` | S: what the part's `start` returned |
-| `call-part` | `(->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)` | S: calls a procedure of the part's, as the part |
+| `call-part` | `(->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)` | S: calls a procedure of the part's with another deadline than usual |
 | `part-declaration`, `part-hash`, `part-owner`, `part-ended?` | from `part?` | S: the hash is of the manifest and all modules, SHA-256 in lower-case hex, for the approvals |
 | `end-part!` | `(-> part? void?)` | S |
 | `call-in-compartment`, `call-on-account` | `private/compartment.rkt` | K: as the part, behind its guard; and the kernel's own work on the part's account |
 
 - **`private/part.rkt`** reads a part as data, compiles it and keeps it. A part is a folder with `part.rktd`, or one module, which needs no
   manifest. Its modules are the `.rkt` files in the folder itself, and one requires another by its file name.
-- **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted as a confined owner's are
-  (§9.2): the third missed deadline, or the memory limit, turns the part off.
+- **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted: the third missed deadline, or the memory limit, turns the part off.
 - **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
   that expands to itself never ends, and neither does reading a number of a hundred million digits.
 - **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
@@ -1137,7 +1109,11 @@ replacing are not, so a part is given an empty hash of grants and nothing of the
 - **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
   groups), and each may use a quarter of the processor's time, after which it is suspended for a while. So a door that a part may
   call from such a thread must not hold a lock while it runs.
-- **What a part returns is not wrapped.** A procedure among it runs as whoever calls it unless it is called with `call-part`.
+- **`start` is given an immutable hash** from each request it was given to its grant. What it returns has crossed (§9.2), so a procedure among it runs as the part whoever calls it.
+- **What a part can name of the kernel** is `private/part-doors.rkt`: registering, services, handles, commands and contexts, kinds of document, its grants and cells. Each
+  runs on the part's own thread, which can be ended or suspended anywhere, so each changes shared state by one compare-and-set and holds no lock.
+- **A kind of document of a part's** (#918, `private/part-kind.rkt`): the part gives functions over its own plain data. The kernel's `kind-value` and `kind-change` stand round
+  that data, name the kind and hold no code. So each function runs as the part, under a command's time, and a part that is loaded again goes on with the values of before.
 
 `bench/parts.rkt` measures it, by hand. Racket 9.3 on this Mac, 2026-12-24:
 
@@ -1197,11 +1173,11 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 
 | Budget | Default | On overrun |
 |---|---|---|
-| A command body (trusted) | 50 ms soft | reported as slow, naming the owner and command; the run finishes |
-| A confined callback (listener, filter, hook, provider) | TRUST.md's deadline (100 ms) | killed with `kill-thread`, reported |
-| A command body (confined) | 50 ms soft, 2 s hard | hard: killed as by Stop |
+| A command body (the shell's or the kernel's) | not timed | Stop ends it |
+| A part's callback (listener, filter, hook, provider) | 100 ms, from its limits | its thread is ended, and it is reported |
+| A part's command body | 50 ms soft, 2 s hard | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
-| A confined owner's memory | TRUST.md's limit (256 MiB unless the manifest asks less) | custodian limit: the owner is unloaded and reported |
+| A part's memory | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
 | The kernel's share of a keystroke: invocation received to listeners done, one character typed in a 100 KB note | 1 ms at the 99th percentile on the reference Mac | the stage 1 gate fails |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
@@ -1290,9 +1266,9 @@ the document has not moved on.
 | A cancelled run changes nothing and records nothing | unit |
 | Stop rolls back a run that committed mid-run, even with breaks disabled | unit, with a body that loops in `parameterize-break #f` |
 | A stale task commit never lands; a rebased one lands mapped | unit |
-| A confined body over its hard budget is killed | unit |
+| A part's body over its hard budget is ended | unit |
 | The kernel's keystroke share is within budget | benchmark, every quick check |
-| Confined code cannot obtain an owner, a capability or `commit!` authority it was not handed | the bypass tests of #851 to #856, rewritten against the kernel (TRUST.md) |
+| A part cannot get an owner, a grant, a name or a document that it was not given | one case for each row of §9.1, in `tests/loader-test.rkt`; the attacks of #851 to #856 are still to be written against parts |
 
 ## 12. Conditions carried from the five design notes
 
@@ -1423,5 +1399,4 @@ contracts are the exact ones.
 the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
 (`recent-reports`) and uses the system's clock.
 
-**Known gaps, for TRUST.md's stage (Core 4):** the methods of a confined extension's own structs are not entered through
-the invoker, so they run as their caller and without limits (#918); confined code can read every open document (#919).
+**The gaps that stage 1 left**, #918 (a part's own methods ran as their caller) and #919 (it could read every open document), are closed by §9.

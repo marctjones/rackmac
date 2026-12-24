@@ -171,6 +171,23 @@ Three rules close the holes found in the current code (#918, #919, #936, #937):
 **Never granted, to anyone:** the store of approvals, the kernel's modules, the folder where parts are installed, another part's own data, another service's kept cell, and Rackmac's
 installation. A part with `full` can reach them by force; the design gives no way to do it by accident or unseen.
 
+**As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.1 and §9.2).** The layers are gone from `rackmac-kernel`; an owner is the kernel, the person or a part. The
+three rules are kept at the one place where a part is entered, and #918, #919, #936 and #937 are closed by them. Different from the text above, or new:
+
+- `start` is given a hash from the whole request, such as `(documents read)`, to its grant: one part may have several of one kind, so a symbol did not do as the key.
+- A door asks whether the running part holds the grant. A grant is not passed as an argument yet, because the doors that need it, for files and the rest, are not built.
+- The callee is told who called by the kernel (`current-caller`, `caller-holds?`), on the thread of the call only.
+- A handle for one document is passed as the first argument, and having it is the access. It names the operations it is good for.
+- Whoever has a name first has it. In another scope, too, it takes the grant to replace it.
+- While one part waits for another, its own clock rests.
+- A box or a hash that can still change may not cross.
+- A service declares, for each operation, what calling it takes and whether the call is kept in a trial.
+
+**Not built:** the doors for `file`, `folder`, `network`, `program`, `environment`, `clipboard-read` and `open-with-system`; `view elements`, `observe-input` and `full`, which can be
+asked for and approved and then do nothing; the prompt; taking back one grant of a loaded part; services that a part declares; a part's own commits, which come
+with the documents part. The loader does not write the kernel's file: whoever asks the person does. The shell's code is not parts yet and is held to nothing.
+None of this has been tested.
+
 ### 3.5 Compartments
 
 A compartment is what a part runs in, and how its list is enforced. A part's manifest asks for a kind, and the person can set a stronger one. Stronger, from here on, means a place and then a process.

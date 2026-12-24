@@ -91,9 +91,9 @@
   (check-exn #rx"sealed" (lambda () (struct forged origin ()) (forged person-owner 'person #f #f)))
   (check-exn #rx"sealed" (lambda () (struct forged transaction ()) forged)))
 
-(test-case "a confined owner's message is its own, and nothing passes for one"
+(test-case "a part's message is its own, and nothing passes for one"
   (define (commit-messages o-id make)
-    (define-values (o status) (with-owner o-id 'confined (lambda () (task-commit! (make-transaction 'workspace (make) #:base (workspace-version (current-workspace)))) (void))))
+    (define-values (o status) (with-part o-id (lambda () (task-commit! (make-transaction 'workspace (make) #:base (workspace-version (current-workspace)))) (void))))
     (define refused? (for/or ([r (reports-about o-id)]) (eq? (report-level r) 'refused)))
     (unless (pair? status) (unload o))
     refused?)
@@ -222,7 +222,7 @@
   (task-commit! (make-transaction ref (text-change '() #:effects (list (set-field 'marks (decoration-set (list (decoration-mark 1 3 (hasheq)))))))
                                   #:base (root-version (current-workspace) ref) #:undoable? #f))
   (define before (current-workspace))
-  (define-values (guard _) (with-owner 'no-z 'trusted (lambda () (register! 'commit-filter 'no-z (lambda (tx w) (and (not (equal? (transaction-label tx) "z")) tx)) #:scope (in-document ref)))))
+  (define-values (guard _) (with-owner 'no-z (lambda () (register! 'commit-filter 'no-z (lambda (tx w) (and (not (equal? (transaction-label tx) "z")) tx)) #:scope (in-document ref)))))
   (check-equal? (task-commit! (list (insert ref 0 "a") (insert ref 1 "z" #:label "z"))) 'stale)
   (check-eq? (current-workspace) before)
   (unload guard))
@@ -239,7 +239,7 @@
 (test-case "typing is joined within the pause and not beyond it, nor across another command"
   (define now (box 0))
   (define-values (o _)
-    (with-owner 'test-clock 'service (lambda () (register! 'service 'clock (provider 'test (lambda () (unbox now)) "Test")))))
+    (with-owner 'test-clock (lambda () (register! 'service 'clock (make-provider 'test (lambda () (unbox now)) "Test")))))
   (define (choose! v) (task-commit! (make-transaction settings-docref (setting-change 'services.clock v) #:base (root-version (current-workspace) settings-docref))))
   (choose! 'test)
   (define ref (open! ""))

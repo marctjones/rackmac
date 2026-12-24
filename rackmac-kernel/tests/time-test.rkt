@@ -61,10 +61,10 @@
   (sync waiting)
   (check-true (eventually (lambda () (equal? (text-now ref) "kept")))))
 
-(test-case "a confined command over its time is ended, and one that keeps failing is turned off"
+(test-case "a part's command over its time is ended, and one that keeps failing is turned off"
   (define ref (open! "x"))
   (define-values (o status)
-    (with-owner 'spinner 'confined
+    (with-part 'spinner
       (lambda ()
         (register! 'command 'spin (make-command 'spin (lambda (ctx) (parameterize-break #f (let loop () (loop)))) #:title "Spin" #:help "Spins.")))))
   (check-equal? status 'loaded)
@@ -72,10 +72,10 @@
   (check-true (turned-off? 'spinner))
   (check-false (registry-lookup 'command 'spin)))
 
-(test-case "a confined command that is stopped ends at once"
+(test-case "a part's command that is stopped ends at once"
   (define ref (open! ""))
   (define-values (o _s)
-    (with-owner 'spinner2 'confined #:limits (limits (* 64 1024 1024) 100 60000 5000)
+    (with-part 'spinner2 #:limits (limits (* 64 1024 1024) 100 60000 5000)
       (lambda ()
         (register! 'command 'spin2 (make-command 'spin2 (lambda (ctx) (commit! (add ctx "half")) (parameterize-break #f (let loop () (loop)))) #:title "Spin" #:help "Spins.")))))
   (define start (current-inexact-milliseconds))
@@ -84,10 +84,10 @@
   (check-equal? (text-now ref) "")
   (unload o))
 
-(test-case "a slow trusted command is reported by name"
+(test-case "a part's slow command is reported by name"
   (define ref (open! ""))
   (define-values (o _s)
-    (with-owner 'sluggish 'trusted
+    (with-part 'sluggish
       (lambda () (register! 'command 'slow (make-command 'slow (lambda (ctx) (sleep 0.08)) #:title "Slow" #:help "Sleeps.")))))
   (run-command 'slow (context-on ref))
   (check-equal? (map report-level (reports-about 'sluggish)) '(slow))
@@ -112,7 +112,7 @@
   (check-not-false (sync/timeout 2 (task-done-evt t)))
   (define theirs (box #f))
   (define-values (o _s)
-    (with-owner 'worker 'trusted (lambda () (set-box! theirs (spawn-task (lambda (w) (sleep 60)))) (schedule-after 1 (lambda () (error "late"))))))
+    (with-owner 'worker (lambda () (set-box! theirs (spawn-task (lambda (w) (sleep 60)))) (schedule-after 1 (lambda () (error "late"))))))
   (check-true (eventually (lambda () (pair? (reports-about 'worker)))))
   (unload o)
   (check-not-false (sync/timeout 2 (task-done-evt (unbox theirs)))))
@@ -153,12 +153,12 @@
   (unregister! (entry-id (registry-lookup 'derived 'letters)))
   (check-true (eventually (lambda () (not (letters-now))))))
 
-(test-case "a confined owner's derived value: computed under its limits, and gone with it"
+(test-case "a part's derived value: computed under its limits, and gone with it"
   (define ref (open! "one two"))
   (define (field name) (text-value-field (workspace-ref (current-workspace) ref) name))
   (define started (box #f))
   (define-values (o status)
-    (with-owner 'counter 'confined
+    (with-part 'counter #:given '((documents read))
       (lambda ()
         (define-derived words #:compute (lambda (v) (length (regexp-match* #rx"[a-z]+" (text-value-string v)))) #:debounce 0)
         (define-derived never #:compute (lambda (v) (set-box! started #t) (parameterize-break #f (let loop () (loop)))) #:debounce 0)
@@ -190,7 +190,7 @@
   (with-output-to-file later #:exists 'truncate (lambda () (write '(module later '#%kernel))))
   (with-output-to-file late #:exists 'truncate (lambda () (writeln `(module late '#%kernel (#%require (file ,(path->string later)))))))
   (define-values (o _)
-    (with-owner 'lazy 'trusted
+    (with-owner 'lazy
       (lambda ()
         (define (load-late) (parameterize ([current-namespace (make-base-empty-namespace)]) (dynamic-require late #f)))
         (sync (task-done-evt (spawn-task (lambda (_w) (load-late)) #:name 'peek))))))

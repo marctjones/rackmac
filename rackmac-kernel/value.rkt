@@ -21,7 +21,7 @@
   [struct document-kind
     ([name symbol?] [parent (or/c #f symbol?)] [value/c flat-contract?] [decode procedure?] [empty (-> any/c)]
      [files (listof string?)] [examples (non-empty-listof any/c)] [doc string?] [round-trip (or/c 'exact 'lossy)]
-     [type (or/c #f symbol?)] [generator any/c] [place-message (or/c #f procedure?)])
+     [type (or/c #f symbol?)] [generator any/c] [place-message (or/c #f procedure?)] [methods (or/c #f hash?)])
     #:omit-constructor]
   [make-document-kind
    (->* (symbol? #:value/c flat-contract? #:decode decoder/c #:empty (-> any/c) #:examples (non-empty-listof any/c) #:doc string?)

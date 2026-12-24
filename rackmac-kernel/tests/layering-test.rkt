@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
-;; text package; its modules are in one order; and its state is in three boxes and the kept cells, with no other mutation.
+;; text package; its modules are in one order; and its state is in three boxes, the kept cells and the clock of each call, with no other mutation.
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
@@ -9,9 +9,9 @@
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
   '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
-    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "compartment" "part" "register" "kinds" "key-chord"
-    "capability" "presented" "context" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "loader"))
+    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "narrow"
+    "invoker" "compartment" "register" "part-kind" "provide" "kinds" "presented" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "part-doors" "part" "loader"))
 (define libraries
   (list->set
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/list"
@@ -51,7 +51,7 @@
     (cond
       [(string? r) (check-true (library-ok? r) who)]
       [(inside? r text-dir) (void)]
-      ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt.
+      ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt and part-doors.rkt.
       [(inside? r (build-path package-dir "part")) (check-equal? (name-of p) "part" who)]
       [else
        (check-true (inside? r (build-path package-dir "private")) who)
@@ -68,9 +68,10 @@
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
 ;; (file name count): the three boxes (the store's, the registry's, the invoker's log) and the one in each kept cell, each
-;; with its one update.
+;; with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
-  '(("cell" box 1) ("cell" unbox 3) ("cell" box-cas! 1)
+  '(("ambient" box 1) ("ambient" unbox 1) ("ambient" set-box! 2)
+    ("cell" box 1) ("cell" unbox 4) ("cell" box-cas! 1)
     ("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
@@ -83,7 +84,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in three boxes and the kept cells, and nothing else is mutated"
+(test-case "state is in three boxes, the kept cells and the clocks, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]
