@@ -13,12 +13,19 @@
 
 (define (cannot why) (raise-user-error why))
 (define (item name value) (x name (list (cons 'w:val value)) '()))
-(define its-styles
+;; How wide the lines of the document are, in twentieths of a point.
+(define (line-width d)
+  (define section (for/last ([b (in-list (docx-body d))] #:when (and (x? b) (eq? (x-name b) 'w:sectPr))) b))
+  (define (of name attribute) (let ([e (and section (x-kid section name))]) (and e (string->number (x-attr e attribute "")))))
+  (define-values (page left right) (values (of 'w:pgSz 'w:w) (of 'w:pgMar 'w:left) (of 'w:pgMar 'w:right)))
+  (if (and page left right (> (- page left right) 1000)) (inexact->exact (round (- page left right))) 9016))
+(define (its-styles d)
+  (define width (number->string (line-width d)))
   (for/list ([level (in-range 1 10)])
     (list (format "toc ~a" level)
           (x 'w:style (list '(w:type . "paragraph") (cons 'w:styleId (format "TOC~a" level)))
              (list (item 'w:name (format "toc ~a" level))
-                   (x 'w:pPr '() (list (x 'w:tabs '() (list (x 'w:tab '((w:val . "right") (w:leader . "dot") (w:pos . "9016")) '())))
+                   (x 'w:pPr '() (list (x 'w:tabs '() (list (x 'w:tab (list '(w:val . "right") '(w:leader . "dot") (cons 'w:pos width)) '())))
                                        (x 'w:spacing '((w:after . "100")) '())
                                        (x 'w:ind (list (cons 'w:left (number->string (* 220 (sub1 level))))) '()))))))))
 
@@ -59,11 +66,29 @@
                 (list (run '() #f (list (mk-t (heading-words h)))))
                 (if number (cons (run '() #f (list (x 'w:tab '() '()))) (field-runs (string-append "PAGEREF " name " \\h") number #f)) '())))
       (define-values (id paraId) (fresh-paragraph-id d used))
-      (para id (if paraId (list (cons 'w14:paraId paraId)) '()) (look (heading-level h))
+      (para id (if paraId (list (cons 'w14:paraId paraId)) '()) (with-number-stop (look (heading-level h)) h)
             (append (if (= i 1) opening '())
                     (list (wrap 'w:hyperlink (list (cons 'w:anchor name) '(w:history . "1")) words))
                     (if (= i (length its)) (list (mark "end")) '())))))
   (values marked lines))
+;; Between a number and the words is a tab, which needs a place of its own to go to: the next one is the page's, at the other side.
+(define (with-number-stop ppr h)
+  (define tabs (x-kid ppr 'w:tabs))
+  (define (left? t) (member (x-attr t 'w:val) '("left" "start" "num")))
+  (cond
+    [(or (not (heading-number h)) (and tabs (ormap left? (x-elements tabs)))) ppr]
+    [else
+     (define at (+ (* 220 (sub1 (heading-level h))) (max 440 (* 110 (+ 2 (string-length (heading-number h)))))))
+     (define stop (x 'w:tab (list '(w:val . "left") (cons 'w:pos (number->string at))) '()))
+     (define kids (x-kids ppr))
+     (struct-copy x ppr
+                  [kids (cond [tabs (for/list ([k (in-list kids)]) (if (eq? k tabs) (struct-copy x tabs [kids (cons stop (x-kids tabs))]) k))]
+                              ;; the order that the file format wants
+                              [else (define-values (before after) (splitf-at kids (lambda (k) (not (and (x? k) (memq (x-name k) after-tabs))))))
+                                    (append before (list (x 'w:tabs '() (list stop))) after)])])]))
+(define after-tabs
+  '(w:suppressAutoHyphens w:kinsoku w:wordWrap w:overflowPunct w:topLinePunct w:autoSpaceDE w:autoSpaceDN w:bidi w:adjustRightInd w:snapToGrid w:spacing w:ind w:contextualSpacing
+    w:mirrorIndents w:suppressOverlap w:jc w:textDirection w:textAlignment w:textboxTightWrap w:outlineLvl w:divId w:cnfStyle w:rPr w:sectPr w:pPrChange))
 (define ((plain-look ids) level) (x 'w:pPr '() (list (item 'w:pStyle (list-ref ids (sub1 level))))))
 
 (define (with-contents d0 at)
@@ -73,7 +98,7 @@
       (define its (headings d0 1 3))
       (when (null? its) (cannot "There are no headings in this document yet. Give a paragraph the style of a heading first."))
       (unless (findf (lambda (b) (and (para? b) (equal? (para-id b) (car place)))) (docx-body d0)) (cannot "A table of contents cannot be put in a table."))
-      (define-values (d ids) (with-named-styles d0 (take its-styles 3)))
+      (define-values (d ids) (with-named-styles d0 (take (its-styles d0) 3)))
       (define-values (marked lines) (entries d "TOC \\o \"1-3\" \\h \\z \\u" its (plain-look ids) (lambda (_name) #f)))
       (docx-with-body marked (append* (for/list ([b (in-list (docx-body marked))]) (if (and (para? b) (equal? (para-id b) (car place))) (append lines (list b)) (list b))))))))
 
@@ -137,7 +162,7 @@
           [(or (not (table-whole? t)) (null? its) (not (only-entries? old))) (stay)]
           [else
            (define-values (pages said) (pages-in old))
-           (define-values (styled ids) (with-named-styles d its-styles))
+           (define-values (styled ids) (with-named-styles d (its-styles d)))
            (define plain (plain-look ids))
            (define (look level)
              (or (for/or ([p (in-list old)]) (and (para-ppr p) (equal? (x-attr (or (x-kid (para-ppr p) 'w:pStyle) (x 'none '() '())) 'w:val) (list-ref ids (sub1 level)))
