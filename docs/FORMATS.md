@@ -1,24 +1,25 @@
 # File formats: the order, and what each one gets
 
-_**Proposed by Claude on 2026-12-24, not yet decided by Marc.** What Marc decided is in [DECISIONS.md](DECISIONS.md), entry 25: the simple Word editor early after the MVP, then the other
-formats with the most common first, then the fuller Word editor; reading first, then the editing ordinary office work needs; very good drawing, not perfect; no parity. Nothing here is
-built, run or measured. How common a format is, is a judgement: a web search found no figures for ordinary office files. Lines of code were counted on this day and include tests where a package has them._
+_**Decided by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entries 25 and 26): the simple Word editor early after the MVP; then the other formats, the most common first; Excel, pictures and
+PowerPoint ahead of PDF, which waits for Rally's sandbox; then the fuller Word editor. Reading first, then the editing ordinary office work needs; very good drawing, not perfect; no
+parity. **The plan, by Claude and not decided:** the rarer formats after the fuller Word editor, all common formats readable before more editing, and what each format gets. Nothing here is built,
+run or measured. How common a format is, is a judgement: a web search found no figures for ordinary office files. Lines of code were counted on this day and include tests where a package has them._
 
 ## The order
 
-| | Format | Why here | Can start |
-|---|---|---|---|
-| – | **Word, simple** (.docx) | Decided | After the MVP; tables with Rally 0.11 |
-| 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | At once |
-| 2 | **PDF** | Probably what office workers open most. Second only because its reader has to wait for Rally's sandbox; if that is there first, PDF goes first | With Rally's sandbox (rally #414), which Marc placed in a release of its own after 0.12, with a security review. No date. Pictures and PowerPoint need not wait for it |
-| 3 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | At once |
-| 4 | **PowerPoint** (.pptx) | Common, and the largest of the four to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept |
-| – | **Then editing**, in the order Excel, PowerPoint, PDF | All four are readable before any gets more editing | |
-| – | **Word, fuller** | Decided: after the other formats | With pages in Rally (rally #436) |
-| 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after |
+| | Format | Why here | Can start | Decided |
+|---|---|---|---|---|
+| – | **Word, simple** (.docx) | Memos are what office workers write | After the MVP; tables with Rally 0.11 | Yes |
+| 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | After the simple Word editor | Yes; CSV first is the plan |
+| 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | Any time after | Yes |
+| 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept | Yes |
+| 4 | **PDF** | Probably what office workers open most, but its reader is native code and has to run in the sandbox | With Rally's sandbox (rally #414), in a release of its own after 0.12, with a security review. No date | Yes |
+| – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing. Editing the first three does not wait for PDF | | The plan |
+| – | **Word, fuller** | After the other common formats. It does not wait for PDF if the sandbox is late | With pages in Rally (rally #436) | Yes; not waiting for PDF is the plan |
+| 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after | The plan |
 
-**PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. "The most common file formats first" is read here as ending that for PowerPoint. Keynote and ODP stay late.
-Markdown slides, diagrams and charts (milestones 108 and 110) are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 3 and 4 use.
+**PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. Entry 26 ends that for PowerPoint; Keynote and ODP stay late.
+Markdown slides, diagrams and charts (milestones 108 and 110) are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 2 and 3 use.
 
 ## What each one gets
 

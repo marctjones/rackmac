@@ -718,16 +718,16 @@ Each step ends in something that can be judged, and each is measured as it is bu
 | 4 | **The simple Word editor**, after the study of the corpus: reading and drawing first, then the light editing of entry 19, tables with Rally 0.11 | Memos |
 | 5 | **Text everywhere**, the rest: spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
 | 6 | **Changing it live**, the rest: patches, the list of live changes | The freedom Emacs has, for the person's own code |
-| 7 | **The common formats, to read:** CSV and Excel, PDF, pictures, PowerPoint. The order is proposed in [FORMATS.md](FORMATS.md) | A colleague's file opens and looks right |
+| 7 | **The common formats, to read:** CSV and Excel, pictures, PowerPoint, and PDF once Rally has its sandbox (entry 26, [FORMATS.md](FORMATS.md)) | A colleague's file opens and looks right |
 | 8 | **The Library and the other ports**, then the old core is deleted | One core |
 | 9 | **The common formats, to edit**, only what ordinary office work needs (FORMATS.md) | A colleague's file can be corrected and sent back |
 | 10 | **The fuller Word editor**, once Rally has pages (rally #436): margins, headers, footers, page numbers, breaks, PDF, and entry 19's group for contracts and policies | Contracts and policies as they will print |
 | 11 | **The rarer formats, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's (FORMATS.md) | Few files are refused |
 
-**Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF in step 7 waits for the second, and so do parts from other people. If the
-sandbox is late, the rest of step 7 goes on without PDF.
+**Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF in step 7 waits for the second, and so do parts from other people. The
+rest of step 7, and the steps after it, go on without PDF.
 
-Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10. The places of 5, 6, 8 and 11, and reading before editing across formats and not one
+Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10, with PDF waiting for the sandbox. The places of 5, 6, 8 and 11, and reading before editing across formats and not one
 format at a time, are Claude's choice.
 
 ## 12. What Marc decides
