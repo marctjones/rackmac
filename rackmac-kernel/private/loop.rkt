@@ -177,10 +177,10 @@
     (if (eq? s '#:missing) (values (cons (car answers) acc) (cdr answers)) (values (cons s acc) answers))))
 
 ;; The loop goes on while the asker asks, and whoever waits for the command is told 'asking: that may be the window's thread, which
-;; the asker needs. The answers come back as the same invocation with its arguments complete.
+;; the asker needs. The answers come back as the same invocation with its arguments complete. ended: hears what whoever waits for a command does, as nobody waits for this one.
 (define (ask c inv ctx slots missing answers)
   (define once (make-semaphore 1))
-  (define (answered given)
+  (define (answered given #:ended [ended #f])
     (when (semaphore-try-wait? once)
       (cond
         [(cancelled? given) (void)]
@@ -188,7 +188,7 @@
          (raise-arguments-error 'asker "one answer for each argument asked for is needed" "command" (command-name c) "given" given)]
         [else
          (define complete (struct-copy invocation inv [arguments (put-answers slots given)] [context ctx]))
-         (post! (list 'job (invocation-job complete answers #f)))])))
+         (post! (list 'job (invocation-job complete answers ended)))])))
   ((service-ref 'asker (context-scope ctx)) c missing ctx answered))
 
 (define (run-body j e c inv ctx slots tell)

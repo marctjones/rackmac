@@ -478,7 +478,8 @@ A run's arguments are complete before its body starts. The body never asks a per
 4. The asker answers asynchronously. While it asks, the loop goes on running other invocations (typing in another
    view, a click), and `run-command` gives `'asking` and does not wait, since the window's thread may be what waits
    and the asker needs it. When the answers come, the invocation is queued with them, and the context captured at step 0 is
-   used (§7.4).
+   used (§7.4). Nobody waits for the command by then, so the asker may give `#:ended` with the answers: a procedure that is
+   told how it ended, `'done` or the like, or `(cons 'raise exception)`. Rackmac's own shows the person why it failed.
 5. **Cancel** (Escape, or an answer of `#f`) means nothing runs: no hook, no recording step, no recent entry, and no
    change. Cancel is the value `cancelled`, never an `exn`.
 
@@ -549,7 +550,7 @@ apply does nothing; the key does not pass to a lower layer (§12.3).
 
 | Service | Contract (sketch) | Called |
 |---|---|---|
-| `asker` | `(-> command? (listof argument?) context? (-> (or/c cancelled? list?) void?) void?)` | to fill missing arguments; answers by calling the given procedure, from any thread |
+| `asker` | `(-> command? (listof argument?) context? (->* ((or/c cancelled? list?)) (#:ended (or/c #f (-> any/c any))) any) any)` | to fill missing arguments; answers by calling the given procedure, from any thread |
 | `reporter` | `(-> report? void?)` | for errors, refusals, slow work, failed loads, Stop |
 | `clock` | `(-> real?)` (milliseconds) | for budgets and grouping; replaced in tests |
 

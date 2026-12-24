@@ -3,15 +3,16 @@
 ;; are made here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/main.rkt" document-save! document-set-close! signal-peek window-closed? window-root)
-         (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
+         (only-in "../../rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
+         (only-in "../../rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
-         (only-in "../../rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
+         (only-in "../../rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer!)
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
-         "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
-         (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs slide-frames slide-title slides-view-deck))
+         "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables slide-view-fit) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation read-presentation)
+         (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)
+         (only-in "../../rackmac-flow/main.rkt" cell-attrs flow-doc-blocks row-cells table-rows))
 
 ;; ---- what is drawn ----------------------------------------------------------------------------------
 
@@ -61,6 +62,19 @@
   (check-false (red-in? 100 100 200 100) "nothing above the lower one")
   (check-false (red-in? 520 100 200 300) "nothing outside"))
 
+(test-case "how a camera says that a photo is to be turned"
+  ;; a JPEG's beginning with one segment, and in that one a table with one entry: tag 274, a short, once, its value
+  (define (photo big? turn)
+    (define (n v size) (integer->integer-bytes* v size big?))
+    (define exif (bytes-append #"Exif\0\0" (if big? #"MM" #"II") (n 42 2) (n 8 4) (n 1 2) (n 274 2) (n 3 2) (n 1 4) (n turn 2) #"\0\0" #"\0\0\0\0"))
+    (bytes-append #"\377\330\377\341" (integer->integer-bytes* (+ 2 (bytes-length exif)) 2 #t) exif #"\377\332\0\2"))
+  (define (integer->integer-bytes* v size big?) (integer->integer-bytes v size #f big?))
+  (check-equal? (jpeg-turn (photo #t 6)) 6)
+  (check-equal? (jpeg-turn (photo #f 8)) 8)
+  (check-equal? (jpeg-turn (photo #f 99)) 1)
+  (check-equal? (map jpeg-turn (list #"" #"\377\330\377\332" #"\211PNG" (subbytes (photo #t 6) 0 20))) '(1 1 1 1))
+  (check-equal? (picture-upright #"\211PNG") #"\211PNG"))
+
 ;; ---- in the window ----------------------------------------------------------------------------------
 
 (start-shell!)
@@ -90,7 +104,7 @@
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
 ;; What failed. That something took long is said too, and depends on what else the computer does.
-(define refusal #rx"fills in itself")      ; which a test here asks for
+(define refusal #rx"fills in itself|not a picture that")      ; which the tests here ask for
 (define (faults)
   (for/list ([r (in-list (recent-reports 50))] #:unless (or (eq? (report-level r) 'slow) (regexp-match? refusal (report-message r)))) (list (report-level r) (report-subject r) (report-message r))))
 
@@ -212,6 +226,11 @@
 (define (slides-now) (property (large) 'shown))
 (define (titles) (for/list ([i (in-range (shown-slides-count (slides-now)))]) (shown-slide-title (slides-now) i)))
 (define (focused) (root-focused (window-root shell)))
+;; As the menu does it: with what is chosen in the pane.
+(define (from-menu! name) (run-from-window! view name #:source 'menu #:subject (signal-peek subject-signal)))
+(define (applies? name)
+  (define ctx (make-context (current-workspace) #:view view #:subject (signal-peek subject-signal)))
+  ((command-applies (entry-value (resolve 'command name (context-scope ctx)))) ctx))
 (define (now-in-file) (kind-value-data (document-record-value (record view))))
 (define (saved-titles) (map slide-title (deck-slides (slides-view-deck (read-presentation (open-presentation (file->bytes (build-path folder "talk.pptx"))))))))
 (test-case "a click on a shape opens its words, and what is typed is on the slide, in the document and in the saved file"
@@ -301,6 +320,89 @@
   (check-equal? (slide-file-count (slide-file-with-added (bytes->slide-file talk) "ppt/slides/gone.xml" #f)) 4 "after one that is not there: at the end")
   (check-equal? (faults) '())
   (document-set-close! files other)
+  (turns))
+
+;; ---- things on a slide --------------------------------------------------------------------------------
+
+;; The mouse at points of the slide that shows: pressed at the first, let go at the last.
+(define (mouse! . points)
+  (window-run-frame! shell)
+  (define b (element-absolute-bounds (large)))
+  (define-values (left top fit) (slide-view-fit (large) (bounds-w b) (bounds-h b)))
+  (define (send! type p) (root-pointer! (window-root shell) type (+ (bounds-x b) left (* fit (car p))) (+ (bounds-y b) top (* fit (cdr p)))))
+  (send! 'pointer-move (first points))
+  (send! 'pointer-down (first points))
+  (for ([p (in-list (rest points))]) (send! 'pointer-move p))
+  (send! 'pointer-up (last points)))
+(define (object i) (list-ref (hash-ref (slide-attrs (second (deck-slides (slides-view-deck (read-presentation (now-in-file)))))) 'movables) i))
+(define (box-is? i x y w h) (let ([b (movable-box (object i))]) (for/and ([a (list (rect-x b) (rect-y b) (rect-w b) (rect-h b))] [b (list x y w h)]) (< (abs (- a b)) 1.5))))
+(define (to-slide! key name) (headless-window-key! shell key) (until name (lambda () (= (at) (case key [(home) 0] [else 2])))))
+
+;; Until what shows is what is in the document.
+(define (settled) (until "the slide to be read" (lambda () (equal? (shown-text-boxes) (map (lambda (m) (movable-box m)) (hash-ref (slide-attrs (second (deck-slides (slides-view-deck (read-presentation (now-in-file)))))) 'movables))))))
+(define (shown-text-boxes) (map movable-box (shown-slide-movables (slides-now) 1)))
+
+(define other-picture (write-picture (render-picture 400 100 (lambda (g) (fill-rect! g "#0000ff" 0 0 400 100)))))
+(test-case "a picture is clicked, and another one is put in its place"
+  (click! (find shell #:role 'list-item #:name #rx"^2 "))
+  (until "the second slide" (lambda () (= (at) 1)))
+  (check-false (applies? 'slide-replace-picture))
+  (mouse! '(450 . 300))
+  (check-true (pair? (slide-view-chosen (large))))
+  (check-true (applies? 'slide-replace-picture))
+  (define path (put! "other.png" other-picture))
+  (choosing path (check-equal? (from-menu! 'slide-replace-picture) 'asking) (until "the new picture" (lambda () (box-is? 1 300 262.5 300 75))))
+  (check-equal? (run! view 'undo) 'done)
+  (until "the old one" (lambda () (box-is? 1 300 200 300 200)))
+  (choosing (put! "no.png" "hello") (from-menu! 'slide-replace-picture) (until "to be told" (lambda () (ormap (lambda (m) (regexp-match? #rx"not a picture" m)) (messages)))))
+  (check-true (box-is? 1 300 200 300 200)))
+
+(test-case "it is dragged to another place, made larger at a corner, and moved with the arrows"
+  (settled)
+  (check-equal? (slide-view-chosen (large)) (movable-place (object 1)))
+  (mouse! '(450 . 300) '(460 . 300) '(550 . 350))
+  (until "the drag" (lambda () (box-is? 1 400 250 300 200)))
+  (settled)
+  (mouse! '(700 . 450) '(710 . 455) '(730 . 470))
+  (until "the corner" (lambda () (box-is? 1 400 250 330 220)))
+  (settled)
+  (for ([_ 3]) (headless-window-key! shell 'left))
+  (until "the arrows" (lambda () (box-is? 1 382 250 330 220)))
+  (settled)
+  (check-equal? (at) 1 "and not to another slide")
+  (headless-window-key! shell 'escape)
+  (turns)
+  (check-false (slide-view-chosen (large)))
+  (for ([_ 3]) (check-equal? (run! view 'undo) 'done))
+  (until "where it was" (lambda () (box-is? 1 300 200 300 200)))
+  (settled)
+  (mouse! '(450 . 300) '(451 . 301))
+  (check-true (box-is? 1 300 200 300 200) "a click is no drag")
+  (headless-window-key! shell 'escape)
+  (check-equal? (faults) '()))
+
+(define table-deck
+  (deck-file (list (sld (titled "Numbers")
+                        (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"2540000\"/><a:ext cx=\"5080000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/>"
+                                       "<a:tblGrid><a:gridCol w=\"2540000\"/><a:gridCol w=\"2540000\"/></a:tblGrid><a:tr h=\"1270000\">"
+                                       (string-append* (for/list ([w '("North" "South")]) (format "<a:tc><a:txBody>~a</a:txBody><a:tcPr/></a:tc>" (words w)))) "</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>")))))
+(test-case "words are typed in a table's cell, and Tab goes on to the next one"
+  (define its (open-file! (put! "table.pptx" table-deck)))
+  (define (cells) (for*/list ([f (slide-frames (first (deck-slides (slides-view-deck (read-presentation (kind-value-data (document-record-value (record its))))))))] #:when (eq? (frame-kind f) 'table)
+                              [r (table-rows (first (flow-doc-blocks (frame-content f))))] [c (row-cells r)]) (hash-ref (cell-attrs c) 'words)))
+  (until "the slide" (lambda () (and (large) (equal? (shown-slide-title (slides-now) 0) "Numbers"))))
+  (turns)
+  (mouse! '(150 . 230))
+  (until "the box" (lambda () (not (eq? (focused) (large)))))
+  (headless-window-key! shell 'end)
+  (headless-window-type! shell " side")
+  (headless-window-key! shell 'tab)
+  (headless-window-key! shell 'home)
+  (headless-window-type! shell "The ")
+  (headless-window-key! shell 'escape)
+  (until "both cells" (lambda () (equal? (cells) '("North side" "The South"))))
+  (check-equal? (faults) '())
+  (answering "Don\u2019t Save" (document-set-close! files its))
   (turns))
 
 (define (all-one-reading?) (for/and ([t (in-list (all-of 'slide-thumb))]) (eq? (property t 'shown) (slides-now))))

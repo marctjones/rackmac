@@ -55,21 +55,42 @@
   (define notes-writer (make-writer commit!))
   (define (flush-all!) (writer-flush! shape-writer) (writer-flush! notes-writer))
   (define (name-now) (shown-slide-name (now) (signal-peek at)))
-  (define (edit-shape! place)
+  ;; place: of what was clicked on the slide, or #f. Words are opened to type in; anything else gets a frame round it.
+  (define (open-shape! place)
     (writer-flush! shape-writer)
     (define words (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)))
     (writer-open! shape-writer (and words (cons (name-now) place)) (or words ""))
     (slide-editor-show! editor (and words place))
-    (signal-set! editing? (and words #t)))
+    (signal-set! editing? (and words #t))
+    (choose! place))
+  ;; In a table Tab goes to the next cell.
+  (define (next-cell! back?)
+    (define to (shown-slide-next-cell (now) (signal-peek at) (slide-view-chosen large) back?))
+    (and to (begin (unless (equal? to (slide-view-chosen large)) (open-shape! to)) #t)))
+  ;; No longer types in the shape, which stays the chosen one.
+  (define (close-shape!) (when (signal-peek editing?) (writer-flush! shape-writer) (writer-open! shape-writer #f "") (slide-editor-show! editor #f) (signal-set! editing? #f) (tell-chosen!)))
+  (define (choose! place) (slide-view-choose! large place) (tell-chosen!))
+  (define (choose-frame! place) (close-shape!) (choose! place))
+  ;; What commands are about: the slide, what is chosen on it, and while its words are typed in, which of them.
+  (define (tell-chosen!)
+    (define place (slide-view-chosen large))
+    (define typing? (signal-peek editing?))
+    ((document-pane-chosen! p)
+     (slide-selection (now) (signal-peek at) #:place place #:words (if typing? (signal-peek (writer-words shape-writer)) (and place (shown-slide-words (now) (signal-peek at) place)))
+                      #:range (and typing? (slide-editor-range editor)))))
+  (define (put-in-box! m box)
+    (flush-all!)
+    (unless (memq ((document-pane-run! p) 'slide-put-in-box (name-now) (slide-thing-moved m box)) '(done running)) (slide-view-choose! large (slide-view-chosen large))))
   (define editing? (signal #f))
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
   (define large
-    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape edit-shape!))
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose choose-frame! #:on-box put-in-box!))
   ((document-pane-attach! p) large)
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
-                  #:on-leave (lambda () (when (signal-peek editing?) (edit-shape! #f)))))
+                  #:on-selection (lambda () (when (signal-peek editing?) (tell-chosen!)))
+                  #:on-tab next-cell! #:on-leave close-shape!))
 
   (define (add!) (flush-all!) ((document-pane-run! p) 'slide-new (name-now)))
   (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
@@ -124,13 +145,13 @@
                         (column #:height 110 #:align 'stretch #:padding 6 #:gap 4
                                 (text "Notes" #:foreground 'text-2)
                                 (leaving (text-area (writer-words notes-writer) #:name "Notes" #:grow 1 #:on-change (lambda (s) (writer-typed! notes-writer s)))
-                                         (lambda () (writer-flush! notes-writer)) #:grow 1)))))
+                                         (lambda () (writer-flush! notes-writer)) #:on-enter (lambda () (choose-frame! #f)) #:grow 1)))))
   (define (tell! i)
-    (when (signal-peek editing?) (edit-shape! #f))
+    (close-shape!)
     (slide-view-show! large i)
     (list-view-scroll-to! small i)
     (open-notes!)
-    ((document-pane-chosen! p) (slide-selection (now) i)))
+    (tell-chosen!))
   ;; The file was read again. The slide that shows stays the one, wherever it is now; one that has come, as a copy, or one that Undo brought back, is gone to.
   (define (read-again! v)
     (when (and (shown-slides? v) (positive? (shown-slides-count v)) (not (eq? v (now))))
@@ -140,17 +161,20 @@
       (define to (cond [(= (length come) 1) (car come)] [else (or (index-of-name v name) (min (signal-peek at) (sub1 (shown-slides-count v))))]))
       (define same? (equal? (shown-slide-name v to) name))
       (shown-slides-changed! old v)
-      (unless same? (when (signal-peek editing?) (edit-shape! #f)))
+      (unless same? (close-shape!) (slide-view-choose! large #f))
+      (define chosen (slide-view-chosen large))
       (slide-view-show! large to v)
+      ;; the same slide may have another number now
+      (when same? (slide-view-choose! large chosen))
       (with-transaction (signal-set! shown v) (signal-set! at to))
       (cond
         [same?
          (writer-read! notes-writer (shown-slide-notes-words v to))
          (when (signal-peek editing?)
            (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
-           (if words (writer-read! shape-writer words) (edit-shape! #f)))]
+           (if words (writer-read! shape-writer words) (close-shape!)))]
         [else (list-view-scroll-to! small to) (open-notes!)])
-      ((document-pane-chosen! p) (slide-selection v to))))
+      (tell-chosen!)))
   (while-attached! pane
     (lambda ()
       ((document-pane-commands! p) (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))

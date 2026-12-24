@@ -70,11 +70,26 @@
   (add! 'slide-move-up "Move Slide &Up" "Puts this slide before the one above it." "Move Slide" 20 10 (moved -1))
   (add! 'slide-move-down "Move Slide Do&wn" "Puts this slide after the one below it." "Move Slide" 20 20 (moved 1))
 
+  ;; What is chosen on the slide.
+  (define chosen (make-argument 'chosen value-type #:from-subject? #t))
+  (define (of-chosen ctx) (slide-selection-in (context-subject ctx)))
+  (define (picture? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-picture? c))))
+  (register! 'command 'slide-replace-picture
+             (make-command 'slide-replace-picture (lambda (ctx c file) (commit! ctx "Replace Picture" (lambda (p) (slide-file-with-picture p c (file-read file)))))
+                           #:title "Replace &Picture\u2026" #:help "Puts another picture in the place of the chosen one." #:applies picture?
+                           #:arguments (list chosen (make-argument 'file file-to-read-type #:prompt "The new picture")))
+             #:scope here)
+  (register! 'menu-item 'slide-replace-picture (menu-item 'slide-replace-picture 'slides 30 10) #:scope here)
+  (register! 'menu-item 'slide-replace-picture-here (menu-item 'slide-replace-picture 'context 6 10) #:scope here)
+
   ;; What the pane does as a person drags a slide or types.
   (define (from-pane! name title help arguments run) (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here))
   (define (string-argument name prompt) (make-argument name string-type #:prompt prompt))
   (from-pane! 'slide-move-to "Move Slide to a Place" "Puts a slide at another place." (list (string-argument 'slide "Slide") (make-argument 'to number-type #:prompt "Place"))
               (lambda (ctx name to) (commit! ctx "Move Slide" (lambda (p) (slide-file-with-moved p name to)))))
+  (from-pane! 'slide-put-in-box "Move on a Slide" "Moves something on a slide, or makes it another size."
+              (list (string-argument 'slide "Slide") (make-argument 'moved value-type #:prompt "Where to"))
+              (lambda (ctx name moved) (commit! ctx "Move" (lambda (p) (slide-file-with-box p name moved)))))
   (from-pane! 'slide-words "Change Words on a Slide" "Puts other words in a shape on a slide, or in its notes."
               (list (string-argument 'slide "Slide") (string-argument 'place "Shape") (string-argument 'old "Words that are there") (string-argument 'new "New words"))
               (lambda (ctx name place old new)
