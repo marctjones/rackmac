@@ -5,7 +5,8 @@
 (module+ main
   (require (only-in "../rally/main.rkt" document-set-ids keep-settings! offer-recovery! run-application signal-peek)
            (only-in "../rackmac-kernel/main.rkt" start-kernel!)
-           "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "window.rkt" (only-in "kinds/markdown.rkt"))   ; which registers its kind
+           "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "window.rkt"
+           (only-in "host.rkt") (only-in "kinds/markdown.rkt"))   ; which register what they add
   (define started? #f)
   (define (recover! recovery) (restore-place! (recover-file! recovery)))
   (define (open paths)

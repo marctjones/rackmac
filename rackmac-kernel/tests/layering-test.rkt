@@ -10,12 +10,13 @@
 (define order
   '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
     "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "narrow"
-    "invoker" "compartment" "register" "part-kind" "provide" "kinds" "presented" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "part-doors" "part" "loader"))
+    "invoker" "compartment" "register" "home" "places" "part-kind" "provide" "kinds" "presented" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
+    "place-worker" "pool" "task" "part-doors" "doors" "part" "question" "loader" "start"))
 (define libraries
   (list->set
-   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/list"
-     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/treelist"
+   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
+     "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/tcp" "racket/treelist"
+     "openssl"   ; loaded by doors.rkt when a part first makes a connection with TLS
      "setup/dirs" "syntax/parse")))
 
 (define (modules-in dir) (for/list ([f (in-list (directory-list dir #:build? #t))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (regexp-match? #rx"info[.]rkt$" (path->string f))) (simple-form-path f)))

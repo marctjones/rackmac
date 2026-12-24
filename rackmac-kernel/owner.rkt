@@ -26,6 +26,10 @@
   [turn-on! (-> symbol? void?)]
   [grant? (-> any/c boolean?)]
   [grant-request (-> grant? known-request?)]
+  [grant-live? (-> grant? boolean?)]
+  [rename grant-now make-grant (->* (known-request?) (#:for (or/c #f owner?)) grant?)]
+  [rename revoke-now! revoke-grant! (-> grant? void?)]
+  [rename take-back-now! take-back-grant! (-> owner? known-request? boolean?)]
   [rename known-request? request? (-> any/c boolean?)]
   [exn:fail:kernel? (-> any/c boolean?)]
   [exn:fail:kernel:stale? (-> any/c boolean?)]
@@ -37,5 +41,14 @@
 
 ;; A reader only: the parameter itself could be set.
 (define (owner-now) (current-owner))
-;; What it was given, for the list of parts and Explain. The kernel and the person are held to no list, and have none.
-(define (owner-requests o) (hash-keys (owner-grants o)))
+;; What it was given and still has, for the list of parts and Explain. The kernel and the person are held to no list, and have none.
+(define (owner-requests o) (for/list ([(q g) (in-hash (owner-grants o))] #:when (grant-live? g)) q))
+
+;; For what the person picked, such as a file in a dialog, to hand to a command as its argument. It ends with the owner, or
+;; when it is revoked.
+(define (grant-now q #:for [o #f])
+  (only-kernel 'make-grant)
+  (make-grant q (owner-id (or o kernel-owner)) (if o (owner-custodian o) kernel-custodian)))
+(define (revoke-now! g) (only-kernel 'revoke-grant!) (revoke-grant! g))
+(define (take-back-now! o q) (only-kernel 'take-back-grant!) (take-back-grant! o q))
+(define (only-kernel who) (when (held? (current-owner)) (raise-refused "~a: ~a may not" who (owner-id (current-owner)))))

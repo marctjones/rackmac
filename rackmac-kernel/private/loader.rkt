@@ -2,8 +2,8 @@
 ;; Loading a part (docs/REDESIGN.md §3.3): its manifest is read as data, its compartment and grants are made, and only then
 ;; is anything of it compiled or run.
 (require racket/match
-         "ambient.rkt" "compartment.rkt" "errors.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "register.rkt")
-(provide load-part! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
+         "ambient.rkt" "compartment.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt")
+(provide load-part! load-source! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
 ;; owned, and runs as the part whoever calls it; call-part gives it another deadline.
@@ -22,8 +22,24 @@
 ;; as a hash from each request to its grant. Compiling is charged to the part but is not behind its guard, which would
 ;; refuse the expander its libraries. Running it is.
 (define (load-part! path #:from [from 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [folder #f])
+  (define full (simplify-path (path->complete-path path)))
+  (load-source! full (read-part-source full) #:from from #:approval approval #:limits limits #:kept-in folder))
+
+;; Where a part comes from. Once the kernel's home is said it is the folder that tells which parts are shipped, and not whoever
+;; loads one; and in safe mode there are no others.
+(define (origin path from)
+  (define h (current-home))
+  (cond [(not h) from]
+        [(below? path (home-shipped h)) 'shipped]
+        [(eq? from 'shipped) (raise-refused "~a is not among the shipped parts" path)]
+        [(home-safe? h) (raise-refused "~a is not loaded: Rackmac is in safe mode" path)]
+        [else from]))
+
+;; written: the part at that complete path, as it was read.
+(define (load-source! path written #:from [said 'installed] #:approval [approval #f] #:limits [limits default-limits] #:kept-in [given #f])
   (when (held? (current-owner)) (raise-refused "~a may not load a part" (owner-id (current-owner))))
-  (define written (read-part-source (simplify-path (path->complete-path path))))
+  (define from (origin path said))
+  (define folder (or given (let ([h (current-home)]) (and h (home-kept h)))))
   (define manifest (part-source-manifest written))
   (define id (part-manifest-id manifest))
   (when (turned-off? id) (raise-refused "~a is turned off, because it failed too often" id))
@@ -31,8 +47,12 @@
     (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
   (when (and approval (not (equal? (approval-hash approval) (part-source-hash written))))
     (raise-refused "~a has changed since it was approved" id))
-  (define c (make-compartment id path (part-namespace) limits #:from from #:asked (requests-of manifest)
-                              #:approved (if approval (approval-grants approval) '())))
+  (define asked (requests-of manifest))
+  ;; A shipped part came with Rackmac, in a folder that no part can write, so its manifest is its approval.
+  (define approved (cond [approval (approval-grants approval)]
+                         [(and (eq? from 'shipped) (current-home)) asked]
+                         [else '()]))
+  (define c (make-compartment id path (part-namespace) limits #:from from #:asked asked #:approved approved))
   (define o (compartment-owner c))
   (define load-ms (limits-load-ms limits))
   (add-owner! o)

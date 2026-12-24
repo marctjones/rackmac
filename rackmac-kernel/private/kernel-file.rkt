@@ -10,7 +10,7 @@
 ;; accepts it, so that a start after a crash has the provider from before.
 (require racket/file racket/list racket/match "data-reader.rkt")
 (provide make-approval approval? approval-hash approval-part approval-grants
-         kernel-file? empty-kernel-file kernel-file-approval kernel-file-approve kernel-file-withdraw
+         kernel-file? empty-kernel-file kernel-file-approval all-approvals kernel-file-approve kernel-file-withdraw
          kernel-file-provider kernel-file-provide
          read-kernel-file write-kernel-file!)
 
@@ -30,6 +30,7 @@
 (define empty-kernel-file (kernel-file (hash) (hasheq)))
 
 (define (kernel-file-approval f hash) (hash-ref (kernel-file-approvals f) hash #f))
+(define (all-approvals f) (hash-values (kernel-file-approvals f)))
 (define (kernel-file-approve f a)
   (kernel-file (hash-set (kernel-file-approvals f) (approval-hash a) a) (kernel-file-providers f)))
 (define (kernel-file-withdraw f hash)
