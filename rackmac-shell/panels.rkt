@@ -112,6 +112,7 @@
 ;; The panel that has the focus, or had it last; #f while that is a document.
 (define front-panel (signal #f))
 (define (panel-focused! name)
+  (focus-commands (hasheq))   ; the panel's pane says its own
   (signal-set! front-panel name)
   (unless name (void (signal-set! subject-signal no-subject))))
 
@@ -205,7 +206,10 @@
   (while-attached! pane
     (lambda ()
       (define subject-here (computed (lambda () (and (eq? (signal-ref front-panel) name) (chosen-subject (signal-ref chosen-values))))))
-      (define (tell! s) (when s (signal-set! subject-signal s)))
+      (define (tell! s)
+        (when s
+          (focus-commands (hasheq 'find-in-text find!))
+          (signal-set! subject-signal s)))
       (define (follow! key) (when key (choose! key)))
       (tell! (signal-peek subject-here))
       (follow! (signal-peek current))

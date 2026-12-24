@@ -23,6 +23,8 @@
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [run-from-window! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
+  [focus-commands (-> (hash/c symbol? (-> any) #:immutable #t) void?)]
+  [run-in-focus! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
   [change-workspace! (-> step/c ... void?)]
   [arrange! (-> step/c ... void?)]
@@ -229,6 +231,16 @@
   (unless outcome (semaphore-post gone-on))
   (show-latest!)
   (if (exn? outcome) (raise outcome) (or outcome 'running)))
+
+;; For a menu or a key: what has the keyboard may do some commands itself, as a panel finds in its own rows. focus-commands says which,
+;; by name, and takes the place of what was said before.
+(define done-by-focus (hasheq))
+(define (focus-commands its) (set! done-by-focus its))
+(define run-in-focus!
+  (make-keyword-procedure
+   (lambda (keywords values view name . arguments)
+     (define own (hash-ref done-by-focus name #f))
+     (if own (own) (keyword-apply run-from-window! keywords values view name arguments)))))
 
 ;; The view's state with another selection, scroll or modes.
 (define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)] #:modes [modes (view-state-modes v)])

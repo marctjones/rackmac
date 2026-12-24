@@ -137,7 +137,7 @@
   (signal-set! now-at (standing (key-step-state step) (key-step-hint step)))
   (when (key-step-keys step)
     (define runs (hash-ref table (key-step-keys step)))
-    (apply run-from-window! (view-in (signal-peek workspace-signal)) (invocation-template-command runs) #:source 'key
+    (apply run-in-focus! (view-in (signal-peek workspace-signal)) (invocation-template-command runs) #:source 'key
            #:subject (signal-peek subject-signal) (invocation-template-arguments runs))))
 
 ;; What the pane hears: a keymap of the service's, and what its rows run.

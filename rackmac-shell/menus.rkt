@@ -185,7 +185,7 @@
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
-          #:run (lambda () (run-from-window! (target) name #:source source #:subject (signal-peek subject)))))
+          #:run (lambda () (run-in-focus! (target) name #:source source #:subject (signal-peek subject)))))
 
 ;; Shows a panel or hides it; checked while a person sees it.
 (define (panel-action p source)
