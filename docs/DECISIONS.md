@@ -354,6 +354,36 @@ entry 9 (`trusted-only` in `private/register.rkt`) until it is changed, after Ra
 
 **Where.** The owner's answer "Yes and Yes" to the two questions in the project chat, 20:22 UTC.
 
+## 22. Adopt the design of REDESIGN.md: parts, grants and walls, with documents and undo outside the core (2026-12-24)
+
+**Decision.**
+
+1. **[REDESIGN.md](REDESIGN.md) is Rackmac's design.** One kind of part, each with a list of grants and a wall round it; shipped parts are loaded like any
+   other; the kernel holds only what keeps the parts apart and what the person recovers with.
+2. **Documents and undo are parts, outside the core**, shipped and replaceable like the rest. The kernel keeps a cell for each service that it cannot read
+   (REDESIGN.md §3.12).
+3. **What goes into the core for speed is decided by measuring while building.** Everything starts outside. A piece moves in only when a measurement shows
+   that typing cannot otherwise stay within 16 ms, and the entry that moves it gives the number (REDESIGN.md §3.6).
+4. **Building starts now**, with the studies of REDESIGN.md §11 first: small programs with no window, and their timings.
+5. **Until Rally has rally #411 and #412, only shipped parts and the owner's own code draw their own controls.** Other parts describe their views as data.
+
+**Replaces or amends.** Entry 1 and entry 5 (the layers of trust, and the owner's own code: how much it gets by default is still question 2 of REDESIGN.md
+§12, open). Entry 9, further than entry 21 did. Entry 19, where it held the work until Rally 0.10 is released: 0.10 is merged in Rally and not yet
+tagged. The carried-over decision of 2026-12-19 that crash recovery is core: the rule stays the kernel's, and a shipped part writes the copies. Entries 11,
+12, 13 and 17 are touched by questions of REDESIGN.md §12 that are still open, and stand until those are answered. Entries 20 and 21 stand.
+
+**Reason.** The owner's principle of entry 21, taken the whole way: everything outside the kernel can be replaced, and a part's power is its list and not
+who wrote it. With immutable values the kernel can keep a document without understanding it, so the store need not be in the kernel.
+
+**What is accepted.** The wall inside Racket is unproven and stops mistakes, not an attacker. A faulty replacement for documents can damage them; the copy
+from before, the kept calls and the recovery copy bound the loss. Stop cannot end a part that draws its own controls. A key crosses more parts than
+before, and that cost is not measured yet. If a study shows that a wall does not hold or that typing cannot stay within 16 ms, the work stops and it is
+reported before anything is built on it.
+
+**Where.** The project chat, 2026-12-24: the owner's "Can you put documents and undo outside of core. You should during implementation look at the speed
+of key components and check if we need things to be in core for performance" (12:47 UTC), and "Yes" (12:51 UTC) to "may I adopt the design and start
+building? That includes the small trial programs and timings, and only built-in parts and your own code drawing custom controls for now."
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
