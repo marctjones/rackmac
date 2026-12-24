@@ -22,3 +22,27 @@ Racket 9.3, 601000 characters, 1000 keys in a trial.
   the same, and 1000 calls played again                      86.622 ms
   undo, which the history that heard them again works out    0.257 ms
 reports: ((info documents "Rackmac's own part provides this service now") (info history "Rackmac's own part provides this service now"))
+
+==== Rally 0.10 (98e5b31), the parts loaded as a start does. The original is still loaded when the one on trial is ended, so nothing is compiled then. Above: Rally bfe2f96.
+
+Racket 9.3, 601000 characters, 1000 keys in a trial.
+  all shipped parts loaded, compiled from source             160.696 ms
+--- round 1
+  1000 keys                                                  132.661 ms
+  documents ended, loaded again and given its value          36.902 ms
+  1000 keys on trial, each call kept                         132.472 ms
+  the same, and 1000 calls played again                      54.280 ms
+  undo, which the history that heard them again works out    0.259 ms
+--- round 2
+  1000 keys                                                  129.441 ms
+  documents ended, loaded again and given its value          35.545 ms
+  1000 keys on trial, each call kept                         130.371 ms
+  the same, and 1000 calls played again                      53.379 ms
+  undo, which the history that heard them again works out    0.239 ms
+--- round 3
+  1000 keys                                                  129.817 ms
+  documents ended, loaded again and given its value          35.241 ms
+  1000 keys on trial, each call kept                         128.614 ms
+  the same, and 1000 calls played again                      52.719 ms
+  undo, which the history that heard them again works out    0.278 ms
+reports: ((info documents "Rackmac's own part provides this service now"))

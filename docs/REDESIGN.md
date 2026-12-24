@@ -288,7 +288,7 @@ something else: they hold a part in its compartment, and stay.
 | Swapping a kept cell | The kernel's own cost at each commit |
 | Taking over the cells when a part is replaced, and keeping the calls during a trial | What replaceability costs |
 
-**The baseline (2026-12-24, the real parts, `rackmac-parts/bench/key.rkt`).** This Mac, Racket 9.3, no window, layout or drawing. A text of 601,000
+**The baseline (2026-12-24, the real parts, `rackmac-parts/bench/key.rkt`).** This Mac, Racket 9.3, Rally bfe2f96, no window, layout or drawing. A text of 601,000
 characters (200 pages), once plain and once with 2,000 ranges of bold and links. The core and the parts each run a command through the loop. "Rally" is the
 same change applied and recorded by calling Rally's text library directly. Milliseconds, medians of 3,000 keys, 200 undos and 20 pastes, rounds 2 and 3 of three.
 The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
@@ -311,8 +311,12 @@ The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
   The slowest took 5.6 ms as parts, 42 in the core and 0.9 in Rally alone. So collections are the main cause, inside as outside.
 - **Nothing is in the core for speed so far.** Not measured yet: drawing, tables, Windows and Linux.
 - **What replaceability costs** (`rackmac-parts/bench/replace.rkt`, `replace-2026-12-24.txt`): keeping the calls of a trial does not show in the time of a key (0.127 to 0.131 s for 1,000
-  keys with or without). When the documents part is gone, the next call waits 33 to 34 ms while the shipped one is loaded from source and given the value; after a trial of 1,000 keys 84 to 87 ms,
+  keys with or without). When the documents part is gone, the next call waits 33 to 34 ms while the shipped one is loaded from source and given the value; after a trial of 1,000 keys 84 to 87 ms, or 53 ms when the shipped part is still loaded,
   with every call played again and heard by the history.
+- **Settings** (`rackmac-parts/bench/settings.rkt`, thirty set, Rally 0.10): reading one takes 0.001 ms inside and outside, since the kernel keeps the lines in force either way. Changing one takes 0.04 ms inside and
+  0.9 ms as a part, which reads the text again. That happens once for each thing a person sets.
+- **On Rally 0.10 (98e5b31)** all three ways took about 5% longer than on bfe2f96, Rally alone and the core among them (a key as parts: 0.168 to 0.175 ms), so the parts did not get slower against the
+  others. Whether it is the new Rally or the state of the machine is not known. One collection of 37 ms fell into a key.
 - **Later the same day**, with the kept calls saying where they came from and the fence for Stop, the times of a key had not changed (0.157 to 0.171 ms).
 
 The study before the parts were written (`m-key.rkt`, plain calls and nested threads in place of a kernel and parts, with ranges) had 0.045 inside and 0.066 to 0.075
@@ -527,7 +531,13 @@ it settled something this section left open:
 - **Stop.** After the loop's thread is killed, each cell gets a fence as the store has: a swap begun before it is refused or loses. Then documents is asked to take back what the run changed. If it
   fails at that, it is ended, and the shipped one takes over and is asked again. Asking twice changes nothing the second time. A step that Stop took back has nothing left to undo, so Undo passes over
   it; but unlike in the kernel's own store, what could be redone before the stopped command no longer can.
-- **Not done yet:** the settings part; the app on these parts, and the kernel's store gone; a filter or listener for some documents only. A documents part that really hangs has not been tried.
+- **Settings are a text document of the settings part.** So they are edited, searched and undone as text, and changing one touches its line only and leaves comments alone. After each change the part tells the
+  kernel the lines, and the kernel keeps them as entries of the person's, which are resolved like all others. Only the appointed provider can tell them. Each value has to satisfy its setting's contract, and
+  the kernel's own settings now have a range, so no provider can lift a limit. A text that cannot be read changes nothing.
+- **A part that may change documents cannot change through the text what only the person may set** (`kernel.` and `services.`): a filter of the settings part refuses it.
+- **A filter or listener can be for one document or one kind**, so the settings part is not called at each key in a note.
+- **A provider is told when it is given the cell** or the value in it was put back (`resume`), if it has that operation. A provider that was replaced and is still loaded is not told of changes.
+- **Not done yet:** the app on these parts, and the kernel's store and settings gone. A documents part that really hangs has not been tried.
 
 Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
 0.00005 ms. Going back with 100,000 kept calls takes 0.13 ms before any is played. Reading the kernel's file with thirty approvals takes 0.6 to 1.0 ms, once at the start;
