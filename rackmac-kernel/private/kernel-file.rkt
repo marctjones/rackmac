@@ -4,14 +4,15 @@
 ;;
 ;;   (rackmac-kernel 1
 ;;    (approved "<sha-256 of the part, in hex>" notes-picker ((documents titles) (view data)))
-;;    (provider picker notes-picker))
+;;    (provider picker notes-picker)
+;;    (off word-count))
 ;;
 ;; Here it is a value; reading and writing take the path. A part on trial is not written as a provider before the person
 ;; accepts it, so that a start after a crash has the provider from before.
 (require racket/file racket/list racket/match "data-reader.rkt")
 (provide make-approval approval? approval-hash approval-part approval-grants
          kernel-file? empty-kernel-file kernel-file-approval all-approvals kernel-file-approve kernel-file-withdraw
-         kernel-file-provider kernel-file-provide
+         kernel-file-provider kernel-file-provide kernel-file-off? kernel-file-turn-off kernel-file-turn-on
          read-kernel-file write-kernel-file!)
 
 ;; An approval is for a part's content, not its name: a changed part, or another of the same name, asks again
@@ -25,16 +26,17 @@
 (define (content-hash? v) (and (string? v) (regexp-match? #px"^[0-9a-f]{64}$" v)))
 (define (grants? v) (and (list? v) (andmap pair? v) (data? v)))
 
-;; approvals: content hash -> approval. providers: service -> part; a service that is not there has its shipped part.
-(struct kernel-file (approvals providers) #:authentic #:sealed)
-(define empty-kernel-file (kernel-file (hash) (hasheq)))
+;; approvals: content hash -> approval. providers: service -> part; a service that is not there has its shipped part. off: part ->
+;; #t, for those that the person turned off, which keep their approval.
+(struct kernel-file (approvals providers off) #:authentic #:sealed)
+(define empty-kernel-file (kernel-file (hash) (hasheq) (hasheq)))
 
 (define (kernel-file-approval f hash) (hash-ref (kernel-file-approvals f) hash #f))
 (define (all-approvals f) (hash-values (kernel-file-approvals f)))
 (define (kernel-file-approve f a)
-  (kernel-file (hash-set (kernel-file-approvals f) (approval-hash a) a) (kernel-file-providers f)))
+  (kernel-file (hash-set (kernel-file-approvals f) (approval-hash a) a) (kernel-file-providers f) (kernel-file-off f)))
 (define (kernel-file-withdraw f hash)
-  (kernel-file (hash-remove (kernel-file-approvals f) hash) (kernel-file-providers f)))
+  (kernel-file (hash-remove (kernel-file-approvals f) hash) (kernel-file-providers f) (kernel-file-off f)))
 
 ;; The part the person chose for a service, or #f for the shipped one.
 (define (kernel-file-provider f service) (hash-ref (kernel-file-providers f) service #f))
@@ -42,7 +44,11 @@
   (unless (symbol? service) (raise-argument-error 'kernel-file-provide "symbol?" service))
   (unless (or (not part) (symbol? part)) (raise-argument-error 'kernel-file-provide "(or/c symbol? #f)" part))
   (define providers (kernel-file-providers f))
-  (kernel-file (kernel-file-approvals f) (if part (hash-set providers service part) (hash-remove providers service))))
+  (kernel-file (kernel-file-approvals f) (if part (hash-set providers service part) (hash-remove providers service)) (kernel-file-off f)))
+
+(define (kernel-file-off? f part) (hash-has-key? (kernel-file-off f) part))
+(define (kernel-file-turn-off f part) (kernel-file (kernel-file-approvals f) (kernel-file-providers f) (hash-set (kernel-file-off f) part #t)))
+(define (kernel-file-turn-on f part) (kernel-file (kernel-file-approvals f) (kernel-file-providers f) (hash-remove (kernel-file-off f) part)))
 
 ;; ---- the file -------------------------------------------------------------------------------------
 
@@ -77,7 +83,8 @@
     (for ([a (in-list (sort (hash-values (kernel-file-approvals f)) string<? #:key approval-hash))])
       (line (list 'approved (approval-hash a) (approval-part a) (approval-grants a))))
     (for ([(service part) (in-hash (kernel-file-providers f) #t)])
-      (line (list 'provider service part))))
+      (line (list 'provider service part)))
+    (for ([part (in-hash-keys (kernel-file-off f) #t)]) (line (list 'off part))))
   (write-string ")\n" out)
   (get-output-bytes out))
 
@@ -92,6 +99,7 @@
          [(list 'approved (? content-hash? hash) (? symbol? part) (? grants? grants))
           (kernel-file-approve f (approval hash part grants))]
          [(list 'provider (? symbol? service) (? symbol? part)) (kernel-file-provide f service part)]
-         [_ (error 'kernel-file "not an approval or a provider: ~s" e)]))]
+         [(list 'off (? symbol? part)) (kernel-file-turn-off f part)]
+         [_ (error 'kernel-file "not an approval, a provider or a part that is off: ~s" e)]))]
     [(list 'rackmac-kernel version _ ...) (error 'kernel-file "version ~s of the file is not known here" version)]
     [_ (error 'kernel-file "the file does not start with (rackmac-kernel 1")]))

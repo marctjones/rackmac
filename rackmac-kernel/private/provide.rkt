@@ -2,7 +2,7 @@
 ;; Who provides a service (docs/REDESIGN.md §3.3, §3.12). A part offers itself with provide-service!, which takes the grant
 ;; to. For a service with a cell the kernel then appoints one provider, on trial until the person accepts it.
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt")
-(provide offer-service! appoint-provider! accept-provider! restore-provider! appointed-provider
+(provide offer-service! appoint-provider! accept-provider! restore-provider! appointed-provider provider-on-trial?
          ship-provider! fence-cells!)
 
 (define (slot-of name)
@@ -49,6 +49,7 @@
   (cell-appoint! c grant #:on-trial? on-trial?)
   (resume! name))
 (define (appointed-provider name) (cell-provider (cell-of name)))
+(define (provider-on-trial? name) (cell-on-trial? (cell-of name)))
 
 (define (accept-provider! name)
   (only-kernel 'accept-provider!)

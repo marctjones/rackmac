@@ -42,6 +42,7 @@
   (define folder (or kept-in (let ([h (current-home)]) (and h (home-kept h)))))
   (define manifest (part-source-manifest written))
   (define id (part-manifest-id manifest))
+  (check-name-is-free id path from)
   (when (turned-off? id) (raise-refused "~a is turned off, because it failed too often" id))
   (unless (eq? (part-manifest-compartment manifest) 'language)
     (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
@@ -70,6 +71,14 @@
        (when folder (keep-or-say! folder written libraries forms))])
     (define (start) ((if ordinary? (start-of-ordinary written path) (start-of written)) (owner-grants o)))
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
+
+;; What an owner may do goes by its id, so nobody else's part takes the name of a shipped one, or of one from another place that is loaded.
+(define (check-name-is-free id path from)
+  (define h (current-home))
+  (when (and h (not (eq? from 'shipped)) (directory-exists? (build-path (home-shipped h) (symbol->string id))))
+    (raise-refused "~a is the name of a part of Rackmac's own: give yours another id in part.rktd" id))
+  (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (not (equal? (owner-source o) path))))
+    (raise-refused "a part named ~a is loaded already, from ~a" id (owner-source o))))
 
 ;; A part that cannot be kept is only slower to load next time.
 (define (keep-or-say! folder written libraries forms)
