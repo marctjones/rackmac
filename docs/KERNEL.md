@@ -924,6 +924,8 @@ minor collection first. It is not known whether the large one is then avoided or
 |---|---|---|
 | `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
 | `(file-write! g bytes)` | `(file <path> read-write)` | Beside it, flushed and renamed (§7.6.2); keeps the permissions |
+| `(file-trash! g)`, `(file-delete! g)` | `(file <path> read-write)` | Moves the file to the system's trash; deletes it for good. Of a link, the link |
+| `(folder-rename! g from to)` | `(folder <path> read-write)` | Both are names in the folder. A name that is taken is refused |
 | `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
 | `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
 | `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
@@ -938,7 +940,7 @@ minor collection first. It is not known whether the large one is then avoided or
 - **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
 - **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
-- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `flush-to-disk`.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `trash`, `flush-to-disk`.
   `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused, except that a file is then written without the flush.
 - **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
   with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.

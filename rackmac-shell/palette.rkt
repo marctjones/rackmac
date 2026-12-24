@@ -23,7 +23,7 @@
   (define choices (sort (append (command-choices view) (action-choices)) string-ci<? #:key choice-title))
   (pick! (pick-request "Commands" "Find a command" #f
                        (for/list ([c (in-list choices)] [i (in-naturals)]) (candidate i (choice-title c) (choice-keys c) (choice-help c)))
-                       #f)
+                       #f "")
          (lambda (answer) (when answer ((choice-run (list-ref choices (candidate-key answer))))))))
 
 (define (command-choices view)
@@ -43,7 +43,7 @@
 ;; A condition that fails has been reported by the kernel.
 (define (applies? c ctx) (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
 
-;; Whether at most one thing is left to ask for. A command that needs more, such as the one that types, is for the program.
+;; Whether all that is left can be asked for. A command that needs something else, such as the one that types, is for the program.
 (define (runs-from-here? c ctx)
   (define acted-on (let ([s (context-subject ctx)]) (filter values (cons (subject-focus s) (subject-selection s)))))
   (define (filled? a)
@@ -51,8 +51,7 @@
     (or (argument-optional? a)
         (and (eq? (presentation-type-name type) 'document-handle) (context-document ctx))
         (and (argument-from-subject? a) (for/or ([p (in-list acted-on)]) (presentation-type-accepts? type (presented-value p))))))
-  (define asked (filter-not filled? (command-arguments c)))
-  (or (null? asked) (and (null? (rest asked)) (can-ask-for? (first asked)))))
+  (andmap can-ask-for? (filter-not filled? (command-arguments c))))
 
 (define (action-choices)
   (for/list ([a (in-list (more-actions))] #:when (and (action? a) (action-offered? a)))

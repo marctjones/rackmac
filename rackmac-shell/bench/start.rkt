@@ -47,7 +47,7 @@
 
 ;; From asking for the picker until the frame that shows it, then a key in it, then Return, which gives the answer.
 (define request
-  (pick-request "Commands" "Find" #f (for/list ([i (in-range 300)]) (candidate i (format "Command number ~a" i) (and (even? i) "Mod+K") #f)) #f))
+  (pick-request "Commands" "Find" #f (for/list ([i (in-range 300)]) (candidate i (format "Command number ~a" i) (and (even? i) "Mod+K") #f)) #f ""))
 (define (open-picker!)
   (define answer 'none)
   (define start (now))

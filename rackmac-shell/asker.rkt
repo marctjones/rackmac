@@ -32,7 +32,7 @@
     [else (call-soon (lambda () (ask-next command missing ctx answered)))]))
 
 (define (ask-next command missing ctx answered)
-  (let next ([left missing] [answers '()] [problem #f])
+  (let next ([left missing] [answers '()] [problem #f] [typed #f])
     (cond
       [(null? left) (answered (reverse answers))]
       [(hash-ref dialogs (presentation-type-name (argument-type (first left))) #f)
@@ -47,7 +47,8 @@
          (pick-request (menu-label-text (command-title command)) (argument-prompt a) problem
                        (for/list ([v (in-list choices)] [i (in-naturals)])
                          (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f #f))
-                       (and (null? choices) (presentation-type-read type) #t)))
+                       (and (null? choices) (presentation-type-read type) #t)
+                       (or typed (and (null? choices) (proposed a ctx)) "")))
        (pick! request
               (lambda (answer)
                 (cond
@@ -57,7 +58,7 @@
                    (define v ((presentation-type-read type) answer))
                    (if (and v (presentation-type-accepts? type v))
                        (take v)
-                       (next left answers (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type))))])))])))
+                       (next left answers (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type)) answer))])))])))
 
 ;; take: is given a grant, which ends with the command's part, or #f.
 (define (pick-place! command a how take)
@@ -71,12 +72,13 @@
                    (change-workspace! (message-change (make-message (format "\u201c~a\u201d is Rackmac\u2019s own, and no command is given it." path) #:level 'warning))))
                  (take g))))
 
-;; What the command proposes comes first.
+;; What the command proposes for the argument, or #f: the first of the choices, or a text to begin with where the answer is typed.
+(define (proposed a ctx) (and (argument-default a) ((argument-default a) ctx)))
 (define (choices-for a ctx)
   (define type (argument-type a))
   (define candidates (presentation-type-candidates type))
   (define all (cond [candidates (for/list ([v (candidates ctx)]) v)] [(yes-or-no? type) '(#t #f)] [else '()]))
-  (define proposed (and (pair? all) (argument-default a) ((argument-default a) ctx)))
-  (if proposed (cons proposed (remove proposed all)) all))
+  (define first-one (and (pair? all) (proposed a ctx)))
+  (if first-one (cons first-one (remove first-one all)) all))
 
 (void (register! 'service 'asker (make-provider 'window ask "Rackmac's window")))

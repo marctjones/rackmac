@@ -24,7 +24,8 @@
  document-record-kind document-record-value document-record-derived
  (contract-out
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]
-  [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]
+  [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
+                         [initial string?])]
   [struct key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]
   [struct key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]
   [struct menu-heading ([name symbol?] [title string?])]
@@ -102,8 +103,9 @@
 (struct candidate (key title detail help) #:transparent)
 
 ;; What the service `picker` is asked. title: what is picked, for a heading. prompt: for the field that is typed in. problem: what was
-;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate.
-(struct pick-request (title prompt problem candidates typed?) #:transparent)
+;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate. initial: what
+;; the field has at first.
+(struct pick-request (title prompt problem candidates typed? initial) #:transparent)
 
 ;; ---- keys -------------------------------------------------------------------------------------------
 
