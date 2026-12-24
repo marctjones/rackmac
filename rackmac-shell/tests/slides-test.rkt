@@ -77,7 +77,9 @@
 (define (large) (let ([found (all-of 'slide-canvas)]) (and (pair? found) (car found))))
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
-(define (faults) (remove-duplicates (map report-message (recent-reports 50))))
+;; What failed. That something took long is said too, and depends on what else the computer does.
+(define (faults)
+  (for/list ([r (in-list (recent-reports 50))] #:unless (eq? (report-level r) 'slow)) (list (report-level r) (report-subject r) (report-message r))))
 
 (define view (open-file! (put! "talk.pptx" talk)))
 (test-case "the file opens as slides, with small ones beside, and the keys go through them"
