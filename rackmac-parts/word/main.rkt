@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Word documents (docs/WORD-EDITOR.md). A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -28,7 +28,8 @@
   (register! 'text-outline 'word (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here)
   (register! 'derived 'word-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a Word document.")
   (register! 'text-notes 'word (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here)
-  (register! 'text-links 'word link-in #:scope here))
+  (register! 'text-links 'word link-in #:scope here)
+  (add-texts-to-read!))
 
 (define (its name record) (hash-ref (document-record-derived record) name #f))
 

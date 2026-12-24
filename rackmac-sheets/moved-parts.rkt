@@ -14,6 +14,8 @@
   [anchors-moved (-> bytes? axis/c moved/c bytes?)]                        ; of a drawing
   [notes-moved (-> bytes? axis/c moved/c bytes?)]                          ; of the boxes that show comments
   [columns-rearranged (-> bytes? (-> exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?)) bytes?)]      ; the widths: which column stands at each place now
+  ;; What stands before a sheet's rows, with wider columns, but for those whose width a person has set; and the ones that are wider.
+  [columns-widened (-> bytes? bytes? (hash/c exact-nonnegative-integer? real?) (values bytes? (listof exact-nonnegative-integer?)))]
   [pivot-source-moved (-> bytes? string? axis/c moved/c bytes?)]))
 
 (define (text-of b) (bytes->string/utf-8 b #\?))
@@ -85,8 +87,29 @@
                     (lambda (s) (let* ([n (string->number (string-trim s))] [now (and n (moved n n))]) (if now (number->string (car now)) s)))))
 
 (define last-column 16384)
-(define (columns-rearranged bs which)
-  (regexp-replace #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)" bs
+(define cols-rx #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)")
+(define (columns-rearranged bs which) (columns-with bs (lambda (place old) (let ([from (which place)]) (and from (< from last-column) (vector-ref old from))))))
+(define (columns-widened head prefix wanted)
+  (define wider '())
+  (define with-list      ; it is the last thing before the rows
+    (if (regexp-match? cols-rx head)
+        head
+        (regexp-replace #px#"<(?:[^:<> /]+:)?sheetData[^<>]*>\\s*$" head (lambda (rows) (bytes-append #"<" prefix #"cols></" prefix #"cols>" rows)))))
+  (define now
+    (columns-with with-list
+                  (lambda (place old)
+                    (define its (vector-ref old place))
+                    (define w (hash-ref wanted place #f))
+                    (cond
+                      [(or (not w) (and its (regexp-match? #rx#"customWidth=[\"'](1|true)[\"']" its))) its]
+                      [else
+                       (set! wider (cons place wider))
+                       (define rest (regexp-replace* #px#"\\s(?:width|customWidth)=(?:\"[^\"]*\"|'[^']*')" (or its (bytes-append #"<" prefix #"col/>")) #""))
+                       (regexp-replace #px#"^<[^ \t\r\n/>]+" rest (lambda (all) (bytes-append all (string->bytes/latin-1 (format " width=\"~a\" customWidth=\"1\"" w)))))]))))
+  (values (if (null? wider) head now) wider))
+;; now: given a place and a vector of the elements that there are, for each column its own or #f, the element that belongs there.
+(define (columns-with bs now-at)
+  (regexp-replace cols-rx bs
                   (lambda (_all prefix inside)
                     (define old (make-vector last-column #f))
                     (for ([e (in-list (regexp-match* #px#"<(?:[^:<> /]+:)?col\\s[^>]*>" inside))])
@@ -94,7 +117,7 @@
                       (define rest (regexp-replace* #px#"\\s(?:min|max)=(?:\"[^\"]*\"|'[^']*')" e #""))
                       (when (and (number #"min") (number #"max"))
                         (for ([c (in-range (max 0 (sub1 (number #"min"))) (min last-column (number #"max")))]) (vector-set! old c rest))))
-                    (define (now c) (let ([from (which c)]) (and from (< from last-column) (vector-ref old from))))
+                    (define (now c) (now-at c old))
                     (define groups
                       (let next ([c 0] [out '()])
                         (cond [(>= c last-column) (reverse out)]

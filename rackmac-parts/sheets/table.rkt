@@ -190,13 +190,14 @@
               (action 'insert-right "Insert Column Right" #:run (run 'sheet-column-right))
               (action 'delete "Delete Column" #:run (run 'sheet-delete-columns)))))
 
+  (define (delete-chart! p) (change! (list 'delete-chart (placed-chart-id p)) "Delete Chart"))
   ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
   (define panes (make-hasheqv))
   (define charts? (signal #t))
   (define (pane-of i)
     (or (hash-ref panes i #f)
         (let* ([s (signal-peek (list-ref whole i))] [charts (sheet-charts s)]
-               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts)))]
+               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts delete-chart!)))]
                [made (cond [(null? charts) (grid-of i)]
                            [(sheet-empty? s) its]
                            [else (row #:grow 1 #:align 'stretch
@@ -259,7 +260,7 @@
       s))
 
 ;; Each under the name of the cell that it begins in. One that fills its sheet has all the room.
-(define (charts-pane s charts)
+(define (charts-pane s charts delete!)
   (define alone? (and (sheet-empty? s) (null? (cdr charts))))
   (define (shown p height)
     (if (placed-chart-missing p)
@@ -270,7 +271,12 @@
       (scroll-area #:grow 1
                    (apply column #:align 'stretch #:padding 12 #:gap 12
                           (for/list ([p (in-list charts)])
-                            (column #:align 'stretch #:gap 4 (text (string-append "Chart at " (placed-chart-place s p))) (shown p 420)))))))
+                            (define name (string-append "Chart at " (placed-chart-place s p)))
+                            (column #:align 'stretch #:gap 4
+                                    (row #:align 'center
+                                         (text name #:grow 1)
+                                         (if (placed-chart-id p) (icon-button 'delete #:name (string-append "Delete " name) #:action (lambda () (delete! p))) (row)))
+                                    (shown p 420)))))))
 
 (define longest 2000)     ; characters of a cell in the line above the table
 (define (one-line s) (string-replace (if (> (string-length s) longest) (string-append (substring s 0 longest) "\u2026") s) "\n" " "))

@@ -22,6 +22,7 @@
   [empty-slide-file (-> presentation?)]
   ;; It takes its time, on another processor: for a derived or start-work. A string says why they cannot be shown.
   [read-shown-slides (-> presentation? (or/c string? shown-slides?))]
+  [slides-view->shown (-> slides-view? shown-slides?)]                 ; for what another reader made (to-read.rkt)
   [shown-slides-count (-> shown-slides? index/c)]
   ;; Of a slide, by its place from 0.
   [shown-slide-title (-> shown-slides? index/c string?)]                ; "" for one without
@@ -67,17 +68,17 @@
   (kernels-own
    (lambda (p)
      (elsewhere 'read-presentation
-                (lambda ()
-                  (define v (read-presentation p))
-                  (define d (slides-view-deck v))
-                  (define slides (list->vector (deck-slides d)))
-                  (define missing
-                    (for/fold ([all (hasheqv)]) ([l (in-list (reverse (slides-view-losses v)))]) (hash-update all (flow-loss-node l) (lambda (ls) (cons (flow-loss-detail l) ls)) '())))
-                  (shown-slides (deck-width d) (deck-height d) slides
-                                (for/vector ([s (in-vector slides)])
-                                  (string-join (for*/list ([f (in-list (slide-frames s))] #:when (text-frame? f) [t (in-value (flow-text (frame-content f)))] #:unless (string=? t "")) t) "\n"))
-                                (for/vector ([s (in-vector slides)]) (flow-text (slide-notes s)))
-                                missing (make-slide-pictures (hash-ref (deck-meta d) 'pictures (hash))) (make-hasheqv) '() 0))))))
+                (lambda () (slides-view->shown (read-presentation p)))))))
+(define (slides-view->shown v)
+  (define d (slides-view-deck v))
+  (define slides (list->vector (deck-slides d)))
+  (define missing
+    (for/fold ([all (hasheqv)]) ([l (in-list (reverse (slides-view-losses v)))]) (hash-update all (flow-loss-node l) (lambda (ls) (cons (flow-loss-detail l) ls)) '())))
+  (shown-slides (deck-width d) (deck-height d) slides
+                (for/vector ([s (in-vector slides)])
+                  (string-join (for*/list ([f (in-list (slide-frames s))] #:when (text-frame? f) [t (in-value (flow-text (frame-content f)))] #:unless (string=? t "")) t) "\n"))
+                (for/vector ([s (in-vector slides)]) (flow-text (slide-notes s)))
+                missing (make-slide-pictures (hash-ref (deck-meta d) 'pictures (hash))) (make-hasheqv) '() 0))
 
 (define (shown-slides-count v) (vector-length (shown-slides-slides v)))
 (define (nth v i) (vector-ref (shown-slides-slides v) i))
