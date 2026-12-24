@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Workbooks for tests, made part by part. No file of anybody's is read.
 (require racket/list racket/string file/zip)
-(provide main zip relations workbook-of)
+(provide main zip relations workbook-of chart-xml chart-parts)
 
 (define main "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
 (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
@@ -15,8 +15,8 @@
 (define (relations . all)
   (format "<Relationships>~a</Relationships>"
           (string-append* (for/list ([r (in-list all)]) (format "<Relationship Id=\"~a\" Type=\"~a/~a\" Target=\"~a\"/>" (first r) office (second r) (third r))))))
-;; sheets: lists of a name, a state and what is in the worksheet. more: what is said of the workbook beside them.
-(define (workbook-of sheets #:styles [styles ""] #:texts [texts ""] #:about [about ""])
+;; sheets: lists of a name, a state and what is in the worksheet. about: what is said of the workbook beside them. more: other parts.
+(define (workbook-of sheets #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:more [more '()])
   (define ids (for/list ([i (in-range (length sheets))]) (format "s~a" i)))
   (zip (append
         (list (cons "_rels/.rels" (relations '("r" "officeDocument" "xl/workbook.xml")))
@@ -29,5 +29,27 @@
                            (for/list ([id (in-list ids)]) (list id "worksheet" (format "worksheets/~a.xml" id)))))
               (cons "xl/sharedStrings.xml" (format "<sst xmlns=\"~a\">~a</sst>" main texts))
               (cons "xl/styles.xml" (format "<styleSheet xmlns=\"~a\">~a</styleSheet>" main styles)))
+        more
         (for/list ([s (in-list sheets)] [id (in-list ids)])
           (cons (format "xl/worksheets/~a.xml" id) (format "<worksheet xmlns=\"~a\">~a</worksheet>" main (third s)))))))
+
+;; A chart's part, by what is in its plot area; more: what is in the chart beside it.
+(define (chart-xml area #:more [more ""] #:look [look ""])
+  (format "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><c:chart>~a<c:plotArea><c:layout/>~a</c:plotArea><c:plotVisOnly val=\"1\"/></c:chart>~a</c:chartSpace>"
+          more area look))
+;; The parts that put charts on the first sheet, the first at C2, each four columns wide and below the last. A string of its own is what a frame has in place of a chart.
+(define (chart-parts . charts)
+  (define names (for/list ([i (in-range (length charts))]) (format "chart~a" i)))
+  (append
+   (list (cons "xl/worksheets/_rels/s0.xml.rels" (relations '("d" "drawing" "../drawings/drawing1.xml")))
+         (cons "xl/drawings/_rels/drawing1.xml.rels" (apply relations (for/list ([n (in-list names)]) (list n "chart" (format "../charts/~a.xml" n)))))
+         (cons "xl/drawings/drawing1.xml"
+               (format "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\">~a</xdr:wsDr>"
+                       (string-append*
+                        (for/list ([n (in-list names)] [i (in-naturals)])
+                          (format (string-append "<xdr:twoCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>~a</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                                                 "<xdr:to><xdr:col>6</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>~a</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                                                 "<xdr:graphicFrame><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                                                 "<c:chart xmlns:c=\"c\" xmlns:r=\"r\" r:id=\"~a\"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor>")
+                                  (+ 1 (* 20 i)) (+ 16 (* 20 i)) n))))))
+   (for/list ([n (in-list names)] [c (in-list charts)]) (cons (format "xl/charts/~a.xml" n) c))))

@@ -1,15 +1,15 @@
 #lang racket/base
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and an Excel file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? signal-peek)
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+         (only-in "../../rally/main.rkt" [document-save! save!] canvas? grid-view? signal-peek)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/element.rkt" element-descendants element-size element-visible? shortcut-mod size-h size-w)
+         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" workbook-of)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
+         "../../rackmac-kernel/main.rkt" "../chart-paint.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 
@@ -26,14 +26,16 @@
 (define (computed view key)
   (until key (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) key #f))))
 (define (frame!) (turns) (window-run-frame! shell))
-(define (elements ok?) (filter (lambda (e) (and (ok? e) (element-visible? e))) (element-descendants (window-content shell))))
+(define (elements ok?) (filter (lambda (e) (and (ok? e) (element-visible? e) (andmap element-visible? (element-ancestors e)))) (element-descendants (window-content shell))))
 (define (shown ok?) (frame!) (until "the element that shows it" (lambda () (window-run-frame! shell) (let ([all (elements ok?)]) (and (pair? all) (last all))))))
 (define (focused) (frame!) (root-focused (window-root shell)))
 (define (says? rx) (frame!) (pair? (find-all shell #:name rx)))
 (define (check-room el)
   (check-true (< 100 (size-w (element-size el)) 901))
   (check-true (< 100 (size-h (element-size el)) 701)))
-(define reports-before (length (recent-reports 100)))
+;; Of what went wrong; that something took a while says only how busy the machine was.
+(define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
+(define failures-before (failures))
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 
@@ -86,6 +88,71 @@
     (check-false (answering "OK" (open-file! (put! name "not at all"))) name)
     (check-true (or (pair? asked) (pair? (messages))) name)))
 
+(define (near? a b) (for/and ([x a] [y b]) (< (abs (- x y)) 12)))
+(define-check (check-colour at x y colour)
+  (unless (near? (at x y) colour) (fail-check (format "at ~a, ~a: ~a and not ~a" x y (at x y) colour))))
+
+;; ---- charts -----------------------------------------------------------------------------------------
+
+(define (points . all) (string-append* (for/list ([v (in-list all)] [i (in-naturals)]) (format "<c:pt idx=\"~a\"><c:v>~a</c:v></c:pt>" i v))))
+(define (colored fill) (format "<c:spPr><a:solidFill><a:srgbClr val=\"~a\"/></a:solidFill></c:spPr>" fill))
+(define (series-xml i look categories . all)
+  (format "<c:ser><c:idx val=\"~a\"/><c:tx><c:v>Series</c:v></c:tx>~a<c:cat><c:strLit>~a</c:strLit></c:cat><c:val><c:numLit>~a</c:numLit></c:val></c:ser>" i look (apply points categories) (apply points all)))
+(define columns (chart-xml (format "<c:barChart><c:barDir val=\"col\"/>~a<c:gapWidth val=\"0\"/></c:barChart>" (series-xml 0 (colored "FF0000") '("North" "South") 10 10))))
+(define pie (chart-xml (format "<c:pieChart>~a</c:pieChart>" (series-xml 0 (format "<c:dPt><c:idx val=\"0\"/>~a</c:dPt><c:dPt><c:idx val=\"1\"/>~a</c:dPt>" (colored "FF0000") (colored "0000FF")) '("A" "B") 1 1))))
+(define rent "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Rent</t></is></c></row></sheetData>")
+(define (book-with cells . charts) (workbook-of (list (list "Data" "visible" cells)) #:more (apply chart-parts charts)))
+(define (drawn-chart? el) (and (canvas? el) (< 100 (size-w (element-size el)) 901) (< 100 (size-h (element-size el)) 701)))
+
+(test-case "the charts of a sheet show beside its table, and can be hidden"
+  (define view (opened "charts.xlsx" (book-with rent columns pie (chart-xml "<c:radarChart/>"))))
+  (void (computed view 'excel-sheets))
+  (check-room (shown grid-view?))
+  (check-true (pair? (elements drawn-chart?)))
+  (check-true (says? #rx"^Column chart. .*North 10, South 10"))
+  (check-true (says? #rx"^Chart at C2$"))
+  (check-true (says? #rx"radar chart"))
+  (check-pred grid-view? (focused))
+  (click! (find shell #:role 'button #:name "Hide Charts"))
+  (frame!)
+  (check-equal? (elements drawn-chart?) '())
+  (check-room (shown grid-view?))
+  (close-all!))
+
+(test-case "a sheet with nothing but a chart shows it as large as the pane"
+  (define view (opened "chart.xlsx" (book-with "<sheetData/>" columns)))
+  (void (computed view 'excel-sheets))
+  (define el (shown drawn-chart?))
+  (check-true (> (size-w (element-size el)) 700))
+  (check-equal? (elements grid-view?) '())
+  (close-all!))
+
+;; The colour at a place of a chart that is drawn 200 by 200: a list of red, green and blue.
+(define (chart-drawn xml)
+  (define c (placed-chart-chart (first (sheet-charts (first (read-sheets (open-workbook (book-with rent xml))))))))
+  (define-values (wide _high pixels) (picture-pixels (render-picture 200 200 (lambda (g) (paint-chart! g c 0 0 200 200 #:ground "#ffffff")))))
+  (lambda (x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* y wide))))))))
+
+(test-case "charts are drawn: columns, a pie, a line, bars that lie, points, and a ring"
+  (define at (chart-drawn columns))
+  (check-colour at 100 150 '(255 0 0))
+  (check-colour at 1 1 '(255 255 255))
+  (define round (chart-drawn pie))
+  (check-colour round 150 100 '(255 0 0))      ; from the top to the right
+  (check-colour round 50 100 '(0 0 255))
+  (check-colour round 2 2 '(255 255 255))
+  (define ring (chart-drawn (regexp-replace* #rx"pieChart" pie "doughnutChart")))
+  (check-colour ring 100 100 '(255 255 255))
+  (check-colour ring 170 100 '(255 0 0))
+  (define lying (chart-drawn (chart-xml (format "<c:barChart><c:barDir val=\"bar\"/>~a<c:gapWidth val=\"0\"/></c:barChart>" (series-xml 0 (colored "FF0000") '("North" "South") 1 10)))))
+  (check-colour lying 110 50 '(255 0 0))       ; the first is at the bottom
+  (check-colour lying 110 140 '(255 255 255))
+  (define (some-of? at color) (for*/or ([x (in-range 200)] [y (in-range 200)]) (near? (at x y) color)))
+  (define red-line "<c:spPr><a:ln w=\"38100\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></c:spPr>")
+  (for ([smooth '("" "<c:smooth val=\"1\"/>")])
+    (check-true (some-of? (chart-drawn (chart-xml (format "<c:lineChart>~a</c:lineChart>" (series-xml 0 (string-append red-line smooth) '("a" "b" "c") 1 9 4)))) '(255 0 0))))
+  (check-true (some-of? (chart-drawn (chart-xml (format "<c:scatterChart><c:ser>~a<c:xVal><c:numLit>~a</c:numLit></c:xVal><c:yVal><c:numLit>~a</c:numLit></c:yVal></c:ser></c:scatterChart>" red-line (points 1 2) (points 3 4)))) '(255 0 0))))
+
 ;; ---- pictures ---------------------------------------------------------------------------------------
 
 ;; Red to the left of blue.
@@ -119,7 +186,7 @@
   (close-all!))
 
 (test-case "nothing failed in the background"
-  (check-equal? (length (recent-reports 100)) reports-before (format "~a" (map report-message (recent-reports 100)))))
+  (check-equal? (failures) failures-before))
 
 ;; What a picture's element draws in a pane of this size, by the colour at a place: a list of red, green and blue.
 (define (drawn bytes w h)
@@ -128,10 +195,6 @@
   (define host (make-headless (picture-view shown #:name "Picture") #:width w #:height h))
   (define-values (wide _high pixels) (picture-pixels (headless-picture host)))
   (lambda (x y) (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* y wide))))))))
-(define (near? a b) (for/and ([x a] [y b]) (< (abs (- x y)) 12)))
-(define-check (check-colour at x y colour)
-  (unless (near? (at x y) colour) (fail-check (format "at ~a, ~a: ~a and not ~a" x y (at x y) colour))))
-
 (test-case "a large picture is drawn whole, in the middle"
   (define at (drawn wide 200 200))      ; 200 x 50, from 75 down
   (check-colour at 20 100 '(255 0 0))

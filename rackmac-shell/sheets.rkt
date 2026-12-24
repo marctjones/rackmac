@@ -2,15 +2,15 @@
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" cell-style grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
+         (only-in "../rally/main.rkt" canvas cell-style grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?)
          (only-in "../rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt"
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
- bytes->text text->bytes sheet? sheet-name sheet-notes workbook? workbook-names
+ bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts placed-chart? workbook? workbook-names
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> string? (or/c string? sheet?))]
@@ -19,6 +19,9 @@
   [workbook->bytes (-> workbook? bytes?)]
   [empty-workbook (-> workbook?)]
   [sheet-grid-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
+  [sheet-empty? (-> sheet? boolean?)]                         ; no cell has anything in it
+  [placed-chart-missing (-> placed-chart? (or/c #f string?))] ; why it is not shown, or #f
+  [placed-chart-place (-> sheet? placed-chart? string?)]      ; the cell that it begins in
   [sheet-place-name (-> sheet? index/c index/c string?)]      ; "B3", as the file counts
   [sheet-cell-content (-> sheet? index/c index/c string?)]    ; the formula, or the whole value
   [sheet-selection (-> sheet? grid-view? any/c)]              ; what is selected, as a value whose text is the cells'; #f for nothing
@@ -54,8 +57,14 @@
   (grid-view-select! grid (list 'cell row column))
   (grid-view-scroll-to! grid row column))
 (define (sheet-grid-cell grid) (grid-view-active-cell grid))
-;; (sheet-grid sheet #:name string #:on-select (lambda () any)) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.
-(provide-handed sheet-grid sheet-grid-go!)
+
+;; On white where the chart does not say, as in Excel, in a dark window too.
+(define (chart-picture p #:height height)
+  (define c (placed-chart-chart p))
+  (define (draw g w h _look) (when (chart? c) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff")))
+  (if height
+      (canvas draw #:height (min height (placed-chart-height p)) #:name (chart-words c))
+      (canvas draw #:grow 1 #:name (chart-words c))))
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns) (values 100 26))
@@ -96,6 +105,13 @@
   (define (channel i) (string->number (substring color i (+ i 2)) 16))
   (> (+ (* 299 (channel 1)) (* 587 (channel 3)) (* 114 (channel 5))) 140000))
 
+;; ---- charts -----------------------------------------------------------------------------------------
+
+(define (sheet-empty? s) (zero? (sheet-rows s)))
+(define (placed-chart-missing p) (let ([c (placed-chart-chart p)]) (and (string? c) c)))
+(define (placed-chart-place s p) (sheet-place-name s (placed-chart-row p) (placed-chart-column p)))
+(define pixels-a-point 4/3)
+
 ;; ---- a cell, and what is selected -------------------------------------------------------------------
 
 (define (sheet-place-name s r c) (string-append (column->letters (column-number s c)) (number->string (add1 (row-number s r)))))
@@ -116,3 +132,7 @@
 
 (define (sheet-search s words #:from from #:case? [case? #f] #:back? [back? #f])
   (search s words #:from from #:case? case? #:back? back? #:cells 5000))
+
+;; (sheet-grid sheet #:name string #:on-select (lambda () any)) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.
+;; (chart-picture placed-chart #:height h) -> the element that draws it, as wide as it is made; #:height #f for all the room there is.
+(provide-handed sheet-grid sheet-grid-go! chart-picture)

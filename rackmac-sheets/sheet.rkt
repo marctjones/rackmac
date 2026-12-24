@@ -9,7 +9,7 @@
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
- (struct-out cell) (struct-out line) (struct-out sheet)
+ (struct-out cell) (struct-out line) (struct-out sheet) (struct-out placed-chart)
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
                 [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
@@ -47,9 +47,13 @@
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
 ;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
+;; charts: placed-charts, from the top.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes)
+               hidden-rows hidden-columns merges date1904? notes charts)
   #:authentic)
+
+;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
+(struct placed-chart (chart row column width height) #:transparent)
 
 ;; ---- merged ranges -----------------------------------------------------------------------------------
 
