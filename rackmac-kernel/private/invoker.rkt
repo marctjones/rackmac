@@ -8,7 +8,7 @@
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
-         failure ended-early report! now-ms service-ref call-service call-operation unload! bring-providers! turned-off? turn-on!)
+         failure ended-early report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-providers! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
@@ -205,6 +205,7 @@
   (forget-strikes! (list 'off id))
   (forget-strikes! (list 'ended id))
   (forget-strikes! (list 'late-view id))
+  (forget-strikes! (list 'failed-view id))
   ;; and what it provided is asked of it again
   (for* ([e (in-list (entries-of (current-registry) 'service-slot))] [key (in-value (list 'provider (entry-key e) id))])
     (forget-strikes! key)
@@ -319,6 +320,15 @@
 
 (define (provider-key name e) (list 'provider name (provider-name (entry-value e))))
 (define (set-aside? name e) (pair? (strikes-of (cons 'set-aside (provider-key name e)))))
+
+;; For the window's program, when what a provider gave cannot be used, such as a view that could not be made: the one that
+;; answers there now is passed over until the next start, and the next one answers.
+(define (set-provider-aside! name chain why)
+  (define-values (_slot offers) (offers-for name chain))
+  (define e (for/first ([e (in-list offers)] #:unless (set-aside? name e)) e))
+  (when e
+    (strike! (cons 'set-aside (provider-key name e)) (now-ms) #:within #f)
+    (report! (report 'error (entry-owner e) name (format "~a was set aside until the next start: ~a" (provider-name (entry-value e)) why) 'set-aside))))
 
 (define (provider-strike! name e operation why)
   (define key (provider-key name e))

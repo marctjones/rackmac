@@ -121,8 +121,8 @@
 ;; A part with the grant (view elements) gives Rally procedures, and Rally takes changes on the window's thread alone. So these
 ;; are not run as `bounded` runs a call: they run on the thread that calls them, with the part's settings put over the ones that
 ;; hold there, so that what Rally keeps in parameters, such as which signals a computed one has read, goes on. Nothing can end
-;; such a call. One that was late is reported when it has returned, and after three in a minute the part is turned off. What it
-;; allocates is not charged to the part.
+;; such a call. One that was late is reported when it has returned. After three in a minute that were late, or three that failed, the
+;; part is turned off. What it allocates is not charged to the part, and neither is the time of what it has Rally or another owner do.
 
 (define view-request '(view elements))
 ;; What a view starts, such as a thread or a timer, belongs to the grant's custodian: it ends when the grant is taken back.
@@ -187,33 +187,50 @@
   (define custodian (view-custodian o))
   (define caller (current-owner))
   (define v (visit-now))
-  (define here (visit caller (current-thread) (and v (visit-clock v)) (on-loop?) (if v (visit-root v) (current-thread))
+  (define outer (and v (visit-clock v)))
+  (define clock (make-clock ms))
+  (define here (visit caller (current-thread) clock (on-loop?) (if v (visit-root v) (current-thread))
                       (if v (add1 (visit-depth v)) 1)))
-  (define start (current-inexact-monotonic-milliseconds))
-  (define (failed e) (raise (if (exn:fail:kernel? e) e (failure o subject (message-of e) e))))
-  (begin0
-    (with-handlers ([(lambda (e) (not (exn:break? e))) failed])
-      (call-with-settings s (lambda () (parameterize ([current-custodian custodian] [current-visit here]) (thunk)))))
-    (let ([took (- (current-inexact-monotonic-milliseconds) start)])
-      (when (> took ms) (late-in-place! o subject took)))))
+  (define (failed e)
+    (cond [(exn:fail:kernel? e) (raise e)]   ; a refusal, or a failure that was counted where it happened
+          [else (define x (failure o subject (message-of e) e))
+                (view-strike! o 'failed-view subject "its views failed too often")
+                (raise x)]))
+  (dynamic-wind
+   (lambda () (when outer (clock-rest! outer)))
+   (lambda ()
+     (begin0
+       (with-handlers ([(lambda (e) (not (exn:break? e))) failed])
+         (call-with-settings s (lambda () (parameterize ([current-custodian custodian] [current-visit here]) (thunk)))))
+       (let ([left (clock-left clock)])
+         (when (negative? left)
+           (report! (report 'slow o subject (format "took ~a ms, and could not be ended" (inexact->exact (round (- ms left)))) #f))
+           (view-strike! o 'late-view subject "its views took too long too often")))))
+   (lambda () (when outer (clock-go-on! outer)))))
 
-(define (late-in-place! o subject took)
-  (define count (strike! (list 'late-view (owner-id o)) (now-ms)))
-  (report! (report 'slow o subject (format "took ~a ms, and could not be ended" (inexact->exact (round took))) #f))
-  (when (>= count 3)
+(define (view-strike! o what subject why)
+  (when (= 3 (strike! (list what (owner-id o)) (now-ms)))
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
-    (report! (report 'error o subject (format "~a was turned off: its views took too long too often" (owner-id o)) 'turned-off))
+    (report! (report 'error o subject (format "~a was turned off: ~a" (owner-id o) why) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
     (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-providers!))))))))
 
 ;; For the part that runs: does Rally's own work, with the kernel's settings and not the part's, on the same thread. What it
-;; opens or starts belongs to the part's views.
+;; opens or starts belongs to the part's views, and its time is not the part's.
 (define (call-window thunk)
   (define o (current-owner))
   (cond
     [(held? o)
      (define custodian (view-custodian o))
-     (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk))))]
+     (define v (visit-now))
+     (define clock (and v (visit-clock v)))
+     (define (work) (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk)))))
+     (if clock
+         ;; What is called in turn does not find the clock, so that nothing sets it going before this is done.
+         (dynamic-wind (lambda () (clock-rest! clock))
+                       (lambda () (parameterize ([current-visit (struct-copy visit v [clock #f])]) (work)))
+                       (lambda () (clock-go-on! clock)))
+         (work))]
     [else (thunk)]))
 
 ;; For the window's program: makes a part's view, which may take as long as loading does. make: a procedure that was handed over.

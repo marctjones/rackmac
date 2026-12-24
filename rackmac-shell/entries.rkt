@@ -1,8 +1,9 @@
 #lang racket/base
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. A kind of entry that parts add to belongs here too: one that a part declared would go with that part.
-(require racket/contract/base)
+(require racket/contract/base (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value))
 (provide
+ document-record-kind document-record-value document-record-derived
  (contract-out
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)])]
   [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]
@@ -12,6 +13,11 @@
   [struct offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)]
                    [group real?])]
   [struct menu-section ([title string?] [entries list?])]
+  [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]
+  [struct pane
+    ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c]
+     [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
+     [zoom! (-> real? any)] [attach! (-> any/c any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]))
@@ -49,6 +55,25 @@
 ;; command or the panel. menu: the name of the menu it asks to be in, or #f. group: those with the same number belong together.
 (struct offered (key kind name title menu group) #:transparent)
 (struct menu-section (title entries) #:transparent)
+
+;; ---- the editor ---------------------------------------------------------------------------------------
+
+;; What the service `editor` is given: one view of a document that is a text, and what a person can do there. It gives an element-view.
+;; The document, the caret and what is undone are not in it: it shows what the signals say, and says what the person did. So one can
+;; take the place of another at any time. All of it is for the window's thread.
+;;
+;; view: its name, which a command finds as context-view. The next six are signals: text, an editor state without a history; selection, or #f;
+;; decorations, a list; font; wrap?; line-spacing. scroll: gives the place kept, or #f.
+;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
+;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
+(struct pane (view text selection decorations font wrap? line-spacing scroll edit! replace! selected! scrolled! zoom! attach!) #:authentic)
+
+;; ---- what is computed from a document -----------------------------------------------------------------
+
+;; An entry of the kind `derived` (derived.rkt), for a part with (documents read). compute: from the document's value, in the background,
+;; once nothing has changed it for `pause` milliseconds. An entry of `text-decorations` is given the document's record, and finds
+;; what was computed in its document-record-derived, under the entry's name.
+(struct derived (compute pause) #:transparent)
 
 ;; ---- the session --------------------------------------------------------------------------------------
 

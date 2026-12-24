@@ -13,7 +13,7 @@
           [view-modes (-> workspace? view-id? list?)]))
 
 (define-registry-kind text-decorations
-  #:key symbol? #:value (-> document-record? (listof decoration-source/c)) #:combine 'all
+  #:key symbol? #:value (-> document-record? (listof decoration-source/c)) #:combine 'all #:access '(documents read)
   #:doc "Decorations that a text view shows for a document: styles, folds, marks in the gutter.")
 
 ;; Those of every name that applies in the view. One that fails gives none, and leaves the text and the others' to be seen; the

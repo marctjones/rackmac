@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" text-change [document? text?]))
-(provide edit-text text-edits-type
+(provide edit-text replace-text text-edits-type
          (contract-out [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean?) void?)]))
 
 (define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
@@ -34,3 +34,9 @@
   #:title "Type" #:help "Changes the text as it was typed, pasted or deleted."
   #:applies (lambda (ctx) (text? (context-value ctx)))
   (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Typing" #:typing? #t))
+
+;; The same for what is replaced by a search, however many places: one step of undo, which no typing joins.
+(define-command (replace-text [edits text-edits-type] [version number-type #:optional])
+  #:title "Replace" #:help "Puts other text in the places that were found."
+  #:applies (lambda (ctx) (text? (context-value ctx)))
+  (edit-document! ctx edits #:base (or version (document-record-version (context-record ctx))) #:label "Replace"))

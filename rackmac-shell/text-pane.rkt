@@ -1,52 +1,89 @@
 #lang racket/base
-;; A text document in a pane: Rally's text view over the document's value. The view holds no text of its own. What a person
-;; types is an edit-text command; the view then shows the document the service has, whoever changed it. The selection goes both
-;; ways too: what a person selects is in the workspace for commands to read, and a command that moves it moves it here.
+;; A text document in a pane: the service `editor`, whose provider is a part (rackmac-parts/editor), and what it is given of the view
+;; it shows. The document, its caret and its undo are in the workspace, and none of them in the pane. So when the part is ended,
+;; or another one is chosen, the pane is made again and nothing is lost.
+;;
+;; What a person types is an edit-text command; the view then shows the document that the service has, whoever changed it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" call-after computed default-text-keymap signal-map signal-observe! signal-peek signal-ref while-attached!)
-         (only-in "../rally/editor.rkt" changes-replacements make-editor-state text-view text-view-scroll-to! text-view-set-selection!
-                  text-view-state-of text-view-state-selection text-view? transaction-changes)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
-         (only-in "commands.rkt") "decorations.rkt" "look.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
-(provide (contract-out [text-pane (-> view-id? text-view?)]))
+         (only-in "../rally/main.rkt" computed element? focus! signal-map signal-peek signal-ref signal-view signal-view-child text)
+         (only-in "../rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
+         (only-in "../rally/editor.rkt" make-editor-state)
+         "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
+         (only-in "commands.rkt") "decorations.rkt" "entries.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
+(provide (contract-out
+          ;; attach: is given the element that has the text, whenever one is made.
+          [text-pane (-> view-id? #:attach (-> element? any) element?)]))
 
-;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
-;; names in its keys the view leaves them to the menu.
-(define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
+;; It sees the text and has it changed without asking the documents service, so it must hold what that would ask for.
+(register! 'service-slot 'editor
+           (make-service-slot 'editor (-> pane? element-view?) #f #:deadline 200
+                              #:provider-needs '((view elements) (documents read) (documents change))
+                              #:doc "Shows a text and has a person edit it.")
+           #:doc "Shows a text and has a person edit it.")
+(register! 'setting 'services.editor
+           (make-setting-spec 'services.editor symbol? 'default #:doc "Which provider the service editor uses."))
+
+;; The commands are the part's. Of an editor that has none of a name, its line is not shown.
+(for ([command (in-list '(find-in-text find-next find-previous))] [order (in-naturals 1)])
+  (void (register! 'menu-item command (menu-item command 'edit 30 (* 10 order)))))
+
+(define (text-pane view #:attach attach)
+  (define given (pane-of view attach))
+  (define here
+    (signal-view #:grow 1 (following (lambda (chain) (provider-of 'editor chain)) (lambda (w) (and (view-of w view) view)))
+                 (lambda (_)
+                   (keep-focus! here)
+                   (editor-for given view))))
+  (signal-view-child here)   ; made now, so that the focus can go there before the first layout
+  here)
+
+;; When the focus is in the editor that goes, it goes to the one that comes.
+(define (keep-focus! here)
+  (define root (element-root-of here))
+  (when (and root (memq (root-focused root) (element-descendants here)))
+    (element-after-layout! here (lambda ()
+                                  (define target (findf element-focusable? (element-descendants here)))
+                                  (when target (focus! target))))))
+
+;; A provider whose view cannot be made is passed over, and the next one asked.
+(define (editor-for given view)
+  (let ask ([more 2])
+    (define chain (chain-at (signal-peek workspace-signal) view))
+    (define made
+      (with-handlers ([exn:fail? values])
+        (call-view (element-view-build ((service-ref 'editor chain) given)))))
+    (cond
+      [(element? made) made]
+      [(zero? more) (text "The text could not be shown. The document is still open, and can be saved." #:wrap? #t)]
+      [else
+       (set-provider-aside! 'editor chain (if (exn? made) (exn-message made) "its view is not an element"))
+       (ask (sub1 more))])))
 
 (define nothing (new-document-record 1 'text (make-document (string->rope "")) #f))
-(define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
-(define (text-pane view)
+(define (pane-of view attach)
   ;; Closed, a view is out of the workspace before its element is out of the window.
   (define record (signal-map (lambda (w) (or (view-record w view) nothing)) workspace-signal #:equal? eq?))
   (define value (signal-map document-record-value record #:equal? eq?))
   (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
   (define look (text-look-in view))
-  (define pane
-    (text-view (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
-               #:grow 1 #:name "Document" #:keymap keymap
-               #:font (signal-map text-look-font look) #:wrap? (signal-map text-look-wrap? look)
-               #:line-spacing (signal-map text-look-line-spacing look) #:on-zoom zoom-text!
-               #:decorations (computed (lambda ()
-                                         (signal-ref modes)
-                                         (decorations-for (signal-ref record) (signal-peek workspace-signal) view)))
-               #:on-change (lambda (_state edit)
-                             (define version (document-record-version (view-record (signal-peek workspace-signal) view)))
-                             (run! view 'edit-text #:source 'key (changes-replacements (transaction-changes edit)) version))
-               #:on-selection (lambda (_from _to) (update-view! view #:selection (selected pane)))
-               #:on-scroll (lambda (position)
-                             (forget-scroll!)
-                             (set! forget-scroll! (call-after scroll-pause (lambda () (update-view! view #:scroll position)))))))
-  (define forget-scroll! void)
-  (define (select! selection)
-    (when (and selection (not (equal? selection (selected pane)))) (text-view-set-selection! pane selection)))
-  (define start (view-of (signal-peek workspace-signal) view))
-  (when start
-    (select! (view-state-selection start))
-    (when (view-state-scroll start) (text-view-scroll-to! pane (view-state-scroll start))))
-  (while-attached! pane (lambda ()
-                          (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal))
-                          (signal-observe! selection select!))))
-(define (selected pane) (text-view-state-selection (text-view-state-of pane)))
+  (define (state) (view-of (signal-peek workspace-signal) view))
+  (define ((change command) edits)
+    (define now (view-record (signal-peek workspace-signal) view))
+    (when now (run! view command #:source 'key edits (document-record-version now))))
+  (pane view
+        (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
+        (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal)
+        (computed (lambda ()
+                    (signal-ref modes)
+                    (decorations-for (signal-ref record) (signal-peek workspace-signal) view)))
+        (signal-map text-look-font look) (signal-map text-look-wrap? look) (signal-map text-look-line-spacing look)
+        (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
+        (handed (change 'edit-text))
+        (handed (change 'replace-text))
+        (handed (lambda (selection) (update-view! view #:selection selection)))
+        (handed (lambda (position) (update-view! view #:scroll position)))
+        (handed zoom-text!)
+        (handed attach)))

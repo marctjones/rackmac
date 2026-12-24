@@ -28,12 +28,13 @@
   [entry-wraps (-> entry? (listof entry?))]
   [struct service-slot
     ([name symbol?] [contract contract?] [default any/c] [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
-     [operations (hash/c symbol? operation? #:immutable #t)] [cell (or/c #f cell?)] [follows (or/c #f symbol?)])
+     [operations (hash/c symbol? operation? #:immutable #t)] [cell (or/c #f cell?)] [follows (or/c #f symbol?)]
+     [provider-needs (listof known-request?)])
     #:omit-constructor]
   [make-service-slot
    (->* (symbol? contract? any/c #:doc string?)
         (#:deadline (and/c real? positive?) #:scopes (listof symbol?) #:operations (hash/c symbol? operation? #:immutable #t)
-         #:cell-form (or/c #f cell-form?) #:cell-value any/c #:follows (or/c #f symbol?))
+         #:cell-form (or/c #f cell-form?) #:cell-value any/c #:follows (or/c #f symbol?) #:provider-needs (listof known-request?))
         service-slot?)]
   [struct operation ([needs (or/c #f 'anyone known-request?)] [kept? boolean?])]
   [struct provider ([name symbol?] [implementation any/c] [title string?] [cell-grant (or/c #f cell-grant?)]) #:omit-constructor]
@@ -50,6 +51,7 @@
     #:omit-constructor]
   [recent-reports (-> exact-nonnegative-integer? (listof report?))]
   [service-ref (-> symbol? scope-chain? any/c)]
+  [set-provider-aside! (-> symbol? scope-chain? string? void?)]
   [call-service (->* (symbol? symbol?) #:rest list? any)]))
 
 (define (make-provider name implementation title) (provider name implementation title #f))

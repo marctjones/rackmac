@@ -15,10 +15,9 @@
 
 ;; A document's pane, with the menu of a right click and the keys of where it is.
 (define (pane view)
-  (define element (text-pane view))
-  (set-property! element 'context-menu (lambda () (context-menu-for view)))
-  (follow-keys! element (lambda (w) (and (view-of w view) view)))
-  element)
+  (text-pane view #:attach (lambda (element)
+                             (set-property! element 'context-menu (lambda () (context-menu-for view)))
+                             (follow-keys! element (lambda (w) (and (view-of w view) view))))))
 (define (focused! pane)
   (panel-focused! (and (panel-pane? pane) pane))
   (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))

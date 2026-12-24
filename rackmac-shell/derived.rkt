@@ -7,10 +7,9 @@
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
 ;; moves with each edit until the next one is computed.
 (require racket/contract/base racket/treelist (only-in "../rally/main.rkt" call-after call-soon signal-observe! signal-peek)
-         "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide (contract-out [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]))
+         "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "workspace.rkt")
+(provide (struct-out derived))
 
-(struct derived (compute pause) #:transparent)
 (define-registry-kind derived
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
   #:doc "Something computed from a document in the background.")
@@ -56,7 +55,7 @@
   (when record
     (define asked (document-record-content-version record))
     (set-job! key (job asked #t))
-    (spawn-task #:name (cdr key)
+    (spawn-task #:name (cdr key) #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
                 (lambda (_w)
                   ;; whatever becomes of it, the next one may start
                   (dynamic-wind

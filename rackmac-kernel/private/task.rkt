@@ -14,13 +14,14 @@
 ;; its own, so that a long computation takes no turns from the loop's (measured: a keystroke's 99th percentile is 0.2 ms
 ;; beside one, against 1.0 ms when they share). A part's is an ordinary one: its custodian can be shut down at any time, and
 ;; under a running parallel thread that can stop Racket for good (#935, rally #396).
-(define (spawn-task work #:name [name (or (object-name work) 'task)])
+;; parallel?: #f for the kernel's own work that calls a part's code, which runs under that part's custodian.
+(define (spawn-task work #:name [name (or (object-name work) 'task)] #:parallel? [parallel? #t])
   (define w (current-workspace))
-  (start-task (current-owner) name (lambda () (work w))))
+  (start-task (current-owner) name (lambda () (work w)) #:parallel? parallel?))
 (define (schedule-after ms thunk #:name [name (or (object-name thunk) 'timer)])
   (start-task (current-owner) name thunk #:after ms))
 
-(define (start-task o name thunk #:after [ms 0])
+(define (start-task o name thunk #:after [ms 0] #:parallel? [parallel? #t])
   (define r (current-run))
   (when (owner-ended? o) (raise-refused "~a is not loaded" (owner-id o)))
   (define t (task name (make-semaphore) (make-semaphore)))
@@ -32,7 +33,7 @@
       (parameterize ([current-run r] [current-load/use-compiled (reporting-loads o name (current-load/use-compiled))])
         (call-as-owner o thunk #:role 'task #:subject name))))
   (define (watch)
-    (define worker (thread work #:pool (and (not (held? o)) 'own)))
+    (define worker (thread work #:pool (and parallel? (not (held? o)) 'own)))
     (sync (thread-dead-evt worker)
           (semaphore-peek-evt (task-cancel t))
           (if r (active-run-stopped r) never-evt)
