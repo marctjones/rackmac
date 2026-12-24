@@ -6,7 +6,7 @@
   (require "../support.rkt" racket/file racket/list racket/port
            (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek)
            (only-in "../../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
-           "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../launch.rkt" "../../parts.rkt" "../../window.rkt")
+           "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../launch.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt")
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])
@@ -14,9 +14,9 @@
     (flush-output out)
     (sync (read-line-evt in))
     (exit 0))
-  (define (edit! path)
+  (define (edit! path [change! (lambda (view) (type! view "new and "))])
     (define view (open-file! path))
-    (type! view "new and ")
+    (change! view)
     (until "a recovery copy" (lambda () (signal-peek (document-kept (file-of view)))))
     view)
   ;; Saves until the disk is asked to keep what the predicate is true of: the content, or the folder once the file is in its place.
@@ -28,6 +28,7 @@
 
   (case (first arguments)
     [("edit") (start-shell!) (for-each edit! (rest arguments)) (ready!)]
+    [("turn") (start-shell!) (edit! (second arguments) (lambda (view) (run! view 'turn-picture-right))) (ready!)]     ; a picture
     [("save-content") (start-shell!) (save-until! output-port? (second arguments))]
     [("save-folder") (start-shell!) (save-until! path? (second arguments))]
     ;; the folder of a part that provides the documents, and a file
