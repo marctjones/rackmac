@@ -36,4 +36,6 @@ programs do, so macOS and Windows do not warn before it is started.
 
 ## 5. Where the work stands
 
-Written on 2026-12-24, on a branch, and not compiled or run yet.
+Done on 2026-12-24. Tested with made-up messages, without a window: `rackmac-mail/tests/mail-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`. A message of 95 MB opened in 1.5 seconds on Marc's Mac.
+
+Not tested: a message saved by Outlook, Apple Mail or Gmail; a click with a real mouse; the Message menu where it asks which attachment; a copy in a tab across a restart.
