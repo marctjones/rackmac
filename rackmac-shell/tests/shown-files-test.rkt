@@ -109,7 +109,7 @@
   (void (computed view 'excel-sheets))
   (check-room (shown grid-view?))
   (check-true (pair? (elements drawn-chart?)))
-  (check-true (says? #rx"^Column chart. .*North 10, South 10"))
+  (check-true (says? #rx"^Column chart. Series: North 10, South 10$"))
   (check-true (says? #rx"^Chart at C2$"))
   (check-true (says? #rx"radar chart"))
   (check-pred grid-view? (focused))
@@ -152,6 +152,26 @@
   (for ([smooth '("" "<c:smooth val=\"1\"/>")])
     (check-true (some-of? (chart-drawn (chart-xml (format "<c:lineChart>~a</c:lineChart>" (series-xml 0 (string-append red-line smooth) '("a" "b" "c") 1 9 4)))) '(255 0 0))))
   (check-true (some-of? (chart-drawn (chart-xml (format "<c:scatterChart><c:ser>~a<c:xVal><c:numLit>~a</c:numLit></c:xVal><c:yVal><c:numLit>~a</c:numLit></c:yVal></c:ser></c:scatterChart>" red-line (points 1 2) (points 3 4)))) '(255 0 0))))
+
+;; Everything round and in a chart at once.
+(test-case "titles, legends, names of axes, values at the points, a second axis and bars on each other are drawn"
+  (define said "<c:dLbls><c:showSerName val=\"1\"/><c:showCatName val=\"1\"/><c:showVal val=\"1\"/><c:showPercent val=\"1\"/></c:dLbls>")
+  (define (title words) (format "<c:title><c:tx><c:rich><a:p><a:r><a:t>~a</a:t></a:r></a:p></c:rich></c:tx></c:title>" words))
+  (define (ax kind id place more) (format "<c:~a><c:axId val=\"~a\"/><c:scaling>~a</c:scaling><c:axPos val=\"~a\"/><c:majorGridlines/>~a</c:~a>" kind id more place (title "Axis") kind))
+  (define names '("North" "South" "A very long name of a place that has no room" ""))
+  (define (with place area) (chart-xml #:more (title "The title") (string-append area "</c:plotArea><c:legend><c:legendPos val=\"" place "\"/></c:legend><c:plotArea>")))
+  (define (one place dir grouping scaling)
+    (with place
+      (format "<c:barChart><c:barDir val=\"~a\"/><c:grouping val=\"~a\"/>~a~a<c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart><c:lineChart><c:marker val=\"1\"/>~a<c:axId val=\"1\"/><c:axId val=\"3\"/></c:lineChart>~a~a~a"
+              dir grouping (series-xml 0 (string-append (colored "FF0000") said) names 5 8 6 7) (series-xml 1 (string-append (colored "00FF00") said) names 3 -4 5 6)
+              (series-xml 2 said names 100 300 200 50) (ax "catAx" 1 "b" scaling) (ax "valAx" 2 "l" scaling) (ax "valAx" 3 "r" ""))))
+  (define (red-in at) (for*/sum ([x (in-range 200)] [y (in-range 200)] #:when (near? (at x y) '(255 0 0))) 1))
+  (for* ([place '("r" "l" "t" "b" "tr")] [dir '("col" "bar")] [grouping '("clustered" "stacked" "percentStacked")])
+    (check-true (> (red-in (chart-drawn (one place dir grouping ""))) 50) (format "~a ~a ~a" place dir grouping)))
+  (for ([scaling '("<c:orientation val=\"maxMin\"/>" "<c:logBase val=\"10\"/>" "<c:min val=\"7\"/><c:max val=\"2\"/>")])
+    (check-true (> (red-in (chart-drawn (one "b" "col" "clustered" scaling))) 0) scaling))
+  (for ([kind '("pieChart" "doughnutChart")])
+    (check-true (> (red-in (chart-drawn (with "r" (format "<c:~a>~a</c:~a>" kind (series-xml 0 (string-append (colored "FF0000") said) names 5 8 6 7) kind)))) 50) kind)))
 
 ;; ---- pictures ---------------------------------------------------------------------------------------
 

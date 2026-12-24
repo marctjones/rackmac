@@ -15,7 +15,7 @@
 (define (relations . all)
   (format "<Relationships>~a</Relationships>"
           (string-append* (for/list ([r (in-list all)]) (format "<Relationship Id=\"~a\" Type=\"~a/~a\" Target=\"~a\"/>" (first r) office (second r) (third r))))))
-;; sheets: lists of a name, a state and what is in the worksheet. about: what is said of the workbook beside them. more: other parts.
+;; sheets: lists of a name, a state and what is in the worksheet. One that begins with a drawing is a sheet that is a chart. about: what is said of the workbook beside them. more: other parts.
 (define (workbook-of sheets #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:more [more '()])
   (define ids (for/list ([i (in-range (length sheets))]) (format "s~a" i)))
   (zip (append
@@ -26,7 +26,7 @@
                                               (format "<sheet name=\"~a\" sheetId=\"~a\" state=\"~a\" r:id=\"~a\"/>" (first s) n (second s) id)))))
               (cons "xl/_rels/workbook.xml.rels"
                     (apply relations '("t" "sharedStrings" "sharedStrings.xml") '("y" "styles" "styles.xml")
-                           (for/list ([id (in-list ids)]) (list id "worksheet" (format "worksheets/~a.xml" id)))))
+                           (for/list ([id (in-list ids)] [s (in-list sheets)]) (list id (if (regexp-match? #rx"^<drawing" (third s)) "chartsheet" "worksheet") (format "worksheets/~a.xml" id)))))
               (cons "xl/sharedStrings.xml" (format "<sst xmlns=\"~a\">~a</sst>" main texts))
               (cons "xl/styles.xml" (format "<styleSheet xmlns=\"~a\">~a</styleSheet>" main styles)))
         more

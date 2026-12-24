@@ -61,7 +61,10 @@
 ;; On white where the chart does not say, as in Excel, in a dark window too.
 (define (chart-picture p #:height height)
   (define c (placed-chart-chart p))
-  (define (draw g w h _look) (when (chart? c) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff")))
+  (define (draw g w h _look)
+    ;; what cannot be drawn is left out, and the rest of the window stays
+    (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not drawn: ~a" (exn-message e)))])
+      (when (chart? c) (paint-chart! g c 0 0 w h #:unit pixels-a-point #:ground "#ffffff"))))
   (if height
       (canvas draw #:height (min height (placed-chart-height p)) #:name (chart-words c))
       (canvas draw #:grow 1 #:name (chart-words c))))
