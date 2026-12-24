@@ -7,8 +7,8 @@
 
 ;; Goes from cell to cell, and from the sheet's end on at its start. A long sheet is searched in pieces, and the window does
 ;; what else there is to do between two of them. What is typed meanwhile begins another search, which ends this one.
-;; change!: (change label) makes a change of the sheet.
-(define (make-finder sheet-now grid-now change!)
+;; change!: (change label) makes a change of the sheet. replaces?: whether there is Replace.
+(define (make-finder sheet-now grid-now change! #:replaces? [replaces? #t])
   (define open? (signal #f))
   (define words (signal ""))
   (define new (signal ""))
@@ -79,7 +79,7 @@
                             (option "This column only" column?)
                             (text said #:live 'polite)
                             (icon-button 'dismiss #:name "Close Find" #:action hide!))
-                  (wrap-row #:gap 6
+                  (wrap-row #:gap 6 #:visible? replaces?
                             (text-field new #:name "Replace With" #:placeholder "Replace with" #:width 200 #:on-edit (lambda (w) (signal-set! new w)))
                             (button "Replace" #:enabled? any? #:action replace-one!)
                             (button "Replace All" #:enabled? any? #:action replace-all!)))

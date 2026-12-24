@@ -1,7 +1,7 @@
 #lang racket/base
-;; What the window's program offers parts beside Rally's (rackmac-elements): `(require rackmac/shell)`, `(require rackmac/docx)`, `(require rackmac/mail)`, `(require rackmac/old-office)`, `(require rackmac/pages)`,
+;; What the window's program offers parts beside Rally's (rackmac-elements): `(require rackmac/shell)`, `(require rackmac/docx)`, `(require rackmac/mail)`, `(require rackmac/old-office)`, `(require rackmac/pages)`, `(require rackmac/to-read)`,
 ;; `(require rackmac/sheets)`, `(require rackmac/pictures)` and `(require rackmac/slides)`. The last three take a grant, since they give an element. Requiring this module offers them.
-(require (for-syntax racket/base) (only-in "../rackmac-kernel/window.rkt" offer-library!) (only-in "entries.rkt") (only-in "docx.rkt") (only-in "mail.rkt") (only-in "old-office.rkt") (only-in "pages.rkt") (only-in "pictures.rkt") (only-in "sheets.rkt") (only-in "slides.rkt"))
+(require (for-syntax racket/base) (only-in "../rackmac-kernel/window.rkt" offer-library!) (only-in "entries.rkt") (only-in "docx.rkt") (only-in "mail.rkt") (only-in "old-office.rkt") (only-in "pages.rkt") (only-in "pictures.rkt") (only-in "sheets.rkt") (only-in "slides.rkt") (only-in "to-read.rkt"))
 
 ;; Another one whenever one of these, or this, was compiled again.
 (define-syntax (mark stx) (datum->syntax #'here (format "~a-~a" (current-inexact-milliseconds) (random 1000000000))))
@@ -17,6 +17,7 @@
 (offer! 'rackmac/mail "mail.rkt")
 (offer! 'rackmac/old-office "old-office.rkt")
 (offer! 'rackmac/pages "pages.rkt")
+(offer! 'rackmac/to-read "to-read.rkt")
 (offer! 'rackmac/sheets "sheets.rkt" #:needs '(view elements))
 (offer! 'rackmac/pictures "pictures.rkt" #:needs '(view elements))
 (offer! 'rackmac/slides "slides.rkt" #:needs '(view elements))

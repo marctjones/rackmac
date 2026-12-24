@@ -138,6 +138,8 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 
 `rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` and `read-rtf` make a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
 
+`rackmac/to-read` (`rackmac-shell/to-read.rkt`) needs none too: the formats of other programs that show in the views of Excel files, to read only, each a `format-to-read` in a list ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)).
+
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows
 one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
 
