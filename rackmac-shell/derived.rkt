@@ -7,7 +7,7 @@
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
 ;; moves with each edit until the next one is computed.
 (require racket/contract/base racket/treelist (only-in "../rally/main.rkt" call-after call-soon signal-observe! signal-peek)
-         "../rackmac-kernel/main.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide (contract-out [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]))
 
 (struct derived (compute pause) #:transparent)
@@ -21,11 +21,22 @@
 (define jobs (hash))   ; (cons document name) -> job
 (define (set-job! key j) (set! jobs (hash-set jobs key j)))
 
+;; What the last look was at: a caret that moved, or a message, asks for nothing.
+(define seen (cons #f #f))
 (define (look-at! w)
   (define r (current-registry))
+  (define now (cons (workspace-documents w) (registry-generation r)))
+  (unless (and (eq? (car seen) (car now)) (eqv? (cdr seen) (cdr now)))
+    (set! seen now)
+    (look-again! w r)))
+(define (look-again! w r)
   (define wanted
     (for*/hash ([number (in-treelist (workspace-order w))] [e (in-list (resolve-every 'derived (root-scope-chain w r number)))])
       (values (cons number (entry-key e)) e)))
+  ;; whoever registered it is gone, or it no longer applies here
+  (for* ([(number record) (in-hash (workspace-documents w))] [name (in-hash-keys (document-record-derived record))]
+         #:unless (hash-has-key? wanted (cons number name)))
+    (arrange! (derived-change number (document-record-version record) name #f)))
   (set! jobs (for/hash ([(key j) (in-hash jobs)] #:when (hash-has-key? wanted key)) (values key j)))
   (for ([(key e) (in-hash wanted)])
     (define version (document-record-content-version (workspace-document w (car key))))
@@ -60,4 +71,5 @@
     (set-job! key (job (job-asked j) #f))
     (unless (eqv? (job-asked j) computed) (compute-after-pause! key e (job-asked j)))))
 
-(void (signal-observe! workspace-signal look-at!))
+(void (signal-observe! workspace-signal look-at!)
+      (signal-observe! (registry-signal) (lambda (_) (look-at! (signal-peek workspace-signal)))))

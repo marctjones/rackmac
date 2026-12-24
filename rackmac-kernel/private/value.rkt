@@ -46,8 +46,8 @@
 ;; ---- the workspace (§3.4, §3.5) -------------------------------------------------------------------
 
 ;; What is known of an open document. ref, kind, value and version are as the documents service has them. The rest is the
-;; window's. source: its file, or #f. content-version: the version of the last change that was somebody's work, and not made in
-;; the background. saved-version: the content version that needs no saving, or #f when its content is on no disk, as what is
+;; window's. source: its file, or #f. content-version: the version of the last change that was somebody's work: not made in the
+;; background, nor taken back by Stop. saved-version: the content version that needs no saving, or #f when its content is on no disk, as what is
 ;; recovered after a crash is. modes: symbols, those turned on last first. derived: name -> what was computed from it.
 (struct document-record (ref kind value version source content-version saved-version modes derived)
   #:transparent
@@ -64,8 +64,7 @@
 (define (new-document-record ref kind value source #:version [version 0])
   (document-record ref kind value version source version version '() (hasheq)))
 (define (document-modified? r)
-  (define saved (document-record-saved-version r))
-  (or (not saved) (> (document-record-content-version r) saved)))
+  (not (eqv? (document-record-content-version r) (document-record-saved-version r))))
 
 (struct view-state (ref presentation selection scroll modes) #:transparent)
 (define (make-view-state ref #:presentation [presentation 'text] #:selection [selection #f] #:scroll [scroll #f]

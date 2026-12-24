@@ -34,7 +34,7 @@
   [saved-change (-> document-number? (or/c #f exact-nonnegative-integer?) step/c)]
   [source-change (-> document-number? (or/c #f path?) step/c)]
   [mode-change (-> view-id? symbol? boolean? step/c)]
-  [derived-change (-> document-number? exact-nonnegative-integer? symbol? any/c step/c)]   ; computed from this version of it
+  [derived-change (-> document-number? exact-nonnegative-integer? symbol? any/c step/c)]   ; computed from this version of it; #f for none
   [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
   [with-view (->* (view-state?) (#:selection any/c #:scroll any/c #:modes (listof symbol?)) view-state?)]
   [view-of (-> workspace? view-id? (or/c #f view-state?))]
@@ -81,11 +81,12 @@
         (values (for/fold ([r r]) ([c (in-list missed)]) (after-commit r c))
                 (lambda (selection) (for/fold ([s selection]) ([c (in-list missed)]) (moved-selection s c))))
         ;; The value of before was put back, or too much happened: what stood in places of the text is worked out again.
-        (values (struct-copy document-record r [content-version (record-version its)] [derived (hasheq)])
+        (values (struct-copy document-record r [derived (hasheq)])
                 (lambda (selection) (and selection (selection-cursor 0))))))
   (struct-copy workspace w
                [documents (hash-set (workspace-documents w) number
-                                    (struct-copy document-record record [value (record-value its)] [version (record-version its)]))]
+                                    (struct-copy document-record record [value (record-value its)] [version (record-version its)]
+                                                 [content-version (content-version-of its (and missed (document-record-content-version r)))]))]
                [views (for/hash ([(id v) (in-hash (workspace-views w))])
                         (values id (if (shows? v) (with-view v #:selection (move (view-state-selection v))) v)))]))
 
@@ -99,11 +100,19 @@
 (define (purpose-of c) (hash-ref (commit-note c) 'purpose 'edit))
 (define (after-commit r c)
   (struct-copy document-record r
-               ;; what Stop takes back is made in the background, and is a change of the content like any other
-               [content-version (if (and (eq? (purpose-of c) 'background) (not (hash-ref (commit-note c) 'takes-back #f)))
-                                    (document-record-content-version r)
-                                    (commit-version c))]
                [derived (for/hasheq ([(name v) (in-hash (document-record-derived r))]) (values name (moved-derived v c)))]))
+;; The version of the newest commit that is somebody's work and still stands. When the log does not say, it is the one that was
+;; known, or without one the version of now.
+(define (content-version-of its known)
+  (let loop ([log (record-log its)] [taken '()])
+    (cond
+      [(null? log) (cond [(= (record-logged its) (record-version its)) 0] [else (or known (record-version its))])]
+      [else
+       (define c (first log))
+       (define takes (hash-ref (commit-note c) 'takes-back #f))   ; (cons run version)
+       (cond [takes (loop (rest log) (cons (cdr takes) taken))]
+             [(or (eq? (purpose-of c) 'background) (memv (commit-version c) taken)) (loop (rest log) taken)]
+             [else (commit-version c)])])))
 (define (moved-derived v c)
   (if (and (decoration-set? v) (document-change? (commit-change c)) (pair? (document-change-edits (commit-change c))))
       (decoration-set-map v (changes (rope-length (document-text (commit-before c))) (document-change-edits (commit-change c))))
@@ -170,7 +179,7 @@
     [(and r its (>= behind 0) (>= ahead 0) (<= (+ behind ahead) (record-logged its)))
      (define missed (reverse (take (drop (record-log its) ahead) behind)))
      (define moved (for/fold ([v value]) ([c (in-list missed)]) (moved-derived v c)))
-     (with-record w (struct-copy document-record r [derived (hash-set (document-record-derived r) name moved)]))]
+     (with-record w (struct-copy document-record r [derived (if moved (hash-set (document-record-derived r) name moved) (hash-remove (document-record-derived r) name))]))]
     [else w]))
 
 ;; ---- the signal -------------------------------------------------------------------------------------

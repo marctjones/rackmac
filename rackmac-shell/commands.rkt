@@ -13,9 +13,11 @@
 ;; them past what was changed since.
 (define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f])
   (define number (context-document ctx))
-  (define now (call-service 'documents 'read number))
-  (define since (if (= base (snapshot-version now)) '() (call-service 'documents 'since number base)))
-  (define then (and since (if (null? since) (snapshot-value now) (commit-before (first since)))))
+  (define record (context-record ctx))
+  (define then
+    (cond [(= base (document-record-version record)) (document-record-value record)]
+          [(call-service 'documents 'since number base) => (lambda (missed) (and (pair? missed) (commit-before (first missed))))]
+          [else #f]))
   (unless (and then
                (call-service 'documents 'commit-one number base (text-change then edits)
                              (if typing? (hasheq 'label label 'typing? #t) (hasheq 'label label))))
