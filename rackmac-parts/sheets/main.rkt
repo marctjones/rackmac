@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; CSV and Excel files (docs/SHEETS.md) as tables. A CSV file is a text: what is changed in the table is an edit of that text, and Show as Text shows it as one.
 ;; An Excel file is a workbook, and a change to it is the workbook of after.
-(require racket/string rackmac/documents rackmac/sheets rackmac/shell rackmac/text "commands.rkt" "table.rkt")
+(require racket/string rackmac/documents rackmac/sheets rackmac/shell rackmac/text "commands.rkt" "table.rkt" "to-read.rkt")
 (provide start)
 
 (define (start _grants)
@@ -29,7 +29,8 @@
   (register! 'document-view 'excel (lambda (p) (table-view p (lambda (value) (workbook-sheets-now (kind-value-data value))) 'excel-sheets)) #:scope (in-kind 'excel) #:doc "Shows an Excel file as tables.")
 
   (add-sheet-commands! (in-kind 'excel) change-excel!)
-  (add-workbook-commands! (in-kind 'excel) change-excel!))
+  (add-workbook-commands! (in-kind 'excel) change-excel!)
+  (add-sheets-to-read!))
 
 (define (change-excel! ctx name change label)
   (define d (context-document ctx))
