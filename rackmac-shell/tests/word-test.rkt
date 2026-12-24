@@ -33,7 +33,7 @@
 ;; Of each character, what is said of it: without what only one of the two can know, such as which paragraph of the file it is.
 (define (says text settings)
   (define by-place (make-vector (string-length text) (hash)))
-  (for* ([s (in-list settings)] #:unless (memq (third s) '(word-paragraph word-file word-spacing word-next))
+  (for* ([s (in-list settings)] #:unless (memq (third s) '(word-paragraph word-file word-spacing word-next word-table word-columns word-row))
          [i (in-range (first s) (second s))])
     (define value (if (eq? (third s) 'word-number) (list (second (fourth s)) (fourth (fourth s))) (fourth s)))
     (vector-set! by-place i (hash-set (vector-ref by-place i) (third s) value)))
@@ -148,6 +148,87 @@
   (command-on! view "ffice" 'word-remove-link)
   (command-on! view "Second" 'word-space-before)
   (save-and-check! view "links.docx")
+  (close-all!))
+
+(define (cell-xml s [properties ""]) (string-append "<w:tc><w:tcPr><w:tcW w:w=\"3000\" w:type=\"dxa\"/>" properties "</w:tcPr>" (p (r s)) "</w:tc>"))
+(define (table-xml . rows)
+  (string-append "<w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/></w:tblGrid>"
+                 (string-append* (for/list ([r (in-list rows)]) (string-append "<w:tr>" (string-append* r) "</w:tr>"))) "</w:tbl>"))
+(define prices
+  (docx-bytes (string-append (p (r "Prices")) (table-xml (list (cell-xml "Tea" "<w:shd w:val=\"clear\" w:fill=\"FFEEDD\"/>") (cell-xml "Three")) (list (cell-xml "Milk") (cell-xml "Four"))) (p (r "Below")))))
+
+(test-case "what is typed in a cell, with Enter"
+  (define view (opened "cells.docx" prices))
+  (define-values (_from to) (place view "Tea"))
+  (type! view " and\ncoffee" to)
+  (save-and-check! view "cells.docx")
+  (check-equal? (text-in view) "Prices\nTea and\ncoffee\nThree\n\nMilk\nFour\n\n\nBelow\n")
+  (close-all!))
+
+(test-case "rows and columns, put in and taken away"
+  (define view (opened "table.docx" prices))
+  (command-on! view "Tea" 'word-row-below)
+  (check-equal? (text-in view) "Prices\nTea\nThree\n\n\n\n\nMilk\nFour\n\n\nBelow\n")
+  (define-values (_from to) (place view "Three\n\n"))
+  (type! view "Cocoa" to)
+  (save-and-check! view "table.docx")
+  (command-on! view "Cocoa" 'word-row-above)
+  (command-on! view "Tea" 'word-row-above)
+  (command-on! view "Four" 'word-column-right)
+  (command-on! view "Cocoa" 'word-column-left)
+  (save-and-check! view "table.docx")
+  (command-on! view "Milk" 'word-row-below)
+  (command-on! view "Three" 'word-delete-column)
+  (command-on! view "Milk" 'word-delete-row)
+  (save-and-check! view "table.docx")
+  (command-on! view "Tea" 'word-delete-table)
+  (check-equal? (text-in view) "Prices\nBelow\n")
+  (save-and-check! view "table.docx")
+  (for ([_ 10]) (run! view 'undo))
+  (save! view)
+  (check-equal? (file->bytes (file "table.docx")) prices)
+  (close-all!))
+
+(test-case "Tab in the last cell, which puts in the breaks of a row"
+  (define view (opened "tab.docx" prices))
+  (define-values (_from to) (place view "Four\n\n"))
+  (type! view "\n\n\n" to)
+  (check-equal? (text-in view) "Prices\nTea\nThree\n\nMilk\nFour\n\n\n\n\n\nBelow\n")
+  (type! view "Bread" to)
+  (save-and-check! view "tab.docx")
+  (close-all!))
+
+(test-case "a new table, and what is done in it"
+  (define view (opened "new-table.docx" memo))
+  (define-values (from _to) (place view "The office"))
+  (command! view from from 'word-insert-table 2 2)
+  (type! view "One" from)
+  (save-and-check! view "new-table.docx")
+  (command-on! view "One" 'word-row-below)
+  (command-on! view "One" 'word-column-right)
+  (command-on! view "One" 'word-bold)
+  (save-and-check! view "new-table.docx")
+  ;; after the last paragraph, and beside a table
+  (define-values (_from end) (place view "Regards"))
+  (command! view end end 'word-insert-table 1 1)
+  (save-and-check! view "new-table.docx")
+  (command-on! view "The office" 'word-heading-1)
+  (define-values (start _end) (place view "The office"))
+  (command! view start start 'word-insert-table 3 1)
+  (save-and-check! view "new-table.docx")
+  (close-all!))
+
+(test-case "a merged cell is left as it is"
+  (define view
+    (opened "merged.docx" (docx-bytes (string-append (table-xml (list "<w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\"/><w:gridSpan w:val=\"2\"/></w:tcPr>" (p (r "Both")) "</w:tc>") (list (cell-xml "Milk") (cell-xml "Four"))) (p (r "Below"))))))
+  (define before (text-in view))
+  (choose! view 0 0)
+  (check-exn #rx"merged cells" (lambda () (run! view 'word-column-right)))
+  (check-equal? (text-in view) before)
+  (command! view 0 0 'word-row-below)
+  (save-and-check! view "merged.docx")
+  (command-on! view "Milk" 'word-row-above)
+  (save-and-check! view "merged.docx")
   (close-all!))
 
 (test-case "Undo of everything gives the file's own bytes again"

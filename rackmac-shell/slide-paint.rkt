@@ -8,7 +8,9 @@
  (contract-out
   ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!.
   [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?))) void?)]
-  [slide-picture-names (-> slide? list?)]))
+  [slide-picture-names (-> slide? list?)]
+  ;; A line of the program's own words, in the middle of so much room.
+  [paint-words! (-> gfx? string? string? real? real? void?)]))
 
 (define (paint-slide! g s width height #:picture-of picture-of #:find [find #f])
   (define attrs (slide-attrs s))
@@ -71,17 +73,25 @@
   (define-values (x y w h) (let ([b (frame-box f)]) (values (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
   (define steps (its 'outline '()))
   (cond
+    [(its 'chart) (paint-chart! g f x y w h)]
     [(its 'instead) (paint-instead! g (its 'instead) x y w h)]
     [(eq? (frame-kind f) 'table) (paint-table! g (first (flow-doc-blocks (frame-content f))) x y find)]
     [else
      (fill! g (its 'fill) steps x y w h picture-of)
      (when (eq? (frame-kind f) 'image) (draw-cropped! g (frame-content f) (its 'crop) x y w h picture-of))
      (line! g (its 'line) steps x y)
-     (when (and (text-frame? f) (its 'text-box)) (paint-words! g (flow-doc-blocks (frame-content f)) attrs x y find))]))
+     (when (and (text-frame? f) (its 'text-box)) (paint-text! g (flow-doc-blocks (frame-content f)) attrs x y find))]))
 
 ;; A paragraph of the program's own words.
-(define (plain-line words)
-  (para 0 (hasheq 'align 'center 'size 12.0) 'body (list (run words (hasheq 'size 12.0 'color "#606060")))))
+(define (plain-line words [size 12.0] [color "#606060"])
+  (para 0 (hasheq 'align 'center 'size size) 'body (list (run words (hasheq 'size size 'color color)))))
+(define (paint-words! g words color w h)
+  (define t (set-blocks (list (plain-line words 20.0 color)) #:room w))
+  (draw-set-text! g t 0 (/ (- h (set-text-height t)) 2) w))
+;; The place where a chart goes (rackmac#743): its frame's attrs have 'chart, the name of the part in the file that says what it is ("" when it
+;; has none). Until
+;; charts are read, a box with a word in it.
+(define (paint-chart! g f x y w h) (paint-instead! g (hash-ref (frame-attrs f) 'instead) x y w h))
 (define (paint-instead! g words x y w h)
   (define steps (box-steps w h))
   (fill-path! g "#0d000000" (path steps) x y)
@@ -90,7 +100,7 @@
   (when (<= (set-text-height t) h) (draw-set-text! g t (+ x 4) (+ y (/ (- h (set-text-height t)) 2)) (max 1 (- w 8)))))
 
 (define smallest 0.7)      ; that a text is made to fit, beyond what the file says
-(define (paint-words! g blocks attrs x y find)
+(define (paint-text! g blocks attrs x y find)
   (define-values (bx by bw bh) (apply values (hash-ref attrs 'text-box)))
   (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
   (define room (and (hash-ref attrs 'wrap? #t) bw))

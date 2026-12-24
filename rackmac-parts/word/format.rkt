@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list rackmac/documents rackmac/shell rackmac/text "typing.rkt")
-(provide add-commands! add-command! commit! chosen-words words-in ends-in breaks-of)
+(provide add-commands! add-command! commit! commit-structure! chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
@@ -18,18 +18,20 @@
   (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
 
-(define (add-command! here name title help run keys group order #:arguments [arguments '()])
+(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format])
   (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
-  (register! 'menu-item name (menu-item name 'word-format group order) #:scope here)
+  (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 
 ;; set, remove: as text-change has them. Nothing at all to do is no step of undo.
 (define (commit! ctx label set remove)
-  (unless (and (null? set) (null? remove))
-    (define now (call-service 'documents 'read (context-document ctx)))
-    (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version now)
-                          (text-change (snapshot-value now) '() #:set set #:remove remove) (hasheq 'label label))
-      (error "That part of the document cannot be changed here."))))
+  (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
+;; A change that puts in or takes out what typing may not, such as a row of a table.
+(define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'word-structure #t)))
+(define (commit-change! ctx change note)
+  (define version (snapshot-version (call-service 'documents 'read (context-document ctx))))
+  (unless (call-service 'documents 'commit-one (context-document ctx) version change note)
+    (error "That part of the document cannot be changed here.")))
 
 ;; ---- letters ------------------------------------------------------------------------------------------
 

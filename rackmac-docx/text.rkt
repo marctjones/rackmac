@@ -35,6 +35,11 @@
 ;;   word-next                        what the break of a new paragraph after this one says, as a list of pairs, when its style asks for another style
 ;;   word-outline                     the paragraph's heading level, also where it has no words to be a 'heading
 ;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
+;; Of one whose rows and columns can be changed (tables.rkt), what each of them is in the file, counted from 0. On the table's break:
+;;   word-table                       which of the body's tables, or 'new
+;;   word-columns                     a list with a place for each column: its number, or (list 'new n) for one made since beside that one
+;; On a row's:
+;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
 (require racket/contract/base racket/list racket/string
          "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "ops.rkt" paragraph-length)
          "protection.rkt")
@@ -44,7 +49,8 @@
           [docx->text (-> docx? word-text?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
           [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
-         run-properties alignment highlights with-a-paragraph)       ; for write.rkt
+         run-properties alignment highlights with-a-paragraph       ; for write.rkt
+         numbered-tables table-widths table-columns place-cells (struct-out placed))      ; for tables.rkt
 
 (struct word-text (string settings) #:transparent)
 
@@ -207,6 +213,22 @@
       (values (cons (placed column span (and merge (if (equal? (x-attr merge 'w:val) "restart") 'restart 'continue)) (and shade (hex (shading shade))) c) cells)
               (+ column span))))
   (reverse cells))
+;; What the grid of a table says of its columns, in twips, #f where it says nothing.
+(define (table-widths t)
+  (define grid (element-in (tbl-kids t) 'w:tblGrid))
+  (for/list ([c (in-list (if grid (x-kids-named grid 'w:gridCol) '()))])
+    (define w (string->number (or (x-attr c 'w:w) "") 10))
+    (and w (exact-positive-integer? w) w)))
+;; placed-rows: from place-cells, each.
+(define (table-columns widths placed-rows)
+  (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
+    (max n (+ (placed-column c) (placed-span c)))))
+;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control.
+(define (numbered-tables blocks)
+  (define (plain? kids) (not (ormap contents kids)))
+  (for/hasheq ([t (in-list (filter tbl? blocks))] [i (in-naturals)]
+               #:when (and (plain? (tbl-kids t)) (for/and ([r (in-list (tbl-kids t))] #:when (row? r)) (plain? (row-kids r)))))
+    (values t i)))
 (define (cell-at cells column) (findf (lambda (c) (= (placed-column c) column)) cells))
 ;; How many rows the cell covers: its own and those right below that go on with it.
 (define (rows-covered c below)
@@ -244,8 +266,10 @@
 (define (read-text d next?)
   (define f (docx-formatting d))
   (define guarded (docx-protection d))
+  (define guarded? (or (protection-signed? guarded) (protection-enforced? guarded) (protection-track-revisions? guarded)))
+  (define table-numbers (if guarded? (hasheq) (numbered-tables (docx-body d))))
   (define own
-    (if (or (protection-signed? guarded) (protection-enforced? guarded) (protection-track-revisions? guarded))
+    (if guarded?
         (hasheq)
         (for/hasheq ([p (in-list (own-paragraphs (docx-body d)))]) (values p #t))))
   (define b (make-builder))
@@ -473,26 +497,21 @@
   (define (table! t)
     (define properties (element-in (tbl-kids t) 'w:tblPr))
     (define style (or (val-of properties 'w:tblStyle) (default-table-style f)))
-    (define grid (element-in (tbl-kids t) 'w:tblGrid))
-    (define widths
-      (for/list ([c (in-list (if grid (x-kids-named grid 'w:gridCol) '()))])
-        (define w (string->number (or (x-attr c 'w:w) "") 10))
-        (and w (positive? w) (pixels w))))
+    (define widths (map (lambda (w) (and w (pixels w))) (table-widths t)))
+    (define number (hash-ref table-numbers t #f))
     (define rows (rows-of (tbl-kids t)))
     (define placed-rows (map place-cells rows))
-    (define columns
-      (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
-        (max n (+ (placed-column c) (placed-span c)))))
-    (let loop ([rows rows] [placed-rows placed-rows])
+    (define columns (table-columns widths placed-rows))
+    (let loop ([rows rows] [placed-rows placed-rows] [i 0])
       (unless (null? rows)
         (row! (first placed-rows) (rest placed-rows) columns style)
         (define at (builder-at b))
-        (break! 'row '())
+        (break! 'row (given (cons 'word-row (and number (list number i)))))
         (define trpr (element-in (row-kids (first rows)) 'w:trPr))
         (for ([m (in-list (if trpr (x-elements trpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
-        (loop (rest rows) (rest placed-rows))))
+        (loop (rest rows) (rest placed-rows) (add1 i))))
     (break! 'table (given (cons 'column-widths (and (= (length widths) columns) (andmap values widths) widths))
-                          (cons 'word-style style))))
+                          (cons 'word-style style) (cons 'word-table number) (cons 'word-columns (and number (range columns))))))
   ;; Every row has a cell for each column. Those that a merged one covers are there and empty.
   (define (row! cells below columns style)
     (let loop ([column 0])

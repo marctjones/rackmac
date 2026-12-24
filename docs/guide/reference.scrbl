@@ -349,7 +349,10 @@ These are Rally's, unchanged. Its manual for text, @tt{rally/rally-text/scribbli
        (list "changes of any kind" @tt{change? change-apply change-rebase change-empty?})
        (list "ropes" @tt{rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-ref-string})
        (list "lines of a rope" @tt{rope-line-count rope-offset->line rope-line->offset rope-line-end rope-line-string})
-       (list "properties" @tt{property-set? empty-property-set property-set-at property-set-in property-set->list property-set-count}))]
+       (list "properties" @tt{property-set? empty-property-set property-set-at property-set-in property-set->list property-set-count})
+       (list "a table" @tt{text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref})
+       (list "its rows" @tt{text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells})
+       (list "its cells" @tt{text-table-cell? text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties}))]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "documents"]{rackmac/documents}

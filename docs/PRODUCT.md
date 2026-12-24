@@ -177,6 +177,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | Show Markdown Source | ⌥⌘U | | Increase / Decrease List Level | ⌘] / ⌘[ |
 | Bold / Italic / Inline Code | ⌘B / ⌘I / ⇧⌘C | | Load This Part | ⇧⌘R |
 | New Markdown Note | ⇧⌘N | | Stop the Running Command | ⌘. |
+| Start Slide Show / from This Slide | ⇧⌘Return / ⌘Return | | | |
 
 ### In force: a note
 

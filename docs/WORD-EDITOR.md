@@ -33,7 +33,7 @@ requires nothing of Rally. Every value is plain data, which `rackmac/text` deman
 compares: when text and properties are still equal to that, the bytes are the answer, and the part is not asked (`rackmac-kernel/private/document-files.rkt`). So `encode` only ever gets a document that differs, with the bytes of its file.
 
 **5. What cannot be saved cannot be typed.** A `change-filter` in the kind's scope (`rackmac-parts/word/typing.rkt`) sees every change before it is made. It gives new text the look of the
-text round it, and leaves as they are: the structure of tables, content controls, tables in cells, parts of fields, and all of a document that is signed, restricted or set to track changes (until step 6).
+text round it, and leaves as they are: the breaks of tables, which only the Table menu changes, content controls, tables in cells, parts of fields, and all of a document that is signed, restricted or set to track changes (until step 6).
 
 **5a. A save changes the file's own paragraphs** (`rackmac-docx/write.rkt`). The text is compared with what the file gives when it is read, and only the difference is done, to the XML that is there. So
 pictures, notes, bookmarks and unknown elements stay in a paragraph that was typed in. The result is read again, and unless its words are exactly those on the screen nothing is written and the person is told.
@@ -51,6 +51,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
 | A line break inside a paragraph | a "\n" too, with `word-break` `line`; the paragraph ends at the next one without it | the break |
 | Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
+| Which table, row and columns of the file it is | `word-table` `word-row` `word-columns`; a new row or column names the one it is like, and a new cell's paragraph has a name of its own, `cell-1` and on | the breaks of rows and the table |
 | Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
 | Number of a clause or item | `word-number`: list, level and the label as read. The look shows the label as the line's prefix. The writer ignores the label | the break |
@@ -105,4 +106,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New Word Document in the File menu (`rackmac-shell/window.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
-- Next: the timing of a long file, and then step 6, which builds on the same writer and changes the structure of files.
+- Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
+  for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. Where a merged cell is in the way the command says so and does nothing. Not
+  there: merging and splitting cells, borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
+- Next: comments and tracked changes of step 6, and the timing of a long file.
