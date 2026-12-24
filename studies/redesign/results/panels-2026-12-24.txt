@@ -1,0 +1,36 @@
+The side panels, the outline and the folder panel as parts, 2026-12-24. Racket 9.3, Marc's Mac, no window on the screen. Milliseconds.
+
+Before: the panels inside the shell, develop at e502347 with the Find field's Enter fixed, load average about 10, three runs, 50%.
+  a key, no panel       3.26  3.60  5.94
+  with the outline      8.68  9.01  11.7     2.0 to 2.7 times a key without
+After, as parts, merged with 3ea33b2, load average about 6, three runs, 50%.
+  a key, no panel       2.77  3.65  3.10
+  with the outline      7.60  6.98  7.15     1.9 to 2.7 times
+  with the folder       4.04  3.69  3.57
+The note began with a heading before and begins with a plain line after, and the load differs, so the two are not like for like: no more can be said than that
+it is not slower. 1.8 of what the outline adds is reading the headings from the look (kinds/markdown-look.rkt). The rest was not divided.
+
+The parts loaded at the start, with the three and without them by turns (rackmac-shell/bench/start.rkt), load average about 7.5
+  parts    with     49.9 56.1 43.4 46.5 34.5     without  26.4 52.6 43.3 28.9 23.0
+  window   with     14.2 16.7 14.6 13.8 11.6     without  25.1 34.3 33.3 24.2 18.9
+What the three add to the first line, about 13, is mostly gone from the second.
+
+The last run, load average about 5 (rackmac-shell/bench/panels.rkt; what start.rkt gave right after is below it)
+  a key, no panel: 50%, 99%                (2.019 3.06)
+  showing outline                          (8.005)
+  a key, the outline shows: 50%, 99%       (4.768 6.334)
+  Down in the outline: 50%, 99%            (1.496 2.525)
+  the menu of the row Heading 100          (0.189)
+  finding in the outline                   (4.378)
+  showing activity                         (5.089)
+  a key, outline and activity log: 50%, 99%  (4.376 6.601)
+  adding a folder of 1,000 notes           (36.745)
+  a key, the folder shows: 50%, 99%        (3.142 8.189)
+  opening a note from its row              (4.833)
+  the menu of the row note 199.md          (0.222)
+  the part picker ended, and back          (4.319)
+  the part panels ended, and back          (9.202)
+  the part folders ended, and back         (8.598)
+  the part outline ended, and back         (11.449)
+  start: modules, parts, window, all       (584.372 32.225 10.26 626.857)
+  start: a key in the document: 50%, 99%   (1.112 1.803)
