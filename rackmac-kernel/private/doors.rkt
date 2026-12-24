@@ -6,7 +6,7 @@
 ;; The work is the kernel's: it runs outside the part's guard, and Stop ends it. What it opens belongs to the grant's custodian,
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "whole-file.rkt")
 (provide file-read file-write! file-facts folder-list folder-file folder-subfolder folder-make!
          network-connect program-run environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
@@ -16,9 +16,11 @@
 ;;   clipboard-text   (-> (-> (or/c string? #f) any) any)   calls back once with the clipboard's text, at once or later
 ;;   open-url         (-> string? any)
 ;;   open-file        (-> path? any)                       it refuses what would run
+;;   flush-to-disk    (-> (or/c output-port? path?) any)   returns when the disk has the file's content, or the folder's names; raises when it
+;;                                                         does not take the content (whole-file.rkt)
 (define-registry-kind host-door
-  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file)) #t)) #:value procedure? #:access 'kernel
-  #:doc "Something outside Rackmac that needs the window's program: the clipboard, or opening a link or a file.")
+  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file flush-to-disk)) #t)) #:value procedure? #:access 'kernel
+  #:doc "Something outside Rackmac that needs the window's program: the clipboard, opening a link or a file, or having the disk keep what was written.")
 (define (host-door name)
   (define e (newest-entry (current-registry) 'host-door name))
   (if e (entry-value e) (raise-refused "~a: there is no window to do it" name)))
@@ -69,23 +71,12 @@
                (raise-refused "file-read: ~a is too large for ~a to hold" p (owner-id o)))
              (with-means g (lambda (_keep!) (file->bytes p))))))
 
-;; Written beside it and moved there, so that the file is always the old one or the new one. It keeps its permissions. It is
-;; not flushed to the disk before it is moved (#865). Finished also when the part or the grant ends meanwhile.
+;; The file is always the old one or the new one (whole-file.rkt). Finished also when the part or the grant ends meanwhile.
 (define (file-write! g content)
   (request-of 'file-write! g 'file)
   (check-writable 'file-write! g)
   (unless (bytes? content) (raise-argument-error 'file-write! "bytes?" content))
-  (outside 'file-write!
-           (lambda ()
-             (define p (grant-place g))
-             (define old? (file-exists? p))
-             (when (and old? (not (memq 'write (file-or-directory-permissions p))))
-               (raise-refused "file-write!: ~a may not be written" p))
-             (call-with-atomic-output-file p
-               (lambda (out beside)
-                 (write-bytes content out)
-                 (when old? (file-or-directory-permissions beside (file-or-directory-permissions p 'bits)))))
-             (void))))
+  (outside 'file-write! (lambda () (write-whole-file! (grant-place g) content))))
 
 ;; Its size in bytes and when it was changed, in seconds, or #f when there is no such file.
 (define (file-facts g)

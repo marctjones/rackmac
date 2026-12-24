@@ -2,7 +2,7 @@
 ;; The copies of unsaved work (rackmac #869). Rally's documents make them and ask about them at the next start; this says how long
 ;; one that nobody recovered stays, deletes them all when asked to, and tells the person when no copy can be made.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action ask-choice computed document-not-kept document-save! document-set-ids document-set-ref
+         (only-in "../rally/main.rkt" action ask-choice computed document-close! document-not-kept document-save! document-set-ids document-set-ref
                   document-title document-unsaved element? recoveries recovery-discard! recovery-time signal-map signal-peek signal-ref
                   window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
@@ -10,6 +10,10 @@
 (provide
  (contract-out
   [discard-old-copies! (-> void?)]                      ; at the start, once the settings are loaded and before any copy is offered
+  ;; For the parts window. Another provider of documents or undo is on trial: what is unsaved is copied as it is before that provider has
+  ;; it, and Rally's own copies are written beside these. They go when the provider is accepted or the one of before is back (docs/REDESIGN.md §3.12).
+  [keep-copies-from-before! (-> void?)]
+  [drop-copies-from-before! (-> void?)]
   ; Shown while a document has unsaved work and no copy of it. Called once its Save has saved: the button with the keyboard goes.
   [not-kept-bar (-> (-> any) element?)]))
 
@@ -51,6 +55,20 @@
                         (tell (if (= left 1) "1 copy could not be deleted." (format "~a copies could not be deleted." left))))))
                   #:detail "The unsaved work in them cannot be brought back. Documents that are open now are not affected."
                   #:default 1)))
+
+;; ---- the copies from before a replacement ------------------------------------------------------------
+
+;; Those of the first replacement stay when another joins its trial. One that is there when Rackmac ends is offered at the next start.
+(define from-before '())
+(define (keep-copies-from-before!)
+  (when (null? from-before)
+    (set! from-before
+          (for/list ([view (in-list (signal-peek (document-set-ids files)))]
+                     #:when (signal-peek (document-unsaved (document-set-ref files view))))
+            (copy-aside! view)))))
+(define (drop-copies-from-before!)
+  (for-each document-close! from-before)
+  (set! from-before '()))
 
 ;; ---- when no copy can be made -----------------------------------------------------------------------
 

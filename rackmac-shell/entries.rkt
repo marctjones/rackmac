@@ -11,7 +11,10 @@
   [struct menu-heading ([name symbol?] [title string?])]
   [struct offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)]
                    [group real?])]
-  [struct menu-section ([title string?] [entries list?])]))
+  [struct menu-section ([title string?] [entries list?])]
+  [struct place
+    ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
+     [main exact-nonnegative-integer?] [scroll any/c])]))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f.
 (struct candidate (key title detail) #:transparent)
@@ -46,3 +49,9 @@
 ;; command or the panel. menu: the name of the menu it asks to be in, or #f. group: those with the same number belong together.
 (struct offered (key kind name title menu group) #:transparent)
 (struct menu-section (title entries) #:transparent)
+
+;; ---- the session --------------------------------------------------------------------------------------
+
+;; What the service `session` is asked about: a file that is open in a view. ranges: what is selected, each from where to where;
+;; main: which of them is the main one. scroll: how far down, as the view keeps it. Prefab, since the session is written as it is.
+(struct place (view path ranges main scroll) #:prefab)

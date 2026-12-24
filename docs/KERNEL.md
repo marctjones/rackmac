@@ -49,6 +49,7 @@ rackmac-kernel/
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services and their kept values
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
+  files.rkt           ; writing a file whole, for the program that has the person's documents (§7.6.2)
   loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
   window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, and a part's code on the window's thread (§9.7)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
@@ -512,6 +513,7 @@ left for Line". A test never opens anything.
 | `context?` and accessors | `struct-out` | E |
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
 | `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
+| `context-selection` | `(-> context? (or/c #f (list/c from to)))` | Parts only: what is chosen in the text the command was run in |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
 | `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |
@@ -566,7 +568,7 @@ against the slot's contract at `register!`.
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); else the one of a shipped part or of the window's program; else the slot's default. The shipped part is loaded again when nothing is left |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
 | `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
-| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `ship-provider!` | | S: for a service with a cell |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `provider-on-trial?`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
   deadline, the invoker records a **strike** against the provider and answers that call from the next one: Rackmac's own, then the
@@ -585,19 +587,18 @@ against the slot's contract at `register!`.
 - **A handle** (`make-document-handle`) stands for one thing of a service's, such as one document, and names the operations it is good for. Whoever is handed it may
   call those with it as the first argument, without the grant for the service, and learns nothing else from it. Only the provider can look inside.
 
-#### 7.6.2 The write primitive
-
-_Built on 2026-12-24 as `file-write!` (§9.5), which raises when it fails. It does not flush to the disk before the rename, and has no replace call of its own on Windows (#865)._
+#### 7.6.2 The write primitive (`files.rkt`)
 
 Writing a file is the one piece of I/O the kernel owns, because recovery and save depend on it being right.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `write-file-atomically` | `(-> capability? path? bytes? (or/c 'written (list/c 'failed string?)))` | S |
+| `write-whole-file!` | `(-> path-string? bytes? void?)` | S: raises when it could not, and then the file is as it was |
+| `may-be-granted?` | `(-> path? boolean?)` | S: whether a part may be handed the file at all (§9.5, "never given") |
 
-It writes a temporary file beside the target, flushes it to disk, and renames it over the target (a real replace on
-Windows), and it needs a write capability for the path (TRUST.md). The save, autosave and recovery services request
-it; they never write directly (#865).
+It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
+not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
+which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the rename is still Racket's, with no replace call (#865).
 
 ### 7.7 Invocations
 
@@ -880,7 +881,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 - **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
   that expands to itself never ends, and neither does reading a number of a hundred million digits.
 - **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
-  place on disk. Whoever loads parts gives a folder that no part can write.
+  place on disk. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
 - **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
   modules start.
 - **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
@@ -917,7 +918,7 @@ minor collection first. It is not known whether the large one is then avoided or
 | Door | Grant | |
 |---|---|---|
 | `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
-| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it and renamed; keeps the permissions |
+| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it, flushed and renamed (§7.6.2); keeps the permissions |
 | `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
 | `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
 | `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
@@ -932,8 +933,8 @@ minor collection first. It is not known whether the large one is then avoided or
 - **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
 - **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
-- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`.
-  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `flush-to-disk`.
+  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused, except that a file is then written without the flush.
 - **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
   with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
 
@@ -946,7 +947,9 @@ minor collection first. It is not known whether the large one is then avoided or
 | `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
 | `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
-| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval. Only what the part asks for can be approved |
+| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved |
+| `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
+| `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start |
 | `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
 | `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
 | `safe-mode?` | `(-> boolean?)` | S |
@@ -954,6 +957,9 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
 - **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
 - **An approval is for the next load.** A loaded part is not given more.
+- **Turned off is written** in the kernel's file, as `(off <id>)`, so it holds at the next start. A shipped part cannot be turned off, only replaced.
+- **A part's name is its own.** Who owns something goes by the part's id, so a part of the person's may not take a shipped part's, nor that of a part loaded from another folder.
+- **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
 - One part that fails is reported (`'load-failed`) and stops no other.

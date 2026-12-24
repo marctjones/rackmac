@@ -38,11 +38,15 @@
         (values (listof part?) (listof question?)))]
   [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)])
     #:omit-constructor]
+  [load-part-again! (-> path-string? #:from (or/c 'person 'installed) #:approval approval? part?)]
   [part-question (-> path-string? (or/c #f question?))]
   [request-words (-> known-request? string?)]
   [answer-question! (-> question? (listof known-request?) approval?)]
   [approvals-now (-> (listof approval?))]
   [withdraw-approval! (-> approval? void?)]
+  [turn-off-part! (-> symbol? void?)]
+  [turn-on-part! (-> symbol? void?)]
+  [part-off? (-> symbol? boolean?)]
   [keep-provider! (-> symbol? void?)]
   [forget-provider! (-> symbol? void?)]
   [read-part-manifest (-> path-string? (values part-manifest? string?))]))

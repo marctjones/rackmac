@@ -3,7 +3,7 @@
 ;; is compared is the file itself and not its name, since one name can be spelled in several ways where capitals do not count
 ;; (#855). Between this and the opening of the file another program could put a link in its place; that is accepted.
 (require racket/match racket/path "errors.rkt" "grant.rkt" "home.rkt")
-(provide grant-place place-in below?)
+(provide grant-place place-in below? real-place may-be-granted?)
 
 ;; The complete path, with no link in it, of the file or folder that a grant is for. It need not exist.
 (define (grant-place g)
@@ -11,9 +11,11 @@
   (define within (grant-within g))
   (when (and within (not (inside? p (real-place within))))
     (raise-refused "~a leads out of ~a, the folder that was given" p within))
-  (for ([own (in-list (never-granted))])
-    (when (inside? p (real-place own)) (raise-refused "~a is Rackmac's own, which no part is given" p)))
+  (when (rackmacs-own? p) (raise-refused "~a is Rackmac's own, which no part is given" p))
   p)
+;; p: a real place.
+(define (rackmacs-own? p) (for/or ([own (in-list (never-granted))]) (inside? p (real-place own))))
+(define (may-be-granted? p) (not (rackmacs-own? (real-place p))))
 
 ;; What `relative` names in the folder of a grant, as a path. relative: a string, with no way up out of the folder.
 (define (place-in g relative who)
