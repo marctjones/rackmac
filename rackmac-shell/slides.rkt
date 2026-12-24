@@ -12,5 +12,5 @@
 (provide slide-file? slide-file-count bytes->slide-file slide-file->bytes empty-slide-file read-shown-slides shown-slides? shown-slides-count shown-slide-title
          shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio slide-selection slide-selection-name shown-slides-search
          shown-slide-name shown-slide-notes-words shown-slide-words
-         slide-file-with-words slide-file-with-moved slide-file-with-copied slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
+         slide-file-with-words slide-file-with-moved slide-file-with-copied slide-file-with-added slide-layout-type slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
 (provide-handed slide-view slide-view-index slide-view-show! slide-view-find! slide-thumb shown-slides-changed! slide-editor slide-editor-show! leaving start-slide-show!)

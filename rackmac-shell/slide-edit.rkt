@@ -7,6 +7,8 @@
          (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-type
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
+         (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
+         "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "slide-view.rkt")
 (provide slide-editor slide-editor-show! leaving
          (contract-out
@@ -14,6 +16,9 @@
           [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
           [slide-file-with-moved (-> presentation? string? exact-nonnegative-integer? (or/c string? presentation?))]
           [slide-file-with-copied (-> presentation? string? (or/c string? presentation?))]
+          ;; A new, empty one after that slide, or at the end where there is no such slide; from this layout, or with #f from the one that fits there.
+          [slide-file-with-added (-> presentation? (or/c #f string?) (or/c #f offered-layout?) (or/c string? presentation?))]
+          [slide-layout-type any/c]                             ; an argument's: one of the layouts of the presentation in front
           [slide-file-without (-> presentation? string? (or/c string? presentation?))]
           [slide-file-place (-> presentation? string? (or/c #f exact-nonnegative-integer?))]       ; of a slide, from 0
           [slide-file-names (-> presentation? (listof string?))]
@@ -32,10 +37,33 @@
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))
+(define (slide-file-with-added p slide layout)
+  (or-why
+   (lambda ()
+     (define after (and slide (slide-file-place p slide) slide))
+     (define its (if layout (offered-layout-part layout) (let ([l (layout-after p after)]) (and l (file-layout-part l)))))
+     (if its (with-slide-added p its after) "This presentation has no layouts to make a slide from."))))
 (define slide-file-names presentation-slides)
 (define (slide-file-place p slide) (for/first ([s (in-list (presentation-slides p))] [i (in-naturals)] #:when (string=? s slide)) i))
 (define slide-file-difference presentation-difference)
 (define slide-file-apply presentation-apply)
+
+;; A layout by the name that the person sees. Two masters may each have one of the same name.
+(struct offered-layout (part name) #:transparent
+  #:methods gen:presentable
+  [(define (present-title l) (offered-layout-name l))
+   (define (present-text l) (offered-layout-name l))])
+(define (offered-layouts value)
+  (define-values (all _counts)
+    (for/fold ([all '()] [counts (hash)]) ([l (in-list (if (and (kind-value? value) (presentation? (kind-value-data value))) (presentation-layouts (kind-value-data value)) '()))])
+      (define name (file-layout-name l))
+      (define n (add1 (hash-ref counts name 0)))
+      (values (cons (offered-layout (file-layout-part l) (if (= n 1) name (format "~a (~a)" name n))) all) (hash-set counts name n))))
+  (reverse all))
+(define-presentation-type slide-layout
+  #:contract offered-layout? #:noun "layout" #:examples (list (offered-layout "ppt/slideLayouts/slideLayout1.xml" "Title Slide"))
+  #:candidates (lambda (ctx) (offered-layouts (context-value ctx)))
+  #:doc "A layout that a slide of the presentation in front can be made from.")
 
 ;; ---- who has the keyboard ---------------------------------------------------------------------------
 

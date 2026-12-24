@@ -2,7 +2,7 @@
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/main.rkt" document-save! signal-peek window-closed? window-root)
+         (only-in "../../rally/main.rkt" document-save! document-set-close! signal-peek window-closed? window-root)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
@@ -11,7 +11,7 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
-         (only-in "../../rackmac-slides/main.rkt" deck-slides slide-title slides-view-deck))
+         (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs slide-frames slide-title slides-view-deck))
 
 ;; ---- what is drawn ----------------------------------------------------------------------------------
 
@@ -212,6 +212,7 @@
 (define (slides-now) (property (large) 'shown))
 (define (titles) (for/list ([i (in-range (shown-slides-count (slides-now)))]) (shown-slide-title (slides-now) i)))
 (define (focused) (root-focused (window-root shell)))
+(define (now-in-file) (kind-value-data (document-record-value (record view))))
 (define (saved-titles) (map slide-title (deck-slides (slides-view-deck (read-presentation (open-presentation (file->bytes (build-path folder "talk.pptx"))))))))
 (test-case "a click on a shape opens its words, and what is typed is on the slide, in the document and in the saved file"
   (headless-window-key! shell 'home)
@@ -256,6 +257,51 @@
   (for ([_ 2]) (check-equal? (run! view 'undo) 'done))
   (until "the slides of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
   (check-equal? (faults) '()))
+
+(test-case "a new slide comes after the one that shows, from its button, its key or a layout that is picked, and its title is typed"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'button #:name "New Slide"))
+  (until "the new slide" (lambda () (equal? (titles) '("Plan" "" "Budget" "Thanks"))))
+  (check-equal? (at) 1 "it shows")
+  (window-run-frame! shell)
+  (define title (for/first ([f (in-list (slide-frames (second (deck-slides (slides-view-deck (read-presentation (now-in-file)))))))] #:when (hash-ref (frame-attrs f) 'hint #f)) f))
+  (check-equal? (hash-ref (frame-attrs title) 'hint) "Click to add a title")
+  (check-equal? (run! view 'slide-words (shown-slide-name (slides-now) 1) (string-join (map number->string (hash-ref (frame-attrs title) 'place)) " ") "" "Next") 'done)
+  (until "its title" (lambda () (equal? (titles) '("Plan" "Next" "Budget" "Thanks"))))
+  (headless-window-key! shell #\n #:mods (append mod '(alt)))
+  (until "one more" (lambda () (equal? (titles) '("Plan" "Next" "" "Budget" "Thanks"))))
+  (check-equal? (run-from-window! view 'slide-new-with-layout #:source 'menu #:subject (signal-peek subject-signal)) 'asking)
+  (until "the layouts" (lambda () (window-run-frame! shell) (pair? (find-all shell #:role 'list-box-option))))
+  (check-equal? (length (find-all shell #:role 'list-box-option #:name "Layout")) 1 "by its name")
+  (turns)
+  (click! (find shell #:role 'list-box-option))
+  (until "a third" (lambda () (equal? (titles) '("Plan" "Next" "" "" "Budget" "Thanks"))))
+  (check-equal? (at) 3)
+  (window-run-frame! shell)
+  (click! (find shell #:role 'list-item #:name #rx"^6 "))
+  (headless-window-key! shell 'enter)
+  (until "a last one" (lambda () (equal? (titles) '("Plan" "Next" "" "" "Budget" "Thanks" ""))))
+  (for ([_ 5]) (check-equal? (run! view 'undo) 'done))
+  (until "the slides of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (check-equal? (faults) '()))
+
+(test-case "a presentation without slides says so and has the button; one without layouts says why there can be none"
+  (define (without-slides p) (if (zero? (slide-file-count p)) p (without-slides (slide-file-without p (first (slide-file-names p))))))
+  (define none (without-slides (bytes->slide-file talk)))
+  (define other (open-file! (put! "none.pptx" (slide-file->bytes none))))
+  (until "the words" (lambda () (window-run-frame! shell) (pair? (find-all shell #:name "This presentation has no slides."))))
+  (turns)
+  (window-run-frame! shell)
+  (click! (find shell #:role 'button #:name "New Slide"))
+  (until "the slide" (lambda () (and (large) (= (shown-slides-count (slides-now)) 1))))
+  (check-equal? (run! other 'undo) 'done)
+  (check-regexp-match #rx"no layouts" (slide-file-with-added (empty-slide-file) #f #f))
+  (check-equal? (slide-file-count (slide-file-with-added (bytes->slide-file talk) "ppt/slides/gone.xml" #f)) 4 "after one that is not there: at the end")
+  (check-equal? (faults) '())
+  (document-set-close! files other)
+  (turns))
 
 (define (all-one-reading?) (for/and ([t (in-list (all-of 'slide-thumb))]) (eq? (property t 'shown) (slides-now))))
 (test-case "from the words on the slide to the notes, each keeps what was typed and the notes keep the keyboard"

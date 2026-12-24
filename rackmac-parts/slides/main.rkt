@@ -45,6 +45,18 @@
 (define (add-changes!)
   (register! 'menu 'slides (menu-title "&Slide" 26) #:scope here)
   (define slide (make-argument 'slide value-type #:from-subject? #t))
+  ;; after the slide that shows, or the first one of all
+  (define (add-new! name title help arguments run group order #:key [key #f])
+    (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here)
+    (register! 'menu-item name (menu-item name 'slides group order) #:scope here)
+    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+  (define after (make-argument 'slide value-type #:from-subject? #t #:optional? #t))
+  (define ((adds slide layout) p) (slide-file-with-added p (and slide (slide-selection-name slide)) layout))
+  (add-new! 'slide-new "&New Slide" "Puts an empty slide after this one, laid out like it." (list after)
+            (lambda (ctx v) (commit! ctx "New Slide" (adds v #f))) 5 10 #:key "Mod+Alt+N")
+  (add-new! 'slide-new-with-layout "New Slide with &Layout\u2026" "Puts an empty slide after this one, with the layout you pick."
+            (list (make-argument 'layout slide-layout-type #:prompt "Layout") after)
+            (lambda (ctx layout v) (commit! ctx "New Slide" (adds v layout))) 5 20)
   (define (named v) (or (slide-selection-name v) (error "Choose a slide first.")))
   (define (add! name title help label group order change #:key [key #f])
     (register! 'command name (make-command name (lambda (ctx v) (commit! ctx label (lambda (p) (change p (named v))))) #:title title #:help help #:arguments (list slide)) #:scope here)

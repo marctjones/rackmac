@@ -27,7 +27,8 @@
                (lambda (now)
                  (case now
                    [(reading) (said-instead "Reading the slides\u2026")]
-                   [(empty) (said-instead "This presentation has no slides.")]
+                   [(empty) (column #:grow 1 #:padding 24 #:gap 12 (text "This presentation has no slides." #:wrap? #t #:live 'polite)
+                                  (row (button "New Slide" #:action (lambda () ((document-pane-run! p) 'slide-new)))))]
                    [(slides) (slides-pane p read at)]
                    [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
@@ -70,6 +71,7 @@
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
                   #:on-leave (lambda () (when (signal-peek editing?) (edit-shape! #f)))))
 
+  (define (add!) (flush-all!) ((document-pane-run! p) 'slide-new (name-now)))
   (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
   (define thumb-height (/ thumb-width (shown-slide-ratio (now))))
   ;; a row goes by its place, and has the reading it was made for
@@ -83,7 +85,7 @@
                        (row #:gap 6 #:padding 7
                             (text (number->string (add1 (car r))) #:width 28 #:align 'end)
                             (slide-thumb (cdr r) #:index (car r) #:width thumb-width #:height thumb-height)))
-               #:keys (hash 'delete delete! 'backspace delete!)
+               #:keys (hash 'delete delete! 'backspace delete! 'enter add!)
                #:drag-row (lambda (r) (drag (drag-data #:value (cons 'slide (shown-slide-name (cdr r) (car r))) #:text (shown-slide-text (cdr r) (car r)))
                                             #:actions '(move) #:within-window? #t))
                #:drop-row (row-drop #:over (lambda (e _r place) (and (dragged e) (not (eq? place 'on)) 'move))
@@ -115,6 +117,7 @@
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
                              (button "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
                              (text (of-slide place) #:live 'polite)
+                             (button "New Slide" #:action add!)
                              (button "Slide Show" #:action (lambda () (start 'here))))
                         (column #:visible? (signal-map (lambda (words) (not (string=? words ""))) remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))
                         editor
