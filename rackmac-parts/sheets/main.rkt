@@ -1,7 +1,6 @@
 #lang rackmac/part
-;; CSV and Excel files (docs/SHEETS.md), shown as tables. For now they are read: in the table nothing can be changed. A CSV file is a text, and Show as
-;; Text shows it as one, which can be edited.
-(require racket/string rackmac/sheets rackmac/shell rackmac/text "table.rkt")
+;; CSV and Excel files (docs/SHEETS.md) as tables. A CSV file is a text: what is changed in the table is an edit of that text, and Show as Text shows it as one.
+(require racket/string rackmac/documents rackmac/sheets rackmac/shell rackmac/text "commands.rkt" "table.rkt")
 (provide start)
 
 (define (start _grants)
@@ -10,9 +9,11 @@
                              #:doc "Rows of values with commas, semicolons or tabs between them."
                              #:decode (lambda (bytes) (make-document (string->rope (bytes->text bytes))))
                              #:encode (lambda (document file) (text->bytes (rope->string (document-text document)) file))))
-  (register! 'derived 'csv-sheet (derived (lambda (document) (read-csv-sheet (rope->string (document-text document)))) 150)
+  (register! 'derived 'csv-sheet (derived (lambda (document) (read-csv-sheet (document-text document))) 150)
              #:scope (in-kind 'csv) #:doc "The table of a CSV file.")
-  (register! 'document-view 'csv (lambda (p) (table-view p 'csv-sheet)) #:scope (in-kind 'csv) #:doc "Shows a CSV file as a table.")
+  (register! 'document-view 'csv (lambda (p) (table-view p (lambda (document) (let ([s (csv-sheet-now (document-text document))]) (and s (list s)))) 'csv-sheet #:adds? #t)) #:scope (in-kind 'csv) #:doc "Shows a CSV file as a table.")
+
+  (add-sheet-commands! (in-kind 'csv) change-csv!)
 
   (register! 'document-kind 'excel
              (make-document-kind 'excel #:files '("*.xlsx" "*.xlsm") #:doc "An Excel workbook: sheets of cells."
@@ -26,4 +27,14 @@
              #:doc "Refuses every change, since none could be saved yet.")
   (register! 'derived 'excel-sheets (derived (lambda (value) (read-workbook-sheets (kind-value-data value))) 0)
              #:scope (in-kind 'excel) #:doc "The sheets of an Excel file.")
-  (register! 'document-view 'excel (lambda (p) (table-view p 'excel-sheets)) #:scope (in-kind 'excel) #:doc "Shows an Excel file as tables."))
+  (register! 'document-view 'excel (lambda (p) (table-view p (lambda (value) (workbook-sheets-now (kind-value-data value))) 'excel-sheets #:changes? #f)) #:scope (in-kind 'excel) #:doc "Shows an Excel file as tables."))
+
+(define (change-csv! ctx _name change label)
+  (define d (context-document ctx))
+  (define s (call-service 'documents 'read d))
+  (define text (document-text (snapshot-value s)))
+  (define edits (csv-change text change))
+  (unless (null? edits)
+    (define made (call-service 'documents 'commit-one d (snapshot-version s) (text-change (snapshot-value s) edits) (hasheq 'label label)))
+    (unless made (error "The table cannot be changed here."))
+    (csv-changed! text (document-text (snapshot-value (call-service 'documents 'read d))) change)))

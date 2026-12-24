@@ -35,7 +35,7 @@
   [range-text (-> sheet? index/c index/c index/c index/c string?)]            ; tabs between cells, a line break after each row but the last
   ;; The next cell after a place, or before it, whose text has these words: (cons row column); #f when there is none; or, when it has looked at
   ;; so many cells, (vector row column), the place to go on from. A place's column may be just outside the sheet.
-  [search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:back? boolean? #:cells exact-positive-integer?)
+  [search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:whole? boolean? #:column (or/c #f index/c) #:back? boolean? #:cells exact-positive-integer?)
                (or/c #f (cons/c index/c index/c) (vector/c index/c index/c)))]))
 
 ;; value: a string, a number, or a symbol for what is neither: 'TRUE, 'FALSE or an error such as '|#N/A|. #f for a cell that has only a look. style: the index of its look
@@ -217,11 +217,12 @@
 
 ;; ---- finding words ----------------------------------------------------------------------------------
 
-(define (search s words #:from from #:case? [case? #f] #:back? [back? #f] #:cells [budget 20000])
+(define (search s words #:from from #:case? [case? #f] #:whole? [whole? #f] #:column [only #f] #:back? [back? #f] #:cells [budget 20000])
   (define sought (if case? words (string-foldcase words)))
   (define (has? c)
-    (define-values (text _color) (cell-shown s c))
-    (string-contains? (if case? text (string-foldcase text)) sought))
+    (and (or (not only) (= only (cell-column c)))
+         (let-values ([(text _color) (cell-shown s c)])
+           ((if whole? string=? string-contains?) (if case? text (string-foldcase text)) sought))))
   (define lines (sheet-lines s))
   (define-values (row column) (values (car from) (cdr from)))
   (define step (if back? -1 1))

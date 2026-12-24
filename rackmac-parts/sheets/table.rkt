@@ -1,55 +1,187 @@
 #lang rackmac/part
-;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts beside it, and the sheets' tabs below. Find opens a bar above.
-(require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell)
+;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts beside it, and the sheets' tabs below. Bars above it are for
+;; finding, sorting and the filter. The pane stays as it is while cells change, so that the table keeps its place and the keyboard.
+(require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "find.rkt")
 (provide table-view)
 
-;; name: under which the sheets are in what was computed from the document: one, a list of them, or a string that says why there are none.
-(define (table-view p name)
-  (element-view "Table" (lambda () (table p name))))
+;; now: gives the sheets of a document's value, a list, or #f while they are still to be read. name: under which what was computed from the document is, such as
+;; a string that says why there are none. adds?: whether a row is added by typing in a line after the last. changes?: whether cells can be changed at all.
+(define (table-view p now name #:adds? [adds? #f] #:changes? [changes? #t])
+  (element-view "Table" (lambda () (table p now name adds? changes?))))
 
-(define (table p name)
-  (define read (signal-map (lambda (all) (and all (hash-ref all name #f))) (document-pane-derived p)))
-  (define places (make-hasheqv))      ; the number of a sheet -> its chosen cell, for when the document is read again
+;; What there is to show. sheets: with current? #f they are those of before a change, until the new ones are read.
+(struct shown-now (sheets current?) #:transparent)
+
+(define (table p sheets-of name adds? may-change?)
+  (define before #f)
+  (define read
+    (signal-map (lambda (value all)
+                  (define sheets (sheets-of value))
+                  (define computed (and all (hash-ref all name #f)))
+                  (cond [sheets (set! before sheets) (shown-now sheets may-change?)]
+                        [(string? computed) computed]
+                        [before (shown-now before #f)]
+                        [else #f]))
+                (document-pane-value p) (document-pane-derived p)))
+  (define places (make-hasheqv))      ; the number of a sheet -> its chosen cell, for when the pane is made again
   (define shown (signal 0))
-  (signal-view #:grow 1 read
+  ;; made again only when there are other sheets than before, or one has its first chart
+  (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-charts s)) (and (pair? (sheet-charts s)) (sheet-empty? s)))) (shown-now-sheets r)) r)) read)
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the file\u2026")]
                        [(string? now) (said-instead now)]
-                       [else (sheets-pane p (if (sheet? now) (list now) now) shown places)]))))
+                       [else (sheets-pane p read shown places adds?)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
-(define (sheets-pane p sheets shown places)
-  (when (>= (signal-peek shown) (length sheets)) (signal-set! shown 0))
-  (define grids (make-hasheqv))       ; made when their sheet is first chosen, and kept
+;; first: the first row that it is about, as the file counts; the ones above are headings and always show. pickeds: see bars.rkt.
+(struct filtering (first pickeds) #:transparent)
+
+(define (sheets-pane p read shown places adds?)
+  (define sheets (signal-map (lambda (r) (if (shown-now? r) (shown-now-sheets r) '())) read))
+  (define changes? (signal-map (lambda (r) (and (shown-now? r) (shown-now-current? r))) read))
+  (define count (length (signal-peek sheets)))
+  (when (>= (signal-peek shown) count) (signal-set! shown 0))
+  (define filters (signal (hasheqv)))       ; the number of a sheet -> its filtering
+  (define said (signal ""))
   (define place (signal ""))
   (define content (signal ""))
+
+  ;; Each sheet as its table has it: without the rows that its filter leaves out. The last one stands for a sheet that is just gone.
+  (define last-ones (make-hasheqv))
+  (define whole
+    (for/list ([i (in-range count)])
+      (signal-map (lambda (all) (when (< i (length all)) (hash-set! last-ones i (list-ref all i))) (hash-ref last-ones i)) sheets)))
+  (define showing (for/list ([s (in-list whole)] [i (in-naturals)]) (signal-map (lambda (s all) (without-filtered s (hash-ref all i #f))) s filters)))
   (define (number) (signal-peek shown))
-  (define (sheet-now) (list-ref sheets (number)))
+  (define (whole-now) (signal-peek (list-ref whole (number))))
+  (define (sheet-now) (signal-peek (list-ref showing (number))))
+  (define grids (make-hasheqv))       ; made when their sheet is first chosen, and kept
   (define (grid-now) (grid-of (number)))
+
+  ;; ---- changes: made by the command change-sheet, for the sheet that shows
+  (define (change! change label) (when change ((document-pane-run! p) 'change-sheet (list (sheet-name (sheet-now)) change) label)))
   (define (grid-of i)
     (or (hash-ref grids i #f)
-        (let* ([s (list-ref sheets i)] [grid (sheet-grid s #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell!)])
+        (let* ([now (list-ref showing i)] [s (signal-peek now)]
+               [grid (sheet-grid now #:name (if (string=? (sheet-name s) "") "Table" (sheet-name s)) #:on-select tell! #:changes? changes?
+                                 #:on-type (lambda (where text) (change! (typed (sheet-now) where text) "Typing"))
+                                 #:on-clear (lambda (where) (change! (cleared (sheet-now) where) "Clear"))
+                                 #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))
+                                 #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
+                                 #:column-menu column-menu)])
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
           (define before (hash-ref places i #f))
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
+  (define (paste! text)
+    (define chosen (sheet-selection (sheet-now) (grid-now)))
+    (when (and chosen (signal-peek changes?)) (change! (pasted (sheet-now) (selection-area chosen) (clipboard-cells text)) "Paste")))
+  (define (cut!)
+    (define chosen (sheet-selection (sheet-now) (grid-now)))
+    (when (and chosen (signal-peek changes?))
+      (set-clipboard-text! (selection-text chosen))
+      (change! (cleared (sheet-now) (selection-area chosen)) "Cut")))
+
+  ;; ---- the bar for sorting, the filter or splitting, one at a time
+  (define asking (signal #f))         ; what makes the bar's element, or #f
+  (define (close-bar!) (signal-set! asking #f) (focus! (grid-now)))
+  (define (with-table ask)            ; ask: is given the sheet as it shows, the area with the headings and the chosen column's place in it
+    (define cell (or (sheet-grid-cell (grid-now)) '(0 . 0)))
+    (define s (sheet-now))
+    (define where (table-at s (car cell) (cdr cell)))
+    (ask s where (max 0 (min (- (area-right where) (area-left where)) (- (cdr cell) (area-left where))))))
+  (define (ask-sort!)
+    (with-table
+     (lambda (s where at)
+       (define names (column-names s where))
+       (signal-set! asking
+                    (lambda ()
+                      (sort-bar names at
+                                (lambda (keys)
+                                  (define now (sheet-now))
+                                  (define chosen (sheet-selection now (grid-now)))
+                                  (define-values (rows _headings?) (rows-to-order now (if chosen (selection-area chosen) where) (cons (area-top where) (area-left where))))
+                                  (change! (sorted now rows (for/list ([k (in-list keys)]) (cons (+ (area-left where) (car k)) (cdr k)))) "Sort"))
+                                close-bar!))))))
+  (define (ask-filter!)
+    (with-table
+     (lambda (s where at)
+       (define i (number))
+       (define headings? (has-headings? s where))
+       (define before (hash-ref (signal-peek filters) i #f))
+       (define first-row (if before (filtering-first before) (row-number s (+ (area-top where) (if headings? 1 0)))))
+       (define left (area-left where))
+       (define (in-file p) (picked (column-number s (+ left (picked-column p))) (picked-test p) (picked-words p)))
+       (define (in-bar p) (picked (max 0 (- (picked-column p) (column-number s left))) (picked-test p) (picked-words p)))
+       (define now (if before (map in-bar (filtering-pickeds before)) (list (picked at 'contains ""))))
+       (signal-set! asking
+                    (lambda ()
+                      (filter-bar (column-names s where) now
+                                  (lambda (its) (signal-update! filters (lambda (all) (if (null? its) (hash-remove all i) (hash-set all i (filtering first-row (map in-file its)))))))
+                                  counted close-bar!))))))
+  (define counted
+    (signal-map (lambda (i filters all)
+                  (define f (hash-ref filters i #f))
+                  (cond [(not f) ""]
+                        [else
+                         (define rows (- (sheet-rows (signal-peek (list-ref whole i))) (filtering-first f)))
+                         (format "~a of ~a rows" (max 0 (- (sheet-rows (signal-peek (list-ref showing i))) (filtering-first f))) (max 0 rows))]))
+                shown filters sheets))
+  (define (clear-filter!) (signal-update! filters (lambda (all) (hash-remove all (number)))) (signal-set! asking #f))
+  (define (ask-split!)
+    (define cell (sheet-grid-cell (grid-now)))
+    (when cell
+      (define name (string-append "column " (column-letters (column-number (sheet-now) (cdr cell)))))
+      (signal-set! asking
+                   (lambda ()
+                     (split-bar name
+                                (lambda (separator)
+                                  (define s (whole-now))
+                                  (define where (table-at s 0 0))
+                                  (define heading (and (has-headings? s where) (cell-text s 0 (cdr cell))))
+                                  (change! (column-split s (cdr cell) separator heading) "Split Column"))
+                                close-bar!)))))
+  (define (remove-repeated!)
+    (define s (sheet-now))
+    (define chosen (sheet-selection s (grid-now)))
+    (when chosen
+      (define-values (rows _headings?) (rows-to-order s (selection-area chosen) (selection-active chosen)))
+      (define gone (repeated-rows s rows))
+      (unless (null? gone) (change! (rows-gone gone) "Remove Duplicate Rows"))
+      (signal-set! said (case (length gone) [(0) "No row is there twice."] [(1) "1 duplicate row was removed."] [else (format "~a duplicate rows were removed." (length gone))]))))
+  (define (column-menu c)
+    (define (run name)
+      (lambda ()
+        (define chosen (sheet-selection (sheet-now) (grid-now)))
+        (unless (and chosen (<= (area-left (selection-area chosen)) c (area-right (selection-area chosen))))
+          (sheet-grid-go! (grid-now) (if chosen (car (selection-active chosen)) 0) c))
+        ((document-pane-run! p) name)))
+    (list (action 'sort-up "Sort A to Z" #:run (run 'sheet-sort-up))
+          (action 'sort-down "Sort Z to A" #:run (run 'sheet-sort-down))
+          (action 'filter "Filter\u2026" #:run (lambda () (sheet-grid-go! (grid-now) (car (or (sheet-grid-cell (grid-now)) '(0 . 0))) c) (ask-filter!)))
+          menu-separator
+          (action 'insert-left "Insert Column Left" #:run (run 'sheet-column-left))
+          (action 'insert-right "Insert Column Right" #:run (run 'sheet-column-right))
+          (action 'delete "Delete Column" #:run (run 'sheet-delete-columns))))
 
   ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
   (define panes (make-hasheqv))
   (define charts? (signal #t))
   (define (pane-of i)
     (or (hash-ref panes i #f)
-        (let* ([s (list-ref sheets i)] [charts (sheet-charts s)]
+        (let* ([s (signal-peek (list-ref whole i))] [charts (sheet-charts s)]
+               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts)))]
                [made (cond [(null? charts) (grid-of i)]
-                           [(sheet-empty? s) (charts-pane s charts)]
+                           [(sheet-empty? s) its]
                            [else (row #:grow 1 #:align 'stretch
                                       (column #:grow 3 #:align 'stretch (grid-of i))
-                                      (column #:grow 2 #:align 'stretch #:visible? charts? (charts-pane s charts)))])])
+                                      (column #:grow 2 #:align 'stretch #:visible? charts? its))])])
           (hash-set! panes i made)
           made)))
 
-  ;; Says what is chosen in the sheet that shows: here, and to the window for Copy.
+  ;; Says what is chosen in the sheet that shows: here, and to the window for Copy and the menus. While a change is still being read nothing is chosen, as
+  ;; it would be changed at the places of before.
   (define (tell!)
     (define s (sheet-now))
     (define grid (grid-now))
@@ -57,30 +189,42 @@
     (when cell (hash-set! places (number) cell))
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
     (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
-    ((document-pane-chosen! p) (sheet-selection s grid)))
+    (signal-set! said "")
+    ((document-pane-chosen! p) (and (signal-peek changes?) (sheet-selection s grid))))
 
-  (define find (make-finder sheet-now grid-now))
-  (define notes (signal-map (lambda (i) (string-join (sheet-notes (list-ref sheets i)) " ")) shown))
+  (define find (make-finder sheet-now grid-now change!))
+  (define notes (signal-map (lambda (i all) (if (< i (length all)) (string-join (sheet-notes (list-ref all i)) " ") "")) shown sheets))
   (define pane
     (column #:grow 1 #:align 'stretch
             (finder-bar find)
+            (signal-view asking (lambda (make) (if make (make) (row))))
             (row #:padding 6 #:gap 8 #:align 'center
                  (text place #:width 72)
                  (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content))
+                 (text said #:live 'polite)
+                 (text counted #:foreground 'text-2)
                  (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
-                         #:visible? (signal-map (lambda (i) (let ([s (list-ref sheets i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s))))) shown)))
+                         #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s)))))) shown sheets)))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
             (signal-view #:grow 1 shown pane-of)
-            (if (> (length sheets) 1)
-                (tabs (for/list ([s (in-list sheets)]) (tab (sheet-name s) (lambda () (row))))
-                      #:selected shown #:on-change (lambda (i) (signal-set! shown i)) #:name "Sheets")
+            (if (> count 1)
+                (tabs (for/list ([s (in-list (signal-peek sheets))]) (tab (sheet-name s) (lambda () (row))))
+                      #:selected shown #:on-change (lambda (i) (signal-set! asking #f) (signal-set! shown i)) #:name "Sheets")
                 (row))))
   (while-attached! pane
     (lambda ()
-      ((document-pane-commands! p) (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
+      ((document-pane-commands! p)
+       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'cut cut! 'paste paste!
+               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-repeated-rows remove-repeated!))
       (tell!)
-      (signal-observe! shown (lambda (_) (tell!)))))
+      (define stops (for/list ([s (in-list (list* shown changes? showing))]) (signal-observe! s (lambda (_) (tell!)))))
+      (lambda () (for ([stop (in-list stops)]) (stop)))))
   pane)
+
+(define (without-filtered s f)
+  (if f
+      (filtered s (filtering-first f) (for/list ([p (in-list (filtering-pickeds f))]) (condition (picked-column p) (picked-test p) (picked-words p))))
+      s))
 
 ;; Each under the name of the cell that it begins in. One that fills its sheet has all the room.
 (define (charts-pane s charts)
@@ -98,58 +242,3 @@
 
 (define longest 2000)     ; characters of a cell in the line above the table
 (define (one-line s) (string-replace (if (> (string-length s) longest) (string-append (substring s 0 longest) "\u2026") s) "\n" " "))
-
-;; ---- Find -------------------------------------------------------------------------------------------
-
-(struct finder (bar show! next! previous!))
-
-;; Goes from cell to cell in the sheet that shows, and from its end on at its start. A long sheet is searched in pieces, and the window does
-;; what else there is to do between two of them. What is typed meanwhile begins another search, which ends this one.
-(define (make-finder sheet-now grid-now)
-  (define open? (signal #f))
-  (define words (signal ""))
-  (define case? (signal #f))
-  (define said (signal ""))
-  (define any? (signal-map (lambda (w) (not (string=? w ""))) words))
-  (define search-number 0)
-
-  (define (look! from back?)
-    (set! search-number (add1 search-number))
-    (define mine search-number)
-    (define-values (s grid sought) (values (sheet-now) (grid-now) (signal-peek words)))
-    (define (go from round?)
-      (when (= mine search-number)
-        (define found (sheet-search s sought #:from from #:case? (signal-peek case?) #:back? back?))
-        (cond [(vector? found) (call-soon (lambda () (go (cons (vector-ref found 0) (vector-ref found 1)) round?)))]
-              [(pair? found) (signal-set! said (sheet-place-name s (car found) (cdr found)))
-                             (sheet-grid-go! grid (car found) (cdr found))]
-              [round? (signal-set! said "No match")]
-              [else (go (if back? past-the-end '(0 . -1)) #t)])))
-    (cond [(signal-peek any?) (signal-set! said "") (go from #f)]
-          [else (signal-set! said "")]))
-  (define past-the-end '(2000000 . 0))
-  (define (cell-now) (or (sheet-grid-cell (grid-now)) '(0 . -1)))
-  (define (next!) (if (signal-peek any?) (look! (cell-now) #f) (show!)))
-  (define (previous!) (if (signal-peek any?) (look! (cell-now) #t) (show!)))
-  ;; As it is typed, the first match from the chosen cell on, itself too.
-  (define (from-here!) (let ([c (cell-now)]) (look! (cons (car c) (sub1 (cdr c))) #f)))
-
-  (define field
-    (text-field words #:name "Find" #:placeholder "Find" #:width 200
-                #:on-edit (lambda (w) (signal-set! words w) (from-here!)) #:on-enter (lambda (_) (next!))))
-  (define (show!)
-    (signal-set! open? #t)
-    (focus! field)
-    (text-field-select-all! field))
-  (define (hide!)
-    (signal-set! open? #f)
-    (focus! (grid-now)))
-  (finder (column #:visible? open? #:padding 6 #:align 'stretch #:keys (hash 'escape hide!)
-                  (wrap-row #:gap 6
-                            field
-                            (button "Previous" #:enabled? any? #:action previous!)
-                            (button "Next" #:enabled? any? #:action next!)
-                            (checkbox "Match case" #:checked? case? #:on-change (lambda (on?) (signal-set! case? on?) (from-here!)))
-                            (text said #:live 'polite)
-                            (icon-button 'dismiss #:name "Close Find" #:action hide!)))
-          show! next! previous!))

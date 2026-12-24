@@ -16,6 +16,8 @@
   [columns-put (-> sheet? index/c index/c index/c maybe/c)]         ; the first and the last, before another
   [filled (-> sheet? area? (or/c 'down 'right) maybe/c)]            ; from the first row or column of the area, or from the one before it when it has only one
   [table-around (-> sheet? index/c index/c area?)]                  ; the cells that hang together round a place, up to an empty row and an empty column
+  [table-at (-> sheet? index/c index/c area?)]                      ; the same, but all of a CSV file, which is one table
+  [rows-to-order (-> sheet? area? (cons/c index/c index/c) (values area? boolean?))]    ; what a sort is about, given what is selected and the chosen cell; whether headings were left out
   [has-headings? (-> sheet? area? boolean?)]                        ; whether its first row looks like the names of its columns
   [sorted (-> sheet? area? (non-empty-listof (cons/c index/c boolean?)) maybe/c)]      ; by these columns, #t from the largest
   [repeated-rows (-> sheet? area? (listof index/c))]                ; those with the same as one above them, as the file counts
@@ -26,6 +28,7 @@
   [column-split (-> sheet? index/c string? (or/c #f string?) maybe/c)]                 ; what follows each separator into new columns; the words of the first row
   [columns-merged (-> sheet? area? string? maybe/c)]
   [struct condition ([column index/c] [test test/c] [words string?])]                   ; column: the file's
+  [filtered (-> sheet? index/c (listof condition?) sheet?)]          ; the sheet with only the rows that meet all, from this row of the file on
   [rows-without (-> sheet? area? (listof condition?) (listof index/c))]))               ; the file's rows of the area that do not meet all
 (define test/c (or/c 'contains 'contains-not 'is 'is-not 'more 'less 'empty 'not-empty))
 
@@ -151,6 +154,19 @@
     (if (equal? now a) a (grow now))))
 (define (cells-in-row s r left right) (for*/list ([c (in-inclusive-range left (min right (sheet-columns s)))] [found (in-value (cell-at s r c))] #:when found) (list r c found)))
 
+(define (table-at s row column)
+  (if (= (sheet-most-rows s) (sheet-rows s))
+      (area 0 0 (max 0 (sub1 (sheet-rows s))) (max 0 (sub1 (sheet-columns s))))
+      (table-around s row column)))
+;; Several selected rows are sorted as they are; else the whole table, whose headings stay.
+(define (rows-to-order s a active)
+  (define all (table-at s (car active) (cdr active)))
+  (cond
+    [(and (< (area-top a) (area-bottom a)) (not (and (<= (area-top a) (area-top all)) (>= (area-bottom a) (area-bottom all)))))
+     (values (area (area-top a) (area-left all) (min (area-bottom a) (max (area-top a) (area-bottom all))) (area-right all)) #f)]
+    [(has-headings? s all) (values (struct-copy area all [top (add1 (area-top all))]) #t)]
+    [else (values all #f)]))
+
 (define (text-of s r c) (cell-text s r c))
 (define (has-headings? s a)
   (define names (for/list ([c (in-inclusive-range (area-left a) (area-right a))]) (cell-at s (area-top a) c)))
@@ -236,6 +252,9 @@
   (for*/list ([r (in-inclusive-range (area-top a) (min (area-bottom a) (sub1 (sheet-rows s))))]
               #:unless (for/and ([t (in-list tests)]) ((cdr t) r (car t) s)))
     (row-number s r)))
+(define (filtered s first conditions)
+  (define top (visible-index (sheet-hidden-rows s) first))
+  (if (or (null? conditions) (>= top (sheet-rows s))) s (without-rows s (rows-without s (area top 0 (sub1 (sheet-rows s)) 0) conditions))))
 (define ((meets k order) r c s)
   (define-values (test words) (values (condition-test k) (string-trim (condition-words k))))
   (define text (string-trim (text-of s r c)))
