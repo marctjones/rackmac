@@ -135,4 +135,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
   taken out. It has no page numbers, as nothing here knows the pages: the field is marked so that Word fills them in when it opens the file, and a number that Word wrote for a heading is
   kept. One that Word made from its gallery is in a content control and is only shown. While tracking is on it cannot be put in or taken out, and updating it is no tracked change.
-- Next, for contracts and policies: defined terms (#956). And the timing of a long file.
+- Defined terms (#956): found from the words alone each time they are asked for, in English: what stands in quotation marks and is said to mean something, or is named in brackets
+  (`rackmac-docx/terms.rkt`). Defined Terms lists them with how often each is used, those not used and those defined twice too, and goes to the definition; Go to Definition does so from a
+  use. Nothing is marked in the text, and a word with a capital that is defined nowhere is not told.
+- Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).

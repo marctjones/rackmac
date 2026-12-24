@@ -20,6 +20,10 @@
                            #:arguments (list (make-argument 'position number-type #:optional? #t)) #:repeatable? #f
                            #:applies (lambda (ctx) (let ([s (context-selection ctx)]) (and s (heading-of-entry (context-value ctx) (first s)) #t))))
              #:scope here)
+  (add-command! here 'word-terms "&Defined Terms\u2026" "Lists the terms that this document defines and how often each is used, and goes to the definition of the one that is chosen."
+                (lambda (ctx term) (go-to! ctx (word-term-words term) (car (first (word-term-definitions term))))) #f 40 10 #:menu 'word-references
+                #:arguments (list (make-argument 'term word-term-type #:prompt "Defined term")))
+  (add-command! here 'word-definition "&Go to Definition" "Goes to where the term here is defined." definition! #f 40 20 #:menu 'word-references)
   (add-command! here 'word-footnote "Insert &Footnote\u2026" "Puts a footnote at the caret." footnote! "Mod+Alt+F" 30 10 #:menu 'word-references
                 #:arguments (list (make-argument 'words string-type #:prompt "Footnote")))
   (add-command! here 'word-edit-footnote "&Edit Footnote\u2026" "Changes the words of the footnote or endnote here." edit-note! #f 30 20 #:menu 'word-references
@@ -50,7 +54,18 @@
   (remake! ctx "Table of Contents" (lambda (bytes) (contents-added bytes at))))
 (define (go-to-entry! ctx position)
   (define heading (or (heading-of-entry (context-value ctx) (or position (first (context-selection ctx)))) (error "This is no entry of a table of contents.")))
-  (void (run-named-command 'go-to-heading ctx (apply outline-entry heading))))
+  (go-to! ctx (second heading) (third heading)))
+(define (go-to! ctx title place) (void (run-named-command 'go-to-heading ctx (outline-entry 1 title place))))
+
+;; ---- defined terms ---------------------------------------------------------------------------------------
+
+(define (definition! ctx)
+  (define terms (terms-in (context-value ctx)))
+  (when (null? terms) (error "This document defines no terms: it has none in quotation marks that are said to mean something."))
+  (define at (first (context-selection ctx)))
+  (define its (findf (lambda (t) (for/or ([p (in-list (append (word-term-uses t) (word-term-definitions t)))]) (<= (car p) at (cdr p)))) terms))
+  (unless its (error "The word here is not a term that this document defines."))
+  (go-to! ctx (word-term-words its) (car (first (word-term-definitions its)))))
 
 ;; ---- footnotes -----------------------------------------------------------------------------------------
 

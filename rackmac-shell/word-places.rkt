@@ -1,7 +1,7 @@
 #lang racket/base
-;; What the person chooses from in a Word document: the headings and numbered paragraphs that a cross-reference can be to. docx.rkt offers it to parts.
+;; What the person chooses from in a Word document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-definitions docx-labels open-docx)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels open-docx)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope->string [document? text?]))
 (provide
  (contract-out
@@ -9,7 +9,11 @@
   [definitions-of (-> bytes? any/c)]
   ;; at: the place of its break.
   [struct word-place ([at exact-nonnegative-integer?] [title string?])]
-  [word-place-type any/c]))
+  [word-place-type any/c]
+  ;; definitions, uses: places, (from . to) each.
+  [struct word-term ([words string?] [definitions list?] [uses list?])]
+  [word-term-type any/c]
+  [terms-in (-> any/c (listof word-term?))]))      ; of a document
 
 ;; The definitions of a file are read once, for as long as somebody has its bytes.
 (define definitions (make-weak-hasheq))
@@ -62,3 +66,27 @@
   #:contract word-place? #:noun "heading or numbered paragraph" #:examples (list (word-place 7 "1. Payment"))
   #:candidates (lambda (ctx) (let ([v (context-value ctx)]) (if (text? v) (places-in v) '())))
   #:doc "A heading or a numbered paragraph of the Word document in front.")
+
+;; ---- defined terms ----------------------------------------------------------------------------------------
+
+(struct word-term (words definitions uses)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title t)
+     (define n (length (word-term-uses t)))
+     (string-append "\u201C" (word-term-words t) "\u201D"
+                    (if (> (length (word-term-definitions t)) 1) (format ", defined ~a times" (length (word-term-definitions t))) "")
+                    (cond [(zero? n) ", not used"] [(= n 1) ", used once"] [else (format ", used ~a times" n)])))
+   (define (present-text t) (word-term-words t))])
+
+;; What is deleted as a tracked change defines and uses nothing.
+(define (terms-in document)
+  (define words (string-copy (rope->string (document-text document))))
+  (for* ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'deleted) [i (in-range (first p) (second p))] #:unless (char=? (string-ref words i) #\newline))
+    (string-set! words i #\u200B))
+  (for/list ([t (in-list (defined-terms words))]) (word-term (defined-term-words t) (defined-term-definitions t) (defined-term-uses t))))
+
+(define-presentation-type word-term
+  #:contract word-term? #:noun "defined term" #:examples (list (word-term "Agreement" '((5 . 14)) '()))
+  #:candidates (lambda (ctx) (let ([v (context-value ctx)]) (if (text? v) (sort (terms-in v) string-ci<? #:key word-term-words) '())))
+  #:doc "A word or a name that the Word document in front defines.")

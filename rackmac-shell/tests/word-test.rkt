@@ -5,7 +5,7 @@
          (only-in "../../rally/main.rkt" document-save! signal-peek) (only-in "../../rally/test.rkt" current-file-choice)
          (only-in "../../rally/editor.rkt" sel-range-from selection-main selection-single)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-ref) (only-in "../word-places.rkt" word-place-type)
+         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-ref) (only-in "../word-places.rkt" word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
          (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
@@ -731,6 +731,22 @@
   (run! view 'undo)
   (check-true (string-contains? (text-in view) "\n(b)\ton time\nEnd of Contract\nTerms\n"))
   (save-and-check! view "contents.docx")
+  (close-all!))
+
+(test-case "defined terms are listed, and one goes to where it is defined"
+  (define view (opened "terms.docx" (docx-bytes (string-append (p (r "This (the \u201C") (r "Agreement" "<w:b/>") (r "\u201D) binds each Party.")) (p (r "\u201CParty\u201D means one who signs. \u201CFee\u201D means a sum."))))))
+  (define (titles) (map present-title ((presentation-type-candidates word-term-type) (make-context (current-workspace) #:view view #:source 'menu))))
+  (check-equal? (titles) '("\u201CAgreement\u201D, not used" "\u201CFee\u201D, not used" "\u201CParty\u201D, used once"))
+  (define (caret) (sel-range-from (selection-main (view-state-selection (hash-ref (workspace-views (current-workspace)) view)))))
+  (define-values (use _to) (place view "Party."))
+  (command! view (+ use 2) (+ use 2) 'word-definition)
+  (check-equal? (caret) (caar (regexp-match-positions #rx"Party\u201D" (text-in view))))
+  (command! view 0 0 'word-terms (last ((presentation-type-candidates word-term-type) (make-context (current-workspace) #:view view #:source 'menu))))
+  (check-equal? (caret) (caar (regexp-match-positions #rx"Party\u201D" (text-in view))))
+  (check-exn #rx"not a term" (lambda () (command-on! view "signs" 'word-definition)))
+  (command! view 0 0 'word-track-changes)
+  (delete! view "each Party")
+  (check-equal? (last (titles)) "\u201CParty\u201D, not used")
   (close-all!))
 
 (test-case "Backspace and Delete go over what stays, and what is typed goes on after it"

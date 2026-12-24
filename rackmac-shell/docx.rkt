@@ -5,7 +5,7 @@
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "word-places.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (provide
- paragraph-numbers word-place-at word-place-type
+ paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  (contract-out
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown.
   [read-docx (-> bytes? (or/c string? (cons/c string? list?)))]
