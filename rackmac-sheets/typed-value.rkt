@@ -1,10 +1,11 @@
 #lang racket/base
 ;; What a text that somebody types in a cell of Excel's becomes: a number, a date, yes or no, a formula or a text, and the number format that it asks for.
 ;; As in Excel, but that a number with zeros before it, or with more digits than Excel keeps, stays the text that it is.
-(require racket/contract/base racket/list racket/string "kinds.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "scan.rkt")
+(require racket/contract/base racket/list racket/string "kinds.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "scan.rkt" "sheet.rkt")
 (provide
  (contract-out
   ;; format: the one that the cell has. Gives the value, the formula or #f, and the code of a number format, or #f to leave the cell's own.
+  [text-to-edit (-> sheet? exact-nonnegative-integer? exact-nonnegative-integer? string?)]      ; what a person edits in a cell: typed again it gives the same
   [typed-value (-> string? number-format? #:date1904? boolean? (values (or/c #f real? string? symbol?) (or/c #f string?) (or/c #f string?)))]))
 
 (define most-characters 32767)
@@ -24,12 +25,12 @@
      (when problem (raise-user-error problem))
      (values '? formula #f)]
     [(member (string-upcase t) '("TRUE" "FALSE")) (values (string->symbol (string-upcase t)) #f #f)]
+    [(day-in t format date1904?) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
+    [(time-in t) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
     [(regexp-match? #px"^[-+]?0[0-9]" t) (text)]                              ; 00123 is a number of something, and no quantity
     [(> (string-length (regexp-replace* #px"^[-+]?0*|[^0-9]" (regexp-replace #px"[eE].*$" t "") "")) 15) (text)]
     ;; 47 1234 5678 is a telephone number, and 1 234 567 is not
-    [(and (regexp-match? #px"[0-9][ '\u00A0\u202F]+[0-9]" t) (not (regexp-match? #px"^[^0-9]*[0-9]{1,3}(?:[ '\u00A0\u202F][0-9]{3})+(?:[.,][0-9]+)?[^0-9]*$" t)) (not (time-in t)) (not (day-in t format date1904?))) (text)]
-    [(day-in t format date1904?) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
-    [(time-in t) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
+    [(and (regexp-match? #px"[0-9][ '\u00A0\u202F]+[0-9]" t) (not (regexp-match? #px"^[^0-9]*[0-9]{1,3}(?:[ '\u00A0\u202F][0-9]{3})+(?:[.,][0-9]+)?[^0-9]*$" t))) (text)]
     [(written-number t)
      => (lambda (n)
           (define decimals (let ([m (regexp-match #px"[.,]([0-9]+)[^0-9]*$" t)]) (if (and m (not (= (string-length (cadr m)) 3))) "0.00" "0")))
@@ -91,6 +92,21 @@
   (and (< mi 60) (< se 60) (if half (<= 1 h 12) (< h 24))
        (cons (exact->inexact (/ (+ (* 3600 (if half (+ (remainder h 12) (if (string=? half "pm") 12 0)) h)) (* 60 mi) se) 86400))
              (string-append "h:mm" (if (fourth m) ":ss" "") (if half " AM/PM" "")))))
+
+;; A formula, or the whole value; a day as it shows, or as 2026-03-04 where the format leaves something of it out.
+(define (text-to-edit s r c)
+  (define found (cell-at s r c))
+  (define v (and found (not (cell-formula found)) (cell-value found)))
+  (define format (look-format (look-of s found)))
+  (cond
+    [(and (real? v) (date-format? format))
+     (define shown (cell-text s r c))
+     (define-values (again _formula _code) (typed-value shown format #:date1904? (sheet-date1904? s)))
+     (cond [(and (real? again) (= again v)) shown]
+           [else
+            (define whole (cell-content s r c))
+            (if (< 0 v 1) (last (string-split whole)) (string-replace whole " 00:00:00" ""))])]
+    [else (cell-content s r c)]))
 
 ;; Names of functions and places in capitals, and the newer functions with what Excel writes before them.
 (define newer '("XLOOKUP" "XMATCH" "IFS" "SWITCH" "TEXTJOIN" "CONCAT" "MAXIFS" "MINIFS" "IFNA" "XOR" "DAYS" "FILTER" "SORT" "SORTBY" "UNIQUE" "SEQUENCE" "LET" "LAMBDA"

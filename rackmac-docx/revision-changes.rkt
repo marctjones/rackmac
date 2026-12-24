@@ -20,7 +20,9 @@
           [changed-rpr (-> (or/c #f x?) (or/c #f x?) state/c x?)]
           [changed-paragraph (-> para? (or/c #f x?) state/c para?)]
           ;; Without the marks for where something was moved, once nothing in the document is moved.
-          [without-idle-moves (-> docx? docx?)]))
+          [without-idle-moves (-> docx? docx?)]
+          ;; The attributes of a change of this state, with an id of its own.
+          [attributes (-> state/c list?)]))
 
 (define (deletion? k) (and (rev? k) (memq (rev-kind k) '(del moveFrom)) #t))
 (define (width kids) (for/sum ([u (in-list (measure-kids kids '()))]) (unit-w u)))

@@ -6,7 +6,7 @@
 ;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
 (require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "table-changes.rkt" "tracked.rkt")
-(provide typed paragraph-end changeable? deletable whole-stretches dressed)
+(provide typed paragraph-end changeable? deletable whole-stretches ranges-in dressed)
 
 ;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
 (define (typed e document)

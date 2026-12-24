@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Text documents of other programs, to read: they look as a Word document does, and nothing in them can be changed.
 (require racket/list rackmac/editor rackmac/shell rackmac/text rackmac/to-read "look.rkt")
-(provide add-texts-to-read! link-in)
+(provide add-texts-to-read!)
 
 (define (add-texts-to-read!)
   (for ([f (in-list texts-to-read)])
@@ -35,5 +35,5 @@
 
 (define (link-in record place)
   (define document (document-record-value record))
-  (for/first ([p (in-list (property-set-in (document-properties document) place (add1 place)))] #:when (eq? (third p) 'link))
-    (document-link (first p) (second p) (fourth p) (rope-ref-string (document-text document) (first p) (second p)))))
+  (define p (link-of document place))
+  (and p (document-link (first p) (second p) (fourth p) (rope-ref-string (document-text document) (first p) (second p)))))
