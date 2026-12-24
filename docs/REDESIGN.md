@@ -360,6 +360,10 @@ operation needs. The kernel, which enters the part at every call, checks the cal
 documents, as a Hurd server is told by the kernel who sent a message. The provider of documents sees every open document. The approval prompt for
 replacing it says so (3.4).
 
+**A grant for one document.** Rule 1 of 3.4 hands a command that document and not its name, and only the kernel makes grants. So the documents part asks
+the kernel for a handle to one of its documents. The kernel makes it, good for that service only, and never reads what it stands for; the documents part
+alone can say which document it is.
+
 **Order.** Commits are one at a time: the documents part runs them on the loop, and the cell's swap refuses a second writer that started from an older
 value, so two commits cannot be woven together unseen.
 
@@ -391,7 +395,9 @@ documents part, then the history part, then the rest. Settings are a document of
 
 If the new part fails, is ended three times, or the person says so, the shipped part takes the cell back: it starts from the value from before and plays
 the kept calls again, which it can because changes are data and applying one is pure. The person sees what was played again. What that cannot mend is a
-change that only the faulty part could have made sense of. Safe mode always starts with the shipped documents and history parts. A changed part of the
+change that only the faulty part could have made sense of. Later changes were made against the faulty part's values, so a change that no longer fits
+is refused when played again, and the person is shown which. **A trial ends** when the person accepts, at the latest when Rackmac is quit, where the
+person is asked; the kept calls are dropped then. While it runs, the list is bounded by a count, and at the bound the person is asked to accept or go back. Safe mode always starts with the shipped documents and history parts. A changed part of the
 person's own that is loaded again (3.10) is on trial the same way.
 
 **Rejected: the shipped part running beside every replacement, checking it at each key.** It doubles the work on the typing path for something the kept
@@ -506,7 +512,7 @@ From the documents and the list of files. The code was not read line by line.
 |---|---|
 | PRODUCT, DATA-IDIOMS, RICH-TEXT-DESIGN | Stay |
 | ARCHITECTURE | Rewritten round the eight concepts |
-| KERNEL | §9 (owners) is rewritten; §3.6 and §3.7 move out; the rest stays |
+| KERNEL | §9 (owners) is rewritten; §3.6 and §3.7 move out, and so does what it says of the store, transactions and history, which become the documents and history parts; the rest stays |
 | TRUST | The layers go (§3, §4, §6, §7). The manifest, the broker, the paths and the part language stay, and now hold for every part |
 | SERVICES | A service stays a contract, a name and a default. §5, who may provide one, becomes "a part with that grant" |
 | PRESENTATIONS | Stays, with spans as the contract and §7.5 changed |
