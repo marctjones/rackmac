@@ -5,7 +5,13 @@
 (provide
  (contract-out
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)])]
-  [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]))
+  [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]
+  [struct key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]
+  [struct key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]
+  [struct menu-heading ([name symbol?] [title string?])]
+  [struct offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)]
+                   [group real?])]
+  [struct menu-section ([title string?] [entries list?])]))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f.
 (struct candidate (key title detail) #:transparent)
@@ -13,3 +19,30 @@
 ;; What the service `picker` is asked. title: what is picked, for a heading. prompt: for the field that is typed in. problem: what was
 ;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate.
 (struct pick-request (title prompt problem candidates typed?) #:transparent)
+
+;; ---- keys -------------------------------------------------------------------------------------------
+
+;; The service `keys` is a procedure of a state and the rows that are bound where the person is. It gives what each key does from that
+;; state, as a hash from a key, such as "Mod+K", to a key-step. 'other stands for each key that types or moves and is not in the hash;
+;; without it those do what they always do. It is asked when the state or the rows change, and not at each key: so a key that is
+;; pressed waits for no part. The state is #f at the start, and else whatever the provider said, which has to be plain data; one that it
+;; does not know, as after another provider, it takes for #f.
+
+;; keys: one key, or several in a row. shown: the same, as this system writes keys. title: of the command they run.
+(struct key-row (keys shown title) #:transparent)
+;; state: the one after this key. keys: those of the row that is run, or #f. hint: what the status line says then, or #f.
+(struct key-step (state keys hint) #:transparent)
+
+;; ---- menus and the toolbar --------------------------------------------------------------------------
+
+;; The service `menus` has two operations. `menu-bar` takes the menu-headings and everything offered in them, and gives a list of
+;; menu-sections. `context-menu` takes what is offered at a click and gives a list of entries. The service `toolbar` is a procedure that
+;; takes what is offered and gives a list of entries, without menus. An entry is the key of something offered, 'separator, or a
+;; menu-section, which is a menu inside the menu. All that is offered comes in order: by menu, group and place.
+
+;; A menu that the registry names. title: with & before its letter.
+(struct menu-heading (name title) #:transparent)
+;; key: tells it from the others offered at the same time, and nothing more. name: of the command, the documents' action, the editing
+;; command or the panel. menu: the name of the menu it asks to be in, or #f. group: those with the same number belong together.
+(struct offered (key kind name title menu group) #:transparent)
+(struct menu-section (title entries) #:transparent)

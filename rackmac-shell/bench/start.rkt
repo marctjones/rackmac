@@ -37,7 +37,8 @@
 (until "the first frame" (lambda () (positive? (frames))))
 (define framed (now))
 (when launched (row "modules, parts, window, all" (- required launched) (- loaded required) (- framed loaded) (- framed launched)))
-(unless (registry-lookup 'service 'picker) (error 'start "the picker did not load: ~s" (map report-message (recent-reports 9))))
+(for ([service (in-list '(picker keys menus toolbar))])
+  (unless (registry-lookup 'service service) (error 'start "nothing provides ~a: ~s" service (map report-message (recent-reports 9)))))
 (for ([_ 10]) (step!))
 
 (define (its-length) (rope-length (document-text (document-record-value (view-record (signal-peek workspace-signal) view)))))
@@ -90,6 +91,16 @@
         <))
 (until "typing" (lambda () (= (its-length) (+ before-typing 400))))
 (row "a key in the document: 50%, 99%" (list-ref keys 200) (list-ref keys 395))
+;; A key that is bound: Undo and Redo of all that was typed, by turns, to the end of the step that shows it.
+(define bound-keys
+  (sort (for/list ([i (in-range 200)])
+          (define start (now))
+          (headless-window-key! window #\z #:mods (if (even? i) '(meta) '(meta shift)))
+          (run-host-step! #:timeout 0)
+          (- (now) start))
+        <))
+(until "Undo and Redo" (lambda () (= (its-length) (+ before-typing 400))))
+(row "Undo or Redo by its key: 50%, 99%" (list-ref bound-keys 100) (list-ref bound-keys 197))
 
 (for ([r (in-list (recent-reports 50))]) (eprintf "  ~a ~a: ~a\n" (report-level r) (report-subject r) (report-message r)))
 (exit 0)

@@ -5,10 +5,10 @@
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
-                  document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
-                  window-closed? window-to-front! window?)
+                  document-set-tab-title document-set-leave! open-document-set-window quit-application! set-property! signal-map signal-observe! signal-peek
+                  window-close! window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
-         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
+         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -59,6 +59,13 @@
 
 (define shell #f)
 
+;; Once the person has saved or given up what is not saved.
+(define (restart!)
+  (document-set-leave! files (lambda ()
+                               (start-again-after!)
+                               (window-close! shell)
+                               (quit-application!))))
+
 ;; Opens the window, or brings the open one to the front.
 (define (open-shell!)
   (cond
@@ -66,12 +73,12 @@
     [else
      (keep-session!)
      (set! shell
-           (open-document-set-window files (tell-input-observers!
+           (open-document-set-window files (hear-stop! (tell-input-observers!
                                             (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
-                                                    (picker-layer)))
+                                                    (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
                                      ;; before the set takes the documents out of the workspace
                                      #:on-close (lambda () (end-session! shell))))
-     (install-menus! #:documents (file-entries))])
+     (install-menus! #:documents (file-entries) #:always (list (ways-out-menu #:restart! restart!)))])
   shell)

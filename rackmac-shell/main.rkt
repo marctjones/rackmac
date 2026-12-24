@@ -8,7 +8,7 @@
   (require (only-in racket/list partition)
            (only-in "../rally/main.rkt" document-set-ids keep-settings! offer-recovery! run-application signal-peek)
            (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-paths)
-           "approvals.rkt" "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "start.rkt" "window.rkt"
+           "approvals.rkt" "files.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "settings-window.rkt" "start.rkt" "stop.rkt" "window.rkt"
            (only-in "host.rkt") (only-in "kinds/markdown.rkt"))   ; which register what they add
   (define-values (flags paths-given)
     (partition (lambda (a) (equal? a "--safe")) (vector->list (current-command-line-arguments))))
@@ -37,4 +37,5 @@
           [(null? (signal-peek (document-set-ids files))) (new-file!)])
     (ask-about-parts! questions #:owner (open-shell!)))
   (void (run-application open #:id "cl.skpt.rackmac" #:name application-name #:settings (settings-action open-shell!)
-                         #:files paths-given)))
+                         #:files paths-given))
+  (start-again-if-asked!))
