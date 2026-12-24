@@ -26,16 +26,18 @@
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
 ;;   list-level                       from 1, on one that has a number or a bullet
 ;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
-;;   word-paragraph                   which one of the file's it is; one inside a content control or a table in a cell has none
+;;   word-paragraph                   which one of the file's it is, or 'new for one made since. A break without it ends what write.rkt cannot
+;;                                    change: what is in a content control or in a table in a cell, has a content control in it, or part of a field
 ;;   word-style                       the style's id
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
 ;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
 (require racket/contract/base racket/list racket/string
-         "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt")
+         "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "ops.rkt" paragraph-length))
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
-          [docx->text (-> docx? word-text?)]))
+          [docx->text (-> docx? word-text?)])
+         run-properties alignment highlights)       ; for write.rkt
 
 (struct word-text (string settings) #:transparent)
 
@@ -206,10 +208,20 @@
                                    (and its (eq? (placed-merge its) 'continue) (= (placed-span its) (placed-span c)))))))
       1))
 
+;; The paragraphs of the body and of its tables' cells: not those in a table in a cell, nor any in a content control.
+(define (own-paragraphs blocks)
+  (append* (for/list ([b (in-list blocks)])
+             (cond [(para? b) (list b)]
+                   [(tbl? b) (for*/list ([r (in-list (tbl-kids b))] #:when (row? r) [c (in-list (row-kids r))] #:when (cell? c)
+                                         [p (in-list (cell-kids c))] #:when (para? p))
+                               p)]
+                   [else '()]))))
+
 ;; ---- the document ------------------------------------------------------------------------------------
 
 (define (docx->text d)
   (define f (docx-formatting d))
+  (define own (for/hasheq ([p (in-list (own-paragraphs (docx-body d)))]) (values p #t)))
   (define b (make-builder))
   (define-values (its-numbering next-label!) (make-numbering (formatting-numbering f) (part-root d "styles")))
   (define targets       ; relationship id -> where it goes, a part's name when it is in the file
@@ -265,6 +277,8 @@
     (define number (and list-id (next-label! list-id level)))
     (define first-line? #t)
     (define line-from (builder-at b))
+    (define paragraph-from (builder-at b))
+    (define whole? #t)            ; whether its fields begin and end in it, and it has no content control
     (define mark-rpr (and (para-ppr p) (x-kid (para-ppr p) 'w:rPr)))
 
     (define (end-line! last?)
@@ -292,7 +306,7 @@
       (say! 'word-tabs (let ([l (its 'tabs '())]) (and (pair? l) l)))
       (cond
         [last?
-         (say! 'word-paragraph (para-id p))
+         (when (and whole? (null? fields) (hash-ref own p #f) (= (- at paragraph-from) (paragraph-length p))) (say! 'word-paragraph (para-id p)))
          (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
          (say! 'ends ends)
          (for ([m (in-list (if mark-rpr (x-elements mark-rpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
@@ -335,7 +349,7 @@
             (when (and form (x-kid form 'w:checkBox)) (object! '(form-checkbox . #f) #f properties around))
             (set! fields (cons (field 'code "") fields))]
            [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
-           [("end") (when (pair? fields) (set! fields (rest fields)))])]
+           [("end") (if (pair? fields) (set! fields (rest fields)) (set! whole? #f))])]
         [(w:instrText)
          (when (and (pair? fields) (eq? (field-phase (first fields)) 'code))
            (set-field-code! (first fields) (string-append (field-code (first fields)) (x-text e))))]
@@ -365,7 +379,7 @@
                        [else around]))]
           [(not (x? i)) (void)]
           [(memq (x-name i) '(w:commentRangeStart w:commentRangeEnd)) (comment-mark! i)]
-          [(contents i) => (lambda (inside) (inlines! (map x->inline (filter x? inside)) around))]
+          [(contents i) => (lambda (inside) (set! whole? #f) (inlines! (map x->inline (filter x? inside)) around))]
           [(memq (x-name i) markers) (void)]
           [else (define c (classify-inline i))
                 (object! c (if (eq? (car c) 'equation) (x-text i) (cdr c)) (run-properties-of p #f table-style) around)])))
