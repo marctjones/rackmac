@@ -156,7 +156,7 @@
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
 ;; takes, or #f. run!: runs a command that the same part registered, given its name and its arguments, as the
-;; person's own act: a change to the document is one. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
+;; person's own act: a change to the document is one. It gives 'done, 'running when it takes longer, or what became of it, and the person is told why. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
 ;; element that has the keyboard, once, for the keys and the menu there.
 (struct document-pane (view value derived chosen! run! commands! attach!))
 

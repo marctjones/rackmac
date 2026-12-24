@@ -7,19 +7,23 @@
          "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" "slide-text.rkt")
 (provide
  (contract-out
-  ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!.
-  [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?))) void?)]
+  ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!. hints?: whether a placeholder
+  ;; that nobody filled in says so.
+  [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
   ;; A line of the program's own words, in the middle of so much room.
   [paint-words! (-> gfx? string? string? real? real? void?)]))
 
-(define (paint-slide! g s width height #:picture-of picture-of #:find [find #f])
+(define (paint-slide! g s width height #:picture-of picture-of #:find [find #f] #:hints? [hints? #f])
   (define attrs (slide-attrs s))
   (gfx-set-smoothing! g 'smoothed)
   (fill-rect! g "#ffffff" 0 0 width height)
   (guarded (lambda () (fill! g (hash-ref attrs 'background #f) (box-steps width height) 0 0 width height picture-of)))
   (for ([f (in-list (append (hash-ref attrs 'under '()) (slide-frames s)))])
-    (guarded (lambda () (paint-frame! g f picture-of find)))))
+    (guarded (lambda ()
+               (define hint (and hints? (hash-ref (frame-attrs f) 'hint #f)))
+               (define b (frame-box f))
+               (if hint (paint-instead! g hint (rect-x b) (rect-y b) (rect-w b) (rect-h b)) (paint-frame! g f picture-of find))))))
 
 ;; What cannot be drawn is left out, and the rest of the slide stays.
 (define (guarded draw)

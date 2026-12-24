@@ -125,13 +125,13 @@
 ;; ---- a slide as a picture ---------------------------------------------------------------------------
 
 ;; A slide so many device pixels wide, and whether it has all its pictures. picture-of: as slide-picture! gives them, for a width in those pixels.
-(define (slide->picture v i wide picture-of find)
+(define (slide->picture v i wide picture-of find [hints? #f])
   (define scale (/ wide (shown-slides-width v)))
   (define whole? #t)
   (define picture
     (render-picture (inexact->exact (ceiling (shown-slides-width v))) (inexact->exact (ceiling (shown-slides-height v)))
                     (lambda (g)
-                      (paint-slide! g (nth v i) (shown-slides-width v) (shown-slides-height v) #:find find
+                      (paint-slide! g (nth v i) (shown-slides-width v) (shown-slides-height v) #:find find #:hints? hints?
                                     #:picture-of (lambda (name points)
                                                    (define-values (p all?) (picture-of name (* scale points)))
                                                    (unless all? (set! whole? #f))
@@ -188,7 +188,7 @@
          (slide-pictures-wanted! pictures el (slide-picture-names (nth v i)))
          (define rx (and (not (string=? words "")) (finder words (property el 'case?))))
          (define-values (picture whole?)
-           (slide->picture v i (max 1 (* scale its-w)) (lambda (name wide) (slide-picture! pictures name wide)) (and rx (lambda (text) (regexp-match-positions* rx text)))))
+           (slide->picture v i (max 1 (* scale its-w)) (lambda (name wide) (slide-picture! pictures name wide)) (and rx (lambda (text) (regexp-match-positions* rx text))) (and (property el 'on-shape) #t)))
          (vector key picture whole?)]))
     (put! el 'kept now)
     (draw-image-scaled! g (vector-ref now 1) x y its-w its-h)

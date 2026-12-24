@@ -4,7 +4,7 @@
 (require racket/contract/base
          (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-set! text-area)
          (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
-         (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-descendants element-root-of event-type
+         (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-type
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "slide-view.rkt")
@@ -85,17 +85,19 @@
   (define shown? (signal #f))
   (define its-font (signal (font #:size 16)))
   (define field (text-area words #:name hint #:font its-font #:on-change on-change #:keys (hash 'escape on-leave) #:grow 1))
-  (define el (stage large (leaving-element field #:visible? shown? #:on-leave on-leave) #:grow grow))
-  (hash-set! editors el (lambda (frame)
+  (define holder (leaving-element field #:visible? shown? #:on-leave on-leave))
+  (define el (stage large holder #:grow grow))
+  (hash-set! (element-data el) 'show! (lambda (frame)
+                          ;; the slide gets the keyboard back, unless the person has gone elsewhere with it
+                          (when (and (not frame) (keyboard-in? holder)) (focus! large))
                           (when frame (signal-set! its-font (font-of large el frame)))
                           (signal-set! shown? (and frame #t))
                           (set-property! el 'where (and frame (frame-box frame)))
                           (when frame (focus! field))))
   el)
-(define editors (make-weak-hasheq))
 (define (slide-editor-show! el place)
   (define large (car (element-children el)))
-  ((hash-ref editors el) (and place (shown-slide-shape (property large 'shown) (property large 'index) place))))
+  ((hash-ref (element-data el) 'show!) (and place (shown-slide-shape (property large 'shown) (property large 'index) place))))
 
 ;; About as large as the words on the slide are.
 (define (font-of large el frame)

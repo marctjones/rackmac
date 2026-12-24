@@ -112,7 +112,8 @@
                  (handed (lambda (name . arguments)
                            (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
-                           (apply run-from-window! view name #:source 'key arguments)))
+                           (with-handlers ([exn:fail? (lambda (e) (arrange! (message-change (make-message (exn-message e) #:level 'error))) 'failed)])
+                             (apply run-from-window! view name #:source 'key arguments))))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
                  (handed attach!)))
 

@@ -59,7 +59,6 @@
     (define words (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)))
     (writer-open! shape-writer (and words (cons (name-now) place)) (or words ""))
     (slide-editor-show! editor (and words place))
-    (unless words (when (signal-peek editing?) (focus! large)))
     (signal-set! editing? (and words #t)))
   (define editing? (signal #f))
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
