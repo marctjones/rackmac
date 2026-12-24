@@ -104,6 +104,7 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
+       (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{change-listener} "a symbol" @elem{a procedure of a @tt{commit}} @tt{(documents read)})
        (list @tt{change-filter} "a symbol" @elem{a procedure of an @tt{edit} and the document's value, that gives a change, or @tt{#f} to refuse it}
@@ -147,14 +148,19 @@ With @tt{read-only?} the document can be looked at and not changed.}
            [#:rebase rebase (-> any/c any/c any/c) (lambda (_change _over) #f)]
            [#:examples examples list? '()]
            [#:files files (listof string?) '()]
-           [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]) document-kind?]{
+           [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
+           [#:keeps-file? keeps-file? boolean? #f]
+           [#:read-only? read-only? boolean? #f]) document-kind?]{
 A kind of document whose value is the part's own plain data. It has other arguments than the procedure of the same name in the kernel's manual.
 @itemlist[
  @item{@tt{apply} is given a change and the value, and gives the new value and the change that takes it back.}
  @item{@tt{present} gives the value as text, and @tt{encode} and @tt{decode} write and read a file.}
  @item{@tt{rebase} is given two changes made to the same value, and gives the first as it is after the second, or @tt{#f} when they cannot both be made.}
  @item{The empty value and every example are shown, written and read again when the kind is made. What comes back has to be the same, unless
-       @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}]}
+       @tt{round-trip} is @racket['lossy]. A kind that fails this is refused.}
+ @item{With @tt{keeps-file?} the bytes of the file are kept: @tt{encode} is given the data and those bytes, or @tt{#f} for a document in no file yet, and
+       both procedures may give a string that says why it cannot be done.}
+ @item{With @tt{read-only?} the document can be looked at and not changed.}]}
 
 @defproc[#:link-target? #f (kind-value? [v any/c]) boolean?]{Whether @tt{v} is a value of a kind made with @tt{make-document-kind}.}
 @defproc[#:link-target? #f (kind-value-data [v kind-value?]) any/c]{The part's data in it.}

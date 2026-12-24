@@ -57,10 +57,15 @@ sheet looks to Excel, and are reported to Rally's project. The reader has the bo
 
 ## 6. The steps, and where the work stands
 
-| | Step | What Marc sees |
-|---|---|---|
-| 1 | The library's table and CSV reader, the door `document-view`, the part with its table | **Opens a CSV file as a table**; selects, copies, finds; Show as Text |
-| 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results |
-| 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel |
-| 4 | Typing in a CSV cell, which edits the text | |
-| 5 | Typing in an Excel cell and saving, with every untouched part of the file as it was; then formulas (#735) | |
+| | Step | What Marc sees | |
+|---|---|---|---|
+| 1 | The library's table and CSV reader, the door `document-view`, the part with its table | **Opens a CSV file as a table**; selects, copies, finds; Show as Text | In `develop`, not tried |
+| 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results | In `develop`, not tried |
+| 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel | |
+| 4 | Typing in a CSV cell, which edits the text | | |
+| 5 | Typing in an Excel cell and saving, with every untouched part of the file as it was; then formulas (#735) | | |
+
+On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. **Nobody has opened a file with them**, no test has run, and no time or memory was measured, so how a large
+file behaves is not known. The tests are written, in `rackmac-sheets/tests/`; there are none for the part and the window's side.
+
+Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.

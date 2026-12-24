@@ -132,6 +132,9 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
 `(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. It takes and gives bytes, and never a path.
 
+`rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows
+one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
+
 ### What a part adds to the window (#975)
 
 Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.
@@ -141,6 +144,7 @@ Every part may add these, with nothing asked for but what the last column says. 
 | `panel` | `(panel title place content)`: a view, or a procedure that gives a value whose parts are rows. The View menu lists it | `(view elements)` for a view of elements. For rows with a `#:type`, that the part may run the type's default command. Only the window's own panels have a procedure for the type |
 | `menu`, `menu-item`, `toolbar-item` | `menu-title`, `menu-item`, `toolbar-item` | That the part may run the command: its own, registered before, one that is open, or one it was given to call. The picture is one of Rally's |
 | `status-segment` | `status-segment` | The same, for the command that a click runs |
+| `document-view` | A procedure from a `document-pane` to an element view: it shows the documents of a kind, given with `#:scope (in-kind 'name)`, in place of the text editor | `(documents read)`, and `(view elements)` for what it makes |
 | `settings-item` | `settings-item` | That the setting is the part's own. Only the window's own lines have a button |
 
 - A procedure in one of these runs as the part, with the limit of a callback, and sees the document in front and no other, as a command does.

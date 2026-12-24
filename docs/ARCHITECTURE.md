@@ -116,7 +116,7 @@ The rules, examples and checks for each row are in [DATA-IDIOMS.md](DATA-IDIOMS.
 | `rackmac-elements` | what a part may draw with | the kernel, Rally |
 | `rackmac-parts` | the parts that come with Rackmac, in `#lang rackmac/part` | only what any part may |
 | `rackmac-shell` | the window, and everything in it that is not a part yet | all of the above |
-| `rackmac-markdown`, `-docx`, `-flow`, `-slides`, `-mdslides`, `-lens` | file formats and their models | no part of the editor |
+| `rackmac-markdown`, `-docx`, `-sheets`, `-flow`, `-slides`, `-mdslides`, `-lens` | file formats and their models | no part of the editor |
 
 `rackmac/`, `main.rkt` and most of `tests/` are the old core ([DEVELOPMENT.md](DEVELOPMENT.md), "The old core is frozen").
 
