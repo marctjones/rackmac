@@ -1,4 +1,5 @@
 The picker as a part, 2026-12-24. Racket 9.3, Marc's Mac, no window on the screen, load average 6 to 9. Milliseconds unless said.
+Skia's library was one built from the same source elsewhere on this Mac (RALLY_SKIA_LIB).
 Before is develop at 6ec229a (four shipped parts), after has five. The two took turns, six starts each.
 
 From a new process to the first frame (rackmac-shell/bench/start.rkt; the parts kept compiled), median of 6

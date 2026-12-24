@@ -3,7 +3,7 @@
 ;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it.
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" call-soon) (only-in "../rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "picker.rkt")
+         "../rackmac-kernel/main.rkt" "entries.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
 
 ;; A symbol is a name of the program's, which nobody is asked to type.
@@ -16,9 +16,15 @@
 
 ;; On the loop's thread, which goes on; the picker shows at the window's next turn.
 (define (ask command missing ctx answered)
-  (for ([a (in-list missing)] #:unless (can-ask-for? a))
-    (raise-user-error (format "~a: nobody can be asked for ~a" (menu-label-text (command-title command)) (argument-prompt a))))
-  (call-soon (lambda () (ask-next command missing ctx answered))))
+  (define impossible (findf (lambda (a) (not (can-ask-for? a))) missing))
+  (cond
+    [impossible
+     ;; Not raised: that would count as a failure of the asker's own.
+     (arrange! (message-change (make-message (format "~a needs to be given a ~a." (menu-label-text (command-title command))
+                                                     (presentation-type-noun (argument-type impossible)))
+                                             #:level 'warning)))
+     (answered cancelled)]
+    [else (call-soon (lambda () (ask-next command missing ctx answered)))]))
 
 (define (ask-next command missing ctx answered)
   (let next ([left missing] [answers '()] [problem #f])
