@@ -682,19 +682,21 @@
      (unless done? (refuse "the range crosses a table boundary"))
      (commit-docx st (with-body d new-body))]))
 
+;; What another paragraph takes over from these properties: all but the section break, the change record and the mark's revision.
+(define (copied-ppr ppr)
+  (and ppr
+       (let* ([kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:sectPr w:pPrChange))))) (x-kids ppr))]
+              [kids (for/list ([k (in-list kids)])
+                      (if (and (x? k) (eq? (x-name k) 'w:rPr))
+                          (struct-copy x k [kids (filter (lambda (m) (not (and (x? m) (memq (x-name m) '(w:ins w:del w:moveFrom w:moveTo))))) (x-kids k))])
+                          k))])
+         (struct-copy x ppr [kids kids]))))
+
 ;; A paragraph as two at this offset. The second keeps the id and the first gets the new one, when keep is 'second; else the other way round.
-;; The first half's properties are a copy without the section break, the change record and the mark's revision.
 (define (split-para p off new-id new-pid #:keep [keep 'first])
   (define-values (L R split?) (cut-kids (para-kids p) '() off))
   (define ppr (para-ppr p))
-  (define ppr1
-    (and ppr
-         (let* ([kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:sectPr w:pPrChange))))) (x-kids ppr))]
-                [kids (for/list ([k (in-list kids)])
-                        (if (and (x? k) (eq? (x-name k) 'w:rPr))
-                            (struct-copy x k [kids (filter (lambda (m) (not (and (x? m) (memq (x-name m) '(w:ins w:del w:moveFrom w:moveTo))))) (x-kids k))])
-                            k))])
-           (struct-copy x ppr [kids kids]))))
+  (define ppr1 (copied-ppr ppr))
   (define new-attrs (let ([base (filter (lambda (a) (not (memq (car a) '(w14:paraId w14:textId)))) (para-attrs p))])
                       (if new-pid (cons (cons 'w14:paraId new-pid) base) base)))
   (if (eq? keep 'first)
@@ -1043,7 +1045,7 @@
 ;; For track.rkt, which builds track mode's handlers out of the same pieces, and for write.rkt.
 (module+ internals
   (provide refuse loc? resolve-loc range-pieces replace-paragraphs edit-lists with-body commit-docx
-           split-para covered-fields fresh-paragraph-id
+           split-para copied-ppr covered-fields fresh-paragraph-id
            measure-kids locate unit-v unit-w unit-before unit-after outside? field-extents
            insert-into-kids cut-kids cut-items items-stack-after delete-in-kids
            deep-last-run deep-first-run strip-rpr-change merge-text-items text->items mk-t

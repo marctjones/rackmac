@@ -5,7 +5,7 @@
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
 ;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted.
-(require racket/list racket/string rackmac/documents rackmac/text)
+(require racket/list racket/string rackmac/documents rackmac/text "table-changes.rkt")
 (provide typed paragraph-end changeable?)
 
 ;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
@@ -13,8 +13,9 @@
   (define change (edit-change e))
   (define asked (if (document-change? change) (document-change-edits change) '()))
   (cond
-    ;; what Undo puts back was there before; a command for formatting puts in no text
-    [(or (null? asked) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
+    ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
+    [(or (null? asked) (hash-ref (edit-note e) 'word-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
+    [(row-by-tab document asked) => values]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
      (cond [(null? allowed) #f]
@@ -113,8 +114,6 @@
 ;; ---- how the new text looks ---------------------------------------------------------------------------
 
 (define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
-;; What is said of one paragraph or one place, and not of what is typed beside it.
-(define of-its-own '(word-paragraph word-break word-object word-moved inserted deleted ends column-span row-span fill column-widths))
 
 (define (dressed document edits)
   (define properties (document-properties document))
