@@ -2,7 +2,7 @@
 ;; Changing a workbook: what shows, what is written, and that all else of the file stays as it was. Workbooks are made here.
 (require racket/list racket/string rackunit "../main.rkt" "../../rackmac-docx/package.rkt" "../../rackmac-docx/xml.rkt" "build.rkt")
 
-(define styles "<cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"9\"/><xf numFmtId=\"4\" fontId=\"0\"><alignment horizontal=\"center\"/></xf></cellXfs>")
+(define styles "<fonts count=\"1\"><font><sz val=\"11\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"9\"/><xf numFmtId=\"4\" fontId=\"0\"><alignment horizontal=\"center\"/></xf></cellXfs>")
 (define (c place value #:s [s 0] #:f [f #f] #:t [t #f])
   (format "<c r=\"~a\"~a~a>~a~a</c>" place (if (zero? s) "" (format " s=\"~a\"" s)) (if t (format " t=\"~a\"" t) "") (if f (format "<f>~a</f>" f) "") (if value (format "<v>~a</v>" value) "")))
 (define (rows . all) (string-append "<sheetData>" (string-append* (for/list ([r (in-list all)] [n (in-naturals 1)]) (format "<row r=\"~a\" spans=\"1:4\">~a</row>" n (string-append* r)))) "</sheetData>"))
@@ -29,7 +29,7 @@
     (define-values (a b) (values (sheet-named again name) (sheet-named w name)))
     (for* ([r (in-range (sheet-rows a))] [c (in-range (sheet-columns a))])
       (check-equal? (cell-content a r c) (cell-content b r c))
-      (define (seen s) (let ([l (look-of s (cell-at s r c))]) (list (look-bold? l) (look-align l) (look-fill l))))
+      (define (seen s) (let ([l (look-of s (cell-at s r c))]) (list (and (look-bold? l) (not (string=? (cell-text s r c) ""))) (look-align l) (look-fill l))))
       (check-equal? (seen a) (seen b))))
   (define p (read-package (workbook-bytes w)))
   (for ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.](?:xml|rels)$" name)) (check-not-exn (lambda () (bytes->xdoc (package-ref p name))) name)))
@@ -188,3 +188,28 @@
   (define w (workbook-changed (open-workbook (empty-workbook-bytes)) "Sheet1" '(cells ((0 0 "Date") (1 0 "2026-12-24") (1 1 "=A2+1")))))
   (check-equal? (table-of w "Sheet1") '(("Date" "") ("2026-12-24" "46381")))
   (check-saved w))
+
+(test-case "bold, a fill and a number format, of cells that have something and of others"
+  (define w (book goods))
+  (define (look-in w r c) (let ([s (sheet-named w "Goods")]) (look-at s r c (cell-at s r c))))
+  (define bold (after w '(look ((0 0 0 3)) (bold #t))))
+  (check-true (for/and ([c 4]) (look-bold? (look-in bold 0 c))))
+  (check-false (look-bold? (look-in bold 1 0)))
+  (check-saved bold)
+  (check-false (look-bold? (look-in (after bold '(look ((0 0 0 0)) (bold #f))) 0 0)))
+  (define filled (after bold '(look ((0 0 1 1)) (fill "#ffff00")) '(look ((1 1 2 1)) (format "0%"))))
+  (check-equal? (list (look-fill (look-in filled 0 0)) (look-bold? (look-in filled 0 0)) (look-align (look-in filled 1 1))) '("#ffff00" #t center))
+  (check-equal? (cell-text (sheet-named filled "Goods") 1 1) "350%")
+  (check-saved filled)
+  (check-false (look-fill (look-in (after filled '(look ((0 0 0 0)) (fill #f))) 0 0))))
+
+(test-case "a new sheet, that others' formulas can use"
+  (define w (after (book goods) '(add-sheet "Next & last")))
+  (check-equal? (workbook-names w) '("Goods" "Next & last"))
+  (define now (after (workbook-changed w "Next & last" '(cells ((0 0 "4") (1 0 "=A1+Goods!C2")))) '(cells ((6 0 "='Next & last'!A2")))))
+  (check-equal? (table-of now "Next & last") '(("4") ("14")))
+  (check-equal? (cell-text (sheet-named now "Goods") 6 0) "14")
+  (check-saved now)
+  (check-saved w)
+  (check-exn #rx"already a sheet" (lambda () (after w '(add-sheet "goods"))))
+  (check-exn #rx"31 characters" (lambda () (after w '(add-sheet "a/b")))))

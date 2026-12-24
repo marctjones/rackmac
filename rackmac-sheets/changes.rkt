@@ -4,6 +4,8 @@
 (require racket/contract/base racket/list racket/match)
 (define index/c exact-nonnegative-integer?)
 (define range/c (cons/c index/c index/c))      ; the first and the last
+;; A bold one or not; a fill, "#rrggbb" or none; or the code of a number format.
+(define looks/c (or/c (list/c 'bold boolean?) (list/c 'fill (or/c #f #px"^#[0-9a-fA-F]{6}$")) (list/c 'format string?)))
 (define change/c
   (or/c (list/c 'cells (listof (list/c index/c index/c string?)))                ; row column what is typed; "" empties a cell
         (list/c 'copies (listof (list/c index/c index/c index/c index/c)))       ; row column, and the row and column of the cell that is copied there
@@ -15,9 +17,12 @@
         ;; A CSV text moves whole rows
         (list/c 'order-rows index/c (vectorof index/c #:flat? #t) index/c (or/c #f index/c))
         (list/c 'move-columns index/c index/c index/c)                           ; the first and the last, and before which they go
+        ;; a workbook only: the look of all cells of some ranges, each its top left bottom right; and a new sheet at the end, whatever sheet the change is for
+        (list/c 'look (non-empty-listof (list/c index/c index/c index/c index/c)) looks/c)
+        (list/c 'add-sheet string?)
         (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
 (provide
- change/c
+ change/c looks/c
  (contract-out
   [ranges-of (-> (listof index/c) (listof range/c))]                             ; numbers in any order, as ranges in order and apart
   [columns-moved (-> index/c index/c index/c index/c (vectorof index/c))]))      ; how many there are, first, last, before -> which stands at each place now

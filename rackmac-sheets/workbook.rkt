@@ -64,14 +64,16 @@
 
 (define (workbook-changed w name change)
   (define before (state-of w))
-  (define now (struct-copy workbook w [steps (cons (cons name change) (workbook-steps w))]))
+  (define now (struct-copy workbook w [steps (cons (cons name change) (workbook-steps w))]
+                           [tabs (if (eq? (car change) 'add-sheet) (append (workbook-tabs w) (cdr change)) (workbook-tabs w))]))
   (keep-state! now (stepped w before (car (workbook-steps now))))
   now)
 
 ;; ---- a change ---------------------------------------------------------------------------------------
 
 (define (refuse words) (raise-user-error words))
-(define (stepped w st step)
+(define (stepped w st step) (if (eq? (cadr step) 'add-sheet) (sheet-added w st (caddr step)) (sheet-changed w st step)))
+(define (sheet-changed w st step)
   (define b (book-of w st))
   (define i (index-where (book-file-tabs b) (lambda (t) (and (tab-shown? t) (string=? (tab-name t) (car step))))))
   (unless i (refuse "This sheet is not in the file."))
@@ -109,6 +111,7 @@
     [(cells) (cells-typed w st i (cadr change))]
     [(copies) (cells-copied w st i (cadr change))]
     [(order-rows) (apply rows-ordered w st i (cdr change))]
+    [(look) (cells-looked w st i (cadr change) (caddr change))]
     [else (moved-about w st i change)]))
 (define (sheet-of st i) (vector-ref (contents-sheets (state-contents st)) i))
 
@@ -206,29 +209,56 @@
         (for ([p (in-list (formula-pieces formula))] #:when (reference? p))
           (define name (reference-sheet-name p))
           (when (and (string? name) (not (hash-ref names (string-foldcase name) #f))) (refuse (format "There is no sheet named ~a." name)))))
-      (define-values (st* style*) (if code (with-style w st style code) (values st style)))
+      (define-values (st* style*) (if code (with-style w st style (list 'format code)) (values st style)))
       (values st* (cons (list row column (cell column value style* formula) #f) cells))))
   (define named (headings-typed w with i cells))
   (with-new-cells w named i cells))
 
 (define (styles-path b) (let ([r (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "styles")) r)]) (and r (cdr r))))
-(define (with-style w st style code)
+;; The state with a style that is like this one but for something, and that style.
+(define (with-style w st style its)
   (define b (book-of w st))
   (define path (styles-path b))
   (define bytes (office-part (book-file-file b) path max-large))
-  (define-values (now new) (if bytes (style-with-format bytes style code) (values #f style)))
+  (define-values (now new) (if bytes (style-with bytes style its) (values #f #f)))
   (cond
-    [(or (not bytes) (= new style)) (values st style)]
+    [(not new) (refuse "This file has no list of styles, so its cells can have no formats. Save it once in Excel to change that.")]
+    [(= new style) (values st style)]
     [else
      (define c (state-contents st))
      (define looks (sheet-looks (vector-ref (contents-sheets c) 0)))
      (define with-look
        (if (< new (vector-length looks))
            looks
-           (list->vector (append (vector->list looks) (list (struct-copy look (vector-ref looks style) [format (parse-number-format code)]))))))
+           (list->vector (append (vector->list looks) (list (look-with (vector-ref looks style) its))))))
      (values (struct-copy state st [parts (hash-set (state-parts st) path now)] [shown #f]
                           [contents (if (eq? looks with-look) c (struct-copy contents c [sheets (vector-map-all (lambda (s) (struct-copy sheet s [looks with-look])) (contents-sheets c))]))])
              new)]))
+
+(define (look-with l its)
+  (case (car its)
+    [(bold) (struct-copy look l [bold? (cadr its)])]
+    [(fill) (struct-copy look l [fill (cadr its)])]
+    [else (struct-copy look l [format (parse-number-format (cadr its))])]))
+
+(define most-looked 200000)
+(define (cells-looked w st i ranges its)
+  (when (> (for/sum ([r (in-list ranges)]) (* (add1 (- (third r) (first r))) (add1 (- (fourth r) (second r))))) most-looked) (refuse "These are too many cells to give a look at once."))
+  (define s (sheet-of st i))
+  (define sx (hash-ref (state-xml st) i))
+  (define style-at (styles-in st i))
+  (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows sx))]) (values (row-xml-number r) r)))
+  (define-values (with _styles cells)
+    (for*/fold ([st st] [styles (hasheqv)] [cells '()]) ([range (in-list ranges)] [row (in-inclusive-range (first range) (third range))]
+                                                         [written (in-value (let ([r (hash-ref rows row #f)]) (if r (for/hasheqv ([c (in-list (row-cells r))]) (values (cell-xml-column c) c)) (hasheqv))))]
+                                                         [column (in-inclusive-range (second range) (fourth range))])
+      (define style (style-at row column))
+      (define-values (st* new) (if (hash-has-key? styles style) (values st (hash-ref styles style)) (with-style w st style its)))
+      (define-values (old bytes) (values (cell-at s row column) (hash-ref written column #f)))
+      (define now (cell column (and old (cell-value old)) new (and old (cell-formula old))))
+      (values st* (hash-set styles style new)
+              (if (and (= style new) bytes) cells (cons (list i row column now (and bytes (cell-xml-with-style bytes new))) cells)))))
+  (cells-put w with cells))
 
 ;; Excel holds a file for damaged when a table's column is not named as the cell above it says.
 (define (headings-typed w st i cells)
@@ -477,6 +507,47 @@
          (and now (= (- (cdr now) (car now)) (- (table-right t) (table-left t)))
               (or (not (eq? kind 'move-columns)) (for/and ([c (in-inclusive-range (table-left t) (table-right t))]) (= (- (car (moved c c)) c) (- (car now) (table-left t)))))))
        (unless same? (refuse "The columns of an Excel table can only be added, deleted or moved in Excel."))])))
+
+;; ---- a new sheet ------------------------------------------------------------------------------------
+
+(define (sheet-added w st name)
+  (define b (book-of w st))
+  (define file (book-file-file b))
+  (when (string=? (string-trim name) "") (refuse "A sheet needs a name."))
+  (when (or (> (string-length name) 31) (regexp-match? #px"[][:*?/\\\\]|^'|'$|[\u0001-\u001F]" name)) (refuse "A sheet's name has at most 31 characters, and none of [ ] : * ? / \\."))
+  (when (for/or ([t (in-list (book-file-tabs b))]) (string-ci=? (tab-name t) name)) (refuse (format "There is already a sheet named ~a." name)))
+  (define path (book-file-path b))
+  (define-values (folder short) (let ([m (regexp-match #rx"^(.*/)?([^/]*)$" path)]) (values (or (cadr m) "") (caddr m))))
+  (define links (string-append folder "_rels/" short ".rels"))
+  (define taken (map string-foldcase (office-part-names file)))
+  (define short-path (for/first ([n (in-naturals 1)] #:unless (member (string-foldcase (format "~aworksheets/sheet~a.xml" folder n)) taken)) (format "worksheets/sheet~a.xml" n)))
+  (define (part-of name) (or (office-part file name max-large) (refuse "This file has no room for another sheet.")))
+  (define-values (book-bytes link-bytes type-bytes) (values (part-of path) (part-of links) (part-of "[Content_Types].xml")))
+  (define (found rx bs) (let ([m (regexp-match rx bs)]) (or (and m (cadr m)) (refuse "This file has no room for another sheet."))))
+  (define id (for/first ([n (in-naturals 1)] #:unless (hash-has-key? (book-file-relations b) (format "rId~a" n))) (string->bytes/latin-1 (format "rId~a" n))))
+  (define number (add1 (apply max 0 (map (lambda (n) (string->number (bytes->string/latin-1 n))) (regexp-match* #px#"\\ssheetId=[\"']([0-9]+)[\"']" book-bytes #:match-select cadr)))))
+  ;; the words of the edition of the standard that the file is written in
+  (define space (found #px#"xmlns(?::[^=\\s]+)?=[\"']([^\"']*/spreadsheetml/(?:2006/)?main)[\"']" book-bytes))
+  (define type (found #px#"Type=[\"']([^\"']*/worksheet)[\"']" link-bytes))
+  (define id-name (found #px#"<(?:[^:<> /]+:)?sheet\\s[^>]*?([^\\s:=]+:id)=" book-bytes))
+  (define (before-end bs name element)      ; element: given the prefix of the list that it goes into
+    (define m (regexp-match-positions (byte-pregexp (bytes-append #"</((?:[^:<> /]+:)?)" name #"\\s*>")) bs))
+    (unless m (refuse "This file has no room for another sheet."))
+    (bytes-append (subbytes bs 0 (caar m)) (element (subbytes bs (caadr m) (cdadr m))) (subbytes bs (caar m))))
+  (define utf-8 string->bytes/utf-8)
+  (define parts
+    (hash-set* (state-parts st)
+               path (before-end book-bytes #"sheets" (lambda (p) (bytes-append #"<" p #"sheet name=\"" (utf-8 (escaped name)) #"\" sheetId=\"" (utf-8 (number->string number)) #"\" " id-name #"=\"" id #"\"/>")))
+               links (before-end link-bytes #"Relationships" (lambda (p) (bytes-append #"<" p #"Relationship Id=\"" id #"\" Type=\"" type #"\" Target=\"" (utf-8 short-path) #"\"/>")))
+               "[Content_Types].xml"
+               (before-end type-bytes #"Types" (lambda (p) (bytes-append #"<" p #"Override PartName=\"/" (utf-8 (string-append folder short-path)) #"\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")))
+               (string-append folder short-path)
+               (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"" space #"\"><sheetData/></worksheet>")))
+  (define now (open-book (workbook-file w) parts))
+  (define-values (s hidden _count) (read-tab now (last (book-file-tabs now)) 1))
+  (define c (state-contents st))
+  (define (with-last v x) (list->vector (append (vector->list v) (list x))))
+  (struct-copy state st [parts parts] [contents (struct-copy contents c [sheets (with-last (contents-sheets c) s)] [hidden (with-last (contents-hidden c) hidden)])] [shown #f]))
 
 ;; ---- the file ---------------------------------------------------------------------------------------
 

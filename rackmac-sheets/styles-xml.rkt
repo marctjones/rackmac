@@ -1,58 +1,102 @@
 #lang racket/base
-;; Another number format for a cell's style, in the bytes of xl/styles.xml.
-(require racket/contract/base racket/list racket/string "sheet-xml.rkt")
+;; Another look for a cell's style, in the bytes of xl/styles.xml. A style names its font, fill and number format by their places in lists, and other cells may
+;; have the same ones, so a changed one is a new last one unless it is there already.
+(require racket/contract/base racket/list racket/match racket/string "changes.rkt" "sheet-xml.rkt")
+(define index/c exact-nonnegative-integer?)
 (provide (contract-out
-          ;; Gives the part, and the number of the style that is like this one but for its number format: one that is there, or a new last one.
-          [style-with-format (-> bytes? exact-nonnegative-integer? string? (values bytes? exact-nonnegative-integer?))]))
+          ;; Gives the part, and the number of the style that is like this one but for its bold, its fill or its number format; #f when the file has no
+          ;; list to put it in.
+          [style-with (-> bytes? index/c looks/c (values bytes? (or/c #f index/c)))]))
 
 (define built-in
-  (hash "0%" 9 "0.00%" 10 "#,##0" 3 "#,##0.00" 4 "m/d/yyyy" 14 "h:mm AM/PM" 18 "h:mm:ss AM/PM" 19 "h:mm" 20 "h:mm:ss" 21 "m/d/yyyy h:mm" 22))
+  (hash "General" 0 "0%" 9 "0.00%" 10 "#,##0" 3 "#,##0.00" 4 "m/d/yyyy" 14 "h:mm AM/PM" 18 "h:mm:ss AM/PM" 19 "h:mm" 20 "h:mm:ss" 21 "m/d/yyyy h:mm" 22 "@" 49))
 (define (bytes-of n) (string->bytes/latin-1 (number->string n)))
-(define (tag name) (byte-pregexp (bytes-append #"(?s:<((?:[^:<> /]+:)?)" name #"(?:\\s[^>]*)?(?:(?<=/)>|>(.*?)</(?:[^:<> /]+:)?" name #">))")))
-(define-values (formats-tag format-tag styles-tag style-tag) (values (tag #"numFmts") (tag #"numFmt") (tag #"cellXfs") (tag #"xf")))
 
-(define (style-with-format bs style code)
-  (define-values (with id) (format-id bs code))
-  (define section (regexp-match-positions styles-tag with))
-  (define all (if section (map car (regexp-match-positions* style-tag with (caar section) (cdar section) #:match-select values)) '()))
+;; ---- lists ------------------------------------------------------------------------------------------
+
+(define in-tag #"(?:\\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*?)?")
+(define (whole name) (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?" name in-tag #"(?:/>|>.*?</(?:[^:<> /]+:)?" name #">))")))
+(define-values (formats-list format-item) (values (whole #"numFmts") (whole #"numFmt")))
+(define-values (fonts-list font-item) (values (whole #"fonts") (whole #"font")))
+(define-values (fills-list fill-item) (values (whole #"fills") (whole #"fill")))
+(define-values (styles-list style-item) (values (whole #"cellXfs") (whole #"xf")))
+
+(define (section bs in) (let ([m (regexp-match-positions in bs)]) (and m (car m))))
+(define (items bs in item) (let ([at (section bs in)]) (if at (regexp-match* item bs (car at) (cdr at)) '())))
+;; The part with an item in a list that has some, and the item's place.
+(define (with-item bs in item new)
+  (define at (section bs in))
+  (define all (regexp-match-positions* item bs (car at) (cdr at)))
+  (define there (index-where all (lambda (p) (equal? (subbytes bs (car p) (cdr p)) new))))
+  (cond [there (values bs there)]
+        [else (define end (cdr (last all)))
+              (values (bytes-append (subbytes bs 0 (car at)) (with-attributes (subbytes bs (car at) end) (list (cons #"count" (bytes-of (add1 (length all)))))) new (subbytes bs end)) (length all))]))
+(define (tag-end bs) (cdar (regexp-match-positions (byte-pregexp (bytes-append #"^<[^\\s/>]+" in-tag #"/?>")) bs)))
+(define (attribute-named name) (byte-pregexp (bytes-append #"\\s" name #"=(?:\"([^\"]*)\"|'([^']*)')")))
+(define (attribute bs name) (let ([m (regexp-match (attribute-named name) bs 0 (tag-end bs))]) (and m (or (cadr m) (caddr m)))))
+(define (attribute-number bs name) (or (string->number (bytes->string/latin-1 (or (attribute bs name) #"0"))) 0))
+(define (with-attributes bs all)      ; in its first tag
+  (define end (tag-end bs))
+  (define plain (for/fold ([tag (subbytes bs 0 end)]) ([a (in-list all)]) (regexp-replace* (attribute-named (car a)) tag #"")))
+  (define its (apply bytes-append (for/list ([a (in-list all)]) (bytes-append #" " (car a) #"=\"" (cdr a) #"\""))))
+  (bytes-append (regexp-replace #px#"^<[^\\s/>]+" plain (lambda (all) (bytes-append all its))) (subbytes bs end)))
+
+;; ---- a style ----------------------------------------------------------------------------------------
+
+(define (style-with bs style its)
+  (define all (items bs styles-list style-item))
   (cond
-    [(>= style (length all)) (values bs style)]
+    [(>= style (length all)) (values bs #f)]
     [else
-     (define old (subbytes with (car (list-ref all style)) (cdr (list-ref all style))))
-     (define end (cdar (regexp-match-positions #rx#"^<[^>]*>" old)))
-     (define plain (regexp-replace* #px#"\\s(?:numFmtId|applyNumberFormat)=(?:\"[^\"]*\"|'[^']*')" (subbytes old 0 end) #""))
-     (define now (bytes-append (regexp-replace #px#"^<[^ \t\r\n/>]+" plain (lambda (all) (bytes-append all #" numFmtId=\"" (bytes-of id) #"\" applyNumberFormat=\"1\""))) (subbytes old end)))
-     (define there (index-where all (lambda (p) (equal? (subbytes with (car p) (cdr p)) now))))
-     (cond
-       [there (values with there)]
-       [else
-        (define last-end (cdr (last all)))
-        (values (bytes-append (subbytes with 0 (caar section)) (counted (subbytes with (caar section) last-end) (add1 (length all))) now (subbytes with last-end)) (length all))])]))
-;; With another count in its first tag.
-(define (counted bs n)
-  (define end (cdar (regexp-match-positions #rx#"^<[^>]*>" bs)))
-  (bytes-append (regexp-replace #px#"(\\scount=)(?:\"[^\"]*\"|'[^']*')" (subbytes bs 0 end) (lambda (_all name) (bytes-append name #"\"" (bytes-of n) #"\""))) (subbytes bs end)))
+     (define old (list-ref all style))
+     (define-values (with changes) (part-of-style bs old its))
+     (if changes (with-item with styles-list style-item (with-attributes old changes)) (values bs #f))]))
+
+;; The part with what the style is to name, and the style's attributes for it; #f when the file has no list to put it in.
+(define (part-of-style bs old its)
+  (match its
+    [(list 'format code)
+     (define-values (with id) (format-id bs code))
+     (values with (list (cons #"numFmtId" (bytes-of id)) (cons #"applyNumberFormat" #"1")))]
+    [(list 'bold on?)
+     (define fonts (items bs fonts-list font-item))
+     (define n (attribute-number old #"fontId"))
+     (cond [(>= n (length fonts)) (values bs #f)]
+           [else (define-values (with now) (with-item bs fonts-list font-item (font-bold (list-ref fonts n) on?)))
+                 (values with (list (cons #"fontId" (bytes-of now)) (cons #"applyFont" #"1")))])]
+    [(list 'fill color)
+     (cond [(null? (items bs fills-list fill-item)) (values bs #f)]
+           [else (define-values (with now) (if color (with-item bs fills-list fill-item (fill-of (prefix-of bs) color)) (values bs 0)))      ; the first is none, by the standard
+                 (values with (list (cons #"fillId" (bytes-of now)) (cons #"applyFill" (if color #"1" #"0"))))])]))
+
+(define (font-bold font on?)
+  (define end (tag-end font))
+  (define plain (regexp-replace* #px#"<(?:[^:<> /]+:)?b(?:\\s[^>]*)?(?:/>|>\\s*</[^>]*>)" font #""))
+  (define open (subbytes font 0 end))
+  (define name (cadr (regexp-match #px#"^<([^\\s/>]+)" open)))
+  (define prefix (cadr (regexp-match #rx#"^(.*:)?" name)))
+  (define b (bytes-append #"<" (or prefix #"") #"b/>"))
+  (cond [(not on?) plain]
+        [(regexp-match? #rx#"/>$" open) (bytes-append (subbytes font 0 (- end 2)) #">" b #"</" name #">")]
+        [else (bytes-append open b (subbytes plain end))]))
+(define (fill-of p color)
+  (bytes-append #"<" p #"fill><" p #"patternFill patternType=\"solid\"><" p #"fgColor rgb=\"FF" (string->bytes/latin-1 (string-upcase (substring color 1))) #"\"/><" p #"bgColor indexed=\"64\"/></" p #"patternFill></" p #"fill>"))
+(define (prefix-of bs) (or (cadr (regexp-match #px#"<((?:[^:<> /?!]+:)?)styleSheet[\\s>]" bs)) #""))
+
+;; ---- number formats ---------------------------------------------------------------------------------
 
 (define (format-id bs code)
-  (define section (regexp-match-positions formats-tag bs))
-  (define all (if section (regexp-match* format-tag bs (caar section) (cdar section)) '()))
-  (define (attribute of name) (let ([m (regexp-match (byte-pregexp (bytes-append #"\\s" name #"=(?:\"([^\"]*)\"|'([^']*)')")) of)]) (and m (or (cadr m) (caddr m)))))
-  (define (id-of e) (or (string->number (bytes->string/latin-1 (or (attribute e #"numFmtId") #"0"))) 0))
+  (define all (items bs formats-list format-item))
   (define written (string->bytes/utf-8 (escaped code)))
   (cond
     [(hash-ref built-in code #f) => (lambda (id) (values bs id))]
-    [(findf (lambda (e) (equal? (attribute e #"formatCode") written)) all) => (lambda (e) (values bs (id-of e)))]
+    [(findf (lambda (e) (equal? (attribute e #"formatCode") written)) all) => (lambda (e) (values bs (attribute-number e #"numFmtId")))]
     [else
-     (define id (add1 (apply max 163 (map id-of all))))
-     (define prefix (or (cadr (regexp-match #px#"<((?:[^:<> /?!]+:)?)styleSheet[\\s>]" bs)) #""))
+     (define id (add1 (apply max 163 (map (lambda (e) (attribute-number e #"numFmtId")) all))))
+     (define prefix (prefix-of bs))
      (define new (bytes-append #"<" prefix #"numFmt numFmtId=\"" (bytes-of id) #"\" formatCode=\"" written #"\"/>"))
-     (define-values (open close) (values (bytes-append #"<" prefix #"numFmts count=\"") (bytes-append #"</" prefix #"numFmts>")))
-     (values
-      (cond
-        [(pair? all)
-         (define last-end (cdr (last (regexp-match-positions* format-tag bs (caar section) (cdar section)))))
-         (bytes-append (subbytes bs 0 (caar section)) (counted (subbytes bs (caar section) last-end) (add1 (length all))) new (subbytes bs last-end))]
-        [else
-         (define at (if section (caar section) (cdar (regexp-match-positions #px#"<(?:[^:<> /?!]+:)?styleSheet(?:\\s[^>]*)?>" bs))))
-         (bytes-append (subbytes bs 0 at) open #"1\">" new close (subbytes bs (if section (cdar section) at)))])
-      id)]))
+     (cond
+       [(pair? all) (let-values ([(with _place) (with-item bs formats-list format-item new)]) (values with id))]
+       [else      ; the list comes first
+        (define at (or (section bs formats-list) (let ([end (cdar (regexp-match-positions #px#"<(?:[^:<> /?!]+:)?styleSheet(?:\\s[^>]*)?>" bs))]) (cons end end))))
+        (values (bytes-append (subbytes bs 0 (car at)) #"<" prefix #"numFmts count=\"1\">" new #"</" prefix #"numFmts>" (subbytes bs (cdr at))) id)])]))

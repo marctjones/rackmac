@@ -21,6 +21,7 @@
   [cell-xml-with-formula (-> cell-xml? (-> string? string?) (-> string? string?) cell-xml?)]      ; its formula's text and the range that it fills, changed
   [cell-xml-unshared (-> cell-xml? string? cell-xml?)]        ; with a formula's text of its own
   [cell-xml-without-value (-> cell-xml? cell-xml?)]
+  [cell-xml-with-style (-> cell-xml? index/c cell-xml?)]
   [has-formula? (-> (or/c row-xml? cell-xml?) boolean?)]
   [escaped (-> string? string?)] [unescaped (-> string? string?)]))
 
@@ -147,6 +148,8 @@
             (regexp-replace formula-element (cell-xml-bytes c) (lambda (_all prefix _attributes _its) (bytes-append #"<" prefix #"f>" (string->bytes/utf-8 (escaped text)) #"</" prefix #"f>")))))
 (define (cell-xml-without-value c)
   (cell-xml (cell-xml-column c) (regexp-replace #px#"<(?:[^:<> /]+:)?v(?:\\s[^>]*)?(?:/>|>[^<]*</[^>]*>)" (cell-xml-bytes c) #"")))
+
+(define (cell-xml-with-style c style) (cell-xml (cell-xml-column c) (with-attribute (cell-xml-bytes c) #"s" (number->bytes style))))
 
 (define (cell->xml prefix row c)
   (define-values (v f) (values (cell-value c) (cell-formula c)))

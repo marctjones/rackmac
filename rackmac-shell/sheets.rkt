@@ -19,18 +19,22 @@
   [read-workbook-sheets (-> workbook? (or/c string? (listof sheet?)))]
   [workbook-sheets-now (-> workbook? (or/c #f (listof sheet?)))]      ; when they were read
   [bytes->workbook (-> bytes? (or/c string? workbook?))]      ; quick; or why it cannot be opened
-  [workbook->bytes (-> workbook? bytes?)]
+  [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
+  ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.
+  [change-workbook (-> workbook? string? change/c (or/c string? workbook?))]
   [empty-workbook (-> workbook?)]
   [sheet-grid-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
   [sheet-empty? (-> sheet? boolean?)]                         ; no cell has anything in it
   [placed-chart-missing (-> placed-chart? (or/c #f string?))] ; why it is not shown, or #f
   [placed-chart-place (-> sheet? placed-chart? string?)]      ; the cell that it begins in
   [sheet-place-name (-> sheet? index/c index/c string?)]      ; "B3", as the file counts
+  [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-content (-> sheet? index/c index/c string?)]    ; the formula, or the whole value
   [sheet-selection (-> sheet? grid-view? any/c)]              ; what is selected, as a value whose text is the cells'; #f for nothing
   [selection-text (-> selected-cells? string?)]
   [selection-html (-> selected-cells? string?)]
   [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
+  [sheet->csv-bytes (-> sheet? bytes?)]                       ; the cells that show, for a new file
   [selection-sheet (-> selected-cells? sheet?)]
   [selection-area (-> selected-cells? area?)]
   [selection-active (-> selected-cells? (cons/c index/c index/c))]     ; the cell that has the ring
@@ -44,7 +48,7 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; The tables of the texts and the workbooks that were read, for as long as somebody has the text or the workbook.
+;; The tables of the texts that were read, for as long as somebody has the text. The sheets of a workbook are kept in rackmac-sheets/workbook.rkt.
 (define tables (make-weak-hasheq))
 (define (keep-table! text s) (hash-set! tables text (make-ephemeron text s)) s)
 (define (kept-table text) (let ([e (hash-ref tables text #f)]) (and e (ephemeron-value e))))
@@ -58,8 +62,18 @@
                  (define before (and (> (rope-length new) read-at-once) (kept-table old)))
                  (define after (and before (eq? (car change) 'cells) (typed-in-csv before (cadr change))))
                  (when after (keep-table! new after)))))
-(define read-workbook-sheets (kernels-own (lambda (w) (elsewhere 'read-workbook (lambda () (or (kept-table w) (keep-table! w (read-sheets w))))))))
-(define (workbook-sheets-now w) (kept-table w))
+(define read-workbook-sheets (kernels-own (lambda (w) (elsewhere 'read-workbook (lambda () (read-sheets w))))))
+(define workbook-sheets-now (kernels-own (lambda (w) (and (workbook-ready? w) (read-sheets w)))))
+(define change-workbook
+  (kernels-own
+   (lambda (w name change)
+     (elsewhere 'change-workbook
+                (lambda ()
+                  (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e))))
+                                   (lambda (e) (log-warning "rackmac: a workbook was not changed: ~a" (exn-message e)) "Rackmac cannot make this change. The file is as it was.")])
+                    (define now (workbook-changed w name change))
+                    (void (read-sheets now))
+                    now))))))
 
 (define (bytes->workbook bytes)
   (with-handlers ([exn:fail:user? exn-message]
@@ -67,7 +81,10 @@
                                (log-warning "rackmac: a workbook was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not an Excel file.")])
     (open-workbook bytes)))
-(define workbook->bytes workbook-bytes)
+(define workbook->bytes
+  (kernels-own (lambda (w)
+                 (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this Excel file. The one on the disk is as it was.")])
+                   (workbook-bytes w)))))
 (define (empty-workbook) (open-workbook (empty-workbook-bytes)))
 
 ;; ---- the grid ---------------------------------------------------------------------------------------
@@ -189,6 +206,7 @@
 
 (define (sheet-place-name s r c) (string-append (column->letters (column-number s c)) (number->string (add1 (row-number s r)))))
 (define (sheet-cell-content s r c) (cell-content s r c))
+(define (sheet-cell-bold? s r c) (look-bold? (look-at s r c (cell-at s r c))))
 
 ;; Its text is made only when somebody wants it, such as Copy.
 (struct selected-cells (sheet area active)
@@ -209,6 +227,8 @@
   (kernels-own (lambda (x)
                  (define a (selected-cells-area x))
                  (range-html (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))))
+;; With the mark that tells Excel that it is UTF-8.
+(define sheet->csv-bytes (kernels-own (lambda (s) (string->bytes/utf-8 (string-append "\uFEFF" (sheet->csv s))))))
 (define selection-sheet selected-cells-sheet)
 (define selection-area selected-cells-area)
 (define selection-active selected-cells-active)
@@ -225,7 +245,7 @@
 (define-syntax-rule (provide-as-kernels (its name) ...)
   (begin (define its (kernels-own name)) ... (provide (rename-out [its name] ...))))
 (provide area area? area-top area-left area-bottom area-right condition condition? condition-column condition-test condition-words change/c)
-(provide-as-kernels (its-typed typed) (its-cleared cleared) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
+(provide-as-kernels (its-typed typed) (its-cleared cleared) (its-with-look with-look) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
                     (its-columns-deleted columns-deleted) (its-columns-put columns-put) (its-filled filled) (its-table-at table-at) (its-rows-to-order rows-to-order) (its-has-headings? has-headings?)
                     (its-sorted sorted) (its-repeated-rows repeated-rows) (its-rows-gone rows-gone) (its-pasted pasted) (its-clipboard-cells clipboard-cells)
                     (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered))

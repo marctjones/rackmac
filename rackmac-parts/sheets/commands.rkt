@@ -2,7 +2,7 @@
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
 (require racket/list rackmac/documents rackmac/sheets rackmac/shell)
-(provide add-sheet-commands!)
+(provide add-sheet-commands! add-workbook-commands!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document.
 (define (add-sheet-commands! here commit!)
@@ -44,6 +44,12 @@
   (add-of-pane! 'sheet-sort "Sort by Se&veral Columns\u2026" "Puts the rows in order by one column, and then by others." 'sheet-table 30 30)
   (add-of-pane! 'sheet-filter "&Filter\u2026" "Shows only the rows that meet conditions." 'sheet-table 40 10)
   (add-of-pane! 'sheet-clear-filter "Clear F&ilter" "Shows all rows again." 'sheet-table 40 20)
+  (register! 'command 'sheet-save-shown
+             (make-command 'sheet-save-shown (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx))))))
+                           #:title "Save Shown Ro&ws As\u2026" #:help "Saves the rows that the filter shows as a new CSV file."
+                           #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
+             #:scope here)
+  (register! 'menu-item 'sheet-save-shown (menu-item 'sheet-save-shown 'sheet-table 40 30) #:scope here)
   (add-of-pane! 'sheet-repeated-rows "Remove D&uplicate Rows" "Takes away the rows that are the same as one above them, and says how many." 'sheet-table 50 10)
   (add-of-pane! 'sheet-split "Spli&t Column\u2026" "Puts the pieces of each text in the chosen column into columns of their own." 'sheet-table 50 20)
   (add! 'sheet-merge "&Join Columns" "Puts the texts of the selected columns into the first of them, with a space between them." "Join Columns" (lambda (s a _) (columns-merged s a " ")) 'sheet-table 50 30)
@@ -53,6 +59,35 @@
     (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context (+ 30 (quotient place 2)) place) #:scope here))
   (register! 'toolbar-item 'sheet-sort-up (toolbar-item 'sheet-sort-up 'arrow-sort 30 10) #:scope here)
   (register! 'toolbar-item 'sheet-filter (toolbar-item 'sheet-filter 'filter 30 20) #:scope here))
+
+;; What only a workbook has: looks, and more sheets.
+(define (add-workbook-commands! here commit!)
+  (register! 'menu 'sheet-format (menu-title "F&ormat" 25) #:scope here)
+  (define (add! name title help run applies menu group order #:keys [keys #f] #:arguments [arguments '()])
+    (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies applies) #:scope here)
+    (register! 'menu-item name (menu-item name menu group order) #:scope here)
+    (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
+  (define (add-look! name title help label its group order #:keys [keys #f])      ; its: of the sheet and the chosen cell
+    (define (run ctx)
+      (define chosen (selection-in (context-subject ctx)))
+      (define s (selection-sheet chosen))
+      (commit! ctx (sheet-name s) (with-look s (selection-area chosen) (its s (selection-active chosen))) label))
+    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-format group order #:keys keys))
+  (define ((always . its) _s _active) its)
+  (add-look! 'sheet-bold "&Bold" "Makes the selected cells bold, or no longer bold." "Bold" (lambda (s at) (list 'bold (not (sheet-cell-bold? s (car at) (cdr at))))) 10 10 #:keys "Mod+B")
+  (add-look! 'sheet-fill-yellow "Fill &Yellow" "Puts yellow behind the selected cells." "Fill Yellow" (always 'fill "#fff2a8") 20 10)
+  (add-look! 'sheet-fill-green "Fill &Green" "Puts green behind the selected cells." "Fill Green" (always 'fill "#c6e7c8") 20 20)
+  (add-look! 'sheet-fill-red "Fill &Red" "Puts red behind the selected cells." "Fill Red" (always 'fill "#f6c7c3") 20 30)
+  (add-look! 'sheet-fill-none "&No Fill" "Takes the color behind the selected cells away." "No Fill" (always 'fill #f) 20 40)
+  (add-look! 'sheet-as-number "Show as N&umber" "Shows the numbers as 1,234.50." "Number Format" (always 'format "#,##0.00") 30 10)
+  (add-look! 'sheet-as-money "Show as &Dollars" "Shows the numbers as $1,234.50." "Number Format" (always 'format "\"$\"#,##0.00") 30 20)
+  (add-look! 'sheet-as-percent "Show as &Percent" "Shows 0.15 as 15%." "Number Format" (always 'format "0%") 30 30)
+  (add-look! 'sheet-as-date "Show as D&ate" "Shows the numbers of days as dates, such as 2026-12-24." "Number Format" (always 'format "yyyy-mm-dd") 30 40)
+  (add-look! 'sheet-as-general "Show as It &Is" "Shows the numbers without a format." "Number Format" (always 'format "General") 30 50)
+  (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
+  (add! 'sheet-new "Ne&w Sheet\u2026" "Adds an empty sheet after the others."
+        (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
+        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet"))))
 
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))

@@ -5,32 +5,37 @@
 (provide table-view)
 
 ;; now: gives the sheets of a document's value, a list, or #f while they are still to be read. name: under which what was computed from the document is, such as
-;; a string that says why there are none. adds?: whether a row is added by typing in a line after the last. changes?: whether cells can be changed at all.
-(define (table-view p now name #:adds? [adds? #f] #:changes? [changes? #t])
-  (element-view "Table" (lambda () (table p now name adds? changes?))))
+;; a string that says why there are none. adds?: whether a row is added by typing in a line after the last.
+(define (table-view p now name #:adds? [adds? #f])
+  (element-view "Table" (lambda () (table p now name adds?))))
 
 ;; What there is to show. sheets: with current? #f they are those of before a change, until the new ones are read.
 (struct shown-now (sheets current?) #:transparent)
 
-(define (table p sheets-of name adds? may-change?)
+(define (table p sheets-of name adds?)
   (define before #f)
   (define read
     (signal-map (lambda (value all)
                   (define sheets (sheets-of value))
                   (define computed (and all (hash-ref all name #f)))
-                  (cond [sheets (set! before sheets) (shown-now sheets may-change?)]
+                  (cond [sheets (set! before sheets) (shown-now sheets #t)]
                         [(string? computed) computed]
                         [before (shown-now before #f)]
                         [else #f]))
                 (document-pane-value p) (document-pane-derived p)))
   (define places (make-hasheqv))      ; the number of a sheet -> its chosen cell, for when the pane is made again
-  (define shown (signal 0))
+  (define shown (signal 0))           ; each pane has its own, as the one of before still follows its sheets for a moment
+  (define count #f)
   ;; made again only when there are other sheets than before, or one has its first chart
   (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-charts s)) (and (pair? (sheet-charts s)) (sheet-empty? s)))) (shown-now-sheets r)) r)) read)
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the file\u2026")]
                        [(string? now) (said-instead now)]
-                       [else (sheets-pane p read shown places adds?)]))))
+                       [else
+                        (define its (length now))
+                        (set! shown (signal (if (and count (> its count)) (sub1 its) (signal-peek shown))))      ; a new one is the last
+                        (set! count its)
+                        (sheets-pane p read shown places adds?)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
 ;; first: the first row that it is about, as the file counts; the ones above are headings and always show. pickeds: see bars.rkt.

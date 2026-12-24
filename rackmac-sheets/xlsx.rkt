@@ -123,7 +123,11 @@
       (cons t (if (zero? (vector-length (cdr h))) rows (without-columns rows (vector->list (cdr h)))))))
   ;; a chart may show cells of a sheet that is hidden
   (define with (with-charts (book-file-file b) (office-tree (book-file-file b) (relation-target (book-file-relations b) "theme")) (book-file-date1904? b) (map car all) (map cdr all)))
-  (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t)) s))
+  (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t))
+    (if (for*/or ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?))
+        (struct-copy sheet s [notes (append (sheet-notes s) (list unknown-words))])
+        s)))
+(define unknown-words "Rackmac cannot work out the formulas that show ?. Excel does when it opens the file.")
 
 ;; ---- charts -----------------------------------------------------------------------------------------
 
