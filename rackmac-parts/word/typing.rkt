@@ -6,7 +6,7 @@
 ;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
 (require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "table-changes.rkt" "tracked.rkt")
-(provide typed paragraph-end changeable? deletable whole-stretches)
+(provide typed paragraph-end changeable? deletable whole-stretches dressed)
 
 ;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
 (define (typed e document)
@@ -15,31 +15,37 @@
   (cond
     ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
     [(or (null? asked) (hash-ref (edit-note e) 'word-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
-    [(and (not (tracking? document)) (row-by-tab document asked)) => values]
+    [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => values]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
+     (define-values (its-next others) (after-heading document allowed (and (tracking? document) (author-of e))))
      (cond [(null? allowed) #f]
            [(tracking? document)
-            (define-values (made sets) (tracked-edits document allowed (hash-ref (edit-note e) 'author "Author") (time-stamp)))
-            (and (or (pair? made) (pair? sets)) (dressed document made sets))]
-           [(after-heading document allowed) => values]
-           [else (dressed document allowed)])]))
+            (define-values (made sets) (tracked-edits document allowed (author-of e) (time-stamp)))
+            (and (or (pair? made) (pair? sets)) (dressed document made (append its-next sets) others))]
+           [else (dressed document allowed its-next others)])]))
+(define (author-of e) (hash-ref (edit-note e) 'author "Author"))
 
 ;; Enter at the end of a paragraph whose style asks for another one after it, as a heading's does: the new, empty paragraph has that. In the
-;; text it is the one that keeps the old break.
-(define (after-heading document edits)
-  (define place (first (first edits)))
-  (define end (and (null? (rest edits)) (equal? (rest (first edits)) (list place "\n")) (paragraph-end document place)))
+;; text it is the one that keeps the old break. What to set and to take away there; nothing for any other edit. me: who it is a tracked change of, or #f.
+(define (after-heading document edits me)
+  (define place (and (pair? edits) (first (first edits))))
+  (define end (and place (null? (rest edits)) (equal? (rest (first edits)) (list place "\n")) (paragraph-end document place)))
   (define said (if (eqv? end place) (said-at document place) (hash)))
   (define next (hash-ref said 'word-next #f))
-  (and next
-       (> place (line-start (document-text document) place))
-       (let-values ([(sets removals) (look-of document (document-properties document) (size document) place place "\n" place)])
-         (define at (add1 place))
-         (define (kept? key) (or (pair? key) (memq key '(word-file word-tracking)) (memq key of-its-own)))
-         (text-change document edits
-                      #:set (append sets (for/list ([p (in-list next)] #:unless (kept? (car p))) (list at (add1 at) (car p) (cdr p))))
-                      #:remove (append removals (for/list ([key (in-hash-keys said)] #:unless (kept? key)) (list at (add1 at) key)))))))
+  (cond
+    [(and next (> place (line-start (document-text document) place)))
+     (define at (add1 place))
+     (define (kept? key) (or (pair? key) (memq key '(word-file word-tracking)) (memq key of-its-own)))
+     (define its (filter (lambda (p) (not (kept? (car p)))) next))
+     (define old (hash-ref said 'word-paragraph-was #f))
+     (define record
+       (and me (not (equal? me (first (hash-ref said 'inserted '(#f)))))
+            (next-record old (paragraph-says (lambda (key) (hash-ref said key #f))) (paragraph-says (lambda (key) (let ([p (assoc key its)]) (and p (cdr p)))))
+                         paragraph-properties me (time-stamp))))
+     (values (append (if record (list (list at (add1 at) 'word-paragraph-was record)) '()) (for/list ([p (in-list its)]) (list at (add1 at) (car p) (cdr p))))
+             (for/list ([key (in-hash-keys said)] #:unless (kept? key)) (list at (add1 at) key)))]
+    [else (values '() '())]))
 
 ;; ---- places -----------------------------------------------------------------------------------------
 
@@ -118,17 +124,15 @@
 
 ;; ---- how the new text looks ---------------------------------------------------------------------------
 
-(define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
-
-;; more: other settings, in the text that the edits give.
-(define (dressed document edits [more '()])
+;; more, less: other settings and removals, in the text that the edits give.
+(define (dressed document edits [more '()] [less '()])
   (define properties (document-properties document))
   (define n (size document))
   (define-values (sets removals _shift)
-    (for/fold ([sets more] [removals '()] [shift 0]) ([e (in-list edits)])
+    (for/fold ([sets more] [removals less] [shift 0]) ([e (in-list edits)])
       (define-values (from to string) (values (first e) (second e) (third e)))
-      (define-values (added less) (if (string=? string "") (values '() '()) (look-of document properties n from to string (+ from shift))))
-      (values (append added sets) (append less removals) (+ shift (- (string-length string) (- to from))))))
+      (define-values (added taken) (if (string=? string "") (values '() '()) (look-of document properties n from to string (+ from shift))))
+      (values (append added sets) (append taken removals) (+ shift (- (string-length string) (- to from))))))
   (text-change document edits #:set sets #:remove removals))
 
 ;; The settings and removals for a string that goes in at `at` of the new text. A property is the string's by itself only where a range

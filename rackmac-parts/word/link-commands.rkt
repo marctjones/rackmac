@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Links in a Word document: put on words, given another address, and taken off.
-(require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "typing.rkt")
+(require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-link-commands!)
 
 (define (add-link-commands! here)
@@ -32,7 +32,8 @@
   (define places (words-in document from to))
   (when (null? places) (error (if (< from to) "That part of the document cannot be changed here." "Select the words that are to be a link first.")))
   (when (for/or ([s (in-list places)]) (fixed? document (car s) (cdr s))) (error "A link cannot be put on a field, or on words with a tracked change."))
-  (commit! ctx "Link" (for*/list ([s (in-list places)] [p (in-list (cons (cons 'link address) look))]) (list (car s) (cdr s) (car p) (cdr p))) '()))
+  (define settings (for*/list ([s (in-list places)] [p (in-list (cons (cons 'link address) look))]) (list (car s) (cdr s) (car p) (cdr p))))
+  (if (tracking? document) (put-again! ctx "Link" places settings '()) (commit! ctx "Link" settings '())))
 
 (define (remove-links! ctx)
   (define document (context-value ctx))
@@ -40,7 +41,27 @@
   (when (null? links) (error "There is no link here."))
   (define places (append* (for/list ([l (in-list links)]) (words-in document (first l) (second l)))))
   (when (or (null? places) (for/or ([s (in-list places)]) (fixed? document (car s) (cdr s)))) (error "That part of the document cannot be changed here."))
-  (commit! ctx "Remove Link" '() (for*/list ([s (in-list places)] [key (in-list '(link underline word-color))]) (list (car s) (cdr s) key))))
+  (define removals (for*/list ([s (in-list places)] [key (in-list '(link underline word-color))]) (list (car s) (cdr s) key)))
+  (if (tracking? document) (put-again! ctx "Remove Link" places '() removals) (commit! ctx "Remove Link" '() removals)))
+
+;; A link is no formatting, and Word's file has no change of one. So while changes are tracked the words are deleted and stand after that once more, with
+;; the link or without it, as Word does it. settings, removals: of the words where they stand.
+(define (put-again! ctx label places settings removals)
+  (define document (context-value ctx))
+  (define-values (text state) (values (document-text document) (stamp ctx)))
+  (define edits (for/list ([s (in-list places)]) (list (cdr s) (cdr s) (rope-ref-string text (car s) (cdr s)))))
+  (when (for/or ([e (in-list edits)]) (regexp-match? #rx"[\n\uFFFC]" (third e))) (error "A link on a picture, a note or two lines cannot be tracked. Turn off Track Changes to do this."))
+  ;; where a place of the words comes to be: what is deleted, and what is put in
+  (define (old at) (+ at (for/sum ([e (in-list edits)] #:when (< (first e) at)) (string-length (third e)))))
+  (define (new s at) (+ (old (car s)) (- (cdr s) (car s)) (- at (car s))))
+  (define (put-in what) (for/list ([w (in-list what)]) (let ([s (findf (lambda (s) (<= (car s) (first w) (sub1 (cdr s)))) places)]) (list* (new s (first w)) (new s (second w)) (cddr w)))))
+  (define looks
+    (for*/list ([s (in-list places)] [p (in-list (property-set-in (document-properties document) (car s) (cdr s)))] #:when (memq (third p) (cons 'heading letters)))
+      (list (max (car s) (first p)) (min (cdr s) (second p)) (third p) (fourth p))))
+  (define taken (put-in (append removals (for*/list ([s (in-list places)] [key (in-list (list* 'link 'word-was 'word-restored letters))]) (list (car s) (cdr s) key)))))
+  (define left (filter (lambda (l) (not (memq (third l) (map third removals)))) looks))
+  (define marks (append* (for/list ([s (in-list places)]) (list (list (old (car s)) (+ (old (car s)) (- (cdr s) (car s))) 'deleted state) (list (new s (car s)) (new s (cdr s)) 'inserted state)))))
+  (commit-structure! ctx label (text-change document edits #:set (append (put-in (append left settings)) marks) #:remove taken)))
 
 (define (fixed? document from to)
   (for/or ([p (in-list (property-set-in (document-properties document) from to))]) (and (memq (third p) '(word-field inserted deleted)) #t)))
