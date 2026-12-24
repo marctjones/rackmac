@@ -31,6 +31,7 @@
 ;;                                    document that is signed or restricted, or whose changes are to be tracked
 ;;   word-style                       the style's id
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
+;;   word-next                        what the break of a new paragraph after this one says, as a list of pairs, when its style asks for another style
 ;;   word-outline                     the paragraph's heading level, also where it has no words to be a 'heading
 ;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
 (require racket/contract/base racket/list racket/string
@@ -39,7 +40,9 @@
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
-          [docx->text (-> docx? word-text?)])
+          [docx->text (-> docx? word-text?)]
+          ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
+          [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
          run-properties alignment highlights)       ; for write.rkt
 
 (struct word-text (string settings) #:transparent)
@@ -222,7 +225,16 @@
 
 ;; ---- the document ------------------------------------------------------------------------------------
 
-(define (docx->text d)
+(define (docx->text d) (read-text d #t))
+(define (paragraph-looks d pprs #:next? [next? #t])
+  (define t (read-text (docx-with-body d (for/list ([ppr (in-list pprs)] [i (in-naturals)]) (para (format "look~a" i) '() ppr (list (run '() #f (list (x 'w:t '() '("x")))))))) next?))
+  (define its (make-hasheqv))
+  (for* ([s (in-list (word-text-settings t))] [i (in-range (first s) (second s))]) (hash-update! its i (lambda (l) (cons (cons (third s) (fourth s)) l)) '()))
+  (for/list ([_ (in-list pprs)] [i (in-naturals)])
+    (cons (filter (lambda (p) (not (eq? (car p) 'word-paragraph))) (hash-ref its (add1 (* 2 i)) '())) (hash-ref its (* 2 i) '()))))
+
+;; next?: whether to say 'word-next. Not of a paragraph that is itself read for it.
+(define (read-text d next?)
   (define f (docx-formatting d))
   (define guarded (docx-protection d))
   (define own
@@ -234,6 +246,16 @@
   (define targets       ; relationship id -> where it goes, a part's name when it is in the file
     (for/hash ([r (in-list (part-rels (docx-pkg d) (docx-main d)))])
       (values (rel-id r) (if (equal? (rel-mode r) "External") (rel-target r) (resolve-target (docx-main d) (or (rel-target r) ""))))))
+  (define next-styles
+    (if next?
+        (for*/hash ([root (in-value (part-root d "styles"))] #:when root [s (in-list (x-kids-named root 'w:style))]
+                    [next (in-value (val-of s 'w:next))] #:when (and next (not (equal? next (x-attr s 'w:styleId)))))
+          (values (x-attr s 'w:styleId) next))
+        (hash)))
+  (define next-memo (make-hash))
+  (define (next-look style)
+    (define next (hash-ref next-styles style #f))
+    (and next (hash-ref! next-memo next (lambda () (car (first (paragraph-looks d (list (x 'w:pPr '() (list (x 'w:pStyle (list (cons 'w:val next)) '())))) #:next? #f)))))))
   (define comments (for/hash ([c (in-list (docx-comments d))]) (values (comment-id c) c)))
   (define comment-starts (make-hash))
   (define notes (hash 'footnote (note-words d "footnotes") 'endnote (note-words d "endnotes")))
@@ -308,6 +330,7 @@
       (when numbered? (say! 'list-level (add1 level)))
       (say! 'word-style (its 'style))
       (say! 'word-outline heading)
+      (say! 'word-next (next-look (its 'style)))
       (say! 'word-shading (hex (its 'shading)))
       (say! 'word-borders (let ([h (its 'borders)]) (and h (positive? (hash-count h)) h)))
       (say! 'word-line-spacing (and (its 'line) (list (its 'line) (its 'line-rule "auto"))))

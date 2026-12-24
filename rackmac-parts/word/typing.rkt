@@ -17,7 +17,25 @@
     [(or (null? asked) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
-     (and (pair? allowed) (dressed document allowed))]))
+     (cond [(null? allowed) #f]
+           [(after-heading document allowed) => values]
+           [else (dressed document allowed)])]))
+
+;; Enter at the end of a paragraph whose style asks for another one after it, as a heading's does: the new, empty paragraph has that. In the
+;; text it is the one that keeps the old break.
+(define (after-heading document edits)
+  (define place (first (first edits)))
+  (define end (and (null? (rest edits)) (equal? (rest (first edits)) (list place "\n")) (paragraph-end document place)))
+  (define said (if (eqv? end place) (said-at document place) (hash)))
+  (define next (hash-ref said 'word-next #f))
+  (and next
+       (> place (line-start (document-text document) place))
+       (let-values ([(sets removals) (look-of document (document-properties document) (size document) place place "\n" place)])
+         (define at (add1 place))
+         (define (kept? key) (or (pair? key) (eq? key 'word-file) (memq key of-its-own)))
+         (text-change document edits
+                      #:set (append sets (for/list ([p (in-list next)] #:unless (kept? (car p))) (list at (add1 at) (car p) (cdr p))))
+                      #:remove (append removals (for/list ([key (in-hash-keys said)] #:unless (kept? key)) (list at (add1 at) key)))))))
 
 ;; ---- places -----------------------------------------------------------------------------------------
 

@@ -14,7 +14,7 @@
 ;; Only what differs from what the styles already say is written. Links, comments, tracked changes, spacing and tables are not
 ;; written yet; a difference in one of those is passed over.
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "diff.rkt" "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -238,7 +238,11 @@
       d
       (docx-with-body d (replace-paragraphs (docx-body d) changes))))
 
-(define (with-paragraphs d now want)
+(define (with-paragraphs d0 now want)
+  ;; the styles and lists that a command took from looks.rkt, if the file has them not
+  (define-values (d lists)
+    (with-definitions d0 (filter string? (remove-duplicates (map third (hash-ref (content-by-key want) 'word-style '()))))
+      (remove-duplicates (map (lambda (r) (first (third r))) (hash-ref (content-by-key want) 'word-number '())))))
   (define f (docx-formatting d))
   (define (its c) (for/list ([key (in-list '(word-style word-number align))]) (places (content-by-key c) key)))
   (define-values (was is) (values (its now) (its want)))
@@ -252,20 +256,27 @@
                               (equal? (third said) (third says))))
       (values (line-id l)
               (lambda (p)
-                (let* ([p (if (equal? (first said) (first says)) p (styled p (first said)))]
-                       [p (if (equal? (number-of (second said)) (number-of (second says))) p (numbered f p (second said)))])
-                  (aligned f p (third said))))))))
+                ;; another style may bring a number or take one away, so with one the number is looked at too
+                (define same-style? (equal? (first said) (first says)))
+                (define p1 (if same-style? p (styled p (first said))))
+                (define p2 (if (and same-style? (equal? (number-of (second said)) (number-of (second says)))) p1 (numbered f p1 (number-of (second said)) lists)))
+                (aligned f p2 (third said)))))))
 
 (define (with-property p name value) (struct-copy para p [ppr (set-ppr-property (para-ppr p) name value)]))
 (define (styled p id) (with-property p 'w:pStyle id))
-(define (numbered f p number)
+(define (numbered f p number lists)
   (define (item name value) (x name (list (cons 'w:val value)) '()))
+  (define (its-number p)
+    (define format (paragraph-format f p))
+    (define id (hash-ref format 'num-id #f))
+    (and id (not (equal? id "0")) (list id (hash-ref format 'ilvl 0))))
   (cond
-    [number (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:ilvl (number->string (second number))) (item 'w:numId (first number)))))]
+    [(equal? (its-number p) number) p]
+    [number (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:ilvl (number->string (second number))) (item 'w:numId (hash-ref lists (first number) (first number))))))]
     [else
      (define bare (with-property p 'w:numPr #f))
      ;; one that its style gives is taken away with the list 0
-     (if (member (hash-ref (paragraph-format f bare) 'num-id #f) '(#f "0")) bare (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:numId "0")))))]))
+     (if (not (its-number bare)) bare (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:numId "0")))))]))
 (define (aligned f p wanted)
   (define (its p) (alignment (hash-ref (paragraph-format f p) 'jc #f)))
   (define bare (with-property p 'w:jc #f))

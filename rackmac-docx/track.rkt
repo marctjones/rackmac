@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Track mode's handlers (docs/RICH-DOCUMENTS-DESIGN.md §3.3; rd-view-edit, #448): what ops.rkt's
 ;; `set-tracking` installs so that typing and deleting write attributed revisions instead of editing the
-;; text (DESIGN.md §1, Shared foundations item 8). `(tracking-handlers author)` gives the hash; author is
+;; text. `(tracking-handlers author)` gives the hash; author is
 ;; a string or a thunk read at each operation (the `author-name` setting), and every revision is dated
 ;; when it is made.
 ;;

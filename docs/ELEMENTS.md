@@ -130,7 +130,7 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
-`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. It takes and gives bytes, and never a path.
+`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. It takes and gives bytes, and never a path.
 
 ### What a part adds to the window (#975)
 

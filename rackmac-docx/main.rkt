@@ -5,7 +5,7 @@
 ;; round-trip guarantee of §2.3. Structs
 ;; are exported plainly; contracts sit on the functions at the collection boundary.
 (require racket/contract/base "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "normalize.rkt" "compare.rkt" "numbering.rkt" "comments.rkt" "styles.rkt" "projection.rkt" "content.rkt" "protection.rkt" "report.rkt" "fields.rkt" "scrub.rkt" "ops.rkt" "comment-ops.rkt" "track.rkt" "page.rkt" "format.rkt"
-         (except-in "text.rkt" run-properties alignment highlights) "plain.rkt" "write.rkt" (only-in "objects.rkt" what-label what-status))
+         (except-in "text.rkt" run-properties alignment highlights paragraph-looks) "looks.rkt" "plain.rkt" "write.rkt" (only-in "objects.rkt" what-label what-status))
 
 (define loc/c (cons/c string? exact-nonnegative-integer?))
 (define range/c (cons/c loc/c loc/c))
@@ -25,6 +25,7 @@
          (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
          (struct-out page-geometry) default-page-geometry
          (struct-out word-text) docx->text docx-with-text plain-docx-bytes
+         docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
           [open-docx (-> (or/c path-string? bytes? pkg?) docx?)]

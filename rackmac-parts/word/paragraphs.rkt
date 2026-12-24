@@ -1,0 +1,175 @@
+#lang rackmac/part
+;; Styles and lists of a Word document: the commands that give a paragraph one, and the numbers that show. What a style or a list looks like is
+;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
+;; properties; into the file goes only the name of the style or the list.
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "typing.rkt")
+(provide add-paragraph-commands! word-numbers)
+
+(define (add-paragraph-commands! here)
+  (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
+  (define (style name title order keys)
+    (add! (string->symbol (string-append "word-" (string-replace (string-downcase name) " " "-"))) title
+          (string-append "Gives the selected paragraphs the style " (string-titlecase name) ".") (restyle name) keys 30 order))
+  (style "normal" "&Normal Text" 10 "Mod+Alt+0")
+  (style "title" "&Title" 20 #f)
+  (style "heading 1" "Heading &1" 30 "Mod+Alt+1")
+  (style "heading 2" "Heading &2" 40 "Mod+Alt+2")
+  (style "heading 3" "Heading &3" 50 "Mod+Alt+3")
+  (add! 'word-bullets "Bulleted &List" "Makes the selected paragraphs a list with bullets, or ordinary ones again." (toggle-list 'bullet) "Mod+Shift+8" 40 10)
+  (add! 'word-numbering "Num&bered List" "Numbers the selected paragraphs, or no longer." (toggle-list 'number) "Mod+Shift+7" 40 20)
+  (add! 'word-list-in "Inc&rease List Level" "Moves the selected items of a list one level in." (change-level 1) "Mod+]" 40 30)
+  (add! 'word-list-out "D&ecrease List Level" "Moves the selected items of a list one level out." (change-level -1) "Mod+[" 40 40)
+  (register! 'toolbar-item 'word-bullets (toolbar-item 'word-bullets 'text-bullet-list 30 30) #:scope here))
+
+(define (said document at) (property-set-at (document-properties document) at))
+(define (file-of document) (hash-ref (said document (sub1 (rope-length (document-text document)))) 'word-file))
+
+;; Changes the paragraphs of the selection. change: (document end) -> sets and removals, each a list.
+(define (change-paragraphs! ctx label ends change)
+  (define document (context-value ctx))
+  (when (null? ends) (error "That part of the document cannot be changed here."))
+  (define-values (sets removals)
+    (for/fold ([sets '()] [removals '()]) ([end (in-list ends)])
+      (define-values (s r) (change document end))
+      (values (append s sets) (append r removals))))
+  (commit! ctx label sets removals))
+(define (chosen ctx) (ends-in (context-value ctx) (context-selection ctx)))
+
+;; What makes these properties of one place into others: those of `keys` alone. A value of #f stands for none.
+(define (place-changes document at keys wanted)
+  (define now (said document at))
+  (for/fold ([sets '()] [removals '()]) ([k (in-list keys)])
+    (define v (wanted k (hash-ref now k #f)))
+    (cond [(equal? v (hash-ref now k #f)) (values sets removals)]
+          [v (values (cons (list at (add1 at) k v) sets) removals)]
+          [else (values sets (cons (list at (add1 at) k) removals))])))
+(define (in-list-of pairs key) (let ([p (assoc key pairs)]) (and p (cdr p))))
+
+;; ---- styles -----------------------------------------------------------------------------------------
+
+(define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
+(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level word-number word-shading word-borders word-line-spacing word-tabs))
+(define (style-named looks id) (or (findf (lambda (l) (equal? (first l) id)) looks) (first looks)))
+
+;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
+(define ((restyle name) ctx)
+  (define looks (style-looks (file-of (context-value ctx))))
+  (define new (if (string=? name "normal") (first looks) (findf (lambda (l) (string-ci=? (second l) name)) looks)))
+  (unless new (error "This document has no such style."))
+  (change-paragraphs! ctx (string-titlecase name) (chosen ctx)
+    (lambda (document end)
+      (define old (style-named looks (hash-ref (said document end) 'word-style #f)))
+      (define (same? key a b) (if (eq? key 'word-number) (equal? (and a (take a 2)) (and b (take b 2))) (equal? a b)))
+      (define (instead key now)
+        (cond [(eq? key 'word-style) (first new)]
+              [(memq key '(word-outline word-next)) (in-list-of (fourth new) key)]
+              [(same? key now (in-list-of (fourth old) key)) (in-list-of (fourth new) key)]
+              [else now]))
+      (define breaks (breaks-of document end))
+      (define-values (sets removals)
+        (for/fold ([sets '()] [removals '()]) ([at (in-list breaks)])
+          ;; some things are said of the first line or the last one alone
+          (define elsewhere (append (if (= at (first breaks)) '() '(list-level indent-first space-before)) (if (= at end) '() '(space-after))))
+          (define-values (s r) (place-changes document at (filter (lambda (k) (not (memq k elsewhere))) (append '(word-style word-outline word-next) paragraph-keys letters)) instead))
+          (values (append s sets) (append r removals))))
+      (define from (paragraph-start document breaks))
+      (for/fold ([sets sets] [removals removals]) ([key (in-list (cons 'heading letters))])
+        (define-values (was is) (if (eq? key 'heading) (values #f (third new)) (values (in-list-of (fifth old) key) (in-list-of (fifth new) key))))
+        (define places
+          (cond [(eq? key 'heading) (if (< from end) (list (cons from end)) '())]
+                [(equal? was is) '()]
+                [else (stretches-with document key was from end)]))
+        (cond [is (values (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key is)) sets) removals)]
+              [else (values sets (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key)) removals))])))))
+(define (paragraph-start document breaks)
+  (define text (document-text document))
+  (rope-line->offset text (rope-offset->line text (first breaks))))
+
+;; Where in from..to a key has this value, or is not there for #f, as (from . to).
+(define (stretches-with document key value from to)
+  (define ranges
+    (for/list ([p (in-list (sort (property-set-in (document-properties document) from to) < #:key first))] #:when (eq? (third p) key))
+      (list (max from (first p)) (min to (second p)) (fourth p))))
+  (if value
+      (for/list ([r (in-list ranges)] #:when (equal? (third r) value)) (cons (first r) (second r)))
+      (let loop ([at from] [ranges ranges])
+        (define next (if (null? ranges) to (first (first ranges))))
+        (append (if (< at next) (list (cons at next)) '())
+                (if (null? ranges) '() (loop (second (first ranges)) (rest ranges)))))))
+
+;; ---- lists ------------------------------------------------------------------------------------------
+
+(define item-keys '(word-number list-level indent-start indent-first))
+(define (item-at document end) (hash-ref (said document end) 'word-number #f))
+
+;; A paragraph as an item of this list, or as none for #f. Only its first line has the label.
+(define (as-item document end look)
+  (define file (file-of document))
+  (define usual (fourth (style-named (style-looks file) (hash-ref (said document end) 'word-style #f))))
+  (for/fold ([sets '()] [removals '()]) ([at (in-list (breaks-of document end))] [i (in-naturals)])
+    (define (instead key _now)
+      (cond [(and (> i 0) (memq key '(list-level indent-first))) #f]
+            [look (in-list-of look key)]
+            [(eq? key 'word-number) #f]
+            [(eq? key 'list-level) #f]
+            [(in-list-of usual 'word-number) #f]
+            [else (in-list-of usual key)]))
+    (define-values (s r) (place-changes document at item-keys instead))
+    (values (append s sets) (append r removals))))
+
+(define ((toggle-list kind) ctx)
+  (define document (context-value ctx))
+  (define file (file-of document))
+  (define ends (chosen ctx))
+  (define (of-kind? item) (and item (eq? (list-kind file (first item) (second item)) kind)))
+  (define label (if (eq? kind 'bullet) "Bulleted List" "Numbered List"))
+  (cond
+    [(andmap (lambda (end) (of-kind? (item-at document end))) ends)
+     (change-paragraphs! ctx label ends (lambda (document end) (as-item document end #f)))]
+    [else
+     (define list-id (if (eq? kind 'bullet) (bullets-of file) (list-to-join document (first ends) of-kind?)))
+     (define looks (for/list ([level (in-range 9)]) (list-look file list-id level)))
+     (change-paragraphs! ctx label ends
+       (lambda (document end)
+         (define item (item-at document end))
+         (as-item document end (list-ref looks (if item (second item) 0)))))]))
+
+;; The numbered list that the paragraph above is in, which goes on; or a new one, that begins at 1.
+(define (list-to-join document end of-kind?)
+  (define start (paragraph-start document (breaks-of document end)))
+  (define above (and (> start 0) (item-at document (sub1 start))))
+  (define taken
+    (for/fold ([n 0]) ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'word-number))
+      (define m (regexp-match #rx"^numbers-([0-9]+)$" (first (fourth p))))
+      (if m (max n (string->number (second m))) n)))
+  (if (of-kind? above) (first above) (string->immutable-string (format "numbers-~a" (add1 taken)))))
+
+(define ((change-level by) ctx)
+  (define document (context-value ctx))
+  (define file (file-of document))
+  (define ends (filter (lambda (end) (item-at document end)) (chosen ctx)))
+  (when (null? ends) (error "This is not in a list."))
+  (change-paragraphs! ctx (if (> by 0) "Increase List Level" "Decrease List Level") ends
+    (lambda (document end)
+      (define item (item-at document end))
+      (as-item document end (list-look file (first item) (max 0 (min 8 (+ (second item) by))))))))
+
+;; ---- the numbers ------------------------------------------------------------------------------------
+
+;; Counted anew after each change, as Word does, over all paragraphs that have a number or a bullet. How far one hangs out is among the
+;; paragraph's own attributes.
+(define (word-numbers document)
+  (define text (document-text document))
+  (define properties (document-properties document))
+  (define places
+    (sort (for*/list ([p (in-list (property-set->list properties))] #:when (eq? (third p) 'word-number)
+                      [at (in-range (first p) (second p))]
+                      #:unless (eq? (hash-ref (property-set-at properties at) 'word-break #f) 'line))
+            (cons at (fourth p)))
+          < #:key car))
+  ;; Also when there are none: the file's styles and lists are read here then, in the background, and not when a command first needs them.
+  (define labels (list-labels (file-of document) (for/list ([p (in-list places)]) (list (second p) (third p)))))
+  (decoration-set
+   (for/list ([p (in-list places)] [label (in-list labels)] #:unless (string=? label ""))
+     (line-decoration (paragraph-start document (breaks-of document (car p)))
+                      #:prefix (if (eq? (list-ref p 4) 'nothing) label (string-append label " "))))))

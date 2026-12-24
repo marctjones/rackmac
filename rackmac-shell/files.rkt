@@ -7,7 +7,7 @@
 ;; §3.2). It is handed a grant for the one file. Whatever it does, no work is lost by it: what a save left in the file is looked
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
-(require racket/contract/base racket/file racket/list racket/path file/glob
+(require racket/contract/base racket/file racket/list racket/path file/glob (only-in file/sha1 bytes->hex-string)
          (only-in "../rally/main.rkt" computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
                   document-set-close! document-set-open! document-set-recover! document-set-ref document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
@@ -116,7 +116,19 @@
     (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))
   (content (document-kind-name kind) value origin))
 (define (write-record! record path)
-  (save-file! path (document->bytes (kind-named (document-record-kind record)) (document-record-value record) (document-record-origin record))))
+  (define from (document-record-origin record))
+  (define made (document->bytes (kind-named (document-record-kind record)) (document-record-value record) from))
+  (when (and from (not (own? path)) (not (equal? made (origin-bytes from)))) (keep-original! path (origin-bytes from)))
+  (save-file! path made))
+
+;; Until saving a changed Word document is tested (#900): the file as it was read is kept in Rackmac's own folder before it is written over,
+;; once for each content. When it cannot be kept, nothing is saved.
+(define (keep-original! path bytes)
+  (define folder (build-path (app-dirs-data (app-paths application-name)) "originals"))
+  (make-directory* folder)
+  (define-values (_folder name _dir?) (split-path path))
+  (define kept (build-path folder (string-append (substring (bytes->hex-string (sha256-bytes bytes)) 0 12) " " (path->string name))))
+  (unless (file-exists? kept) (write-whole-file! kept bytes)))
 (define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
 ;; Which content it is, of a record or of what stands in for one: the document's number and its version.
 (define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))

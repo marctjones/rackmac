@@ -1,5 +1,5 @@
 #lang racket/base
-;; The structure field's per-keystroke cost (TEXT-ENGINE-DESIGN §4.5, S2, #555) on the 300 KB benchmark
+;; The structure field's per-keystroke cost (#555) on the 300 KB benchmark
 ;; note (rackmac-markdown/tests/fixtures/notes-300k.md), on a full plain-text engine state
 ;; (engine-extensions 'plain-text): one character typed at the start, middle and end, the mean of N
 ;; keystrokes, for the state with the field on paragraphs, on Markdown, and without the field; with

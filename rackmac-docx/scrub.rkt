@@ -1,5 +1,5 @@
 #lang racket/base
-;; Scrub before sending (DESIGN.md §10's "Metadata scrub"): a copy of the document without what
+;; Scrub before sending: a copy of the document without what
 ;; should not leave the firm, each removal chosen and reported.
 ;;   #:revisions   'keep (default: no change to the text), 'accept or 'reject every tracked change
 ;;   #:comments?   remove comments, their ranges and references, and the reply and identity parts

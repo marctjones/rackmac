@@ -1,25 +1,27 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list rackmac/documents rackmac/shell rackmac/text "typing.rkt")
-(provide add-commands!)
+(provide add-commands! add-command! commit! ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
-  (define (add! name title help run #:keys [keys #f] #:menu group order)
-    (register! 'command name (make-command name run #:title title #:help help #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
-    (register! 'menu-item name (menu-item name 'word-format group order) #:scope here)
-    (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
+  (define (add! name title help run #:keys [keys #f] group order) (add-command! here name title help run keys group order))
   (register! 'menu 'word-format (menu-title "F&ormat" 25) #:scope here)
-  (add! 'word-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" #:menu 10 10)
-  (add! 'word-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" #:menu 10 20)
-  (add! 'word-underline "&Underline" "Underlines the selected words, or no longer." (toggle 'underline "Underline") #:keys "Mod+U" #:menu 10 30)
-  (add! 'word-strikethrough "&Strikethrough" "Strikes the selected words through, or no longer." (toggle 'strike "Strikethrough") #:menu 10 40)
-  (add! 'word-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") #:menu 20 10)
-  (add! 'word-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") #:menu 20 20)
-  (add! 'word-align-right "Align &Right" "Lines the selected paragraphs up at the right." (align 'end "Align Right") #:menu 20 30)
-  (add! 'word-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") #:menu 20 40)
+  (add! 'word-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" 10 10)
+  (add! 'word-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" 10 20)
+  (add! 'word-underline "&Underline" "Underlines the selected words, or no longer." (toggle 'underline "Underline") #:keys "Mod+U" 10 30)
+  (add! 'word-strikethrough "&Strikethrough" "Strikes the selected words through, or no longer." (toggle 'strike "Strikethrough") 10 40)
+  (add! 'word-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") 20 10)
+  (add! 'word-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") 20 20)
+  (add! 'word-align-right "Align &Right" "Lines the selected paragraphs up at the right." (align 'end "Align Right") 20 30)
+  (add! 'word-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") 20 40)
   (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
+
+(define (add-command! here name title help run keys group order)
+  (register! 'command name (make-command name run #:title title #:help help #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
+  (register! 'menu-item name (menu-item name 'word-format group order) #:scope here)
+  (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 
 ;; set, remove: as text-change has them. Nothing at all to do is no step of undo.
 (define (commit! ctx label set remove)

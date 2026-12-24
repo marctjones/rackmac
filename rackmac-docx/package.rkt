@@ -12,7 +12,7 @@
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-names
-         part-rels main-document-name rels-name resolve-target content-type)
+         package-with-part part-rels main-document-name rels-name resolve-target content-type)
 
 (struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
 (struct pkg (parts) #:transparent)
@@ -127,6 +127,39 @@
   (define r (for/first ([r (in-list (part-rels p ""))] #:when (regexp-match? #rx"/officeDocument$" (or (rel-type r) "")))
               r))
   (if r (resolve-target "" (rel-target r)) "word/document.xml"))
+
+;; With this part that `main` leads to: replaced when it is there, else added with its content type and its relationship.
+(define (package-with-part p main name data relationship type)
+  (define with-data (package-set p name data))
+  (define types (package-xdoc with-data "[Content_Types].xml"))
+  (define declared?
+    (or (not types)
+        (for/or ([k (in-list (x-elements (xdoc-root types)))])
+          (and (eq? (x-name k) 'Override) (string-ci=? (string-trim (or (x-attr k 'PartName) "") "/" #:right? #f) name)))))
+  (define (with-kid xd kid) (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids (append (x-kids (xdoc-root xd)) (list kid))])]))
+  (define with-type
+    (if declared?
+        with-data
+        (package-set with-data "[Content_Types].xml"
+                     (with-kid types (x 'Override (list (cons 'PartName (string-append "/" name)) (cons 'ContentType type)) '())))))
+  (define its (part-rels with-type main))
+  (cond
+    [(for/or ([r (in-list its)]) (equal? (rel-type r) relationship)) with-type]
+    [else
+     (define highest
+       (for/fold ([m 0]) ([r (in-list its)])
+         (define n (regexp-match #px"^rId([0-9]+)$" (or (rel-id r) "")))
+         (if n (max m (string->number (cadr n))) m)))
+     (define folder (cadr (regexp-match #rx"^(.*/|)[^/]*$" main)))
+     (define new (x 'Relationship (list (cons 'Id (format "rId~a" (add1 highest))) (cons 'Type relationship)
+                                        (cons 'Target (if (string-prefix? name folder) (substring name (string-length folder)) (string-append "/" name))))
+                    '()))
+     (define rels (package-xdoc with-type (rels-name main)))
+     (package-set with-type (rels-name main)
+                  (if rels
+                      (with-kid rels new)
+                      (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '()
+                            (x 'Relationships '((xmlns . "http://schemas.openxmlformats.org/package/2006/relationships")) (list new)) '())))]))
 
 (define (content-type p name)
   (define d (package-xdoc p "[Content_Types].xml"))

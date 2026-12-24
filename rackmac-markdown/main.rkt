@@ -21,7 +21,7 @@
           [parser-parse! (-> parser? string? document?)]
           [parser-reparse! (-> parser? string? edit? (values document? change-report?))]
           [parser-document (-> parser? (or/c document? #f))]
-          ;; the pure reparse (TEXT-ENGINE-DESIGN §4.5, #551): from any old document made through
+          ;; the pure reparse (#551): from any old document made through
           ;; the memo, not only the last one; old-document #f gives a full report
           [make-parse-memo (->* () (#:extensions extension-set?) parse-memo?)]
           [parse-memo-extensions (-> parse-memo? extension-set?)]

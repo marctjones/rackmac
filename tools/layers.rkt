@@ -220,8 +220,8 @@
 
 ;; The editor's faces and size (theme.rkt) and the icons the controls draw (ui/icons.rkt) sit in the engine
 ;; layer with the drawing layer they are made of: each requires nothing above ui/tokens.rkt, rally/gfx.rkt and
-;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/,
-;; docs/TEXT-ENGINE-DESIGN.md §8) read the faces and the icons; a format's banner may use the controls
+;; ui/layout.rkt. The text engine reads the faces and the size, and the own-drawn controls (ui/controls/)
+;; read the faces and the icons; a format's banner may use the controls
 ;; (SEAMS, wave 5).
 (define engine-chrome '("rackmac/theme.rkt" "rackmac/ui/icons.rkt"))
 

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; front-matter-field and front-matter-field-edit (edits.rkt): one top-level field of the leading `---` block,
-;; read and set on TEXT. MD-LIB moved them here from rackmac/ext/matters.rkt (PLATFORM-DESIGN §9.2, M2); the
+;; read and set on TEXT. MD-LIB moved them here from rackmac/ext/matters.rkt; the
 ;; expected values below were generated from matters.rkt's own reader and writer BEFORE the move (field
 ;; "matter"), so the move is shown to change nothing. Other field names, the contracts and the edit/apply-edits
 ;; round trip are checked after the table.

@@ -77,16 +77,10 @@
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
       [(word-object) (if (shows-picture? value) '() (object from value))]     ; word-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
-      [(word-number) (for*/list ([at (in-range from to)]) (number at value))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
       [else (if (pair? key) (style from to commented 2) '())]))      ; (comment . id)
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
   (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
-
-  ;; What a paragraph has before it: its number or bullet. How far it hangs out is among the paragraph's own attributes.
-  (define (number at value)
-    (define label (third value))
-    (line-decoration (line-of at) #:prefix (if (eq? (fourth value) 'nothing) label (string-append label " "))))
 
   (define (object at value)
     (define what (first value))
