@@ -5,74 +5,28 @@
 ;; A slide goes by the name of its part in the file, which stays its own wherever it is moved, and a shape by its place in it (body.rkt). Whoever asks
 ;; says which words were there, since the slide may have changed since they were read.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "body.rkt" "file.rkt" "new-notes.rkt")
+         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "body.rkt" "change.rkt" "file.rkt" "new-parts.rkt")
 (define place/c (listof exact-nonnegative-integer?))
 (provide
+ presentation-slides                                                      ; change.rkt
  (contract-out
-  [presentation-slides (-> presentation? (listof string?))]               ; their names, in order
   [with-slide-words (-> presentation? string? place/c string? string? presentation?)]   ; slide, shape, the words that were there, the new ones
   [with-slide-notes (-> presentation? string? string? string? presentation?)]
+  [struct file-layout ([part string?] [name string?] [type string?])]    ; what a new slide can be made from. type: the standard's word for it
+  [presentation-layouts (-> presentation? (listof file-layout?))]        ; of all masters, in their order
+  [layout-after (-> presentation? (or/c #f string?) (or/c #f file-layout?))]      ; that of a new slide after this one, or of the first
+  [with-slide-added (-> presentation? string? (or/c #f string?) presentation?)]    ; from the layout of that part, after that slide or, with #f, at the end
   [with-slide-moved (-> presentation? string? exact-nonnegative-integer? presentation?)] ; to that place, from 0
   [with-slide-copied (-> presentation? string? presentation?)]            ; the copy comes right after it
   [without-slide (-> presentation? string? presentation?)]))
-
-(define moved-on "The slides have changed since. Try it again.")
-(define (presentation-slides p) (let-values ([(_f _root _relations slides) (presentation-parts p)]) slides))
-(define (same-name? a b) (string=? (part-key a) (part-key b)))
-(define (place-of p slide) (or (index-where (presentation-slides p) (lambda (s) (same-name? s slide))) (raise-user-error moved-on)))
-
-;; ---- parts ------------------------------------------------------------------------------------------
-
-(define most-tree (* 32 1024 1024))
-(define (document-of f name) (let ([b (office-part f name most-tree)]) (and b (bytes->xdoc b))))
-(define (root-of f name) (let ([d (document-of f name)]) (and d (xdoc-root d))))
-;; The part as bytes, with its root changed.
-(define (changed f name change)
-  (define d (or (document-of f name) (raise-user-error "A part of the file is missing, so this cannot be changed.")))
-  (xdoc->bytes (struct-copy xdoc d [root (change (xdoc-root d))])))
-(define (relationships f name) (named (root-of f (relations-name name)) "Relationship"))
-(define (type-of r) (last (string-split (x-attr r 'Type "") "/")))
-(define (outside? r) (equal? (x-attr r 'TargetMode) "External"))
-(define (named-by name r) (resolve-target name (x-attr r 'Target "")))
-(define (relationship-to f name target) (findf (lambda (r) (and (not (outside? r)) (same-name? (named-by name r) target))) (relationships f name)))
-
-;; Several changes one after another, each looking at what the one before it made.
-(define (in-turn p . changes) (for/fold ([p p]) ([change (in-list changes)]) (presentation-with p (change (presentation-office p)))))
-
-(define (without-elements e gone?)
-  (struct-copy x e [kids (for/list ([k (in-list (x-kids e))] #:unless (and (x? k) (gone? k))) (if (x? k) (without-elements k gone?) k))]))
-(define (with-elements e change)          ; change: an element -> those that come instead of it
-  (struct-copy x e [kids (append-map (lambda (k) (if (x? k) (map (lambda (n) (if (eq? n k) (with-elements k change) n)) (change k)) (list k))) (x-kids e))]))
-
-;; The program that wrote the file noted the slides' titles in it, and kept a picture of the first one.
-(define (without-summary f)
-  (define its (relationship-of-type f "" "extended-properties"))
-  (define name (and its (named-by "" its)))
-  (if (and name (office-part f name most-tree))
-      (hash name (changed f name (lambda (root) (without-elements root (lambda (k) (member (local-name k) '("TitlesOfParts" "HeadingPairs" "Slides" "Notes" "HiddenSlides" "Words" "Paragraphs")))))))
-      (hash)))
-(define (without-thumbnail f)
-  (define its (relationship-of-type f "" "thumbnail"))
-  (if its
-      (hash (named-by "" its) #f
-            (relations-name "") (changed f (relations-name "") (lambda (root) (without-elements root (lambda (k) (equal? (x-attr k 'Id) (x-attr its 'Id)))))))
-      (hash)))
-(define (relationship-of-type f name type) (findf (lambda (r) (string=? (type-of r) type)) (relationships f name)))
 
 ;; ---- words ------------------------------------------------------------------------------------------
 
 (define (with-slide-words p slide place old new)
   (void (place-of p slide))
   (in-turn p
-           (lambda (f) (hash slide (changed f slide (lambda (root) (or (tree-changed root (lambda (tree) (tree-with-shape tree place (lambda (sp) (with-words root sp old new)))))
-                                                                       (raise-user-error moved-on))))))
+           (slide-tree-changed slide (lambda (root tree) (tree-with-shape tree place (lambda (sp) (with-words root sp old new)))))
            without-summary))
-(define (tree-changed root change)
-  (define data (first-named root "cSld"))
-  (define tree (first-named data "spTree"))
-  (define made (and tree (change tree)))
-  (and made (struct-copy x root [kids (swap (x-kids root) data (struct-copy x data [kids (swap (x-kids data) tree made)]))])))
-(define (swap ks old new) (map (lambda (k) (if (eq? k old) new k)) ks))
 
 (define (with-words root sp old new)
   (define body (first-named sp "txBody"))
@@ -149,52 +103,6 @@
         (relations-name slide) relations
         types-name (with-types f (list (cons notes notes-type)))))
 
-;; ---- names, types and relationships -----------------------------------------------------------------
-
-;; A name like this one that no part has or had: with the next number.
-(define (free-name f name)
-  (define-values (stem end) (let ([m (regexp-match #px"^(.*?)[0-9]*([.][^./]*)?$" name)]) (values (cadr m) (or (caddr m) ""))))
-  (define rx (pregexp (string-append "^" (regexp-quote (part-key stem)) "([0-9]{1,9})" (regexp-quote (part-key end)) "$")))
-  (define highest (for/fold ([n 0]) ([other (in-list (office-part-names f))]) (let ([m (regexp-match rx (part-key other))]) (if m (max n (string->number (cadr m))) n))))
-  (string-append stem (number->string (add1 highest)) end))
-
-(define types-name "[Content_Types].xml")
-(define (path-of o) (string-trim (x-attr o 'PartName "") "/" #:right? #f))
-(define (content-type f name)
-  (define root (root-of f types-name))
-  (define extension (let ([m (regexp-match #rx"[.]([^./]*)$" name)]) (if m (cadr m) "")))
-  (define its (or (findf (lambda (o) (same-name? (path-of o) name)) (named root "Override"))
-                  (findf (lambda (d) (string-ci=? (x-attr d 'Extension "") extension)) (named root "Default"))))
-  (and its (x-attr its 'ContentType)))
-(define (with-types f new)
-  (changed f types-name
-           (lambda (root)
-             (define name (beside root "Override"))
-             (struct-copy x root [kids (append (x-kids root)
-                                               (for/list ([n (in-list new)] #:when (cdr n)) (x name `((PartName . ,(string-append "/" (car n))) (ContentType . ,(cdr n))) '())))]))))
-(define (beside root name) (string->symbol (regexp-replace #rx"[^:]*$" (symbol->string (x-name root)) name)))
-
-(define (type-base r) (regexp-replace #rx"[^/]*$" (x-attr r 'Type "") ""))
-(define (relative-target from to)
-  (define (folders s) (drop-right (string-split s "/" #:trim? #f) 1))
-  (let on ([a (folders from)] [b (string-split to "/")])
-    (if (and (pair? a) (pair? (cdr b)) (string=? (car a) (car b)))
-        (on (cdr a) (cdr b))
-        (string-join (append (map (lambda (_) "..") a) b) "/"))))
-;; -> the relations of a part with one more, as bytes, and its id.
-(define (with-relationship f name type target)
-  (define old (relationships f name))
-  (define highest (for/fold ([n 0]) ([r (in-list old)]) (let ([m (regexp-match #px"^rId([0-9]{1,9})$" (x-attr r 'Id ""))]) (if m (max n (string->number (cadr m))) n))))
-  (define id (format "rId~a" (add1 highest)))
-  (define its (list id type (relative-target name target)))
-  (values (if (office-part f (relations-name name) most-tree)
-              (changed f (relations-name name) (lambda (root) (struct-copy x root [kids (append (x-kids root) (list (relationship (beside root "Relationship") its)))])))
-              (new-relations (list its)))
-          id))
-(define (relationship name its) (x name `((Id . ,(first its)) (Type . ,(second its)) (Target . ,(third its))) '()))
-(define (new-relations all)
-  (xdoc->bytes (new-part (x 'Relationships '((xmlns . "http://schemas.openxmlformats.org/package/2006/relationships")) (map (lambda (r) (relationship 'Relationship r)) all)))))
-
 ;; ---- which slides, and in which order ---------------------------------------------------------------
 
 ;; Sections, which PowerPoint keeps for the thumbnails, list the slides again by their numbers, in the same order.
@@ -209,6 +117,14 @@
         (struct-copy x e [kids (change (x-kids e))])
         (struct-copy x e [kids (map (lambda (k) (if (x? k) (walk k) k)) (x-kids e))])))
   (if extras (struct-copy x root [kids (swap (x-kids root) extras (walk extras))]) root))
+;; A presentation that never had a slide may have no list of them.
+(define (with-slide-list root)
+  (cond
+    [(slide-list root) root]
+    [else
+     (define-values (before after)
+       (splitf-at (x-kids root) (lambda (k) (or (not (x? k)) (member (local-name k) '("sldMasterIdLst" "notesMasterIdLst" "handoutMasterIdLst"))))))
+     (struct-copy x root [kids (append before (list (x (beside root "sldIdLst") '() '())) after)])]))
 (define (with-entries root entries)
   (define its (slide-list root))
   (struct-copy x root [kids (swap (x-kids root) its (struct-copy x its [kids (append entries (filter (lambda (k) (and (x? k) (not (string=? (local-name k) "sldId")))) (x-kids its)))]))]))
@@ -254,19 +170,22 @@
            (lambda (f)
              (define main (presentation-name f))
              (define-values (parts copy) (copied f slide))
-             (define-values (relations id) (with-relationship f main (x-attr (relationship-to f main slide) 'Type) copy))
-             (hash-set* parts
-                        (relations-name main) relations
-                        main (changed f main
-                                      (lambda (root)
-                                        (define entries (slide-entries root))
-                                        (define its (entry-of f main entries slide))
-                                        (define number (free-number (filter values (map (lambda (e) (string->number (id-of e))) entries))))
-                                        (define new-entry (x (x-name its) `((id . ,(number->string number)) (r:id . ,id)) '()))
-                                        (define at (add1 (index-of entries its eq?)))
-                                        (define new (append (take entries at) (list new-entry) (drop entries at)))
-                                        (listed-beside (with-entries root new) (id-of new-entry) new at)))))
+             (for/fold ([all parts]) ([(name b) (in-hash (listed f copy slide (x-attr (relationship-to f main slide) 'Type)))]) (hash-set all name b)))
            without-summary))
+;; The presentation's own part and its relations with one more slide in them, after that one or at the end.
+(define (listed f new after type)
+  (define main (presentation-name f))
+  (define-values (relations id) (with-relationship f main type new))
+  (hash (relations-name main) relations
+        main (changed f main
+                      (lambda (before)
+                        (define root (with-slide-list before))
+                        (define entries (slide-entries root))
+                        (define number (free-number (filter values (map (lambda (e) (string->number (id-of e))) entries))))
+                        (define entry (x (beside root "sldId") `((id . ,(number->string number)) (r:id . ,id)) '()))
+                        (define at (if after (add1 (index-of entries (entry-of f main entries after) eq?)) (length entries)))
+                        (define all (append (take entries at) (list entry) (drop entries at)))
+                        (listed-beside (with-entries root all) (id-of entry) all at)))))
 (define (free-number used)
   (define next (add1 (apply max 255 used)))
   (if (< next 2147483648) next (for/first ([n (in-naturals 256)] #:unless (memv n used)) n)))
@@ -301,9 +220,71 @@
        (list (x-set-attr r 'Target (string-append (relative-target new its) (fragment (x-attr r 'Target)))))]))
   (define copy (copy! slide))
   (values (for/fold ([all (hash types-name (with-types f (reverse types)))]) ([(name b) (in-hash parts)]) (hash-set all name b)) copy))
-(define most-copied (* 256 1024 1024))
 (define (fragment target) (let ([m (regexp-match #rx"#.*$" target)]) (if m (car m) "")))
 (define (overridden? f name) (for/or ([o (in-list (named (root-of f types-name) "Override"))]) (same-name? (path-of o) name)))
+
+;; ---- a new slide ------------------------------------------------------------------------------------
+
+(struct file-layout (part name type) #:transparent)
+(define (presentation-layouts p)
+  (define f (presentation-office p))
+  (define main (presentation-name f))
+  (for*/list ([master (in-list (led-to f main (first-named (root-of f main) "sldMasterIdLst") "slideMaster"))]
+              [layout (in-list (led-to f master (first-named (root-of f master) "sldLayoutIdLst") "slideLayout"))]
+              [root (in-value (root-of f layout))]
+              #:when root)
+    (file-layout layout (x-attr (or (first-named root "cSld") root) 'name "Layout") (x-attr root 'type "cust"))))
+;; The parts of a type that a part leads to: in the order of its list, or without one as its relationships stand.
+(define (led-to f name its-list type)
+  (define all (filter (lambda (r) (and (string=? (type-of r) type) (not (outside? r)))) (relationships f name)))
+  (define in-order
+    (if its-list
+        (filter values (for/list ([e (in-list (x-elements its-list))]) (findf (lambda (r) (equal? (x-attr r 'Id) (x-attr e 'r:id))) all)))
+        all))
+  (map (lambda (r) (named-by name r)) in-order))
+
+;; As PowerPoint has it: the layout of the slide before, but after a title the one with a title and text.
+(define (layout-after p slide)
+  (define all (presentation-layouts p))
+  (define (of-type type) (findf (lambda (l) (string=? (file-layout-type l) type)) all))
+  (define its (and slide (findf (lambda (l) (same-name? (file-layout-part l) (or (layout-of p slide) ""))) all)))
+  (cond [(null? all) #f]
+        [(not its) (or (of-type (if (zero? (presentation-count p)) "title" "obj")) (car all))]
+        [(string=? (file-layout-type its) "title") (or (of-type "obj") its)]
+        [else its]))
+(define (layout-of p slide)
+  (define f (presentation-office p))
+  (define r (relationship-of-type f slide "slideLayout"))
+  (and r (named-by slide r)))
+
+(define (with-slide-added p layout after)
+  (when after (void (place-of p after)))
+  (unless (findf (lambda (l) (string=? (file-layout-part l) layout)) (presentation-layouts p)) (raise-user-error moved-on))
+  (in-turn p
+           (lambda (f)
+             (define main (presentation-name f))
+             (define base (type-base (relationship-of-type f main "slideMaster")))
+             (define new (free-name f (resolve-target main "slides/slide1.xml")))
+             (define before (and after (first-named (first-named (root-of f after) "cSld") "spTree")))
+             (define kept
+               (for*/list ([e (in-list (if before (x-elements before) '()))]
+                           [ph (in-value (placeholder-in e))]
+                           #:when (and ph (member (x-attr ph 'type) '("dt" "ftr" "sldNum")))
+                           [its (in-value (without-elements e link?))]
+                           #:unless (leads-somewhere? its))
+                 its))
+             (hash-set* (listed f new after (string-append base "slide"))
+                        new (xdoc->bytes (new-slide (root-of f layout) kept))
+                        (relations-name new) (new-relations (list (list "rId1" (string-append base "slideLayout") (relative-target new layout))))
+                        types-name (with-types f (list (cons new slide-type)))))
+           without-summary))
+
+;; What a part leads to is in its own relationships, which another part does not have.
+(define (link? e) (and (member (local-name e) '("hlinkClick" "hlinkHover" "hlinkMouseOver")) #t))
+(define (leads-somewhere? e)
+  (or (for/or ([a (in-list (x-attrs e))]) (regexp-match? #rx"^r:" (symbol->string (car a)))) (ormap leads-somewhere? (x-elements e))))
+
+;; ---- without a slide --------------------------------------------------------------------------------
 
 (define (without-slide p slide)
   (define from (place-of p slide))
@@ -319,7 +300,7 @@
                                                 (lambda (ks) (remf* (is? id) ks)))))
                    (relations-name main) (changed f (relations-name main) (lambda (root) (without-elements root (lambda (k) (equal? (x-attr k 'Id) r:id)))))))
            (lambda (f) (without-links-to f slide))
-           (lambda (f) (without-what-only f slide))
+           (without-what-only slide)
            without-summary
            (if (zero? from) without-thumbnail (lambda (_f) (hash)))))
 
@@ -332,24 +313,5 @@
                                [ids (in-value (for/list ([l (in-list (relationships f name))] #:when (and (not (outside? l)) (same-name? (without-fragment (named-by name l)) slide))) (x-attr l 'Id)))]
                                #:when (pair? ids))
     (hash-set* parts
-               name (changed f name (lambda (root) (without-elements root (lambda (k) (and (member (local-name k) '("hlinkClick" "hlinkHover" "hlinkMouseOver")) (member (x-attr k 'r:id) ids))))))
+               name (changed f name (lambda (root) (without-elements root (lambda (k) (and (link? k) (member (x-attr k 'r:id) ids))))))
                (relations-name name) (changed f (relations-name name) (lambda (root) (without-elements root (lambda (k) (member (x-attr k 'Id) ids))))))))
-(define (without-fragment name) (car (regexp-match #rx"^[^#]*" name)))
-
-;; Takes out what nothing leads to now that the slide has gone, of all that it led to: its words must not stay in the file. What nothing led to before stays.
-(define (without-what-only f slide)
-  (define (reached starts)
-    (let on ([left starts] [seen (hash)])
-      (cond [(null? left) seen]
-            [(hash-has-key? seen (part-key (car left))) (on (cdr left) seen)]
-            [else
-             (define name (car left))
-             (on (append (for/list ([r (in-list (relationships f name))] #:unless (outside? r)) (without-fragment (named-by name r))) (cdr left)) (hash-set seen (part-key name) name))])))
-  (define kept (reached '("")))
-  (define gone (for/list ([(key name) (in-hash (reached (list slide)))] #:unless (hash-has-key? kept key) #:when (office-part f name most-copied)) name))
-  (define keys (map part-key gone))
-  (for/fold ([parts (hash types-name (changed f types-name (lambda (root) (without-elements root (lambda (k) (and (string=? (local-name k) "Override") (member (part-key (path-of k)) keys)))))))])
-            ([name (in-list gone)])
-    (define its (relations-name name))
-    (define without (hash-set parts name #f))
-    (if (office-part f its most-tree) (hash-set without its #f) without)))
