@@ -100,6 +100,10 @@ hard parts); `REPLAN.md`; `TRACKS.md`; `ROADMAP.md` with `docs/roadmap.rktd`, `t
 region, text API, view API, text-first surfaces, Markdown API and UI design notes) go when their replacement lands.
 Source comments and those documents still cite the deleted files by name; the citations are history.
 
+**Done on 2026-12-24**, after Marc's "remove old design rules" (the project chat, 17:19 UTC). The last of the thirteen are deleted: `DESIGN.md`, `PLATFORM-DESIGN.md` and `MARKDOWN-API-DESIGN.md`. With them went,
+chosen by Claude, `TEXT-ENGINE-DESIGN.md` (the text engine is Rally's), `SIDEBAR-PANELS-DESIGN.md` (its rule for a panel is in PRODUCT.md), `OLD-CORE-EXTENSIONS.md` and `docs/examples/`
+(the old core's extension API), and `FREEDOM-AND-TEXT.md` (taken up into REDESIGN.md). Marc's decisions that only they had are in the table at the end.
+
 **Where.** Decision card in the same thread, answered "Delete all of them", 15:24 UTC.
 
 ## 7. The plan lives in nine GitHub milestones; the A2 to A7 milestones are closed (2026-12-21)
@@ -353,7 +357,7 @@ to the Hurd, and slower; by how much was not measured.
 code has full power after one approval (entry 5).
 
 **What follows, as design and not as part of the two answers.** Shipped parts come in the same way, each with its own owner, as the question described;
-how, and the names of the accesses, is in [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md) §5.1. Questions 3 to 7 of its §11 are open. The kernel's code
+how, and the names of the accesses, is in FREEDOM-AND-TEXT.md (git history) §5.1. Questions 3 to 7 of its §11 are open. The kernel's code
 follows this since 2026-12-24: `trusted-only` is gone, with the holes of #936 and #937 (KERNEL.md §9).
 
 **Where.** The owner's answer "Yes and Yes" to the two questions in the project chat, 20:22 UTC.
