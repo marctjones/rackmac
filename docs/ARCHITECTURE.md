@@ -103,7 +103,7 @@ The specification is [TRUST.md](TRUST.md).
 
 The kernel owns the command loop, Stop and the scheduler. Derived data (structure, spelling marks, an index, a word
 count) is computed from a snapshot off the typing path and committed as a transaction only if the version still
-matches. The keystroke budget (about 16 ms from key to screen for ordinary notes) is a kernel test.
+matches. How long a keystroke takes is compared with the results before (REDESIGN.md §3.6).
 
 ## 3. Data structures
 

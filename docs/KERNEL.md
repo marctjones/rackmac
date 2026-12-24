@@ -1124,7 +1124,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 
 | | Before, ms | With grants, ms |
 |---|---|---|
-| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57 (allowed: 50)**, 21 or 22 of them one collection of memory |
+| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57**, 21 or 22 of them one collection of memory |
 | The same in a process that has loaded them before | 29 to 30 | 33 to 34 |
 | The same from source, compiled and kept | 2,200 | 2,500 |
 | A call into a part, median and 99% | 0.005 and 0.014 | 0.007 and 0.021 |
@@ -1183,12 +1183,11 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | A part's command body | 50 ms soft, 2 s hard | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
 | A part's memory | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
-| The kernel's share of a keystroke: invocation received to listeners done, one character typed in a 100 KB note | 1 ms at the 99th percentile on the reference Mac | the stage 1 gate fails |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
-and an extension may not (settings at `everywhere` with person rank win). The keystroke gate is a kernel benchmark run
-in every quick check; the whole 16 ms key-to-screen gate is the shell's benchmark (stage 2). A 5 MB file is
-best-effort and never fails a gate (owner, 2026-12-21).
+and an extension may not (settings at `everywhere` with person rank win). These limits hold a
+part. How long a keystroke takes has none: it is measured by hand (`bench/keystroke.rkt`, `rackmac-parts/bench/key.rkt`)
+and compared with the results before ([REDESIGN.md](REDESIGN.md) §3.6; DECISIONS.md, entry 24).
 
 ### 10.3 Stop
 
@@ -1276,7 +1275,6 @@ the document has not moved on.
 | Stop rolls back a run that committed mid-run, even with breaks disabled | unit, with a body that loops in `parameterize-break #f` |
 | A stale task commit never lands; a rebased one lands mapped | unit |
 | A part's body over its hard budget is ended | unit |
-| The kernel's keystroke share is within budget | benchmark, every quick check |
 | A part cannot get an owner, a grant, a name or a document that it was not given | one case for each row of §9.1, in `tests/loader-test.rkt`; the attacks of #851 to #856 are still to be written against parts |
 
 ## 12. Conditions carried from the five design notes
@@ -1342,7 +1340,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Each owner has a custodian; unload undoes registrations newest first, reports a failing undo, shuts the custodian, is idempotent | §9.3 |
 | Timers stop on unload | §9.3 step 3; extension timers are `schedule-after` (§10.4), owned |
 | Work an extension does later (from a command or hook) is attributed to it, and its registrations are recorded | §9.2: every entry is owned, and `call-as-owner` is the only door |
-| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader; the launch budget (50 ms for the built-ins, 2026-12-19) stays |
+| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader |
 | A failing built-in is recorded, the person is told, and nothing stops the launch | §9.3 `load-owner!` returns `'failed`; the reporter; the shell shows it (SERVICES.md) |
 | A launch hook runs once, after the built-ins and the person's files load, before any document opens | the hook `kernel-started` (§4.6) |
 | Who may unload: not another extension | §9.1, property 6 (now enforced, no longer "theatre", because the owner is unforgeable) |

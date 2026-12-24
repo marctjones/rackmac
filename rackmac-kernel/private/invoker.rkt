@@ -227,7 +227,8 @@
 
 ;; The implementation in use here, each operation guarded: a provider that raises, breaks the contract or is late gets a
 ;; strike and the default answers that call. Three strikes in a minute, and the default answers until the next start. A
-;; service with a cell has no default to answer: its caller gets the exception.
+;; service with a cell has no default to answer, so its provider gets no strike: its caller gets the exception, and a late
+;; answer is reported.
 (define (service-ref name chain)
   (define-values (slot chosen) (choose-provider name chain))
   (define e (and chosen (not (set-aside? name chosen)) chosen))

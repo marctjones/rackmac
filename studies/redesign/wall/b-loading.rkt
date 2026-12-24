@@ -1,7 +1,6 @@
 #lang racket/base
 ;; Study (b) of docs/REDESIGN.md section 11: what loading thirty shipped parts costs at the start, each through the
-;; loader and behind the wall, compiled from source and from a kept compiled form. The allowance is 50 ms
-;; (DECISIONS.md, carried over, 2026-12-19). No window. Run: racket studies/redesign/wall/b-loading.rkt
+;; loader and behind the wall, compiled from source and from a kept compiled form. No window. Run: racket studies/redesign/wall/b-loading.rkt
 (require racket/string "load-part.rkt")
 
 ;; A part of about 200 lines: forty small functions and a start that uses them.

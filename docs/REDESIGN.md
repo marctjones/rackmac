@@ -49,7 +49,7 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
 | Safe without giving up power, as in the Hurd: everything outside the core can be replaced | A small kernel of mechanism. Every feature is a part outside it, the shipped ones too. A part's power is what it was given, not who wrote it |
 | As much freedom to modify as the safety allows | The limit on a part is its list, and the person can make the list as long as they like. Only what the person recovers with is closed |
 | Text of everything, as simply as in Emacs, and the objects too | One contract for every surface: its text, and the object at each place in it |
-| A light Word editor first and a fuller one with pages later, real tables in notes, 16 ms a key at 200 pages with tables of 500 rows | One text model with properties and tables (Rally's), and no code of a part between a key and the screen that is not needed there |
+| A light Word editor first and a fuller one with pages later, real tables in notes, quick typing at 200 pages with tables of 500 rows | One text model with properties and tables (Rally's), and no code of a part between a key and the screen that is not needed there |
 | No heavy framework; formats in Racket; no racket/gui | Rally draws. Rackmac holds documents, names, changes, parts and formats |
 
 ## 3. The design
@@ -251,7 +251,7 @@ is a setting for most parts and not for all.
 
 The attacks of section 16 have not been run against this code, only against the study's.
 
-### 3.6 A key in 16 ms
+### 3.6 The time a key takes
 
 On the way from a key to the screen there is code of at most six parts: the keys part finds the command, the document's kind makes the change, the
 documents part commits it (and calls the kind again to apply it), a filter such as Track Changes may rewrite it, the history part records it, and the
@@ -266,36 +266,48 @@ pane shows it. With documents and undo in the kernel it was four. The history pa
 **Entering a part.** A call into a part runs in a nested thread under the part's custodian (`call-in-nested-thread`), so that what it allocates is charged to the part and it can be ended
 cleanly; the reference shows this use, and the study confirms it. That is a thread made and switched to at each call. **Its cost is not known.** It is the first study.
 
-**The rule for speed (Marc, 2026-12-24).** Everything starts outside the kernel. Nothing goes in because it is expected to be slow. These are measured
-while each step is built, on a note of 200 pages with tables of 500 rows, against 16 ms from key to screen:
+**The rule for speed (Marc, 2026-12-24).** Everything starts outside the kernel. Nothing goes in because it is expected to be slow. **There is no limit
+that a number has to stay under.** Each measurement is compared with the earlier results on the same input and machine: inside the core against outside
+it, and now against before. The report says what got slower or faster and by how much. A piece moves into the core when the comparison shows a cost that
+is worth it, and that is decided with the numbers in view ([DECISIONS.md](DECISIONS.md), entry 24). The deadline and the memory limit of a part are
+something else: they hold a part in its compartment, and stay.
 
 | Measured | What it tells |
 |---|---|
-| Key to screen, whole | Whether the goal holds |
+| Key to screen, whole | What the person feels |
 | One crossing between parts (entering a part and coming back) | What each part on the path costs, apart from its own work |
 | Applying a change, and the commit round it | The documents part's own cost |
 | Recording a step, undo and redo | The history part's own cost |
 | Swapping a kept cell | The kernel's own cost at each commit |
 | Taking over the cells when a part is replaced, and keeping the calls during a trial | What replaceability costs |
 
-**First numbers (2026-12-24, `studies/redesign/`, this Mac, Racket 9.3, no window, no drawing, no tables).** A text of 601,000 characters with 2,000
-property ranges, on the pinned Rally's text library. "Inside" is plain calls and a box. "Outside" enters each part through a nested thread with a
-custodian for the call, swaps the kept cell atomically and keeps the call as during a trial. Milliseconds, median of 3,000, second run:
+**The baseline (2026-12-24, the real parts, `rackmac-parts/bench/key.rkt`).** This Mac, Racket 9.3, no window, layout or drawing. A text of 601,000
+characters (200 pages), once plain and once with 2,000 ranges of bold and links. The core and the parts each run a command through the loop. "Rally" is the
+same change applied and recorded by calling Rally's text library directly. Milliseconds, medians of 3,000 keys, 200 undos and 20 pastes, rounds 2 and 3 of three.
+The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
 
-| | Inside the kernel | Outside, as parts |
-|---|---|---|
-| A key: make the change, filter, commit, record | 0.045 | 0.066 to 0.075 |
-| Applying a change and swapping the cell | 0.009 | 0.008 to 0.017 |
-| Recording a step in the history | 0.005 to 0.011 | 0.009 to 0.020 |
-| Undo of one step | 0.03 | 0.02 to 0.05 |
-| Pasting 10 pages, and its undo | 0.7 to 1.0 | 0.2 to 0.8 |
-| One crossing by itself (`a-crossing.rkt`) | 0 | 0.002 to 0.003 |
+| | Plain: Rally | Plain: core | Plain: parts | With ranges: Rally | With ranges: core | With ranges: parts |
+|---|---|---|---|---|---|---|
+| A key, typing on | 0.043 | 0.034 | 0.157 | 0.05 | 0.43 | 0.17 |
+| A key at a random place | 0.006 | 0.030 | 0.094 | 0.009 | 0.43 | 0.10 |
+| One change, without a command | 0.006 | 0.020 | 0.038 | 0.009 | 0.41 | 0.04 |
+| Undo of one step | 0.009 | 0.026 | 0.10 | 0.014 | 0.41 | 0.11 |
+| Pasting ten pages | 0.18 | 0.15 | 0.25 | 0.19 | 0.55 to 0.61 | 0.28 |
+| Undo of such a paste | 0.20 | 0.03 | 0.44 | 0.21 | 0.41 | 0.46 |
+| A call into a part that does nothing | | | 0.007 | | | 0.007 |
 
-Moving documents and undo out costs about 0.03 ms a key, which is 0.2% of 16 ms. In both arrangements about one key in a hundred took 0.5 to 1 ms and a
-few in ten thousand took 5 to 126 ms. Those are probably pauses of the garbage collector (section 16); they came as often inside as outside, so they are not a cost of the
-parts, and they are the real risk to 16 ms. Nothing here needs to go into the kernel. Not yet measured: drawing, tables, the part language itself, and Windows and Linux.
+- **Outside costs about 0.12 ms a key on plain text**, and typing in a text with many ranges is faster outside: the core's own text kind compares every range of
+  the text at each change, and Rally's document looks only near the change.
+- **Whose the time is.** Of a key's 0.16 ms in a long run of typing about 0.05 is Rally's, and that grows with the run: `history-record` composes the whole undo group again at
+  each step (0.02 ms in the first thousand steps, 0.10 after five thousand). It was reported to Rally. The rest is Rackmac's: the command, and the calls between the parts.
+- **Rare slow operations.** All three ways together had 365 that took more than 0.5 ms and three times the median, and 356 of those had a collection of memory in them.
+  The slowest took 5.6 ms as parts, 42 in the core and 0.9 in Rally alone. So collections are the main cause, inside as outside.
+- **Nothing is in the core for speed so far.** Not measured yet: drawing, tables, Windows and Linux.
 
-When a number does not fit, the remedies are tried in this order, and each is taken only on a measurement that is written down with it:
+The study before the parts were written (`m-key.rkt`, plain calls and nested threads in place of a kernel and parts, with ranges) had 0.045 inside and 0.066 to 0.075
+outside for a key, and 0.002 to 0.003 for a crossing. It had no loop, command, grants or part language, so the two do not compare line by line.
+
+When a cost is worth removing, the remedies are tried in this order, and each is taken only on a measurement that is written down with it:
 
 1. **A cheaper crossing** for the few calls on the typing path: they run on the kernel's loop thread under a deadline alone, and the loop thread is
    replaced when one is ended. Today's kernel does that for trusted code, and it is safe for the same reason: the loop holds nothing a new loop needs.
@@ -481,9 +493,21 @@ it settled something this section left open:
   loader has to keep to this; the file cannot tell.
 - **The kernel's file** approves by the hash of a part's content. One that is damaged, or from a newer Rackmac, approves nothing and chooses the shipped
   parts, with a message, and is moved aside at the next write and not written over.
-- **Open: going back with documents while history goes on.** The history part has already recorded the calls that are then played again, so they would be
-  recorded twice, or against values that are gone. The cells of the two have to go back together. Study (d) did not try this. It is to be settled when
-  the two parts are moved.
+- **Going back with documents takes the history back too (#938).** `history` is declared as a service that follows `documents`. When documents goes on
+  trial, the history's cell keeps its value from before as well; when documents goes back, so does the history, first, and it then hears the calls as they are played again.
+  While documents is on trial, nobody else can be appointed to history.
+
+**The parts as built (2026-12-24, `rackmac-parts/`).** Documents, history and text run as parts beside the kernel's own store, which the app still uses. Compiled and timed, not tested.
+
+- **What a history records depends on the documents' commits alone.** An undo is a commit that says so, and the history does not trust it: it works the undo out again and compares. If they are the same, it goes back a
+  step, and if not it records an ordinary change. So playing the documents' commits again also gives the undos, and no call to `history` is kept.
+- **A history knows the version it has recorded up to.** A commit it has already is passed over. When there is a gap it asks documents for the ones between, from the log, which keeps at least the newest 10,000.
+- **What both sides must recognise is in libraries of the kernel's package that belong to no part**, attached once: `rackmac/documents` (records, commits), `rackmac/undo` and
+  `rackmac/text`. Rally's text library is behind the last two, without `gen:change`, without the queues, and with only plain data as a property's value.
+- **Undo's queue is Rally's own**, for the source `person`. That answers question 4 of section 12 for now with Rally's undo; the owner has not decided it.
+- **A provider with a cell that is late is reported and stays.** It used to be set aside after three late answers in a minute. With no default behind it, a few memory pauses would have left the person without documents.
+- **Not done yet:** the settings part; the app on these parts, and the kernel's store gone; going over to the shipped part when documents hangs (3.7); a filter or listener for some documents
+  only; the time and the caller of a call that is played again, which are now those of the playing.
 
 Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
 0.00005 ms. Going back with 100,000 kept calls takes 0.13 ms before any is played. Reading the kernel's file with thirty approvals takes 0.6 to 1.0 ms, once at the start;
@@ -570,8 +594,8 @@ It is that recommendation, made exact. These points go beyond it or differ:
 
 1. **The compartment inside Racket is unproven.** It rests on a restricted language that has to be right, in a runtime that was not built as a security boundary.
    The old core failed at exactly this. It needs the bypass tests of #851 to #856 and more before anyone relies on it.
-2. **Three costs were unmeasured** and now have first numbers (section 16): entering a part at each key is cheap; loading thirty shipped parts takes 34 ms
-   of the 50 ms allowed, from kept compiled forms only, which is tight; and compiled parts cannot be declared under a weaker inspector, so the kept forms
+2. **Three costs were unmeasured** and now have first numbers (section 16): entering a part at each key is cheap; loading thirty shipped parts took 34 ms
+   in the study, from kept compiled forms only (56 to 58 ms in a new process with the real loader, KERNEL.md §9.4); and compiled parts cannot be declared under a weaker inspector, so the kept forms
    must lie where no part can write. **A part's own thread that never rests** is under no deadline and slows every call (section 16).
 3. **Two grants make the compartment mostly a name:** `full` and `view elements`. If most useful parts need one of them, the design has gained order and
    replaceability but little safety. The editor pane and the picker will need `view elements` from the first day.
@@ -634,7 +658,7 @@ can feed from a pipe itself.
 
 ## 11. Order of building
 
-Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold or that a key cannot stay within 16 ms, the work stops there and it is reported before anything is built on it. Only the last two steps wait for something Rally has not planned.
+Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold the work stops there and it is reported before anything is built on it. The time a key takes is compared with the results before, and a cost worth removing is reported in the same way. Only the last two steps wait for something Rally has not planned.
 
 | | Step | Ends in |
 |---|---|---|
@@ -728,7 +752,7 @@ for which Rally's tracker has no issue at all.
 | 6 | **Recovery copies need a window**, through Rally's documents module | **This page:** 3.2 corrected |
 | 7 | **`rally-text` is internal by Rally's own table** | **Rally:** rally #413 |
 | 8 | **Grouping of typed keys into one undo step** is in the editor state's undo, not in the history | **Rackmac:** the kernel keeps its own grouping. Small |
-| 9 | **16 ms is measured on the Mac only**, and the Windows host's issue (#54) is open. Most of the people Rackmac is for use Windows | Nothing in the design. It is the largest risk outside it, and #406 is in 0.11 |
+| 9 | **The time a key takes is measured on the Mac only**, and the Windows host's issue (#54) is open. Most of the people Rackmac is for use Windows | Nothing in the design. It is the largest risk outside it, and #406 is in 0.11 |
 
 ### What it does to the design
 
@@ -794,7 +818,7 @@ cost 0.01 to 0.03 ms a key. That is a floor: the measure had no watcher for the 
    `match`) expand to unsafe operations and to names their library does not export. So the weaker inspector checks a part's source when it is compiled,
    and after that the kept form is trusted. It has to be kept where no part can write, under the hash of its source.
 3. **Compiling at the start is far too slow:** 68 ms for a part of 200 lines, 2 seconds for thirty. From kept forms it is 1.1 ms a part, **34 ms for
-   thirty against the 50 ms allowed**, before any file is read or hash checked. If that does not fit, parts are loaded when first used.
+   thirty**, before any file is read or hash checked. Parts can be loaded when first used, if that turns out to be worth it.
 4. **A part's own thread that never rests is under no deadline.** A call into another part went from 0.005 ms to 0.08 ms with one such thread and to
    0.65 ms with nine, and busy threads made a deadline fire late. The same would delay the loop that sees Stop. So a part does not make threads by
    itself: the kernel gives them out, counted and with a budget.

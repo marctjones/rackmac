@@ -252,7 +252,7 @@ These hold with any provider in any slot, because the kernel implements them and
 1. **Stop is not a key binding.** The kernel reads the Stop key (Escape, and Cmd-. on macOS) before the keys service
    and stops the running command (KERNEL.md, the command loop). The keys service can bind Escape for other uses only
    when no command is running.
-2. **Typing never waits on a provider.** Hot operations (`#:hot`) run under the keystroke budget; a provider that
+2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.
 3. **The shipped Explain is always reachable.** The command "Explain (Rackmac's own)" uses the default Explain
    provider whatever is in the slot, so a replaced Explain cannot hide a replaced service. Explain's data (who
@@ -332,7 +332,7 @@ chooses among bindings.
 | **Entry kinds read** | `key-binding`: a key or key sequence, a command name and arguments, a scope. `key-preset`: a named set of bindings (Rackmac's, and later others), chosen by the setting `keys.preset`. |
 | **State** | the pending key sequence, the input mode (a symbol the provider defines; the default has one), `extra` |
 | **Operations** | `step` (state, key event, context to state and outcome: run a command with arguments, insert text, pending with a hint of what can follow, or unbound), `hint-view` (what to show while a sequence is pending) |
-| **Hot** | `step`. It runs on every keystroke, inside the 16 ms budget. |
+| **Hot** | `step`. It runs on every keystroke. |
 | **Not its job** | Stop (§6); input-method composition, which Rally's text view finishes before a key event is made; text insertion itself, which is a transaction from the kernel's text kind |
 | **Default** | chords, sequences and the shipped preset as today's `keymap.rkt`, `keymap/` and region keymaps (now scoped bindings) |
 | **Replacing it means** | modal editing, a different chord style, another platform's conventions. A preset is data (bindings); a provider is behaviour (how events become commands). |
@@ -373,7 +373,7 @@ The menu bar and context menus, drawn from command declarations.
 | **Entry kinds read** | `status-segment`: a name, a function from context to text or `#f` (hidden now), a command to run on click, a hint, a priority, `#:after` |
 | **State** | the message area's current message and its history (read from the kernel's messages in the workspace value), `extra` |
 | **Operations** | `segments` (registry and context to the ordered segments that fit a width), `view` |
-| **Hot** | `segments`, and each segment's function: they run after a keystroke, under the budget. A slow segment gets a strike against its owner, not against the status provider. |
+| **Hot** | `segments`, and each segment's function: they run after a keystroke. A slow segment gets a strike against its owner, not against the status provider. |
 | **Default** | today's `status.rkt` ordering and dropping rules |
 | **Absorbs** | `status.rkt`, `rally-bars.rkt`'s status part, part of #892 and #836 |
 
@@ -459,7 +459,7 @@ Recording what the person does and playing it back: keyboard macros, done as dat
 ## 8. Performance
 
 A front function costs one lookup in the immutable registry, the scope resolver, the invoker and a contract check.
-Rules that keep that under the keystroke budget:
+Rules that keep that small:
 
 - **Hot operations have first-order contracts.** An operation marked `#:hot` may not take or return a higher-order
   contract that wraps a procedure on each call; `define-service` refuses one at compile time.

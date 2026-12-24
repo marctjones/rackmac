@@ -1,6 +1,6 @@
 #lang racket/base
-;; What parts cost (docs/REDESIGN.md §3.6, §16): loading thirty, from source and from the kept compiled forms, against the
-;; 50 ms allowed at the start, the latter also in a new process, as at a start; one call into a part; and the same call while other parts' threads never rest. Through the
+;; What parts cost (docs/REDESIGN.md §3.6, §16): loading thirty, from source and from the kept compiled forms,
+;; the latter also in a new process, as at a start; one call into a part; and the same call while other parts' threads never rest. Through the
 ;; public door, and it stops with an error if a part does not load or gives the wrong answer. No window.
 ;; Run: racket rackmac-kernel/bench/parts.rkt
 (require compiler/find-exe racket/file racket/list racket/runtime-path racket/string racket/system "../main.rkt")

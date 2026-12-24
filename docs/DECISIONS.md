@@ -363,7 +363,7 @@ follows this since 2026-12-24: `trusted-only` is gone, with the holes of #936 an
 2. **Documents and undo are parts, outside the core**, shipped and replaceable like the rest. The kernel keeps a cell for each service that it cannot read
    (REDESIGN.md §3.12).
 3. **What goes into the core for speed is decided by measuring while building.** Everything starts outside. A piece moves in only when a measurement shows
-   that typing cannot otherwise stay within 16 ms, and the entry that moves it gives the number (REDESIGN.md §3.6).
+   a cost that is worth it, and the entry that moves it gives the number (REDESIGN.md §3.6; amended by entry 24).
 4. **Building starts now**, with the studies of REDESIGN.md §11 first: small programs with no window, and their timings.
 5. **Until Rally has rally #411 and #412, only shipped parts and the owner's own code draw their own controls.** Other parts describe their views as data.
 
@@ -377,7 +377,7 @@ who wrote it. With immutable values the kernel can keep a document without under
 
 **What is accepted.** The wall inside Racket is unproven and stops mistakes, not an attacker. A faulty replacement for documents can damage them; the copy
 from before, the kept calls and the recovery copy bound the loss. Stop cannot end a part that draws its own controls. A key crosses more parts than
-before, and that cost is not measured yet. If a study shows that a wall does not hold or that typing cannot stay within 16 ms, the work stops and it is
+before, and that cost is not measured yet. If a study shows that a wall does not hold, the work stops and it is
 reported before anything is built on it.
 
 **Where.** The project chat, 2026-12-24: the owner's "Can you put documents and undo outside of core. You should during implementation look at the speed
@@ -397,6 +397,20 @@ a process.
 **Where.** The project chat, 2026-12-24: the owner's "Is there a better name then wall?" (13:16 UTC), and "Update design" (13:23 UTC) to the answer that
 proposed "compartment".
 
+## 24. No speed limits: a measurement is compared with the results before (2026-12-24)
+
+**Decision.** There is no number that a keystroke or the start has to stay under. Each measurement is compared with earlier recorded results on the same input
+and machine: inside the core against outside it, and now against before. The report says what got slower or faster and by how much. A piece moves
+into the core when the comparison shows a cost that is worth it. The first results are in [REDESIGN.md](REDESIGN.md) §3.6 and [KERNEL.md](KERNEL.md) §9.4.
+
+**What stays.** The deadline and the memory limit that hold a part in its compartment, and the reports about a slow part. They are not goals for speed.
+
+**Replaces or amends.** The 16 ms of entry 22, point 3 and its last paragraph, and of entry 19; and the carried-over 50 ms for loading the built-in extensions (2026-12-19)
+and 16 ms a key (2026-12-21). `bench.rkt --gate`, `keystroke.rkt --gate` and `tools/bench-budgets.rktd` are gone. The older designs of single
+features (TEXT-ENGINE, MARKDOWN, TABULAR) still tell of the limits they were measured against.
+
+**Where.** The project chat, 2026-12-24: the owner's "Remove "limits" just compare against past results going forward" (14:07 UTC).
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
@@ -415,7 +429,7 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-18 | Text pasted from another app appears exactly as pasted: Markdown-active characters are escaped; only Rackmac's own copy keeps its Markdown | PLAN 12-13 |
 | 2026-12-18 | Enter and Tab repeat as in Word | PLAN 12-18 |
 | 2026-12-19 | macOS, Windows and Linux are equal targets | TRACKS (also a product rule in DEVELOPMENT.md) |
-| 2026-12-19 | Loading the built-in extensions may take up to 50 ms | PLAN 12-18 |
+| 2026-12-19 | Loading the built-in extensions may take up to 50 ms (replaced by entry 24) | PLAN 12-18 |
 | 2026-12-19 | Crash recovery (`recovery.rkt`: writing, keeping and offering backups) is core; a file format, and anything a person could switch off and still have an editor, is an extension | FAST-PATH §10 |
 | 2026-12-20 | The priority is an architecture that is a better, more modern Emacs, leaning into Racket rather than copying Emacs. The audience is professional office workers, and usability for them is one of the architecture's requirements | PLAN §1, FAST-PATH §13 |
 | 2026-12-20 | macOS, Windows and Linux are equal targets in the plan too: no new native view (new UI is drawn with `racket/draw`), and a system service goes behind one interface with a path for each system | FAST-PATH §12 |
@@ -429,4 +443,4 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-12-21 | The setting `own-extensions-use-internals`, off by default, gives the person's own code the internal tier, labelled "may break on update" (#843) | FAST-PATH §15 |
 | 2026-12-21 | Loading on first use (#618) comes after A7 | FAST-PATH §15 |
 | 2026-12-21 | The extension API's release gates: a Scribble reference for the stable doors (#699), rackcheck as a test-only dependency (#700), and tabs through plain functions over a contracted tab value (#701) | FAST-PATH §15 |
-| 2026-12-21 | Typing in a normal note (up to 512 KB) stays within 16 ms a key; huge notes are best effort | FAST-PATH §16 |
+| 2026-12-21 | Typing in a normal note (up to 512 KB) stays within 16 ms a key; huge notes are best effort (replaced by entry 24) | FAST-PATH §16 |
