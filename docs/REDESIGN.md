@@ -536,7 +536,7 @@ document are gone. Compiled and timed; neither tested nor tried with a window.
 - **A history knows the version it has recorded up to.** A commit it has already is passed over. When there is a gap it asks documents for the ones between, from the log, which keeps at least the newest 10,000.
 - **What both sides must recognise is in libraries of the kernel's package that belong to no part**, attached once: `rackmac/documents` (records, commits), `rackmac/undo` and
   `rackmac/text`. Rally's text library is behind the last two, without `gen:change`, without the queues, and with only plain data as a property's value.
-- **Undo's queue is Rally's own**, for the source `person`. That answers question 4 of section 12 for now with Rally's undo; the owner has not decided it.
+- **Undo's queue is Rally's own**, for the source `person`. So question 4 of section 12 is answered with Rally's undo: the coordinating Claude's choice on 2026-12-24, on the recommendation of the Claude that built it, and not Marc's decision. It can be changed later, since the part can be replaced.
 - **A provider with a cell that is late is reported and stays.** It used to be set aside after three late answers in a minute. With no default behind it, a few memory pauses would have left the person without documents.
 - **When nobody provides documents, the shipped part is brought (3.7).** The kernel ends a part at its third missed deadline or at its memory limit, and has the shipped one loaded at once by a
   thread of the kernel's. It does not wait for the next call, since the only commands that call `history` are the history part's own. When the part went another way, the next call has it loaded, once, however many wait for it: after a trial from the value of before with the calls played again, and otherwise with the value that is there, which was swapped in
@@ -732,7 +732,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 | 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | After 0.11. Until then Rackmac takes no parts from strangers, which costs nothing yet |
 
 **Answered on 2026-12-24.** Question 1: yes, with documents and undo outside the core. Question 3: yes, and until Rally has #411 and #412 only shipped
-parts and Marc's own code draw their own controls. Questions 2, 4 and 5 wait for their step, and question 6 is Rally's plan.
+parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is Rally's plan.
 
 **Earlier questions still open, and the answer this page assumes.** None of them is decided by it.
 
