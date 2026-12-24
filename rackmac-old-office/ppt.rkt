@@ -61,7 +61,8 @@
 ;; ---- the presentation -----------------------------------------------------------------------------------
 
 ;; places: number of a part -> where it is. fonts: number -> name. pictures: number -> bytes, or a sentence that says why it is not shown. links: number -> address.
-(struct reading (bs places width height fonts pictures links masters usual [frames #:mutable]))
+;; feet: what the slides say below themselves, unless one says otherwise.
+(struct reading (bs places width height fonts pictures links masters usual feet [frames #:mutable]))
 ;; levels: kind of text -> five levels, by a scheme's colours. shapes: number -> the settings of its shape.
 (struct master (rs scheme styles shapes above))
 
@@ -93,7 +94,8 @@
   (define (part number) (let ([at (hash-ref places number #f)]) (and at (record-at bs at (bytes-length bs)))))
   (define r
     (reading bs places width height fonts (read-pictures bs rs pictures) (read-links bs rs) (make-hasheqv)
-             (lambda (scheme) (let ([s (of-type environment #xFA3 4)]) (if s (levels-in bs s usual-levels scheme fonts) usual-levels))) most-frames))
+             (lambda (scheme) (let ([s (of-type environment #xFA3 4)]) (if s (levels-in bs s usual-levels scheme fonts) usual-levels)))
+             (feet-in bs rs 3) most-frames))
   (define master-parts (for/hasheqv ([p (in-list (persists 1))]) (values (second p) (first p))))
   (define (master-of number [left 3])
     (hash-ref! (reading-masters r) number
@@ -209,6 +211,16 @@
       [else (own kind usual)]))
   (if m (hash-ref! (master-styles m) (cons kind scheme) make) (make)))
 
+;; What stands at the foot of a slide, which has its place on the master: placeholder -> its words, 'number, or 'today for a date that is filled in as the file is opened.
+(define (feet-in bs rs instance)
+  (define its (inside bs (of-type rs #xFD9 instance)))
+  (define atom (of-type its #xFDA))
+  (define (said k) (let ([r (of-type its #xFBA k)]) (if r (utf-16->string bs (rec-from r) (min (rec-to r) (+ (rec-from r) 2000))) "")))
+  (and (long? atom 4)
+       (let ([flags (u16 bs (+ (rec-from atom) 2))])
+         (define (on? b) (bitwise-bit-set? flags b))
+         (for/hasheqv ([(k v) (in-hash (hasheqv 7 (and (on? 0) (if (on? 1) 'today (said 0))) 8 (and (on? 3) 'number) 9 (and (on? 5) (said 2))))] #:when v) (values k v)))))
+
 (define (drawing bs rs) (inside bs (of-type (inside bs (of-type rs #x40C)) #xF002)))
 ;; The shapes; the first of them is the page, which they are in.
 (define (drawn-in bs rs) (let ([all (inside bs (of-type (drawing bs rs) #xF003))]) (if (pair? all) (cdr all) '())))
@@ -225,7 +237,8 @@
   (define (lose! what words) (set! losses (cons (cons what words) losses)))
   (define count 0)
   (define (next!) (set! count (add1 count)) count)
-  (define (frames-of rs m texts slide?) (read-frames r rs m scheme texts id slide? next! lose!))
+  (define feet (or (feet-in bs rs 0) (reading-feet r) (hasheqv)))
+  (define (frames-of rs m texts slide?) (read-frames r rs m scheme texts id slide? feet next! lose!))
   (define under (if (and m (bitwise-bit-set? flags 0)) (frames-of (master-rs m) (master-above m) '() #f) '()))
   (define frames (frames-of rs m texts #t))
   (define (background rs)
@@ -250,14 +263,14 @@
                         (define p (of-type (inside bs (of-type k #xF011)) #xBC3))
                         (define header (of-type box #xF9F))
                         (if (and header (if (long? p 5) (memv (bytes-ref bs (+ (rec-from p) 4)) '(6 12)) (and (long? header 4) (= 2 (u32 bs (rec-from header)))))) (list box) '())])))))
-  (define blocks (append-map (lambda (box) (let ([w (words-in r box '() #f #f)]) (if w (text-blocks w usual-levels scheme (reading-fonts r)) '()))) texts))
+  (define blocks (append-map (lambda (box) (let ([w (words-in r box '() #f #f (hasheqv))]) (if w (text-blocks w usual-levels scheme (reading-fonts r)) '()))) texts))
   (if (andmap (lambda (b) (null? (text-block-content b))) blocks) empty-flow-doc
       (make-flow-doc (for/list ([b (in-list blocks)] [i (in-naturals 1)]) (struct-copy para b [id i])))))
 
 ;; ---- words -----------------------------------------------------------------------------------------------------
 
 ;; box: the records with the text, which may name one that stands in the presentation's outline instead. numbered: what the shape says of its numbers, or #f.
-(define (words-in r box texts number numbering)
+(define (words-in r box texts number numbering feet)
   (define bs (reading-bs r))
   (define reference (of-type box #xF9E))
   (define all
@@ -287,7 +300,8 @@
             [else (loop (cdr left))])))
   (define fields
     (for/hasheqv ([f (in-list all)] #:when (and (memv (rec-type f) '(#xFD8 #xFF7 #xFF8 #xFF9 #xFFA #xFF6)) (long? f 4)))
-      (values (u32 bs (rec-from f)) (if (and number (= (rec-type f) #xFD8)) (number->string number) ""))))
+      (define its (case (rec-type f) [(#xFD8) (and number (number->string number))] [(#xFF8) (hash-ref feet 7 #f)] [(#xFFA) (hash-ref feet 9 #f)] [else #f]))
+      (values (u32 bs (rec-from f)) (if (string? its) its ""))))
   (and s (words s (its-content #xFA1) (its-content #xFA6) (or numbering '()) links fields)))
 ;; Its letters keep their places: one that takes two is followed by a sign that is left out when it is shown.
 (define (wide-text bs from to)
@@ -380,7 +394,7 @@
 (define (placeholder-kind n)
   (case n [(13 15 17) 'title] [(16) 'subtitle] [(14 18 19 20 21 22 23 24 25 26) 'body] [else 'shape]))
 
-(define (read-frames r rs m scheme texts number slide? next! lose!)
+(define (read-frames r rs m scheme texts number slide? feet next! lose!)
   (define bs (reading-bs r))
   (define models (if m (master-shapes m) '()))
   (define (frame-at kind x y w h content attrs) (frame (next!) kind (rect x y w h) content attrs))
@@ -401,7 +415,7 @@
     (define own (settings bs k (hasheqv)))
     (define h (let ([model (assv (number-of own #x301 -1) models)]) (if model (settings bs k (cdr model)) own)))
     (cond
-      [(or (not (long? anchor 8)) (bitwise-bit-set? flags 3) (switch h #x3BF 1 #f) (and (not slide?) ph (not (= ph 0)))) '()]
+      [(or (not (long? anchor 8)) (bitwise-bit-set? flags 3) (switch h #x3BF 1 #f) (and (not slide?) ph (not (= ph 0)) (not (hash-ref feet ph #f)))) '()]
       [(begin (set-reading-frames! r (sub1 (reading-frames r))) (negative? (reading-frames r))) (lose! 'size "There is too much on this slide to be shown whole.") '()]
       [else
        (define c (corners anchor))
@@ -428,7 +442,8 @@
        (define box (inside bs (of-type k #xF00D)))
        (define header (of-type box #xF9F))
        (define reference (of-type box #xF9E))
-       (define w* (words-in r box texts (and slide? number) (numbering-in bs client)))
+       (define w* (words-in r box texts number (numbering-in bs client) feet))
+       (when (and w* (or (of-type box #xFF7) (and (of-type box #xFF8) (eq? 'today (hash-ref feet 7 #f))))) (lose! 'date "A date that PowerPoint fills in when the file is opened is not shown."))
        (define kind
          (cond [(long? header 4) (u32 bs (rec-from header))]
                [(long? reference 4) (or (let ([heads (all-of texts #xF9F)] [n (u32 bs (rec-from reference))]) (and (< n (length heads)) (long? (list-ref heads n) 4) (u32 bs (rec-from (list-ref heads n))))) 4)]

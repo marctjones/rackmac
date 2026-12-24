@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; PowerPoint files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
-(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt")
+(require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt" "to-read.rkt")
 (provide start)
 
 (define here (in-kind 'powerpoint))
@@ -15,18 +15,9 @@
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
   (register! 'derived 'powerpoint-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a PowerPoint file.")
   (register! 'document-view 'powerpoint (lambda (p) (slides-in-pane p 'powerpoint-slides)) #:scope here #:doc "Shows a PowerPoint file as slides.")
-  (add-show! 'start-slide-show "Start S&lide Show" "Shows the slides full screen from the first, with the notes on a second display where there is one." 'first 10 "Mod+Shift+Enter")
-  (add-show! 'start-slide-show-here "Start Slide Show from &This Slide" "Shows the slides full screen from the one that shows now." 'here 20 "Mod+Enter")
-  (add-changes!))
-
-;; A command runs on the kernel's loop, and what it does here on the window's thread, after it.
-(define (add-show! name title help from order chord)
-  (define (run ctx)
-    (define view (context-view ctx))
-    (call-soon (lambda () (start-show! view from))))
-  (register! 'command name (make-command name run #:title title #:help help) #:scope here)
-  (register! 'menu-item name (menu-item name 'view 6 order) #:scope here)
-  (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here))
+  (add-show-commands! here)
+  (add-changes!)
+  (add-slides-to-read!))
 
 ;; ---- changes ----------------------------------------------------------------------------------------
 
