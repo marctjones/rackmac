@@ -1,0 +1,205 @@
+#lang racket/base
+;; A sheet as it is shown: what a CSV text and a sheet of a workbook both become. Immutable, and sparse: only rows and cells that
+;; have something are there, so a cell in the last corner costs one cell.
+;;
+;; Rows and columns count from 0 and leave out the hidden ones; row-number and column-number say which of the file they are.
+(require racket/contract/base racket/string "formula.rkt" "number-format.rkt")
+(define index/c exact-nonnegative-integer?)
+(define color/c (or/c #f string?))        ; "#rrggbb"
+(define value/c (or/c #f string? real? symbol?))
+(provide
+ (contract-out
+  [struct cell ([column index/c] [value value/c] [style index/c] [formula (or/c #f string? moved?)])]
+  [struct line ([row index/c] [cells vector?])]
+  [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
+                [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
+                [borders (listof (cons/c (or/c 'left 'right 'top 'bottom) color/c))])]
+  [plain-look look?]
+  [struct merge ([top index/c] [left index/c] [bottom index/c] [right index/c])]
+  [struct sheet ([name string?] [lines vector?] [rows index/c] [columns index/c] [looks vector?]
+                 [widths (hash/c index/c real? #:immutable #t)] [heights (hash/c index/c real? #:immutable #t)]
+                 [width real?] [height real?] [row-looks (hash/c index/c index/c #:immutable #t)] [column-looks (hash/c index/c index/c #:immutable #t)]
+                 [most-rows index/c] [most-columns index/c] [frozen-rows index/c] [frozen-columns index/c]
+                 [hidden-rows vector?] [hidden-columns vector?] [merges merges?] [date1904? boolean?] [notes (listof string?)])]
+  [make-merges (-> (listof merge?) merges?)]
+  [no-merges merges?]
+  [merges? (-> any/c boolean?)]
+  [merges-in (-> merges? index/c index/c index/c index/c (listof merge?))]     ; those that touch top left bottom right
+  [cell-at (-> sheet? index/c index/c (or/c #f cell?))]
+  [look-of (-> sheet? (or/c #f cell?) look?)]
+  [look-at (-> sheet? index/c index/c (or/c #f cell?) look?)]                 ; of a place, whose cell it is given: the row's or the column's when there is none
+  [cell-shown (-> sheet? (or/c #f cell?) (values string? color/c))]           ; the text, and the colour that its number format gives
+  [cell-text (-> sheet? index/c index/c string?)]
+  [cell-content (-> sheet? index/c index/c string?)]                          ; what is behind the text: a formula, or the value itself
+  [cell-align (-> sheet? (or/c #f cell?) (or/c 'start 'center 'end))]
+  [row-number (-> sheet? index/c index/c)]
+  [column-number (-> sheet? index/c index/c)]
+  [visible-index (-> vector? index/c index/c)]                                ; where a row or column of the file shows, given the hidden ones
+  [range-text (-> sheet? index/c index/c index/c index/c string?)]            ; tabs between cells, a line break after each row but the last
+  ;; The next cell after a place, or before it, whose text has these words: (cons row column); #f when there is none; or, when it has looked at
+  ;; so many cells, (vector row column), the place to go on from. A place's column may be just outside the sheet.
+  [search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:back? boolean? #:cells exact-positive-integer?)
+               (or/c #f (cons/c index/c index/c) (vector/c index/c index/c)))]))
+
+;; value: a string, a number, or a symbol for what is neither: 'TRUE, 'FALSE or an error such as '|#N/A|. #f for a cell that has only a look. style: the index of its look
+;; in the sheet's looks. formula: without the =.
+(struct cell (column value style formula) #:authentic)
+(struct line (row cells) #:authentic)     ; cells in the order of their columns
+;; size: a factor of the sheet's usual size, or #f. align: #f when the value decides. borders: the sides that have one.
+(struct look (format bold? italic? underline? strike? size color fill align vertical wrap? borders) #:transparent)
+(define plain-look (look general-format #f #f #f #f #f #f #f #f 'bottom #f '()))
+(struct merge (top left bottom right) #:transparent)
+;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
+;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
+;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
+(struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
+               hidden-rows hidden-columns merges date1904? notes)
+  #:authentic)
+
+;; ---- merged ranges -----------------------------------------------------------------------------------
+
+;; By blocks of rows, as a view asks for those of the rows in view. The very tall ones are in a list, or they would be in thousands of blocks.
+(struct merges (blocks tall))
+(define block 64)
+(define tallest 32)     ; blocks
+(define (make-merges all)
+  (define-values (blocks tall)
+    (for/fold ([blocks (hasheqv)] [tall '()]) ([m (in-list all)])
+      (define-values (first last) (values (quotient (merge-top m) block) (quotient (merge-bottom m) block)))
+      (if (> (- last first) tallest)
+          (values blocks (cons m tall))
+          (values (for/fold ([blocks blocks]) ([b (in-inclusive-range first last)]) (hash-update blocks b (lambda (ms) (cons m ms)) '())) tall))))
+  (merges blocks tall))
+(define no-merges (merges (hasheqv) '()))
+(define (merges-in its top left bottom right)
+  (define (touches? m) (and (<= (merge-top m) bottom) (<= top (merge-bottom m)) (<= (merge-left m) right) (<= left (merge-right m))))
+  (define-values (first last) (values (quotient top block) (quotient bottom block)))
+  (define blocks (merges-blocks its))
+  (append (filter touches? (merges-tall its))
+          (if (> (- last first) (hash-count blocks))
+              (for*/list ([(b ms) (in-hash blocks)] #:when (<= first b last) [m (in-list ms)] #:when (and (touches? m) (here? m b first))) m)
+              (for*/list ([b (in-inclusive-range first last)] [m (in-list (hash-ref blocks b '()))] #:when (and (touches? m) (here? m b first))) m))))
+;; One that is in several blocks counts in the first of them that is asked about.
+(define (here? m b first) (= b (max first (quotient (merge-top m) block))))
+
+;; ---- finding a cell ---------------------------------------------------------------------------------
+
+;; The place in v, ordered by key, of the first whose key is at least k.
+(define (place-of v k key)
+  (let find ([low 0] [high (vector-length v)])
+    (if (= low high)
+        low
+        (let ([middle (quotient (+ low high) 2)])
+          (if (< (key (vector-ref v middle)) k) (find (add1 middle) high) (find low middle))))))
+(define (found-in v k key)
+  (define n (vector-length v))
+  (define (at i) (and (< i n) (let ([x (vector-ref v i)]) (and (= (key x) k) x))))
+  (or (at k) (at (place-of v k key))))     ; where nothing is left out, it is at its own index
+(define (cell-at s r c)
+  (define l (found-in (sheet-lines s) r line-row))
+  (and l (found-in (line-cells l) c cell-column)))
+
+(define (look-of s c)
+  (define looks (sheet-looks s))
+  (define i (if c (cell-style c) 0))
+  (if (< i (vector-length looks)) (vector-ref looks i) plain-look))
+
+(define (look-at s r c found)
+  (if found
+      (look-of s found)
+      (let ([looks (sheet-looks s)] [i (hash-ref (sheet-row-looks s) r (lambda () (hash-ref (sheet-column-looks s) c 0)))])
+        (if (< i (vector-length looks)) (vector-ref looks i) plain-look))))
+
+;; The number in the file of what shows at i, and back. Each hidden one before it moves it by one.
+(define (file-number hidden i)
+  (define n (vector-length hidden))
+  (let find ([low 0] [high n])      ; how many of the hidden come before it
+    (if (= low high)
+        (+ i low)
+        (let ([middle (quotient (+ low high) 2)])
+          (if (<= (- (vector-ref hidden middle) middle) i) (find (add1 middle) high) (find low middle))))))
+(define (row-number s r) (file-number (sheet-hidden-rows s) r))
+(define (column-number s c) (file-number (sheet-hidden-columns s) c))
+(define (visible-index hidden number) (- number (place-of hidden number values)))
+
+;; ---- what a cell says -------------------------------------------------------------------------------
+
+(define (cell-shown s c)
+  (define v (and c (cell-value c)))
+  (cond [(not v) (values "" #f)]
+        [(symbol? v) (values (symbol->string v) #f)]
+        [(string? v) (format-text (look-format (look-of s c)) v)]
+        [else (format-number (look-format (look-of s c)) v #:date1904? (sheet-date1904? s))]))
+(define (cell-text s r c)
+  (define-values (text _color) (cell-shown s (cell-at s r c)))
+  text)
+(define (cell-content s r c)
+  (define found (cell-at s r c))
+  (define v (and found (cell-value found)))
+  (cond [(and found (cell-formula found)) => (lambda (f) (string-append "=" (formula->string f)))]
+        [(and (real? v) (date-format? (look-format (look-of s found))))
+         (define-values (text _color) (format-number date-and-time-format v #:date1904? (sheet-date1904? s)))
+         text]
+        [(real? v) (general-text v 15)]
+        [(string? v) v]
+        [else (cell-text s r c)]))
+(define (cell-align s c)
+  (define v (and c (cell-value c)))
+  (or (and c (look-align (look-of s c)))
+      (cond [(real? v) 'end] [(symbol? v) 'center] [else 'start])))
+
+;; ---- copying ----------------------------------------------------------------------------------------
+
+;; As spreadsheets put cells on the clipboard: one with a tab, a line break or a quote in it stands in quotes.
+(define (clipboard-text t) (if (regexp-match? #rx"[\t\n\r\"]" t) (string-append "\"" (string-replace t "\"" "\"\"") "\"") t))
+(define (range-text s top left bottom right)
+  (define last-row (min bottom (max top (sub1 (sheet-rows s)))))
+  (define last-column (min right (max left (sub1 (sheet-columns s)))))
+  (define alone? (and (= top last-row) (= left last-column)))
+  (define out (open-output-string))
+  (for ([r (in-inclusive-range top last-row)])
+    (unless (= r top) (newline out))
+    (define l (found-in (sheet-lines s) r line-row))
+    (define cells (if l (line-cells l) (vector)))
+    (define reached
+      (for/fold ([at left]) ([i (in-range (place-of cells left cell-column) (vector-length cells))])
+        (define c (vector-ref cells i))
+        #:break (> (cell-column c) last-column)
+        (define-values (text _color) (cell-shown s c))
+        (write-string (make-string (- (cell-column c) at) #\tab) out)
+        (write-string (if alone? text (clipboard-text text)) out)
+        (cell-column c)))
+    (write-string (make-string (- last-column reached) #\tab) out))
+  (get-output-string out))
+
+;; ---- finding words ----------------------------------------------------------------------------------
+
+(define (search s words #:from from #:case? [case? #f] #:back? [back? #f] #:cells [budget 20000])
+  (define sought (if case? words (string-foldcase words)))
+  (define (has? c)
+    (define-values (text _color) (cell-shown s c))
+    (string-contains? (if case? text (string-foldcase text)) sought))
+  (define lines (sheet-lines s))
+  (define-values (row column) (values (car from) (cdr from)))
+  (define step (if back? -1 1))
+  ;; the first cell to look at in the line at i
+  (define (start-in i)
+    (define l (vector-ref lines i))
+    (define cells (line-cells l))
+    (cond [(not (= (line-row l) row)) (if back? (sub1 (vector-length cells)) 0)]
+          [back? (sub1 (place-of cells (max 0 column) cell-column))]
+          [else (place-of cells (max 0 (add1 column)) cell-column)]))
+  (define first-line
+    (let ([i (place-of lines row line-row)])
+      (if (and back? (or (= i (vector-length lines)) (> (line-row (vector-ref lines i)) row))) (sub1 i) i)))
+  (let next-line ([i first-line] [left budget])
+    (and (< -1 i (vector-length lines))
+         (let* ([l (vector-ref lines i)] [cells (line-cells l)])
+           (let next-cell ([j (start-in i)] [left left])
+             (cond
+               [(not (< -1 j (vector-length cells))) (next-line (+ i step) left)]
+               [else
+                (define c (vector-ref cells j))
+                (cond [(has? c) (cons (line-row l) (cell-column c))]
+                      [(zero? left) (vector (line-row l) (cell-column c))]
+                      [else (next-cell (+ j step) (sub1 left))])]))))))
