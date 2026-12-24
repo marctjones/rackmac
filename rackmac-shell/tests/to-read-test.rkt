@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Files of LibreOffice in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/main.rkt" [document-save! save!] grid-view?)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
@@ -9,6 +9,8 @@
          (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
+(define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
+(define-runtime-path secret-file "../../rackmac-old-office/tests/files/secret.xls")
 (start-shell!)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
@@ -51,6 +53,23 @@
   (check-says #rx"^B1999$")
   (save! (file-of view))
   (check-equal? (file->bytes (file "budget.ods")) bytes)
+  (close-all!))
+
+(test-case "an old Excel file shows in the same way, and its bytes stay as they are"
+  (define bytes (file->bytes old-excel-file))
+  (define view (opened "Old.xls" bytes))
+  (check-equal? (map sheet-name (computed view 'old-excel)) '("Functions" "Syntax" "Data" "It's here" "Looks"))
+  (void (shown grid-view?))
+  (check-says #rx"^ABS$")
+  (type-text! shell "9")
+  (press! shell 'enter)
+  (press! shell 'delete)
+  (frame!)
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "Old.xls")) bytes)
+  (check-false (answering "OK" (open-file! (put! "secret.xls" (file->bytes secret-file)))))
+  (check-regexp-match #rx"secret.xls" (format "~a" asked))
   (close-all!))
 
 (test-case "what is no OpenDocument spreadsheet is not opened, and the person is told"

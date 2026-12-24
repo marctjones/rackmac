@@ -62,7 +62,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 | **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox. Both since 2026-12-24 ([MAIL.md](MAIL.md)) | Saving as a note, pictures in the message |
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Nothing |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). Spreadsheets do since 2026-12-24 | Nothing |
-| **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. Word's since 2026-12-24 ([OLD-OFFICE.md](OLD-OFFICE.md)) | A reader each for Excel's and PowerPoint's; the container reader is there: `rackmac-compound/` |
+| **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. Word's and Excel's since 2026-12-24 ([OLD-OFFICE.md](OLD-OFFICE.md)) | A reader for PowerPoint's; the container reader is there: `rackmac-compound/` |
 | **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values. Apple publishes no description of these files | The container reader, #603 |
 
 ## Rules for all of them
