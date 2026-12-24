@@ -85,10 +85,9 @@ the same order.
        (list @tt{document-handle-type} "the document you are in, without asking")
        (list @tt{string-type} "text")
        (list @tt{number-type} "a number")
-       (list @tt{boolean-type} "yes or no")
-       (list @tt{file-to-read-type} "leave to read one file")
-       (list @tt{file-to-write-type} "leave to read and change one file")
-       (list @tt{folder-to-read-type} "leave to read what is in one folder"))]
+       (list @tt{boolean-type} "yes or no"))]
+
+Rackmac cannot yet ask for a file or a folder here. A part that needs a file asks for it by name (@secref{access}).
 
 A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
 
@@ -159,8 +158,7 @@ part can read this file and no other.
        (list @tt{(observe-input)} "everything you type" "the kernel's manual")
        (list @tt{(full)} "everything: Rackmac cannot hold the part to a list" "the kernel's manual"))]
 
-A place is written in full, or from your own folder as @tt{~/Documents/…}. Ask for as little as you can: a command that
-works on a file you pick needs no request, only an argument of @tt{file-to-read-type}.
+A place is written in full, or from your own folder as @tt{~/Documents/…}. Ask for as little as you can: whoever turns the part on reads the list.
 
 @bold{When the part changes, it asks again.} What you allow is this part with exactly these files in it. Rackmac says what is
 new in the list.
@@ -211,7 +209,8 @@ longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-te
        four of these at a time.}
  @item{@tt{(ask-for-command 'insert-quotation context document words)} runs a command when the work is done. You have gone on typing in the meantime,
        so that command reads the document again before it changes it.}
- @item{@menu{Help > Stop the Running Command}, or @keys["Cmd+." "Ctrl+."], ends the command and the work it started.}]
+ @item{@menu{Help > Stop the Running Command}, or @keys["Cmd+." "Ctrl+."], ends a command while it runs, with the work it
+       started. Work goes on when its command has ended by itself, so give it an end of its own.}]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "replace"]{Taking the place of something in Rackmac}
