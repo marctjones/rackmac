@@ -5,7 +5,7 @@
 ;; A change is written into the parts of the file that it is about, and all else stays as it is, whether Rackmac knows it or not. The same parts are what shows.
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
-         (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set part-name pkg pkg-parts read-package)
+         (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
          (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
@@ -64,15 +64,22 @@
 
 (define (workbook-changed w name change)
   (define before (state-of w))
-  (define now (struct-copy workbook w [steps (cons (cons name change) (workbook-steps w))]
-                           [tabs (if (eq? (car change) 'add-sheet) (append (workbook-tabs w) (cdr change)) (workbook-tabs w))]))
-  (keep-state! now (stepped w before (car (workbook-steps now))))
+  (define step (cons name change))
+  (define after (stepped w before step))
+  (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
+  (define now (struct-copy workbook w [steps (cons step (workbook-steps w))] [tabs tabs]))
+  (keep-state! now after)
   now)
 
 ;; ---- a change ---------------------------------------------------------------------------------------
 
 (define (refuse words) (raise-user-error words))
-(define (stepped w st step) (if (eq? (cadr step) 'add-sheet) (sheet-added w st (caddr step)) (sheet-changed w st step)))
+(define (stepped w st step)
+  (case (cadr step)
+    [(add-sheet) (check-sheets w st) (sheet-added w st (caddr step))]
+    [(rename-sheet) (sheet-named-again w st (car step) (caddr step))]
+    [(delete-sheet) (sheet-deleted w st (car step))]
+    [else (sheet-changed w st step)]))
 (define (sheet-changed w st step)
   (define b (book-of w st))
   (define i (index-where (book-file-tabs b) (lambda (t) (and (tab-shown? t) (string=? (tab-name t) (car step))))))
@@ -128,6 +135,7 @@
     [(order-rows) (apply rows-ordered w st i (cdr change))]
     [(look) (cells-looked w st i (cadr change) (caddr change))]
     [(add-chart) (apply chart-added w st i (cdr change))]
+    [(widths) (columns-sized st i (cadr change))]
     [(delete-chart) (chart-deleted w st i (cadr change))]
     [else (moved-about w st i change)]))
 (define (sheet-of st i) (vector-ref (contents-sheets (state-contents st)) i))
@@ -236,13 +244,17 @@
 (define widest 30)      ; characters
 (define (columns-fitted st i cells)
   (define s (sheet-of st i))
-  (define (width c) (/ (hash-ref (sheet-widths s) c (sheet-width s)) (width->pixels 1)))
+  (define (width c) (/ (hash-ref (sheet-widths s) c (sheet-width s)) character-pixels))
   (define wanted
     (for*/fold ([wanted (hasheqv)]) ([c (in-list cells)] [now (in-value (cell-at s (first c) (second c)))] #:when (and now (real? (cell-value now))))
       (define size (string-length (cell-text s (first c) (second c))))
       (if (> (+ size 1) (width (second c))) (hash-update wanted (second c) (lambda (w) (max w (min widest (+ size 2)))) 0) wanted)))
+  (with-widths st i wanted #f))
+(define (columns-sized st i widths) (with-widths st i (for/hasheqv ([w (in-list widths)]) (values (car w) (exact->inexact (/ (cdr w) character-pixels)))) #t))
+(define (with-widths st i wanted all?)
+  (define s (sheet-of st i))
   (define sx (hash-ref (state-xml st) i))
-  (define-values (head wider) (if (hash-empty? wanted) (values #f '()) (columns-widened (sheet-xml-head sx) (sheet-xml-prefix sx) wanted)))
+  (define-values (head wider) (if (hash-empty? wanted) (values #f '()) (columns-widened (sheet-xml-head sx) (sheet-xml-prefix sx) wanted all?)))
   (cond
     [(null? wider) st]
     [else
@@ -275,6 +287,7 @@
   (case (car its)
     [(bold) (struct-copy look l [bold? (cadr its)])]
     [(fill) (struct-copy look l [fill (cadr its)])]
+    [(align) (struct-copy look l [align (case (cadr its) [(left) 'start] [(right) 'end] [else 'center])])]
     [else (struct-copy look l [format (parse-number-format (cadr its))])]))
 
 (define most-looked 200000)
@@ -494,7 +507,7 @@
   (define (with-part parts name change)
     (define old (hash-ref parts name (lambda () (office-part file name max-large))))
     (define now (and old (change old)))
-    (if (or (not old) (equal? old now)) parts (hash-set parts name now)))
+    (if (or (not old) (equal? old now)) parts (put parts name now)))
   (define (change-all parts names change) (for/fold ([parts parts]) ([name (in-list names)]) (with-part parts name change)))
   (define every (map part-key (office-part-names file)))
   (define (like rx) (filter (lambda (n) (regexp-match? rx n)) every))
@@ -551,9 +564,7 @@
 (define (sheet-added w st name)
   (define b (book-of w st))
   (define file (book-file-file b))
-  (when (string=? (string-trim name) "") (refuse "A sheet needs a name."))
-  (when (or (> (string-length name) 31) (regexp-match? #px"[][:*?/\\\\]|^'|'$|[\u0001-\u001F]" name)) (refuse "A sheet's name has at most 31 characters, and none of [ ] : * ? / \\."))
-  (when (for/or ([t (in-list (book-file-tabs b))]) (string-ci=? (tab-name t) name)) (refuse (format "There is already a sheet named ~a." name)))
+  (check-sheet-name name (map tab-name (book-file-tabs b)))
   (define path (book-file-path b))
   (define-values (folder short) (let ([m (regexp-match #rx"^(.*/)?([^/]*)$" path)]) (values (or (cadr m) "") (caddr m))))
   (define links (string-append folder "_rels/" short ".rels"))
@@ -582,6 +593,93 @@
   (define c (state-contents st))
   (define (with-last v x) (list->vector (append (vector->list v) (list x))))
   (struct-copy state st [parts parts] [contents (struct-copy contents c [sheets (with-last (contents-sheets c) s)] [hidden (with-last (contents-hidden c) hidden)])] [shown #f]))
+
+(define (check-sheet-name name others)
+  (when (string=? (string-trim name) "") (refuse "A sheet needs a name."))
+  (when (or (> (string-length name) 31) (regexp-match? #px"[][:*?/\\\\]|^'|'$|[\u0001-\u001F]" name)) (refuse "A sheet's name has at most 31 characters, and none of [ ] : * ? / \\."))
+  (when (for/or ([other (in-list others)]) (string-ci=? other name)) (refuse (format "There is already a sheet named ~a." name))))
+(define (check-sheets w st)
+  (define b (book-of w st))
+  (unless (contents-whole? (state-contents st)) (refuse "This file has more cells than Rackmac can change."))
+  (when (regexp-match? #px#"<(?:[^:<> /]+:)?workbookProtection\\s[^>]*\\blockStructure=[\"'](?:1|true)[\"']" (or (office-part (book-file-file b) (book-file-path b) max-large) #""))
+    (refuse "The sheets of this file are protected. Turn the protection off in Excel to change them.")))
+
+;; A sheet's name stands in many parts, and with a sheet others go. So these change the parts' bytes, and the file is read again.
+(define (read-again w parts)
+  (define b (open-book (workbook-file w) parts))
+  (state parts (read-contents b) (hasheqv) #f))
+(define (tab-place b name) (or (index-where (book-file-tabs b) (lambda (t) (and (tab-shown? t) (string=? (tab-name t) name)))) (refuse "This sheet is not in the file.")))
+(define sheet-tag #px#"(?s:<(?:[^:<> /]+:)?sheet\\s[^>]*?(?:/>|>\\s*</(?:[^:<> /]+:)?sheet>))")
+;; The workbook's own part with another element, given the old one, for the so many-th sheet.
+(define (with-tab bs n change)
+  (define at (list-ref (regexp-match-positions* sheet-tag bs) n))
+  (bytes-append (subbytes bs 0 (car at)) (change (subbytes bs (car at) (cdr at))) (subbytes bs (cdr at))))
+(define (names-sheets? name) (regexp-match? #rx"[.]xml$" (part-key name)))
+
+(define (sheet-named-again w st old new)
+  (check-sheets w st)
+  (define parts (parts-with-sheets w st))
+  (define b (open-book (workbook-file w) parts))
+  (define n (tab-place b old))
+  (check-sheet-name new (for/list ([t (in-list (book-file-tabs b))] [i (in-naturals)] #:unless (= i n)) (tab-name t)))
+  (define renamed
+    (for/fold ([all parts]) ([name (in-list (office-part-names (book-file-file b)))] #:when (names-sheets? name))
+      (define bs (office-part (book-file-file b) name max-large))
+      (define now (and bs (sheet-renamed bs old new)))
+      (if (or (not now) (equal? now bs)) all (put all name now))))
+  (define book-bytes (office-part (book-file-file (open-book (workbook-file w) renamed)) (book-file-path b) max-large))
+  (define (with-name element) (regexp-replace #px#"(\\sname=)(?:\"[^\"]*\"|'[^']*')" element (lambda (_all before) (bytes-append before #"\"" (utf-8 (escaped new)) #"\""))))
+  (read-again w (put renamed (book-file-path b) (with-tab book-bytes n with-name))))
+
+(define (sheet-deleted w st name)
+  (check-sheets w st)
+  (define parts (parts-with-sheets w st))
+  (define b (open-book (workbook-file w) parts))
+  (define n (tab-place b name))
+  (define path (book-file-path b))
+  (define its (list-ref (book-file-tabs b) n))
+  (define left (append (take (book-file-tabs b) n) (drop (book-file-tabs b) (add1 n))))
+  (unless (ormap tab-shown? left) (refuse "A file needs one sheet that shows, so the last one cannot be deleted."))
+  (define old (office-part (book-file-file b) path max-large))
+  ;; names that are the sheet's alone, such as what is printed of it, go with it; those of later sheets count one less
+  (define (local-number all) (string->number (bytes->string/latin-1 all)))
+  (define names-now
+    (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?definedName)(\\s[^>]*?\\blocalSheetId=[\"'])([0-9]+)([^>]*>)(.*?)</\\1>)" (with-tab old n (lambda (_) #""))
+                     (lambda (all tag before number after text)
+                       (define k (local-number number))
+                       (cond [(= k n) #""] [(> k n) (bytes-append #"<" tag before (utf-8 (number->string (sub1 k))) after text #"</" tag #">")] [else all]))))
+  (define first-shown (utf-8 (number->string (index-where left tab-shown?))))
+  (define book-now
+    (regexp-replace* #px#"(\\s(?:activeTab|firstSheet)=)(?:\"[^\"]*\"|'[^']*')" (regexp-replace #px#"<((?:[^:<> /]+:)?definedNames)>\\s*</\\1>" names-now #"")
+                     (lambda (_all before) (bytes-append before #"\"" first-shown #"\""))))
+  (define id (for/first ([(id r) (in-hash (book-file-relations b))] #:when (equal? (cdr r) (tab-path its))) id))
+  (define links (links-of path))
+  (define without (swept w parts (put (put parts path book-now) links (without-link (office-part (book-file-file b) links max-large) id))))
+  (define now (open-book (workbook-file w) without))
+  (for ([part (in-list (office-part-names (book-file-file now)))] #:when (names-sheets? part))
+    (define bs (office-part (book-file-file now) part max-large))
+    (unless (or (not bs) (equal? bs (sheet-renamed bs name "#"))) (refuse (format "Formulas, names or charts elsewhere in the file use the sheet ~a. Change them first, then delete it." name))))
+  (read-again w without))
+
+;; ---- parts that nothing needs any more --------------------------------------------------------------
+
+(define (without-link bs id)
+  (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?Relationship\\s[^>]*?\\bId=[\"']" (utf-8 (regexp-quote id)) #"[\"'][^>]*?(?:/>|>\\s*</[^>]*>))")) bs #""))
+;; The parts after a change without those that could be reached in the file before it and now cannot, so that what a person deletes is not sent along.
+(define (swept w before after)
+  (define (reached parts)
+    (define file (book-file-file (open-book (workbook-file w) parts)))
+    (let next ([left '("")] [seen (hash)])
+      (cond [(null? left) seen]
+            [else (define more (for/list ([r (in-hash-values (office-relations file (car left)))] #:unless (hash-has-key? seen (part-key (cdr r)))) (cdr r)))
+                  (next (append more (cdr left)) (for/fold ([seen seen]) ([m (in-list more)]) (hash-set seen (part-key m) m)))])))
+  (define now (reached after))
+  (define gone (append* (for/list ([(key name) (in-hash (reached before))] #:unless (hash-has-key? now key)) (list name (links-of name)))))
+  (define types (office-part (book-file-file (open-book (workbook-file w) after)) "[Content_Types].xml" max-large))
+  (define types-now
+    (for/fold ([bs types]) ([name (in-list gone)])
+      (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?Override\\s[^>]*?\\bPartName=[\"']/?(?i:" (utf-8 (regexp-quote (string-trim name "/" #:right? #f))) #")[\"'][^>]*?(?:/>|>\\s*</[^>]*>))")) bs #"")))
+  (for/fold ([all (if (null? gone) after (put after "[Content_Types].xml" types-now))]) ([name (in-list gone)]) (put all name #f)))
 
 ;; ---- charts -----------------------------------------------------------------------------------------
 
@@ -652,13 +750,18 @@
                   [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail (tail-with-drawing (sheet-xml-tail sx) (sheet-xml-prefix sx) drawing-id)]))]
                   [shown #f])]))
 
-;; Its own parts stay in the file, where nothing names their place any more; Excel leaves them out when it saves.
 (define (chart-deleted w st i id)
   (define b (book-of w st))
   (define path (for/first ([r (in-hash-values (office-relations (book-file-file b) (tab-path (list-ref (book-file-tabs b) i))))] #:when (string=? (car r) "drawing")) (cdr r)))
   (define bs (and path (office-part (book-file-file b) path max-large)))
   (define without (or (and bs (drawing-without bs id)) (refuse "This chart is not in the file.")))
-  (struct-copy state st [parts (put (state-parts st) path without)] [shown #f]))
+  ;; the relationships that only the chart had
+  (define links (or (office-part (book-file-file b) (links-of path) max-large) #""))
+  (define (names? bs id) (regexp-match? (byte-regexp (bytes-append #"=[\"']" (utf-8 (regexp-quote id)) #"[\"']")) bs))
+  (define links-now
+    (for/fold ([links links]) ([id (in-hash-keys (office-relations (book-file-file b) path))] #:when (and (names? bs id) (not (names? without id)))) (without-link links id)))
+  (define parts (state-parts st))
+  (struct-copy state st [parts (swept w parts (put (put parts path without) (links-of path) links-now))] [shown #f]))
 
 ;; ---- the file ---------------------------------------------------------------------------------------
 
@@ -668,10 +771,7 @@
     [else
      (define st (state-of w))
      (define b (book-of w st))
-     (define tabs (book-file-tabs b))
-     (define with-sheets
-       (for/fold ([parts (state-parts st)]) ([(i sx) (in-hash (state-xml st))])
-         (hash-set parts (tab-path (list-ref tabs i)) (sheet-xml->bytes (with-dimension sx (sheet-of st i))))))
+     (define with-sheets (parts-with-sheets w st))
      ;; the values that charts keep are those of the cells now, for programs that do not read the cells
      (define values-at (values-in (vector->list (contents-sheets (state-contents st)))))
      (define with-charts
@@ -681,9 +781,15 @@
          (if (or (not now) (equal? old now)) parts (put parts name now))))
      (define p (read-package (workbook-file w)))
      (define book-path (book-file-path b))
-     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-charts)]) (package-set p name bytes)))
+     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-charts)]) (if bytes (package-set p name bytes) (package-without p name))))
      (define calculated (package-set changed book-path (calculated-on-opening (package-ref changed book-path))))
      (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
+
+;; The parts that are changed, those of the sheets too.
+(define (parts-with-sheets w st)
+  (define tabs (book-file-tabs (book-of w st)))
+  (for/fold ([parts (state-parts st)]) ([(i sx) (in-hash (state-xml st))])
+    (put parts (tab-path (list-ref tabs i)) (sheet-xml->bytes (with-dimension sx (sheet-of st i))))))
 
 (define (with-dimension sx s)
   (define last-cell (string-append (column->letters (max 0 (sub1 (sheet-columns s)))) (number->string (max 1 (sheet-rows s)))))

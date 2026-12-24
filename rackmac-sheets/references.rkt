@@ -22,6 +22,7 @@
   ;; Rows ('row) or columns of a sheet moved: moved gives, for a first and a last number, the ones now, or #f when none is left. own?: whether the formula
   ;; is on that sheet.
   [formula-after (-> string? string? boolean? (or/c 'row 'column) (-> index/c index/c (or/c #f (cons/c index/c index/c))) string?)]
+  [formula-renamed (-> string? string? string? string?)]      ; with another name for a sheet, wherever it stands
   [range-after (-> string? (or/c 'row 'column) (-> index/c index/c (or/c #f (cons/c index/c index/c))) (or/c #f string?))]))      ; of a ref such as "A1:B3"
 
 (define last-row 1048576)
@@ -147,6 +148,19 @@
   (if (ormap (lambda (p) (and (reference? p) (about? p))) all)
       (pieces->formula (for/list ([p (in-list all)]) (if (and (reference? p) (about? p)) (or (reference-after p axis moved) gone) p)))
       s))
+(define (formula-renamed s old new)
+  (define (now sheet)      ; as it is written, with the !
+    (define plain (let ([its (substring sheet 0 (sub1 (string-length sheet)))]) (if (string-prefix? its "'") (string-replace (substring its 1 (sub1 (string-length its))) "''" "'") its)))
+    (define names (string-split plain ":" #:trim? #f))      ; two for several sheets at once
+    (if (and (not (string-contains? plain "[")) (ormap (lambda (n) (string-ci=? n old)) names))
+        (string-append "'" (string-replace (string-join (map (lambda (n) (if (string-ci=? n old) new n)) names) ":") "'" "''") "'!")
+        sheet))
+  (pieces->formula
+   (for/list ([p (in-list (formula-pieces s))])
+     (cond [(and (reference? p) (not (string=? (reference-sheet p) ""))) (struct-copy reference p [sheet (now (reference-sheet p))])]
+           [(and (piece? p) (eq? (piece-kind p) 'other) (regexp-match sheet-part (piece-text p)))
+            => (lambda (m) (struct-copy piece p [text (string-append (now (car m)) (substring (piece-text p) (string-length (car m))))]))]
+           [else p]))))
 (define (range-after s axis moved)
   (define all (formula-pieces s))
   (if (and (pair? all) (null? (cdr all)) (reference? (car all)))

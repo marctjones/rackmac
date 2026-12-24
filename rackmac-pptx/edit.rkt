@@ -10,7 +10,7 @@
 (provide
  presentation-slides                                                      ; change.rkt
  (contract-out
-  [with-slide-words (-> presentation? string? place/c string? string? presentation?)]   ; slide, shape, the words that were there, the new ones
+  [with-slide-words (-> presentation? string? place/c string? string? presentation?)]   ; slide, shape or cell, the words that were there, the new ones
   [with-slide-notes (-> presentation? string? string? string? presentation?)]
   [struct file-layout ([part string?] [name string?] [type string?])]    ; what a new slide can be made from. type: the standard's word for it
   [presentation-layouts (-> presentation? (listof file-layout?))]        ; of all masters, in their order
@@ -25,7 +25,7 @@
 (define (with-slide-words p slide place old new)
   (void (place-of p slide))
   (in-turn p
-           (slide-tree-changed slide (lambda (root tree) (tree-with-shape tree place (lambda (sp) (with-words root sp old new)))))
+           (slide-tree-changed slide (lambda (root tree) (tree-with-element tree place (lambda (e) (and (member (local-name e) '("sp" "tc")) (with-words root e old new))))))
            without-summary))
 
 (define (with-words root sp old new)
@@ -35,7 +35,7 @@
     [body (struct-copy x sp [kids (swap (x-kids sp) body (body-with-words body new))])]
     [else
      (define name (string->symbol (regexp-replace #rx"[^:]*$" (symbol->string (x-name sp)) "txBody")))
-     (define-values (before after) (splitf-at (x-kids sp) (lambda (k) (not (and (x? k) (string=? (local-name k) "extLst"))))))
+     (define-values (before after) (splitf-at (x-kids sp) (lambda (k) (not (and (x? k) (member (local-name k) '("tcPr" "extLst")))))))
      (struct-copy x sp [kids (append before (list (body-with-words (new-body name (drawing-names root)) new)) after)])]))
 
 ;; ---- notes ------------------------------------------------------------------------------------------

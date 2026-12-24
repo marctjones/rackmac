@@ -24,6 +24,9 @@
   ;; A chart of what is selected, or of the whole table round a single cell: its numbers, with the headings as names and the first other column along the
   ;; axis. #f when there are none. A pie takes the chosen column.
   [charted (-> sheet? area? (cons/c index/c index/c) (or/c 'column 'bar 'line 'pie) maybe/c)]
+  [summed (-> sheet? area? (cons/c index/c index/c) maybe/c)]       ; =SUM in the chosen empty cell, of the numbers above it or else to its left; or below the selected ones. #f when there is no place
+  ;; Of the numbers in the selected cells their count, sum and average, as they are shown; and how many cells have something. #f for one cell.
+  [totals (-> sheet? area? (or/c #f (list/c index/c index/c string? string?)))]
   [repeated-rows (-> sheet? area? (listof index/c))]                ; those with the same as one above them, as the file counts
   [rows-gone (-> (non-empty-listof index/c) change/c)]
   [pasted (-> sheet? area? (listof (listof string?)) maybe/c)]
@@ -237,6 +240,50 @@
               #:when (pair? its)
               #:when (begin0 (hash-ref seen its #f) (hash-set! seen its #t)))
     (row-number s (line-row l))))
+
+(define (amount? s c) (and c (real? (cell-value c)) (not (date-format? (look-format (look-of s c))))))
+(define (summed s a active)
+  (define-values (r c) (values (car active) (cdr active)))
+  (define (number-at? r c) (and (>= r 0) (>= c 0) (amount? s (cell-at s r c))))
+  (define (empty-at? r c) (let ([found (cell-at s r c)]) (not (and found (or (cell-value found) (cell-formula found))))))
+  (define (first-from r c dr dc) (let back ([r r] [c c]) (if (number-at? (- r dr) (- c dc)) (back (- r dr) (- c dc)) (cons r c))))
+  (define (place r c) (format "~a~a" (column->letters (column-number s c)) (add1 (row-number s r))))
+  ;; an empty cell without a look gets that of the number beside it
+  (define (sum-at r c from to)
+    (define looks? (let ([found (cell-at s r c)]) (and found (positive? (cell-style found)))))
+    (define-values (row column) (values (row-number s r) (column-number s c)))
+    (append (if looks? '() (list (list 'copies (list (list row column (row-number s (car to)) (column-number s (cdr to)))))))
+            (list (list 'cells (list (list row column (format "=SUM(~a:~a)" (place (car from) (cdr from)) (place (car to) (cdr to)))))))))
+  (define one? (and (= (area-top a) (area-bottom a)) (= (area-left a) (area-right a))))
+  (define all
+    (cond
+      [(and one? (not (empty-at? r c))) '()]
+      [one?      ; above, else at the left, with empty cells between them or none
+       (or (for/or ([way (in-list '((1 0) (0 1)))])
+             (define-values (dr dc) (apply values way))
+             (define end (let past ([r (- r dr)] [c (- c dc)]) (if (and (>= r 0) (>= c 0) (empty-at? r c)) (past (- r dr) (- c dc)) (cons r c))))
+             (and (number-at? (car end) (cdr end)) (sum-at r c (first-from (car end) (cdr end) dr dc) end)))
+           '())]
+      [else
+       (define its (within s a))
+       (define-values (top bottom) (values (area-top its) (area-bottom its)))
+       (append*
+        (for/list ([c (in-inclusive-range (area-left its) (area-right its))])
+          (define numbers (for/list ([r (in-inclusive-range top bottom)] #:when (number-at? r c)) r))
+          (define end (and (pair? numbers) (if (empty-at? bottom c) bottom (add1 bottom))))      ; an empty last row is meant for them
+          (if (and end (empty-at? end c)) (sum-at end c (cons (first numbers) c) (cons (last numbers) c)) '())))]))
+  (and (pair? all) (cons 'all all)))
+
+(define (totals s a)
+  (cond
+    [(and (= (area-top a) (area-bottom a)) (= (area-left a) (area-right a))) #f]
+    [else
+     (define-values (filled numbers sum its-format)
+       (for*/fold ([filled 0] [numbers 0] [sum 0] [its-format #f]) ([l (in-vector (sheet-lines s))] #:when (<= (area-top a) (line-row l) (area-bottom a))
+                                                                     [c (in-vector (line-cells l))] #:when (and (<= (area-left a) (cell-column c) (area-right a)) (cell-value c)))
+         (if (amount? s c) (values (add1 filled) (add1 numbers) (+ sum (cell-value c)) (or its-format (look-format (look-of s c)))) (values (add1 filled) numbers sum its-format))))
+     (define (shown v) (let-values ([(words _color) (format-number its-format v)]) (string-trim words)))
+     (if (zero? numbers) (list filled 0 "" "") (list filled numbers (shown sum) (shown (/ sum numbers))))]))
 
 (define most-drawn 50)      ; columns of numbers
 (define (charted s a active kind)

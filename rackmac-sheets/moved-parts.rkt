@@ -14,8 +14,10 @@
   [anchors-moved (-> bytes? axis/c moved/c bytes?)]                        ; of a drawing
   [notes-moved (-> bytes? axis/c moved/c bytes?)]                          ; of the boxes that show comments
   [columns-rearranged (-> bytes? (-> exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?)) bytes?)]      ; the widths: which column stands at each place now
-  ;; What stands before a sheet's rows, with wider columns, but for those whose width a person has set; and the ones that are wider.
-  [columns-widened (-> bytes? bytes? (hash/c exact-nonnegative-integer? real?) (values bytes? (listof exact-nonnegative-integer?)))]
+  ;; What stands before a sheet's rows, with other widths, in characters, for some columns; and which have them. Those whose width a person has set stay
+  ;; as they are, but with all?.
+  [columns-widened (-> bytes? bytes? (hash/c exact-nonnegative-integer? real?) boolean? (values bytes? (listof exact-nonnegative-integer?)))]
+  [sheet-renamed (-> bytes? string? string? bytes?)]                       ; any part that names a sheet, with its new name there
   [pivot-source-moved (-> bytes? string? axis/c moved/c bytes?)]))
 
 (define (text-of b) (bytes->string/utf-8 b #\?))
@@ -89,7 +91,7 @@
 (define last-column 16384)
 (define cols-rx #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)")
 (define (columns-rearranged bs which) (columns-with bs (lambda (place old) (let ([from (which place)]) (and from (< from last-column) (vector-ref old from))))))
-(define (columns-widened head prefix wanted)
+(define (columns-widened head prefix wanted all?)
   (define wider '())
   (define with-list      ; it is the last thing before the rows
     (if (regexp-match? cols-rx head)
@@ -101,7 +103,7 @@
                     (define its (vector-ref old place))
                     (define w (hash-ref wanted place #f))
                     (cond
-                      [(or (not w) (and its (regexp-match? #rx#"customWidth=[\"'](1|true)[\"']" its))) its]
+                      [(or (not w) (and (not all?) its (regexp-match? #rx#"customWidth=[\"'](1|true)[\"']" its))) its]
                       [else
                        (set! wider (cons place wider))
                        (define rest (regexp-replace* #px#"\\s(?:width|customWidth)=(?:\"[^\"]*\"|'[^']*')" (or its (bytes-append #"<" prefix #"col/>")) #""))
@@ -131,6 +133,14 @@
                                                             (regexp-replace #px#"^<[^ \t\r\n/>]+" (third g)
                                                                             (lambda (all) (bytes-append all (string->bytes/latin-1 (format " min=\"~a\" max=\"~a\"" (first g) (second g))))))))
                                       #"</" prefix #"cols>")))))
+
+(define (sheet-renamed bs old new)
+  (define (now f) (formula-renamed f old new))
+  (define with-formulas (elements-changed bs #"f|formula|formula1|formula2|xm:f|definedName|calculatedColumnFormula|totalsRowFormula" now))
+  (define (attribute-changed bs in change)      ; in: the element's start up to the quote
+    (regexp-replace* in bs (lambda (_all before value) (bytes-append before (string->bytes/utf-8 (escaped (change (unescaped (text-of value))))) #"\""))))
+  (attribute-changed (attribute-changed with-formulas #px#"(<(?:[^:<> /]+:)?hyperlink\\s[^>]*?\\blocation=\")([^\"]*)\"" now)
+                     #px#"(<(?:[^:<> /]+:)?worksheetSource\\s[^>]*?\\bsheet=\")([^\"]*)\"" (lambda (name) (if (string-ci=? name old) new name))))
 
 (define (pivot-source-moved bs sheet axis moved)
   (regexp-replace* #px#"<(?:[^:<> /]+:)?worksheetSource\\s[^>]*>" bs

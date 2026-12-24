@@ -321,8 +321,8 @@
 ;; ---- the asker (§7.6) -----------------------------------------------------------------------------
 
 (declare-service! 'asker
-                  (-> command? (listof argument?) context? (-> (or/c cancelled? list?) any) any)
+                  (-> command? (listof argument?) context? (->* ((or/c cancelled? list?)) (#:ended (or/c #f (-> any/c any))) any) any)
                   (lambda (c missing ctx answer)
                     (raise-arguments-error (command-name c) "it asks for something, and nothing here can ask: use call-with-answers"
                                            "asks for" (string-join (map argument-prompt missing) ", ")))
-                  "Asks a person for a command's missing arguments.")
+                  "Asks a person for a command's missing arguments. #:ended is told how the command ended then: as run-command gives it, or (cons 'raise exception).")

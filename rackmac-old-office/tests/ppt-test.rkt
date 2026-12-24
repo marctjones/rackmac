@@ -154,6 +154,28 @@
   (check-not-exn (lambda () (check-ppt (empty-ppt-bytes))))
   (check-equal? (slides-of (read-ppt (empty-ppt-bytes))) '()))
 
+(define (timed work) (define from (current-inexact-milliseconds)) (define v (with-handlers ([exn:fail:user? exn-message]) (work))) (values v (- (current-inexact-milliseconds) from)))
+(test-case "a small file cannot ask for endless work"
+  (define a-slide (sheet #x3EE #x80000000 7 0 (drawn)))
+  (define (many n s) (apply bytes-append (for/list ([_ n]) s)))
+  (define returns (bytes-append (record 0 #xF9F (n4 1)) (record 0 #xFA8 (make-bytes 200000 13))))
+  (define (slides n number) (holds 0 #xFF0 (many n (persist number 256))))
+  (define (check-soon parts said)
+    (define-values (v ms) (timed (lambda () (read-ppt (file (list parts))))))
+    (check-true (< ms 30000) (format "~a ms" ms))
+    (check-true (and (slides-view? v) (for/or ([l (in-list (slides-view-losses v))]) (regexp-match? said (flow-loss-detail l))))))
+  ;; one text of returns, named by many shapes; and on the master of many slides
+  (define naming (sheet #x3EE #x80000000 7 0 (drawn (many 2000 (shape 1 title-place #:placeholder 14 #:box (record 0 #xF9E (n4 0)))))))
+  (check-soon (list (cons 'document (document #:outline returns)) (cons 2 plain-master) (cons 3 naming)) #rx"more in it")
+  (define master (sheet #x3F8 0 0 0 (drawn (shape 1 title-place #:box returns))))
+  (check-soon (list (cons 'document (document #:rest (slides 3000 3))) (cons 2 master) (cons 3 a-slide)) #rx"more in it")
+  ;; a paragraph with a look for each letter is read in one go
+  (define letter-looks (bytes-append (record 0 #xF9F (n4 1)) (record 0 #xFA8 (make-bytes 100000 65))
+                                     (record 0 #xFA1 (n4 100001) (n2 0) (n4 0) (apply bytes-append (for/list ([i 100001]) (bytes-append (n4 1) (n4 #x20000) (n2 (+ 10 (remainder i 2)))))))))
+  (define-values (v ms) (timed (lambda () (only-frames (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (sheet #x3EE #x80000000 7 0 (drawn (shape 1 title-place #:box letter-looks)))))))))))
+  (check-equal? (length (text-block-content (first (paragraphs (first v))))) 100000)
+  (check-true (< ms 10000) (format "~a ms" ms)))
+
 (test-case "a damaged file gives slides or a sentence, and soon"
   (random-seed 610)
   (define worst

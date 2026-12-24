@@ -68,7 +68,13 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 **7. A cell opens for typing with what it holds**, not with what it shows: its formula, 3.14159 where 3.14 shows, 12.5% where 13% does. A date opens as it shows, or as 2026-03-04 where its format leaves the day or the
 time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
 
-**8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
+**8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills, five number formats and three alignments; not every choice that Excel has.
+
+**9. A sheet's name stands in many parts, and with a sheet others go.** So a new name and Delete Sheet change the bytes of the parts, and the file is read again. The formulas, names, charts, links and tables that use a sheet follow its new name.
+A sheet that others use in formulas, names or charts is not deleted; Rackmac says so. The parts that only a deleted sheet or chart had, such as its comments, leave the file. **The texts of deleted cells stay in the file's list of texts** until Excel saves it.
+
+**10. Several selected cells show their sum, average and count** in the line above the table, in the number format of the first. Insert Sum adds up the numbers above the chosen empty cell, or left of it, or the selected ones.
+A column whose edge is dragged keeps its width in an Excel file, as one step of Undo; a CSV file has no place for it.
 
 ## 5. Limits for hostile files (#861)
 
@@ -97,7 +103,7 @@ an Excel file through the app, without a window on the screen, and tries the tab
 
 Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
 
-**9. A person can say what a column of a CSV file has** (Table menu, Kind of Column): text, numbers, or dates in one of three orders. Sorting and the filter go by it, and text stands at the left. Otherwise it is worked
+**11. A person can say what a column of a CSV file has** (Table menu, Kind of Column): text, numbers, or dates in one of three orders. Sorting and the filter go by it, and text stands at the left. Otherwise it is worked
 out from the cells, where 3/4/2026 is a day in March. The choice belongs to the open table, by the column's heading: the file does not change, and closing it forgets the choice, as does another heading. Excel's cells say
 themselves what they are.
 

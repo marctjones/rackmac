@@ -2,12 +2,12 @@
 ;; Changing an Excel file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
 ;; a window on the screen, and the workbooks are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! focus! signal-peek)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
+         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-select! focus! signal-peek)
+         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect-w rect-x rect-y shortcut-mod)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-rows)
+         (only-in "../../rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
+         (only-in "../../rackmac-sheets/main.rkt" cell-text chart-groups group-kind open-workbook placed-chart-chart read-sheets sheet-charts sheet-columns sheet-rows sheet-widths)
          (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
@@ -172,6 +172,51 @@
   (until "the chart again" (lambda () (frame!) (= 1 (length (charts)))))
   (close-all!))
 
+(test-case "the sum of the selected cells shows, and Insert Sum writes one"
+  (define-values (view grid) (opened-book "sums.xlsx" (workbook-of #:styles styles (list (list "Goods" "visible" goods)))))
+  (go! grid 1 1)
+  (for ([_ (in-range 2)]) (press! shell '(shift down)))
+  (check-true (says? #rx"^Sum: 19   Average: 6[.]33"))
+  (go! grid 4 1)
+  (check-false (says? #rx"^Sum: "))
+  (menu! view 'sheet-sum)
+  (menu! view 'sheet-align-center)
+  (check-equal? (list-ref (first (saved view)) 4) '("" "19" ""))
+  (close-all!))
+
+(test-case "a dragged edge of a column is saved, as one step of Undo"
+  (define-values (view grid) (opened-book "widths.xlsx" (workbook-of #:styles styles (list (list "Goods" "visible" goods)))))
+  (define (width) (hash-ref (sheet-widths (car (read-sheets (open-workbook (begin (save! (file-of view)) (file->bytes (file "widths.xlsx"))))))) 0 #f))
+  (define before (grid-view-column-width grid 0))
+  (define-values (its cell) (values (element-absolute-bounds grid) (grid-view-cell-rect grid 0 0)))
+  (define-values (edge y) (values (+ (rect-x its) (rect-x cell) (rect-w cell)) (+ (rect-y its) 5)))
+  (for ([type (in-list '(pointer-down pointer-move pointer-up))] [x (in-list (list edge (+ edge 40) (+ edge 40)))]) (root-pointer! (window-root shell) type x y))
+  (check-equal? (grid-view-column-width grid 0) (+ before 40))
+  (until "the width in the file" (lambda () (frame!) (eqv? (width) (+ before 40))))
+  (check-equal? (grid-view-column-width (shown-grid) 0) (+ before 40))
+  (check-equal? (run! view 'undo) 'done)
+  (frame!)
+  (check-equal? (grid-view-column-width (shown-grid) 0) before)
+  (close-all!))
+
+(test-case "a sheet gets another name, and one is deleted and comes back"
+  (define-values (view _grid) (opened-book "names.xlsx" book))
+  (click! (find shell #:role 'tab #:name "Goods"))
+  (go! (shown-grid) 0 0)
+  (define (named name . arguments) (apply run-in-focus! view name #:subject (signal-peek subject-signal) arguments))
+  (check-eq? (named 'sheet-delete) 'failed "the other sheet uses it")
+  (named 'sheet-rename "Our goods")
+  (until "the new name" (lambda () (frame!) (pair? (find-all shell #:role 'tab #:name "Our goods"))))
+  (check-equal? (second (saved view)) '(("38")))
+  (click! (find shell #:role 'tab #:name "Sums"))
+  (go! (shown-grid) 0 0)
+  (named 'sheet-delete)
+  (until "one sheet" (lambda () (frame!) (null? (find-all shell #:role 'tab #:name "Sums"))))
+  (check-equal? (length (saved view)) 1)
+  (check-equal? (run! view 'undo) 'done)
+  (until "both again" (lambda () (frame!) (pair? (find-all shell #:role 'tab #:name "Sums"))))
+  (close-all!))
+
 (test-case "a protected sheet says so"
   (define-values (view grid) (opened-book "protected.xlsx" (workbook-of (list (list "Goods" "visible" (string-append goods "<sheetProtection sheet=\"1\"/>"))))))
   (go! grid 1 1)
@@ -190,4 +235,4 @@
   (check-equal? (second (first (saved other))) '("Tea" "11" "22"))
   (close-all!))
 
-(test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected" m))) (remove* failures-before (failures))) '()))
+(test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected|use the sheet Goods" m))) (remove* failures-before (failures))) '()))

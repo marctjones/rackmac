@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string file/zip
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
- max-large plain-characters
+ max-large plain-characters character-pixels
  (contract-out
   ;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet. shown?: whether it is not hidden.
   [struct tab ([name string?] [path (or/c #f string?)] [kind (or/c 'chart 'sheet)] [shown? boolean?])]
@@ -247,7 +247,8 @@
 (define max-merges 50000)
 (define max-column-groups 1000)      ; what a sheet says of its columns; each may be of all of them
 ;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher.
-(define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
+(define character-pixels 8)
+(define (width->pixels w) (max 16 (min 2000 (inexact->exact (round (* character-pixels w))))))
 (define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 (define (read-sheet name bs texts looks date1904? most)

@@ -2,9 +2,9 @@
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
+         (only-in "../rally/main.rkt" call-after canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
-                  signal signal-map signal-peek signal-ref signal-set! signal-update! signal?)
+                  signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
          (only-in "../rally/element.rkt" key-event-key shortcut?) (only-in "../rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
@@ -90,10 +90,25 @@
 ;; ---- the grid ---------------------------------------------------------------------------------------
 
 ;; now: a signal of the sheet, so that the grid stays, with its place and the keyboard, when something in it changes. changes?: a signal, whether
-;; something can be changed. typed!, cleared! and moved! are given places that show; menu gives a column's actions.
-(define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:column-menu menu)
+;; something can be changed. typed!, cleared! and moved! are given places that show, sized! a column and its width once it stays, and says whether
+;; that became a change; menu gives a column's actions.
+(define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:on-width [sized! #f] #:column-menu menu)
   (define first-one (signal-peek now))
-  (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file
+  (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file: a box with each
+  (define (sized c w)
+    (define its (box w))
+    (define column (column-number (signal-peek now) c))
+    (define (last-one?) (eq? (hash-ref (signal-peek widths) column #f) its))
+    (define (forget!) (when (last-one?) (signal-update! widths (lambda (all) (hash-remove all column)))))
+    (signal-update! widths (lambda (all) (hash-set all column its)))
+    ;; while the edge is dragged there is one after the other. One that goes into the file is the sheet's own as soon as there is a sheet that has it
+    (when sized!
+      (call-after 300 (lambda ()
+                        (when (last-one?)
+                          (define before (signal-peek now))
+                          (cond [(not (and (signal-peek changes?) (sized! column w))) (forget!)]
+                                [(eq? (signal-peek now) before) (letrec ([stop (signal-observe! now (lambda (_) (stop) (forget!)))]) (void))]
+                                [else (forget!)]))))))
   (define (area-of range) (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)))
   (define (pressed e)
     (and (shortcut? e) (not (grid-view-editing? grid))
@@ -104,9 +119,9 @@
                #:column-width (sheet-width first-one)
                #:column-widths (computed (lambda ()
                                            (define s (signal-ref now))
-                                           (for/fold ([all (sheet-widths s)]) ([(c w) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
-                                             (hash-set all (visible-index (sheet-hidden-columns s) c) w))))
-               #:on-column-resize (lambda (c w) (signal-update! widths (lambda (all) (hash-set all (column-number (signal-peek now) c) w))))
+                                           (for/fold ([all (sheet-widths s)]) ([(c its) (in-hash (signal-ref widths))] #:unless (memv c (vector->list (sheet-hidden-columns s))))
+                                             (hash-set all (visible-index (sheet-hidden-columns s) c) (unbox its)))))
+               #:on-column-resize sized
                #:row-height (signal-map (lambda (s)
                                           (define-values (heights usual) (values (sheet-heights s) (sheet-height s)))
                                           (if (hash-empty? heights) usual (lambda (r) (hash-ref heights r usual))))
@@ -234,7 +249,7 @@
 (provide-as-kernels (its-typed typed) (its-cleared cleared) (its-with-look with-look) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
                     (its-columns-deleted columns-deleted) (its-columns-put columns-put) (its-filled filled) (its-table-at table-at) (its-rows-to-order rows-to-order) (its-has-headings? has-headings?)
                     (its-sorted sorted) (its-repeated-rows repeated-rows) (its-rows-gone rows-gone) (its-pasted pasted) (its-clipboard-cells clipboard-cells)
-                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted))
+                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted) (its-summed summed) (its-totals totals))
 (provide row-number column-number sheet-rows sheet-columns cell-text)
 
 ;; (sheet-grid signal #:name string #:on-select (lambda () any) ...) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.
