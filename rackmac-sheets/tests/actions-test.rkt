@@ -30,6 +30,28 @@
   (check-false (sorted (csv->sheet "1\n2\n") (area 0 0 1 0) '((0 . #f))))
   (check-equal? (after "3/4/2026\n13/1/2026\n" (sorted (csv->sheet "3/4/2026\n13/1/2026\n") (area 0 0 1 0) '((0 . #f)))) "13/1/2026\n3/4/2026\n"))
 
+(test-case "an empty column needs no heading; one with something in it does"
+  (define (headings? text) (let ([s (csv->sheet text)]) (has-headings? s (area 0 0 (sub1 (sheet-rows s)) (sub1 (sheet-columns s))))))
+  (check-true (headings? "a,,b\n1,,2\n"))
+  (check-false (headings? "a,,b\n1,3,2\n"))
+  (check-false (headings? ",\n1,2\n")))
+
+(test-case "a column is compared as the kind that it was given"
+  (define (in-order text kind) (let ([s (with-kinds (csv->sheet text) (if kind (hasheqv 0 kind) (hasheqv)))]) (let ([change (sorted s (area 0 0 2 0) '((0 . #f)))]) (if change (after text change) text))))
+  (check-equal? (in-order "9\n10\n007\n" #f) "007\n9\n10\n")
+  (check-equal? (in-order "9\n10\n007\n" 'text) "007\n10\n9\n")
+  (define days "3/4/2026\n1/5/2026\n2/3/2026\n")
+  (check-equal? (in-order days #f) "1/5/2026\n2/3/2026\n3/4/2026\n" "the month first")
+  (check-equal? (in-order days 'dmy) "2/3/2026\n3/4/2026\n1/5/2026\n")
+  (check-equal? (in-order "2026\n1/5/2026\nnever\n" 'number) "2026\n1/5/2026\nnever\n" "what is no number comes after them")
+  (define codes (csv->sheet "code\n7\n007\n"))
+  (define (left s) (sheet-rows (filtered s 1 (list (condition 0 'is "7")))))
+  (check-equal? (left codes) 3)
+  (check-equal? (left (with-kinds codes (hasheqv 0 'text))) 2)
+  (check-equal? (cell-align codes (cell-at codes 1 0)) 'end)
+  (define given (with-kinds codes (hasheqv 0 'text)))
+  (check-equal? (cell-align given (cell-at given 1 0)) 'start))
+
 (test-case "rows that are there twice"
   (check-equal? (repeated-rows s body) '(4))
   (check-equal? (repeated-rows s (area 1 2 4 2)) '(3 4)))

@@ -243,7 +243,8 @@
   (define somebody (build-path test-temp-dir "with-a-part"))
   (run-until-ready somebody "allow-part" (path->string (build-path guide "brackets")))
   (check-equal? (run-until-ready somebody "parts" "normally") '(#f (on) ()))
-  (check-equal? (run-until-ready somebody "parts" "safe") '(#t (safe-mode) ())))
+  (check-equal? (run-until-ready somebody "parts" "safe") '(#t (safe-mode) ()))
+  (check-equal? (run-until-ready somebody "restart-normally") 'done))
 
 (test-case "Restart in Safe Mode asks about unsaved work before it closes anything"
   (define view (open-file! (put! "work.txt" "old")))

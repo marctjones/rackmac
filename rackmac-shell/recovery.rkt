@@ -2,10 +2,11 @@
 ;; The copies of unsaved work (rackmac #869). Rally's documents make them and ask about them at the next start; this says how long
 ;; one that nobody recovered stays, deletes them all when asked to, and tells the person when no copy can be made.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action ask-choice computed document-close! document-not-kept document-save! document-set-ids document-set-ref
+         (only-in "../rally/main.rkt" action ask-choice computed document-not-kept document-save! document-set-ids document-set-ref
                   document-title document-unsaved element? recoveries recovery-discard! recovery-time signal-map signal-peek signal-ref
                   window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
+         (only-in "../rally/rally-platform/rally/platform/recovery.rkt" slot-delete!)
          "../rackmac-kernel/main.rkt" "files.rkt" "settings.rkt")
 (provide
  (contract-out
@@ -58,16 +59,20 @@
 
 ;; ---- the copies from before a replacement ------------------------------------------------------------
 
-;; Those of the first replacement stay when another joins its trial. One that is there when Rackmac ends is offered at the next start.
+;; Those of the first replacement stay when another joins its trial. One that is there when Rackmac is killed is offered at the next start;
+;; when it ends as it should, the person has said of each document whether to save it.
 (define from-before '())
 (define (keep-copies-from-before!)
   (when (null? from-before)
     (set! from-before
-          (for/list ([view (in-list (signal-peek (document-set-ids files)))]
-                     #:when (signal-peek (document-unsaved (document-set-ref files view))))
-            (copy-aside! view)))))
+          (for*/list ([view (in-list (signal-peek (document-set-ids files)))]
+                      #:when (signal-peek (document-unsaved (document-set-ref files view)))
+                      [copy (in-value (with-handlers ([exn:fail? (lambda (e) (log-error "rackmac: no copy from before the trial: ~a" (exn-message e)) #f)])
+                                        (copy-aside! view)))]
+                      #:when copy)
+            copy))))
 (define (drop-copies-from-before!)
-  (for-each document-close! from-before)
+  (for-each slot-delete! from-before)
   (set! from-before '()))
 
 ;; ---- when no copy can be made -----------------------------------------------------------------------

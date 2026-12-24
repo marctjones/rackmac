@@ -4,7 +4,7 @@
 ;; itself when its input is closed.
 (module+ main
   (require "../support.rkt" racket/file racket/list racket/port
-           (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek)
+           (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek window-closed?)
            (only-in "../../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/test.rkt" click! find)
@@ -77,6 +77,14 @@
      (ready! (list (safe-mode?)
                    (map own-part-state (own-parts))
                    (map report-message (filter (lambda (r) (memq (report-level r) '(error load-failed))) (recent-reports 200)))))]
+    ;; starts in safe mode and leaves it by the command, which closes the window
+    [("restart-normally")
+     (void (start! #:safe? #t))
+     (define window (open-shell!))
+     (turns)
+     (define done (run! #f 'restart-normally))
+     (until "the window to close" (lambda () (window-closed? window)))
+     (ready! done)]
     ;; puts the part in the folder with the person's, and allows it
     [("allow-part")
      (void (start! #:safe? #f))
