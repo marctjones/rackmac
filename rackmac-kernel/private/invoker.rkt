@@ -195,7 +195,8 @@
   (when (or (eq? why 'memory) (>= (strike! (list 'ended (owner-id o)) (now-ms) #:within #f) 3))
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
     (unload! o)
-    (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off)))
+    (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off))
+    (unless (replaying?) (bring-providers!)))   ; one that fails while it is brought is not brought again and again
   (raise e))
 ;; Whether the kernel turned the part off in this session. It stays off until the person turns it on again.
 (define (turned-off? id) (pair? (strikes-of (list 'off id))))
@@ -249,9 +250,14 @@
 
 ;; A service with a cell that nobody provides now, because the part was ended or never loaded, is given to the one Rackmac
 ;; ships. A thread of the kernel's does it, so that it is done whole when whoever needed it is stopped or late; the others wait
-;; for it, and find it done. While it is done, or calls are played again, nobody is brought: that would wait for itself.
+;; for it, and find it done. While it is done, or calls are played again, nobody waits: that would be for itself.
 (define bringing (make-semaphore 1))
-(define (bring-provider! name)
+(define (bring-provider! name) (unless (replaying?) (cond [(start-bringing name) => sync]) (void)))
+;; At once for all that lack one, and without waiting. Nobody may ever call a service whose part had the only commands that do, as Undo is.
+(define (bring-providers!)
+  (for ([e (in-list (entries-of (current-registry) 'shipped-provider))]) (start-bringing (entry-key e))))
+;; The thread that does it, or #f when Rackmac ships none.
+(define (start-bringing name)
   (define e (newest-entry (current-registry) 'shipped-provider name))
   (define (provided?)
     (define-values (_slot chosen) (choose-provider name (global-scope-chain (current-registry))))
@@ -261,8 +267,7 @@
       (with-handlers ([exn:fail? (lambda (x)
                                    (report! (report 'error kernel-owner name (format "Rackmac's own provider could not take over: ~a" (exn-message x)) x)))])
         (unless (provided?) ((entry-value e))))))
-  (when (and e (not (replaying?)))
-    (void (sync (call-in-kernel (lambda () (thread (lambda () (call-with-semaphore bringing bring)))))))))
+  (and e (call-in-kernel (lambda () (thread (lambda () (call-with-semaphore bringing bring)))))))
 (define (replaying?) (let ([from (current-provenance)]) (and from (provenance-replayed? from))))
 
 ;; One call. The caller's grants are looked at first, then the call is kept if a provider is on trial, before the part is

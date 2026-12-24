@@ -538,8 +538,8 @@ document are gone. Compiled and timed; neither tested nor tried with a window.
   `rackmac/text`. Rally's text library is behind the last two, without `gen:change`, without the queues, and with only plain data as a property's value.
 - **Undo's queue is Rally's own**, for the source `person`. That answers question 4 of section 12 for now with Rally's undo; the owner has not decided it.
 - **A provider with a cell that is late is reported and stays.** It used to be set aside after three late answers in a minute. With no default behind it, a few memory pauses would have left the person without documents.
-- **When nobody provides documents, the shipped part is brought (3.7).** The kernel ends a part at its third missed deadline or at its memory limit. The next call then has the shipped one loaded by a
-  thread of the kernel's, once, however many wait for it: after a trial from the value of before with the calls played again, and otherwise with the value that is there, which was swapped in
+- **When nobody provides documents, the shipped part is brought (3.7).** The kernel ends a part at its third missed deadline or at its memory limit, and has the shipped one loaded at once by a
+  thread of the kernel's. It does not wait for the next call, since the only commands that call `history` are the history part's own. When the part went another way, the next call has it loaded, once, however many wait for it: after a trial from the value of before with the calls played again, and otherwise with the value that is there, which was swapped in
   whole. The same way loads it the first time. A follower such as history that ends while documents is on trial joins that trial.
 - **A call is kept with who asked, in which run and when**, and says the same when it is played again. So typing falls into the same steps of undo, and what Stop took back is taken back again.
 - **What a listener or filter commits in answer to a change was kept too.** While calls are played again the kernel refuses such a commit, since it comes in its own turn.

@@ -84,14 +84,19 @@
 
 ;; The time a call has left. It rests while another owner's code runs, which has a time of its own: so nobody pays for
 ;; another's slowness, and no deadline ends another's work half-way. Written only by the thread of the call.
-(struct clock (state) #:authentic)   ; a box of (cons left since); since is #f while it rests
+;; A collection of memory stops everything and is rarely the doing of the one who is called, so its time is left out. At least
+;; half of what passes counts: nobody gets more than twice the time.
+(struct clock (state) #:authentic)   ; a box of (list* left since collected); since is #f while it rests
 (define (now) (current-inexact-monotonic-milliseconds))
-(define (make-clock ms) (clock (box (cons ms (now)))))
+(define (make-clock ms) (clock (box (list* ms (now) (current-gc-milliseconds)))))
 (define (clock-left c)
   (define s (unbox (clock-state c)))
-  (if (cdr s) (- (car s) (- (now) (cdr s))) (car s)))
-(define (clock-rest! c) (set-box! (clock-state c) (cons (clock-left c) #f)))
-(define (clock-go-on! c) (set-box! (clock-state c) (cons (clock-left c) (now))))
+  (define since (cadr s))
+  (cond [since (define passed (- (now) since))
+               (- (car s) (max (/ passed 2) (- passed (- (current-gc-milliseconds) (cddr s)))))]
+        [else (car s)]))
+(define (clock-rest! c) (set-box! (clock-state c) (list* (clock-left c) #f 0)))
+(define (clock-go-on! c) (set-box! (clock-state c) (list* (clock-left c) (now) (current-gc-milliseconds))))
 
 ;; ---- what goes along into a part ------------------------------------------------------------------
 
