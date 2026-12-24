@@ -1,0 +1,146 @@
+#lang rackmac/part
+;; Rackmac's editor: a text in a pane, and Find in it. The document is not here: the view shows what the pane's signals say, and what
+;; a person does goes back through the pane (rackmac/shell).
+(require rackmac/elements rackmac/editor rackmac/shell rackmac/text)
+(provide start)
+
+(define (start _grants)
+  (provide-service! 'editor (lambda (p) (element-view "Document" (lambda () (editor p)))))
+  (add-command! 'find-in-text "&Find and Replace\u2026" "Looks for words in the text, and replaces them." "Mod+F" finder-show!)
+  (add-command! 'find-next "Find &Next" "Goes to the next place with what was looked for." "Mod+G" finder-next!)
+  (add-command! 'find-previous "Find Pre&vious" "Goes to the place before with what was looked for." "Mod+Shift+G" finder-previous!))
+
+;; A command runs on the kernel's loop, and what it does here on the window's thread, after it.
+(define (add-command! name title help chord its-procedure)
+  (define (run ctx)
+    (define view (context-view ctx))
+    (call-soon (lambda () (let ([f (hash-ref finders view #f)]) (when f ((its-procedure f)))))))
+  (register! 'command name (make-command name run #:title title #:help help))
+  (register! 'key-binding (key-chord chord) (invocation-template name '())))
+
+;; ---- the text ---------------------------------------------------------------------------------------
+
+;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
+;; names in its keys the view leaves them to the menu.
+(define keymap
+  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
+(define scroll-pause 200)   ; ms without scrolling before the place is recorded
+
+(define (editor p)
+  (define finding? (signal #f))
+  (define search (signal (text-search "")))
+  (define forget-scroll! void)
+  (define view
+    (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap keymap
+               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:on-zoom (pane-zoom! p)
+               #:decorations (computed (lambda ()
+                                         (define its (signal-ref (pane-decorations p)))
+                                         (if (signal-ref finding?) (append its (list (search-source (signal-ref search)))) its)))
+               #:on-change (lambda (_state edit) ((pane-edit! p) (changes-replacements (transaction-changes edit))))
+               #:on-selection (lambda (_from _to) ((pane-selected! p) (selected view)))
+               #:on-scroll (lambda (position)
+                             (forget-scroll!)
+                             (set! forget-scroll! (call-after scroll-pause (lambda () ((pane-scrolled! p) position)))))))
+  ;; The selection goes both ways: a command that moves it moves it here.
+  (define (select! selection)
+    (when (and selection (not (equal? selection (selected view)))) (text-view-set-selection! view selection)))
+  (select! (signal-peek (pane-selection p)))
+  (let ([place ((pane-scroll p))]) (when place (text-view-scroll-to! view place)))
+  (while-attached! view (lambda () (signal-observe! (pane-selection p) select!)))
+  ((pane-attach! p) view)
+  (define find (make-finder p view finding? search))
+  (define whole (column #:grow 1 #:align 'stretch (finder-bar find) view))
+  (while-attached! whole
+    (lambda ()
+      (set! finders (hash-set finders (pane-view p) find))
+      (lambda () (when (eq? (hash-ref finders (pane-view p) #f) find) (set! finders (hash-remove finders (pane-view p)))))))
+  whole)
+(define (selected view) (text-view-state-selection (text-view-state-of view)))
+
+;; ---- Find -------------------------------------------------------------------------------------------
+
+;; Of a view that is in the window: its bar, and what the three commands do there.
+(struct finder (bar show! next! previous!))
+(define finders (hash))   ; the view's name -> its finder; only the window's thread changes it
+
+(define longest-taken 200)   ; characters of a selection that Find starts with
+
+(define (make-finder p view finding? search)
+  (define query (signal ""))
+  (define replacement (signal ""))
+  (define case? (signal #f))
+  (define said (signal ""))        ; what came of the last thing done
+  (define searching? (signal-map (lambda (q) (not (string=? q ""))) query))
+  (define (text-now) (editor-state-text (signal-peek (pane-text p))))
+  (define (chosen) (selection-main (selected view)))
+  (define (look-for! q)
+    (with-transaction
+      (signal-set! query q)
+      (signal-set! search (text-search q #:case? (signal-peek case?)))
+      (signal-set! said "")))
+
+  (define (go-to! match)
+    (define s (signal-peek search))
+    (define all (text-now))
+    (signal-set! said (cond [match (format "~a of ~a" (search-count s all #:to (cdr match)) (search-count s all))]
+                            [(signal-peek searching?) "No match"]
+                            [else ""]))
+    (when match (text-view-select! view (car match) (cdr match))))
+  (define (next-from! place) (go-to! (search-next (signal-peek search) (text-now) place)))
+  (define (next!) (if (signal-peek searching?) (next-from! (sel-range-to (chosen))) (show!)))
+  (define (previous!)
+    (if (signal-peek searching?) (go-to! (search-previous (signal-peek search) (text-now) (sel-range-from (chosen)))) (show!)))
+  ;; As it is typed, the first match from where the selection starts.
+  (define (typed! q)
+    (look-for! q)
+    (next-from! (sel-range-from (chosen))))
+
+  (define (replace!)
+    (define at (chosen))
+    (define-values (from to) (values (sel-range-from at) (sel-range-to at)))
+    (define change
+      (and (search-match? (signal-peek search) (text-now) from to)
+           (search-replacements (signal-peek search) (text-now) (signal-peek replacement) #:from from #:to to)))
+    (cond [(pair? change)
+           ((pane-replace! p) change)
+           (next-from! (+ from (string-length (caddr (car change)))))]
+          [else (next!)]))
+  (define (replace-all!)
+    (define changes (search-replacements (signal-peek search) (text-now) (signal-peek replacement)))
+    (when (pair? changes) ((pane-replace! p) changes))
+    (signal-set! said (if (null? changes) "No match" (format "~a replaced" (length changes)))))
+
+  (define (show!)
+    (define at (chosen))
+    (define-values (from to) (values (sel-range-from at) (sel-range-to at)))
+    (when (< 0 (- to from) longest-taken)
+      (define words (rope-ref-string (text-now) from to))
+      (unless (regexp-match? #rx"\n" words) (look-for! words)))
+    (signal-set! finding? #t)
+    (focus! field)
+    (text-field-select-all! field))
+  (define (hide!)
+    (signal-set! finding? #f)
+    (focus! view))
+
+  (define field
+    (text-field query #:name "Find" #:placeholder "Find" #:width 200 #:on-edit typed! #:on-enter (lambda (_) (next!))))
+  (define with-field
+    (text-field replacement #:name "Replace with" #:placeholder "Replace with" #:width 200
+                #:on-edit (lambda (s) (signal-set! replacement s)) #:on-enter (lambda (_) (replace!))))
+  (define bar
+    (column #:visible? finding? #:padding 6 #:gap 6 #:align 'stretch #:keys (hash 'escape hide!)
+            ;; rows that go on below, since a pane may be narrow
+            (wrap-row #:gap 6
+                      field
+                      (button "Previous" #:enabled? searching? #:action previous!)
+                      (button "Next" #:enabled? searching? #:action next!)
+                      (checkbox "Match case" #:checked? case?
+                                #:on-change (lambda (on?) (signal-set! case? on?) (look-for! (signal-peek query))))
+                      (text said #:live 'polite)
+                      (icon-button 'dismiss #:name "Close Find" #:action hide!))
+            (wrap-row #:gap 6
+                      with-field
+                      (button "Replace" #:enabled? searching? #:action replace!)
+                      (button "Replace All" #:enabled? searching? #:action replace-all!))))
+  (finder bar show! next! previous!))

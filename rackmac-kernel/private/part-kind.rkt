@@ -3,8 +3,9 @@
 ;; the registry, where each is owned: whoever presents such a value or applies such a change, it runs as the part, under a
 ;; deadline. The values and changes are the kernel's structs round the part's plain data. They name the kind and hold no
 ;; code, so a part that is loaded again goes on with the values of before.
-(require "errors.rkt" "presentable.rkt" "registry.rkt" "text.rkt" "value.rkt")
-(provide make-part-kind value-of-kind? (struct-out kind-value) (struct-out kind-change))
+(require "ambient.rkt" "errors.rkt" "invoker.rkt" "presentable.rkt" "registry.rkt" "text.rkt" "value.rkt"
+         (only-in "../part/text.rkt" bytes->rope make-document rope->bytes string->rope))
+(provide make-part-kind make-text-kind value-of-kind? (struct-out kind-value) (struct-out kind-change))
 
 ;; The kind's functions while it is being made, when its examples are tried and it is not in the registry yet.
 (define being-made (make-parameter #f))
@@ -58,3 +59,15 @@
                           #:examples (map made (if (null? examples) (list empty) examples))
                           #:doc doc #:files files #:round-trip round-trip)))
   (struct-copy document-kind kind [methods methods]))
+;; A kind whose values are texts, as Rackmac's own notes are: the documents and history parts, the text view and every command for a
+;; text work with it. It is all data, and its files are UTF-8, so none of the part's code stands between a text and its file.
+;; examples: strings.
+(define (make-text-kind name #:doc doc #:parent [parent 'text] #:files [files '()] #:examples [examples '()])
+  (define (kernels proc) (owned kernel-owner 'data proc))
+  (define (text s) (make-document (string->rope s)))
+  (make-document-kind name #:parent parent #:doc doc #:files files
+                      #:value/c (kernels (lambda (v) (document? v)))
+                      #:decode (kernels (lambda (bytes #:source [_source #f]) (make-document (bytes->rope bytes))))
+                      #:encode (kernels (lambda (v) (rope->bytes (document-text v))))
+                      #:empty (kernels (lambda () (text "")))
+                      #:examples (map text (cons "" examples))))

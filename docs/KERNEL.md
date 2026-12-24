@@ -179,7 +179,8 @@ the scopes it may take) is a registry entry of kind `setting`.
 
 ### 3.7 The text kind
 
-The app registers it (`rackmac-shell/kinds/text.rkt`), and Markdown beside it. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
+The app registers it (`rackmac-shell/kinds/text.rkt`), and Markdown beside it. A part registers one of its own with
+`(make-text-kind name #:doc doc #:parent parent #:files files #:examples strings)`, which is all data: its files are UTF-8, and none of the part's code reads or writes them. A text is `rally-text`'s document: a rope with its properties. Its changes, undo and
 decorations are that package's too, and parts have them as `rackmac/text` and `rackmac/undo`.
 
 ## 4. Changes: the services `documents` and `history`
@@ -568,7 +569,8 @@ against the slot's contract at `register!`.
 |---|---|---|
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); else the one of a shipped part or of the window's program; else the slot's default. The shipped part is loaded again when nothing is left |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
-| `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
+| `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:provider-needs #:doc` | S: the kernel's |
+| `set-provider-aside!` | `(-> symbol? scope-chain? string? void?)` | S: for the program, when what a provider gave cannot be used, as a view that could not be made: the next one answers until the next start |
 | `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `provider-on-trial?`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
@@ -577,6 +579,8 @@ against the slot's contract at `register!`.
   next, the failure goes to the caller and there is no strike.
 - **A slot may have no default**: `picker` has none, since only a part draws it. So a picker that is turned off does not stay off:
   the shipped one is brought back at the next call, or at once when it was the shipped one that the kernel turned off.
+- **A slot may say what its provider must hold** (`#:provider-needs`), when it hands the provider more than its own request says: `editor` hands it a document's text
+  and has it changed, so its provider needs `(documents read)` and `(documents change)`.
 - A provider is chosen per invocation, when the context is made: a swap takes effect between commands, never inside
   one.
 - **An operation says what calling it takes** (`operation`): a request, `'anyone`, or nothing for `(call (service <name>))`; and whether a call of it is
@@ -978,7 +982,8 @@ The kernel has no window. `window.rkt` is for the program that has one; [ELEMENT
 
 - **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
   put over the ones that hold there. What the caller keeps in parameters of its own goes on.
-- **Nothing can end such a call,** and what it allocates is not charged to the part. One that took longer than a callback may is reported when it returns; the third within a minute turns the part off.
+- **Nothing can end such a call,** and what it allocates is not charged to the part. One that took longer than a callback may is reported when it returns; the third within a minute turns the part off, and so does the third that fails.
+  The time counts the part's own code: not what it has the window or another owner do, and not all of a collection of memory.
 - **All of it needs the grant `(view elements)`.** What a view starts is under that grant's custodian, and ends with it.
 - **A library** goes only to a part whose source names it and which holds what the library needs. Its identity is in the key of the part's kept form.
 - **A part with `(full)`** may be written in any `#lang` (`private/part.rkt`, "a part in ordinary Racket"). It has Racket's modules, Rackmac's own guard and environment, and
@@ -1079,7 +1084,8 @@ moved past what the person did meanwhile (§4.4).
 - A task runs as its owner. A thread of the kernel's watches it, and ends it when it is cancelled, when Stop ends its run and when its owner is unloaded.
 - **What is computed from a document** (its look, its outline, a word count) is not in the kernel. The shell computes it in tasks after a pause in the changes
   (`rackmac-shell/derived.rkt`, the kind `derived`), and keeps it in the record's `derived`, where it moves with each change until the next arrives. It goes when
-  whoever registered it is unloaded.
+  whoever registered it is unloaded. A part with `(documents read)` may register one (`derived` in `rackmac/shell`). It runs on an ordinary thread and not a
+  parallel one, which cannot be ended safely (#935), so a long one takes turns from the loop.
 
 ## 11. Invariants, each with its test
 

@@ -8,6 +8,7 @@
          "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
+         make-text-kind
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
          (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref (rename-out [part-cell-swap! cell-swap!])
          registered call-registered call-origin

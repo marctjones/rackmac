@@ -41,7 +41,7 @@ different things the same name, since the part language has no `only-in`. Nor do
 - **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
   It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
 - **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
-- **It has the limit of a callback, but nothing can end it.** A call that took too long is reported when it returns, and after three in a minute the part is turned off. One that never returns holds the window, or for completions that one thread, until the part ends.
+- **It has the limit of a callback, but nothing can end it.** A call that took too long is reported when it returns, and after three in a minute, or three that failed, the part is turned off. What Rally or the kernel does for the part in between is not counted. One that never returns holds the window, or for completions that one thread, until the part ends.
   The memory it takes is not charged to the part.
 - **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
 
@@ -123,7 +123,17 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 `(registry-entries 'view)` lists the views. The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
-`pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+`pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+
+### The editor
+
+The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one view of a text, and gives an `element-view`. Rackmac's own is `rackmac-parts/editor`, which has Find in it.
+
+- **The pane is all it gets**: signals for the text, the selection, the decorations and the look, and procedures for what a person did. The document, its undo and the caret stay outside. When the provider
+  changes, fails three times in a minute or cannot make its view, the pane is made again by the next one, and the text and the caret are as they were. What was typed in the Find bar is lost.
+- **Its procedures run on the window's thread, as the kernel.** An edit is made or refused before the key is done.
+- **`attach!`** takes the element that has the text. An element hears a key before what is round it, so the keys that are bound have to be on that one.
+- **Formatting stays with the window's program**: the look of Markdown is computed there and comes as decorations. A provider adds its own to them, as Find does.
 
 ## 7. What is not known
 

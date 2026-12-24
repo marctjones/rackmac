@@ -661,7 +661,7 @@ of another entry, which its key names; its value is given the procedure and give
 @defstruct*[service-slot ([name symbol?] [contract contract?] [default any/c]
                           [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
                           [operations (hash/c symbol? operation?)] [cell any/c]
-                          [follows (or/c #f symbol?)])
+                          [follows (or/c #f symbol?)] [provider-needs (listof request?)])
             #:omit-constructor]
 @defproc[(make-service-slot [name symbol?] [contract contract?] [default any/c] [#:doc doc string?]
                             [#:deadline deadline (and/c real? positive?) 20]
@@ -669,13 +669,15 @@ of another entry, which its key names; its value is given the procedure and give
                             [#:operations operations (hash/c symbol? operation?) (hasheq)]
                             [#:cell-form form (or/c #f 'any 'list 'vector 'treelist 'hash 'string 'symbol 'number 'boolean) #f]
                             [#:cell-value value any/c #f]
-                            [#:follows follows (or/c #f symbol?) #f])
+                            [#:follows follows (or/c #f symbol?) #f]
+                            [#:provider-needs provider-needs (listof request?) '()])
          service-slot?]
 @defstruct*[operation ([needs (or/c #f 'anyone request?)] [kept? boolean?])]
 @defstruct*[provider ([name symbol?] [implementation any/c] [title string?] [cell-grant any/c])
             #:omit-constructor]
 @defproc[(make-provider [name symbol?] [implementation any/c] [title string?]) provider?]
 @defproc[(service-ref [name symbol?] [chain scope-chain?]) any/c]
+@defproc[(set-provider-aside! [name symbol?] [chain scope-chain?] [why string?]) void?]
 @defproc[(call-service [name symbol?] [operation symbol?] [argument any/c] ...) any]
 )]{
 A @deftech{service} is one procedure, or a hash of them by operation, that can be replaced as a whole. A slot declares it, with a
@@ -690,6 +692,10 @@ An @racket[operation] says what a part must have been given to call it: @racket[
 
 @racket[service-ref] gives the implementation that applies in a chain. @racket[call-service] asks a service that is the same
 everywhere for one of its operations.
+
+A part must hold each of @racket[provider-needs] to offer itself: they are for what the service hands its provider without asking.
+@racket[set-provider-aside!] is for a program that cannot use what a provider gave, such as a view that could not be made: the provider that
+applies there is passed over until the next start.
 
 @examples[#:eval ev
 (register! 'service-slot 'spell
@@ -1383,7 +1389,7 @@ Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-
 @subsection{Background work}
 
 @deftogether[(
-@defproc[(spawn-task [work (-> workspace? any)] [#:name name symbol? _inferred]) task?]
+@defproc[(spawn-task [work (-> workspace? any)] [#:name name symbol? _inferred] [#:parallel? parallel? boolean? #t]) task?]
 @defproc[(schedule-after [milliseconds exact-nonnegative-integer?] [work (-> any)]
                          [#:name name symbol? _inferred])
          task?]
@@ -1396,6 +1402,9 @@ Runs a procedure in the background, on a snapshot of the workspace or after a ti
 started it, and ends with them, with the command it was started from if that is stopped, or when it is
 cancelled. To change a document it asks the service @racketidfont{documents}, as a command does, with the version it read:
 the change is moved past what came between, and the answer is @racket[#f] when that is not possible.
+
+The kernel's own tasks run on parallel threads and a part's on ordinary ones. Pass @racket[#f] as @racket[parallel?] for work of the
+kernel's that calls a part's code.
 
 A task loads no module: require what it uses in a module of its owner's, not lazily in the task. Racket
 does not guard loading between threads, so a module first needed in the background can be seen half made. One

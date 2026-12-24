@@ -19,7 +19,7 @@
   [last-run (-> (or/c #f run?))]
   [task? (-> any/c boolean?)]
   [task-name (-> task? symbol?)]
-  [spawn-task (->* ((-> workspace? any)) (#:name symbol?) task?)]
+  [spawn-task (->* ((-> workspace? any)) (#:name symbol? #:parallel? boolean?) task?)]
   [schedule-after (->* (count/c (-> any)) (#:name symbol?) task?)]
   [task-cancel! (-> task? void?)]
   [task-done-evt (-> task? evt?)]
