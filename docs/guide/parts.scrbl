@@ -343,5 +343,5 @@ What a part keeps in its own variables is gone when it is loaded again. What mat
 @tt{derived}, @tt{text-decorations} and @tt{change-listener} need @tt{(documents read)}, and @tt{change-filter} needs
 @tt{(documents change)}. A name that another part has already cannot be taken without a request to replace it.
 
-The full reference is the kernel's manual, @tt{rackmac-kernel/scribblings/rackmac-kernel.scrbl}. How to work on Rackmac itself is in the
+Every name that a part can use is in the reference, @tt{docs/guide/reference.scrbl}. How to work on Rackmac itself is in the
 other guide, @tt{docs/guide/rackmac.scrbl}.
