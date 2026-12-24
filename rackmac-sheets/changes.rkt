@@ -1,0 +1,34 @@
+#lang racket/base
+;; What a person does to a sheet, as data: the same for a CSV text and a sheet of a workbook. Rows and columns are the file's, from 0, and count the
+;; hidden ones; those of a change that follows another in an all are those after it.
+(require racket/contract/base racket/list racket/match)
+(define index/c exact-nonnegative-integer?)
+(define range/c (cons/c index/c index/c))      ; the first and the last
+(define change/c
+  (or/c (list/c 'cells (listof (list/c index/c index/c string?)))                ; row column what is typed; "" empties a cell
+        (list/c 'copies (listof (list/c index/c index/c index/c index/c)))       ; row column, and the row and column of the cell that is copied there
+        (list/c 'insert-rows index/c exact-positive-integer?)                    ; before a row, how many
+        (list/c 'delete-rows (non-empty-listof range/c))                         ; in order, and apart
+        (list/c 'insert-columns index/c exact-positive-integer?)
+        (list/c 'delete-columns index/c index/c)                                 ; the first and the last
+        ;; from a row on, the rows that stand there now in their new order; and of which columns, from the first to the last or with #f to the end.
+        ;; A CSV text moves whole rows
+        (list/c 'order-rows index/c (vectorof index/c #:flat? #t) index/c (or/c #f index/c))
+        (list/c 'move-columns index/c index/c index/c)                           ; the first and the last, and before which they go
+        (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
+(provide
+ change/c
+ (contract-out
+  [ranges-of (-> (listof index/c) (listof range/c))]                             ; numbers in any order, as ranges in order and apart
+  [columns-moved (-> index/c index/c index/c index/c (vectorof index/c))]))      ; how many there are, first, last, before -> which stands at each place now
+
+(define (ranges-of numbers)
+  (for/fold ([done '()] #:result (reverse done)) ([n (in-list (sort (remove-duplicates numbers eqv?) <))])
+    (match done
+      [(cons (cons first (== (sub1 n))) before) (cons (cons first n) before)]
+      [_ (cons (cons n n) done)])))
+
+(define (columns-moved count first last before)
+  (define moving (range first (add1 last)))
+  (define (staying from to) (for/list ([c (in-range from to)] #:unless (<= first c last)) c))
+  (list->vector (append (staying 0 before) moving (staying before count))))

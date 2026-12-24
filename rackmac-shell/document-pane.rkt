@@ -110,7 +110,8 @@
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
-                 (handed attach!)))
+                 (handed attach!)
+                 (handed (lambda (name . arguments) (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments)))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

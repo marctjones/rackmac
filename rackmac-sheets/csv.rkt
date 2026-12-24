@@ -8,10 +8,13 @@
  (contract-out
   [separator-of (->* (string?) (#:tabs? boolean?) char?)]      ; guessed from the first rows; tabs?: whether the file's name says tab
   [csv->sheet (->* (string?) (#:tabs? boolean? #:name string? #:most-cells exact-positive-integer?) sheet?)]
-  [number-like? (-> string? boolean?)]))
+  [number-like? (-> string? boolean?)]
+  [typed-in-csv (-> sheet? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)) sheet?)]      ; with other texts in these cells
+  ;; Calls field! with row, column, where the field's text is from and to, whether it is in quotes, and where it all is, the quotes too, from and
+  ;; to; until that gives #f.
+  [scan (-> string? char? procedure? void?)]
+  [field-text (-> string? exact-nonnegative-integer? exact-nonnegative-integer? boolean? string?)]))      ; given the first three of those
 
-;; Calls (field! row column text-from text-to quoted?) for each field, and (row! row) after each row that field! lets go on.
-;; field!: gives #f to stop.
 (define (scan text separator field!)
   (define n (string-length text))
   (define (ends? c) (or (char=? c separator) (char=? c #\newline) (char=? c #\return)))
@@ -30,10 +33,10 @@
       (define end (if quoted? (plain-end (min n (add1 closed))) (plain-end i)))
       (define more?
         ;; what follows a closing quote belongs to the field too
-        (field! row column (if quoted? (add1 i) i) (if (and quoted? (>= (add1 closed) end)) closed end) quoted?))
+        (field! row column (if quoted? (add1 i) i) (if (and quoted? (>= (add1 closed) end)) closed end) quoted? i end))
       (when (and more? (< end n))
         (define c (string-ref text end))
-        (cond [(char=? c separator) (if (= (add1 end) n) (void (field! row (add1 column) n n #f)) (next (add1 end) row (add1 column)))]
+        (cond [(char=? c separator) (if (= (add1 end) n) (void (field! row (add1 column) n n #f n n)) (next (add1 end) row (add1 column)))]
               [else
                (define crlf? (and (char=? c #\return) (< (add1 end) n) (char=? (string-ref text (add1 end)) #\newline)))
                (next (+ end (if crlf? 2 1)) (add1 row) 0)])))))
@@ -49,7 +52,7 @@
   (define usual (if tabs? #\tab #\,))
   (define (score separator)
     (define counts (make-hasheqv))         ; row -> fields
-    (scan text separator (lambda (row column _from _to _quoted?) (and (< row looked-at) (hash-set! counts row (add1 column)) #t)))
+    (scan text separator (lambda (row column _from _to _quoted? _start _end) (and (< row looked-at) (hash-set! counts row (add1 column)) #t)))
     (define several (filter (lambda (n) (> n 1)) (hash-values counts)))
     (if (null? several) 0 (/ (apply max (map length (group-by values several))) (hash-count counts))))
   (define scored (for/list ([s (in-list (remove-duplicates (list usual #\, #\; #\tab #\|)))]) (cons s (score s))))
@@ -61,6 +64,11 @@
        (regexp-match? #px"^\\s*[-+(]?\\p{Sc}?\\s?[-+]?[0-9][0-9.,'\u00A0]*(?:[eE][-+]?[0-9]+)?\\s?(?:%|\\p{Sc})?\\)?\\s*$" s)))
 
 (define looks (vector plain-look (struct-copy look plain-look [align 'end])))
+(define (text-cell column t) (cell column (string->immutable-string t) (if (number-like? t) 1 0) #f))
+(define (typed-in-csv s cells)
+  (with-cells s (for/fold ([rows (hasheqv)]) ([c (in-list cells)])
+                  (hash-update rows (first c) (lambda (row) (hash-set row (second c) (and (not (string=? (third c) "")) (text-cell (second c) (third c))))) (hasheqv)))))
+
 (define measured 300)     ; rows that say how wide the columns are
 (define (csv->sheet text #:tabs? [tabs? #f] #:name [name ""] #:most-cells [most 3000000])
   (define separator (separator-of text #:tabs? tabs?))
@@ -71,7 +79,7 @@
     (set! cells '()))
   (define last-row 0)
   (scan text separator
-        (lambda (row column from to quoted?)
+        (lambda (row column from to quoted? _start _end)
           (cond
             [(= count most) (set! cut? #t) #f]
             [else
@@ -82,7 +90,7 @@
                (define t (field-text text from to quoted?))
                (when (< row measured) (hash-update! widest column (lambda (n) (max n (string-length t))) 0))
                (set! count (add1 count))
-               (set! cells (cons (cell column t (if (number-like? t) 1 0) #f) cells)))
+               (set! cells (cons (text-cell column t) cells)))
              #t])))
   (end-line!)
   (define rows (if (string=? text "") 0 (add1 last-row)))

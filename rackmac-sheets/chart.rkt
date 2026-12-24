@@ -92,12 +92,13 @@
     all)
   ;; the first level is the one nearest to the axis
   (define its (and kept (points-of (or (first-named kept "lvl") kept))))
+  ;; the cells come first: they may have been changed since the file was given its copy of them
+  (define f (and ref (first-named ref "f")))
+  (define found (and f (values-at (x-text f))))
   (cond
+    [(and found (ormap values found)) (values (list->vector (if (> (length found) most-points) (take found most-points) found)) code)]
     [(and its (positive? (vector-length its))) (values its code)]
-    [else
-     (define f (and ref (first-named ref "f")))
-     (define found (and f (values-at (x-text f))))
-     (values (and found (list->vector (if (> (length found) most-points) (take found most-points) found))) code)]))
+    [else (values #f code)]))
 (define (numbers-of v) (for/vector #:length (vector-length v) ([x (in-vector v)]) (finite x)))
 (define (format-of code) (and code (parse-number-format code)))
 (define (words-of v code date1904?)
