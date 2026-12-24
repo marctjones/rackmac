@@ -1,5 +1,5 @@
 #lang racket/base
-;; The pure reparse (TEXT-ENGINE-DESIGN §4.5 item 3 and step S1, #551): `reparse` from any old
+;; The pure reparse (#551): `reparse` from any old
 ;; document made through a shared memo must equal a fresh parse of the new text, and its change
 ;; report must be sound (reparse-check.rkt), in three properties:
 ;;

@@ -32,7 +32,7 @@
 ;; edited paragraph changes its end, not its styling), and container tokens (`>`, bullets) are
 ;; diffed the same way.
 ;;
-;; The pure entry point (TEXT-ENGINE-DESIGN §4.5 item 3, #551). `reparse` takes the old document
+;; The pure entry point (#551). `reparse` takes the old document
 ;; it is given rather than the last one parsed, so an edit may apply to any older document (an
 ;; undo branch, a speculative transaction, a second view). What survives between calls is the
 ;; `parse-memo`: the inline table above, the configuration (extensions, keyword snapshot) and,
@@ -489,7 +489,7 @@
       [else (loop (cdr rs) (cons (car rs) acc))])))
 
 ;; ---------------------------------------------------------------------------------------------
-;; The windowed reparse (TEXT-ENGINE-DESIGN §8, Phase 4, F1)
+;; The windowed reparse
 ;; ---------------------------------------------------------------------------------------------
 ;;
 ;; The block pass is a function of the lines before each line: a line is processed from the open
