@@ -1,7 +1,7 @@
 # The simple Word editor: how it is built, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `eeaba22`). What is decided is in [DECISIONS.md](DECISIONS.md), entries 19, 20 and 25, and in
-[FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is run or measured yet** (section 6).
+[FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is tested or measured yet** (section 6).
 Where this differs from [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md), which was written before documents and undo left the core, this document holds._
 
 ## 1. What it is
@@ -84,9 +84,9 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 and 2 are written and not compiled** (2026-12-24): builds waited for Rally's measurements on the same Mac. Nothing was run.
+**Steps 1 and 2 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
-- Next: `nice raco make -j 2` on what changed, then loading the part, since `raco make` does not compile parts. Then the time and the memory of a long file against the part's limits.
-- Loading needs Rally's drawing library built from the pinned version: `nice cargo build --release --locked -j 2` in `rally/native/rally-skia`.
+- To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
+- Next: step 3.

@@ -80,19 +80,25 @@ views on them and the messages shown to the person.
 @defproc[(make-document-kind [name symbol?]
                              [#:value/c value/c flat-contract?]
                              [#:decode decode (->* (bytes?) (#:source (or/c #f path?)) any/c)]
-                             [#:encode encode (-> any/c bytes?)]
+                             [#:encode encode procedure?]
                              [#:empty empty (-> any/c)]
                              [#:examples samples (non-empty-listof any/c)]
                              [#:doc doc string?]
                              [#:parent parent (or/c #f symbol?) #f]
                              [#:files files (listof string?) '()]
-                             [#:round-trip round-trip (or/c 'exact 'lossy) 'exact])
+                             [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
+                             [#:keeps-file? keeps-file? boolean? #f]
+                             [#:read-only? read-only? boolean? #f])
          document-kind?]{
 A kind of document. The empty value and every example are shown, encoded and decoded again here, so a kind that cannot
 show or keep its own examples is refused at once: what is decoded must show the same text and, unless
 @racket[round-trip] is @racket['lossy], encode to the same bytes.
 @racket[files] are the names of its files, as patterns. @racket[parent] is the kind this one is a special case of: what
 is registered for the parent applies to the child.
+
+@racket[encode] takes a value and gives bytes. With @racket[keeps-file?], for a kind whose values do not say all that is in their
+files, it also takes the bytes that the document was read from, or @racket[#f]. @racket[decode] may give a string instead of a
+value: why the file cannot be shown. A kind that is @racket[read-only?] can be shown and not changed.
 
 @examples[#:eval ev
 (struct tally (count)
@@ -124,7 +130,8 @@ is registered for the parent applies to the child.
 @defstruct*[document-kind ([name symbol?] [parent (or/c #f symbol?)] [value/c flat-contract?]
                            [decode procedure?] [encode procedure?] [empty (-> any/c)] [files (listof string?)]
                            [examples (non-empty-listof any/c)] [doc string?]
-                           [round-trip (or/c 'exact 'lossy)] [methods (or/c #f hash?)])
+                           [round-trip (or/c 'exact 'lossy)] [methods (or/c #f hash?)]
+                           [keeps-file? boolean?] [read-only? boolean?])
             #:omit-constructor]{
 What @racket[make-document-kind] makes. @racket[methods] is for the kinds that parts define.
 
@@ -152,15 +159,19 @@ which no other gets while Rackmac runs. A @deftech{root} is what an @racket[addr
                              [version exact-nonnegative-integer?] [source (or/c #f path?)]
                              [content-version exact-nonnegative-integer?]
                              [saved-version (or/c #f exact-nonnegative-integer?)]
-                             [modes (listof symbol?)] [derived (and/c hash? immutable?)])]
+                             [modes (listof symbol?)] [derived (and/c hash? immutable?)]
+                             [origin (or/c #f origin?)])]
+@defstruct*[origin ([bytes bytes?] [value any/c])]
 @defproc[(new-document-record [ref document-number?] [kind symbol?] [value any/c] [source (or/c #f path?)]
-                              [#:version version exact-nonnegative-integer? 0])
+                              [#:version version exact-nonnegative-integer? 0]
+                              [#:origin origin (or/c #f origin?) #f])
          document-record?]
 )]{
 What is known of an open document. @racket[kind], @racket[value] and @racket[version], which counts its changes, are as the
 service @racketidfont{documents} has them. The rest is known by whoever has the window: the file; the
 version of the last change that was somebody's work, not made in the background; the content version that needs no saving,
-or @racket[#f] when the content is on no disk; the modes that are on; and what was computed from the document, by name.
+or @racket[#f] when the content is on no disk; the modes that are on; what was computed from the document, by name; and,
+for a kind that keeps its file, the @racket[origin]: the bytes that were read and the value they gave.
 @racket[new-document-record] makes one that is saved, with no modes.
 
 @examples[#:eval ev
@@ -168,6 +179,18 @@ or @racket[#f] when the content is on no disk; the modes that are on; and what w
 (document-record-kind record)
 (document-record-version record)
 (document-record-derived (new-document-record 7 'tally (tally 1) #f))
+]}
+
+@deftogether[(
+@defproc[(read-document [kind document-kind?] [bytes bytes?] [path (or/c #f path?)]) (values any/c (or/c #f origin?))]
+@defproc[(document->bytes [kind document-kind?] [value any/c] [origin (or/c #f origin?)]) bytes?]
+)]{
+From a file's bytes to a value and back. A document that is as it was read gives its file's own bytes. When the kind says why a file
+cannot be shown, @racket[read-document] raises an error with those words, for the person.
+
+@examples[#:eval ev
+(define-values (count from) (read-document tally-kind #"7" #f))
+(document->bytes tally-kind count from)
 ]}
 
 @defproc[(document-modified? [record document-record?]) boolean?]{
