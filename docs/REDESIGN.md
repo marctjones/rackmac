@@ -688,11 +688,11 @@ Reported here, not filed. **Nothing new is needed to start.**
 
 | | What | Why | When |
 |---|---|---|---|
-| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` compartment holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before other people's extensions. It holds up nothing earlier |
+| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` compartment holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before PDF (section 11, step 7) and before other people's extensions |
 | 2 | **0.11 as planned**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels in a compartment | As planned |
 | 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go into any kind of compartment. With the last, the picker could be data | After 0.11; no hurry |
 | 4 | **Views under an owner** (rally #411), which Rally's design leaves open for Rackmac to ask for (its §12). Any element can reach the whole window today (section 14) | With it, a part that draws its own controls is held to its own view by Rally and not by a list of names Rackmac keeps | Wanted before other people's parts draw their own controls. Rackmac's own module covers the time until then |
-| 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #363, "Room for pages") | The fuller Word editor Marc asked for. It has no release | After the light editor is in use |
+| 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #436) | The fuller Word editor Marc asked for. It has no release | After the light editor is in use |
 | 6 | **An element type's own code under the invoker, and a way to end it** (rally #412). Answered by the code: callbacks, signals and lifetimes go through the invoker; a type's layout, paint and event code is called directly, and the watchdog reports a stuck window without ending anything | With it, Stop would work against a part that draws its own controls | Wanted |
 | 7 | **`rally-text` as something a program may require by itself** (rally #413). Rally's table of public names calls it internal, reached through `rally/editor`, which loads the text view | The documents and history parts need changes, history and rich text with no window (the kernel itself no longer needs any of it). It works today by path, because Rally is a folder inside Rackmac | Before those parts depend on it |
 | 8 | **Recovery copies without a window**, in `rally/platform` (rally #415) | Then recovery copies could be written with no window loaded (3.2) | Not needed; it would be simpler |
@@ -706,19 +706,27 @@ can feed from a pipe itself.
 
 ## 11. Order of building
 
-Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold the work stops there and it is reported before anything is built on it. The time a key takes is compared with the results before, and a cost worth removing is reported in the same way. Only the last two steps wait for something Rally has not planned.
+Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold the work stops there and it is reported before anything is built on it. The time a key takes is compared with the results before, and a cost worth removing is reported in the same way. PDF and the fuller Word editor wait for something Rally has an issue for and no release. _Order changed on 2026-12-24 (DECISIONS.md, entry 25)._
 
 | | Step | Ends in |
 |---|---|---|
 | 1 | **Five studies, without a window. Done on 2026-12-24; section 16 has what was found, and [ELEMENTS.md](ELEMENTS.md) has (e).** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **Built on 2026-12-24, not tested. The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
-| 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
-| 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
-| 5 | **The light Word editor**, after the study of the corpus; tables when 0.11 has them | Memos |
-| 6 | **Changing it live:** loading again, patches, the list of live changes | The freedom Emacs has, for the person's own code |
-| 7 | **The Library and the other ports**, then the old core is deleted | One core |
-| 8 | **The place compartment**, then the **process compartment** once Rally has the sandbox | Parts from other people |
-| 9 | **The fuller Word editor**, once Rally has pages: margins, headers, footers, page numbers, breaks, PDF | Contracts and policies as they will print |
+| 3 | **The MVP: a notes editor that can be changed while it runs** ([DECISIONS.md](DECISIONS.md), entry 25). The shell as parts, each with a manifest: editor, menus, picker, panels, saving, the approval window. With them, what the MVP needs of steps 5 and 6: Find and commands in notes and the picker, and loading one's own command again. Not in it: Word files, tables, the Library, strangers' extensions | Someone writes notes in it all day, replaces the picker and gets the old one back. **The tests run once, when it is assembled** |
+| 4 | **The simple Word editor**, after the study of the corpus: reading and drawing first, then the light editing of entry 19, tables with Rally 0.11 | Memos |
+| 5 | **Text everywhere**, the rest: spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
+| 6 | **Changing it live**, the rest: patches, the list of live changes | The freedom Emacs has, for the person's own code |
+| 7 | **The common formats, to read:** CSV and Excel, PDF, pictures, PowerPoint. The order is proposed in [FORMATS.md](FORMATS.md) | A colleague's file opens and looks right |
+| 8 | **The Library and the other ports**, then the old core is deleted | One core |
+| 9 | **The common formats, to edit**, only what ordinary office work needs (FORMATS.md) | A colleague's file can be corrected and sent back |
+| 10 | **The fuller Word editor**, once Rally has pages (rally #436): margins, headers, footers, page numbers, breaks, PDF, and entry 19's group for contracts and policies | Contracts and policies as they will print |
+| 11 | **The rarer formats, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's (FORMATS.md) | Few files are refused |
+
+**Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF in step 7 waits for the second, and so do parts from other people. If the
+sandbox is late, the rest of step 7 goes on without PDF.
+
+Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10. The places of 5, 6, 8 and 11, and reading before editing across formats and not one
+format at a time, are Claude's choice.
 
 ## 12. What Marc decides
 

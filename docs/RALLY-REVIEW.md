@@ -155,6 +155,8 @@ To be done with the work they belong to, not before it is agreed.
 
 ## 6. Order of work, once 0.10 is released
 
+_The order after the core is now REDESIGN.md §11 (DECISIONS.md, entry 25)._
+
 The milestones stay as they are (entry 7). What changes is the order inside Core 2 and 3. Each step can be used and judged. Tests run only when Marc
 asks for them.
 
