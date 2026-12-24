@@ -6,21 +6,16 @@
 (require racket/contract/base racket/string "formula.rkt" "number-format.rkt")
 (define index/c exact-nonnegative-integer?)
 (define color/c (or/c #f string?))        ; "#rrggbb"
-(define value/c (or/c #f string? real? symbol?))
 (provide
+ ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
+ ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
+ (struct-out cell) (struct-out line) (struct-out sheet)
  (contract-out
-  [struct cell ([column index/c] [value value/c] [style index/c] [formula (or/c #f string? moved?)])]
-  [struct line ([row index/c] [cells vector?])]
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
                 [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
                 [borders (listof (cons/c (or/c 'left 'right 'top 'bottom) color/c))])]
   [plain-look look?]
   [struct merge ([top index/c] [left index/c] [bottom index/c] [right index/c])]
-  [struct sheet ([name string?] [lines vector?] [rows index/c] [columns index/c] [looks vector?]
-                 [widths (hash/c index/c real? #:immutable #t)] [heights (hash/c index/c real? #:immutable #t)]
-                 [width real?] [height real?] [row-looks (hash/c index/c index/c #:immutable #t)] [column-looks (hash/c index/c index/c #:immutable #t)]
-                 [most-rows index/c] [most-columns index/c] [frozen-rows index/c] [frozen-columns index/c]
-                 [hidden-rows vector?] [hidden-columns vector?] [merges merges?] [date1904? boolean?] [notes (listof string?)])]
   [make-merges (-> (listof merge?) merges?)]
   [no-merges merges?]
   [merges? (-> any/c boolean?)]

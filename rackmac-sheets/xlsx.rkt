@@ -292,7 +292,7 @@
                   #:when (positive? (vector-length its)))
       (line (shown-row (car l)) its)))
   (define shown-merges
-    (for*/list ([m (in-list merged)]
+    (for*/list ([m (in-list (reverse merged))]      ; in the file's order
                 [top (in-value (shown-row (merge-top m)))] [left (in-value (shown-column (merge-left m)))]
                 [bottom (in-value (sub1 (shown-row (add1 (merge-bottom m)))))] [right (in-value (sub1 (shown-column (add1 (merge-right m)))))]
                 #:when (and (<= top bottom) (<= left right) (or (< top bottom) (< left right))))
@@ -320,7 +320,7 @@
       turned
       (remove-duplicates (sort turned < #:key key) eqv? #:key key)))      ; = would compare each with each
 (define (membership v) (define h (for/hasheqv ([x (in-vector v)]) (values x #t))) (lambda (x) (hash-ref h x #f)))
-;; Two merged ranges never overlap in what Excel writes, and a grid relies on it. In a damaged file the one that begins first is kept.
+;; Two merged ranges never overlap in what Excel writes, and a grid relies on it. In a damaged file the one that begins in the higher row is kept, or else the one that the file names first.
 (define (apart all)
   (define taken (make-vector last-column -1))       ; column -> the last row that a merged range has there
   (for/list ([m (in-list (sort all < #:key merge-top))]

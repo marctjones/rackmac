@@ -3,13 +3,13 @@
 ;; have the same one: that is a moved, whose text is made when somebody looks at it.
 (require racket/contract/base racket/string)
 (provide
+ (struct-out moved)       ; without a contract, for the reason in sheet.rkt
  (contract-out
-  [struct moved ([text string?] [rows exact-integer?] [columns exact-integer?])]    ; so far from the cell that has the text
   [formula->string (-> (or/c string? moved?) string?)]
   [letters->column (-> string? exact-nonnegative-integer?)]
   [column->letters (-> exact-nonnegative-integer? string?)]))
 
-(struct moved (text rows columns) #:authentic)
+(struct moved (text rows columns) #:authentic)     ; a string, and two whole numbers: how far it is from the cell that has the text
 
 (define (letters->column s) (sub1 (for/fold ([n 0]) ([c (in-string s)]) (+ (* 26 n) (- (char->integer (char-upcase c)) 64)))))
 (define (column->letters i)
