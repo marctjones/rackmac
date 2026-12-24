@@ -1,6 +1,7 @@
 #lang racket/base
-;; The views that parts register (docs/ELEMENTS.md, docs/REDESIGN.md §3.9), and those that hear the keys. A view is a value: described
-;; as data, which every part may do, or made of elements, for which it takes the grant (view elements). Nothing here requires Rally.
+;; The views of parts (docs/ELEMENTS.md, docs/REDESIGN.md §3.9), and the parts that hear the keys. A view is a value: described
+;; as data, which every part may do, or made of elements, for which it takes the grant (view elements). It is shown where a part
+;; registers it, as a panel, or where a service asked for it. Nothing here requires Rally.
 (require racket/contract/base "../rackmac-kernel/registry.rkt" "../rackmac-kernel/window.rkt")
 (provide (struct-out described) make-element-view view? element-view? element-view-build view-title (struct-out key-press))
 
@@ -14,12 +15,6 @@
 (define (view? v) (or (described? v) (elements? v)))
 (define (element-view-build v) (elements-build v))
 (define (view-title v) (if (described? v) (described-title v) (elements-title v)))
-
-(define-registry-kind view
-  #:key symbol?
-  #:value (or/c (struct/c described string? (-> any) (-> any/c any) semaphore?) elements?)
-  #:access (lambda (_r e) (if (elements? (entry-value e)) '(view elements) '(view data)))
-  #:doc "A view of a part's own, described as data or made of elements, that the window shows in a place of its own.")
 
 ;; type: 'key-down or 'key-up. key: a character or a symbol, such as #\a or 'return. mods: a list of 'shift 'control 'alt 'meta.
 (struct key-press (type key mods) #:prefab)

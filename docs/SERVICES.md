@@ -439,6 +439,9 @@ in it is opened or saved that is not listed, and on Refresh Notes Folders: nothi
 Timed without a window (`rackmac-shell/bench/panels.rkt`, 300 headings, 1,000 notes): the outline adds 3 to 5 ms to a key, of which 1.8 ms is reading the
 headings from the note's look; the folder panel adds under 1.5 ms; a part that is ended is back in 10 to 25 ms.
 
+A part of the person's can have a panel, menu items, buttons, a part of the status line and lines in Settings too (#975): [ELEMENTS.md](ELEMENTS.md) §6 has what each
+needs. A panel shows rows or a view of the part's own. Which panel is where, and Show or Hide, work the same for both; Find and Copy are for rows.
+
 ### 7.8 Settings pages
 
 | | |

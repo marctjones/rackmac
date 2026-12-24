@@ -1,5 +1,6 @@
 #lang racket/base
-;; Panels as data (docs/SERVICES.md §7.7; rackmac #894): a panel is a title, a place beside the documents and a value to show there.
+;; Panels as data (docs/SERVICES.md §7.7; rackmac #894, #975): a panel is a title, a place beside the documents and what to show there, a value
+;; as rows or a view of a part's own. The struct is in entries.rkt, for parts.
 ;;
 ;;   (register! 'panel 'activity (panel "Activity Log" 'bottom (lambda (ctx) (workspace-messages (context-workspace ctx)))
 ;;                                      #:empty "Nothing has happened yet"))
@@ -11,41 +12,33 @@
 ;; A panel that shows is a pane of the dock whose id is the panel's name, a symbol; a document's is a view's, a number. So which
 ;; panels show, where and how large is a part of the workspace's layout, and is kept with the session.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-selected? dock-side-open?
+         (only-in "../rally/main.rkt" dock-apply dock-close-edit dock-find dock-layout-sides dock-layout? dock-panes dock-selected? dock-side-open?
                   dock-side-side)
-         "../rackmac-kernel/main.rkt")
-
-(define place/c (or/c 'sidebar 'right 'bottom))
-(define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
+         (only-in "../rackmac-elements/kinds.rkt" element-view?)
+         "../rackmac-kernel/main.rkt"
+         (only-in "entries.rkt" panel panel? panel-title panel-place panel-content panel-type panel-current panel-activate-on panel-columns panel-empty))
 (provide
+ panel panel? panel-title panel-place panel-content panel-current panel-activate-on panel-columns panel-empty
  (contract-out
-  [rename make-panel panel
-          (->* (string? place/c (-> context? presentable?))
-               (#:type (or/c #f symbol? (-> any/c (or/c #f symbol?))) #:current (or/c #f (-> context? any/c)) #:activate-on (or/c 'double 'click)
-                #:columns (or/c #f columns/c) #:empty string?)
-               panel?)]
-  [panel? (-> any/c boolean?)]
-  [panel-title (-> panel? string?)]
-  [panel-place (-> panel? place/c)]
-  [panel-value (-> panel? procedure?)]
   [panel-type-of (-> panel? any/c (or/c #f symbol?))]
-  [panel-current (-> panel? (or/c #f procedure?))]
-  [panel-activate-on (-> panel? (or/c 'double 'click))]
-  [panel-columns (-> panel? (or/c #f columns/c))]
-  [panel-empty (-> panel? string?)]
+  [default-command (-> (or/c #f symbol?) (or/c #f symbol?))]
   [panel-named (-> symbol? (or/c #f panel?))]
   [panel-pane? (-> any/c boolean?)]
   [panel-in-front? (-> dock-layout? symbol? boolean?)]
-  [take-panel-away (-> symbol? dock-layout? dock-layout?)]))
+  [take-panel-away (-> symbol? dock-layout? dock-layout?)]
+  [lost-panels (-> dock-layout? (listof symbol?))]))   ; those in the layout that no part which is loaded has
 
-;; type: the presentation type of the rows, or a procedure that gives it for a row's value; a row that is opened runs its default command. current: gives the value whose row is
-;; the current one, such as the heading the caret is under, or #f. activate-on: whether one click opens a row, or two.
-(struct panel (title place value type current activate-on columns empty) #:transparent)
-(define (make-panel title place value #:type [type #f] #:current [current #f] #:activate-on [activate-on 'double]
-                    #:columns [columns #f] #:empty [empty "Nothing to show"])
-  (panel title place value type current activate-on columns empty))
-
-(define-registry-kind panel #:key symbol? #:value panel? #:doc "A view of values beside the documents.")
+;; What a part needs for its panel. Elements take their grant. A row is opened by its type's command with the person's power, on a value that
+;; the part chose, so that has to be one it may run; and what a procedure will say a type is cannot be known.
+(define (access r e)
+  (define p (entry-value e))
+  (define type (panel-type p))
+  (define opens (and (symbol? type) (default-command type)))
+  (cond [(element-view? (panel-content p)) '(view elements)]
+        [(procedure? type) 'kernel]
+        [opens (access-to-run r (list opens) (entry-owner e))]
+        [else 'anyone]))
+(define-registry-kind panel #:key symbol? #:value panel? #:access access #:doc "Something beside the documents: values as rows, or a view.")
 (define (panel-named name)
   (define found (registry-lookup 'panel name))
   (and found (entry-value found)))
@@ -54,6 +47,14 @@
 (define (panel-type-of p value)
   (define type (panel-type p))
   (if (procedure? type) (type value) type))
+
+;; The command that opens a value of the type: its own default, or its nearest parent's.
+(define (default-command type)
+  (define (type-named name) (let ([e (registry-lookup 'presentation-type name)]) (and e (entry-value e))))
+  (define t (and type (type-named type)))
+  (and t (for/or ([name (in-list (cons type (presentation-type-ancestors t (current-registry))))])
+           (define its (type-named name))
+           (and its (presentation-type-default its)))))
 
 ;; ---- in the layout ----------------------------------------------------------------------------------
 
@@ -68,3 +69,4 @@
        (or (eq? (car path) 'center) (dock-side-open? (side-in layout (car path))))))
 
 (define (take-panel-away name layout) (dock-apply layout (dock-close-edit name)))
+(define (lost-panels layout) (filter (lambda (pane) (and (panel-pane? pane) (not (panel-named pane)))) (dock-panes layout)))

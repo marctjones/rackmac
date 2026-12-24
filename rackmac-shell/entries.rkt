@@ -1,8 +1,25 @@
 #lang racket/base
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
-;; requires Rally. A kind of entry that parts add to belongs here too: one that a part declared would go with that part.
-(require racket/contract/base (only-in racket/treelist list->treelist) "../rackmac-kernel/presentation.rkt"
+;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
+(require racket/contract/base (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
+         (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt"
          (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value))
+
+(define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
+;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
+(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
+;; A toolbar button: a command by name, or one of the documents' actions.
+(define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
+;; How a setting is changed: on or off, a whole number in a range, one of some values with their names, or a button of its own, which is
+;; given the Settings window.
+(define control/c
+  (or/c 'switch
+        (list/c 'number exact-integer? exact-integer?)
+        (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
+        (list/c 'button string? (-> any/c any))))
+(define side/c (or/c 'sidebar 'right 'bottom))
+(define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
+
 (provide
  document-record-kind document-record-value document-record-derived
  (contract-out
@@ -27,7 +44,58 @@
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
-     [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)])]))
+     [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)])]
+  ;; what a part, and the window itself, registers
+  [struct menu-title ([label string?] [order exact-integer?])]
+  [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
+  [struct toolbar-item ([what toolbar-content/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]
+  [struct status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]
+  [struct settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control control/c])]
+  [rename make-panel panel
+          (->* (string? side/c (or/c view? (-> context? presentable?)))
+               (#:type (or/c #f symbol? (-> any/c (or/c #f symbol?))) #:current (or/c #f (-> context? any/c)) #:activate-on (or/c 'double 'click)
+                #:columns (or/c #f columns/c) #:empty string?)
+               panel?)]
+  [panel? (-> any/c boolean?)]
+  [panel-title (-> panel? string?)]
+  [panel-place (-> panel? side/c)]
+  [panel-content (-> panel? (or/c view? procedure?))]
+  [panel-type (-> panel? (or/c #f symbol? procedure?))]
+  [panel-current (-> panel? (or/c #f procedure?))]
+  [panel-activate-on (-> panel? (or/c 'double 'click))]
+  [panel-columns (-> panel? (or/c #f columns/c))]
+  [panel-empty (-> panel? string?)]))
+
+;; ---- what a part adds to the window ------------------------------------------------------------------
+
+;; Each of these is the value of an entry, and goes when its part does. A command that one names is run as if the person had chosen it, so
+;; a part names its own, registered before, or one that it was given to call.
+;;
+;;   (register! 'menu-item 'sort-lines (menu-item 'sort-lines 'edit 30 10))
+;;   (register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
+;;   (register! 'panel 'counter (panel "Counter" 'right counter))                              ; a view (rackmac/views)
+;;   (register! 'panel 'lines (panel "Long Lines" 'bottom (lambda (ctx) (long-lines ctx))))     ; or rows
+;;
+;; Items with one group stand together, by their order. menus.rkt, status.rkt, settings.rkt and panel.rkt say the rest.
+
+;; A menu of the menu bar, which the entry names. label: with & before its letter.
+(struct menu-title (label order) #:transparent)
+;; menu: the name of one, or 'context for what a right click in a document shows.
+(struct menu-item (what menu group order) #:transparent)
+(struct toolbar-item (what icon group order) #:transparent)
+;; text: asked after each change, with the context of the document in front; #f shows nothing. command: what a click runs, or #f.
+(struct status-segment (text command order) #:transparent)
+;; A line of the Settings window, for the setting of the same name.
+(struct settings-item (label help section order control) #:transparent)
+
+;; Something beside the documents, which the View menu lists. content: a view, or a procedure that gives a value, whose parts are the rows. It is
+;; asked with the context of the document in front, after each change while the panel shows. The rest is for rows. type: their presentation type,
+;; whose default command opens one, or a procedure that gives it for a row's value, which only the window's own panels may have. current: gives
+;; the value whose row is the current one, such as the heading the caret is under, or #f. activate-on: whether one click opens a row, or two.
+(struct panel (title place content type current activate-on columns empty) #:transparent)
+(define (make-panel title place content #:type [type #f] #:current [current #f] #:activate-on [activate-on 'double]
+                    #:columns [columns #f] #:empty [empty "Nothing to show"])
+  (panel title place content type current activate-on columns empty))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f. help:
 ;; a sentence that says what it is or does, shown while it is chosen, or #f.

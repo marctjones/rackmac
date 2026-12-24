@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The menu bar, the menus of a right click and the toolbar, from the kernel's registry (docs/SERVICES.md §7.4, §7.5; rackmac #892, #942).
 ;;
-;; A part adds to them by registering entries, with the scope they apply in:
+;; A part adds to them by registering entries (their structs are in entries.rkt), with the scope they apply in:
 ;;
 ;;   (register! 'menu 'format (menu-title "F&ormat" 30))
 ;;   (register! 'menu-item 'sort-lines (menu-item 'sort-lines 'edit 30 10) #:scope (in-kind 'markdown))
@@ -20,28 +20,17 @@
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? as-text bar-menu call-soon clip edit-menu
                   menu-bar menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-view submenu toolbar)
+         (only-in "../rally/icon.rkt" icon-name?)
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
-(define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
-;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
-(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
-;; A toolbar button: a command by name, or one of the documents' actions.
-(define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
-
 (provide
+ (struct-out menu-title) (struct-out menu-item) (struct-out toolbar-item)
  (contract-out
-  [struct menu-title ([label string?] [order exact-integer?])]
-  [struct menu-item ([what menu-content/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]
-  [struct toolbar-item ([what toolbar-content/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]
   ;; always: menus that come last, whatever the service gives.
   [install-menus! (->* (#:documents list?) (#:always (listof any/c)) void?)]
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
   [context-menu-for (-> view-id? list?)]
   [value-menu (-> (listof presented?) #:more (listof list?) list?)]))
-
-(struct menu-title (label order) #:transparent)
-(struct menu-item (what menu group order) #:transparent)
-(struct toolbar-item (what icon group order) #:transparent)
 
 ;; Only a command by name can be another's. The rest is the window's own, under its own titles.
 (define ((access-by what) r e)
@@ -49,7 +38,9 @@
   (if (symbol? name) (access-to-run r (list name) (entry-owner e)) 'anyone))
 (define-registry-kind menu #:key symbol? #:value menu-title? #:doc "A menu of the menu bar.")
 (define-registry-kind menu-item #:key symbol? #:value menu-item? #:access (access-by menu-item-what) #:doc "Something a menu shows.")
-(define-registry-kind toolbar-item #:key symbol? #:value toolbar-item? #:access (access-by toolbar-item-what) #:doc "A button of the toolbar.")
+(define-registry-kind toolbar-item 
+  #:key symbol? #:value (struct/c toolbar-item any/c icon-name? any/c any/c)   ; Rally draws no toolbar with a picture that it does not have
+  #:access (access-by toolbar-item-what) #:doc "A button of the toolbar.")
 
 ;; ---- the services -----------------------------------------------------------------------------------
 

@@ -10,27 +10,28 @@
 ;; What the window sets applies everywhere. A line for one kind of document or one folder is kept and obeyed, and the window
 ;; does not show it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set! window?)
-         "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
-
-;; How an item is changed: on or off, a whole number in a range, one of some values with their names, or a button of its own,
-;; which is given the Settings window.
-(define control/c
-  (or/c 'switch
-        (list/c 'number exact-integer? exact-integer?)
-        (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
-        (list/c 'button string? (-> window? any))))
+         (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
+         "../rackmac-kernel/main.rkt" (only-in "entries.rkt" settings-item settings-item? settings-item-label settings-item-help settings-item-section
+                                               settings-item-order settings-item-control)
+         "registry-changes.rkt" "workspace.rkt")
 (provide
+ (struct-out settings-item)      ; entries.rkt has it, for parts
  (contract-out
-  [struct settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control control/c])]
   [load-settings! (-> void?)]                            ; as the last run left them; from then on they are kept
   [setting-signal (-> symbol? signal?)]                  ; of the value that applies everywhere
   [setting-now (-> symbol? any/c)]
   [set-setting! (-> symbol? any/c void?)]
   [reset-settings! (-> (listof symbol?) void?)]))        ; to what they are when nobody has set them
 
-(struct settings-item (label help section order control) #:transparent)
-(define-registry-kind settings-item #:key symbol? #:value settings-item? #:doc "A line of the Settings window.")
+;; A part has lines for its own settings. A button is given the window, which no part gets.
+(define (access _r e)
+  (define name (entry-key e))
+  (define control (settings-item-control (entry-value e)))
+  (define declared (registry-lookup 'setting name))
+  (cond [(and (pair? control) (eq? (car control) 'button)) 'kernel]
+        [(and declared (eq? (owner-id (entry-owner declared)) (owner-id (entry-owner e)))) 'anyone]
+        [else `(replace (setting ,name))]))
+(define-registry-kind settings-item #:key symbol? #:value settings-item? #:access access #:doc "A line of the Settings window.")
 
 (define (setting-signal name)
   (define changes (registry-signal))

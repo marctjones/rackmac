@@ -8,6 +8,7 @@
 (define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'failed 'safe-mode))
 (provide
  (contract-out
+  [every-part string?]                                             ; what a part can do that was given nothing, for the person
   [folders (-> app-dirs?)]
   [parts-folder (-> path?)]
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
@@ -31,6 +32,9 @@
 (define known/c request?)
 (struct own-part (id path state requests problem) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
+
+(define every-part
+  "Every part can add commands, menu items, toolbar buttons and a panel of its own, and sees the document in front.")
 
 (define (folders) (app-paths application-name))
 (define (parts-folder) (simple-form-path (build-path (app-dirs-config (folders)) "parts")))

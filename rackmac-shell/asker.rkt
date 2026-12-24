@@ -1,18 +1,23 @@
 #lang racket/base
 ;; How this window asks for what a command still needs (docs/SERVICES.md §7.1): one argument after another, in the picker. What can
-;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it.
+;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it. A file or a folder is picked
+;; in the system's dialog, and the command is given a grant for that one.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" call-soon) (only-in "../rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "picker.rkt" "workspace.rkt")
+         (only-in "../rally/main.rkt" call-soon choose-file) (only-in "../rally/element.rkt" menu-label-text)
+         "../rackmac-kernel/main.rkt" "entries.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
 
 ;; A symbol is a name of the program's, which nobody is asked to type.
 (define (can-ask-for? a)
   (define type (argument-type a))
-  (and (or (presentation-type-candidates type) (yes-or-no? type)
+  (and (or (presentation-type-candidates type) (yes-or-no? type) (hash-ref dialogs (presentation-type-name type) #f)
            (and (presentation-type-read type) (not (eq? (presentation-type-name type) 'symbol))))
        #t))
 (define (yes-or-no? type) (eq? (presentation-type-name type) 'boolean))
+;; The kernel's types that the system's dialog answers: the dialog, and what is granted. One to write in may be new.
+(define dialogs
+  (hasheq 'file-to-read '(open file read) 'file-to-write '(save file read-write)
+          'folder-to-read '(folder folder read) 'folder-to-write '(folder folder read-write)))
 
 ;; On the loop's thread, which goes on; the picker shows at the window's next turn.
 (define (ask command missing ctx answered)
@@ -30,6 +35,9 @@
   (let next ([left missing] [answers '()] [problem #f])
     (cond
       [(null? left) (answered (reverse answers))]
+      [(hash-ref dialogs (presentation-type-name (argument-type (first left))) #f)
+       => (lambda (how) (pick-place! command (first left) how
+                                     (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) #f) (answered cancelled)))))]
       [else
        (define a (first left))
        (define type (argument-type a))
@@ -50,6 +58,18 @@
                    (if (and v (presentation-type-accepts? type v))
                        (take v)
                        (next left answers (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type))))])))])))
+
+;; take: is given a grant, which ends with the command's part, or #f.
+(define (pick-place! command a how take)
+  (define-values (dialog kind mode) (apply values how))
+  (define its (registry-lookup 'command (command-name command)))
+  (choose-file #f dialog #:title (or (argument-prompt a) (menu-label-text (command-title command)))
+               (lambda (paths)
+                 (define path (and (pair? paths) (first paths)))
+                 (define g (and path (picked-grant path kind mode #:for (and its (entry-owner its)))))
+                 (when (and path (not g))
+                   (change-workspace! (message-change (make-message (format "\u201c~a\u201d is Rackmac\u2019s own, and no command is given it." path) #:level 'warning))))
+                 (take g))))
 
 ;; What the command proposes comes first.
 (define (choices-for a ctx)

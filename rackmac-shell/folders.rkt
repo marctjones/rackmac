@@ -8,7 +8,7 @@
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/main.rkt" call-soon choose-file computed setting signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide add-notes-folder remove-notes-folder refresh-notes open-note)
 
 ;; (list-notes folders answer): it calls answer with the rows, from any thread, once it has looked.
@@ -35,12 +35,10 @@
 (define (grant-for? kind v) (and (grant? v) (eq? (car (grant-request v)) kind)))
 (define (added? v) (and (grant-for? 'folder v) (member (request-path v) (signal-peek kept)) #t))
 
-;; As a grant writes it: complete, and with no slash at the end.
-(define (written path) (path->string (apply build-path (explode-path (simple-form-path path)))))
 (define (tell! words) (change-workspace! (message-change (make-message words #:level 'warning))))
 
 (define (add! path)
-  (define name (written path))
+  (define name (written-path path))
   (cond [(not (and (may-be-granted? (string->path name)) (equal? (string->path name) (simple-form-path name))))
          (tell! (format "\u201C~a\u201D cannot be a folder of notes." name))]
         [else

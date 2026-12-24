@@ -11,6 +11,8 @@ A part shows something in the window in one of two ways, and each view gets a pl
 | `rackmac/elements` | `(view elements)` | Rally's elements, signals, drawing and looks, and `element-view` |
 | `rackmac/editor` | `(view elements)` | The text view with its decorations, commands and document |
 
+A view is shown as a panel that the part registers (§6), or where a service asked for one, such as the picker.
+
 A part that was not given `(view elements)` cannot require the last two: compiling it says why. No two libraries that a part can require give
 different things the same name, since the part language has no `only-in`. Nor does one of these take a name that the part language has from the kernel.
 
@@ -18,14 +20,14 @@ different things the same name, since the part language has no `only-in`. Nor do
 
 ```racket
 #lang rackmac/part
-(require rackmac/views)
+(require rackmac/views rackmac/shell)
 (define count 0)
 (define counter
   (described-view "Counter"
                   (lambda () (column/data (text/data (number->string count)) (button/data "More" #:action 'more)))
                   #:on-event (lambda (e) (when (eq? (view-event-id e) 'more) (set! count (add1 count))))))
 (provide start)
-(define (start grants) (register! 'view 'counter counter))
+(define (start grants) (register! 'panel 'counter (panel "Counter" 'right counter)))
 ```
 
 - `describe` and `on-event` run as any call of a part's: with a deadline, a memory limit and Stop, and never on the window's thread.
@@ -36,7 +38,7 @@ different things the same name, since the part language has no `only-in`. Nor do
 
 ## 2. A view of elements
 
-`(register! 'view 'clock (element-view "Clock" (lambda () (canvas draw-clock))))`. The procedure makes the element, each time the view is put in a window.
+`(register! 'panel 'clock (panel "Clock" 'right (element-view "Clock" (lambda () (canvas draw-clock)))))`. The procedure makes the element, each time the view is put in a window.
 
 - **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
   It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
@@ -115,15 +117,28 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 
 | Binding | |
 |---|---|
-| `(view-pane name)` | The element that shows the view of that name. It follows the registry: when a part is replaced, its new view takes the place, and when it is ended, a line says that it is not loaded |
 | `(view-element view #:on-described proc)` | The element for a view that a part gave, such as the picker's. A described view is empty at first: `proc` is called when the part has described it |
-| `(view-name name)` | Its title, or `#f` when no loaded part has it |
 | `(tell-input-observers! element)` | Once for each window, with its outermost element: tells the observers of the keys |
 
-`(registry-entries 'view)` lists the views. The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
+The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+
+### What a part adds to the window (#975)
+
+Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.
+
+| Kind | Value | What it needs |
+|---|---|---|
+| `panel` | `(panel title place content)`: a view, or a procedure that gives a value whose parts are rows. The View menu lists it | `(view elements)` for a view of elements. For rows with a `#:type`, that the part may run the type's default command. Only the window's own panels have a procedure for the type |
+| `menu`, `menu-item`, `toolbar-item` | `menu-title`, `menu-item`, `toolbar-item` | That the part may run the command: its own, registered before, one that is open, or one it was given to call. The picture is one of Rally's |
+| `status-segment` | `status-segment` | The same, for the command that a click runs |
+| `settings-item` | `settings-item` | That the setting is the part's own. Only the window's own lines have a button |
+
+- A procedure in one of these runs as the part, with the limit of a callback, and sees the document in front and no other, as a command does.
+- One that fails is reported and left out, and the rest of the window is as it was. After three late answers the part is turned off, and then its panel, items and buttons go.
+- A name that Rackmac or another part has already takes the grant to replace it.
 
 ### The editor
 
