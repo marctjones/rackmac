@@ -77,7 +77,8 @@
    mine #:clock clock
    (lambda (late? _finish! turn? root depth)
      (define (not-ended e)
-       (cond [(late?) (ended-early o subject 'late ms)]
+       (cond [(sync/timeout 0 (run-stopped-evt)) (raise-refused "~a was stopped by the person" (owner-id o))]
+             [(late?) (ended-early o subject 'late ms)]
              [(sync/timeout 0 (semaphore-peek-evt (owner-ended o))) (raise-refused "~a was ended" (owner-id o))]
              [(owner-ended? o) (ended-early o subject 'memory ms)]
              [(exn:fail:kernel? e) (raise e)]   ; a refusal, or another owner's failure, which was reported
@@ -112,13 +113,14 @@
 (define share 1/4)
 
 ;; For a part: runs the thunk on a thread of the part's that outlives the call, and gives an event that is ready when it has
-;; ended. Refused when the part has as many as it may.
+;; ended. Stop ends it with the run it was started in. Refused when the part has as many as it may.
 (define (start-work thunk)
   (unless (and (procedure? thunk) (procedure-arity-includes? thunk 0)) (raise-argument-error 'start-work "(-> any)" thunk))
   (define mine (current-crew))
   (unless mine (raise-refused "start-work: only a part's own code may use it"))
   (define parameterization (current-parameterization))
   (define caller (current-thread))
+  (define stopped (run-stopped-evt))
   (define reply (make-channel))
   ;; The caller may be ended while it waits, and then nobody takes the answer.
   (define (answer v) (sync (channel-put-evt reply v) (thread-dead-evt caller)))
@@ -127,7 +129,9 @@
       [(semaphore-try-wait? (crew-seats mine))
        (define worker (start-worker mine parameterization thunk))
        (answer (and worker (wrap-evt (thread-dead-evt worker) void)))
-       (when worker (keep-to-share worker))
+       (when worker
+         (keep-to-share worker stopped)
+         (kill-thread worker))
        (semaphore-post (crew-seats mine))]
       [else (answer #f)]))
   (call-in-kernel (lambda () (thread supervise)))
@@ -148,8 +152,9 @@
      (lambda ()
        (parameterize ([current-custodian (owner-custodian o)] [current-thread-group (crew-group mine)]) (thread work))))))
 
-(define (keep-to-share worker)
-  (define (ended-within? ms) (sync/timeout (/ ms 1000.0) (thread-dead-evt worker)))
+;; Until it has ended or its run is stopped.
+(define (keep-to-share worker stopped)
+  (define (ended-within? ms) (sync/timeout (/ ms 1000.0) (thread-dead-evt worker) stopped))
   (let loop ([used 0] [look look-ms])
     (unless (ended-within? look)
       (define now (current-process-milliseconds worker))

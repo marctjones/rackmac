@@ -1076,8 +1076,13 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
 ### 9.3 Ending
 
 `unload-owner!` (and `end-part!`): the undo actions run, newest first; the entries go in one step, with others' entries of kinds the owner defined, whose owners are
-told; then the custodian ends its threads, ports and timers. A second call does nothing. A part may end only itself. After loading a part and ending it,
+told; then its tasks end, and the custodian ends its threads and ports. All after the undo actions is done by a thread of the kernel's, so an owner is not left half
+unloaded when whoever asked is ended meanwhile. A second call does nothing. A part may end only itself. After loading a part and ending it,
 `(equal? (current-registry) before)` holds.
+
+**No parallel thread is ever under an owner's custodian** (#935). On Racket 9.3, shutting a custodian down under a running parallel thread can stop the whole
+program for good (rally #396), and a memory limit does that by itself. So a part's code, its tasks and its derived values run on ordinary threads, and the
+parallel threads of the kernel's and the shell's tasks belong to the kernel's custodian, which is never shut down; those are killed one by one.
 
 **Modules two threads share are loaded by one of them, before the other needs them** (#923). Racket does not guard a module's instantiation: a second
 thread sees it half made, and a thread killed meanwhile leaves it so for good. A program requires `rackmac-kernel` before it starts threads of its own.
@@ -1115,19 +1120,19 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 - **A kind of document of a part's** (#918, `private/part-kind.rkt`): the part gives functions over its own plain data. The kernel's `kind-value` and `kind-change` stand round
   that data, name the kind and hold no code. So each function runs as the part, under a command's time, and a part that is loaded again goes on with the values of before.
 
-`bench/parts.rkt` measures it, by hand. Racket 9.3 on this Mac, 2026-12-24:
+`bench/parts.rkt` measures it, by hand. Racket 9.3 on this Mac, 2026-12-24, before grants and with them:
 
-| | ms |
-|---|---|
-| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | **65 to 67 (allowed: 50)**, 34 or 35 of them one collection of memory |
-| The same after a minor collection of 0.8 ms, which is counted | 33 to 35 (by a scratch program, three runs) |
-| The same in a process that has loaded them before | 29 to 30 |
-| The same from source, compiled and kept | 2,200 |
-| A call into a part, median and 99% | 0.005 and 0.014 |
-| The same beside one thread that never rests | 0.005 and 0.081 |
-| The same beside 17 such threads of five parts | 0.079 and 0.098 |
-| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 |
-| What this adds to loading the kernel | 6, on 108 |
+| | Before, ms | With grants, ms |
+|---|---|---|
+| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57 (allowed: 50)**, 21 or 22 of them one collection of memory |
+| The same in a process that has loaded them before | 29 to 30 | 33 to 34 |
+| The same from source, compiled and kept | 2,200 | 2,500 |
+| A call into a part, median and 99% | 0.005 and 0.014 | 0.007 and 0.021 |
+| The same beside one thread that never rests | 0.005 and 0.081 | 0.007 and 0.092 |
+| The same beside 17 such threads of five parts | 0.079 and 0.098 | 0.081 and 0.093 |
+| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 | ended after 100.1 |
+
+With a minor collection of 0.8 ms first, thirty parts took 33 to 35 ms in a new process before grants; this was not measured again.
 
 The collection is owed from loading the kernel: plain allocation in its place sets off the same one. Whoever loads the shipped parts at the start should ask for a
 minor collection first. It is not known whether the large one is then avoided or only comes later.
@@ -1194,12 +1199,16 @@ Stop is a person's act to get control back. It always works.
 | `stop!` | `(-> void?)` | S: the host's input path calls it before the key service sees the key, never through the queue |
 | `stopped`, `stopped?` | the value a stopped run returns | E |
 
-- **What it stops:** the running command, and every task that run started. Queued invocations are kept.
-- **How:** a trusted body runs on the loop thread, so Stop breaks the loop thread (`break-thread`); the loop's
+- **What it stops:** the running command, every task that run started, and every thread a part started in it with `start-work`. Queued invocations
+  are kept.
+- **How:** the shell's and the kernel's own code runs on the loop thread, so Stop breaks the loop thread (`break-thread`); the loop's
   per-run handler catches the break. If the run has not ended after 250 ms (breaks disabled), the kernel kills the
   loop thread and starts a fresh one. That is safe because all state is in the store's immutable value and the
-  registry's: the old thread holds nothing that the new one needs. A confined body runs on its own thread and is
-  killed at once.
+  registry's: the old thread holds nothing that the new one needs. A part's code runs on a thread of its own, which
+  is ended at once, since a part can catch a break. That is no failure of the part's: it gets no strike and stays loaded.
+- **Nothing lands late.** Code that the killed thread had called may run on for a moment. Before anything is put back, the store's value is replaced by a fresh
+  copy (`kstate-fence!`), so whoever read it before loses the swap; and `commit!` refuses when the thread its call began on is gone.
+- The 250 ms, and when derived values are due, are measured on the clock that setting the computer's time does not move.
 - **Rollback:** transactions the run committed mid-run are taken back by committing their inverses, newest first
   (label "Stop"), and each root gets back the history it had before the run, so neither Undo nor Redo knows of it. A
   run whose body raises is rolled back the same way. Returned transactions were never committed. The document is never
@@ -1214,7 +1223,7 @@ the document has not moved on.
 | Binding | Contract | Tier |
 |---|---|---|
 | `spawn-task` | `(->* ((-> workspace? any)) (#:name symbol?) task?)` | E |
-| `place-apply` | `(-> (or/c module-path? path?) symbol? place-message-allowed? any/c)` | E: runs a module's function in a place of the pool and waits; from a task. Refused to confined code, which has no limits in a place |
+| `place-apply` | `(-> (or/c module-path? path?) symbol? place-message-allowed? any/c)` | E: runs a module's function in a place of the pool and waits; from a task. Refused to a part, which has no limits in a place |
 | `task-commit!` | `(-> (or/c transaction? (listof transaction?)) (or/c 'committed 'stale 'gone))` | E: from a task; sent to the loop, waits for its answer |
 | `task-cancel!`, `task-done-evt`, `task?` | | E |
 | `schedule-after` | `(-> exact-nonnegative-integer? (-> any) task?)` | E: a timer owned by the caller |
@@ -1228,7 +1237,7 @@ the document has not moved on.
   #:debounce 150)                                              ; ms after the last change
 ```
 
-- **A task runs on a parallel thread** (Racket 9's `#:pool 'own`). With ordinary threads, which take turns, a busy
+- **A task of the kernel's or the shell's runs on a parallel thread** (Racket 9's `#:pool 'own`); a part's runs on an ordinary one (§9.3, #935). With ordinary threads, which take turns, a busy
   background computation put the keystroke's 99th percentile at 1.0 ms; on parallel ones it is 0.2 ms.
 - **A task loads no module.** What it uses is required by the extension's modules, so that it is there before any task
   runs; a `lazy-require` or `dynamic-require` in a task is reported by name (§9.3, #923). The report sees a module being
@@ -1237,7 +1246,7 @@ the document has not moved on.
 - A derived value of a text kind lives in a field, so the kinds are `text` and its descendants. When its owner is
   unloaded the field is removed from every document.
 
-- A task runs as its owner, under its custodian, so unloading the owner stops it, and Stop stops a run's tasks.
+- A task runs as its owner. A thread of the kernel's watches it, and ends it when it is cancelled, when Stop ends its run and when its owner is unloaded.
 - `task-commit!` checks `base` as `commit!` does; with a kind that rebases (text does), a word count computed before
   three keystrokes still lands, mapped. Otherwise it is `'stale` and the scheduler runs the derived value again on
   the new snapshot.

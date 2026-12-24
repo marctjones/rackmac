@@ -3,8 +3,8 @@
 ;; public modules export readers.
 (provide (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
          held? same-owner? owner-ended? owner-rank current-owner
-         (struct-out active-run) current-run call-in-kernel
-         (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop?
+         (struct-out active-run) current-run run-stopped-evt call-in-kernel
+         (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
          make-clock clock-left clock-rest! clock-go-on!
          commit-depth filtering? in-report? in-clock? carrying)
 
@@ -51,6 +51,7 @@
 ;; ready once the run has been stopped, which its tasks watch.
 (struct active-run (id command event document stopped) #:authentic)
 (define current-run (make-parameter #f))
+(define (run-stopped-evt) (let ([r (current-run)]) (if r (active-run-stopped r) never-evt)))
 
 ;; ---- one call into another owner's code -----------------------------------------------------------
 
@@ -71,6 +72,9 @@
 (define (loop-thread?) (thread-cell-ref loop-cell))
 (define (call-on-loop-thread thunk) (thread-cell-set! loop-cell #t) (thunk))
 (define (on-loop?) (let ([v (visit-now)]) (if v (visit-turn? v) (loop-thread?))))
+
+;; Whether the thread that the chain of calls began on is gone, so that nobody waits for the code that is running.
+(define (call-abandoned?) (let ([v (visit-now)]) (and v (thread-dead? (visit-root v)))))
 
 ;; The time a call has left. It rests while another owner's code runs, which has a time of its own: so nobody pays for
 ;; another's slowness, and no deadline ends another's work half-way. Written only by the thread of the call.

@@ -55,13 +55,13 @@
                            [(and current (not kill-at))
                             (semaphore-post (job-stopped current))
                             (break-thread worker)
-                            (loop worker current first-run queue (+ (current-inexact-milliseconds) patience-ms))]
+                            (loop worker current first-run queue (+ (current-inexact-monotonic-milliseconds) patience-ms))]
                            [else (loop worker current first-run queue kill-at)])]
                         [(list 'start j)
                          (cond [(posted? started) (answer! j 'started) (loop worker current first-run queue kill-at)]
                                [else (semaphore-post started) (loop worker current first-run (treelist-add queue j) kill-at)])])))
         (if current (handle-evt (thread-dead-evt worker) (lambda (_) (replace-worker))) never-evt)
-        (if kill-at (handle-evt (alarm-evt kill-at) (lambda (_) (replace-worker))) never-evt))])))
+        (if kill-at (handle-evt (alarm-evt kill-at #t) (lambda (_) (replace-worker))) never-evt))])))
 (define (posted? s) (and (sync/timeout 0 (semaphore-peek-evt s)) #t))
 
 (define (start-worker)
@@ -124,6 +124,7 @@
   (when (> (kstate-next-run (current-kstate)) first-run) (roll-back-run! first-run)))
 
 (define (clean-up j first-run)
+  (kstate-fence!)
   (cond
     [(in-log? first-run) (answer! j 'done)]
     [else

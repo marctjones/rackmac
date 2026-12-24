@@ -132,8 +132,9 @@
                     mine))))))
 
 ;; Runs body, which waits for a nested thread under the custodian `mine`, and has a thread of the kernel's shut that down
-;; when the clock runs out or the thread that the chain of calls began on is gone, as after Stop: Racket sends the nested
-;; thread no more than a break then. caller-ends?: also when the thread that waits is gone. body is given a thunk that
+;; when the clock runs out or the thread that the chain of calls began on is gone: Racket sends the nested thread no more than
+;; a break then. caller-ends?: also when the thread that waits is gone, and at once when the run is stopped, since a part can
+;; catch the break. The kernel's own code gets a break and the loop's patience. body is given a thunk that
 ;; tells whether the clock ran out, one that says the callee is done, and what the visit is made of.
 (define deepest 50)
 (define (watch-call mine body #:clock [clock #f] #:caller-ends? [caller-ends? #t])
@@ -147,6 +148,7 @@
   (define finished (make-semaphore))   ; posted by a callee that goes on without its caller
   (define (end! _) (custodian-shutdown-all mine))
   (define stopped (handle-evt (thread-dead-evt root) end!))
+  (define run-stopped (if caller-ends? (handle-evt (run-stopped-evt) end!) never-evt))
   (define left-alone
     (handle-evt (thread-dead-evt here) (if caller-ends? end! (lambda (_) (sync stopped (handle-evt finished end!))))))
   (define (watch)
@@ -158,6 +160,7 @@
          ;; While the clock rests its time stands still, so it is looked at again after at least a millisecond.
          (sync (wrap-evt done void)
                stopped
+               run-stopped
                left-alone
                (if left (handle-evt (alarm-evt (+ (current-inexact-monotonic-milliseconds) (max 1 left)) #t) (lambda (_) (look))) never-evt))])))
   (call-in-kernel (lambda () (thread watch)))
@@ -304,7 +307,8 @@
     [(or (in-report?) (not (newest-entry (current-registry) 'service-slot 'reporter))) (log-report r)]
     [else
      (with-handlers ([exn:fail? (lambda (e) (log-report r) (log-kernel-problem "the reporter failed: ~a" (exn-message e)))])
-       (as-kernel (lambda () (parameterize ([in-report? #t]) ((global-service 'reporter) r)))))])
+       ;; Telling is no part of the run, which may be the one that was stopped.
+       (as-kernel (lambda () (parameterize ([in-report? #t] [current-run #f]) ((global-service 'reporter) r)))))])
   (void))
 (define (log-report r)
   (log-kernel-problem "~a: ~a~a: ~a" (report-level r) (owner-id (report-owner r))
@@ -312,15 +316,31 @@
 
 ;; ---- unloading (§9.3) -----------------------------------------------------------------------------
 
-;; Undo actions run first, newest first, while the owner can still run; then its entries and those of the kinds it defined
-;; go in one step; then its custodian ends its threads, ports and timers. A part has ordinary threads only: shutting a
-;; custodian down under a parallel one can stop Racket for good (#935). A second call finds nothing to do.
+;; Undo actions run first, newest first, while the owner can still run. The rest is done by a thread of the kernel's, also when
+;; whoever asked is ended meanwhile, so no owner is left half unloaded: its entries and those of the kinds it defined go in
+;; one step; then its tasks are told (task.rkt); then its custodian ends its threads, ports and timers. A second call finds
+;; nothing to do.
+;;
+;; No parallel thread is ever under an owner's custodian: shutting one down under such a thread can stop Racket for good, and
+;; a memory limit does it with no warning (#935, rally #396).
 (define (unload! o)
-  (unless (owner-ended? o)
-    (for ([e (in-list (owner-entries-in (current-registry) o))] #:when (eq? (entry-kind e) 'undo-action))
-      (with-handlers ([exn:fail:kernel:owner? void]   ; reported by the invoker
-                      [exn:fail? (lambda (x) (report! (report 'error o (entry-key e) (format "undo failed: ~a" (exn-message x)) x)))])
-        ((entry-value e)))))
+  (define asker (current-thread))
+  (define undone (make-semaphore))
+  (define finisher
+    (call-in-kernel (lambda () (thread (lambda () (sync undone (thread-dead-evt asker)) (finish-unloading! o))))))
+  (dynamic-wind
+   void
+   (lambda () (unless (owner-ended? o) (run-undo-actions o)))
+   (lambda () (semaphore-post undone)))
+  (void (sync finisher)))
+
+(define (run-undo-actions o)
+  (for ([e (in-list (owner-entries-in (current-registry) o))] #:when (eq? (entry-kind e) 'undo-action))
+    (with-handlers ([exn:fail:kernel:owner? void]   ; reported by the invoker
+                    [exn:fail? (lambda (x) (report! (report 'error o (entry-key e) (format "undo failed: ~a" (exn-message x)) x)))])
+      ((entry-value e)))))
+
+(define (finish-unloading! o)
   (define orphans
     (registry-swap!
      (lambda (r)
@@ -328,9 +348,9 @@
        (define kinds (for/list ([e (in-list mine)] #:when (eq? (entry-kind e) 'kind)) (entry-key e)))
        (define others (for*/list ([k (in-list kinds)] [e (in-list (entries-of r k))] #:unless (eq? (entry-owner e) o)) e))
        (values (if (and (null? mine) (null? others)) r (registry-remove r (append mine others))) others))))
+  (semaphore-post (owner-ended o))
+  (custodian-shutdown-all (owner-custodian o))
   (for ([e (in-list orphans)])
     (report! (report 'info (entry-owner e) (entry-key e)
                      (format "~a ~a was removed: ~a, which defined ~a, was unloaded" (entry-kind e) (entry-key e) (owner-id o) (entry-kind e))
-                     e)))
-  (semaphore-post (owner-ended o))
-  (custodian-shutdown-all (owner-custodian o)))
+                     e))))

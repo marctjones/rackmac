@@ -180,6 +180,23 @@
   (check-equal? (looking 'narrow-one) 1)
   (check-true (> (looking 'wide-one '(documents read)) 1)))
 
+(test-case "Stop ends the threads that the stopped command of a part started"
+  (define p
+    (load! (part-folder 'starter '() '(provide start) '(define ended #f)
+                        '(define (forever) (sleep 0.01) (forever))
+                        '(define (start grants)
+                           (register! 'command 'start-and-stay
+                                      (make-command 'start-and-stay (lambda (ctx) (set! ended (start-work forever)) (forever)) #:title "Stay" #:help "Stays."))
+                           (lambda () (cond [(not ended) 'none] [(sync/timeout 0 ended) 'ended] [else 'running]))))))
+  (define ctx (context-on (open! "")))
+  (define result (make-channel))
+  (void (thread (lambda () (channel-put result (run-command 'start-and-stay ctx)))))
+  (check-true (eventually (lambda () (eq? ((part-started p)) 'running))))
+  (stop!)
+  (check-equal? (sync/timeout 5 result) 'stopped)
+  (check-true (eventually (lambda () (eq? ((part-started p)) 'ended))))
+  (end-part! p))
+
 ;; ---- services, and who calls ----------------------------------------------------------------------
 
 (register! 'service-slot 'greeting
