@@ -737,7 +737,7 @@ format at a time, are Claude's choice.
 | 3 | **May a part build Rally elements**, with a grant that says it can hang the window? The other way is views as data only, and then the editor and the picker cannot be replaced | Yes |
 | 4 | **Does the shipped history part use Rally's undo**, with a queue for each part? Entry 17 left this open. It matters less now, since another history part can be put in its place | Yes. One undo to maintain, and Undo then takes back your steps and not a part's |
 | 5 | **Does an edited span apply when you leave it**, as a spreadsheet cell does, with Apply only for many at once? Entry 12 says always Apply | Yes |
-| 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | After 0.11. Until then Rackmac takes no parts from strangers, which costs nothing yet |
+| 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | In 0.12, which is about views from other people's code. Until then Rackmac takes no parts from strangers and reads no PDF ([FORMATS.md](FORMATS.md)) |
 
 **Answered on 2026-12-24.** Question 1: yes, with documents and undo outside the core. Question 3: yes, and until Rally has #411 and #412 only shipped
 parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is Rally's plan.
