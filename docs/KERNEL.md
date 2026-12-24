@@ -50,7 +50,8 @@ rackmac-kernel/
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Layers of trust: owners, unloading, limits, exceptions, capability?
-  loader.rkt          ; 6  the manifest, and loading a unit
+  loader.rkt          ; 6  loading a part in its compartment (§9.4), and, until grants replace the layers, a unit
+  part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
   private/            ; the implementation, with plain provides; the public modules put the contracts on
@@ -67,8 +68,8 @@ repository). **It never requires** the rest of Rally, `racket/gui`, `racket/draw
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
-presentable, value, transaction, registry, resolve, invoker, register, kinds, presentation type, store, hook, command,
-loop, task, loader. A new module takes a place in that list.
+presentable, value, transaction, registry, resolve, invoker, compartment, part, register, kinds, presentation type, store,
+hook, command, loop, task, loader. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -1108,6 +1109,47 @@ an extension runs before its owner and limits exist (#887).
   write, open a connection, start a program or load native code. The kernel's public modules are attached, so it reads no
   file of the kernel's. A link that leads
   out of its folder is refused. Libraries that come as packages wait for TRUST.md §11's allow-list (Core 4).
+
+### 9.4 Parts and compartments
+
+The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. This is what is built (2026-12-24); grants, Stop, names and
+replacing are not, so a part is given an empty hash of grants and nothing of the shell is a part yet.
+
+| Binding | Contract | Tier |
+|---|---|---|
+| `load-part!` | `(->* (path-string?) (#:limits limits? #:kept-in (or/c #f path-string?)) part?)` | S: only the kernel and services may call it |
+| `part-started` | `(-> part? any/c)` | S: what the part's `start` returned |
+| `call-part` | `(->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)` | S: calls a procedure of the part's, as the part |
+| `part-declaration`, `part-hash`, `part-owner`, `part-ended?` | from `part?` | S: the hash is of the manifest and all modules, SHA-256 in lower-case hex, for the approvals |
+| `end-part!` | `(-> part? void?)` | S |
+| `call-in-compartment`, `call-on-account` | `private/compartment.rkt` | K: as the part, behind its guard; and the kernel's own work on the part's account |
+
+- **`private/part.rkt`** reads a part as data, compiles it and keeps it. A part is a folder with `part.rktd`, or one module, which needs no
+  manifest. Its modules are the `.rkt` files in the folder itself, and one requires another by its file name.
+- **`private/compartment.rkt`** is what it runs in. A failure, a missed deadline and the memory limit are reported and counted as a confined owner's are
+  (§9.2): the third missed deadline, or the memory limit, turns the part off.
+- **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
+  that expands to itself never ends, and neither does reading a number of a hundred million digits.
+- **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
+  place on disk. Whoever loads parts gives a folder that no part can write.
+- **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
+  modules start.
+- **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
+  groups), and each may use a quarter of the processor's time, after which it is suspended for a while. So a door that a part may
+  call from such a thread must not hold a lock while it runs.
+- **What a part returns is not wrapped.** A procedure among it runs as whoever calls it unless it is called with `call-part`.
+
+`bench/parts.rkt` measures it, by hand. Racket 9.3 on this Mac, 2026-12-24:
+
+| | ms |
+|---|---|
+| Thirty parts of 200 lines from kept forms, files read and hashed | 34 to 36 (allowed: 50) |
+| The same from source, compiled and kept | 2,300 to 2,500 |
+| A call into a part, median and 99% | 0.005 and 0.011 |
+| The same beside one thread that never rests | 0.005 and 0.085 |
+| The same beside 17 such threads of five parts | 0.083 and 0.098 |
+| A deadline of 100 ms on an endless call | ended after 100.2 |
+| What this adds to loading the kernel | 6, on 108 |
 
 ## 10. Time (`time.rkt`)
 

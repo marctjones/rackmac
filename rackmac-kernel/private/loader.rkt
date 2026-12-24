@@ -1,9 +1,11 @@
 #lang racket/base
-;; Loading an extension (docs/KERNEL.md §9.3, docs/TRUST.md §5): its manifest is read as data, its owner and limits are
+;; Loading a part (docs/REDESIGN.md §3.3), at the end of this file, and, until grants replace the layers of trust, an
+;; extension (docs/KERNEL.md §9.3, docs/TRUST.md §5): its manifest is read as data, its owner and limits are
 ;; made, and only then is anything of it read, expanded or run, all of it as that owner.
 (require racket/match racket/path
-         "ambient.rkt" "data-reader.rkt" "errors.rkt" "register.rkt")
-(provide (struct-out manifest) (struct-out exn:fail:rackmac:manifest) read-manifest parse-manifest capability-request?
+         "ambient.rkt" "compartment.rkt" "data-reader.rkt" "errors.rkt" "log.rkt" "part.rkt" "register.rkt")
+(provide load-part! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!
+         (struct-out manifest) (struct-out exn:fail:rackmac:manifest) read-manifest parse-manifest capability-request?
          load-unit!)
 
 (struct exn:fail:rackmac:manifest exn:fail (field))
@@ -124,3 +126,47 @@
         ;; No file: Racket asks for submodules this way too, and a missing file is reported by the loader itself.
         [(and (pair? expected) (not (car expected))) (void)]
         [else (from-source)]))
+
+;; ---- parts (docs/REDESIGN.md §3.3) ----------------------------------------------------------------
+
+;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
+;; the part's code, so it is called with call-part.
+(struct part (written compartment started) #:authentic
+  #:property prop:custom-write (lambda (p port mode) (fprintf port "#<~a>" (owner-id (part-owner p)))))
+(define (part-declaration p) (part-source-manifest (part-written p)))
+(define (part-hash p) (part-source-hash (part-written p)))
+(define (part-owner p) (compartment-owner (part-compartment p)))
+(define (part-ended? p) (compartment-ended? (part-compartment p)))
+(define (end-part! p) (end-compartment! (part-compartment p)))
+
+;; path: a part's folder, or one module. kept-in: a folder that no part can write, where its compiled form is kept, or #f.
+;; Compiling is charged to the part but is not behind its guard, which would refuse the expander its libraries. Running it
+;; is. The grants are none as yet.
+(define (load-part! path #:limits [limits default-limits] #:kept-in [folder #f])
+  (unless (memq (owner-layer (current-owner)) '(kernel service))
+    (raise-refused "~a may not load a part" (owner-id (current-owner))))
+  (define written (read-part-source (simplify-path (path->complete-path path))))
+  (match-define (part-manifest id _provides _needs kind _main) (part-source-manifest written))
+  (unless (eq? kind 'language) (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id kind))
+  (define c (make-compartment (string->symbol (format "part:~a" id)) path (part-namespace) limits))
+  (define load-ms (limits-load-ms limits))
+  (with-handlers ([(lambda (_) #t) (lambda (e) (end-compartment! c) (raise e))])
+    (define kept (and folder (kept-part folder written)))
+    (cond
+      [kept (declare-part! kept (compartment-namespace c))]
+      [else
+       (define forms (call-on-account c (lambda () (compile-part written (compartment-namespace c))) #:deadline-ms load-ms #:subject 'compile))
+       (when folder (keep-or-say! folder written forms))])
+    (part written c (call-in-compartment c (lambda () ((start-of written) (hasheq))) #:deadline-ms load-ms #:subject 'start))))
+
+;; A part that cannot be kept is only slower to load next time.
+(define (keep-or-say! folder written forms)
+  (with-handlers ([exn:fail:filesystem? (lambda (e) (log-kernel-problem "a compiled part was not kept: ~a" (exn-message e)))])
+    (keep-part! folder written forms)))
+
+;; Calls a procedure of the part's, as the part, under a deadline.
+(define (call-part p proc #:deadline-ms [ms #f] . args)
+  (define c (part-compartment p))
+  (call-in-compartment c (lambda () (apply proc args))
+                       #:deadline-ms (or ms (limits-callback-ms (owner-limits (part-owner p))))
+                       #:subject (object-name proc)))

@@ -220,6 +220,18 @@ is a setting for most parts and not for all.
 
 **Until Rally's sandbox exists there is no `process` compartment that stops an attacker**, and Rackmac does not offer to run code the person will not vouch for.
 
+**As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.4).** The `language` compartment and the loader are in `rackmac-kernel`. Different from the text above, or new:
+
+- Reading and compiling a part have its deadline and memory limit as well: a macro can expand for ever, which the studies did not try.
+- `racket/set` and `racket/match` reach a part without the exports that would bring its code along in a value or need phase-1 code. `rally-text` is not on the list
+  yet; it is added with the documents part, once it has been read for the same thing.
+- A part's threads are at most four, in one thread group for all parts, each held to a quarter of the processor. 17 that never rest slow a call to 0.083 ms; in the study nine did to 0.65 ms.
+- A part's modules are files in its folder itself, not in folders below it.
+- `place` and `process` in a manifest are read, and refused when the part is loaded.
+- A manifest is not proposed yet from what a module requires: a module without one asks for nothing.
+
+The attacks of section 16 have not been run against this code, only against the study's.
+
 ### 3.6 A key in 16 ms
 
 On the way from a key to the screen there is code of at most six parts: the keys part finds the command, the document's kind makes the change, the

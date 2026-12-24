@@ -8,7 +8,7 @@
 (require racket/match (only-in racket/path normalize-path) racket/string
          "ambient.rkt" "errors.rkt" "log.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt" "service.rkt" "strikes.rkt" "library-roots.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own takes? current-door door-call
-         report! now-ms service-ref unload! turned-off?)
+         failure ended-early report! now-ms service-ref unload! turned-off?)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 

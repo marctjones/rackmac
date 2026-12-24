@@ -1609,6 +1609,95 @@ places run fully beside the loop, and take only messages. Confined code may not 
 
 @defmodule[rackmac-kernel/loader]
 
+@subsection{Parts}
+
+A part is a folder with a file @filepath{part.rktd}, its manifest, and modules in the language
+@tt{#lang rackmac/part}, which names only what is harmless. It runs in a compartment of its own, with a
+memory limit and a deadline on each call. A single module is a part too, named after its file.
+
+@defproc[(load-part! [path path-string?]
+                     [#:limits limits limits? default-limits]
+                     [#:kept-in folder (or/c #f path-string?) #f])
+         part?]{
+Reads a part as data, compiles it, runs its modules and calls its @tt{start} with its grants, which are none as
+yet. With a folder, the compiled form is kept there and used the next time if the source is the same; no part
+may be able to write that folder. A part that fails is ended, and the failure is raised. Only the kernel and
+services may call this.
+
+@examples[#:eval ev
+(require racket/file)
+(define part-folder (make-temporary-directory))
+(call-with-output-file (build-path part-folder "adder.rkt")
+  (lambda (out)
+    (displayln "#lang rackmac/part" out)
+    (displayln "(provide start)" out)
+    (displayln "(define (start granted) (lambda (a b) (+ a b)))" out)))
+(define adder (load-part! (build-path part-folder "adder.rkt")))
+adder
+(call-part adder (part-started adder) 1 2)
+]}
+
+@deftogether[(
+@defproc[(part? [v any/c]) boolean?]
+@defproc[(part-declaration [part part?]) part-manifest?]
+@defproc[(part-hash [part part?]) string?]
+@defproc[(part-owner [part part?]) owner?]
+@defproc[(part-started [part part?]) any/c]
+)]{
+A loaded part: its manifest; the SHA-256 of its manifest and modules, in hex; the owner its code runs as; and
+what its @tt{start} returned.
+
+@examples[#:eval ev
+(part-manifest-id (part-declaration adder))
+(string-length (part-hash adder))
+(owner-id (part-owner adder))
+(procedure? (part-started adder))
+(part? 'adder)
+]}
+
+@defproc[(call-part [part part?] [proc procedure?] [arg any/c] ...
+                    [#:deadline-ms ms (or/c #f (and/c real? positive?)) #f])
+         any]{
+Calls a procedure of the part's as the part. When its code fails or misses the deadline, which is the part's
+limit for a callback unless it is given, this raises an exception for which @racket[exn:fail:kernel:owner?]
+holds. Called without this, a part's procedure would run as its caller.
+
+@examples[#:eval ev
+(call-part adder (part-started adder) 20 22 #:deadline-ms 50)
+]}
+
+@deftogether[(
+@defproc[(end-part! [part part?]) void?]
+@defproc[(part-ended? [part part?]) boolean?]
+)]{
+Ends a part: its threads stop and its memory is given back. It can also be ended by its memory limit.
+
+@examples[#:eval ev
+(end-part! adder)
+(part-ended? adder)
+(delete-directory/files part-folder)
+]}
+
+@deftogether[(
+@defstruct*[part-manifest ([id symbol?] [provides (listof request?)] [needs (listof request?)]
+                           [compartment (or/c 'language 'place 'process)] [main string?])
+            #:omit-constructor]
+@defproc[(request? [v any/c]) boolean?]
+@defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
+@defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
+)]{
+What a manifest says. A request is a list that begins with a name; what it asks for is not granted by being
+asked. Only the @racket['language] compartment is built, so a part that asks for another is not loaded. What is
+wrong in a manifest is an exception that names the field.
+
+@examples[#:eval ev
+(part-manifest-compartment (part-declaration adder))
+(part-manifest-needs (part-declaration adder))
+(request? '(service picker))
+]}
+
+@subsection{Extensions}
+
 An extension is a folder with a file @filepath{extension.rktd}, its manifest, and a main module. The
 manifest is read as plain data, before any of the extension's code is.
 

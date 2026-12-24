@@ -9,7 +9,7 @@
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
   '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
-    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "register" "kinds" "key-chord"
+    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "compartment" "part" "register" "kinds" "key-chord"
     "capability" "presented" "context" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "loader"))
 (define libraries
@@ -51,6 +51,8 @@
     (cond
       [(string? r) (check-true (library-ok? r) who)]
       [(inside? r text-dir) (void)]
+      ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt.
+      [(inside? r (build-path package-dir "part")) (check-equal? (name-of p) "part" who)]
       [else
        (check-true (inside? r (build-path package-dir "private")) who)
        (check-true (< (or (index-of order (name-of r)) +inf.0) (or (index-of order (name-of p)) -1)) who)])))
