@@ -1,0 +1,360 @@
+#lang racket/base
+;; A changed text back into the document it was read from (docs/WORD-EDITOR.md, step 4). The text does not say all that is in the
+;; file, so nothing is written from the text alone. It is compared with what the document gives when it is read, and what differs
+;; is done to the document's own paragraphs, with the pieces that ops.rkt is made of. A paragraph that is the same stays the very one it was, and in a changed one all that was not
+;; touched stays: pictures, notes, fields, bookmarks and what this program knows nothing of.
+;;
+;; In this order, each on the document that the one before gave:
+;;   the words            paragraphs are told apart by 'word-paragraph, and words within them by a shortest edit script
+;;   paragraphs           their style, number and alignment
+;;   characters           their formatting
+;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
+;; reach a file.
+;;
+;; Only what differs from what the styles already say is written. Links, comments, tracked changes, spacing and tables are not
+;; written yet; a difference in one of those is passed over.
+(require racket/contract/base racket/list racket/string
+         "diff.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+(provide (contract-out
+          ;; An exn:fail:user says why it cannot be written.
+          [docx-with-text (-> docx? word-text? docx?)]))
+
+(define (cannot-write why)
+  (raise-user-error (string-append "This change cannot be saved in the Word document: " why ".")))
+
+(define (docx-with-text d wanted)
+  (with-handlers ([exn:fail:docx-op? (lambda (e) (cannot-write (regexp-replace #rx"^Rackmac cannot do that edit: " (exn-message e) "")))])
+    (call-with-id-source d
+      (lambda ()
+        (define want (read-in wanted))
+        (for/fold ([d d] [now (read-in (docx->text d))] #:result d) ([step (in-list (list with-words with-paragraphs with-characters))])
+          (define next (step d now want))
+          (cond [(eq? next d) (check-words now want step) (values d now)]
+                [else (define its (read-in (docx->text next)))
+                      (check-words its want step)
+                      (values next its)]))))))
+(define (check-words now want step)
+  (unless (string=? (content-string now) (content-string want))
+    (log-warning "rackmac-docx: the words after ~a are not those that are wanted" (object-name step))
+    (cannot-write "the words would not come out as they are here")))
+
+;; ---- a text, ready to be compared ---------------------------------------------------------------------
+
+;; string: with a #\vtab for each break inside a paragraph. by-key: key -> (listof (list from to value)), in order.
+;; marks: for each character what there is beside its letter that makes it another one, such as the field it is in, or #f.
+(struct content (string by-key marks lines))
+;; at: where its break is. id: 'word-paragraph, or #f.
+(struct line (from at id))
+
+(define (read-in t)
+  (define by-key (for/hash ([same (in-list (group-by third (word-text-settings t)))])
+                   (values (third (first same)) (for/list ([s (in-list (sort same < #:key first))]) (list (first s) (second s) (fourth s))))))
+  (define s (string-copy (word-text-string t)))
+  (for* ([r (in-list (hash-ref by-key 'word-break '()))] #:when (eq? (third r) 'line) [i (in-range (first r) (second r))]) (string-set! s i #\vtab))
+  (content s by-key (marks-of by-key (string-length s)) (lines-of s (places by-key 'word-paragraph))))
+
+;; place -> value, for a key that is on single characters.
+(define (places by-key key)
+  (for*/hasheqv ([r (in-list (hash-ref by-key key '()))] [i (in-range (first r) (second r))]) (values i (third r))))
+
+(define (marks-of by-key length)
+  (define marks (make-vector length #f))
+  (for* ([key (in-list '(word-field word-object link inserted deleted))] [r (in-list (hash-ref by-key key '()))])
+    (define said (cons key (if (eq? key 'word-object) (object-name-of (third r)) (third r))))
+    (for ([i (in-range (first r) (second r))]) (vector-set! marks i (cons said (or (vector-ref marks i) '())))))
+  marks)
+;; Which picture or note it is, without the bytes and words of it.
+(define (object-name-of value) (list (first value) (let ([detail (third value)]) (if (pair? detail) (first detail) detail))))
+
+(define (lines-of s ids)
+  (define length (string-length s))
+  (let loop ([i 0] [from 0] [lines '()])
+    (cond [(= i length) (reverse (if (< from length) (cons (line from length 'new) lines) lines))]
+          [(char=? (string-ref s i) #\newline) (loop (add1 i) (add1 i) (cons (line from i (hash-ref ids i #f)) lines))]
+          [else (loop (add1 i) from lines)])))
+
+(define (same-stretch? a from to b b-from b-to)
+  (and (= (- to from) (- b-to b-from))
+       (for/and ([i (in-range from to)] [j (in-naturals b-from)])
+         (and (char=? (string-ref (content-string a) i) (string-ref (content-string b) j))
+              (equal? (vector-ref (content-marks a) i) (vector-ref (content-marks b) j))))))
+
+;; ---- the words --------------------------------------------------------------------------------------
+
+;; Lines that go together: `was` are the document's, and the last of them stays; `is` what is there now.
+(struct group (was is))
+
+(define (with-words d now want)
+  (define changed
+    (filter (lambda (g) (not (and (= 1 (length (group-was g)) (length (group-is g)))
+                                  (let ([a (first (group-was g))] [b (first (group-is g))])
+                                    (same-stretch? now (line-from a) (line-at a) want (line-from b) (line-at b))))))
+            (groups now want)))
+  (cond
+    [(null? changed) d]
+    [else
+     (define paragraphs (for/hash ([p (in-list (all-paragraphs (docx-body d)))]) (values (para-id p) p)))
+     (define used (used-paragraph-ids d))
+     (define (new-id) (fresh-paragraph-id d used))
+     ;; id -> the paragraphs in its place
+     (define instead
+       (for*/fold ([h (hash)]) ([g (in-list changed)])
+         (define ids (map line-id (group-was g)))
+         (define its (for/list ([id (in-list ids)]) (hash-ref paragraphs id)))
+         (define new (edited its (edits now want g) new-id))
+         (for/fold ([h h]) ([id (in-list ids)]) (hash-set h id (if (equal? id (last ids)) new '())))))
+     (docx-with-body d (map-paragraphs (lambda (p) (hash-ref instead (para-id p) (list p))) (docx-body d)))]))
+
+;; A line that the document has not is part of the paragraph that comes after it, as its text was; after the last one, of that. Where
+;; paragraphs of the document are gone, they are in the group of the next that stays.
+(define (groups now want)
+  (define (stop) (cannot-write "a part of the document that is only shown was changed"))
+  (define known (for/hash ([l (in-list (content-lines now))] #:when (line-id l)) (values (line-id l) #t)))
+  (define (known? l) (and (line-id l) (hash-ref known (line-id l) #f)))
+  (define-values (made left before)
+    (for/fold ([made '()] [left (content-lines now)] [before '()]) ([l (in-list (content-lines want))])
+      (cond
+        [(known? l)
+         (define-values (gone from) (splitf-at left (lambda (o) (and (line-id o) (not (equal? (line-id o) (line-id l)))))))
+         (unless (and (pair? from) (line-id (first from))) (stop))
+         (values (cons (group (append gone (list (first from))) (reverse (cons l before))) made) (rest from) '())]
+        [(line-id l) (values made left (cons l before))]
+        [(and (null? before) (pair? left) (not (line-id (first left)))
+              (same-stretch? now (line-from (first left)) (line-at (first left)) want (line-from l) (line-at l)))
+         (values made (rest left) '())]
+        [else (stop)])))
+  (unless (null? left) (stop))
+  (reverse
+   (cond [(null? before) made]
+         [(or (null? made) (not (equal? (line-id (last (content-lines now))) (line-id (last (group-was (first made))))))) (stop)]
+         [else (cons (group (group-was (first made)) (append (group-is (first made)) (reverse before))) (rest made))])))
+
+;; What makes the one stretch into the other: (list from to string), in order, counted from the start of the group.
+(define (edits now want g)
+  (define-values (a0 a1) (values (line-from (first (group-was g))) (line-at (last (group-was g)))))
+  (define-values (b0 b1) (values (line-from (first (group-is g))) (line-at (last (group-is g)))))
+  (define script (diff (words now a0 a1) (words want b0 b1) #:key word-says #:most 1500))
+  ;; a stretch that differs: from to in one, from to in the other
+  (define stretches
+    (if script
+        (let-values ([(as bs) (values (list->vector (words now a0 a1)) (list->vector (words want b0 b1)))])
+          (for/fold ([done '()] [open #f] [a a0] [b b0] #:result (reverse (if open (cons open done) done))) ([o (in-list script)])
+            (case (first o)
+              [(equal) (values (if open (cons open done) done) #f (word-to (vector-ref as (second o))) (word-to (vector-ref bs (third o))))]
+              [(delete) (let ([a* (word-to (vector-ref as (second o)))])
+                          (values done (if open (list* (first open) a* (cddr open)) (list a a* b b)) a* b))]
+              [else (let ([b* (word-to (vector-ref bs (second o)))])
+                      (values done (if open (list (first open) (second open) (third open) b*) (list a a b b*)) a b*))])))
+        (list (list a0 a1 b0 b1))))
+  (for*/list ([s (in-list stretches)]
+              [t (in-value (apply trimmed now want s))]
+              #:unless (and (= (first t) (second t)) (= (third t) (fourth t))))
+    (list (- (first t) a0) (- (second t) a0) (substring (content-string want) (third t) (fourth t)))))
+
+;; Without the letters that are the same at both ends, so that no more is replaced than was typed.
+(define (trimmed now want a a* b b*)
+  (define (same? i j) (same-stretch? now i (add1 i) want j (add1 j)))
+  (define start (let loop ([k 0]) (if (and (< (+ a k) a*) (< (+ b k) b*) (same? (+ a k) (+ b k))) (loop (add1 k)) k)))
+  (define end (let loop ([k 0]) (if (and (< (+ a start k) a*) (< (+ b start k) b*) (same? (- a* k 1) (- b* k 1))) (loop (add1 k)) k)))
+  (list (+ a start) (- a* end) (+ b start) (- b* end)))
+
+;; A run of letters and digits, or one other character. says: what is compared.
+(struct word (says to))
+(define (words c from to)
+  (define s (content-string c))
+  (define marks (content-marks c))
+  (define (letter? i) (let ([ch (string-ref s i)]) (or (char-alphabetic? ch) (char-numeric? ch))))
+  (let loop ([i from] [made '()])
+    (cond
+      [(>= i to) (reverse made)]
+      [else
+       (define mark (vector-ref marks i))
+       (define end
+         (if (letter? i)
+             (let grow ([j (add1 i)]) (if (and (< j to) (letter? j) (equal? (vector-ref marks j) mark)) (grow (add1 j)) j))
+             (add1 i)))
+       (loop end (cons (word (cons (substring s i end) mark) end) made))])))
+
+;; ---- paragraphs that are edited -----------------------------------------------------------------------
+
+;; Neighbours as one text with a break between each two. From the last edit to the first, so that the places before stay right.
+(define (edited paragraphs edits new-id)
+  (for/fold ([ps paragraphs]) ([e (in-list (reverse edits))])
+    (with-inserted (without ps (first e) (second e)) (first e) (third e) new-id)))
+
+;; Which paragraph a place is in, and where in it.
+(define (place-in ps at)
+  (let loop ([ps ps] [i 0] [at at])
+    (define length (paragraph-length (first ps)))
+    (if (or (<= at length) (null? (rest ps))) (values i at) (loop (rest ps) (add1 i) (- at length 1)))))
+
+(define (without-part p from to)
+  (if (= from to) p (struct-copy para p [kids (delete-in-kids (para-kids p) '() from to (covered-fields (para-kids p) from to))])))
+;; Of paragraphs that become one the last stays, as the break that is left is its.
+(define (without ps from to)
+  (define-values (i a) (place-in ps from))
+  (define-values (j b) (place-in ps to))
+  (define p (list-ref ps i))
+  (define q (list-ref ps j))
+  (define one
+    (if (= i j)
+        (without-part p a b)
+        (let ([rest-of-q (without-part q 0 b)])
+          (struct-copy para rest-of-q [kids (append (para-kids (without-part p a (paragraph-length p))) (para-kids rest-of-q))]))))
+  (append (take ps i) (list one) (drop ps (add1 j))))
+
+(define (with-inserted ps at s new-id)
+  (define-values (i a) (place-in ps at))
+  (define-values (before from) (split-at ps i))
+  (define (typed p s) (if (string=? s "") p (struct-copy para p [kids (insert-into-kids (para-kids p) a (text->items s))])))
+  ;; from its last line to its first, each going in front of what was put in before it
+  (define pieces (reverse (string-split s "\n" #:trim? #f)))
+  (define made
+    (if (null? pieces)
+        (list (first from))
+        (for/fold ([done (list (typed (first from) (first pieces)))]) ([piece (in-list (rest pieces))])
+          (define-values (id paraId) (new-id))
+          (define-values (one two) (split-para (first done) a id paraId #:keep 'second))
+          (list* (typed one piece) two (rest done)))))
+  (append before made (rest from)))
+
+;; ---- how paragraphs and characters are formatted --------------------------------------------------------
+
+;; from to and the value that is wanted, where the two differ.
+(define (differences now want key)
+  (define-values (as bs) (values (hash-ref (content-by-key now) key '()) (hash-ref (content-by-key want) key '())))
+  (define edges (remove-duplicates (sort (append (map first as) (map second as) (map first bs) (map second bs)) <)))
+  (define (go-to rs at) (dropf rs (lambda (r) (<= (second r) at))))
+  (define (value-at rs at) (and (pair? rs) (<= (first (first rs)) at) (third (first rs))))
+  (if (null? edges)
+      '()
+      (for/fold ([as as] [bs bs] [found '()] #:result (reverse found)) ([from (in-list edges)] [to (in-list (rest edges))])
+        (define-values (as* bs*) (values (go-to as from) (go-to bs from)))
+        (define v (value-at bs* from))
+        (values as* bs* (if (equal? (value-at as* from) v) found (cons (list from to v) found))))))
+
+(define (with-each d changes)          ; id -> (para -> para)
+  (if (hash-empty? changes)
+      d
+      (docx-with-body d (replace-paragraphs (docx-body d) changes))))
+
+(define (with-paragraphs d now want)
+  (define f (docx-formatting d))
+  (define (its c) (for/list ([key (in-list '(word-style word-number align))]) (places (content-by-key c) key)))
+  (define-values (was is) (values (its now) (its want)))
+  (define (number-of v) (and v (list (first v) (second v))))
+  (with-each d
+    (for*/hash ([l (in-list (content-lines now))]
+                #:when (line-id l)
+                [said (in-value (for/list ([h (in-list is)]) (hash-ref h (line-at l) #f)))]
+                [says (in-value (for/list ([h (in-list was)]) (hash-ref h (line-at l) #f)))]
+                #:unless (and (equal? (first said) (first says)) (equal? (number-of (second said)) (number-of (second says)))
+                              (equal? (third said) (third says))))
+      (values (line-id l)
+              (lambda (p)
+                (let* ([p (if (equal? (first said) (first says)) p (styled p (first said)))]
+                       [p (if (equal? (number-of (second said)) (number-of (second says))) p (numbered f p (second said)))])
+                  (aligned f p (third said))))))))
+
+(define (with-property p name value) (struct-copy para p [ppr (set-ppr-property (para-ppr p) name value)]))
+(define (styled p id) (with-property p 'w:pStyle id))
+(define (numbered f p number)
+  (define (item name value) (x name (list (cons 'w:val value)) '()))
+  (cond
+    [number (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:ilvl (number->string (second number))) (item 'w:numId (first number)))))]
+    [else
+     (define bare (with-property p 'w:numPr #f))
+     ;; one that its style gives is taken away with the list 0
+     (if (member (hash-ref (paragraph-format f bare) 'num-id #f) '(#f "0")) bare (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:numId "0")))))]))
+(define (aligned f p wanted)
+  (define (its p) (alignment (hash-ref (paragraph-format f p) 'jc #f)))
+  (define bare (with-property p 'w:jc #f))
+  (cond [(equal? (its p) wanted) p]
+        [(equal? (its bare) wanted) bare]
+        [else (with-property p 'w:jc (case wanted [(center) "center"] [(end) "right"] [(justify) "both"] [else "left"]))]))
+
+(define character-keys '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
+
+(define (with-characters d now want)
+  (define f (docx-formatting d))
+  (define in-table (places (content-by-key now) 'ends))
+  (define lines (list->vector (content-lines now)))
+  ;; id -> (list from to key value table?) each, in the paragraph's own places
+  (define found
+    (for*/fold ([found (hash)]) ([key (in-list character-keys)] [r (in-list (differences now want key))])
+      (let loop ([i (line-index lines (first r))] [found found])
+        (define l (and (< i (vector-length lines)) (vector-ref lines i)))
+        (cond
+          [(or (not l) (>= (line-from l) (second r))) found]
+          [else
+           (define-values (from to) (values (max (first r) (line-from l)) (min (second r) (line-at l))))
+           (loop (add1 i)
+                 (if (and (line-id l) (< from to))
+                     (hash-update found (line-id l)
+                                  (lambda (its) (cons (list (- from (line-from l)) (- to (line-from l)) key (third r) (hash-has-key? in-table (line-at l))) its)) '())
+                     found))]))))
+  (with-each d
+    (for/hash ([(id its) (in-hash found)])
+      (values id (lambda (p)
+                   (for/fold ([p p]) ([c (in-list its)])
+                     (define (change r) (struct-copy run r [rpr (formatted f p r (third c) (fourth c) (fifth c))]))
+                     (struct-copy para p [kids (map-runs-in-kids (para-kids p) '() (first c) (second c) change)])))))))
+;; The line that a place is in.
+(define (line-index lines place)
+  (let loop ([low 0] [high (vector-length lines)])
+    (cond [(>= low high) low]
+          [else (define middle (quotient (+ low high) 2))
+                (if (< (line-at (vector-ref lines middle)) place) (loop (add1 middle) high) (loop low middle))])))
+
+;; A run's properties with one of the text's keys as it is wanted. When the run is so by its styles alone, nothing is said of it. What
+;; a table's style says is not known here, so in a table it is always said.
+(define (formatted f p r key wanted in-table?)
+  (define bare (without-key (run-rpr r) key))
+  (define (effective rpr)
+    (define found (assq key (run-properties (run-format f p (struct-copy run r [rpr rpr])))))
+    (and found (cdr found)))
+  (if (and (not in-table?) (equal? (effective bare) wanted)) bare (with-key bare key wanted)))
+
+(define (set-all rpr . names-and-values)
+  (let loop ([rpr rpr] [l names-and-values])
+    (if (null? l) rpr (loop (set-rpr-property rpr (first l) (second l)) (cddr l)))))
+(define (without-key rpr key)
+  (case key
+    [(bold) (set-all rpr 'w:b #f)]
+    [(italic) (set-all rpr 'w:i #f)]
+    [(underline) (set-all rpr 'w:u #f)]
+    [(strike) (set-all rpr 'w:strike #f 'w:dstrike #f)]
+    [(word-font) (with-fonts rpr '())]
+    [(word-size) (set-all rpr 'w:sz #f 'w:szCs #f)]
+    [(word-color) (set-all rpr 'w:color #f)]
+    [(word-highlight) (set-all rpr 'w:highlight #f 'w:shd #f)]
+    [(word-caps) (set-all rpr 'w:caps #f 'w:smallCaps #f)]
+    [(word-position) (set-all rpr 'w:vertAlign #f)]
+    [(word-hidden) (set-all rpr 'w:vanish #f)]))
+(define (with-key rpr key v)
+  (define on (if v #t "0"))
+  (define (digits hex) (string-upcase (substring hex 1)))
+  (case key
+    [(bold) (set-all rpr 'w:b on)]
+    [(italic) (set-all rpr 'w:i on)]
+    [(underline) (set-all rpr 'w:u (if v "single" "none"))]
+    [(strike) (if v (set-all rpr 'w:strike #t) (set-all rpr 'w:strike "0" 'w:dstrike "0"))]
+    [(word-font) (if v (with-fonts rpr (list (cons 'w:ascii v) (cons 'w:hAnsi v) (cons 'w:cs v))) rpr)]
+    [(word-size) (if v (let ([halves (number->string (round (* 2 v)))]) (set-all rpr 'w:sz halves 'w:szCs halves)) rpr)]
+    [(word-color) (set-all rpr 'w:color (if v (digits v) "auto"))]
+    [(word-highlight)
+     (define name (and v (for/first ([(name hex) (in-hash highlights)] #:when (equal? hex v)) name)))
+     (cond [name (set-all rpr 'w:highlight name)]
+           [v (set-all rpr 'w:shd (list '(w:val . "clear") '(w:color . "auto") (cons 'w:fill (digits v))))]
+           [else (set-all rpr 'w:highlight "none" 'w:shd '((w:val . "clear") (w:color . "auto") (w:fill . "auto")))])]
+    [(word-caps) (set-all rpr 'w:caps (if (eq? v 'all) #t "0") 'w:smallCaps (if (eq? v 'small) #t "0"))]
+    [(word-position) (set-all rpr 'w:vertAlign (case v [(super) "superscript"] [(sub) "subscript"] [else "baseline"]))]
+    [(word-hidden) (set-all rpr 'w:vanish on)]))
+
+;; The fonts for the scripts that the text has one for, with those that the run names for others kept.
+(define own-fonts '(w:ascii w:hAnsi w:cs w:asciiTheme w:hAnsiTheme w:cstheme))
+(define (with-fonts rpr attributes)
+  (define element (and rpr (x-kid rpr 'w:rFonts)))
+  (define others (if element (filter (lambda (a) (not (memq (car a) own-fonts))) (x-attrs element)) '()))
+  (define all (append attributes others))
+  (set-rpr-property rpr 'w:rFonts (and (pair? all) all)))

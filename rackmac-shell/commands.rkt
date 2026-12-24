@@ -27,7 +27,9 @@
   (unless (and then
                (call-service 'documents 'commit-one number base (text-change then edits)
                              (if typing? (hasheq 'label label 'typing? #t) (hasheq 'label label))))
-    (raise-user-error (format "~a: the document has moved on" label))))
+    (raise-user-error (if (= base (document-record-version record))
+                          "That part of the document cannot be changed here."      ; a change-filter refused it
+                          (format "~a: the document has moved on" label)))))
 
 ;; Not a value a person picks, so it has no parent among the types of things that can be shown.
 (define-presentation-type text-edits

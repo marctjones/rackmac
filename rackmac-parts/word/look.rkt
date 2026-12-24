@@ -126,23 +126,32 @@
   (values (max 1 (* factor wide)) (max 1 (* factor high))))
 (define (room-for detail scale) (let-values ([(w h) (size-of detail)]) (* 4 w h scale scale)))
 
+;; The pictures of the last document that was looked at, so that an edit reads none again: a picture's bytes -> (list size shown).
+(define read-before (hasheq))
+(define (shown-at detail w h scale)
+  (define size (list w h scale))
+  (define before (hash-ref read-before (fifth detail) #f))
+  (if (and before (equal? (first before) size)) (second before) (picture-shown (fifth detail) w h scale)))
+
 (define (word-pictures document)
   (define found
     (filter (lambda (p) (and (eq? (third p) 'word-object) (shows-picture? (fourth p)))) (property-set->list (document-properties document))))
   (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))
   (define scale (if fine? 2 1))
-  (define-values (made _room)
-    (for/fold ([made '()] [room most-kept]) ([p (in-list found)])
+  (define-values (made _room pictures)
+    (for/fold ([made '()] [room most-kept] [pictures (hasheq)]) ([p (in-list found)])
       (define value (fourth p))
       (define detail (third value))
       (define needs (room-for detail scale))
       (define-values (w h) (size-of detail))
-      (define shown (and (<= needs room) (picture-shown (fifth detail) w h scale)))
+      (define shown (and (<= needs room) (shown-at detail w h scale)))
       (define label (picture-words value detail))
       (values (cons (replace-range (first p) (second p)
                                    (if shown (inline-image shown #:width w #:height h #:description label) (one-line label)) #:style 'dim)
                     made)
-              (if shown (- room needs) room))))
+              (if shown (- room needs) room)
+              (hash-set pictures (fifth detail) (list (list w h scale) shown)))))
+  (set! read-before pictures)
   (decoration-set made))
 
 ;; ---- the headings -----------------------------------------------------------------------------------

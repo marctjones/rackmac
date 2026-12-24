@@ -1,0 +1,71 @@
+#lang racket/base
+;; A changed text back into its document (write.rkt): the words, their formatting, and what must stay.
+(require racket/list racket/string rackunit "../model.rkt" "../text.rkt" "../write.rkt" "../xml.rkt" "build.rkt")
+
+(define (p . inside) (string-append "<w:p>" (string-append* inside) "</w:p>"))
+(define (r s [properties ""]) (string-append "<w:r><w:rPr>" properties "</w:rPr><w:t xml:space=\"preserve\">" s "</w:t></w:r>"))
+(define (opened . paragraphs) (open-docx (make-package (doc-xml (string-append* paragraphs)))))
+(define (words d) (word-text-string (docx->text d)))
+(define (ids t) (for/list ([s (in-list (word-text-settings t))] #:when (eq? (third s) 'word-paragraph)) s))
+
+;; The document with from..to of its text replaced, as an editor would: what is said of the places after moves along.
+(define (typed d from to new)
+  (define t (docx->text d))
+  (define s (word-text-string t))
+  (define by (- (string-length new) (- to from)))
+  (define (moved at) (cond [(<= at from) at] [(>= at to) (+ at by)] [else from]))
+  (define settings
+    (for*/list ([x (in-list (word-text-settings t))] [a (in-value (moved (first x)))] [b (in-value (moved (second x)))] #:when (< a b)) (list* a b (cddr x))))
+  (define breaks (for/list ([c (in-string new)] [i (in-naturals from)] #:when (char=? c #\newline)) (list i (add1 i) 'word-paragraph 'new)))
+  (docx-with-text d (word-text (string-append (substring s 0 from) new (substring s to)) (append breaks settings))))
+
+(test-case "nothing changed gives the document itself"
+  (define d (opened (p (r "One")) (p (r "Two"))))
+  (check-eq? (docx-with-text d (docx->text d)) d))
+
+(test-case "typing changes its paragraph and leaves the others the very ones they were"
+  (define d (opened (p (r "One")) (p (r "Two"))))
+  (define after (typed d 3 3 " more"))
+  (check-equal? (words after) "One more\nTwo\n")
+  (check-eq? (second (docx-body after)) (second (docx-body d))))
+
+(test-case "a bookmark and a comment's range stay in a paragraph that is typed in"
+  (define d (opened (p (r "One ") "<w:bookmarkStart w:id=\"7\" w:name=\"here\"/>" (r "two") "<w:bookmarkEnd w:id=\"7\"/>" (r " three"))))
+  (define after (typed d 4 7 "2"))
+  (check-equal? (words after) "One 2 three\n")
+  (check-equal? (length (filter (lambda (k) (and (x? k) (memq (x-name k) '(w:bookmarkStart w:bookmarkEnd)))) (para-kids (first (docx-body after))))) 2))
+
+(test-case "Enter makes two paragraphs, and a deleted break one"
+  (define d (opened (p (r "One two")) (p (r "Three"))))
+  (check-equal? (words (typed d 3 4 "\n")) "One\ntwo\nThree\n")
+  (check-equal? (length (docx-body (typed d 3 4 "\n"))) 3)
+  (check-equal? (length (docx-body (typed d 7 8 " "))) 1))
+
+(test-case "text below the last paragraph is a new one"
+  (define d (opened (p (r "One"))))
+  (check-equal? (words (typed d 4 4 "Two\n")) "One\nTwo\n"))
+
+(test-case "words typed in a link are in the link"
+  (define d (opened (p "<w:hyperlink w:anchor=\"t\">" (r "link") "</w:hyperlink>")))
+  (define kids (para-kids (first (docx-body (typed d 2 2 "XX")))))
+  (check-equal? (length kids) 1)
+  (check-true (wrap? (first kids))))
+
+(test-case "bold on, and off where a style has it on"
+  (define d (opened (p (r "plain bold" ))))
+  (define t (docx->text d))
+  (define after (docx-with-text d (word-text (word-text-string t) (cons '(6 10 bold #t) (word-text-settings t)))))
+  (check-equal? (for/list ([s (in-list (word-text-settings (docx->text after)))] #:when (eq? (third s) 'bold)) (take s 2)) '((6 10)))
+  (define back (docx-with-text after (word-text (word-text-string t) (word-text-settings t))))
+  (check-false (for/or ([s (in-list (word-text-settings (docx->text back)))]) (eq? (third s) 'bold))))
+
+(test-case "alignment"
+  (define d (opened (p (r "One"))))
+  (define t (docx->text d))
+  (define after (docx-with-text d (word-text (word-text-string t) (cons '(3 4 align center) (word-text-settings t)))))
+  (check-not-false (member '(3 4 align center) (word-text-settings (docx->text after)))))
+
+(test-case "a part that is only shown cannot be changed"
+  (define d (opened (p (r "One")) "<w:sdt><w:sdtContent><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:sdtContent></w:sdt>" (p (r "Three"))))
+  (check-equal? (length (ids (docx->text d))) 2)
+  (check-exn exn:fail:user? (lambda () (typed d 5 5 "x"))))

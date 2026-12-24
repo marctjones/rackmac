@@ -126,7 +126,7 @@ A setting, for @tt{register!}. @tt{contract} says which values it may have, and 
 @tt{scopes} are the levels it may be set at: @tt{region}, @tt{document}, @tt{mode}, @tt{kind}, @tt{folder} and @tt{everywhere}. Without it, all of them.}
 
 @defproc[#:link-target? #f (make-text-kind [name symbol?] [#:doc doc string?] [#:parent parent symbol? 'text] [#:files files (listof string?) '()]
-                                           [#:examples examples (listof string?) '()] [#:empty empty string? ""]
+                                           [#:examples examples (listof string?) '()] [#:empty empty (or/c string? document?) ""]
                                            [#:decode decode (or/c #f (-> bytes? (or/c document? string?))) #f]
                                            [#:encode encode (or/c #f (-> document? (or/c #f bytes?) bytes?)) #f]
                                            [#:read-only? read-only? boolean? #f]) document-kind?]{

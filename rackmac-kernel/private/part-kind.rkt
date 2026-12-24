@@ -60,17 +60,17 @@
                           #:doc doc #:files files #:round-trip round-trip)))
   (struct-copy document-kind kind [methods methods]))
 ;; A kind whose values are texts, as Rackmac's own notes are: the documents and history parts, the text view and every command for a
-;; text work with it. empty, examples: strings.
+;; text work with it. examples: strings. empty: a string, or a document.
 ;;
 ;; Without decode and encode it is all data and its files are UTF-8, so none of the part's code stands between a text and its file. With
 ;; them the file is something else and its bytes are kept (value.rkt). decode: bytes -> document, or a string that says why the
-;; file cannot be shown. encode: (document bytes) -> bytes, from what was read, or #f for a document in no file yet; an unchanged one
-;; does not come to it. Both run as the part, with the time that loading has.
+;; file cannot be shown. encode: (document bytes) -> bytes, from what was read, or #f for a document in no file yet, or
+;; a string that says why it cannot be written; an unchanged one does not come to it. Both run as the part, with the time that loading has.
 (define (make-text-kind name #:doc doc #:parent [parent 'text] #:files [files '()] #:examples [examples '()] #:empty [empty ""]
                         #:decode [decode #f] #:encode [encode #f] #:read-only? [read-only? #f])
   (unless (eq? (and decode #t) (and encode #t)) (raise-arguments-error 'make-text-kind "decode and encode go together" "kind" name))
   (define (kernels proc) (owned kernel-owner 'data proc))
-  (define (text s) (make-document (string->rope s)))
+  (define (text s) (if (string? s) (make-document (string->rope s)) s))
   (make-document-kind name #:parent parent #:doc doc #:files files
                       #:value/c (kernels (lambda (v) (document? v)))
                       ;; bare, so that registering the kind makes them the part's
