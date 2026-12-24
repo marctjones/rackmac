@@ -29,7 +29,7 @@
   (add-view-command! 'actual-size "&Actual Size" "Shows each of the picture's pixels as one of the window's." 1 30 "Mod+0")
   (add-view-command! 'fit-picture "&Fit to Window" "Shows the whole picture." 'fit 40)
   (register! 'menu 'picture (menu-title "&Picture" 25) #:scope here)
-  (add-change! 'crop-picture "&Crop" "Puts a frame on the picture. Drag its sides, then press Enter to keep what is inside." start-crop! 10 10)
+  (add-change! 'crop-picture "&Crop" "Puts a frame on the picture, to keep only what is inside." start-crop! 10 10)
   (add-change! 'turn-picture-left "Turn &Left" "Turns the picture a quarter to the left." (turn -1 "Turn Left") 20 10)
   (add-change! 'turn-picture-right "Turn &Right" "Turns the picture a quarter to the right." (turn 1 "Turn Right") 20 20)
   (add-change! 'resize-picture "Re&size\u2026" "Gives the picture another number of pixels, in the same shape." resize! 30 10

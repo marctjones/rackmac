@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A picture that is cropped, turned and resized through the app, whose window is not on the screen: what shows, Undo, and the file. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/main.rkt" [document-save! save!])
+         (only-in "../../rally/main.rkt" [document-save! save!] offer-recovery!)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels picture-size read-picture render-picture write-picture)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible?)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
@@ -167,6 +167,7 @@
   (define tiff (bytes-append #"MM\0*\0\0\0\b\0\1\1\22\0\3\0\0\0\1\0\6\0\0\0\0\0\0"))
   (define said (bytes-append #"Exif\0\0" tiff))
   (define photo (bytes-append (subbytes jpeg 0 2) #"\377\341" (integer->integer-bytes (+ 2 (bytes-length said)) 2 #f #t) said (subbytes jpeg 2)))
+  (check-equal? (picture-extent photo) '(80 . 160))
   (define view (opened "photo.jpg" photo))
   (check-equal? (shown-size view) '(80 160))
   (void (run! view 'turn-picture-right))
@@ -199,6 +200,32 @@
   (turns)
   (void (answering "OK" (save! (file-of view))))
   (check-equal? (file->bytes (file "damaged.png")) damaged)
+  (close-all!))
+
+;; The copy of the work is what a recovered picture is read from, so the original is only in the file.
+(test-case "a turn that a crash interrupted is recovered, and its first save keeps the original too"
+  (define its (write-picture (two-colours 120 60)))
+  (define path (put! "crashed.png" its))
+  (run-until-ready person "turn" (path->string path))
+  (check-equal? (file->bytes path) its)
+  (answering "Recover" (offer-recovery! application-name recover-file!))
+  (define view (last (open-views)))
+  (check-equal? (shown-size view) '(60 120))
+  (check-false (member its (kept-copies)))
+  (save! (file-of view))
+  (check-equal? (file-size-of "crashed.png") '(60 120))
+  (check-not-false (member its (kept-copies)))
+  (close-all!))
+
+;; Skia reads what there is of a file that ends too early, and says nothing.
+(test-case "a file that is cut off is changed as it shows, and the file as it was is kept"
+  (define cut-off (subbytes png 0 60))
+  (define view (opened "cut-off.png" cut-off))
+  (check-equal? (shown-size view) '(160 80))
+  (void (run! view 'turn-picture-right))
+  (save! (file-of view))
+  (check-equal? (file-size-of "cut-off.png") '(80 160))
+  (check-not-false (member cut-off (kept-copies)))
   (close-all!))
 
 (test-case "nothing failed in the background" (check-equal? (remove* refusals (failures)) failures-before))

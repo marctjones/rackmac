@@ -120,7 +120,11 @@
 (define (write-record! record path)
   (define from (document-record-origin record))
   (define made (document->bytes (kind-named (document-record-kind record)) (document-record-value record) from))
-  (when (and from (not (own? path)) (not (equal? made (origin-bytes from)))) (keep-original! path (origin-bytes from)))
+  (when (and from (not (own? path)))
+    ;; recovered work was read from its copy, and the original is still in the file
+    (define original
+      (cond [(document-record-saved-version record) (origin-bytes from)] [(file-exists? path) (file->bytes path)] [else #f]))
+    (when (and original (not (equal? made original))) (keep-original! path original)))
   (save-file! path made))
 
 ;; The file as it was read is kept in Rackmac's own folder before it is written over, once for each content: for pictures by Marc's decision (#747), and for

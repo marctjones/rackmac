@@ -42,7 +42,9 @@
 (define (picture-writable? bytes) (and (memq (picture-format bytes) '(png jpeg)) #t))
 (define read-shown-picture
   (kernels-own (lambda (bytes [change no-change])
-                 (elsewhere 'read-picture #:parallel? #f (lambda () (shown-of (changed-picture (read-whole bytes) change)))))))
+                 (elsewhere 'read-picture #:parallel? #f (lambda ()
+                                                             (picture-extent bytes)      ; so that no command has to look
+                                                             (shown-of (changed-picture (read-whole bytes) change)))))))
 ;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
 (define written (make-weak-hasheq))
 (define write-changed-picture
