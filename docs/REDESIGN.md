@@ -175,7 +175,13 @@ installation. A part with `full` can reach them by force; the design gives no wa
 three rules are kept at the one place where a part is entered, and #918, #919, #936 and #937 are closed by them. Different from the text above, or new:
 
 - `start` is given a hash from the whole request, such as `(documents read)`, to its grant: one part may have several of one kind, so a symbol did not do as the key.
-- A door asks whether the running part holds the grant. A grant is not passed as an argument yet, because the doors that need it, for files and the rest, are not built.
+- **The doors for files, folders, the network, programs, the environment, the clipboard and other programs take the grant as their first argument**, and ask nothing about who calls: whoever has the value
+  may use it ([KERNEL.md](KERNEL.md) §9.5). For what is inside Rackmac, such as calling a command, the kernel asks whether the running part holds the grant.
+- A grant can be narrowed: from a folder to one file or folder in it, for a command that takes no more than that. The narrower one ends with the wider one.
+- One grant of a loaded part can be taken back. What was opened with it is closed. What the part registered with it before stays until the part ends.
+- What is never given is asked at each use of a door and not when a folder is approved. So a part may be given a whole home folder and still not reach the approvals in it.
+- What may take long (the network, a program, the clipboard) a part may do only on a thread of its own, so that no key waits for it.
+- A shipped part's approval is its manifest: it is in a folder that no part can write, and only what is in that folder counts as shipped.
 - The callee is told who called by the kernel (`current-caller`, `caller-holds?`), on the thread of the call only.
 - A handle for one document is passed as the first argument, and having it is the access. It names the operations it is good for.
 - Whoever has a name first has it. In another scope, too, it takes the grant to replace it.
@@ -183,9 +189,10 @@ three rules are kept at the one place where a part is entered, and #918, #919, #
 - A box or a hash that can still change may not cross.
 - A service declares, for each operation, what calling it takes and whether the call is kept in a trial.
 
-**Not built:** the doors for `file`, `folder`, `network`, `program`, `environment`, `clipboard-read` and `open-with-system`; `view elements`, `observe-input` and `full`, which can be
-asked for and approved and then do nothing; the prompt; taking back one grant of a loaded part; services that a part declares; a part's own commits, which come
-with the documents part. The loader does not write the kernel's file: whoever asks the person does. The shell's code is not parts yet and is held to nothing.
+**Not built:** `view elements`, `observe-input` and `full`, which can be
+asked for and approved and then do nothing; the prompt, though the kernel has what it asks and takes the answer (KERNEL.md §9.6); asking when a part first needs something, in place of before it is
+loaded; a folder of a part's own for its data; services that a part declares; a part's own commits, which come
+with the documents part. The shell's code is not parts yet and is held to nothing.
 None of this has been tested.
 
 ### 3.5 Compartments
@@ -337,7 +344,9 @@ When a cost is worth removing, the remedies are tried in this order, and each is
 **As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.3 and §10.3).** Stop ends a part's code at once and does not wait for it to answer a break; it also ends the
 threads the part started in that run. After the loop's thread was killed, nothing it had called can still commit. No parallel thread is under an owner's
 custodian, so ending a part, and its memory limit, cannot meet rally #396. Taking back what a command committed is the kernel's for its own store, and
-is asked of the documents part for its documents, whose cell has the same fence (3.12). **Not built:** safe mode, and turning off at the next start the part that hung the window. None of this has been tested.
+is asked of the documents part for its documents, whose cell has the same fence (3.12). **Safe mode** is built in the kernel (KERNEL.md §9.6): it is said before any part is loaded,
+and then the loader refuses all but the shipped parts, whoever asks. The app has no way to start in it yet, since nothing of the shell is a part. **Not built:** turning off at the next start the
+part that hung the window. None of this has been tested.
 
 ### 3.8 One text, with the objects in it
 

@@ -1,0 +1,56 @@
+#lang racket/base
+;; Loading the parts at a start (docs/REDESIGN.md §3.3, §3.7): the shipped ones, then those the person approved, with the
+;; provider the person chose for each service. In safe mode the shipped ones, and nothing that the person approved or chose.
+(require "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
+         "register.rkt" "registry.rkt" "service.rkt")
+(provide load-parts!)
+
+;; Paths, each loaded in its turn: a part that others call while they start comes before them. Gives the parts that are loaded,
+;; and a question for each that is not approved, for the window to ask. One that fails is reported and stops no other.
+(define (load-parts! shipped #:person [person '()] #:installed [installed '()])
+  (unless (current-home) (raise-refused "load-parts!: set-kernel-home! comes first"))
+  (define safe? (safe-mode?))
+  (define-values (file problem) (if safe? (values empty-kernel-file #f) (read-kernel-file (home-file (current-home)))))
+  (when problem (say! 'the-kernel-file (format "nothing that was approved is loaded: ~a" problem) #f))
+  (collect-garbage 'minor)   ; memory is owed from loading the kernel, and a large collection would come in the middle
+  (define (outcomes paths from)
+    (for/list ([p (in-list paths)]) (load-or-ask p from file)))
+  (define all (append (outcomes shipped 'shipped)
+                      (if safe? '() (append (outcomes installed 'installed) (outcomes person 'person)))))
+  (values (filter part? all) (filter question? all)))
+
+;; A part, a question, or #f when it failed.
+(define (load-or-ask path from file)
+  (with-handlers ([exn:fail? (lambda (e) (say! path (exn-message e) e) #f)])
+    (define full (simplify-path (path->complete-path path)))
+    (define written (read-part-source full))
+    (define approval (kernel-file-approval file (part-source-hash written)))
+    (cond
+      [(or approval (eq? from 'shipped))
+       (define p (load-source! full written #:from from #:approval (and (not (eq? from 'shipped)) approval)))
+       (appoint-for-services! p file)
+       p]
+      [else (source-question file full written)])))
+
+;; A service with a cell has one provider: the person's choice, or a shipped part until that is loaded. Neither is on trial, since
+;; only one that was accepted is in the file. The shipped part is also the one that is brought when nobody provides it.
+(define (appoint-for-services! p file)
+  (define o (part-owner p))
+  (for* ([request (in-list (map provided->request (part-manifest-provides (part-declaration p))))]
+         [service (in-value (cadr request))]
+         #:when (has-cell? service))
+    (define shipped? (eq? (owner-from o) 'shipped))
+    (when shipped? (ship-provider! service (owner-id o) (lambda () (shipped-owner o))))
+    (when (or (eq? (kernel-file-provider file service) (owner-id o))
+              (and shipped? (not (appointed-provider service))))
+      (with-handlers ([exn:fail? (lambda (e) (say! service (exn-message e) e))])
+        (appoint-provider! o service #:on-trial? #f)))))
+;; The shipped part as it is loaded now, or loaded again when it was ended.
+(define (shipped-owner o)
+  (or (for/first ([x (in-list (loaded-owners))] #:when (and (same-owner? x o) (eq? (owner-from x) 'shipped))) x)
+      (part-owner (load-part! (owner-source o) #:from 'shipped))))
+(define (has-cell? service)
+  (define e (newest-entry (current-registry) 'service-slot service))
+  (and e (service-slot-cell (entry-value e)) #t))
+
+(define (say! subject message detail) (report! (report 'load-failed kernel-owner subject message detail)))

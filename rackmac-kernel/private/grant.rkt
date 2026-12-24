@@ -2,18 +2,30 @@
 ;; Grants (docs/REDESIGN.md §3.4): one thing a part may do. A request is plain data, as a manifest writes it; a grant is the
 ;; value that the kernel makes of it once the person approved it. No grant, no access.
 (require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt")
-(provide grant? grant-request grant-live? make-grants known-request? provided->request
+(provide grant? grant-request grant-live? grant-holder grant-custodian grant-within
+         make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? provided->request written-path
          holds? need! name-request
          make-handle handle? handle-service handle-value handle-opens?)
 
-;; custodian: the part's, so that a grant ends with the part it was given to, whoever holds the value then.
-(struct grant (request holder custodian) #:authentic #:sealed
+;; holder: the id of the owner it was made for, for messages; whoever has the value may use it. custodian: the grant's own,
+;; below the part's. So a grant ends with the part it was given to, whoever holds the value then; and what a door opened with
+;; it ends with the grant. within: the folder that a grant narrowed from a folder's has to stay in, or #f.
+(struct grant (request holder custodian within) #:authentic #:sealed
   #:property prop:custom-write (lambda (g port mode) (fprintf port "#<grant:~s>" (grant-request g))))
 (define (grant-live? g) (not (custodian-shut-down? (grant-custodian g))))
 
 ;; ---- requests -------------------------------------------------------------------------------------
 
-(define (full-path? v) (and (string? v) (absolute-path? v) (equal? (path->string (simplify-path v #f)) v)))
+;; The path that a request writes, or #f: a complete one, or one in the person's own folder as "~/Documents/Invoices", since a
+;; part does not know whose computer it is on.
+(define (written-path v)
+  (cond [(not (and (string? v) (path-string? v))) #f]
+        [(regexp-match #rx"^~/(.+)$" v)
+         => (lambda (m)
+              (and (relative-path? (cadr m)) (andmap path? (explode-path (cadr m)))
+                   (build-path (find-system-path 'home-dir) (cadr m))))]
+        [else (and (complete-path? v) (equal? (path->string (simplify-path v #f)) v) (string->path v))]))
+(define (full-path? v) (and (written-path v) #t))
 ;; What can be named: a kind of registry entry, and the entry's key as data.
 (define (name? v) (match v [(list (? symbol?) (or (? symbol?) (? string?))) #t] [_ #f]))
 (define (known-request? v)
@@ -46,7 +58,17 @@
 ;; What was asked for and approved. An approval gives nothing that the manifest does not ask for.
 (define (make-grants asked approved holder custodian)
   (for/hash ([q (in-list (remove-duplicates (append for-everyone (filter (lambda (q) (member q approved)) asked))))])
-    (values q (grant q holder custodian))))
+    (values q (make-grant q holder custodian))))
+(define (make-grant q holder custodian) (grant q holder (make-custodian custodian) #f))
+;; One that gives less than g does and ends with it.
+(define (narrow-grant g q within) (grant q (grant-holder g) (make-custodian (grant-custodian g)) within))
+
+;; What was opened with the grant is closed, and no door takes it any more.
+(define (revoke-grant! g) (custodian-shutdown-all (grant-custodian g)))
+;; Whether the owner had it.
+(define (take-back-grant! o q)
+  (define g (hash-ref (owner-grants o) q #f))
+  (and g (grant-live? g) (begin (revoke-grant! g) #t)))
 
 ;; The requests that each give at least this much.
 (define (enough-for q)
@@ -58,7 +80,7 @@
 ;; Whether the owner may do what the request says. Who is not held to a list may do anything.
 (define (holds? o q)
   (or (not (held? o))
-      (and q (for/or ([enough (in-list (enough-for q))]) (hash-has-key? (owner-grants o) enough)))))
+      (and q (for/or ([enough (in-list (enough-for q))]) (let ([g (hash-ref (owner-grants o) enough #f)]) (and g (grant-live? g)))))))
 ;; doing: what it tried, for the message.
 (define (need! o q doing)
   (unless (holds? o q)

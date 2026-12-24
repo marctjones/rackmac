@@ -1,0 +1,110 @@
+#lang racket/base
+;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
+;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
+(require racket/list racket/match
+         "ambient.rkt" "cell.rkt" "errors.rkt" "home.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+(provide (struct-out question) part-question source-question request-words answer-question!
+         approvals-now withdraw-approval! keep-provider! forget-provider! home-kernel-file)
+
+;; part: its id. hash: of the content that is asked about. requests: what it asks for. before: which of these were approved for
+;; other content of a part with this id, so that a prompt can show what is new.
+(struct question (part path hash requests before) #:transparent #:sealed)
+
+;; The question to ask before the part can be loaded, or #f when this very content was approved. Also for a part that asks for
+;; nothing: a file that something else put there is not run unasked.
+(define (part-question path)
+  (source-question (home-kernel-file) (simplify-path (path->complete-path path)) (read-part-source path)))
+(define (source-question f path source)
+  (define hash (part-source-hash source))
+  (define manifest (part-source-manifest source))
+  (define id (part-manifest-id manifest))
+  (define requests (remove-duplicates (requests-of manifest)))
+  (define given (append-map approval-grants (filter (lambda (a) (eq? (approval-part a) id)) (all-approvals f))))
+  (and (not (kernel-file-approval f hash))
+       (question id path hash requests (filter (lambda (q) (member q given)) requests))))
+
+;; The person's answer: which of the requests the part is given. It is loaded with those, and a part that is loaded already is
+;; not changed. A person who wants none of the part does not answer.
+(define (answer-question! q approved)
+  (only-kernel 'answer-question!)
+  (when (safe-mode?) (raise-refused "answer-question!: in safe mode no part but the shipped ones is loaded or approved"))
+  (for ([r (in-list approved)])
+    (unless (member r (question-requests q)) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" (question-part q) "request" r)))
+  (define a (make-approval (question-hash q) (question-part q) approved))
+  (change-file! (lambda (f) (kernel-file-approve f a)))
+  a)
+
+(define (approvals-now) (sort (all-approvals (home-kernel-file)) symbol<? #:key approval-part))
+;; The part is asked about again before it is loaded the next time. In safe mode too: it is a way back.
+(define (withdraw-approval! a)
+  (only-kernel 'withdraw-approval!)
+  (change-file! (lambda (f) (kernel-file-withdraw f (approval-hash a)))))
+
+;; The person accepts the provider that a service has, which ends its trial, and only then is it written: until then a start has
+;; the one from before (REDESIGN.md §3.12). This is the one place that writes a provider.
+(define (keep-provider! service)
+  (only-kernel 'keep-provider!)
+  (when (safe-mode?) (raise-refused "keep-provider!: safe mode always has the shipped parts"))
+  (define o (or (appointed-provider service) (raise-refused "nothing provides the service ~a yet" service)))
+  (accept-provider! service)
+  (change-file! (lambda (f) (kernel-file-provide f service (and (not (eq? (owner-from o) 'shipped)) (owner-id o))))))
+;; The next start has the shipped part again. In safe mode too.
+(define (forget-provider! service)
+  (only-kernel 'forget-provider!)
+  (change-file! (lambda (f) (kernel-file-provide f service #f))))
+
+(define (only-kernel who) (when (held? (current-owner)) (raise-refused "~a: ~a may not" who (owner-id (current-owner)))))
+
+;; ---- the file ------------------------------------------------------------------------------------
+
+(define (kernel-file-path) (home-file (or (current-home) (raise-refused "set-kernel-home! has not said where the kernel's file is"))))
+(define (home-kernel-file)
+  (define-values (f _problem) (read-kernel-file (kernel-file-path)))
+  f)
+
+;; By one thread of the kernel's at a time, which goes on when whoever asked is ended.
+(define changing (make-semaphore 1))
+(define (change-file! f)
+  (define path (kernel-file-path))
+  (define outcome (make-channel))
+  (define asker (current-thread))
+  (define (change)
+    (with-handlers ([exn:fail? values])
+      (define-values (old _problem) (read-kernel-file path))
+      (write-kernel-file! path (f old))))
+  (call-in-kernel
+   (lambda ()
+     (thread (lambda ()
+               (define result (call-with-semaphore changing change))
+               (sync (channel-put-evt outcome result) (thread-dead-evt asker))))))
+  (define result (channel-get outcome))
+  (when (exn? result) (raise result))
+  (void))
+
+;; ---- in words ------------------------------------------------------------------------------------
+
+;; What saying yes to a request allows, for the person.
+(define (request-words q)
+  (define (named n) (format "~a ~a" (car n) (cadr n)))
+  (define (reads mode) (if (eq? mode 'read) "Read" "Read and change"))
+  (match q
+    [(list 'file path mode) (format "~a the file ~a" (reads mode) path)]
+    [(list 'folder path mode) (format "~a everything in the folder ~a" (reads mode) path)]
+    [(list 'network host port) (format "Connect to ~a (port ~a) and send it anything it can see" host port)]
+    [(list 'program path) (format "Run the program ~a, which can do all that you can" path)]
+    [(list 'environment name) (format "Read the environment variable ~a" name)]
+    ['(clipboard-read) "Read what you copied, in any program"]
+    ['(open-with-system) "Open links and files in other programs"]
+    ['(documents titles) "See the names of your open documents"]
+    ['(documents read) "Read every open document"]
+    ['(documents change) "Read and change every open document"]
+    ['(provide documents) "Keep all your open documents. A fault in it can damage them; the copy from before stays until you accept it"]
+    ['(provide history) "Keep all that you can undo. The copy from before stays until you accept it"]
+    [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]
+    [(list 'replace n) (format "Replace the ~a" (named n))]
+    [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
+    [(list 'call n) (format "Use the ~a" (named n))]
+    ['(view data) "Show a panel of its own"]
+    ['(view elements) "Draw its own controls. If it hangs, the window hangs, and Stop cannot end it"]
+    ['(observe-input) "See everything you type"]
+    ['(full) "Full access. Rackmac cannot hold this part to its list"]))

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; The loader: a part, read as data, compiled and run in a compartment of its own with the grants it was approved for
 ;; (docs/REDESIGN.md §3.3 to §3.5), and the kernel's file of approvals.
-(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt")
+(require racket/contract/base "private/ambient.rkt" "private/grant.rkt" "private/home.rkt" "private/kernel-file.rkt" "private/loader.rkt" "private/part.rkt"
+         "private/question.rkt" "private/start.rkt")
 
 (provide
  (contract-out
@@ -27,6 +28,23 @@
   [approval-hash (-> approval? string?)]
   [approval-part (-> approval? symbol?)]
   [approval-grants (-> approval? list?)]
+  [set-kernel-home!
+   (->* (#:file path-string? #:shipped path-string?)
+        (#:kept-in (or/c #f path-string?) #:never (listof path-string?) #:safe? boolean?)
+        void?)]
+  [safe-mode? (-> boolean?)]
+  [load-parts!
+   (->* ((listof path-string?)) (#:person (listof path-string?) #:installed (listof path-string?))
+        (values (listof part?) (listof question?)))]
+  [struct question ([part symbol?] [path path?] [hash string?] [requests (listof known-request?)] [before (listof known-request?)])
+    #:omit-constructor]
+  [part-question (-> path-string? (or/c #f question?))]
+  [request-words (-> known-request? string?)]
+  [answer-question! (-> question? (listof known-request?) approval?)]
+  [approvals-now (-> (listof approval?))]
+  [withdraw-approval! (-> approval? void?)]
+  [keep-provider! (-> symbol? void?)]
+  [forget-provider! (-> symbol? void?)]
   [read-part-manifest (-> path-string? (values part-manifest? string?))]))
 
 ;; What a part asks for, and the hash that an approval of it names, without running anything of it.

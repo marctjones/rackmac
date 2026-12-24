@@ -86,8 +86,16 @@
       [(document) (eqv? (scope-value s) number)]
       [(kind) (memq (scope-value s) (kind-ancestors document-kind r))]
       [else #f]))
-  (for/fold ([values '()]) ([e (in-list (entries-of r kind))] #:when (applies? (entry-scope e)))
+  (define idle (replaced-providers r))
+  (for/fold ([values '()]) ([e (in-list (entries-of r kind))] #:when (and (applies? (entry-scope e)) (not (memq (entry-owner e) idle))))
     (cons (cons (owner-id (entry-owner e)) (entry-value e)) values)))
+;; The parts that offer a service with a cell and are not the ones that provide it, such as a shipped one while another is in its
+;; place. They have nothing to do with what the service tells.
+(define (replaced-providers r)
+  (for*/list ([e (in-list (entries-of r 'service))]
+              [cell (in-value (service-slot-cell (entry-value (newest-entry r 'service-slot (entry-key e)))))]
+              #:when (and cell (not (eq? (cell-provider cell) (entry-owner e)))))
+    (entry-owner e)))
 ;; Calls one of them. One that fails is reported and gives `otherwise`, so that it stops neither the others nor the caller.
 (define (call-registered r otherwise . arguments)
   (with-handlers ([exn:fail:kernel:owner? (lambda (_) otherwise)]   ; reported

@@ -8,12 +8,15 @@
 (require (for-syntax racket/base)
          (only-in "../private/compartment.rkt" start-work)
          "../private/part-doors.rkt"
+         "../private/doors.rkt"
          ;; Required so that they are there to be attached to a part's namespace with this module.
          (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt")
          (only-in "text.rkt") (only-in "undo.rkt") (only-in "documents.rkt") (only-in "data.rkt"))
 (provide (rename-out [#%plain-module-begin #%module-begin] [part-require require])
          ;; What the kernel gives: names, services, commands, grants (REDESIGN.md §3.4).
          (all-from-out "../private/part-doors.rkt")
+         ;; What is outside Rackmac, each with its grant.
+         (all-from-out "../private/doors.rkt")
          provide struct-out all-defined-out rename-out except-out
          #%app #%datum quote quasiquote unquote unquote-splicing
          define define-values lambda λ case-lambda let let* letrec let-values let*-values letrec-values
@@ -49,6 +52,8 @@
          char-upcase char-downcase char->integer integer->char
          format printf display displayln write writeln newline
          open-output-string get-output-string open-input-string read-line read-char peek-char read-string eof
+         ;; for the ports of a connection, which only network-connect gives
+         read-bytes read-bytes-line write-string write-bytes flush-output close-input-port close-output-port
          regexp pregexp regexp-quote regexp-match regexp-match* regexp-match? regexp-match-positions regexp-match-positions*
          regexp-replace regexp-replace* regexp-split
          ;; vectors, hashes, boxes, bytes

@@ -1,7 +1,9 @@
 # Trust: layers, the manifest, consent and the capability broker
 
 _Replaced in part on 2026-12-24 (DECISIONS.md, entry 22): there are no layers any more. Every part is held to its grants, whoever wrote it: [REDESIGN.md](REDESIGN.md) §3.3 to §3.5, and
-[KERNEL.md](KERNEL.md) §9 for what is built. Where this page says "confined", read "a part"; §3, §4, §6 and §7 no longer hold, and `extension.rktd` is now `part.rktd`._
+[KERNEL.md](KERNEL.md) §9 for what is built. The doors of §9.3 and the paths of §9.5 are built as [KERNEL.md](KERNEL.md) §9.5 says,
+with these differences: a request may name a folder that holds something of Rackmac's own, which is then refused at each use; asking when a door is first used, and a data folder for each part (§9.2), are
+not built. Where this page says "confined", read "a part"; §3, §4, §6 and §7 no longer hold, and `extension.rktd` is now `part.rktd`._
 
 _Status: signed by the owner on 2026-12-21 at 15:52 UTC (#874), together with [SECURITY.md](../SECURITY.md). It
 specifies concept 6 of [ARCHITECTURE.md](ARCHITECTURE.md), "Layers of trust", for the new kernel. The kernel's part

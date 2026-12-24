@@ -50,7 +50,7 @@ rackmac-kernel/
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
-  loader.rkt          ; 6  loading a part in its compartment (§9.4)
+  loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
@@ -63,13 +63,13 @@ rackmac-kernel/
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
 ([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
-repository). **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
+repository). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
-presentable, value, transaction, registry, resolve, invoker, compartment, part, register, kinds, presentation type, store,
-hook, command, loop, task, loader. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
+presentable, value, transaction, registry, resolve, invoker, compartment, register, home, places, kinds, presentation type, store,
+hook, command, loop, task, doors, part, question, loader, start (the list has them all). Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -821,6 +821,8 @@ against the slot's contract at `register!`.
 
 #### 7.6.2 The write primitive
 
+_Built on 2026-12-24 as `file-write!` (§9.5), which raises when it fails. It does not flush to the disk before the rename, and has no replace call of its own on Windows (#865)._
+
 Writing a file is the one piece of I/O the kernel owns, because recovery and save depend on it being right.
 
 | Binding | Contract | Tier |
@@ -1035,7 +1037,9 @@ kernel makes of a request that the manifest asks for *and* the approval of that 
 | `owner?`, `owner-id`, `owner-from`, `owner-source`, `owner-requests` | | E |
 | `current-owner` | `(-> owner?)` | E: read-only; there is no exported parameter to set it |
 | `holds?` | `(-> owner? request? boolean?)` | E |
-| `request?`, `grant?`, `grant-request` | | E: a grant's constructor is not exported |
+| `request?`, `grant?`, `grant-request`, `grant-live?` | | E: a grant's constructor is not exported |
+| `make-grant` | `(->* (request?) (#:for (or/c #f owner?)) grant?)` | S: for what the person picked, such as a file in a dialog, to pass to a command. It ends with that owner |
+| `revoke-grant!`, `take-back-grant!` | `(-> grant? void?)`, `(-> owner? request? boolean?)` | S: takes back one grant; the second the one that an owner was given |
 | `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: what the person set 3 > the person's parts 2 > installed ones 1 > shipped ones and the kernel 0 |
 | `turned-off?`, `turn-on!` | `(-> symbol? ...)` | S: the third missed deadline, or the memory limit, turned the part off; it is not loaded again before it is turned on |
 
@@ -1136,6 +1140,55 @@ With a minor collection of 0.8 ms first, thirty parts took 33 to 35 ms in a new 
 
 The collection is owed from loading the kernel: plain allocation in its place sets off the same one. Whoever loads the shipped parts at the start should ask for a
 minor collection first. It is not known whether the large one is then avoided or only comes later.
+
+### 9.5 Doors to what is outside
+
+`private/doors.rkt`, for a part. Each takes the grant first, and whoever has the value may use it: a command that writes a file declares an argument of the type
+`file-to-write-type` and is handed the file. There is no door that takes a path.
+
+| Door | Grant | |
+|---|---|---|
+| `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
+| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it and renamed; keeps the permissions |
+| `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
+| `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
+| `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
+| `(program-run g arguments #:input #:in #:within-ms)` | `(program <path>)` | Exit code, output, errors. No shell. Ended after 60 s unless told otherwise |
+| `(environment-read g)` | `(environment <name>)` | A string or `#f` |
+| `(clipboard-text g)` | `(clipboard-read)` | A string or `#f`. At most 5 s |
+| `(open-with-system g what)` | `(open-with-system)` | An http, https or mailto link, or a file's grant |
+
+- **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
+  another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
+- **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
+- **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`.
+  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused.
+- **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
+  with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
+
+### 9.6 Approvals, the start and safe mode
+
+| Binding | Contract | |
+|---|---|---|
+| `set-kernel-home!` | `#:file #:shipped #:kept-in #:never #:safe?` | S: once, before any part is loaded: the kernel's file, the folder of the shipped parts, that of the kept forms, what is never given, and safe mode |
+| `load-parts!` | `(->* ((listof path-string?)) (#:person ... #:installed ...) (values (listof part?) (listof question?)))` | S: the shipped parts in the order given, then the others that are approved. Gives a question for each that is not |
+| `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
+| `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
+| `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
+| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval. Only what the part asks for can be approved |
+| `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
+| `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
+| `safe-mode?` | `(-> boolean?)` | S |
+
+- **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
+- **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
+- **An approval is for the next load.** A loaded part is not given more.
+- **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. For a service with a cell it is also the part that is brought when nobody provides it (`ship-provider!`).
+- **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
+- One part that fails is reported (`'load-failed`) and stops no other.
 
 ## 10. Time (`time.rkt`)
 
@@ -1403,7 +1456,7 @@ contracts are the exact ones.
 | `#:place? #t` | `#:compute (list module 'function)`, `place-apply` (§10.4) | a closure cannot be sent to a place |
 | tasks on ordinary threads | on parallel threads (§10.4) | measured: 1.0 ms against 0.2 ms at the 99th percentile |
 
-**Not built in Core 1:** `write-file-atomically` (§7.6.2, #865), and the services themselves (Core 2). The kernel calls
+**Not built in Core 1:** `write-file-atomically` (built since as `file-write!`, §9.5), and the services themselves (Core 2). The kernel calls
 the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
 (`recent-reports`) and uses the system's clock.
 

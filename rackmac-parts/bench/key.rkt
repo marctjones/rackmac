@@ -7,13 +7,12 @@
 ;; For each piece of work it gives the median, the 99th percentile and the slowest, and how many of the slow ones had a
 ;; garbage collection in them. Run:
 ;;   racket rackmac-parts/bench/key.rkt [KEYS [PROPERTIES]]     PROPERTIES: how many, 2000 when left out
-(require racket/file racket/list racket/match racket/runtime-path racket/vector
-         "../../rackmac-kernel/main.rkt"
+(require racket/file racket/list racket/match racket/vector
+         "../../rackmac-kernel/main.rkt" "shipped.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" string->rope make-document document-text rope-length [text-change rally-change] [change-apply rally-apply])
          (only-in "../../rackmac-kernel/part/undo.rkt" empty-history [history-record rally-record] [history-undo rally-undo])
          (only-in "../../rackmac-kernel/part/documents.rkt" snapshot-value snapshot-version)
          (only-in "../../rackmac-kernel/private/text.rkt" empty-property-set property-set-put))
-(define-runtime-path parts-dir "..")
 
 (define-values (keys properties)
   (match (vector-map string->number (current-command-line-arguments)) [(vector) (values 3000 2000)] [(vector k) (values k 2000)] [(vector k p) (values k p)]))
@@ -82,17 +81,8 @@
        (lambda () (text-value-length (document-record-value (record))))))
 (define (workspace-ref* w ref) (hash-ref (workspace-documents w) ref))
 
-(define (load-shipped! name)
-  (define folder (build-path parts-dir name))
-  (define-values (manifest hash) (read-part-manifest folder))
-  (define wanted (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))
-  (load-part! folder #:from 'shipped #:approval (make-approval hash (part-manifest-id manifest) wanted)))
 (define (as-parts)
-  (define documents (load-shipped! "documents"))
-  (appoint-provider! (part-owner documents) 'documents #:on-trial? #f)
-  (define history (load-shipped! "history"))
-  (appoint-provider! (part-owner history) 'history #:on-trial? #f)
-  (load-shipped! "text")
+  (load-shipped-parts!)
   (define (ask service operation . arguments)
     (apply (hash-ref (service-ref service (root-scope-chain (current-workspace) (current-registry) 'workspace)) operation) arguments))
   (define id (ask 'documents 'open 'text (make-document (string->rope content) settings)))
