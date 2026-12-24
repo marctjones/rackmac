@@ -21,6 +21,7 @@
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
+  [width->pixels (-> real? real?)]                                                             ; of a width in characters
   [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
   [empty-workbook-bytes (-> bytes?)]))
 

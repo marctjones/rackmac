@@ -301,3 +301,14 @@
   (define all (chart-of both "It's new"))
   (check-equal? (map series-in all) '((("Sales" 5 6)) (("Visits" 7 8))))
   (check-equal? (map (lambda (c) (vector->list (chart-categories c))) all) '(("2024" "2025") ("2026-03-04" "2026-03-05"))))
+
+(test-case "a column gets wider for a date or a number that does not fit, but not one that a person has set"
+  (define (wide w c) (hash-ref (sheet-widths (sheet-named w "Goods")) c #f))
+  (define w (after (book goods) '(cells ((0 5 "2026-03-04") (1 6 "a long text that runs over the next cells") (2 6 "5")))))
+  (check-equal? (list (wide w 5) (wide w 6)) '(96 #f))
+  (check-regexp-match #rx#"<cols><col min=\"6\" max=\"6\" width=\"12\" customWidth=\"1\"/></cols><sheetData>" (part-of w "xl/worksheets/s0.xml"))
+  (check-saved w)
+  (define cols "<cols><col min=\"1\" max=\"3\" width=\"5\" customWidth=\"1\"/><col min=\"4\" max=\"9\" width=\"5\" style=\"0\"/></cols>")
+  (define set (after (book (string-append cols goods)) '(cells ((6 1 "2026-03-04") (6 5 "2026-03-04")))))
+  (check-equal? (map (lambda (c) (wide set c)) '(1 4 5 6)) '(40 40 96 40))
+  (check-saved set))

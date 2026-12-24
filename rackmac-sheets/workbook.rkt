@@ -230,7 +230,25 @@
       (define-values (st* style*) (if code (with-style w st style (list 'format code)) (values st style)))
       (values st* (cons (list row column (cell column value style* formula) #f) cells))))
   (define named (headings-typed w with i cells))
-  (with-new-cells w named i cells))
+  (columns-fitted (with-new-cells w named i cells) i cells))
+
+;; A date or a number that does not fit is shown as ### by other programs, so its column gets wider, as in Excel.
+(define widest 30)      ; characters
+(define (columns-fitted st i cells)
+  (define s (sheet-of st i))
+  (define (width c) (/ (hash-ref (sheet-widths s) c (sheet-width s)) (width->pixels 1)))
+  (define wanted
+    (for*/fold ([wanted (hasheqv)]) ([c (in-list cells)] [now (in-value (cell-at s (first c) (second c)))] #:when (and now (real? (cell-value now))))
+      (define size (string-length (cell-text s (first c) (second c))))
+      (if (> (+ size 1) (width (second c))) (hash-update wanted (second c) (lambda (w) (max w (min widest (+ size 2)))) 0) wanted)))
+  (define sx (hash-ref (state-xml st) i))
+  (define-values (head wider) (if (hash-empty? wanted) (values #f '()) (columns-widened (sheet-xml-head sx) (sheet-xml-prefix sx) wanted)))
+  (cond
+    [(null? wider) st]
+    [else
+     (define widths (for/fold ([all (sheet-widths s)]) ([c (in-list wider)]) (hash-set all c (width->pixels (hash-ref wanted c)))))
+     (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [head head]))]
+                  [contents (with-sheet (state-contents st) i (struct-copy sheet s [widths widths]))] [shown #f])]))
 
 (define (styles-path b) (let ([r (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "styles")) r)]) (and r (cdr r))))
 ;; The state with a style that is like this one but for something, and that style.
