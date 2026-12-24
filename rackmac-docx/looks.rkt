@@ -74,14 +74,21 @@
                                                  styles-type styles-content-type)])]))
 ;; Of styles that are given as (name element) each, those that the document has none of this name for are put in it. -> the document, and the id of each, in order.
 (define (with-named-styles d wanted)
-  (define its (hash-values (styles-table (parse-styles (part-root d "styles")))))
+  (define have (parse-styles (part-root d "styles")))
+  (define its (hash-values (styles-table have)))
+  ;; a new paragraph style has what the document's usual one has, such as its font
+  (define (on-usual e)
+    (define usual (and (equal? (x-attr e 'w:type) "paragraph") (not (x-kid e 'w:basedOn)) (styles-default-para have)))
+    (if usual
+        (struct-copy x e [kids (append* (for/list ([k (in-list (x-kids e))]) (if (and (x? k) (eq? (x-name k) 'w:name)) (list k (x 'w:basedOn (list (cons 'w:val usual)) '())) (list k))))])
+        e))
   (define (id-of name) (for/or ([s (in-list its)]) (and (string-ci=? (or (style-name s) "") name) (style-id s))))
   (define new (filter (lambda (w) (not (id-of (first w)))) wanted))
   (define-values (name xd) (definitions-part d styles-type "styles.xml" 'w:styles))
   (define root (xdoc-root xd))
   (values (if (null? new)
               d
-              (struct-copy docx d [pkg (package-with-part (docx-pkg d) (docx-main d) name (struct-copy xdoc xd [root (struct-copy x root [kids (append (x-kids root) (map second new))])])
+              (struct-copy docx d [pkg (package-with-part (docx-pkg d) (docx-main d) name (struct-copy xdoc xd [root (struct-copy x root [kids (append (x-kids root) (map on-usual (map second new)))])])
                                                           styles-type styles-content-type)]))
           (for/list ([w (in-list wanted)]) (or (id-of (first w)) (x-attr (second w) 'w:styleId)))))
 

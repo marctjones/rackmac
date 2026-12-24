@@ -29,9 +29,6 @@
 (define (headings d lowest highest)
   (define labels (docx-numbering-labels d))
   (define t (docx->text d))
-  (define of
-    (for/fold ([h (hasheqv)]) ([s (in-list (word-text-settings t))] #:when (memq (third s) '(word-paragraph word-outline)) [i (in-range (first s) (second s))])
-      (hash-set h (cons i (third s)) (fourth s))))
   (define levels
     (for*/hash ([s (in-list (word-text-settings t))] #:when (eq? (third s) 'word-outline) [i (in-range (first s) (second s))]
                 [id (in-value (for/or ([p (in-list (word-text-settings t))]) (and (eq? (third p) 'word-paragraph) (<= (first p) i (sub1 (second p))) (fourth p))))] #:when id)
@@ -84,6 +81,21 @@
 
 ;; from, to: which of the body's blocks. whole?: whether there is nothing in them but it.
 (struct table (from to code whole?))
+;; Whether these blocks can be replaced or taken out: paragraphs of entries alone, without the end of a section, a bookmark, a comment, a picture or a tracked change.
+(define (only-entries? blocks)
+  (define (entry-words? k)
+    (cond [(run? k) (for/and ([i (in-list (run-items k))]) (or (string? i) (and (memq (x-name i) '(w:t w:tab w:fldChar w:instrText w:lastRenderedPageBreak)) #t)))]
+          [(wrap? k) (and (eq? (wrap-name k) 'w:hyperlink) (andmap entry-words? (wrap-kids k)))]
+          [(x? k) (and (memq (x-name k) '(w:proofErr)) #t)]
+          [else #f]))
+  (for/and ([b (in-list blocks)])
+    (and (para? b) (not (and (para-ppr b) (or (x-kid (para-ppr b) 'w:sectPr) (x-kid (para-ppr b) 'w:pPrChange) (para-mark-revision b)))) (andmap entry-words? (para-kids b)))))
+(define (blocks-of d t) (take (drop (docx-body d) (table-from t)) (add1 (- (table-to t) (table-from t)))))
+;; The levels that the field asks for, (list lowest highest), when what it says is all known here; another switch chooses other paragraphs.
+(define (levels-of code)
+  (define m (regexp-match #px"^(?i:TOC)((?:\\s+(?:\\\\o\\s+\"[1-9]-[1-9]\"|\\\\[hzu]))+)\\s*$" code))
+  (define range (and m (regexp-match #px"\\\\o\\s+\"([1-9])-([1-9])\"" (second m))))
+  (and range (map string->number (rest range))))
 (define (items-of p)
   (let walk ([kids (para-kids p)])
     (append* (for/list ([k (in-list kids)])
@@ -118,18 +130,18 @@
       (define all (tables d0))
       (for/fold ([d d0] [changed 0] [left (inside-other-parts d0)]) ([t (in-list (reverse all))])     ; from the last, so that the places of the others stay
         (define (stay) (values d changed (add1 left)))
-        (define levels (regexp-match #px"\\\\o\\s+\"([1-9])-([1-9])\"" (table-code t)))
-        (define its (if levels (headings d (string->number (second levels)) (string->number (third levels))) '()))
-        (define old (filter para? (take (drop (docx-body d) (table-from t)) (add1 (- (table-to t) (table-from t))))))
+        (define levels (levels-of (table-code t)))
+        (define its (if levels (headings d (first levels) (second levels)) '()))
+        (define old (blocks-of d t))
         (cond
-          [(or (not (table-whole? t)) (null? its) (not (= (length old) (add1 (- (table-to t) (table-from t)))))) (stay)]
+          [(or (not (table-whole? t)) (null? its) (not (only-entries? old))) (stay)]
           [else
            (define-values (pages said) (pages-in old))
            (define-values (styled ids) (with-named-styles d its-styles))
            (define plain (plain-look ids))
            (define (look level)
              (or (for/or ([p (in-list old)]) (and (para-ppr p) (equal? (x-attr (or (x-kid (para-ppr p) 'w:pStyle) (x 'none '() '())) 'w:val) (list-ref ids (sub1 level)))
-                                                  (struct-copy x (para-ppr p) [kids (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:sectPr w:pPrChange))))) (x-kids (para-ppr p)))])))
+                                                  (para-ppr p)))
                  (plain level)))
            (define now (for/list ([h (in-list its)]) (string-normalize-spaces (string-append (or (heading-number h) "") " " (heading-words h)))))
            (cond
@@ -164,5 +176,5 @@
   (define all (tables d))
   (cond
     [(null? all) (cannot (if (zero? (inside-other-parts d)) "There is no table of contents in this document." "This table of contents was made in Word, and can only be taken out there."))]
-    [(or (pair? (rest all)) (not (table-whole? (first all)))) (cannot "This table of contents can only be taken out in Word.")]
+    [(or (pair? (rest all)) (not (table-whole? (first all))) (not (only-entries? (blocks-of d (first all))))) (cannot "This table of contents can only be taken out in Word.")]
     [else (docx-with-body d (append (take (docx-body d) (table-from (first all))) (drop (docx-body d) (add1 (table-to (first all))))))]))

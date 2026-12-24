@@ -70,7 +70,7 @@
 ;; ---- footnotes -----------------------------------------------------------------------------------------
 
 (define (said typed)
-  (define s (string-normalize-spaces (regexp-replace* #px"[\u0000-\u001f\uFFFC]" typed " ")))
+  (define s (string-trim (regexp-replace* #px"[\u0000-\u001f\uFFFC]" typed " ")))
   (when (string=? s "") (error "A footnote needs some words."))
   (string->immutable-string s))
 (define (footnote! ctx typed)

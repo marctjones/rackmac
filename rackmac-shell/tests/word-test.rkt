@@ -538,8 +538,8 @@
 (test-case "changes of formatting and of rows are in the panel, and are answered from there"
   (define view (opened "panel.docx" prices))
   (command! view 0 0 'word-track-changes)
-  (command-on! view "Pri" 'word-bold)
-  (command-on! view "Prices" 'word-italic)
+  (command-on! view "Prices" 'word-bold)
+  (command-on! view "Pri" 'word-italic)
   (command-on! view "Below" 'word-align-center)
   (command-on! view "Milk" 'word-delete-row)
   (define (its-notes) (hash-ref (document-record-derived (view-record (current-workspace) view)) 'word-notes '()))
@@ -667,6 +667,10 @@
   (check-equal? (notes-of view) '(("1" "In this office.") ("2" "See the calendar.")))
   (save-and-check! view "notes.docx")
   (define at (cdar (regexp-match-positions #rx"noon" (text-in view))))
+  (let ([pkg (docx-pkg (open-docx (file->bytes (file "notes.docx"))))])
+    (define (times rx name) (length (regexp-match* rx (package-ref pkg name))))
+    (check-equal? (times #rx#"relationships/footnotes\"" "word/_rels/document.xml.rels") 1)
+    (check-equal? (times #rx#"footnotes[.]xml\"" "[Content_Types].xml") 1))
   (command! view (add1 at) (add1 at) 'word-edit-footnote '#:none "See the calendar of 2027.")
   (check-equal? (second (notes-of view)) '("2" "See the calendar of 2027."))
   (save-and-check! view "notes.docx")
@@ -686,17 +690,17 @@
   (save! view)
   (close-all!)
   ;; what is formatted in a note stays so
-  (define its-note (string-append "<w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r>" (r " See ") (r "Doe v. Roe" "<w:i/>") (r ", page 3.") "</w:p></w:footnote>"))
+  (define its-note (string-append "<w:footnote w:id=\"1\"><w:p><w:r><w:footnoteRef/></w:r>" (r " See ") (r "Doe v. Roe" "<w:i/>") (r ",  page 3.") "</w:p></w:footnote>"))
   (define other
     (opened "cited.docx"
             (package->bytes (make-package (doc-xml (string-append (p (r "Held") "<w:r><w:footnoteReference w:id=\"1\"/></w:r>")))
                                           #:parts (list (cons "word/footnotes.xml" (string-append "<?xml version=\"1.0\"?><w:footnotes " wml-namespaces ">" its-note "</w:footnotes>")))))))
-  (check-equal? (notes-of other) '(("1" "See Doe v. Roe, page 3.")))
-  (command! other 4 4 'word-edit-footnote '#:none "See Doe v. Roe, page 14.")
+  (check-equal? (notes-of other) '(("1" "See Doe v. Roe,  page 3.")))
+  (command! other 4 4 'word-edit-footnote '#:none "See Doe v. Roe,  page 14.")
   (save-and-check! other "cited.docx")
   (define xml (bytes->string/utf-8 (package-ref (docx-pkg (open-docx (file->bytes (file "cited.docx")))) "word/footnotes.xml")))
   (check-true (regexp-match? #rx"<w:i/></w:rPr><w:t[^>]*>Doe v. Roe</w:t>" xml))
-  (check-true (string-contains? xml ", page 14."))
+  (check-true (string-contains? xml ",  page 14."))
   (close-all!))
 
 (test-case "a table of contents is put in, follows the headings and is taken out"

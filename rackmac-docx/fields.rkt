@@ -142,7 +142,7 @@
 ;; What a reference to a numbered paragraph can say, and a regexp for any label of the same shape: with numbers or letters where the template has its numbers.
 (struct form (text shape))
 (define (matches? f s) (regexp-match? (pregexp (string-append "^" (form-shape f) "$")) s))
-(define (form-of text template) (form text (string-join (map regexp-quote (regexp-split #rx"%[1-9]" template)) "[0-9A-Za-z]+")))
+(define (form-of text template) (form text (string-join (map regexp-quote (regexp-split #rx"%[1-9]" template)) "(?:[0-9]+|[A-Za-z]{1,2}|[ivxlcdmIVXLCDM]+)")))
 (define (without-stop f) (form (regexp-replace #rx"[.]$" (form-text f) "") (regexp-replace #rx"[\\][.]$" (form-shape f) "")))
 (define (known? l) (and l (not (label-unsupported? l)) (label-template l) #t))
 (define (forms-of l)

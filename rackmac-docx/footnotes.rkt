@@ -71,6 +71,8 @@
                (= (- (paragraph-length (first lines)) mark) (string-length (para-text (first lines) #:view 'all))))
     (cannot "This note has more in it than one paragraph of words, and can only be changed in Word."))
   (define line (first lines))
+  (when (let tracked? ([ks (para-kids line)]) (for/or ([k (in-list ks)]) (or (rev? k) (and (wrap? k) (tracked? (wrap-kids k))))))
+    (cannot "This note has tracked changes in it, and can only be changed in Word."))
   (define old (para-text line #:view 'all))
   (define-values (from to) (let ([m (regexp-match-positions #px"^\\s*(.*?)\\s*$" old)]) (values (car (second m)) (cdr (second m)))))
   (define shorter (min (- to from) (string-length words)))

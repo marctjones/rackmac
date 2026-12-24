@@ -163,11 +163,22 @@
 (define (link-of document place)
   (and (< place (rope-length (document-text document)))
        (findf (lambda (p) (eq? (third p) 'link)) (property-set-in (document-properties document) place (add1 place)))))
-;; Of an entry in a table of contents its heading, which has its words, as `headings` gives it; #f for any other place.
+;; Of an entry in a table of contents its heading, as `headings` gives it; #f for any other place. The entry is the number, the words and the page, of which the
+;; first and the last can be missing. Of headings with the same words it is the one that is as far down as the entry is among such entries.
 (define (heading-of-entry document place)
+  (define (entry? p) (and (eq? (third p) 'link) (string-prefix? (fourth p) "#_Toc")))
   (define p (link-of document place))
-  (define words (and p (string-prefix? (fourth p) "#") (string-normalize-spaces (rope-ref-string (document-text document) (first p) (second p)))))
-  (and words (findf (lambda (h) (and (not (<= (first p) (third h) (second p))) (string-suffix? words (string-normalize-spaces (second h))))) (headings document))))
+  (define (titles p)
+    (define pieces (map string-normalize-spaces (string-split (rope-ref-string (document-text document) (first p) (second p)) "\t" #:trim? #f)))
+    (define (joined l) (string-normalize-spaces (string-join l " ")))
+    (define paged? (and (pair? (rest pieces)) (regexp-match? #px"^(?:[0-9]+|[ivxlcdm]+)$" (last pieces))))
+    (define without-page (if paged? (drop-right pieces 1) pieces))
+    (remove-duplicates (append (list (joined without-page)) (if (pair? (rest without-page)) (list (joined (rest without-page))) '()) (list (joined pieces)))))
+  (define all (if (and p (entry? p)) (headings document) '()))
+  (for/or ([title (in-list (if (null? all) '() (titles p)))])
+    (define its (filter (lambda (h) (string=? title (string-normalize-spaces (second h)))) all))
+    (define before (for/sum ([o (in-list (property-set->list (document-properties document)))] #:when (and (entry? o) (< (first o) (first p)) (member title (titles o)))) 1))
+    (and (pair? its) (list-ref its (min before (sub1 (length its)))))))
 
 ;; ---- beside the text --------------------------------------------------------------------------------
 
