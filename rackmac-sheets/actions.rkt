@@ -1,0 +1,260 @@
+#lang racket/base
+;; The actions of a person on a sheet as it shows, as changes of the file (changes.rkt): places here are those that show, and the changes have the file's.
+;; With rows hidden, as by a filter, an action is on those that show.
+(require racket/contract/base racket/list racket/string "changes.rkt" "kinds.rkt" "sheet.rkt")
+(define index/c exact-nonnegative-integer?)
+(define maybe/c (or/c #f change/c))      ; #f: there is nothing to do
+(provide
+ (contract-out
+  [struct area ([top index/c] [left index/c] [bottom index/c] [right index/c])]
+  [typed (-> sheet? area? string? maybe/c)]                         ; the same in each cell
+  [cleared (-> sheet? area? maybe/c)]
+  [rows-inserted (-> sheet? area? boolean? change/c)]               ; as many as are selected, below or above
+  [rows-deleted (-> sheet? area? maybe/c)]
+  [columns-inserted (-> sheet? area? boolean? change/c)]            ; to the right or to the left
+  [columns-deleted (-> sheet? area? maybe/c)]
+  [columns-put (-> sheet? index/c index/c index/c maybe/c)]         ; the first and the last, before another
+  [filled (-> sheet? area? (or/c 'down 'right) maybe/c)]            ; from the first row or column of the area, or from the one before it when it has only one
+  [table-around (-> sheet? index/c index/c area?)]                  ; the cells that hang together round a place, up to an empty row and an empty column
+  [has-headings? (-> sheet? area? boolean?)]                        ; whether its first row looks like the names of its columns
+  [sorted (-> sheet? area? (non-empty-listof (cons/c index/c boolean?)) maybe/c)]      ; by these columns, #t from the largest
+  [repeated-rows (-> sheet? area? (listof index/c))]                ; those with the same as one above them, as the file counts
+  [rows-gone (-> (non-empty-listof index/c) change/c)]
+  [pasted (-> sheet? area? (listof (listof string?)) maybe/c)]
+  [clipboard-cells (-> string? (listof (listof string?)))]          ; of a text with tabs, as spreadsheets copy
+  [replaced (->* (sheet? area? string? string?) (#:case? boolean? #:whole? boolean?) (values maybe/c index/c))]      ; and in how many cells
+  [column-split (-> sheet? index/c string? (or/c #f string?) maybe/c)]                 ; what follows each separator into new columns; the words of the first row
+  [columns-merged (-> sheet? area? string? maybe/c)]
+  [struct condition ([column index/c] [test test/c] [words string?])]                   ; column: the file's
+  [rows-without (-> sheet? area? (listof condition?) (listof index/c))]))               ; the file's rows of the area that do not meet all
+(define test/c (or/c 'contains 'contains-not 'is 'is-not 'more 'less 'empty 'not-empty))
+
+(struct area (top left bottom right) #:transparent)
+(struct condition (column test words) #:transparent)
+
+(define (cells-change cells) (and (pair? cells) (list 'cells cells)))
+;; A cell that a merged one covers shows nothing, so nothing is put there.
+(define (covering s a)
+  (define all (merges-in (sheet-merges s) (area-top a) (area-left a) (area-bottom a) (area-right a)))
+  (lambda (r c) (for/or ([m (in-list all)])
+                  (and (<= (merge-top m) r (merge-bottom m)) (<= (merge-left m) c (merge-right m)) (not (and (= r (merge-top m)) (= c (merge-left m))))))))
+;; Every cell of the area that is there, with its row and column.
+(define (cells-in s a)
+  (for*/list ([l (in-list (lines-in s a))] [c (in-vector (line-cells l))] #:when (<= (area-left a) (cell-column c) (area-right a))) (list (line-row l) (cell-column c) c)))
+(define (lines-in s a) (for/list ([l (in-vector (sheet-lines s))] #:when (<= (area-top a) (line-row l) (area-bottom a))) l))
+(define (within s a) (struct-copy area a [bottom (min (area-bottom a) (max (area-top a) (sub1 (sheet-rows s))))] [right (min (area-right a) (max (area-left a) (sub1 (sheet-columns s))))]))
+
+;; ---- cells ------------------------------------------------------------------------------------------
+
+(define (typed s a text)
+  (define covered? (covering s a))
+  (define one? (and (= (area-top a) (area-bottom a)) (= (area-left a) (area-right a))))
+  (define its (if one? a (within s a)))
+  (cells-change
+   (for*/list ([r (in-inclusive-range (area-top its) (area-bottom its))] [c (in-inclusive-range (area-left its) (area-right its))]
+               #:unless (or (covered? r c) (string=? text (cell-content s r c))))
+     (list (row-number s r) (column-number s c) text))))
+(define (cleared s a)
+  (cells-change (for/list ([found (in-list (cells-in s a))] #:when (or (cell-value (third found)) (cell-formula (third found))))
+                  (list (row-number s (first found)) (column-number s (second found)) ""))))
+
+(define (filled s a way)
+  (define its (within s a))
+  (define-values (top left bottom right) (values (area-top its) (area-left its) (area-bottom its) (area-right its)))
+  (define covered? (covering s its))
+  (define down? (eq? way 'down))
+  (define alone? (if down? (= top bottom) (= left right)))
+  (define-values (first-row first-column) (values (if (and down? alone?) (sub1 top) top) (if (and (not down?) alone?) (sub1 left) left)))
+  (define copies
+    (if (or (negative? first-row) (negative? first-column))
+        '()
+        (for*/list ([r (in-inclusive-range (if down? (add1 first-row) top) bottom)] [c (in-inclusive-range (if down? left (add1 first-column)) right)]
+                    #:unless (covered? r c))
+          (append (list (row-number s r) (column-number s c)) (if down? (list (row-number s first-row) (column-number s c)) (list (row-number s r) (column-number s first-column)))))))
+  (and (pair? copies) (list 'copies copies)))
+
+(define most-pasted 1000000)
+(define (pasted s a rows)
+  (define-values (high wide) (values (length rows) (if (null? rows) 0 (apply max (map length rows)))))
+  (cond
+    [(or (zero? high) (zero? wide)) #f]
+    [else
+     ;; into a selection that is a multiple of it, as often as it fits
+     (define-values (selected-high selected-wide) (values (add1 (- (area-bottom a) (area-top a))) (add1 (- (area-right a) (area-left a)))))
+     (define times? (and (zero? (remainder selected-high high)) (zero? (remainder selected-wide wide)) (<= (* selected-high selected-wide) most-pasted)))
+     (define-values (rows-down columns-across) (if times? (values selected-high selected-wide) (values high wide)))
+     (define its (for/vector ([r (in-list rows)]) (list->vector r)))
+     (define covered? (covering s (area (area-top a) (area-left a) (+ (area-top a) rows-down -1) (+ (area-left a) columns-across -1))))
+     (cells-change
+      (for*/list ([i (in-range rows-down)] [row (in-value (vector-ref its (remainder i high)))] [j (in-range columns-across)] [k (in-value (remainder j wide))]
+                  #:when (< k (vector-length row)) #:unless (covered? (+ (area-top a) i) (+ (area-left a) j)))
+        (list (row-number s (+ (area-top a) i)) (column-number s (+ (area-left a) j)) (vector-ref row k))))]))
+
+(define (clipboard-cells text)
+  (define s (regexp-replace #rx"(?:\r\n|\r|\n)$" text ""))
+  (define n (string-length s))
+  (define (plain-end i) (let to ([i i]) (if (or (= i n) (memv (string-ref s i) '(#\tab #\return #\newline))) i (to (add1 i)))))
+  ;; a field in quotes, when the quotes are its first and its last character
+  (define (in-quotes i) (and (< i n) (char=? (string-ref s i) #\") (let ([m (regexp-match-positions #px"^\"((?:[^\"]|\"\")*)\"(?=[\t\r\n]|$)" s i)]) (and m (cons (cdar m) (cadr m))))))
+  (let next ([i 0] [row '()] [rows '()])
+    (define found (in-quotes i))
+    (define end (if found (car found) (plain-end i)))
+    (define field (if found (string-replace (substring s (cadr found) (cddr found)) "\"\"" "\"") (substring s i end)))
+    (define now (cons field row))
+    (cond [(= end n) (reverse (cons (reverse now) rows))]
+          [(char=? (string-ref s end) #\tab) (next (add1 end) now rows)]
+          [else (next (+ end (if (and (char=? (string-ref s end) #\return) (< (add1 end) n) (char=? (string-ref s (add1 end)) #\newline)) 2 1)) '() (cons (reverse now) rows))])))
+
+(define (replaced s a words new #:case? [case? #f] #:whole? [whole? #f])
+  (define sought (pregexp (string-append (if case? "" "(?i:") (if whole? "^" "") (regexp-quote words) (if whole? "$" "") (if case? "" ")"))))
+  (define changed
+    (if (string=? words "")
+        '()
+        (for*/list ([found (in-list (cells-in s a))] #:unless (cell-formula (third found))
+                    [text (in-value (cell-content s (first found) (second found)))] #:when (regexp-match? sought text))
+          (list (row-number s (first found)) (column-number s (second found)) (regexp-replace* sought text (lambda (_ . _more) new))))))
+  (values (cells-change changed) (length changed)))
+
+;; ---- rows and columns -------------------------------------------------------------------------------
+
+(define most-inserted 10000)
+(define (rows-inserted s a below?)
+  (define count (min most-inserted (add1 (- (area-bottom a) (area-top a)))))
+  (list 'insert-rows (if below? (add1 (row-number s (area-bottom a))) (row-number s (area-top a))) count))
+(define (columns-inserted s a right?)
+  (define count (min most-inserted (add1 (- (area-right a) (area-left a)))))
+  (list 'insert-columns (if right? (add1 (column-number s (area-right a))) (column-number s (area-left a))) count))
+(define (rows-gone rows) (list 'delete-rows (ranges-of rows)))
+(define (rows-deleted s a)
+  (define last-one (min (area-bottom a) (sub1 (sheet-rows s))))
+  (and (<= (area-top a) last-one) (rows-gone (for/list ([r (in-inclusive-range (area-top a) last-one)]) (row-number s r)))))
+(define (columns-deleted s a)
+  (define last-one (min (area-right a) (sub1 (sheet-columns s))))
+  (and (<= (area-left a) last-one) (list 'delete-columns (column-number s (area-left a)) (column-number s last-one))))
+(define (columns-put s first last before)
+  (and (not (<= first before (add1 last))) (list 'move-columns (column-number s first) (column-number s last) (column-number s before))))
+
+;; ---- a table in the sheet ---------------------------------------------------------------------------
+
+(define (filled? c) (or (cell-value c) (cell-formula c)))
+(define (table-around s row column)
+  (define (row-has? r left right) (and (<= 0 r) (< r (sheet-rows s)) (pair? (filter (lambda (f) (filled? (third f))) (cells-in-row s r left right)))))
+  (define (column-has? c top bottom) (and (<= 0 c) (< c (sheet-columns s)) (for/or ([r (in-inclusive-range top bottom)]) (let ([found (cell-at s r c)]) (and found (filled? found) #t)))))
+  (let grow ([a (area row column row column)])
+    (define-values (left right) (values (max 0 (sub1 (area-left a))) (add1 (area-right a))))
+    (define top (let up ([r (area-top a)]) (if (row-has? (sub1 r) left right) (up (sub1 r)) r)))
+    (define bottom (let down ([r (area-bottom a)]) (if (row-has? (add1 r) left right) (down (add1 r)) r)))
+    (define-values (high low) (values (max 0 (sub1 top)) (add1 bottom)))
+    (define to-left (let go ([c (area-left a)]) (if (column-has? (sub1 c) high low) (go (sub1 c)) c)))
+    (define to-right (let go ([c (area-right a)]) (if (column-has? (add1 c) high low) (go (add1 c)) c)))
+    (define now (area top to-left bottom to-right))
+    (if (equal? now a) a (grow now))))
+(define (cells-in-row s r left right) (for*/list ([c (in-inclusive-range left (min right (sheet-columns s)))] [found (in-value (cell-at s r c))] #:when found) (list r c found)))
+
+(define (text-of s r c) (cell-text s r c))
+(define (has-headings? s a)
+  (define names (for/list ([c (in-inclusive-range (area-left a) (area-right a))]) (cell-at s (area-top a) c)))
+  (and (< (area-top a) (area-bottom a))
+       (for/and ([n (in-list names)]) (and n (string? (cell-value n)) (not (written-number (cell-value n)))))
+       (not (check-duplicates (map cell-value names)))))
+
+;; What a cell counts as when it is compared: (cons 0 number), (cons 1 text), (cons 2 yes or no) or #f for an empty one. order: how the texts of its
+;; column are written as days, or #f.
+(define (key-of c order)
+  (define v (and c (cell-value c)))
+  (cond [(not v) #f]
+        [(real? v) (cons 0 v)]
+        [(symbol? v) (cons 2 (symbol->string v))]
+        [(string=? (string-trim v) "") #f]
+        [(or (and order (written-day v order)) (written-number v)) => (lambda (n) (cons 0 n))]
+        [else (cons 1 (string-foldcase v))]))
+(define (order-of s a column)
+  (day-order (for*/list ([l (in-list (lines-in s a))] [c (in-value (cell-in l column))] #:when (and c (string? (cell-value c)) (not (string=? (string-trim (cell-value c)) ""))))
+               (cell-value c))))
+(define (cell-in l column) (for/first ([c (in-vector (line-cells l))] #:when (= (cell-column c) column)) c))
+(define (before? a b)
+  (cond [(not (= (car a) (car b))) (< (car a) (car b))]
+        [(real? (cdr a)) (< (cdr a) (cdr b))]
+        [else (string<? (cdr a) (cdr b))]))
+
+(define (sorted s a keys)
+  (define rows (for/list ([r (in-inclusive-range (area-top a) (min (area-bottom a) (sub1 (sheet-rows s))))]) r))
+  ;; the last column first, since a sort leaves what is equal in its order; an empty cell comes last either way
+  (define in-order
+    (for/fold ([rows rows]) ([k (in-list (reverse keys))])
+      (define order (order-of s a (car k)))
+      (define key (for/hasheqv ([r (in-list rows)]) (values r (key-of (cell-at s r (car k)) order))))
+      (define-values (filled empty) (partition (lambda (r) (hash-ref key r)) rows))
+      (append (sort filled (lambda (x y) (let ([a (hash-ref key x)] [b (hash-ref key y)]) (if (cdr k) (before? b a) (before? a b))))) empty)))
+  (and (not (equal? rows in-order))
+       (let* ([first-row (row-number s (car rows))]
+              [now (for/hasheqv ([place (in-list rows)] [r (in-list in-order)]) (values (row-number s place) (row-number s r)))])
+         (list 'order-rows first-row (for/vector ([r (in-inclusive-range first-row (row-number s (last rows)))]) (hash-ref now r r))
+               (column-number s (area-left a)) (column-number s (area-right a))))))
+
+(define (repeated-rows s a)
+  (define seen (make-hash))
+  (for*/list ([l (in-list (lines-in s a))]
+              [its (in-value (for/list ([c (in-vector (line-cells l))] #:when (and (<= (area-left a) (cell-column c) (area-right a)) (cell-value c))) (cons (cell-column c) (cell-value c))))]
+              #:when (pair? its)
+              #:when (begin0 (hash-ref seen its #f) (hash-set! seen its #t)))
+    (row-number s (line-row l))))
+
+;; ---- columns made of others -------------------------------------------------------------------------
+
+(define (column-split s column separator name)
+  (define pieces
+    (for*/list ([l (in-vector (sheet-lines s))] [c (in-value (cell-in l column))] #:when (and c (string? (cell-value c)) (not (cell-formula c)))
+                [parts (in-value (map string-trim (string-split (cell-value c) separator #:trim? #f)))] #:when (> (length parts) 1))
+      (cons (row-number s (line-row l)) parts)))
+  (define more (sub1 (for/fold ([n 1]) ([p (in-list pieces)]) (max n (length (cdr p))))))
+  (define at (column-number s column))
+  (and (positive? more)
+       (list 'all
+             (list 'insert-columns (add1 at) more)
+             (list 'cells
+                   (append (if (and name (not (assv (row-number s 0) pieces))) (for/list ([i (in-range more)]) (list (row-number s 0) (+ at i 1) (format "~a ~a" name (+ i 2)))) '())
+                           (for*/list ([p (in-list pieces)] [(part i) (in-indexed (cdr p))]) (list (car p) (+ at i) part)))))))
+
+(define (columns-merged s a joiner)
+  (define-values (left right) (values (area-left a) (min (area-right a) (sub1 (sheet-columns s)))))
+  (and (< left right)
+       (list 'all
+             (list 'cells
+                   (for/list ([l (in-vector (sheet-lines s))])
+                     (define texts (for*/list ([c (in-inclusive-range left right)] [t (in-value (text-of s (line-row l) c))] #:unless (string=? t "")) t))
+                     (list (row-number s (line-row l)) (column-number s left) (string-join texts joiner))))
+             (list 'delete-columns (column-number s (add1 left)) (column-number s right)))))
+
+;; ---- which rows -------------------------------------------------------------------------------------
+
+(define (rows-without s a conditions)
+  (define tests
+    (for/list ([k (in-list conditions)])
+      (define column (visible-index (sheet-hidden-columns s) (condition-column k)))
+      (cons column (meets k (order-of s a column)))))
+  (for*/list ([r (in-inclusive-range (area-top a) (min (area-bottom a) (sub1 (sheet-rows s))))]
+              #:unless (for/and ([t (in-list tests)]) ((cdr t) r (car t) s)))
+    (row-number s r)))
+(define ((meets k order) r c s)
+  (define-values (test words) (values (condition-test k) (string-trim (condition-words k))))
+  (define text (string-trim (text-of s r c)))
+  (define (same?)
+    (or (string-ci=? text words)
+        (let ([mine (key-of (cell-at s r c) order)] [other (key-of-words)]) (and mine other (= 0 (car mine) (car other)) (= (cdr mine) (cdr other))))))
+  (define (key-of-words) (cond [(string=? words "") #f]
+                               [(or (and order (written-day words order)) (written-number words)) => (lambda (n) (cons 0 n))]
+                               [else (cons 1 (string-foldcase words))]))
+  (define (compared ok?)
+    (define-values (mine other) (values (key-of (cell-at s r c) order) (key-of-words)))
+    (or (not other) (and mine (= (car mine) (car other)) (ok? mine other))))
+  (define (has?) (string-contains? (string-foldcase text) (string-foldcase words)))
+  (case test
+    [(empty) (string=? text "")]
+    [(not-empty) (not (string=? text ""))]
+    [(contains) (has?)]
+    [(contains-not) (or (string=? words "") (not (has?)))]
+    [(is) (or (string=? words "") (same?))]
+    [(is-not) (or (string=? words "") (not (same?)))]
+    [(more) (compared (lambda (a b) (before? b a)))]
+    [else (compared before?)]))

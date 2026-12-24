@@ -3,7 +3,7 @@
 ;; have something are there, so a cell in the last corner costs one cell.
 ;;
 ;; Rows and columns count from 0 and leave out the hidden ones; row-number and column-number say which of the file they are.
-(require racket/contract/base racket/string "formula.rkt" "number-format.rkt")
+(require racket/contract/base racket/dict racket/list racket/string "formula.rkt" "number-format.rkt")
 (define index/c exact-nonnegative-integer?)
 (define color/c (or/c #f string?))        ; "#rrggbb"
 (provide
@@ -30,6 +30,8 @@
   [row-number (-> sheet? index/c index/c)]
   [column-number (-> sheet? index/c index/c)]
   [visible-index (-> vector? index/c index/c)]                                ; where a row or column of the file shows, given the hidden ones
+  [without-rows (-> sheet? (listof index/c) sheet?)]                          ; the sheet with these rows hidden too, which are numbers of the file, in order
+  [with-cells (-> sheet? (hash/c index/c (hash/c index/c (or/c #f cell?) #:immutable #t #:flat? #t) #:immutable #t #:flat? #t) sheet?)]     ; row -> column -> its cell now, or #f for none
   [range-text (-> sheet? index/c index/c index/c index/c string?)]            ; tabs between cells, a line break after each row but the last
   ;; The next cell after a place, or before it, whose text has these words: (cons row column); #f when there is none; or, when it has looked at
   ;; so many cells, (vector row column), the place to go on from. A place's column may be just outside the sheet.
@@ -120,6 +122,48 @@
 (define (row-number s r) (file-number (sheet-hidden-rows s) r))
 (define (column-number s c) (file-number (sheet-hidden-columns s) c))
 (define (visible-index hidden number) (- number (place-of hidden number values)))
+
+;; ---- another sheet from one ---------------------------------------------------------------------------
+
+(define (without-rows s rows)
+  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-rows s)) rows) eqv?) <)))
+  (define gone (for/hasheqv ([r (in-vector away)]) (values r #t)))
+  (define (gone? r) (hash-ref gone (row-number s r) #f))
+  (define (now r) (visible-index away (row-number s r)))
+  (define (by-row h) (for/hasheqv ([(r v) (in-hash h)] #:unless (gone? r)) (values (now r) v)))
+  (define merges
+    (if (eq? (sheet-merges s) no-merges)
+        no-merges
+        (make-merges (for*/list ([m (in-list (merges-in (sheet-merges s) 0 0 (sheet-most-rows s) (sheet-most-columns s)))]
+                                 [top (in-value (now (merge-top m)))] [bottom (in-value (sub1 (now (add1 (merge-bottom m)))))]
+                                 #:when (and (<= top bottom) (or (< top bottom) (< (merge-left m) (merge-right m)))))
+                       (merge top (merge-left m) bottom (merge-right m))))))
+  (struct-copy sheet s
+               [lines (for/vector ([l (in-vector (sheet-lines s))] #:unless (gone? (line-row l))) (line (now (line-row l)) (line-cells l)))]
+               [rows (now (sheet-rows s))] [heights (by-row (sheet-heights s))] [row-looks (by-row (sheet-row-looks s))]
+               [most-rows (- (sheet-most-rows s) (- (vector-length away) (vector-length (sheet-hidden-rows s))))]
+               [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
+               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
+
+(define (with-cells s changed)
+  ;; two lists in order, the second one's in place of the first one's with the same number
+  (define (merged old key new)
+    (let next ([i 0] [new new] [out '()])
+      (cond
+        [(= i (vector-length old)) (append (reverse out) (filter values (map cdr new)))]
+        [(or (null? new) (< (key (vector-ref old i)) (caar new))) (next (add1 i) new (cons (vector-ref old i) out))]
+        [else (next (if (= (key (vector-ref old i)) (caar new)) (add1 i) i) (cdr new) (if (cdar new) (cons (cdar new) out) out))])))
+  (define (in-order h) (sort (hash->list h) < #:key car))
+  (define lines
+    (for/list ([(r its) (in-dict (in-order changed))])
+      (define l (found-in (sheet-lines s) r line-row))
+      (define cells (list->vector (merged (if l (line-cells l) (vector)) cell-column (in-order its))))
+      (cons r (and (positive? (vector-length cells)) (line r cells)))))
+  (define all (list->vector (merged (sheet-lines s) line-row lines)))
+  (define last-row (if (zero? (vector-length all)) 0 (add1 (line-row (vector-ref all (sub1 (vector-length all)))))))
+  (struct-copy sheet s [lines all] [rows (max (sheet-rows s) last-row)]
+               [columns (for*/fold ([n (sheet-columns s)]) ([l (in-list lines)] #:when (cdr l) [cells (in-value (line-cells (cdr l)))])
+                          (max n (add1 (cell-column (vector-ref cells (sub1 (vector-length cells)))))))]))
 
 ;; ---- what a cell says -------------------------------------------------------------------------------
 
