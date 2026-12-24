@@ -33,12 +33,13 @@
   (define id (and change ((if (eq? purpose 'undo) history-undo-step history-redo-step) h)))
   (values change (and id (history-node-label h id))))
 
-;; One command's changes are one step. So is typing without a pause, where each change touches the one before.
+;; One command's changes are one step. So is typing without a pause, where each change touches the one before and none says that it
+;; begins a step.
 (define longest-pause-ms 500)
 (define (joins? last c)
   (and last
        (or (and (commit-run c) (eqv? (commit-run c) (commit-run last)))
-           (and (typing? last) (typing? c)
+           (and (typing? last) (typing? c) (not (hash-ref (commit-note c) 'new-step? #f))
                 (<= 0 (- (commit-time c) (commit-time last)) longest-pause-ms)
                 (touch? (commit-inverse last) (commit-change c))))))
 (define (typing? c) (hash-ref (commit-note c) 'typing? #f))

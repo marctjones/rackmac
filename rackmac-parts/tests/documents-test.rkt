@@ -110,6 +110,16 @@
   (undo! d)
   (check-equal? (text-now d) "a0123456789"))
 
+(test-case "typing that says it begins a step does, and what follows joins it"
+  (define d (open! ""))
+  (type-at! d 0 "a")
+  (insert! d 1 "b" #:note (hasheq 'typing? #t 'new-step? #t 'label "Typing"))
+  (type-at! d 2 "c")
+  (undo! d)
+  (check-equal? (text-now d) "a")
+  (undo! d)
+  (check-equal? (text-now d) ""))
+
 ;; ---- several at once ------------------------------------------------------------------------------
 
 (test-case "changes from several threads at once are all made, and undo takes back every one"
