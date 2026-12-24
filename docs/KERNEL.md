@@ -438,6 +438,7 @@ removes exactly that wrap.
 | `argument?` and accessors (`argument-name`, `-type`, `-prompt`, `-default`, `-optional?`) | `struct-out` | E |
 | `make-command`, `make-argument` | what the form expands to, for a command made from data | E |
 | `command-asks-for` | `(-> command? string?)` | E: "a line number, a heading" |
+| `access-to-run` | `(-> registry? (listof symbol?) owner? (or/c 'anyone request?))` | S: what a kind of entry that names commands takes, for `#:access` (§9.1): a binding, a menu item |
 | `commands-for` | `(-> context? (listof presented?) (listof command?))` | E: what a context menu lists (PRESENTATIONS.md §8.3) |
 
 ### 7.2 Arguments by presentation type
@@ -817,7 +818,7 @@ kernel makes of a request that the manifest asks for *and* the approval of that 
 |---|---|
 | Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))` |
 | Go round another's entry, or hear another's hook (#937) | `(wrap (<kind> <name>))` |
-| Run another's command, bind a key to it, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
+| Run another's command, name it in a key binding, a row of keys, a key preset, a menu item or a toolbar button, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
 | Give another's setting a value | `(replace (setting <name>))`; the kernel's and the choice of services never |
 | Offer a service | `(provide <service>)`, from `(provides (service <name>))` in the manifest |
 | Call a service | what the slot says for the operation; `(call (service <name>))` when it says nothing; or a handle (§7.6.1) |

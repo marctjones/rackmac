@@ -252,6 +252,10 @@ These hold with any provider in any slot, because the kernel implements them and
 1. **Stop is not a key binding.** The kernel reads the Stop key (Escape, and Cmd-. on macOS) before the keys service
    and stops the running command (KERNEL.md, the command loop). The keys service can bind Escape for other uses only
    when no command is running.
+   **As built (2026-12-24, `rackmac-shell/stop.rkt`):** the window hears Cmd-. (Ctrl+. elsewhere) and Escape before any element or binding. Cmd-. is taken; Escape stops
+   and goes on to what else it does. A binding for Cmd-. is ignored. Help > Stop the Running Command and the restart in safe mode are in a menu that no
+   service arranges. A command begun by a key, a menu or Find a Command holds the window for a quarter of a second at most, so that Stop can be reached.
+   **Not yet:** typing itself still waits for its edit (#932), and so do commands begun in a panel or the status line; and only the main window hears Stop.
 2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.
 3. **The shipped Explain is always reachable.** The command "Explain (Rackmac's own)" uses the default Explain
@@ -345,6 +349,13 @@ chooses among bindings.
 "No Emacs compatibility preset ships" (carried-over decision of 2026-10-10) is unchanged: the service makes one
 possible as an extension; Rackmac does not ship it.
 
+**As built (2026-12-24, `rackmac-shell/keys.rkt`, `rackmac-parts/keys`).** The service has no `step`. It is a procedure of a state and the rows of keys that are
+bound where the person is, and gives **what every key does from there, as data**: a hash from a key to a `key-step`, which has the row to run, the next
+state and a hint for the status line. `'other` stands for all keys that type or move, so modes are possible. The window asks again when the state or
+the bindings change, and never at a key: no code of the part runs between a key and its command, and a slow part cannot make typing slow. What this
+gives up: a provider cannot decide by something that changes at each key, such as the time between two. A row of keys and a preset may name only
+commands that their owner may run, as a key binding (KERNEL.md §9.1). Without the part, the single keys work and rows of keys do not.
+
 ### 7.4 Menus
 
 The menu bar and context menus, drawn from command declarations.
@@ -359,6 +370,13 @@ The menu bar and context menus, drawn from command declarations.
 | **Replacing it means** | a different arrangement of the same commands: fewer menus, a ribbon-like grouping, a menu built from usage |
 | **Absorbs** | part of #892; #836 (right-click menus) |
 
+**As built (2026-12-24, `rackmac-shell/menus.rkt`, `rackmac-parts/menus`).** The provider gets no registry and no context: it is told what there is, as `offered` values
+with a number each, and gives an arrangement of those numbers, lines and menus. The window makes Rally's actions from that. So a part that arranges the menus can
+neither run a command nor add one, and needs no grant for those it arranges; an arrangement with a number that was not offered is refused, and the plain one
+is shown. It is asked when what is offered changes. A `menu-item` names a command that its owner may run, or something of the window's own (the documents'
+entries, the panels, Cut and Copy). There is no `menu-group-scope` and no `#:menu` in a command declaration. After the arrangement the window adds
+the Help menu with the ways out (§6). Without the part, everything is there in its order, without lines.
+
 ### 7.5 Toolbar
 
 | | |
@@ -369,6 +387,10 @@ The menu bar and context menus, drawn from command declarations.
 | **Default** | today's `toolbar.rkt` rules: a group for another kind of document is hidden, the start screen shows only items with `#:document? #f`, a read-only document drops `#:edits?` items, a command's condition dims |
 | **Replacing it means** | a different bar: icons with labels, a ribbon, none |
 | **Absorbs** | `toolbar.rkt`, `toolbar/`, part of #892 and #836 |
+
+**As built (2026-12-24, `rackmac-parts/menus`, which provides both).** A procedure that arranges the buttons, as for menus. It has no `view`: a provider orders, groups
+and leaves out buttons, and cannot draw the bar another way. There is no `toolbar-group`, `#:document?` or `#:edits?`; a button's scope and its
+command's condition decide.
 
 ### 7.6 Status
 

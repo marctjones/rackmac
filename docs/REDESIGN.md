@@ -367,7 +367,7 @@ When a cost is worth removing, the remedies are tried in this order, and each is
   the threads first, under a custodian that is not below the caller's. A memory limit shuts a custodian down by itself and would skip that order. So a part
   gets ordinary threads and places, and no parallel threads, until Racket is fixed.
 - **Safe mode** loads the kernel and the shipped parts with their shipped approvals, and nothing else. It applies no patch (3.10).
-  **As built (2026-12-24):** it is entered with `--safe`, with Tools > Restart in Safe Mode, or by itself after a start that did not finish: a file is there while
+  **As built (2026-12-24):** it is entered with `--safe`, with Help > Restart in Safe Mode, in a menu that no part arranges, or by itself after a start that did not finish: a file is there while
   a start goes on, and a start that finds it knows. The Parts window (`rackmac-shell/parts-window.rkt`) then still lists the person's parts, to turn off or change.
 - **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy, which the shell's
   files part writes (3.2), reading the documents through the documents part.

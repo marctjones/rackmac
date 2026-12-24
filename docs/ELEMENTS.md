@@ -123,7 +123,7 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 `(registry-entries 'view)` lists the views. The picker (`rackmac-shell/picker.rkt`) is the first use; panels come next.
 
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
-`pick-request` and `candidate`. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+`pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 ## 7. What is not known
 
