@@ -417,7 +417,7 @@
             (set! fields (cons (field 'code "") fields))]
            [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
            [("end") (if (pair? fields) (set! fields (rest fields)) (set! whole? #f))])]
-        [(w:instrText)
+        [(w:instrText w:delInstrText)
          (when (and (pair? fields) (eq? (field-phase (first fields)) 'code))
            (set-field-code! (first fields) (string-append (field-code (first fields)) (x-text e))))]
         [(w:commentReference)

@@ -272,6 +272,26 @@
   (check-exn #rx"no comment here" (lambda () (command-on! again "Regards" 'word-resolve)))
   (close-all!))
 
+(test-case "a command that needs words asks for them, one after the other"
+  (define view (opened "asked.docx" memo))
+  (define (answers words)
+    `((lambda (request answer)
+        (answer (if (equal? (pick-request-prompt request) "Number of rows") "2" ,words))
+        (element-view "Asked" (lambda () (text "Asked"))))))
+  (define-values (from to) (place view "closes"))
+  (with-provider 'picker 'answers-words (answers "Is this so?") #:before '((require rackmac/elements rackmac/shell))
+    (lambda ()
+      (choose! view from to)
+      (void (run! view 'word-comment))
+      (until "the comment" (lambda () (memf (lambda (s) (pair? (third s))) (property-set->list (document-properties (document-of view))))))))
+  (save-and-check! view "asked.docx")
+  (with-provider 'picker 'answers-numbers (answers "3") #:before '((require rackmac/elements rackmac/shell))
+    (lambda ()
+      (choose! view 0 0)
+      (void (run! view 'word-insert-table))
+      (until "the table" (lambda () (string-prefix? (text-in view) "\n\n\n\n\n\n\n\n\nTo all")))))
+  (close-all!))
+
 (define (document-of view) (document-record-value (view-record (current-workspace) view)))
 ;; The words that are inserted, or deleted, in order.
 (define (marked view key)

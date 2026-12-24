@@ -37,12 +37,12 @@
       [(null? left) (answered (reverse answers))]
       [(hash-ref dialogs (presentation-type-name (argument-type (first left))) #f)
        => (lambda (how) (pick-place! command (first left) how
-                                     (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) #f) (answered cancelled)))))]
+                                     (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) #f #f) (answered cancelled)))))]
       [else
        (define a (first left))
        (define type (argument-type a))
        (define choices (choices-for a ctx))
-       (define (take v) (next (rest left) (cons (if (argument-many? a) (list v) v) answers) #f))
+       (define (take v) (next (rest left) (cons (if (argument-many? a) (list v) v) answers) #f #f))
        (define request
          (pick-request (menu-label-text (command-title command)) (argument-prompt a) problem
                        (for/list ([v (in-list choices)] [i (in-naturals)])

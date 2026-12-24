@@ -198,6 +198,8 @@ Where what is chosen begins and ends, the same twice when there is only a caret,
 The number of the document it was run in, or @tt{#f}. With a number, the services need the part's own grant. To change the document without one, give the command an argument of @tt{document-handle-type}.}
 @defproc[#:link-target? #f (context-view [ctx context?]) any/c]{The view it was run in, or @tt{#f}.}
 @defproc[#:link-target? #f (context-subject [ctx context?]) any/c]{What the person had chosen for it to work on.}
+@defproc[#:link-target? #f (context-focus [ctx context?]) any/c]{
+The value of the one thing in it that the person was at, such as the row of a panel that they clicked, or @tt{#f}.}
 @defproc[#:link-target? #f (context-source [ctx context?]) symbol?]{How it was started: @tt{key}, @tt{menu}, @tt{palette}, @tt{toolbar}, @tt{context-menu}, @tt{script}, @tt{replay} or @tt{follow-up}.}
 @defproc[#:link-target? #f (context-extend? [ctx context?]) boolean?]{Whether Shift was held.}
 @defproc[#:link-target? #f (context-caller [ctx context?]) symbol?]{Who had it run: @tt{person}, @tt{kernel} or the id of a part.}

@@ -13,7 +13,7 @@
   (add! 'word-comment "New &Comment\u2026" "Puts a comment on the selected words." comment! 10 #:keys "Mod+Alt+M" #:arguments (list (words "Comment")))
   (add! 'word-reply "Repl&y to Comment\u2026" "Answers the comment here." reply! 20 #:arguments (list note (words "Answer")))
   (add! 'word-edit-comment "&Edit Comment\u2026" "Changes the words of the comment here, or of the last answer to it." edit! 30
-        #:arguments (list note (words "Comment" (lambda (ctx) (let ([c (last-at-caret ctx)]) (and c (comment-words c)))))))
+        #:arguments (list note (words "Comment" (lambda (ctx) (let ([c (clicked-or ctx last-at-caret)]) (and c (comment-words c)))))))
   (add! 'word-resolve "&Resolve Comment" "Marks the comment here as dealt with, or opens it again." resolve! 40 #:arguments (list note))
   (add! 'word-delete-comment "&Delete Comment" "Takes away the comment here, with the answers to it." delete! 50 #:arguments (list note)))
 
@@ -25,6 +25,10 @@
   (define found (filter (lambda (c) (and (not (comment-parent c)) (<= (comment-from c) at (comment-to c)))) (comments-of (context-value ctx))))
   (and (pair? found) (first (sort found < #:key (lambda (c) (- (comment-to c) (comment-from c)))))))
 (define (last-at-caret ctx) (let ([c (at-caret ctx)]) (and c (last (thread-of (comments-of (context-value ctx)) c)))))
+;; The one that is clicked in the panel, or what `otherwise` finds.
+(define (clicked-or ctx otherwise)
+  (define row (context-focus ctx))
+  (or (and (margin-note? row) (findf (lambda (c) (equal? (comment-id c) (margin-note-name row))) (comments-of (context-value ctx)))) (otherwise ctx)))
 ;; The one that a command is about.
 (define (the-comment ctx note otherwise)
   (cond [note (or (and (margin-note-name note) (findf (lambda (c) (equal? (comment-id c) (margin-note-name note))) (comments-of (context-value ctx))))
