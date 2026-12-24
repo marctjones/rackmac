@@ -1,9 +1,13 @@
 #lang racket/base
-;; The parts that notes need in a file that has none yet (ECMA-376 part 1, 19.3.1.26 and 19.3.1.27): the page they are on, and its master.
+;; Parts that a change adds to a file: a slide made from a layout, and what notes need in a file that has none yet, the page they are on and its
+;; master (ECMA-376 part 1, 19.3.1.26, 19.3.1.27 and 19.3.1.38).
 (require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "body.rkt")
-(provide notes-type notes-master-type
+(provide notes-type notes-master-type slide-type
          (contract-out
           [new-part (-> x? xdoc?)]
+          ;; From the root of a layout. kept: of the slide it comes after, the shapes with the date, the footer and the slide's number.
+          [new-slide (-> x? (listof x?) xdoc?)]
+          [placeholder-in (-> x? (or/c #f x?))]                ; the ph of a shape, or #f for one that is no placeholder
           [new-notes (-> x? xdoc?)]                            ; like: the root of a part of the file, whose names for the standard's parts it takes
           [new-notes-shape (-> x? x?)]                         ; the one with the words, empty, for a notes page with this root
           [new-notes-master (-> x? xdoc?)]
@@ -11,6 +15,7 @@
 
 (define notes-type "application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml")
 (define notes-master-type "application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml")
+(define slide-type "application/vnd.openxmlformats-officedocument.presentationml.slide+xml")
 (define (new-part root) (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '() root '()))
 
 (define (prefix-of root) (cadr (regexp-match #rx"^(.*:|)[^:]*$" (symbol->string (x-name root)))))
@@ -22,6 +27,11 @@
   (define a (string->symbol (regexp-replace #rx":.*$" (symbol->string ((drawing-names root) "x")) "")))
   (define key (string->symbol (format "xmlns:~a" a)))
   (if (assq key its) its (append its (list (cons key "http://schemas.openxmlformats.org/drawingml/2006/main")))))
+
+;; Shapes of any kind have an nvPr in the first of their elements, whose name says the kind.
+(define (placeholder-in e)
+  (define own (findf (lambda (k) (regexp-match? #rx"^nv" (local-name k))) (x-elements e)))
+  (first-named (first-named own "nvPr") "ph"))
 
 (define (tree p a . shapes)
   (x (p "cSld") '() (list (x (p "spTree") '()
@@ -49,6 +59,44 @@
    (x (p "notes") (spaces-with-drawing root)
       (list (tree p a (shape p a "2" "Slide Image Placeholder 1" '((type . "sldImg")) picture-locks #f #:body? #f) (new-notes-shape root))
             (x (p "clrMapOvr") '() (list (x (a "masterClrMapping") '() '())))))))
+
+;; ---- a slide ----------------------------------------------------------------------------------------
+
+;; Each placeholder of the layout, empty, where the layout has it. The date, the footer and the number come along where the slide before has them.
+(define (new-slide layout kept)
+  (define-values (p a) (values (own layout) (drawing-names layout)))
+  (define shapes
+    (for*/fold ([made '()] #:result (reverse made))
+               ([e (in-list (x-elements (first-named (first-named layout "cSld") "spTree")))] [ph (in-value (placeholder-in e))] #:when ph)
+      (define type (x-attr ph 'type "obj"))
+      (define id (number->string (+ 2 (length made))))
+      (define holder (filter (lambda (a) (memq (car a) '(type orient sz idx))) (x-attrs ph)))
+      (cond
+        [(member type '("dt" "ftr" "sldNum"))
+         (define its (findf (lambda (k) (equal? (x-attr (placeholder-in k) 'type) type)) kept))
+         (if its (cons (renumbered its id holder) made) made)]
+        [else
+         (cons (shape p a id (name-of e) holder '((noGrp . "1")) #f #:body? (and (member type '("title" "ctrTitle" "subTitle" "body" "obj" "vertTitle" "vertBody" "vertObj")) #t)) made)])))
+  (new-part
+   (x (p "sld") (spaces-with-drawing layout)
+      (list (apply tree p a shapes)
+            (x (p "clrMapOvr") '() (list (x (a "masterClrMapping") '() '())))))))
+(define (name-of e)
+  (define own (findf (lambda (k) (regexp-match? #rx"^nv" (local-name k))) (x-elements e)))
+  (define its (first-named own "cNvPr"))
+  (or (and its (x-attr its 'name)) "Placeholder"))
+;; The same shape with another number, and as the layout's placeholder of its kind.
+(define (renumbered e id holder)
+  (struct-copy x e
+               [kids (for/list ([k (in-list (x-kids e))])
+                       (cond
+                         [(not (x? k)) k]
+                         [(string=? (local-name k) "cNvPr") (x-set-attr k 'id id)]
+                         [(string=? (local-name k) "ph") (struct-copy x k [attrs holder])]
+                         [(string=? (local-name k) "txBody") k]
+                         [else (renumbered k id holder)]))]))
+
+;; ---- notes ------------------------------------------------------------------------------------------
 
 (define colors
   '((bg1 . "lt1") (tx1 . "dk1") (bg2 . "lt2") (tx2 . "dk2") (accent1 . "accent1") (accent2 . "accent2") (accent3 . "accent3") (accent4 . "accent4")

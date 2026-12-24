@@ -49,17 +49,27 @@
     [(< from to) (if (null? (changes-in document from to)) (error "There is no tracked change here.") (resolve! from to))]
     [else
      (define near (changes-in document (max 0 (sub1 from)) (min (size document) (add1 from))))
-     (define row (and (not note) (changed-row document from)))
+     (define row (and (or (not note) (eq? (hash-ref (property-set-at (document-properties document) from) 'ends #f) 'row)) (changed-row document from)))
      (define end (paragraph-end document from))
      (define (goes-on? p) (<= (first p) from (sub1 (second p))))
      (define (of-letters? p) (not (eq? (third p) 'word-paragraph-was)))
      ;; the one that goes on after the caret before the one that ends at it, and that of the paragraph last. The panel gives the very place.
      (define here
-       (cond [note (findf goes-on? near)]
-             [row (list (text-table-row-from row) (text-table-row-to row))]
+       (cond [row (list (text-table-row-from row) (text-table-row-to row))]
+             [note (findf goes-on? near)]
              [else (or (findf (lambda (p) (and (of-letters? p) (goes-on? p))) near) (findf (lambda (p) (and (of-letters? p) (= (second p) from))) near)
                        (and end (hash-ref (property-set-at (document-properties document) end) 'word-paragraph-was #f) (list end (add1 end))))]))
-     (if here (resolve! (first here) (second here)) (error "There is no tracked change here."))]))
+     (cond [(not here) (error "There is no tracked change here.")]
+           [(eq? (third* here) 'word-was) (let ([whole (whole-formatting document here)]) (resolve! (car whole) (cdr whole)))]
+           [else (resolve! (first here) (second here))])]))
+(define (third* here) (and (pair? (cddr here)) (third here)))
+;; One change of formatting stands in pieces where the words looked different before, and is answered as one, as the panel shows it.
+(define (whole-formatting document here)
+  (define pieces (filter (lambda (p) (equal? (take (fourth p) 2) (take (fourth here) 2))) (changes-in document 0 (size document) '(word-was))))
+  (let grow ([from (first here)] [to (second here)])
+    (define before (findf (lambda (p) (= (second p) from)) pieces))
+    (define after (findf (lambda (p) (= (first p) to)) pieces))
+    (if (or before after) (grow (if before (first before) from) (if after (second after) to)) (cons from to))))
 
 (define ((all accept? label) ctx)
   (define document (context-value ctx))
