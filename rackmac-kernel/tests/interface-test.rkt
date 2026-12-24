@@ -17,6 +17,8 @@
 (define public-modules
   (for/list ([f (in-list (directory-list package-dir))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (member (path->string f) '("info.rkt" "main.rkt")))
     (path->string f)))
+;; Public, but not in main.rkt: only the program with the window requires it (docs/KERNEL.md §9.7).
+(define apart '("window.rkt"))
 (define main-file (simple-form-path (build-path package-dir "main.rkt")))
 
 ;; ---- the exports ----------------------------------------------------------------------------------
@@ -52,7 +54,7 @@
 
 (test-case "main.rkt exports what the public modules do"
   (check-equal? (list->seteq (hash-keys (exports-of "main.rkt")))
-                (for*/seteq ([names (in-hash-values exports)] [name (in-hash-keys names)]) name)))
+                (for*/seteq ([(file names) (in-hash exports)] #:unless (member file apart) [name (in-hash-keys names)]) name)))
 
 ;; ---- the manual -----------------------------------------------------------------------------------
 
