@@ -2,7 +2,7 @@
 ;; What a replaceable service is to the kernel (docs/KERNEL.md §7.6.1): a slot, and providers offered for it.
 (require "cell.rkt")
 (provide (struct-out service-slot) make-service-slot (struct-out operation) operation-of
-         (struct-out provider) (struct-out report) report-levels)
+         (struct-out service-call) (struct-out provider) (struct-out report) report-levels)
 
 ;; contract: what an implementation must satisfy: a procedure, or an immutable hasheq of procedures by operation name.
 ;; default: an implementation that is always there, or #f for a service with a cell, whose value only its provider
@@ -23,6 +23,9 @@
   (unless (or default form)
     (raise-arguments-error 'make-service-slot "a service without a cell needs a default" "service" name))
   (service-slot name contract default deadline scopes doc operations (and form (make-cell name value #:form form)) follows))
+
+;; A call as it is kept during a trial. from: its provenance (ambient.rkt).
+(struct service-call (operation arguments from) #:transparent)
 
 ;; cell-grant: what opens the service's cell once this provider is appointed, or #f.
 (struct provider (name implementation title cell-grant) #:transparent)

@@ -29,7 +29,7 @@
     (unless (symbol? kind) (raise-argument-error 'open "symbol?" kind))
     (change-table! (lambda (table) (let-values ([(next number) (table-open table kind value)]) (values next '() number)))))
   (define (close number)
-    (change-table! (lambda (table) (let-values ([(next closing) (table-close table number (origin))]) (values next (list closing) (void))))))
+    (change-table! (lambda (table) (let-values ([(next closing) (table-close table number (call-origin))]) (values next (list closing) (void))))))
 
   (define (read-one number)
     (define r (table-record (cell-ref cell) number))
@@ -38,7 +38,7 @@
 
   ;; All of the edits or none.
   (define (commit-all edits)
-    (define from (origin))
+    (define from (call-origin))
     (define filters (registered 'change-filter))
     (change-table!
      (lambda (table)
@@ -57,7 +57,7 @@
   (define (struct-copy-change e change) (edit (edit-document e) (edit-base e) change (edit-note e)))
 
   (define (take-back run)
-    (define from (origin))
+    (define from (call-origin))
     (change-table! (lambda (table) (let-values ([(next commits) (table-take-back table run from)]) (values next commits (void))))))
 
   (define (hand number operations)
@@ -65,6 +65,4 @@
     (make-document-handle 'documents number operations))
   (void))
 
-;; Who asks, as the kernel says it, in which run, and when.
-(define (origin) (list (current-caller) (current-run-number) (current-inexact-milliseconds)))
 (define (number-of d) (if (document-handle? d) (document-handle-value d) d))

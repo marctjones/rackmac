@@ -53,18 +53,20 @@
   (record (record-kind r) (commit-after c) (commit-version c) (if full? (take log log-size) log) (if full? log-size n)))
 
 ;; What a run changed, changed back, newest first in each document. Nothing else commits while a command runs; should
-;; something have, a change that cannot be told from it stays.
+;; something have, a change that cannot be told from it stays. The second time there is nothing to do.
 (define (table-take-back table run from)
   (define-values (next commits)
     (for*/fold ([table table] [commits '()])
                ([number (in-list (remq 'next (hash-keys table)))] [c (in-list (record-log (hash-ref table number)))]
-                #:when (eqv? (commit-run c) run))
+                #:when (and (eqv? (commit-run c) run) (not (taken-back? (hash-ref table number) c))))
       (define r (hash-ref table number))
       ;; the log grows as they are taken back: only what others did after c is in the way
-      (define later (filter (lambda (d) (not (eqv? (commit-run d) run))) (commits-since r (commit-version c))))
-      (define change (bring-up-to-date (commit-inverse c) (filter (lambda (d) (not (taken-back? d))) later)))
-      (define-values (next made) (if change (add table number r change taking-back from) (values #f #f)))
+      (define others (filter (lambda (d) (not (or (eqv? (commit-run d) run) (eqv? (car (takes-back d)) run)))) (commits-since r (commit-version c))))
+      (define change (bring-up-to-date (commit-inverse c) others))
+      (define-values (next made) (if change (add table number r change (taking-back c) from) (values #f #f)))
       (if next (values next (cons made commits)) (values table commits))))
   (values (and (pair? commits) next) (reverse commits)))
-(define taking-back (hasheq 'purpose 'background 'label "Stop"))
-(define (taken-back? c) (eq? (commit-note c) taking-back))
+(define (taking-back c) (hasheq 'purpose 'background 'label "Stop" 'takes-back (cons (commit-run c) (commit-version c))))
+;; The run and the version that a commit takes back. Only the kernel asks for it, so nobody else's note counts.
+(define (takes-back c) (or (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)) '(#f . #f)))
+(define (taken-back? r c) (for/or ([d (in-list (commits-since r (commit-version c)))]) (eqv? (cdr (takes-back d)) (commit-version c))))

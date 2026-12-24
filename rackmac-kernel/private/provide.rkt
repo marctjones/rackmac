@@ -1,8 +1,9 @@
 #lang racket/base
 ;; Who provides a service (docs/REDESIGN.md §3.3, §3.12). A part offers itself with provide-service!, which takes the grant
 ;; to. For a service with a cell the kernel then appoints one provider, on trial until the person accepts it.
-(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt")
-(provide offer-service! appoint-provider! accept-provider! restore-provider! appointed-provider)
+(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt")
+(provide offer-service! appoint-provider! accept-provider! restore-provider! appointed-provider
+         ship-provider! fence-cells!)
 
 (define (slot-of name)
   (define e (newest-entry (current-registry) 'service-slot name))
@@ -65,7 +66,38 @@
   (define offer (offer-of o name))
   (define implementation (provider-implementation offer))
   (define (play call)
-    (apply (if (hash? implementation) (hash-ref implementation (car call)) implementation) (cdr call)))
+    (define f (if (hash? implementation) (hash-ref implementation (service-call-operation call)) implementation))
+    (parameterize ([current-provenance (struct-copy provenance (service-call-from call) [replayed? #t])])
+      (apply f (service-call-arguments call))))
   (check-untied name)
   (for-each cell-return! (followers name))
   (cell-take-back! (cell-of name) (provider-cell-grant offer) play))
+
+;; Says how Rackmac's own provider of a service is loaded: load gives its owner. When nobody provides the service, because
+;; the part was ended or none is loaded yet, the next call has it loaded and given the cell (invoker.rkt). id: the part's, which
+;; is turned on again, as a replacement that failed may have had the same name.
+(define (ship-provider! name id load)
+  (only-kernel 'ship-provider!)
+  (cell-of name)
+  (define (take-over)
+    (turn-on! id)
+    (define o (load))
+    (define refused (give-shipped! o name))
+    (report! (report 'info o name "Rackmac's own part provides this service now" refused)))
+  (void (register! 'shipped-provider name take-over)))
+
+;; On trial it goes back to the value from before and plays the calls. Otherwise it takes the value as it is, which was
+;; swapped in whole. A service that follows one on trial joins that trial. Gives the calls that no longer fit.
+(define (give-shipped! o name)
+  (define c (cell-of name))
+  (define leader (service-slot-follows (slot-of name)))
+  (cond
+    [(and leader (cell-on-trial? (cell-of leader))) (cell-appoint! c (provider-cell-grant (offer-of o name)) #:on-trial? #t) '()]
+    [(cell-on-trial? c) (restore-provider! o name)]
+    [else (appoint-provider! o name #:on-trial? #f) '()]))
+
+;; After Stop killed the loop's thread: what it had called can change no cell any more.
+(define (fence-cells!)
+  (for ([e (in-list (entries-of (current-registry) 'service-slot))])
+    (define c (service-slot-cell (entry-value e)))
+    (when c (cell-fence! c))))

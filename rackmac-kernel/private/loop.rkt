@@ -3,7 +3,7 @@
 ;; queue, as the arguments of its loop; it never runs anyone's code, so it always answers. The loop thread runs one job
 ;; at a time and holds nothing the next one needs, so Stop may kill it and start another.
 (require racket/async-channel racket/match racket/treelist
-         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "kstate.rkt" "service.rkt"
+         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "kstate.rkt" "provide.rkt" "resolve.rkt" "service.rkt"
          "store.rkt" "transaction.rkt" "value.rkt" "registry.rkt")
 (provide invoke run-command task-commit! stop! start-kernel! kernel-started-evt)
 
@@ -121,10 +121,24 @@
   (define rs (recent-runs 1))
   (and (pair? rs) (>= (run-id (car rs)) id)))
 (define (undo-run! first-run)
-  (when (> (kstate-next-run (current-kstate)) first-run) (roll-back-run! first-run)))
+  (when (> (kstate-next-run (current-kstate)) first-run)
+    (roll-back-run! first-run)
+    (when (appointed-provider 'documents) (take-back! first-run))))
+
+;; Only the documents service knows what the run changed there. If its provider fails at this too, Rackmac's own takes the
+;; cell over and is asked again. Outside the run, which may be the one that was stopped.
+(define (take-back! run)
+  (define (ask) ((hash-ref (service-ref 'documents (global-scope-chain (current-workspace) (current-registry))) 'take-back) run))
+  (define (ask-the-shipped e)
+    (unless (newest-entry (current-registry) 'shipped-provider 'documents) (raise e))
+    (unload! (appointed-provider 'documents))
+    (ask))
+  (with-handlers ([exn:fail? (lambda (e) (report! (report 'error (current-owner) 'documents (format "what the command changed could not be put back: ~a" (exn-message e)) e)))])
+    (with-handlers ([exn:fail:kernel:owner? ask-the-shipped]) (ask))))
 
 (define (clean-up j first-run)
   (kstate-fence!)
+  (fence-cells!)
   (cond
     [(in-log? first-run) (answer! j 'done)]
     [else

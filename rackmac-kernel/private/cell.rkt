@@ -7,7 +7,7 @@
 ;; thread that makes it is killed.
 (require racket/treelist "errors.rkt")
 (provide make-cell cell? cell-service cell-form?
-         make-cell-grant cell-grant? cell-provider cell-ref cell-swap!
+         make-cell-grant cell-grant? cell-provider cell-ref cell-swap! cell-fence!
          cell-appoint! cell-on-trial? cell-keep-call! cell-accept! cell-go-back! cell-take-back! (struct-out refused-call)
          cell-hold! cell-return!)
 
@@ -60,11 +60,13 @@
   (check-grant g k)
   (kept-value k))
 
-;; #f only when the cell no longer holds `old`: another swap came first.
-(define (cell-swap! g old new)
+;; #f only when the cell no longer holds `old`: another swap came first. check: raises when the caller may no longer swap. It
+;; is asked after the box was read, so that a swap from before a fence is refused or loses its place.
+(define (cell-swap! g old new [check void])
   (define c (cell-grant-cell g))
   (check-shape c new)
   (and (update! c (lambda (k)
+                    (check)
                     (check-grant g k)
                     (and (eq? (kept-value k) old) (kept new g (kept-trial k)))))
        #t))
@@ -77,6 +79,12 @@
 (define (cell-provider c)
   (define g (kept-grant (unbox (cell-slot c))))
   (and g (cell-grant-provider g)))
+
+;; Puts the same in the box as a new value. After Stop killed the loop's thread, a part that it had called may run on for a
+;; moment: whatever swap it had begun then finds another value in the box, and asks its check again.
+(define (cell-fence! c)
+  (update! c (lambda (k) (kept (kept-value k) (kept-grant k) (kept-trial k))))
+  (void))
 
 ;; Gives the cell to a provider: its grant works from now on, and the earlier one stops working. On trial, the value of now and the calls
 ;; from now on are kept. A provider appointed while a trial runs joins it: the value from before stays the one the person

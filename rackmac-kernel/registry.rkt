@@ -42,6 +42,7 @@
   [appointed-provider (-> symbol? (or/c #f owner?))]
   [accept-provider! (-> symbol? void?)]
   [restore-provider! (-> owner? symbol? (listof refused-call?))]
+  [ship-provider! (-> symbol? symbol? (-> owner?) void?)]
   [struct refused-call ([call any/c] [reason exn?]) #:omit-constructor]
   [struct report
     ([level (or/c 'error 'refused 'slow 'stopped 'load-failed 'info)] [owner owner?] [subject any/c] [message string?] [detail any/c])

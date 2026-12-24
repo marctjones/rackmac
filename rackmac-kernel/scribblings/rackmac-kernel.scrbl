@@ -970,6 +970,7 @@ An @racket[operation] says what a part must have been given to call it: @racket[
 @defproc[(appointed-provider [service symbol?]) (or/c #f owner?)]
 @defproc[(accept-provider! [service symbol?]) void?]
 @defproc[(restore-provider! [o owner?] [service symbol?]) (listof refused-call?)]
+@defproc[(ship-provider! [service symbol?] [part symbol?] [load (-> owner?)]) void?]
 @defstruct*[refused-call ([call any/c] [reason exn?]) #:omit-constructor]
 )]{
 A service with a @racket[_cell-form] keeps its value in the kernel, so the value stays while the part that
@@ -978,6 +979,10 @@ failure goes to the caller. The part must offer the service and hold the grant t
 value from before and the calls from then on are kept: @racket[accept-provider!] drops them, and
 @racket[restore-provider!] gives the service back to an earlier provider, which plays the calls again from the
 value of before. It gives the calls that no longer fit; the trial goes on until @racket[accept-provider!].
+
+@racket[ship-provider!] says how Rackmac's own provider is loaded: @racket[load] gives its owner, and @racket[part] is its name.
+When a service is called and nobody provides it, because the part was ended or none was loaded yet, that provider is loaded and
+given the value: after a trial the one from before, with the calls played again, and else the one that is there.
 
 @examples[#:eval ev
 (define shelf-home (make-temporary-directory))
@@ -1019,6 +1024,9 @@ value of before. It gives the calls that no longer fit; the trial goes on until 
 (accept-provider! 'shelf)
 (shelf 'all)
 (for-each end-part! (list old-shelf new-shelf))
+(ship-provider! 'shelf 'old-shelf (lambda () (delete-directory/files (build-path shelf-home "old-shelf")) (part-owner (load-shelf 'old-shelf))))
+(shelf 'all)
+(unload-owner! (appointed-provider 'shelf))
 (delete-directory/files shelf-home)
 ]}
 

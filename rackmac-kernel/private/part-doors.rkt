@@ -10,7 +10,7 @@
                      [make-part-kind make-document-kind])
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
          (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref (rename-out [part-cell-swap! cell-swap!])
-         registered call-registered current-run-number
+         registered call-registered call-origin
          everywhere in-region in-mode in-kind
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value
@@ -66,9 +66,8 @@
 
 ;; Stop kills the loop's thread and then has the stopped run's changes taken back. A call it had made may run on for a
 ;; moment, and must not change the cell after that.
-(define (part-cell-swap! g old new)
-  (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped"))
-  (cell-swap! g old new))
+(define (part-cell-swap! g old new) (cell-swap! g old new refuse-abandoned))
+(define (refuse-abandoned) (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped")))
 
 ;; What others registered for the provider of a service to call, such as the listeners to changes, oldest first.
 (define (registered kind)
@@ -81,8 +80,13 @@
                   [exn:fail? (lambda (e) (report! (report 'error (current-owner) (car r) (exn-message e) e)) otherwise)])
     (apply (cdr r) arguments)))
 
-;; The number of the command's run that this call is made in, or #f.
-(define (current-run-number) (let ([r (current-run)]) (and r (active-run-id r))))
+;; Who asked for the change that this call makes, the number of the command's run or #f, and the time in milliseconds. When a
+;; trial's calls are played again it says what it said the first time.
+(define (call-origin)
+  (define from (current-provenance))
+  (if from
+      (list (provenance-caller from) (provenance-run from) (provenance-time from))
+      (list (current-caller) (current-run-id) (current-inexact-milliseconds))))
 
 ;; ---- commands and settings ------------------------------------------------------------------------
 

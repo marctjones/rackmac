@@ -303,6 +303,10 @@ The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
 - **Rare slow operations.** All three ways together had 365 that took more than 0.5 ms and three times the median, and 356 of those had a collection of memory in them.
   The slowest took 5.6 ms as parts, 42 in the core and 0.9 in Rally alone. So collections are the main cause, inside as outside.
 - **Nothing is in the core for speed so far.** Not measured yet: drawing, tables, Windows and Linux.
+- **What replaceability costs** (`rackmac-parts/bench/replace.rkt`, `replace-2026-12-24.txt`): keeping the calls of a trial does not show in the time of a key (0.127 to 0.131 s for 1,000
+  keys with or without). When the documents part is gone, the next call waits 33 to 34 ms while the shipped one is loaded from source and given the value; after a trial of 1,000 keys 84 to 87 ms,
+  with every call played again and heard by the history.
+- **Later the same day**, with the kept calls saying where they came from and the fence for Stop, the times of a key had not changed (0.157 to 0.171 ms).
 
 The study before the parts were written (`m-key.rkt`, plain calls and nested threads in place of a kernel and parts, with ranges) had 0.045 inside and 0.066 to 0.075
 outside for a key, and 0.002 to 0.003 for a crossing. It had no loop, command, grants or part language, so the two do not compare line by line.
@@ -332,8 +336,8 @@ When a cost is worth removing, the remedies are tried in this order, and each is
 
 **As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.3 and §10.3).** Stop ends a part's code at once and does not wait for it to answer a break; it also ends the
 threads the part started in that run. After the loop's thread was killed, nothing it had called can still commit. No parallel thread is under an owner's
-custodian, so ending a part, and its memory limit, cannot meet rally #396. Taking back what a command committed is still the kernel's, as documents are; the
-documents part will need the same fence for its cell. **Not built:** safe mode, and turning off at the next start the part that hung the window. None of this has been tested.
+custodian, so ending a part, and its memory limit, cannot meet rally #396. Taking back what a command committed is the kernel's for its own store, and
+is asked of the documents part for its documents, whose cell has the same fence (3.12). **Not built:** safe mode, and turning off at the next start the part that hung the window. None of this has been tested.
 
 ### 3.8 One text, with the objects in it
 
@@ -506,8 +510,15 @@ it settled something this section left open:
   `rackmac/text`. Rally's text library is behind the last two, without `gen:change`, without the queues, and with only plain data as a property's value.
 - **Undo's queue is Rally's own**, for the source `person`. That answers question 4 of section 12 for now with Rally's undo; the owner has not decided it.
 - **A provider with a cell that is late is reported and stays.** It used to be set aside after three late answers in a minute. With no default behind it, a few memory pauses would have left the person without documents.
-- **Not done yet:** the settings part; the app on these parts, and the kernel's store gone; going over to the shipped part when documents hangs (3.7); a filter or listener for some documents
-  only; the time and the caller of a call that is played again, which are now those of the playing.
+- **When nobody provides documents, the shipped part is brought (3.7).** The kernel ends a part at its third missed deadline or at its memory limit. The next call then has the shipped one loaded by a
+  thread of the kernel's, once, however many wait for it: after a trial from the value of before with the calls played again, and otherwise with the value that is there, which was swapped in
+  whole. The same way loads it the first time. A follower such as history that ends while documents is on trial joins that trial.
+- **A call is kept with who asked, in which run and when**, and says the same when it is played again. So typing falls into the same steps of undo, and what Stop took back is taken back again.
+- **What a listener or filter commits in answer to a change was kept too.** While calls are played again the kernel refuses such a commit, since it comes in its own turn.
+- **Stop.** After the loop's thread is killed, each cell gets a fence as the store has: a swap begun before it is refused or loses. Then documents is asked to take back what the run changed. If it
+  fails at that, it is ended, and the shipped one takes over and is asked again. Asking twice changes nothing the second time. A step that Stop took back has nothing left to undo, so Undo passes over
+  it; but unlike in the kernel's own store, what could be redone before the stopped command no longer can.
+- **Not done yet:** the settings part; the app on these parts, and the kernel's store gone; a filter or listener for some documents only. A documents part that really hangs has not been tried.
 
 Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
 0.00005 ms. Going back with 100,000 kept calls takes 0.13 ms before any is played. Reading the kernel's file with thirty approvals takes 0.6 to 1.0 ms, once at the start;

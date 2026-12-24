@@ -803,7 +803,7 @@ against the slot's contract at `register!`.
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); the slot's default when that provider is not registered |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
 | `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
-| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider` | | S: for a service with a cell |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
   deadline, the invoker records a **strike** against the provider and answers that call from the default provider.
@@ -1206,7 +1206,8 @@ Stop is a person's act to get control back. It always works.
   registry's: the old thread holds nothing that the new one needs. A part's code runs on a thread of its own, which
   is ended at once, since a part can catch a break. That is no failure of the part's: it gets no strike and stays loaded.
 - **Nothing lands late.** Code that the killed thread had called may run on for a moment. Before anything is put back, the store's value is replaced by a fresh
-  copy (`kstate-fence!`), so whoever read it before loses the swap; and `commit!` refuses when the thread its call began on is gone.
+  copy (`kstate-fence!`), so whoever read it before loses the swap; and `commit!` refuses when the thread its call began on is gone. The cells of the services have the same
+  (`cell-fence!`), and the documents service is asked to take back what the run changed there (REDESIGN.md §3.12).
 - The 250 ms, and when derived values are due, are measured on the clock that setting the computer's time does not move.
 - **Rollback:** transactions the run committed mid-run are taken back by committing their inverses, newest first
   (label "Stop"), and each root gets back the history it had before the run, so neither Undo nor Redo knows of it. A
