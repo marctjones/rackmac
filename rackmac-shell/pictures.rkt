@@ -43,11 +43,19 @@
 (define read-shown-picture
   (kernels-own (lambda (bytes [change no-change])
                  (elsewhere 'read-picture #:parallel? #f (lambda () (shown-of (changed-picture (read-whole bytes) change)))))))
+;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
+(define written (make-weak-hasheq))
 (define write-changed-picture
   (kernels-own (lambda (bytes change)
                  (define format (picture-format bytes))
                  (cond [(equal? change no-change) bytes]
-                       [(memq format '(png jpeg)) (elsewhere 'write-picture #:parallel? #f (lambda () (changed-file bytes format change)))]
+                       [(memq format '(png jpeg))
+                        (define last (hash-ref written bytes #f))
+                        (cond [(and last (equal? (car last) change)) (cdr last)]
+                              [else
+                               (define made (elsewhere 'write-picture #:parallel? #f (lambda () (changed-file bytes format change))))
+                               (when (bytes? made) (hash-set! written bytes (cons change made)))
+                               made])]
                        [else "Rackmac can save changes to PNG and JPEG pictures only."]))))
 
 ;; ---- the element ------------------------------------------------------------------------------------

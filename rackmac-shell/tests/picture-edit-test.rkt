@@ -7,7 +7,7 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/test.rkt" click! find find-all headless-down! headless-move! headless-up! make-headless press! root-focused)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 ;; Asked before anything else, and nothing is opened to find out.
@@ -43,6 +43,13 @@
 (define (kept-copies) (for*/list ([p (in-list (find-files file-exists? person))] #:when (regexp-match? #rx"/originals/" (path->string p))) (file->bytes p)))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
+(define refusals '())      ; what the tests asked for and should not get
+;; Whether the command did not do it. What was said then is no failure.
+(define (refused? view command . arguments)
+  (define before (failures))
+  (define answer (with-handlers ([exn:fail? values]) (apply run! view command arguments)))
+  (set! refusals (append (remove* before (failures)) refusals))
+  (not (eq? answer 'done)))
 
 (define red '(255 0 0))
 (define blue '(0 0 255))
@@ -136,7 +143,7 @@
   (check-true (near? (colour-in "size.jpg" 10 35) red))
   (check-true (near? (colour-in "size.jpg" 10 5) blue))
   (define before (value-of view))
-  (for ([width '(0 1/2 60000)]) (run! view 'resize-picture width))
+  (for ([width '(0 1/2 65536 60000)]) (check-true (refused? view 'resize-picture width)))
   (check-equal? (value-of view) before "no such width")
   (close-all!))
 
@@ -158,7 +165,7 @@
   (define view (opened "dot.gif" gif))
   (void (shown-size view))
   (define before (value-of view))
-  (check-not-equal? (run! view 'turn-picture-right) 'done)
+  (check-true (refused? view 'turn-picture-right))
   (check-equal? (value-of view) before)
   (check-false (unsaved? view))
   (close-all!)
@@ -169,16 +176,16 @@
   (close-all!))
 
 (test-case "a damaged picture is not written over"
-  (define damaged (subbytes png 0 60))
+  (define damaged (subbytes png 0 40))
   (define view (opened "damaged.png" damaged))
   (turns)
-  (void (run! view 'turn-picture-right))
+  (void (refused? view 'turn-picture-right))
   (turns)
   (void (answering "OK" (save! (file-of view))))
   (check-equal? (file->bytes (file "damaged.png")) damaged)
   (close-all!))
 
-(test-case "nothing failed in the background" (check-equal? (failures) failures-before))
+(test-case "nothing failed in the background" (check-equal? (remove* refusals (failures)) failures-before))
 
 ;; ---- the frame, with the pointer ----------------------------------------------------------------------
 
