@@ -434,6 +434,20 @@ changing it live after the simple Word editor, the Library after the common form
 **Where.** The project chat, 2026-12-24: the owner's "Yes and Yes" (15:25 UTC) to "is a notes editor you can change while it runs the right MVP" and "may I run the
 tests once when the MVP is assembled", and the rest of the same message.
 
+## 26. Excel, pictures and PowerPoint before PDF, which waits for Rally's sandbox (2026-12-24)
+
+**Decision.** Of the common formats of entry 25, Excel, pictures and PowerPoint go ahead. PDF waits until Rally has its sandboxed process (rally #414), which keeps the place it has in Rally's
+plan: a release of its own, with a security review, after 0.12.
+
+**Reason.** PDF is read by native code, and files from strangers go to such code only in the system's sandbox (entry 21). The other three need no sandbox to start.
+
+**Replaces or amends.** The deferral of PowerPoint of 2026-12-21 (#726) ends. Keynote and ODP stay late.
+
+**Not decided by it.** That the rarer formats come after the fuller Word editor is the plan, described on the card and not asked. What each format gets
+([FORMATS.md](FORMATS.md)) is proposed.
+
+**Where.** A decision card in the project chat, 2026-12-24, 15:45 UTC: the owner chose "PDF waits for the sandbox". Recorded here from the coordinator's report, not from a card in this thread.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

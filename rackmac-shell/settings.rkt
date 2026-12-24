@@ -25,6 +25,7 @@
   [struct settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control control/c])]
   [load-settings! (-> void?)]                            ; as the last run left them; from then on they are kept
   [setting-signal (-> symbol? signal?)]                  ; of the value that applies everywhere
+  [setting-now (-> symbol? any/c)]
   [set-setting! (-> symbol? any/c void?)]
   [reset-settings! (-> (listof symbol?) void?)]))        ; to what they are when nobody has set them
 
@@ -37,6 +38,7 @@
               (signal-ref changes)
               (setting-ref name (scope-chain (signal-ref workspace-signal) (current-registry) #f)))
             #:equal? equal?))
+(define (setting-now name) (setting-ref name (scope-chain (current-workspace) (current-registry) #f)))
 (define (set-setting! name value) (call-service 'settings 'set name value #f))
 (define (reset-settings! names) (for ([name (in-list names)]) (call-service 'settings 'remove name #f)))
 

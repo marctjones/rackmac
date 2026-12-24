@@ -42,7 +42,7 @@ The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the ste
 1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
    built-in parts that can be replaced. No Word files, tables or Library yet.
 2. **A simple Word editor**, early after it.
-3. **The other file formats, the most common first.**
+3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF once Rally has its sandbox (entry 26).
 4. **The fuller Word editor**, with pages.
 
 The rest of this page describes the whole product, not the MVP.

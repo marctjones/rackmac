@@ -5,7 +5,7 @@
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
 (require racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
-         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt")
+         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
@@ -13,7 +13,7 @@
          registered call-registered call-origin
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
-         context? context-view context-document context-subject context-source context-extend? context-caller context-value
+         context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
 
@@ -114,6 +114,12 @@
 (define (run-named-command name ctx . arguments) (call-command name ctx arguments))
 ;; Has the loop run it after what it is doing now.
 (define (ask-for-command name ctx . arguments) (invoke name ctx #:arguments arguments))
+
+;; What is chosen in the text that the command was run in, as (list from to), the same twice where only the caret is; #f without one.
+(define (context-selection ctx)
+  (define v (and (context-view ctx) (hash-ref (workspace-views (context-workspace ctx)) (context-view ctx) #f)))
+  (define s (and v (view-state-selection v)))
+  (and (selection? s) (list (sel-range-from (selection-main s)) (sel-range-to (selection-main s)))))
 
 ;; A setting that the part declared, or one it was given to call.
 (define (part-context-setting ctx name)

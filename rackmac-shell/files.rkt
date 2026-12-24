@@ -1,12 +1,18 @@
 #lang racket/base
-;; The files behind the open views, as Rally's document set: it asks, reads, saves, keeps copies of unsaved work and notices when
-;; another program changes a file. The documents service has the content, and the workspace the tabs. A view's id is its
+;; The files behind the open views, as Rally's document set: it asks, says when to save, keeps copies of unsaved work and notices
+;; when another program changes a file. The documents service has the content, and the workspace the tabs. A view's id is its
 ;; document's in the set.
-(require racket/contract/base racket/file racket/list file/glob
-         (only-in "../rally/main.rkt" computed document document-path document-recover! document-set document-set-ids document-set-new!
+;;
+;; The person's files are read and written by the service `files`, whose provider is a part and may be another one (docs/REDESIGN.md
+;; §3.2). It is handed a grant for the one file. Whatever it does, no work is lost by it: what a save left in the file is looked
+;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
+;; never go through the service.
+(require racket/contract/base racket/file racket/list racket/path file/glob
+         (only-in "../rally/main.rkt" computed document document? document-path document-open! document-recover! document-set document-set-ids document-set-new!
                   document-set-open! document-set-recover! document-set-ref document-set? document-unsaved dock-apply dock-close-edit
-                  dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal-map
-                  signal-observe! signal-peek signal-ref write-file!)
+                  dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
+                  signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
          "kinds/text.rkt" "workspace.rkt")
@@ -17,9 +23,74 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
-  [recover-file! (-> recovery? (or/c #f view-id?))]))
+  [recover-file! (-> recovery? (or/c #f view-id?))]
+  ;; The view's content as it is now, in a document that no tab shows: so Rally keeps a copy of it on the disk until that document is
+  ;; closed, whatever becomes of the view's.
+  [copy-aside! (-> view-id? document?)]))
 
 (define application-name "Rackmac")
+(define files-doc "Opens and saves your files.")
+
+;; ---- reading and writing ------------------------------------------------------------------------------
+
+;; (open file) gives the bytes of the file, which is a grant; (save file bytes) returns when it has exactly those.
+;; Saving waits for the disk, so there is no useful deadline for the whole; the part's own code has a callback's time.
+(register! 'service-slot 'files
+           (make-service-slot 'files
+                              (flat-named-contract "the operations open and save"
+                                (lambda (v)
+                                  (and (hash? v) (immutable? v)
+                                       (for/and ([o (in-list '((open . 1) (save . 2)))])
+                                         (define f (hash-ref v (car o) #f))
+                                         (and (procedure? f) (procedure-arity-includes? f (cdr o)))))))
+                              #f #:deadline 60000 #:doc files-doc)
+           #:doc files-doc)
+(register! 'setting 'services.files
+           (make-setting-spec 'services.files symbol? 'default #:doc "Which provider the service files uses."))
+
+;; Rackmac's own folders, with the copies of unsaved work. What is there is read and written here, and so is what the kernel
+;; gives to no part, such as the parts that the person writes.
+(define own-folders
+  (let ([folders (app-paths application-name)])
+    (for/list ([folder (in-list (list (app-dirs-config folders) (app-dirs-data folders)))]) (explode-path (simple-form-path folder)))))
+(define (own? path)
+  (define steps (explode-path (simple-form-path path)))
+  (or (for/or ([folder (in-list own-folders)])
+        (and (<= (length folder) (length steps)) (equal? folder (take steps (length folder)))))
+      (not (may-be-granted? path))
+      (not (equal? (string->path (path->string path)) path))))   ; a grant names it in a string
+
+;; What the service answers, in a list, or #f when it failed, which the kernel has reported. The grant ends with the call.
+(define (ask-service operation path mode . more)
+  (define file (make-grant (list 'file (string->immutable-string (path->string path)) mode)))
+  (dynamic-wind
+   void
+   (lambda ()
+     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: ~a: ~a: ~a" operation path (exn-message e)) #f)])
+       (list (apply call-service 'files operation file more))))
+   (lambda () (revoke-grant! file))))
+(define (tell! words path)
+  (change-workspace! (message-change (make-message (format words (path->string (file-name-from-path path))) #:level 'warning))))
+
+(define (read-file path)
+  (define here (file->bytes path))
+  (define given (and (not (own? path)) (ask-service 'open path 'read)))
+  (cond [(not (and given (bytes? (first given)))) here]
+        [(equal? (first given) here) here]
+        [else
+         (tell! "\u201C~a\u201D was changed by the part that opens files. Saving it writes it as it is shown." path)
+         (first given)]))
+
+(define (save-file! path content)
+  (cond
+    [(own? path) (write-whole-file! path content)]
+    [(and (ask-service 'save path 'read-write content) (has-content? path content)) (void)]
+    [else
+     (write-whole-file! path content)
+     (tell! "The part that saves files did not save \u201C~a\u201D, so Rackmac did." path)]))
+(define (has-content? path content)
+  (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
+    (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
 
 ;; What reading a file gives, before it is a document in the workspace.
 (struct content (kind value) #:transparent)
@@ -29,11 +100,16 @@
                         #:when (ormap (lambda (pattern) (glob-match? pattern name)) (document-kind-files (entry-value e)))) e))
   (if e (entry-value e) text-kind))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
+;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
 (define (read-content path)
   (define kind (kind-for path))
-  (content (document-kind-name kind) ((document-kind-decode kind) (file->bytes path) #:source path)))
+  (define bytes (read-file path))
+  (define value ((document-kind-decode kind) bytes #:source path))
+  (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? ((document-kind-encode kind) value) bytes))
+    (raise-user-error "It is not a text in UTF-8, and saving it from here would damage it."))
+  (content (document-kind-name kind) value))
 (define (write-record! record path)
-  (write-file! path (lambda (out) (write-bytes ((document-kind-encode (kind-named (document-record-kind record))) (document-record-value record)) out))))
+  (save-file! path ((document-kind-encode (kind-named (document-record-kind record))) (document-record-value record))))
 (define (same-content? a b)
   (or (eq? a b)
       (and a b (equal? (document-record-ref a) (document-record-ref b))
@@ -113,6 +189,17 @@
   (cond [(or (not d) (signal-peek (document-unsaved d))) (document-set-recover! files recovery)]
         [(document-recover! d recovery) (show-view! view) view]
         [else #f]))
+
+(define (copy-aside! view)
+  (define record (view-record (current-workspace) view))
+  (define path (signal-peek (document-path (document-set-ref files view))))
+  (define shown (signal #f #:equal? eq?))
+  (define aside
+    (document shown #:read void #:write write-record! #:same? eq? #:recovery application-name #:autosave-after 0
+              #:file-name (string-append "Untitled" (extension-of (kind-named (document-record-kind record))))))
+  (when path (document-open! aside path))   ; so that the copy says whose it is; nothing is read
+  (signal-set! shown record)
+  aside)
 
 ;; ---- what the workspace knows of them ------------------------------------------------------------------
 

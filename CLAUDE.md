@@ -3,8 +3,10 @@
 Rackmac is a text editor for office workers and programmers, written in Racket on the Rally toolkit
 (the `rally/` submodule, pinned).
 
-**Rackmac is paused.** Rally comes first: do no work here until Marc says that Rally needs a bigger program to try it in.
-When work resumes, it goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
+**Focus: Rackmac, on its adopted design (`docs/REDESIGN.md`), MVP first.** Rally has its own project. Rally stays beta, and 1.0 comes only when Marc
+says so. Compare speed with earlier results, never with limits.
+
+Work goes on in the new shell, `rackmac-shell/`, over the kernel, `rackmac-kernel/` (docs/DECISIONS.md, entry 18);
 file what Rally gets wrong in Rally's repository. The old core, `rackmac/` and `main.rkt`, is frozen and
 does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is frozen").
 

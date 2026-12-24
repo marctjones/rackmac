@@ -95,6 +95,18 @@ person's own files are saved is the half that another part may take over. The ke
 changes, and the history part for history, and neither loads anything with a window. What the documents part keeps for a text is `rally-text`'s document, a rope with its properties, which from 0.11 is
 also a rich text with tables. It never holds Rally's editor state, which carries procedures; the pane makes one round the document for the view.
 
+**As built (2026-12-24, compiled and timed, not tested).** Opening and saving are the service `files`, and which tabs come back is the service `session`. Each has a shipped part, and both parts are small. What differs from the text above, or is new:
+
+- **Rally's documents stay in the window's program** (`rackmac-shell/files.rkt`, `recovery.rkt`), since a part cannot be given them. So the recovery copies are written by the
+  program and by no part. Nothing can replace that, in safe mode or out of it, and nothing turns it off. How long an old copy stays is still a setting.
+- **A provider of `files` is handed a grant for the one file and the bytes.** The grant ends with the call. After a save the program reads the file back, and only when it has exactly those bytes does the recovery copy go.
+  Otherwise, and when the provider fails, the program writes the file itself and says so. So a provider that wants other bytes in the file, such as encrypted ones, has to be a kind of document.
+- **A provider does not decide when to save.** Save is Rally's action, and there is no command for it yet that a part could be given.
+- **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
+- **A text that is not UTF-8 is not opened.** It used to open with the unreadable bytes replaced, and saving destroyed them.
+- **A provider of `session` sees places** (a file, the selection, the scroll) and gives back those that stay. It can add no file. The program keeps the layout and writes the session.
+- **The copy from before a replacement** (3.12) is a hidden document of Rally's for each document with unsaved work, so its copy has a folder of its own. The Parts window makes them before it appoints a provider that is on trial and drops them when no trial is left.
+
 **Which entry wins** stays as entry 13 has it: the narrower scope first. At the same scope the order was by layer, and there are none now. It becomes
 an order by where a part came from, which is no measure of its power: the person's own parts, then parts the person installed, then shipped parts, then
 the newest. The person's setting for a service's slot still has the last word.
@@ -355,6 +367,8 @@ When a cost is worth removing, the remedies are tried in this order, and each is
   the threads first, under a custodian that is not below the caller's. A memory limit shuts a custodian down by itself and would skip that order. So a part
   gets ordinary threads and places, and no parallel threads, until Racket is fixed.
 - **Safe mode** loads the kernel and the shipped parts with their shipped approvals, and nothing else. It applies no patch (3.10).
+  **As built (2026-12-24):** it is entered with `--safe`, with Tools > Restart in Safe Mode, or by itself after a start that did not finish: a file is there while
+  a start goes on, and a start that finds it knows. The Parts window (`rackmac-shell/parts-window.rkt`) then still lists the person's parts, to turn off or change.
 - **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy, which the shell's
   files part writes (3.2), reading the documents through the documents part.
 
@@ -712,20 +726,20 @@ Each step ends in something that can be judged, and each is measured as it is bu
 |---|---|---|
 | 1 | **Five studies, without a window. Done on 2026-12-24; section 16 has what was found, and [ELEMENTS.md](ELEMENTS.md) has (e).** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **Built on 2026-12-24, not tested. The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
-| 3 | **The MVP: a notes editor that can be changed while it runs** ([DECISIONS.md](DECISIONS.md), entry 25). The shell as parts, each with a manifest: editor, menus, picker, panels, saving, the approval window. With them, what the MVP needs of steps 5 and 6: Find and commands in notes and the picker, and loading one's own command again. Not in it: Word files, tables, the Library, strangers' extensions. **Begun on 2026-12-24, not tested:** the picker is a part (`rackmac-parts/picker`) and another can take its place (`studies/redesign/plain-picker`); the approval window and `--safe` are there. The rest is still the shell's own | Someone writes notes in it all day, replaces the picker and gets the old one back. **The tests run once, when it is assembled** |
+| 3 | **The MVP: a notes editor that can be changed while it runs** ([DECISIONS.md](DECISIONS.md), entry 25). The shell as parts, each with a manifest: editor, menus, picker, panels, saving, the approval window. With them, what the MVP needs of steps 5 and 6: Find and commands in notes and the picker, and loading one's own command again. Not in it: Word files, tables, the Library, strangers' extensions. **Begun on 2026-12-24, not tested:** the picker is a part (`rackmac-parts/picker`) and another can take its place (`studies/redesign/plain-picker`); the approval window and `--safe` are there; the Parts window lists the parts, turns them off, chooses who provides a service and withdraws approvals; and a command of one's own is made, loaded and loaded again from the Tools menu (`rackmac-shell/bench/own-command.rkt` goes through it without a window). The rest is still the shell's own | Someone writes notes in it all day, replaces the picker and gets the old one back. **The tests run once, when it is assembled** |
 | 4 | **The simple Word editor**, after the study of the corpus: reading and drawing first, then the light editing of entry 19, tables with Rally 0.11 | Memos |
 | 5 | **Text everywhere**, the rest: spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
 | 6 | **Changing it live**, the rest: patches, the list of live changes | The freedom Emacs has, for the person's own code |
-| 7 | **The common formats, to read:** CSV and Excel, PDF, pictures, PowerPoint. The order is proposed in [FORMATS.md](FORMATS.md) | A colleague's file opens and looks right |
+| 7 | **The common formats, to read:** CSV and Excel, pictures, PowerPoint, and PDF once Rally has its sandbox (entry 26, [FORMATS.md](FORMATS.md)) | A colleague's file opens and looks right |
 | 8 | **The Library and the other ports**, then the old core is deleted | One core |
 | 9 | **The common formats, to edit**, only what ordinary office work needs (FORMATS.md) | A colleague's file can be corrected and sent back |
 | 10 | **The fuller Word editor**, once Rally has pages (rally #436): margins, headers, footers, page numbers, breaks, PDF, and entry 19's group for contracts and policies | Contracts and policies as they will print |
 | 11 | **The rarer formats, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's (FORMATS.md) | Few files are refused |
 
-**Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF in step 7 waits for the second, and so do parts from other people. If the
-sandbox is late, the rest of step 7 goes on without PDF.
+**Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF in step 7 waits for the second, and so do parts from other people. The
+rest of step 7, and the steps after it, go on without PDF.
 
-Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10. The places of 5, 6, 8 and 11, and reading before editing across formats and not one
+Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10, with PDF waiting for the sandbox. The places of 5, 6, 8 and 11, and reading before editing across formats and not one
 format at a time, are Claude's choice.
 
 ## 12. What Marc decides
