@@ -15,7 +15,8 @@
 (define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
 
 ;; Makes the edits in the command's document. base: the version of the document they were made for; the documents service moves
-;; them past what was changed since.
+;; them past what was changed since. Typing in a document with nothing to save begins a step, so that Undo can stop at what was saved:
+;; a save is no commit, and the history knows only those.
 (define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f])
   (define number (context-document ctx))
   (define record (context-record ctx))
@@ -26,7 +27,9 @@
           [else #f]))
   (unless (and then
                (call-service 'documents 'commit-one number base (text-change then edits)
-                             (if typing? (hasheq 'label label 'typing? #t) (hasheq 'label label))))
+                             (if typing?
+                                 (hasheq 'label label 'typing? #t 'new-step? (not (document-modified? record)))
+                                 (hasheq 'label label))))
     (raise-user-error (if (= base (document-record-version record))
                           "That part of the document cannot be changed here."      ; a change-filter refused it
                           (format "~a: the document has moved on" label)))))

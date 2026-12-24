@@ -11,7 +11,7 @@ A `.png`, `.jpg`, `.gif` or `.bmp` opens as a document that shows the picture, w
 - **Zoom In** and **Zoom Out** go by steps, from 5 to 3,200 percent, with the keys that make text larger and smaller elsewhere. A pinch, and the wheel with Command or Control, zoom at the pointer. **Actual Size**
   shows a pixel of the picture as one of the window's units, as browsers do, so on a sharp screen it takes four of the screen's.
 - A larger picture is moved by dragging, scrolling and the arrow keys. A double click goes between the whole picture and its actual size at that place.
-- **A photo stands as its camera says.** Skia, which decodes it, turns it (`SkCodecImageGenerator.cpp`, read on 2026-12-24).
+- **A photo stands as its camera says.** Skia, which decodes it, turns it.
 
 ## 2. The choices
 
@@ -36,6 +36,8 @@ SVG, which Rally does not read (#748); next and previous in the folder, which ne
 
 ## 5. Where the work stands
 
-The reader is in `develop` since 2026-12-24. It compiles and the part loads. **Nobody has opened a picture with it and no test has run.** The tests of the arithmetic are in `rackmac-shell/tests/picture-place-test.rkt`.
+The reader is in `develop` since 2026-12-24. Its tests pass since the same day, on made-up files and without a window on the screen: `rackmac-shell/tests/picture-place-test.rkt` for the arithmetic, and
+`rackmac-shell/tests/shown-files-test.rkt`, which opens pictures through the app, zooms them, and looks at what is drawn, a JPEG that its camera turned among them. **Nobody has looked at a picture in the window.** Pinching, scrolling, dragging,
+GIF and BMP files and very large pictures have no test.
 
 Where it is: `rackmac-shell/pictures.rkt` reads and has the element, `rackmac-shell/picture-place.rkt` the arithmetic, `rackmac-parts/pictures/` is the part.

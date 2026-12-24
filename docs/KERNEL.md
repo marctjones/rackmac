@@ -210,7 +210,7 @@ move it past another. A part makes a text's with `text-change`; it cannot define
 | `(take-back run)` | nothing | the kernel asks this, for Stop |
 
 `base` is the version the change was made for. `note` is plain data: a `'label` for the Undo menu, a `'purpose` (`'edit`, `'undo`, `'redo`, or `'background` for a
-change that is nobody's work and no step of undo), and whether it is `'typing?`. **A handle** stands for one document and names the operations it is good for. A
+change that is nobody's work and no step of undo), whether it is `'typing?`, which joins the typing just before it, and whether it is a `'new-step?` all the same, as the first typing after a save is. **A handle** stands for one document and names the operations it is good for. A
 command with an argument of the type `document-handle` gets one for the document it runs in, so a part needs no grant for that.
 
 The kernel's and the shell's own code calls `(call-service 'documents ...)`. `#f` means that the document has moved on in a way the change cannot follow, or that a
