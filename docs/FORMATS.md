@@ -44,7 +44,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, Word files and slides.
 - *Edit:* crop, turn, resize.
 - *Left out:* layers, filters, drawing. SVG comes later, since Rally does not read it (#748).
-- *Have:* since 2026-12-24 a reader with fit, zoom and actual size, and crop, turn and resize for PNG and JPEG ([PICTURES.md](PICTURES.md)).
+- *Have:* since 2026-12-24 a reader with fit, zoom and actual size ([PICTURES.md](PICTURES.md)).
 - *Needs:* nothing new. Rally decodes pictures inside the window's process today; Rally plans to move that to a process of its own (rally #445).
 
 **PowerPoint.** #743, #740, the smaller part of #742.

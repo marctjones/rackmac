@@ -244,11 +244,14 @@
 (define (ask-to-delete! path)
   (define name (name-of path))
   (define (unsaved?) (let ([view (view-of-file path)]) (and view (signal-peek (document-unsaved (document-set-ref files view))))))
-  (define (delete-with! door!)
+  ;; no-door: what to do when the door cannot. What goes wrong once the file is gone is no reason to delete it another way.
+  (define (delete-with! door! no-door)
     (define view (view-of-file path))   ; while the file is there to be compared
-    (call-with-writing path (lambda (g way) (door! (folder-file g way))))
-    (when view (give-up-file! view)))
-  (define (delete-for-good!) (try! "The note was not deleted" (lambda () (delete-with! file-delete!))))
+    (define failed
+      (with-handlers ([exn:fail? values]) (call-with-writing path (lambda (g way) (door! (folder-file g way)))) #f))
+    (cond [failed (no-door failed)]
+          [view (give-up-file! view)]))
+  (define (delete-for-good!) (try! "The note was not deleted" (lambda () (delete-with! file-delete! raise))))
   (define (ask question detail on-yes)
     (ask-choice #f question '("Delete" "Cancel") (lambda (answer) (when (eqv? answer 0) (on-yes))) #:detail detail #:default 1))
   (define lost (if (unsaved?) " The changes in it that you have not saved are lost." ""))
@@ -260,7 +263,7 @@
                  (define (no-trash e)
                    (log-warning "rackmac: ~a was not moved to the trash: ~a" path (exn-message e))
                    (ask (format "\u201C~a\u201D cannot be moved to the ~a. Delete it for good?" name trash-name) "It cannot be brought back." delete-for-good!))
-                 (with-handlers ([exn:fail? no-trash]) (delete-with! file-trash!)))))))
+                 (delete-with! file-trash! no-trash))))))
 
 (void
  (register! 'menu-item 'new-note (menu-item 'new-note 'file 20 5))

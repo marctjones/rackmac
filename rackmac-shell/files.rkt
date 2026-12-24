@@ -120,15 +120,11 @@
 (define (write-record! record path)
   (define from (document-record-origin record))
   (define made (document->bytes (kind-named (document-record-kind record)) (document-record-value record) from))
-  (when (and from (not (own? path)))
-    ;; recovered work was read from its copy, and the original is still in the file
-    (define original
-      (cond [(document-record-saved-version record) (origin-bytes from)] [(file-exists? path) (file->bytes path)] [else #f]))
-    (when (and original (not (equal? made original))) (keep-original! path original)))
+  (when (and from (not (own? path)) (not (equal? made (origin-bytes from)))) (keep-original! path (origin-bytes from)))
   (save-file! path made))
 
-;; The file as it was read is kept in Rackmac's own folder before it is written over, once for each content: for pictures by Marc's decision (#747), and for
-;; Word documents until saving them is tested (#900). When it cannot be kept, nothing is saved.
+;; Until saving a changed Word document is tested (#900): the file as it was read is kept in Rackmac's own folder before it is written over,
+;; once for each content. When it cannot be kept, nothing is saved.
 (define (keep-original! path bytes)
   (define folder (build-path (app-dirs-data (app-paths application-name)) "originals"))
   (make-directory* folder)
