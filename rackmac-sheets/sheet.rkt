@@ -21,6 +21,7 @@
   [merges? (-> any/c boolean?)]
   [merges-in (-> merges? index/c index/c index/c index/c (listof merge?))]     ; those that touch top left bottom right
   [cell-at (-> sheet? index/c index/c (or/c #f cell?))]
+  [for-cells (-> sheet? index/c index/c index/c index/c (-> index/c cell? any) void?)]      ; those that are in top left bottom right, each with its row, in order
   [look-of (-> sheet? (or/c #f cell?) look?)]
   [look-at (-> sheet? index/c index/c (or/c #f cell?) look?)]                 ; of a place, whose cell it is given: the row's or the column's when there is none
   [cell-shown (-> sheet? (or/c #f cell?) (values string? color/c))]           ; the text, and the colour that its number format gives
@@ -31,8 +32,10 @@
   [column-number (-> sheet? index/c index/c)]
   [visible-index (-> vector? index/c index/c)]                                ; where a row or column of the file shows, given the hidden ones
   [without-rows (-> sheet? (listof index/c) sheet?)]                          ; the sheet with these rows hidden too, which are numbers of the file, in order
+  [without-columns (-> sheet? (listof index/c) sheet?)]
   [with-cells (-> sheet? (hash/c index/c (hash/c index/c (or/c #f cell?) #:immutable #t #:flat? #t) #:immutable #t #:flat? #t) sheet?)]     ; row -> column -> its cell now, or #f for none
   [range-text (-> sheet? index/c index/c index/c index/c string?)]            ; tabs between cells, a line break after each row but the last
+  [range-html (-> sheet? index/c index/c index/c index/c string?)]            ; the same as a table, for programs that take one
   ;; The next cell after a place, or before it, whose text has these words: (cons row column); #f when there is none; or, when it has looked at
   ;; so many cells, (vector row column), the place to go on from. A place's column may be just outside the sheet.
   [search (->* (sheet? string? #:from (cons/c index/c exact-integer?)) (#:case? boolean? #:whole? boolean? #:column (or/c #f index/c) #:back? boolean? #:cells exact-positive-integer?)
@@ -100,6 +103,17 @@
   (define l (found-in (sheet-lines s) r line-row))
   (and l (found-in (line-cells l) c cell-column)))
 
+(define (for-cells s top left bottom right proc)
+  (define lines (sheet-lines s))
+  (for ([i (in-range (place-of lines top line-row) (vector-length lines))])
+    (define l (vector-ref lines i))
+    #:break (> (line-row l) bottom)
+    (define cells (line-cells l))
+    (for ([j (in-range (place-of cells left cell-column) (vector-length cells))])
+      (define c (vector-ref cells j))
+      #:break (> (cell-column c) right)
+      (proc (line-row l) c))))
+
 (define (look-of s c)
   (define looks (sheet-looks s))
   (define i (if c (cell-style c) 0))
@@ -145,6 +159,30 @@
                [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
 
+(define (without-columns s columns)
+  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-columns s)) columns) eqv?) <)))
+  (define gone (for/hasheqv ([c (in-vector away)]) (values c #t)))
+  (define (gone? c) (hash-ref gone (column-number s c) #f))
+  (define (now c) (visible-index away (column-number s c)))
+  (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:unless (gone? c)) (values (now c) v)))
+  (define merges
+    (if (eq? (sheet-merges s) no-merges)
+        no-merges
+        (make-merges (for*/list ([m (in-list (merges-in (sheet-merges s) 0 0 (sheet-most-rows s) (sheet-most-columns s)))]
+                                 [left (in-value (now (merge-left m)))] [right (in-value (sub1 (now (add1 (merge-right m)))))]
+                                 #:when (and (<= left right) (or (< left right) (< (merge-top m) (merge-bottom m)))))
+                       (merge (merge-top m) left (merge-bottom m) right)))))
+  (struct-copy sheet s
+               [lines (for*/vector ([l (in-vector (sheet-lines s))]
+                                    [cells (in-value (for/vector ([c (in-vector (line-cells l))] #:unless (gone? (cell-column c)))
+                                                       (cell (now (cell-column c)) (cell-value c) (cell-style c) (cell-formula c))))]
+                                    #:when (positive? (vector-length cells)))
+                        (line (line-row l) cells))]
+               [columns (now (sheet-columns s))] [widths (by-column (sheet-widths s))] [column-looks (by-column (sheet-column-looks s))]
+               [most-columns (- (sheet-most-columns s) (- (vector-length away) (vector-length (sheet-hidden-columns s))))]
+               [frozen-columns (now (sheet-frozen-columns s))] [hidden-columns away] [merges merges]
+               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [column (now (placed-chart-column c))]))]))
+
 (define (with-cells s changed)
   ;; two lists in order, the second one's in place of the first one's with the same number
   (define (merged old key new)
@@ -183,6 +221,8 @@
         [(and (real? v) (date-format? (look-format (look-of s found))))
          (define-values (text _color) (format-number date-and-time-format v #:date1904? (sheet-date1904? s)))
          text]
+        ;; as it is typed: 12% and not 0.12
+        [(and (real? v) (percent-format? (look-format (look-of s found)))) (string-append (general-text (* 100 (if (exact? v) v (string->number (number->string v) 10 'read 'decimal-as-exact))) 15) "%")]
         [(real? v) (general-text v 15)]
         [(string? v) v]
         [else (cell-text s r c)]))
@@ -213,6 +253,23 @@
         (write-string (if alone? text (clipboard-text text)) out)
         (cell-column c)))
     (write-string (make-string (- last-column reached) #\tab) out))
+  (get-output-string out))
+
+(define (range-html s top left bottom right)
+  (define out (open-output-string))
+  (define (escaped t)
+    (regexp-replaces t '([#rx"&" "\\&amp;"] [#rx"<" "\\&lt;"] [#rx">" "\\&gt;"] [#rx"\r\n|\r|\n" "<br>"])))
+  (write-string "<table>" out)
+  (for ([r (in-inclusive-range top (min bottom (max top (sub1 (sheet-rows s)))))])
+    (write-string "<tr>" out)
+    (for ([c (in-inclusive-range left (min right (max left (sub1 (sheet-columns s)))))])
+      (define found (cell-at s r c))
+      (define-values (text _color) (cell-shown s found))
+      (define bold? (look-bold? (look-of s found)))
+      (define tag (if (eq? (cell-align s found) 'end) "<td align=\"right\">" "<td>"))
+      (write-string (string-append tag (if bold? "<b>" "") (escaped text) (if bold? "</b>" "") "</td>") out))
+    (write-string "</tr>" out))
+  (write-string "</table>" out)
   (get-output-string out))
 
 ;; ---- finding words ----------------------------------------------------------------------------------

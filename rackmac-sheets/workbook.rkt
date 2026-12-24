@@ -1,0 +1,524 @@
+#lang racket/base
+;; A workbook as a document: the bytes of its file and the changes since, newest first (changes.rkt). So a value is small, and Undo is the value of before. What the
+;; changes make of it, a state, is kept for the newest ones and worked out again for the others.
+;;
+;; A change is written into the parts of the file that it is about, and all else stays as it is, whether Rackmac knows it or not. The same parts are what shows.
+(require racket/contract/base racket/list racket/string
+         (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names office-relations office-tree first-named)
+         (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set part-name pkg pkg-parts read-package)
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
+(provide
+ empty-workbook-bytes
+ (contract-out
+  [workbook? (-> any/c boolean?)]
+  [workbook-names (-> workbook? (listof string?))]       ; of the sheets that show
+  [open-workbook (-> bytes? workbook?)]                  ; or exn:fail:user
+  [read-sheets (->* (workbook?) (#:most-cells exact-positive-integer?) (listof sheet?))]
+  [workbook-ready? (-> workbook? boolean?)]              ; whether read-sheets is quick, as its state is there
+  ;; The workbook after a change of the sheet with this name; exn:fail:user says in words for the person why it cannot be made.
+  [workbook-changed (-> workbook? string? change/c workbook?)]
+  [workbook-bytes (-> workbook? bytes?)]))               ; its file; the bytes that were read when nothing is changed
+
+;; tabs: the names of those that show. steps: (cons sheet's-name change). Two are equal when their files and changes are.
+(struct workbook (file tabs steps) #:transparent)
+(define workbook-names workbook-tabs)
+
+;; parts: name -> the bytes of those that are changed. sheets: index -> the sheet-xml of those whose cells are. shown: a promise of the sheets as they show.
+(struct state (parts contents xml [shown #:mutable]))
+
+(define (open-workbook bytes)
+  (define file (bytes->immutable-bytes bytes))
+  (workbook file (map tab-name (filter tab-shown? (book-file-tabs (open-book file)))) '()))
+(define (book-of w st) (open-book (workbook-file w) (state-parts st)))
+
+;; ---- states -----------------------------------------------------------------------------------------
+
+(define kept 40)
+(define milestone 25)       ; each such one is kept as long as its workbook is, so that Undo never works out more than so many again
+(define states (make-weak-hasheq))      ; steps, or the file's bytes when there are none -> a weak box or an ephemeron
+(define recent '())
+(define (key-of w) (if (null? (workbook-steps w)) (workbook-file w) (workbook-steps w)))
+(define (kept-state w)
+  (define k (hash-ref states (key-of w) #f))
+  (cond [(ephemeron? k) (ephemeron-value k)] [k (weak-box-value k)] [else #f]))
+(define (keep-state! w st)
+  (define k (key-of w))
+  (hash-set! states k (if (zero? (remainder (length (workbook-steps w)) milestone)) (make-ephemeron k st) (make-weak-box st)))
+  (set! recent (cons st (if (>= (length recent) kept) (take recent (sub1 kept)) recent)))
+  st)
+(define (workbook-ready? w) (let ([st (kept-state w)]) (and st (state-shown st) #t)))
+
+(define (state-of w)
+  (or (kept-state w)
+      (keep-state! w (cond [(null? (workbook-steps w)) (state (hash) (read-contents (open-book (workbook-file w))) (hasheqv) #f)]
+                           [else (define before (struct-copy workbook w [steps (cdr (workbook-steps w))]))
+                                 (stepped w (state-of before) (car (workbook-steps w)))]))))
+(define (read-sheets w #:most-cells [most #f])
+  (cond
+    [most (let ([b (open-book (workbook-file w))]) (shown-sheets b (read-contents b #:most-cells most)))]
+    [else
+     (define st (state-of w))
+     (or (state-shown st)
+         (let ([shown (shown-sheets (book-of w st) (state-contents st))]) (set-state-shown! st shown) shown))]))
+
+(define (workbook-changed w name change)
+  (define before (state-of w))
+  (define now (struct-copy workbook w [steps (cons (cons name change) (workbook-steps w))]))
+  (keep-state! now (stepped w before (car (workbook-steps now))))
+  now)
+
+;; ---- a change ---------------------------------------------------------------------------------------
+
+(define (refuse words) (raise-user-error words))
+(define (stepped w st step)
+  (define b (book-of w st))
+  (define i (index-where (book-file-tabs b) (lambda (t) (and (tab-shown? t) (string=? (tab-name t) (car step))))))
+  (unless i (refuse "This sheet is not in the file."))
+  (unless (contents-whole? (state-contents st)) (refuse "This file has more cells than Rackmac can change."))
+  (unless (eq? (tab-kind (list-ref (book-file-tabs b) i)) 'sheet) (refuse "This sheet is a chart and has no cells."))
+  (define with (with-xml w st i))
+  (when (regexp-match? #px#"<(?:[^:<> /]+:)?sheetProtection\\s[^>]*\\bsheet=[\"'](?:1|true)[\"']" (sheet-xml-tail (hash-ref (state-xml with) i)))
+    (refuse "This sheet is protected. Turn the protection off in Excel to change it."))
+  (changed w with i (cdr step)))
+
+;; With the bytes of a sheet ready to be changed. A formula that several cells share is given to each of them first, since any of them may change or move.
+(define (with-xml w st i)
+  (cond
+    [(hash-ref (state-xml st) i #f) st]
+    [else
+     (define b (book-of w st))
+     (define bytes (office-part (book-file-file b) (tab-path (list-ref (book-file-tabs b) i)) max-large))
+     (unless bytes (refuse "This sheet is missing from the file."))
+     (define sx (bytes->sheet-xml bytes))
+     (define s (vector-ref (contents-sheets (state-contents st)) i))
+     (define (unshared r)
+       (if (regexp-match? #rx#"t=[\"']shared[\"']" (row-xml-bytes r))
+           (row-with sx r (row-xml-number r)
+                     (lambda (cells)
+                       (for/list ([c (in-list cells)])
+                         (define its (and (regexp-match? #rx#"t=[\"']shared[\"']" (cell-xml-bytes c)) (cell-at s (row-xml-number r) (cell-xml-column c))))
+                         (if (and its (cell-formula its)) (cell-xml-unshared c (formula->string (cell-formula its))) c))))
+           r))
+     (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows (vector-map-all unshared (sheet-xml-rows sx))]))] [shown #f])]))
+(define (vector-map-all f v) (for/vector #:length (vector-length v) ([x (in-vector v)]) (f x)))
+
+(define (changed w st i change)
+  (case (car change)
+    [(all) (for/fold ([st st]) ([c (in-list (cdr change))]) (changed w st i c))]
+    [(cells) (cells-typed w st i (cadr change))]
+    [(copies) (cells-copied w st i (cadr change))]
+    [(order-rows) (apply rows-ordered w st i (cdr change))]
+    [else (moved-about w st i change)]))
+(define (sheet-of st i) (vector-ref (contents-sheets (state-contents st)) i))
+
+;; The state with other cells. cells: (list row column cell bytes): the cell-xml when it is there already, or #f to write the cell. A cell of #f is none.
+;; Then what hangs on them is worked out again.
+(define (with-new-cells w st i cells)
+  (define put (cells-put w st (for/list ([c (in-list cells)]) (cons i c))))
+  (worked-out w put (for/list ([c (in-list cells)]) (list i (first c) (second c)))))
+(define (worked-out w st places)
+  (define results (worked-out-again (book-of w st) (state-contents st) places))
+  (define with (for/fold ([st st]) ([i (in-list (remove-duplicates (map first results)))]) (with-xml w st i)))
+  (cells-put w with
+             (for/list ([r (in-list results)])
+               (define-values (i row column v) (apply values r))
+               (define old (cell-at (sheet-of st i) row column))
+               (define now (cell column v (if old (cell-style old) 0) (and old (cell-formula old))))
+               ;; of an array formula nothing is written but that its values are not known
+               (list i row column now (if (or (eq? v '?) (and old (spread? (cell-formula old)))) 'no-value #f)))))
+
+(define (cells-put w st all)
+  (define by-sheet (for/fold ([h (hasheqv)]) ([c (in-list all)]) (hash-update h (car c) (lambda (its) (cons (cdr c) its)) '())))
+  (for/fold ([st st]) ([(i its) (in-hash by-sheet)])
+    (define by-row (for/fold ([h (hasheqv)]) ([c (in-list its)]) (hash-update h (first c) (lambda (row) (hash-set row (second c) (cddr c))) (hasheqv))))
+    (define sx (hash-ref (state-xml st) i))
+    (define (new-xml row column old c bytes)
+      (cond [(eq? bytes 'no-value) (and old (cell-xml-without-value old))]
+            [bytes bytes]
+            [else (and c (cell->xml (sheet-xml-prefix sx) row c))]))
+    (define (row-now r number)
+      (define changes (sort (hash->list (hash-ref by-row number)) < #:key car))
+      (row-with sx r number
+                (lambda (cells)
+                  (let next ([old cells] [new changes] [out '()])
+                    (cond
+                      [(null? new) (append (reverse out) old)]
+                      [(and (pair? old) (< (cell-xml-column (car old)) (caar new))) (next (cdr old) new (cons (car old) out))]
+                      [else
+                       (define same (and (pair? old) (= (cell-xml-column (car old)) (caar new)) (car old)))
+                       (define made (new-xml number (caar new) same (cadar new) (caddar new)))
+                       (next (if same (cdr old) old) (cdr new) (if made (cons made out) out))])))))
+    (define rows
+      (let next ([old (vector->list (sheet-xml-rows sx))] [new (sort (hash-keys by-row) <)] [out '()])
+        (cond
+          [(null? new) (append (reverse out) old)]
+          [(and (pair? old) (< (row-xml-number (car old)) (car new))) (next (cdr old) new (cons (car old) out))]
+          [(and (pair? old) (= (row-xml-number (car old)) (car new))) (next (cdr old) (cdr new) (cons (row-now (car old) (car new)) out))]
+          [else (define made (row-now #f (car new))) (next old (cdr new) (if (row-empty? made) out (cons made out)))])))
+    (define c (state-contents st))
+    (define s
+      (with-cells (sheet-of st i)
+        (for/hasheqv ([(row its) (in-hash by-row)])
+          (values row (for/hasheqv ([(column c) (in-hash its)]) (values column (and (car c) (or (cell-value (car c)) (cell-formula (car c)) (positive? (cell-style (car c)))) (car c))))))))
+    (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows (list->vector rows)]))] [contents (with-sheet c i s)] [shown #f])))
+(define (with-sheet c i s)
+  (define all (vector-copy-of (contents-sheets c)))
+  (vector-set! all i s)
+  (struct-copy contents c [sheets all]))
+(define (vector-copy-of v) (vector-map-all values v))
+
+;; ---- cells ------------------------------------------------------------------------------------------
+
+;; The style of a place, as a procedure of its row and column. A sheet leaves out an empty cell that looks like nothing, but what is typed there has its format.
+(define (styles-in st i)
+  (define s (sheet-of st i))
+  (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows (hash-ref (state-xml st) i)))]) (values (row-xml-number r) r)))
+  (define known (make-hasheqv))
+  (lambda (row column)
+    (define its (hash-ref! known row (lambda () (let ([r (hash-ref rows row #f)]) (if r (for/hasheqv ([c (in-list (row-cells r))]) (values (cell-xml-column c) (cell-xml-style c))) (hasheqv))))))
+    (hash-ref its column (lambda () (hash-ref (sheet-row-looks s) row (lambda () (hash-ref (sheet-column-looks s) column 0)))))))
+(define array-words "This cell is part of an array formula, which can only be changed in Excel.")
+;; Whether a place is in what an array formula fills.
+(define (spreads-in s)
+  (define all
+    (for*/list ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (spread? (cell-formula c)))
+      (define m (regexp-match #rx"^([^:]+):?(.*)$" (spread-range (cell-formula c))))
+      (define a (or (and m (parse-place (cadr m))) (cons (line-row l) (cell-column c))))
+      (cons a (or (and m (parse-place (caddr m))) a))))
+  (lambda (top left bottom right)
+    (for/or ([a (in-list all)]) (and (<= (caar a) bottom) (<= top (cadr a)) (<= (cdar a) right) (<= left (cddr a))))))
+
+(define (cells-typed w st i typed)
+  (define array? (spreads-in (sheet-of st i)))
+  (define style-at (styles-in st i))
+  (define names (for/hash ([t (in-list (book-file-tabs (book-of w st)))]) (values (string-foldcase (tab-name t)) #t)))
+  (define-values (with cells)
+    (for/fold ([st st] [cells '()]) ([t (in-list typed)])
+      (define-values (row column text) (apply values t))
+      (when (array? row column row column) (refuse array-words))
+      (define s (sheet-of st i))
+      (define style (style-at row column))
+      (define looks (sheet-looks s))
+      (define its-look (if (< style (vector-length looks)) (vector-ref looks style) plain-look))
+      (define-values (value formula code) (typed-value text (look-format its-look) #:date1904? (sheet-date1904? s)))
+      (when formula
+        (for ([p (in-list (formula-pieces formula))] #:when (reference? p))
+          (define name (reference-sheet-name p))
+          (when (and (string? name) (not (hash-ref names (string-foldcase name) #f))) (refuse (format "There is no sheet named ~a." name)))))
+      (define-values (st* style*) (if code (with-style w st style code) (values st style)))
+      (values st* (cons (list row column (cell column value style* formula) #f) cells))))
+  (define named (headings-typed w with i cells))
+  (with-new-cells w named i cells))
+
+(define (styles-path b) (let ([r (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "styles")) r)]) (and r (cdr r))))
+(define (with-style w st style code)
+  (define b (book-of w st))
+  (define path (styles-path b))
+  (define bytes (office-part (book-file-file b) path max-large))
+  (define-values (now new) (if bytes (style-with-format bytes style code) (values #f style)))
+  (cond
+    [(or (not bytes) (= new style)) (values st style)]
+    [else
+     (define c (state-contents st))
+     (define looks (sheet-looks (vector-ref (contents-sheets c) 0)))
+     (define with-look
+       (if (< new (vector-length looks))
+           looks
+           (list->vector (append (vector->list looks) (list (struct-copy look (vector-ref looks style) [format (parse-number-format code)]))))))
+     (values (struct-copy state st [parts (hash-set (state-parts st) path now)] [shown #f]
+                          [contents (if (eq? looks with-look) c (struct-copy contents c [sheets (vector-map-all (lambda (s) (struct-copy sheet s [looks with-look])) (contents-sheets c))]))])
+             new)]))
+
+;; Excel holds a file for damaged when a table's column is not named as the cell above it says.
+(define (headings-typed w st i cells)
+  (define tables (filter (lambda (t) (= (table-sheet t) i)) (contents-tables (state-contents st))))
+  (define changes
+    (for*/list ([t (in-list tables)] [c (in-list cells)] #:when (and (= (first c) (table-top t)) (<= (table-left t) (second c) (table-right t))))
+      (list t (- (second c) (table-left t)) (cell-value (third c)))))
+  (cond
+    [(null? changes) st]
+    [else
+     (define b (book-of w st))
+     (define parts
+       (for/fold ([parts (state-parts st)]) ([t (in-list (remove-duplicates (map first changes) eq?))])
+         (define its (filter (lambda (c) (eq? (first c) t)) changes))
+         (define names (for/list ([name (in-list (table-columns t))] [k (in-naturals)]) (cond [(findf (lambda (c) (= (second c) k)) its) => third] [else name])))
+         (unless (andmap string? names) (refuse "The heading of a column in an Excel table must be a text."))
+         (when (check-duplicates (map string-foldcase names)) (refuse "Two columns of an Excel table cannot have the same heading."))
+         (for ([c (in-list its)])
+           (define old (list-ref (table-columns t) (second c)))
+           (when (for*/or ([s (in-vector (contents-sheets (state-contents st)))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (cell-formula c))
+                   (and (regexp-match? #rx"[[]" (formula->string (cell-formula c))) (string-contains? (formula->string (cell-formula c)) old)))
+             (refuse (format "Formulas use the column ~a by its name. Change its heading in Excel, which changes them too." old))))
+         (define path (table-path b t))
+         (define left names)
+         (hash-set parts path
+                   (regexp-replace* #px#"(<(?:[^:<> /]+:)?tableColumn\\s[^>]*?\\bname=)(?:\"[^\"]*\"|'[^']*')" (office-part (book-file-file b) path max-large)
+                                    (lambda (_all before)
+                                      (begin0 (bytes-append before #"\"" (string->bytes/utf-8 (string-replace (escaped (car left)) "\n" "_x000a_")) #"\"") (set! left (cdr left))))))))
+     (with-tables w (struct-copy state st [parts parts]))]))
+(define (table-path b t)
+  (define its (list-ref (book-file-tabs b) (table-sheet t)))
+  (for/first ([r (in-hash-values (office-relations (book-file-file b) (tab-path its)))]
+              #:when (and (string=? (car r) "table") (let ([e (office-tree (book-file-file b) (cdr r))]) (and e (string=? (x-attr e 'displayName (x-attr e 'name "")) (table-name t))))))
+    (cdr r)))
+(define (with-tables w st) (struct-copy state st [contents (struct-copy contents (state-contents st) [tables (read-tables (book-of w st))])]))
+
+(define (cells-copied w st i copies)
+  (define s (sheet-of st i))
+  (define array? (spreads-in s))
+  (define style-at (styles-in st i))
+  (define cells
+    (for/list ([c (in-list copies)])
+      (define-values (row column from-row from-column) (apply values c))
+      (when (or (array? row column row column) (array? from-row from-column from-row from-column)) (refuse array-words))
+      (define from (cell-at s from-row from-column))
+      (list row column (cell column (and from (cell-value from)) (style-at from-row from-column) (and from (cell-formula from) (formula-shifted (formula->string (cell-formula from)) (- row from-row) (- column from-column)))) #f)))
+  (with-new-cells w (headings-typed w st i cells) i cells))
+
+(define last-row 1048576)
+(define last-column 16384)
+(define (rows-ordered w st i first-row order left right)
+  (define s (sheet-of st i))
+  (define-values (last-one end) (values (+ first-row (vector-length order) -1) (or right (sub1 last-column))))
+  (unless (null? (merges-in (sheet-merges s) first-row left last-one end)) (refuse "These rows have merged cells, so they cannot be sorted."))
+  (when ((spreads-in s) first-row left last-one end) (refuse "These rows have an array formula, so they cannot be sorted."))
+  (define sx (hash-ref (state-xml st) i))
+  (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows sx))] #:when (<= first-row (row-xml-number r) last-one)) (values (row-xml-number r) (for/hasheqv ([c (in-list (row-cells r))]) (values (cell-xml-column c) c)))))
+  (define cells
+    (for*/list ([(from k) (in-indexed order)] [to (in-value (+ first-row k))] #:unless (= from to)
+                [column (in-list (sort (remove-duplicates (filter (lambda (c) (<= left c end)) (append (hash-keys (hash-ref rows from (hasheqv))) (hash-keys (hash-ref rows to (hasheqv))))) eqv?) <))])
+      (define old (cell-at s from column))
+      (define bytes (hash-ref (hash-ref rows from (hasheqv)) column #f))
+      (define (shifted text) (formula-shifted text (- to from) 0))
+      (define c (and old (cell column (cell-value old) (cell-style old) (and (cell-formula old) (shifted (formula->string (cell-formula old)))))))
+      (define moved (and bytes (cell-xml-in-row bytes to column)))
+      (list to column c (cond [(not moved) #f] [(has-formula? moved) (cell-xml-with-formula moved shifted values)] [else moved]))))
+  (with-new-cells w st i cells))
+
+;; ---- rows and columns -------------------------------------------------------------------------------
+
+;; Where numbers are after a change: a procedure of a first and a last one, as in moved-parts.rkt; which one stands at a place now, or #f for a new one.
+(define (movement change limit)
+  (case (car change)
+    [(insert-rows insert-columns)
+     (define-values (at n) (values (cadr change) (caddr change)))
+     (values (lambda (first last)
+               (define (now x) (if (>= x at) (+ x n) x))
+               (define-values (a b) (values (now first) (now last)))
+               (if (>= a limit) #f (cons a (min b (sub1 limit)))))
+             (lambda (place) (cond [(< place at) place] [(< place (+ at n)) #f] [else (- place n)])))]
+    [(delete-rows delete-columns)
+     (define ranges (if (eq? (car change) 'delete-rows) (cadr change) (list (cons (cadr change) (caddr change)))))
+     (define (before x) (for/sum ([r (in-list ranges)]) (max 0 (- (min x (add1 (cdr r))) (car r)))))      ; how many of those before x go
+     (define (inside x) (findf (lambda (r) (<= (car r) x (cdr r))) ranges))
+     (values (lambda (first last)
+               (define a (let next ([x first]) (cond [(inside x) => (lambda (r) (next (add1 (cdr r))))] [else x])))
+               (define b (let next ([x last]) (cond [(inside x) => (lambda (r) (next (sub1 (car r))))] [else x])))
+               (and (<= a b) (cons (- a (before a)) (- b (before b)))))
+             (lambda (place) (let next ([old place] [ranges ranges]) (if (and (pair? ranges) (>= old (caar ranges))) (next (+ old (add1 (- (cdar ranges) (caar ranges)))) (cdr ranges)) old))))]
+    [else
+     (define-values (first-one last-one before) (apply values (cdr change)))
+     (define-values (low high) (values (min first-one before) (max last-one (sub1 before))))
+     (define order (columns-moved (add1 high) first-one last-one before))
+     (define places (for/hasheqv ([old (in-vector order)] [now (in-naturals)]) (values old now)))
+     (values (lambda (first last)
+               (cond
+                 [(or (< last low) (> first high) (and (<= first low) (>= last high))) (cons first last)]
+                 [else
+                  (define now (for/list ([x (in-inclusive-range first last)]) (hash-ref places x x)))
+                  (define-values (a b) (values (apply min now) (apply max now)))
+                  (unless (= (- b a) (- last first)) (refuse "These columns cannot be moved there: merged cells or a formula reach over some of them."))
+                  (cons a b)]))
+             (lambda (place) (if (<= place high) (vector-ref order place) place)))]))
+
+(define (moved-about w st i change)
+  (define kind (car change))
+  (define axis (if (memq kind '(insert-rows delete-rows)) 'row 'column))
+  (define limit (if (eq? axis 'row) last-row last-column))
+  (define-values (moved which) (movement change limit))
+  (define b (book-of w st))
+  (define file (book-file-file b))
+  (define its (list-ref (book-file-tabs b) i))
+  (define s (sheet-of st i))
+  (define its-relations (office-relations file (tab-path its)))
+  (define (parts-of type) (for/list ([r (in-hash-values its-relations)] #:when (string=? (car r) type)) (cdr r)))
+  (check-movable s change axis limit its-relations (filter (lambda (t) (= (table-sheet t) i)) (contents-tables (state-contents st))) moved)
+
+  ;; formulas on every sheet, and which of them may give something else now
+  (define changed-names
+    (for/list ([(k text) (in-hash (book-file-names b))] #:unless (string=? text (formula-after text (tab-name its) #f axis moved))) (car k)))
+  (define deletes? (memq kind '(delete-rows delete-columns)))
+  (define (formula-now text own?)
+    (define resized? #f)
+    (define (moved* first last)
+      (define now (moved first last))
+      (unless (and now (= (- (cdr now) (car now)) (- last first))) (set! resized? #t))
+      now)
+    (define now (formula-after text (tab-name its) own? axis moved*))
+    (define (other-ways?)
+      (define uses (formula-uses (read-formula text)))
+      (or (regexp-match? #px"(?i:\\b(?:rows?|columns?|cell|subtotal)\\()" text)
+          (for/or ([u (in-list uses)])
+            (cond [(pair? u) #t] [(string? u) (member (string-foldcase u) changed-names)]
+                  [else (and deletes? (not ((if (eq? axis 'row) corner-row corner-column) (reference-first u))))]))))
+    (values now (or resized? (and (other-ways?) #t))))
+  (define-values (formulas dirty)       ; (list sheet row column new-text), at the places of before; the places to work out, at those of now
+    (for*/fold ([formulas '()] [dirty '()]) ([(s k) (in-indexed (contents-sheets (state-contents st)))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))]
+                                             #:when (and (cell-formula c) (not (spread? (cell-formula c)))))
+      (define text (formula->string (cell-formula c)))
+      (define-values (now again?) (formula-now text (= k i)))
+      (define-values (row column) (values (line-row l) (cell-column c)))
+      (define place (if (= k i) (let ([m (if (eq? axis 'row) (moved row row) (moved column column))]) (and m (if (eq? axis 'row) (list k (car m) column) (list k row (car m))))) (list k row column)))
+      (values (if (string=? text now) formulas (cons (list k row column now) formulas)) (if (and again? place) (cons place dirty) dirty))))
+
+  ;; the other sheets
+  (define with-others
+    (for/fold ([st st]) ([k (in-list (remove-duplicates (filter (lambda (k) (not (= k i))) (map first formulas))))])
+      (define ready (with-xml w st k))
+      (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows (hash-ref (state-xml ready) k)))]) (values (row-xml-number r) r)))
+      (cells-put w ready
+                 (for/list ([f (in-list formulas)] #:when (= (first f) k))
+                   (define-values (row column text) (apply values (cdr f)))
+                   (define old (cell-at (sheet-of st k) row column))
+                   (define bytes (findf (lambda (c) (= (cell-xml-column c) column)) (row-cells (hash-ref rows row))))
+                   (list k row column (cell column (cell-value old) (cell-style old) text) (cell-xml-with-formula bytes (lambda (_) text) values))))))
+
+  ;; the sheet itself
+  (define sx (hash-ref (state-xml with-others) i))
+  (define (own-formula text) (let-values ([(now _again?) (formula-now text #t)]) now))
+  (define (own-range r) (or (range-after r axis moved) r))
+  (define (with-own c) (if (has-formula? c) (cell-xml-with-formula c own-formula own-range) c))
+  (define prefix (sheet-xml-prefix sx))
+  (define (styled row cells-of-before)        ; empty cells that look like others
+    (for*/list ([p (in-list cells-of-before)] [c (in-value (cell->xml prefix row (cell (car p) #f (cdr p) #f)))] #:when c) c))
+  (define rows
+    (cond
+      [(eq? axis 'row)
+       (define kept-rows
+         (for*/list ([r (in-vector (sheet-xml-rows sx))] [m (in-value (moved (row-xml-number r) (row-xml-number r)))] #:when m)
+           (if (and (= (car m) (row-xml-number r)) (not (has-formula? r))) r (row-with sx r (car m) (lambda (cells) (map with-own cells))))))
+       (cond
+         [(and (eq? kind 'insert-rows) (positive? (cadr change)))
+          (define at (cadr change))
+          (define above-it (for/first ([r (in-vector (sheet-xml-rows sx))] #:when (= (row-xml-number r) (sub1 at))) r))
+          (define looks (if above-it (for/list ([c (in-list (row-cells above-it))]) (cons (cell-xml-column c) (cell-xml-style c))) '()))
+          (define new (filter (lambda (r) (not (row-empty? r))) (for/list ([n (in-range at (+ at (caddr change)))]) (row-with sx #f n (lambda (_) (styled n looks))))))
+          (define-values (above below) (partition (lambda (r) (< (row-xml-number r) at)) kept-rows))
+          (append above new below)]
+         [else kept-rows])]
+      [else
+       (for/list ([r (in-vector (sheet-xml-rows sx))])
+         (row-with sx r (row-xml-number r)
+                   (lambda (cells)
+                     (define row (row-xml-number r))
+                     (define now (for*/list ([c (in-list cells)] [m (in-value (moved (cell-xml-column c) (cell-xml-column c)))] #:when m) (cell-xml-in-row (with-own c) row (car m))))
+                     (define new
+                       (if (and (eq? kind 'insert-columns) (positive? (cadr change)))
+                           (let ([left (findf (lambda (c) (= (cell-xml-column c) (sub1 (cadr change)))) cells)]) (if left (styled row (for/list ([c (in-range (cadr change) (+ (cadr change) (caddr change)))]) (cons c (cell-xml-style left)))) '()))
+                           '()))
+                     (sort (append now new) < #:key cell-xml-column))))]))
+  (define (around bs) (let ([now (around-moved bs axis moved (tab-name its))]) (if (eq? axis 'column) (columns-rearranged now (lambda (place) (or (which place) (and (positive? (cadr change)) (sub1 (cadr change)))))) now)))
+  (define moved-sheet (struct-copy sheet-xml sx [head (around (sheet-xml-head sx))] [rows (list->vector rows)] [tail (around (sheet-xml-tail sx))]))
+
+  ;; the other parts that name cells
+  (define (with-part parts name change)
+    (define old (hash-ref parts name (lambda () (office-part file name max-large))))
+    (define now (and old (change old)))
+    (if (or (not old) (equal? old now)) parts (hash-set parts name now)))
+  (define (change-all parts names change) (for/fold ([parts parts]) ([name (in-list names)]) (with-part parts name change)))
+  (define every (office-part-names file))
+  (define (like rx) (filter (lambda (n) (regexp-match? rx n)) every))
+  (define parts
+    (let* ([parts (change-all (state-parts with-others) (append (parts-of "table") (parts-of "comments") (parts-of "threadedComment")) (lambda (bs) (ranges-moved bs axis moved)))]
+           [parts (change-all parts (parts-of "drawing") (lambda (bs) (anchors-moved bs axis moved)))]
+           [parts (change-all parts (parts-of "vmlDrawing") (lambda (bs) (notes-moved bs axis moved)))]
+           [parts (change-all parts (append (list (book-file-path b)) (like #rx"/charts/chart[^/]*[.]xml$") (like #rx"/charts/chartex[^/]*[.]xml$")) (lambda (bs) (formulas-moved bs (tab-name its) #f axis moved)))])
+      (change-all parts (like #rx"pivotcachedefinition[^/]*[.]xml$") (lambda (bs) (pivot-source-moved bs (tab-name its) axis moved)))))
+  (define with-parts (struct-copy state with-others [parts parts] [xml (hash-set (state-xml with-others) i moved-sheet)] [shown #f]))
+  (define now (open-book (workbook-file w) (hash-set parts (tab-path its) (sheet-xml->bytes moved-sheet))))
+  (define-values (again hidden _count) (read-tab now its 2000000))
+  (define c (state-contents with-parts))
+  (define hiddens (vector-copy-of (contents-hidden c)))
+  (vector-set! hiddens i hidden)
+  (worked-out w
+              (struct-copy state with-parts [contents (struct-copy contents (with-sheet c i again) [hidden hiddens] [tables (read-tables now)])])
+              dirty))
+
+(define (check-movable s change axis limit relations tables moved)
+  (define kind (car change))
+  (define rows? (eq? axis 'row))
+  (when (for/or ([r (in-hash-values relations)]) (string=? (car r) "pivotTable"))
+    (refuse "This sheet has a pivot table, so its rows and columns can only be added, deleted or moved in Excel."))
+  (when (and (memq kind '(insert-rows insert-columns)) (> (+ (max (cadr change) (if rows? (sheet-rows s) (sheet-columns s))) (caddr change)) limit))
+    (refuse "The sheet has no room for more."))
+  (for* ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (spread? (cell-formula c)))
+    (define range (spread-range (cell-formula c)))
+    (define m (regexp-match #rx"^([^:]+):?(.*)$" range))
+    (define a (and m (parse-place (cadr m))))
+    (define z (or (and m (parse-place (caddr m))) a))
+    (define get (if rows? car cdr))
+    (define now (and a (moved (get a) (get z))))
+    (unless (and now (= (- (cdr now) (car now)) (- (get z) (get a)))) (refuse "An array formula reaches over these cells. It can only be changed in Excel.")))
+  (for ([t (in-list tables)])
+    (cond
+      [rows?
+       (define body-end (- (table-bottom t) (if (table-totals? t) 1 0)))
+       (when (and (eq? kind 'delete-rows)
+                  (let ([gone? (lambda (r) (not (moved r r)))])
+                    (and (moved (table-top t) (table-bottom t))
+                         (or (gone? (table-top t)) (and (table-totals? t) (gone? (table-bottom t))) (not (moved (add1 (table-top t)) (max body-end (add1 (table-top t)))))))))
+         (refuse "The headings and the last row of an Excel table can only be deleted in Excel."))
+       (when (and (eq? kind 'delete-rows) (not (moved (table-top t) (table-bottom t)))) (refuse "An Excel table can only be deleted as a whole in Excel."))]
+      [else
+       (define now (moved (table-left t) (table-right t)))
+       (define same?
+         (and now (= (- (cdr now) (car now)) (- (table-right t) (table-left t)))
+              (or (not (eq? kind 'move-columns)) (for/and ([c (in-inclusive-range (table-left t) (table-right t))]) (= (- (car (moved c c)) c) (- (car now) (table-left t)))))))
+       (unless same? (refuse "The columns of an Excel table can only be added, deleted or moved in Excel."))])))
+
+;; ---- the file ---------------------------------------------------------------------------------------
+
+(define (workbook-bytes w)
+  (cond
+    [(null? (workbook-steps w)) (workbook-file w)]
+    [else
+     (define st (state-of w))
+     (define b (book-of w st))
+     (define tabs (book-file-tabs b))
+     (define with-sheets
+       (for/fold ([parts (state-parts st)]) ([(i sx) (in-hash (state-xml st))])
+         (hash-set parts (tab-path (list-ref tabs i)) (sheet-xml->bytes (with-dimension sx (sheet-of st i))))))
+     (define p (read-package (workbook-file w)))
+     (define book-path (book-file-path b))
+     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-sheets)]) (package-set p name bytes)))
+     (define calculated (package-set changed book-path (calculated-on-opening (package-ref changed book-path))))
+     (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
+
+(define (with-dimension sx s)
+  (define last-cell (string-append (column->letters (max 0 (sub1 (sheet-columns s)))) (number->string (max 1 (sheet-rows s)))))
+  (struct-copy sheet-xml sx [head (regexp-replace #px#"(<(?:[^:<> /]+:)?dimension\\s[^>]*?\\bref=)\"[^\"]*\"" (sheet-xml-head sx)
+                                                  (lambda (_all before) (bytes-append before #"\"A1:" (string->bytes/latin-1 last-cell) #"\"")))]))
+
+;; Excel works everything out when it opens the file, so that what is not known here is right there.
+(define (calculated-on-opening bs)
+  (define has #px#"<((?:[^:<> /]+:)?)calcPr(?=[\\s/>])([^>]*?)(/?)>")
+  (cond
+    [(regexp-match? has bs)
+     (regexp-replace has bs (lambda (_all prefix attributes close)
+                              (bytes-append #"<" prefix #"calcPr" (regexp-replace* #px#"\\sfullCalcOnLoad=(?:\"[^\"]*\"|'[^']*')" attributes #"") #" fullCalcOnLoad=\"1\"" close #">")))]
+    [else       ; where the order of a workbook's elements wants it
+     (define at (cdar (or (regexp-match-positions #px#"(?s:.*</(?:[^:<> /]+:)?(?:definedNames|externalReferences|functionGroups|sheets)>)" bs) '((0 . 0)))))
+     (define prefix (or (cadr (regexp-match #px#"<((?:[^:<> /?!]+:)?)workbook[\\s>]" bs)) #""))
+     (bytes-append (subbytes bs 0 at) #"<" prefix #"calcPr fullCalcOnLoad=\"1\"/>" (subbytes bs at))]))
+
+;; Without the order in which Excel worked the formulas out, which it makes again: an old one names cells that have none.
+(define (without-chain p chain book-path)
+  (define-values (folder file) (let ([m (regexp-match #rx"^(.*/)?([^/]*)$" book-path)]) (values (or (cadr m) "") (caddr m))))
+  (define (without p name rx) (let ([bs (package-ref p name)]) (if bs (package-set p name (regexp-replace* rx bs #"")) p)))
+  (if chain
+      (let* ([p (pkg (filter (lambda (part) (not (string-ci=? (part-name part) chain))) (pkg-parts p)))]
+             [p (without p (string-append folder "_rels/" file ".rels") #px#"<(?:[^:<> /]+:)?Relationship\\s[^>]*/calcChain\"[^>]*(?:(?<=/)>|>\\s*</[^>]*>)")])
+        (without p "[Content_Types].xml" #px#"<(?:[^:<> /]+:)?Override\\s[^>]*calcChain[.]xml\"[^>]*(?:(?<=/)>|>\\s*</[^>]*>)"))
+      p))

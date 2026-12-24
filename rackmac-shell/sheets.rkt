@@ -29,6 +29,7 @@
   [sheet-cell-content (-> sheet? index/c index/c string?)]    ; the formula, or the whole value
   [sheet-selection (-> sheet? grid-view? any/c)]              ; what is selected, as a value whose text is the cells'; #f for nothing
   [selection-text (-> selected-cells? string?)]
+  [selection-html (-> selected-cells? string?)]
   [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
   [selection-sheet (-> selected-cells? sheet?)]
   [selection-area (-> selected-cells? area?)]
@@ -204,6 +205,10 @@
   (define range (grid-view-selected-range grid))
   (and range (selected-cells s (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)) (grid-view-active-cell grid))))
 (define (selection-text x) (present-text x))
+(define selection-html
+  (kernels-own (lambda (x)
+                 (define a (selected-cells-area x))
+                 (range-html (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))))
 (define selection-sheet selected-cells-sheet)
 (define selection-area selected-cells-area)
 (define selection-active selected-cells-active)

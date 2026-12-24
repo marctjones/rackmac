@@ -77,10 +77,11 @@
   (define (paste! text)
     (define chosen (sheet-selection (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?)) (change! (pasted (sheet-now) (selection-area chosen) (clipboard-cells text)) "Paste")))
+  (define (copy! chosen) (set-clipboard! (clip (as-text (selection-text chosen)) (as-html (selection-html chosen)))))
   (define (cut!)
     (define chosen (sheet-selection (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?))
-      (set-clipboard-text! (selection-text chosen))
+      (copy! chosen)
       (change! (cleared (sheet-now) (selection-area chosen)) "Cut")))
 
   ;; ---- the bar for sorting, the filter or splitting, one at a time
@@ -214,7 +215,7 @@
   (while-attached! pane
     (lambda ()
       ((document-pane-commands! p)
-       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'cut cut! 'paste paste!
+       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
                'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-repeated-rows remove-repeated!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown changes? showing))]) (signal-observe! s (lambda (_) (tell!)))))

@@ -2,7 +2,7 @@
 ;; Changing a CSV file in its table, as a person does it: typing in cells, rows and columns, sorting, the filter, Replace, copy and paste, Undo and Save. The app
 ;; runs without a window on the screen, and the files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! grid-range signal-peek set-clipboard-text! request-clipboard-text)
+         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! grid-range focus! signal-peek set-clipboard-text! request-clipboard-text)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
@@ -26,11 +26,12 @@
 (define (focused) (frame!) (root-focused (window-root shell)))
 (define (says? rx) (frame!) (pair? (find-all shell #:name rx)))
 (define (go! grid r c [r2 r] [c2 c])
+  (focus! grid)
   (grid-view-select! grid (list 'cell r c))
   (for ([_ (in-range (- r2 r))]) (press! shell '(shift down)))
   (for ([_ (in-range (- c2 c))]) (press! shell '(shift right)))
   (frame!))
-(define (menu! view name) (check-not-exn (lambda () (run-in-focus! view name #:subject (signal-peek subject-signal))) name) (frame!))
+(define (menu! view name) (check-not-exn (lambda () (run-in-focus! view name #:subject (signal-peek subject-signal))) (symbol->string name)) (frame!))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
 (define text "Name,Price,City\r\n\"Tea, green\",3.50,Oslo\r\nCup,12,Rome\r\nBun,2,Oslo\r\n")
@@ -167,7 +168,7 @@
   (press! shell (list (shortcut-mod) #\f))
   (frame!)
   (type-text! shell "x")
-  (click! (find shell #:role 'check-box #:name "This column only"))
+  (click! (find shell #:role 'checkbox #:name "This column only"))
   (click! (find shell #:name "Replace With"))
   (type-text! shell "q")
   (click! (find shell #:role 'button #:name "Replace All"))
