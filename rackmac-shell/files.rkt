@@ -123,8 +123,8 @@
   (when (and from (not (own? path)) (not (equal? made (origin-bytes from)))) (keep-original! path (origin-bytes from)))
   (save-file! path made))
 
-;; Until saving a changed Word document is tested (#900): the file as it was read is kept in Rackmac's own folder before it is written over,
-;; once for each content. When it cannot be kept, nothing is saved.
+;; The file as it was read is kept in Rackmac's own folder before it is written over, once for each content: for pictures by Marc's decision (#747), and for
+;; Word documents until saving them is tested (#900). When it cannot be kept, nothing is saved.
 (define (keep-original! path bytes)
   (define folder (build-path (app-dirs-data (app-paths application-name)) "originals"))
   (make-directory* folder)
