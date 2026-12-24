@@ -318,6 +318,11 @@ When a number does not fit, the remedies are tried in this order, and each is ta
 - **A crash of the whole program**, which native code can still cause, loses at most what was typed since the last recovery copy, which the shell's
   files part writes (3.2), reading the documents through the documents part.
 
+**As built (2026-12-24, [KERNEL.md](KERNEL.md) §9.3 and §10.3).** Stop ends a part's code at once and does not wait for it to answer a break; it also ends the
+threads the part started in that run. After the loop's thread was killed, nothing it had called can still commit. No parallel thread is under an owner's
+custodian, so ending a part, and its memory limit, cannot meet rally #396. Taking back what a command committed is still the kernel's, as documents are; the
+documents part will need the same fence for its cell. **Not built:** safe mode, and turning off at the next start the part that hung the window. None of this has been tested.
+
 ### 3.8 One text, with the objects in it
 
 **Documents.** The text is the document, for a note and for a Word file (entry 20), with tables as part of the one text (rally #363). The Word file's package

@@ -84,6 +84,21 @@
   (check-equal? (text-now ref) "")
   (unload o))
 
+(test-case "a part that catches the break of Stop is ended all the same, and it counts as no failure of the part"
+  (define ref (open! ""))
+  (define-values (o _s)
+    (with-part 'catcher #:limits (limits (* 64 1024 1024) 100 60000 5000)
+      (lambda ()
+        (register! 'command 'catch
+                   (make-command 'catch #:title "Catch" #:help "Goes on after a break."
+                                 (lambda (ctx)
+                                   (commit! (add ctx "half"))
+                                   (let loop () (with-handlers ([(lambda (_) #t) void]) (sleep 60)) (loop))))))))
+  (check-equal? (stopped-result 'catch ref) 'stopped)
+  (check-equal? (text-now ref) "")
+  (check-equal? (map report-level (reports-about 'catcher)) '())
+  (unload o))
+
 (test-case "a part's slow command is reported by name"
   (define ref (open! ""))
   (define-values (o _s)

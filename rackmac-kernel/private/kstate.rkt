@@ -4,7 +4,7 @@
 ;; either all of a commit or none of it. Only store.rkt and loop.rkt write it, on the loop's thread.
 (require racket/treelist "value.rkt" "settings.rkt")
 (provide (struct-out kstate) (struct-out commit) (struct-out run)
-         current-kstate current-workspace kstate-replace! store-evt)
+         current-kstate current-workspace kstate-replace! kstate-fence! store-evt)
 
 ;; One committed transaction. before, after: the workspace on each side. time: milliseconds, from the clock service.
 (struct commit (seq transaction inverse before after time) #:transparent)
@@ -21,16 +21,28 @@
 (define (current-kstate) (unbox the-store))
 (define (current-workspace) (kstate-workspace (unbox the-store)))
 
-;; old must be the state that was read: another writer would be a bug, and fails loudly here. box-cas! may also fail for no
-;; reason (on an ARM processor, once in some millions); then the box still holds old, and it is tried again (#924).
+;; Whether new took the place of old, the state that was read. box-cas! may also fail for no reason (on an ARM processor,
+;; once in some millions); then the box still holds old, and it is tried again (#924).
+(define (swapped? old new)
+  (semaphore-post (kstate-changed old))
+  (let swap ()
+    (cond [(box-cas! the-store old new) #t]
+          [(eq? (unbox the-store) old) (swap)]
+          [else #f])))
+
+;; Another writer would be a bug, and fails loudly here.
 (define (kstate-replace! old #:workspace [workspace (kstate-workspace old)] #:commits [commits (kstate-commits old)]
                          #:runs [runs (kstate-runs old)] #:next-run [next-run (kstate-next-run old)])
   (define new (kstate workspace commits runs next-run (make-semaphore)))
-  (semaphore-post (kstate-changed old))
-  (let swap ()
-    (cond [(box-cas! the-store old new) new]
-          [(eq? (unbox the-store) old) (swap)]
-          [else (error 'commit! "the store was changed from two places at once")])))
+  (unless (swapped? old new) (error 'commit! "the store was changed from two places at once"))
+  new)
+
+;; Puts the same state back as a new value, so that whoever read it before can no longer replace it: after Stop killed the
+;; loop's thread, code that thread had called may still be running for a moment. It also gives those who wait for a change
+;; a fresh semaphore, should the thread have been killed between posting the old one and the swap.
+(define (kstate-fence!)
+  (define s (current-kstate))
+  (unless (swapped? s (struct-copy kstate s [changed (make-semaphore)])) (kstate-fence!)))
 
 (define (store-evt version)
   (guard-evt

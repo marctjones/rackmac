@@ -19,6 +19,9 @@
   (when (filtering?) (raise-refused "commit!: a filter may not commit"))
   (when (>= (commit-depth) depth-limit) (raise-refused "commit!: listeners kept committing in answer to each other"))
   (define s (current-kstate))
+  ;; Asked after the state was read: Stop kills the loop's thread first and then puts up a fence (kstate.rkt), so a commit
+  ;; that comes too late is refused here or loses its swap.
+  (when (call-abandoned?) (raise-refused "commit!: the command was stopped"))
   (define r (current-registry))
   (define result
     (with-handlers ([exn:fail:kernel:stale? (lambda (e) 'stale)])

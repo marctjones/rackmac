@@ -12,8 +12,8 @@
 (define (task-done-evt t) (wrap-evt (semaphore-peek-evt (task-done t)) (lambda (_) t)))
 (define (task-cancel! t) (semaphore-post (task-cancel t)))
 
-;; The thread is the kernel's, and enters the owner, so unloading ends what it does; a thread of the kernel's watches it, so that cancelling and
-;; Stop end it whatever it does, and its end is always announced. The kernel's own is a parallel thread, on a processor of
+;; The thread is the kernel's and enters the owner. Another of the kernel's watches it, so that cancelling, Stop and unloading
+;; the owner end it whatever it does, and its end is always announced. The kernel's own is a parallel thread, on a processor of
 ;; its own, so that a long computation takes no turns from the loop's (measured: a keystroke's 99th percentile is 0.2 ms
 ;; beside one, against 1.0 ms when they share). A part's is an ordinary one: its custodian can be shut down at any time, and
 ;; under a running parallel thread that can stop Racket for good (#935, rally #396).
@@ -38,7 +38,8 @@
     (define worker (thread work #:pool (and (not (held? o)) 'own)))
     (sync (thread-dead-evt worker)
           (semaphore-peek-evt (task-cancel t))
-          (if r (active-run-stopped r) never-evt))
+          (if r (active-run-stopped r) never-evt)
+          (semaphore-peek-evt (owner-ended o)))
     (kill-thread worker)
     (semaphore-post (task-done t)))
   (call-in-kernel (lambda () (thread watch)))
@@ -92,14 +93,14 @@
   (let loop ([state (hash)])
     (define w (current-workspace))
     (define r (current-registry))
-    (define now (current-inexact-milliseconds))
+    (define now (current-inexact-monotonic-milliseconds))
     (define next (step-schedule state w r now))
     (define due (for/fold ([soonest #f]) ([p (in-hash-values next)] #:when (and (progress-due p) (not (progress-task p))))
                   (if soonest (min soonest (progress-due p)) (progress-due p))))
     (apply sync
            (store-evt (workspace-version w))
            (registry-evt (registry-generation r))
-           (if due (alarm-evt due) never-evt)
+           (if due (alarm-evt due #t) never-evt)
            (for/list ([p (in-hash-values next)] #:when (progress-task p)) (task-done-evt (progress-task p))))
     (loop next)))
 
