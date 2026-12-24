@@ -5,14 +5,14 @@
 (provide start)
 
 (define (start _grants)
-  (add-kind! 'web-page '("*.html" "*.htm" "*.xhtml") "A web page: its words, headings, lists, tables and links. Nothing in it runs." read-web-page)
-  (add-kind! 'rtf '("*.rtf") "An RTF document: its words, headings, lists, tables and links." read-rtf)
+  (add-kind! 'web-page '("*.html" "*.htm" "*.xhtml") "A web page: its words, headings, lists, tables and links. Nothing in it runs." empty-page read-web-page)
+  (add-kind! 'rtf '("*.rtf") "An RTF document: its words, headings, lists, tables and links." empty-rtf read-rtf)
   (register! 'text-source 'web-page 'text))
 
-(define (add-kind! name files help read)
+(define (add-kind! name files help empty read)
   (define here (in-kind name))
   (register! 'document-kind name
-             (make-text-kind name #:files files #:read-only? #t #:doc help #:empty empty-page #:decode read
+             (make-text-kind name #:files files #:read-only? #t #:doc help #:empty empty #:decode read
                              ;; it cannot be changed, so what it came from is what it is
                              #:encode (lambda (document _file) (page-file document))))
   (register! 'text-links name link-in #:scope here)

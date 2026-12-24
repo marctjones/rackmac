@@ -47,7 +47,9 @@
   (check-regexp-match #rx"^This file is too long to show with its formatting[.]\n" (start links))
   (check-equal? (length (regexp-match* #rx"x y" (words links))) 6000)
   (check-regexp-match #rx"deep" (words (html (times 5000 "<div>") "deep")))
-  (check-regexp-match #rx"end" (words (html (times 300000 "<p>Some words.</p>") "end")))
+  (define long (html (times 300000 "<p>Some words.</p>") "end"))
+  (check-regexp-match #rx"^This page is too long. Only its beginning is shown[.]\nSome words[.]" (start long))
+  (check-false (regexp-match? #rx"end\n$" (words long)))
   (define cells (html "<table>" (times 1100 (string-append "<tr>" (times 10 "<td>a") "</tr>")) "</table>"))
   (check-regexp-match #rx"^This file is too long to show with all of its formatting[.]\na\ta\t" (start cells))
   (check-false (regexp-match? #rx"too long" (start (html "<table>" (times 900 "<tr><td>a<td>b</tr>") "</table>"))))
@@ -93,6 +95,7 @@
 (test-case "what is no RTF, or cannot be read, is told in words, and damage does no harm"
   (check-regexp-match #rx"not RTF" (read-rtf #"PK\3\4"))
   (check-regexp-match #rx"cannot show" (rtf "{\\rtf1 " (make-string 1000 #\{)))
+  (check-regexp-match #rx"cannot show" (rtf "{\\rtf1 " (make-string 5000000 #\a) "}"))
   (check-regexp-match #rx"larger than" (read-web-page (make-bytes 100000001 65)))
   (for ([broken '("{\\rtf1" "{\\rtf1 a}}}b" "{\\rtf1\\" "{\\rtf1 {\\pict 00" "{\\rtf1\\bin99999999 a" "{\\rtf1\\bin-5 a}" "{\\rtf1\\'" "{\\rtf1\\u-1\\'}")]) (check-pred words (rtf broken) broken))
   (for ([broken '("<" "<a href=" "<!--" "&#xffffffff;" "<table><td" "</p></p>" "<meta charset=")]) (check-pred words (html broken) broken)))

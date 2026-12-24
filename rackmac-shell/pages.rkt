@@ -13,6 +13,7 @@
   [read-web-page (-> bytes? (or/c string? text?))]
   [read-rtf (-> bytes? (or/c string? text?))]
   [empty-page text?]
+  [empty-rtf text?]
   [page-file (-> text? bytes?)]))      ; the bytes it was made from
 
 (define largest 100000000)      ; bytes: a document whose pictures are written out as text can have tens of millions
@@ -46,6 +47,7 @@
   (or (for/first ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'page-file)) (fourth p))
       (raise-user-error "This text is not from a web page or an RTF file.")))
 
+(define most-characters 4000000)      ; as many as Rally's readers take, without the pictures; past them reading would hold up the window
 (define less-formatting "This file is too long to show with all of its formatting.")
 (define no-formatting "This file is too long to show with its formatting.")
 
@@ -59,11 +61,17 @@
 (define read-web-page
   (reader 'read-web-page
           (lambda (bytes)
-            (define page (without-data (page-text bytes)))
+            (define kept (without-data bytes))
+            ;; no character takes more than four bytes
+            (define all (page-text (subbytes kept 0 (min (bytes-length kept) (* 4 most-characters)))))
+            (define cut? (> (string-length all) most-characters))
+            (define page (if cut? (substring all 0 most-characters) all))
             (define missing
-              (if (regexp-match? #px"<(?i:img|picture|svg|video|iframe)[\\s/>]" page)
+              (append
+               (if cut? '("This page is too long. Only its beginning is shown.") '())
+               (if (regexp-match? #px"<(?i:img|picture|svg|video|iframe)[\\s/>]" page)
                   '("Pictures and other files in this page are not shown, and nothing was fetched from the internet.")
-                  '()))
+                   '())))
             (define f
               (cond [(html->styled-text page #:rich? #t) => (lambda (st) (styled st (if (gave-up? st html->styled-text page #rx"<[tT][dDhH]") (cons less-formatting missing) missing)))]
                     [else (found (string-trim (words-of-page page)) '() (cons no-formatting missing))]))
@@ -86,8 +94,7 @@
          (from 0 (and said (not (regexp-match? #rx"^(?i:utf-?16|ucs-?2)" said)) said))]))
 
 ;; Pictures can be written out in the page itself, and are most of it then. Something short after the word is left, since it can be the page's own words.
-(define (without-data page)
-  (regexp-replace* #px"(?i:data):[a-zA-Z0-9+.;=/,%-]*" page (lambda (all) (if (> (string-length all) 1000) "" all))))
+(define (without-data bytes) (regexp-replace* #px#"(?i:data):[a-zA-Z0-9+.;=/,%-]{1000}[a-zA-Z0-9+.;=/,%-]*" bytes #""))
 
 ;; ---- RTF --------------------------------------------------------------------------------------------
 
@@ -102,14 +109,16 @@
                  (for/list ([word (in-list '(#"pict" #"object" #"footnote"))] [name (in-list '("Pictures" "Objects from other programs" "Footnotes"))]
                             #:when (hash-ref left-out word #f))
                    (string-append name " in this document are not shown.")))
+               (define cannot "Rackmac cannot show this document. It is too long, damaged, or in an older East Asian encoding.")
                (define (without words) (let-values ([(s _) (readable-rtf bytes words)]) (rtf->styled-text s #:rich? #t)))
-               (define all (rtf->styled-text whole #:rich? #t))
-               (cond [(and all (not (and (regexp-match? #px"\\\\(?:trowd|q[crj]|(?:sb|sa|li|ri|fi)-?[1-9])" whole) (gave-up? all rtf->styled-text whole #px"\\\\(?:par|cell)(?![a-z])"))))
+               (define all (and whole (rtf->styled-text whole #:rich? #t)))
+               (cond [(not whole) cannot]
+                     [(and all (not (and (regexp-match? #px"\\\\(?:trowd|q[crj]|(?:sb|sa|li|ri|fi)-?[1-9])" whole) (gave-up? all rtf->styled-text whole #px"\\\\(?:par|cell)(?![a-z])"))))
                       (styled all missing)]
                      ;; the space round the paragraphs goes first, so that tables may stay
                      [(without spacing-words) => (lambda (st) (styled st (cons less-formatting missing)))]
                      [(without (append look-words spacing-words)) => (lambda (st) (styled st (cons no-formatting missing)))]
-                     [else "Rackmac cannot show this document. It is too long, damaged, or in an older East Asian encoding."])]))))
+                     [else cannot])]))))
 
 (define spacing-words '(#"li" #"lin" #"ri" #"rin" #"fi" #"sb" #"sa"))
 (define look-words
@@ -117,7 +126,7 @@
 ;; Groups with nothing to read in them, and those whose loss the person is told of.
 (define left-out-groups '(#"pict" #"object" #"footnote" #"listpicture" #"themedata" #"datastore"))
 
-;; The file as a string for Rally's reader, and which groups were left out of it. A picture is written out in digits, or as bytes of any value after \bin,
+;; The file as a string for Rally's reader, or #f when it is too long for one, and which groups were left out of it. A picture is written out in digits, or as bytes of any value after \bin,
 ;; so it goes before anything counts the characters. A byte over 127 is written as RTF has it, \'e9, for its meaning is in the font's or the
 ;; document's code page. without: control words that are dropped too.
 (define (readable-rtf bs without)
@@ -130,7 +139,7 @@
     (define next (let ([m (regexp-match-positions #rx#"[\\{}\200-\377]" bs at)]) (if m (caar m) n)))
     (define (put! from to) (unless skipping (write-bytes bs out from to)))
     (put! at next)
-    (when (< next n)
+    (when (and (< next n) (<= (file-position out) most-characters))
       (define after (add1 next))
       (case (integer->char (bytes-ref bs next))
         [(#\{) (put! next after) (loop after (add1 depth) skipping)]
@@ -154,6 +163,7 @@
         [else
          (unless skipping (write-string (string-append "\\'" (number->string (bytes-ref bs next) 16)) out))
          (loop after depth skipping)])))
-  (values (bytes->string/latin-1 (get-output-bytes out)) left-out))
+  (values (and (<= (file-position out) most-characters) (bytes->string/latin-1 (get-output-bytes out))) left-out))
 
 (define empty-page (compose (found "" '() '()) #""))
+(define empty-rtf (compose (found "" '() '()) #"{\\rtf1}"))
