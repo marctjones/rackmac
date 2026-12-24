@@ -5,7 +5,7 @@
 ;;
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off.
-(require racket/contract/base
+(require racket/contract/base racket/treelist
          (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
          (only-in "../rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
@@ -111,7 +111,9 @@
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
                  (handed attach!)
-                 (handed (lambda (name . arguments) (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments)))))
+                 (handed (lambda (name . arguments)
+                           (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
+                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

@@ -3,9 +3,9 @@
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
-                  grid-view-active-cell grid-view-begin-edit! grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
+                  grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-peek signal-ref signal-set! signal-update! signal?)
-         (only-in "../rally/element.rkt" key-event-key key-event-mods shortcut?) (only-in "../rally/editor.rkt" text-style)
+         (only-in "../rally/element.rkt" key-event-key shortcut?) (only-in "../rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
@@ -93,26 +93,13 @@
 ;; something can be changed. typed!, cleared! and moved! are given places that show; menu gives a column's actions.
 (define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:column-menu menu)
   (define first-one (signal-peek now))
-  (define opened #f)                  ; the cell being typed in whose text is not what shows, such as a formula's
   (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file
   (define (area-of range) (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)))
-  ;; A key that would begin typing in a cell comes here when the cell shows something else than it has.
   (define (pressed e)
-    (define at (grid-view-active-cell grid))
-    (define key (key-event-key e))
-    (define (open! text)
-      (cond [(and at (signal-peek changes?))
-             (set! opened at)
-             (unless (grid-view-begin-edit! grid text) (set! opened #f))
-             #t]
-            [else #f]))
-    (cond [(grid-view-editing? grid) #f]
-          [(shortcut? e) (case key [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f])]
-          [(eq? key 'enter) (open! #f)]
-          [(and (char? key) (not (char-iso-control? key)) (null? (remq 'shift (remq 'alt (key-event-mods e))))) (open! (string key))]
-          [else #f]))
+    (and (shortcut? e) (not (grid-view-editing? grid))
+         (case (key-event-key e) [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f])))
   (define grid
-    (grid-view #:source (source-of now changes? (lambda () opened)) #:name name #:grow 1 #:empty "Nothing in it"
+    (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
                #:frozen-rows (signal-map sheet-frozen-rows now)
                #:column-width (sheet-width first-one)
                #:column-widths (computed (lambda ()
@@ -125,7 +112,6 @@
                                           (if (hash-empty? heights) usual (lambda (r) (hash-ref heights r usual))))
                                         now)
                #:on-key pressed
-               #:on-draft (lambda (draft) (unless draft (set! opened #f)))
                #:on-edit (lambda (e) (typed! (area-of (cell-edit-range e)) (cell-edit-text e)))
                #:on-clear (lambda (range) (when (signal-peek changes?) (cleared! (area-of range))))
                #:on-row-add (and added! (lambda (c text) (added! c text)))
@@ -151,19 +137,19 @@
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
-(define (source-of now changes? opened)
+(define (source-of now changes?)
   (define-syntax-rule (with s body ...) (let ([s (signal-peek now)]) body ...))
-  (define (opened? r c) (equal? (opened) (cons r c)))
   (define styles (make-hash))         ; (cons look colour) -> its cell-style or #f
   (grid-source #:revision now
                #:rows (lambda () (with s (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
                #:columns (lambda () (with s (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
-               #:cell (lambda (r c) (with s (if (opened? r c) (cell-content s r c) (cell-text s r c))))
+               #:cell (lambda (r c) (with s (cell-text s r c)))
                #:column-label (lambda (c) (with s (column->letters (column-number s c))))
                #:row-label (lambda (r) (with s (number->string (add1 (row-number s r)))))
                #:align (lambda (r c) (with s (cell-align s (cell-at s r c))))
-               #:editable? (lambda (r c) (and (signal-peek changes?) (or (opened? r c) (with s (string=? (cell-text s r c) (cell-content s r c))))))
+               ;; A cell opens with what it shows, so one with a formula does not open: its result would take the formula's place (rally #481).
+               #:editable? (lambda (r c) (and (signal-peek changes?) (with s (let ([its (cell-at s r c)]) (not (and its (cell-formula its)))))))
                #:cell-style (and (not (plain? (signal-peek now)))
                                  (lambda (r c)
                                    (define s (signal-peek now))

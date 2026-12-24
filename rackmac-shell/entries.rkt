@@ -157,7 +157,7 @@
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
 ;; takes, or #f. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
 ;; element that has the keyboard, once, for the keys and the menu there. Copy, cut and paste can be among the commands too, and paste is given
-;; the clipboard's text. run!: runs a command here as the person's own act, such as a change that was typed in a cell; with what is chosen there; gives 'done, or why not.
+;; the clipboard's text. run!: runs a command here as the person's own act, such as a change that was typed in a cell; with what is chosen there; gives 'done, or in words why it failed, or what else became of it.
 (struct document-pane (view value derived chosen! commands! attach! run!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------

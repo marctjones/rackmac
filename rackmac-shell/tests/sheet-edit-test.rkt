@@ -31,7 +31,7 @@
   (for ([_ (in-range (- r2 r))]) (press! shell '(shift down)))
   (for ([_ (in-range (- c2 c))]) (press! shell '(shift right)))
   (frame!))
-(define (menu! view name) (check-not-exn (lambda () (run-in-focus! view name #:subject (signal-peek subject-signal))) (symbol->string name)) (frame!))
+(define (menu! view name) (check-not-eq? (run-in-focus! view name #:subject (signal-peek subject-signal)) 'failed (symbol->string name)) (frame!))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
 (define text "Name,Price,City\r\n\"Tea, green\",3.50,Oslo\r\nCup,12,Rome\r\nBun,2,Oslo\r\n")

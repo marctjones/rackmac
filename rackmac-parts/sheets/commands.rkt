@@ -46,7 +46,7 @@
   (add-of-pane! 'sheet-clear-filter "Clear F&ilter" "Shows all rows again." 'sheet-table 40 20)
   (register! 'command 'sheet-save-shown
              (make-command 'sheet-save-shown (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx))))))
-                           #:title "Save Shown Ro&ws As\u2026" #:help "Saves the rows that the filter shows as a new CSV file."
+                           #:title "Save S&hown Rows As\u2026" #:help "Saves the rows that the filter shows as a new CSV file."
                            #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
              #:scope here)
   (register! 'menu-item 'sheet-save-shown (menu-item 'sheet-save-shown 'sheet-table 40 30) #:scope here)
@@ -85,7 +85,7 @@
   (add-look! 'sheet-as-date "Show as D&ate" "Shows the numbers of days as dates, such as 2026-12-24." "Number Format" (always 'format "yyyy-mm-dd") 30 40)
   (add-look! 'sheet-as-general "Show as It &Is" "Shows the numbers without a format." "Number Format" (always 'format "General") 30 50)
   (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
-  (add! 'sheet-new "Ne&w Sheet\u2026" "Adds an empty sheet after the others."
+  (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet"))))
 

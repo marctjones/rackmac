@@ -28,8 +28,9 @@
   [columns-moved (-> index/c index/c index/c index/c (vectorof index/c))]))      ; how many there are, first, last, before -> which stands at each place now
 
 (define (ranges-of numbers)
-  (for/fold ([done '()] #:result (reverse done)) ([n (in-list (sort (remove-duplicates numbers eqv?) <))])
+  (for/fold ([done '()] #:result (reverse done)) ([n (in-list (sort numbers <))])
     (match done
+      [(cons (cons _ (== n)) _) done]
       [(cons (cons first (== (sub1 n))) before) (cons (cons first n) before)]
       [_ (cons (cons n n) done)])))
 

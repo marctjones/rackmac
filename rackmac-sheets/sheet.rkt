@@ -140,7 +140,7 @@
 ;; ---- another sheet from one ---------------------------------------------------------------------------
 
 (define (without-rows s rows)
-  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-rows s)) rows) eqv?) <)))
+  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-rows s)) rows)) <)))
   (define gone (for/hasheqv ([r (in-vector away)]) (values r #t)))
   (define (gone? r) (hash-ref gone (row-number s r) #f))
   (define (now r) (visible-index away (row-number s r)))
@@ -160,7 +160,7 @@
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
 
 (define (without-columns s columns)
-  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-columns s)) columns) eqv?) <)))
+  (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-columns s)) columns)) <)))
   (define gone (for/hasheqv ([c (in-vector away)]) (values c #t)))
   (define (gone? c) (hash-ref gone (column-number s c) #f))
   (define (now c) (visible-index away (column-number s c)))

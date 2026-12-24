@@ -77,6 +77,17 @@
   (check-exn #rx"cannot be read" (lambda () (after w '(cells ((6 0 "=SUM(A1"))))))
   (check-exn #rx"no sheet named Other" (lambda () (after w '(cells ((6 0 "=Other!A1")))))))
 
+(test-case "a day is read in the order in which its cell shows days, and with the names of months"
+  (define (typed-in code text)
+    (define w (after (book goods) (list 'look '((6 0 6 0)) (list 'format code)) (list 'cells (list (list 6 0 text)))))
+    (cell-text (sheet-named w "Goods") 6 0))
+  (check-equal? (typed-in "dd/mm/yyyy" "3/4/2026") "03/04/2026")
+  (check-equal? (typed-in "m/d/yyyy" "3/4/2026") "3/4/2026")
+  (check-equal? (typed-in "dd/mm/yyyy" "2026-04-03") "03/04/2026")
+  (check-equal? (typed-in "General" "3/4/2026") "3/4/2026" "without a format the month comes first")
+  (for ([t '("24 Dec 2026" "24-Dec-26" "December 24, 2026")]) (check-equal? (typed-in "yyyy-mm-dd" t) "2026-12-24"))
+  (check-equal? (typed-in "yyyy-mm-dd" "24 Dez 2026") "24 Dez 2026"))
+
 (test-case "a percent is typed as it shows"
   (define w (book (rows (list (c "A1" "1.5" #:s 1)))))
   (check-equal? (content w '(0 . 0)) "150%")
@@ -96,6 +107,18 @@
   (check-equal? (content now '(2 . 1)) "=A3*2")
   (check-false (regexp-match? #rx#"shared" (part-of now "xl/worksheets/s0.xml")))
   (check-saved now))
+
+(test-case "a shared formula stays shared while only its results change, or another of its cells is typed over"
+  (define shared "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">A1*2</f><v>2</v></c></row><row r=\"2\"><c r=\"A2\"><v>2</v></c><c r=\"B2\"><f t=\"shared\" si=\"0\"/><v>4</v></c></row><row r=\"3\"><c r=\"A3\"><v>3</v></c><c r=\"B3\"><f t=\"shared\" si=\"0\"/><v>6</v></c></row></sheetData>")
+  (define now (after (book shared) '(cells ((0 0 "5") (1 1 "none")))))
+  (check-equal? (table-of now) '(("5" "10") ("2" "none") ("3" "6")))
+  (define xml (part-of now "xl/worksheets/s0.xml"))
+  (check-regexp-match #rx#"<c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">A1[*]2</f><v>10</v></c>" xml)
+  (check-regexp-match #rx#"<row r=\"3\"><c r=\"A3\"><v>3</v></c><c r=\"B3\"><f t=\"shared\" si=\"0\"/><v>6</v></c></row>" xml)
+  (check-saved now)
+  (define moved (after now '(insert-rows 0 1)))
+  (check-equal? (table-of moved) '(("" "") ("5" "10") ("2" "none") ("3" "6")))
+  (check-saved moved))
 
 (test-case "rows put in and taken out, with all that names cells"
   (define more (string-append goods "<mergeCells count=\"2\"><mergeCell ref=\"A5:C5\"/><mergeCell ref=\"F3:G3\"/></mergeCells><conditionalFormatting sqref=\"B2:B4 C9\"><cfRule type=\"expression\" priority=\"1\"><formula>$C2&gt;3</formula></cfRule></conditionalFormatting>"
@@ -211,5 +234,7 @@
   (check-equal? (cell-text (sheet-named now "Goods") 6 0) "14")
   (check-saved now)
   (check-saved w)
+  (define linked (book (string-append goods "<hyperlinks><hyperlink ref=\"A2\" location=\"Goods!A1\"/></hyperlinks>")))
+  (check-false (regexp-match? #rx#"hyperlink" (part-of (after linked '(delete-rows ((1 . 1)))) "xl/worksheets/s0.xml")) "no empty list is left")
   (check-exn #rx"already a sheet" (lambda () (after w '(add-sheet "goods"))))
   (check-exn #rx"31 characters" (lambda () (after w '(add-sheet "a/b")))))

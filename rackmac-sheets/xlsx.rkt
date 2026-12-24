@@ -390,7 +390,7 @@
   (define turned (reverse all))
   (if (for/and ([a (in-list turned)] [b (in-list (if (null? turned) '() (cdr turned)))]) (< (key a) (key b)))
       turned
-      (remove-duplicates (sort turned < #:key key) eqv? #:key key)))      ; = would compare each with each
+      (remove-duplicates (sort turned < #:key key) #:key key)))      ; by equal?, as with = or eqv? each is compared with each
 (define (membership v) (define h (for/hasheqv ([x (in-vector v)]) (values x #t))) (lambda (x) (hash-ref h x #f)))
 ;; Two merged ranges never overlap in what Excel writes, and a grid relies on it. In a damaged file the one that begins in the higher row is kept, or else the one that the file names first.
 (define (apart all)

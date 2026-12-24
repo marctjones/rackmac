@@ -65,7 +65,10 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 
 **6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written.
 
-**7. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
+**7. A cell opens for typing with what it shows**, and a cell with a formula does not open, since its result would take the formula's place. To replace one, clear it first. Rally 0.12 lets a cell open with another
+text than it shows (rally #481); then both open with what they hold.
+
+**8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
 
 ## 5. Limits for hostile files (#861)
 
@@ -85,7 +88,7 @@ sheet looks to Excel, and are reported to Rally's project. The reader has the bo
 | 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results | In `develop`, not tried |
 | 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel | |
 | 4 | Changing a CSV file in its table (#960) | **Corrects a colleague's list**: types, sorts, filters, fills, pastes, saves | In `develop`, tests pass, not tried |
-| 5 | The same in an Excel file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | Being tested |
+| 5 | The same in an Excel file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | In `develop`, tests pass, not tried |
 
 On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. The reader's tests, in `rackmac-sheets/tests/`, pass since the same day, on
 files made up for them and none from Excel. **Nobody has opened a file in the window**, and no time or memory was measured, so how a large
@@ -93,5 +96,8 @@ file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CS
 an Excel file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
 
 Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
+
+Time, first measured on 2026-12-24 on Marc's Mac while other work ran, without a window: in a made-up sheet of 50,000 rows with a formula in each, reading takes 0.6 to 1.1 seconds, the first change 0.7 to 1.1, each one after
+it 0.1 to 0.3, a row put in at the top 3 to 7, and writing the file 0.6 to 1.2.
 
 **No file that was saved here has been opened in Excel**, and no file that Excel wrote has been changed here: the tests read a saved file again with Rackmac's own reader.

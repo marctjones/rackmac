@@ -64,7 +64,10 @@
   (define (grid-now) (grid-of (number)))
 
   ;; ---- changes: made by the command change-sheet, for the sheet that shows
-  (define (change! change label) (when change ((document-pane-run! p) 'change-sheet (list (sheet-name (sheet-now)) change) label)))
+  (define (change! change label)
+    (define answer (and change ((document-pane-run! p) 'change-sheet (list (sheet-name (sheet-now)) change) label)))
+    ;; after the ring has moved on, which empties the line
+    (when (string? answer) (call-soon (lambda () (signal-set! said answer)))))
   (define (grid-of i)
     (or (hash-ref grids i #f)
         (let* ([now (list-ref showing i)] [s (signal-peek now)]

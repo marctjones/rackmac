@@ -84,7 +84,7 @@
     (refuse "This sheet is protected. Turn the protection off in Excel to change it."))
   (changed w with i (cdr step)))
 
-;; With the bytes of a sheet ready to be changed. A formula that several cells share is given to each of them first, since any of them may change or move.
+;; With the bytes of a sheet ready to be changed.
 (define (with-xml w st i)
   (cond
     [(hash-ref (state-xml st) i #f) st]
@@ -92,17 +92,32 @@
      (define b (book-of w st))
      (define bytes (office-part (book-file-file b) (tab-path (list-ref (book-file-tabs b) i)) max-large))
      (unless bytes (refuse "This sheet is missing from the file."))
-     (define sx (bytes->sheet-xml bytes))
-     (define s (vector-ref (contents-sheets (state-contents st)) i))
-     (define (unshared r)
-       (if (regexp-match? #rx#"t=[\"']shared[\"']" (row-xml-bytes r))
-           (row-with sx r (row-xml-number r)
-                     (lambda (cells)
-                       (for/list ([c (in-list cells)])
-                         (define its (and (regexp-match? #rx#"t=[\"']shared[\"']" (cell-xml-bytes c)) (cell-at s (row-xml-number r) (cell-xml-column c))))
-                         (if (and its (cell-formula its)) (cell-xml-unshared c (formula->string (cell-formula its))) c))))
-           r))
-     (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows (vector-map-all unshared (sheet-xml-rows sx))]))] [shown #f])]))
+     (struct-copy state st [xml (hash-set (state-xml st) i (bytes->sheet-xml bytes))] [shown #f])]))
+;; Cells may share a formula, whose text only the first of them has. Those that shared? says, of the formula's number, get a text of their own: the ones
+;; whose first cell changes, or all when cells move.
+(define (unshared st i [shared? (lambda (_) #t)])
+  (define sx (hash-ref (state-xml st) i))
+  (define s (sheet-of st i))
+  (define (sharing? c) (let-values ([(number _holds?) (cell-xml-shares c)]) (and number (shared? number))))
+  (define (its-own r)
+    (if (and (regexp-match? #rx#"t=[\"']shared[\"']" (row-xml-bytes r)) (ormap sharing? (row-cells r)))
+        (row-with sx r (row-xml-number r)
+                  (lambda (cells)
+                    (for/list ([c (in-list cells)])
+                      (define its (and (sharing? c) (cell-at s (row-xml-number r) (cell-xml-column c))))
+                      (if (and its (cell-formula its)) (cell-xml-unshared c (formula->string (cell-formula its))) c))))
+        r))
+  (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows (vector-map-all its-own (sheet-xml-rows sx))]))]))
+;; For cells that are about to be replaced.
+(define (unshared-at st i places)      ; places: (list row column more ...)
+  (define by-row (for/fold ([h (hasheqv)]) ([p (in-list places)]) (hash-update h (first p) (lambda (cs) (cons (second p) cs)) '())))
+  (define numbers
+    (for*/hash ([r (in-vector (sheet-xml-rows (hash-ref (state-xml st) i)))] [columns (in-value (hash-ref by-row (row-xml-number r) #f))]
+                #:when (and columns (regexp-match? #rx#"t=[\"']shared[\"']" (row-xml-bytes r)))
+                [c (in-list (row-cells r))] #:when (memv (cell-xml-column c) columns)
+                [number (in-value (let-values ([(number holds?) (cell-xml-shares c)]) (and holds? number)))] #:when number)
+      (values number #t)))
+  (if (hash-empty? numbers) st (unshared st i (lambda (n) (hash-ref numbers n #f)))))
 (define (vector-map-all f v) (for/vector #:length (vector-length v) ([x (in-vector v)]) (f x)))
 
 (define (changed w st i change)
@@ -118,7 +133,7 @@
 ;; The state with other cells. cells: (list row column cell bytes): the cell-xml when it is there already, or #f to write the cell. A cell of #f is none.
 ;; Then what hangs on them is worked out again.
 (define (with-new-cells w st i cells)
-  (define put (cells-put w st (for/list ([c (in-list cells)]) (cons i c))))
+  (define put (cells-put w (unshared-at st i cells) (for/list ([c (in-list cells)]) (cons i c))))
   (worked-out w put (for/list ([c (in-list cells)]) (list i (first c) (second c)))))
 (define (worked-out w st places)
   (define results (worked-out-again (book-of w st) (state-contents st) places))
@@ -128,8 +143,8 @@
                (define-values (i row column v) (apply values r))
                (define old (cell-at (sheet-of st i) row column))
                (define now (cell column v (if old (cell-style old) 0) (and old (cell-formula old))))
-               ;; of an array formula nothing is written but that its values are not known
-               (list i row column now (if (or (eq? v '?) (and old (spread? (cell-formula old)))) 'no-value #f)))))
+               ;; the formula stays as it is written; of an array formula nothing is written but that its values are not known
+               (list i row column now (cond [(or (not v) (eq? v '?) (and old (spread? (cell-formula old)))) 'no-value] [(and old (cell-formula old)) 'value] [else #f])))))
 
 (define (cells-put w st all)
   (define by-sheet (for/fold ([h (hasheqv)]) ([c (in-list all)]) (hash-update h (car c) (lambda (its) (cons (cdr c) its)) '())))
@@ -138,6 +153,7 @@
     (define sx (hash-ref (state-xml st) i))
     (define (new-xml row column old c bytes)
       (cond [(eq? bytes 'no-value) (and old (cell-xml-without-value old))]
+            [(eq? bytes 'value) (cell-xml-with-value (sheet-xml-prefix sx) old (cell-value c))]
             [bytes bytes]
             [else (and c (cell->xml (sheet-xml-prefix sx) row c))]))
     (define (row-now r number)
@@ -309,7 +325,8 @@
 
 (define last-row 1048576)
 (define last-column 16384)
-(define (rows-ordered w st i first-row order left right)
+(define (rows-ordered w st0 i first-row order left right)
+  (define st (unshared st0 i))
   (define s (sheet-of st i))
   (define-values (last-one end) (values (+ first-row (vector-length order) -1) (or right (sub1 last-column))))
   (unless (null? (merges-in (sheet-merges s) first-row left last-one end)) (refuse "These rows have merged cells, so they cannot be sorted."))
@@ -318,7 +335,7 @@
   (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows sx))] #:when (<= first-row (row-xml-number r) last-one)) (values (row-xml-number r) (for/hasheqv ([c (in-list (row-cells r))]) (values (cell-xml-column c) c)))))
   (define cells
     (for*/list ([(from k) (in-indexed order)] [to (in-value (+ first-row k))] #:unless (= from to)
-                [column (in-list (sort (remove-duplicates (filter (lambda (c) (<= left c end)) (append (hash-keys (hash-ref rows from (hasheqv))) (hash-keys (hash-ref rows to (hasheqv))))) eqv?) <))])
+                [column (in-list (sort (remove-duplicates (filter (lambda (c) (<= left c end)) (append (hash-keys (hash-ref rows from (hasheqv))) (hash-keys (hash-ref rows to (hasheqv)))))) <))])
       (define old (cell-at s from column))
       (define bytes (hash-ref (hash-ref rows from (hasheqv)) column #f))
       (define (shifted text) (formula-shifted text (- to from) 0))
@@ -363,7 +380,8 @@
                   (cons a b)]))
              (lambda (place) (if (<= place high) (vector-ref order place) place)))]))
 
-(define (moved-about w st i change)
+(define (moved-about w st0 i change)
+  (define st (unshared st0 i))
   (define kind (car change))
   (define axis (if (memq kind '(insert-rows delete-rows)) 'row 'column))
   (define limit (if (eq? axis 'row) last-row last-column))
@@ -406,7 +424,7 @@
   ;; the other sheets
   (define with-others
     (for/fold ([st st]) ([k (in-list (remove-duplicates (filter (lambda (k) (not (= k i))) (map first formulas))))])
-      (define ready (with-xml w st k))
+      (define ready (unshared (with-xml w st k) k))
       (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows (hash-ref (state-xml ready) k)))]) (values (row-xml-number r) r)))
       (cells-put w ready
                  (for/list ([f (in-list formulas)] #:when (= (first f) k))

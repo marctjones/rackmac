@@ -27,7 +27,7 @@
 (define (opened name bytes) (define view (or (open-file! (put! name bytes)) (error 'opened "~a ~a" (messages) (failures)))) (values view (shown-grid)))
 (define (says? rx) (frame!) (pair? (find-all shell #:name rx)))
 (define (go! grid r c) (focus! grid) (grid-view-select! grid (list 'cell r c)) (frame!))
-(define (menu! view name) (check-not-exn (lambda () (run-in-focus! view name #:subject (signal-peek subject-signal))) (symbol->string name)) (frame!))
+(define (menu! view name) (check-not-eq? (run-in-focus! view name #:subject (signal-peek subject-signal)) 'failed (symbol->string name)) (frame!))
 ;; What the file has, read again as another program would.
 (define (saved view) (save! (file-of view)) (for/list ([s (in-list (read-sheets (open-workbook (file->bytes (document-path view)))))]) (for/list ([r (in-range (sheet-rows s))]) (for/list ([c (in-range (sheet-columns s))]) (cell-text s r c)))))
 (define (document-path view) (file (hash-ref names view)))
@@ -45,6 +45,8 @@
 (define styles
   (string-append "<fonts count=\"1\"><font><sz val=\"11\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
                  "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\"/></cellXfs>"))
+(define formatted (string-append "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"dd/mm/yyyy\"/></numFmts>" (regexp-replace #rx"<cellXfs.*$" styles "")
+                                 "<cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"4\"/><xf numFmtId=\"164\"/></cellXfs>"))
 (define book (workbook-of #:styles styles (list (list "Goods" "visible" (string-append goods "<drawing/>")) (list "Sums" "visible" "<sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(Goods!C2:C4)</f><v>38</v></c></row></sheetData>")) #:more (chart-parts (chart-xml bars))))
 (define (opened-book name bytes) (define-values (view grid) (opened name bytes)) (hash-set! names view name) (values view grid))
 
@@ -76,14 +78,30 @@
   (check-true (says? #rx"^19$"))
   (go! grid 4 1)
   (check-true (says? #rx"^=SUM[(]B2:B4[)]$"))
-  ;; typing over a cell that shows something else than it has waits for Rally 0.12 (rally #481)
+  ;; it does not open, as it would open with its result, until Rally 0.12 (rally #481)
   (press! shell 'enter)
-  (check-equal? (grid-view-draft grid) "=SUM(B2:B4)")
-  (type-text! shell "+(")
+  (check-false (grid-view-draft grid))
+  (go! grid 5 1)
+  (type-text! shell "=sum(")
   (press! shell 'enter)
   (frame!)
-  (check-true (or (says? #rx"cannot be read") (pair? (filter (lambda (m) (regexp-match? #rx"cannot be read" (format "~a" m))) (messages)))) (format "~a" (messages)))
+  (check-equal? (messages) '("This formula cannot be read. Check its brackets, its quotes and the commas between its values."))
   (check-equal? (fifth (first (saved view))) '("" "19" ""))
+  (close-all!))
+
+(test-case "a cell that shows a number or a date in a format is typed over, and opened with what it shows"
+  (define-values (view grid)
+    (opened-book "formats.xlsx" (workbook-of #:styles formatted (list (list "Goods" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>3.5</v></c><c r=\"B1\" s=\"2\"><v>46085</v></c></row></sheetData>")))))
+  (check-true (says? #rx"^3[.]50$"))
+  (go! grid 0 0)
+  (type-text! shell "4")
+  (check-equal? (grid-view-draft grid) "4")
+  (press! shell 'enter)
+  (go! grid 0 1)
+  (press! shell 'enter)
+  (check-equal? (grid-view-draft grid) "04/03/2026")
+  (press! shell 'escape)
+  (check-equal? (first (saved view)) '(("4.00" "04/03/2026")))
   (close-all!))
 
 (test-case "rows, sorting and filling are the menu's, one step of Undo each"
@@ -136,8 +154,16 @@
   (type-text! shell "5")
   (press! shell 'enter)
   (frame!)
-  (check-true (or (says? #rx"protected") (pair? (filter (lambda (m) (regexp-match? #rx"protected" (format "~a" m))) (messages)))) (format "~a" (messages)))
+  (check-equal? (last (messages)) "This sheet is protected. Turn the protection off in Excel to change it.")
+  (check-true (says? #rx"^This sheet is protected[.]"))
   (check-false (unsaved? view))
+  (for ([_ 10]) (go! grid 1 1) (type-text! shell "5") (press! shell 'enter) (frame!))
+  (close-all!)
+  (define-values (other its) (opened-book "after.xlsx" book))      ; the part is still there
+  (go! its 1 1)
+  (type-text! shell "11")
+  (press! shell 'enter)
+  (check-equal? (second (first (saved other))) '("Tea" "11" "22"))
   (close-all!))
 
 (test-case "nothing went wrong unseen" (check-equal? (filter (lambda (m) (not (regexp-match? #rx"cannot be read|protected" m))) (remove* failures-before (failures))) '()))
