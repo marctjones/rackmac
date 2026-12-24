@@ -59,7 +59,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 
 | | Reading it well | Needs |
 |---|---|---|
-| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox | HTML reading; `.msg` also #604 |
+| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox. `.eml` since 2026-12-24 ([MAIL.md](MAIL.md)) | `.msg` needs #604 |
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts | Rally reads both for the clipboard, tables too; to be checked before writing another reader |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views | Nothing |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look | The container reader, #604 |

@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
-                  document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
+                  open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "document-pane.rkt" "files.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
@@ -34,7 +34,7 @@
 (define (new-dock)
   (define its
     (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
-          #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (document-set-tab-title files id))))
+          #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (file-title id))))
           #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! its view))) (pane id)))
           #:on-edit dock-edited!
           #:on-focus-pane focused!))
