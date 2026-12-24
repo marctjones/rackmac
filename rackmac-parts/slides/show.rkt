@@ -45,7 +45,9 @@
                             (slide-thumb shown #:index i #:width thumb-width #:height thumb-height)))
                #:on-select go!))
 
-  (define (start from) (start-slide-show! shown #:index (if (eq? from 'first) (first-shown shown) (signal-peek at)) #:on-slide go!))
+  ;; The show goes on when this pane is gone, as when the file was read again. The place is then another pane's, whose slides may be fewer.
+  (define (follow! i) (when (eq? (hash-ref starters (document-pane-view p) #f) start) (go! i)))
+  (define (start from) (start-slide-show! shown #:index (if (eq? from 'first) (first-shown shown) (signal-peek at)) #:on-slide follow!))
 
   (define find (make-finder shown (lambda () (signal-peek at)) go! large))
   (define remarks
