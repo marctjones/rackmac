@@ -4,15 +4,16 @@
 ;;   (register! 'document-view 'csv (lambda (p) (element-view "Table" (lambda () ...))) #:scope (in-kind 'csv))
 ;;
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
-;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off.
-(require racket/contract/base
+;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
+;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
+(require racket/contract/base racket/treelist
          (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
          (only-in "../rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "menus.rkt" "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "menus.rkt" "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
@@ -35,19 +36,31 @@
 (define (own-view w view) (and (view-of w view) (not (as-text? w view)) (offered-view (chain-at w view))))
 (define (shows-own-view? w view) (and (own-view w view) #t))
 
-(void (register! 'mode 'as-text (mode-spec 'as-text "As Text" "Shows the text of a file that is shown as a table otherwise." '())))
+(void (register! 'mode 'as-text (mode-spec 'as-text "As Text" "Shows the text of a file that is shown as a table or a page otherwise." '())))
 (define ((applies-when own?) ctx)
   (define view (context-view ctx))
   (define w (context-workspace ctx))
   (and view (context-record ctx) (text? (context-value ctx)) (offered-view (chain-at w view)) (eq? own? (shows-own-view? w view))))
 (define-command (show-as-text)
   #:title "Show as &Text" #:help "Shows the text of the file, which can be edited."
-  #:applies (applies-when #t)
-  (arrange! (mode-change (context-view ctx) 'as-text #t)))
+  #:applies (lambda (ctx) (or ((applies-when #t) ctx) (shows? ctx 'page)))
+  (if (shows? ctx 'page) (show-other! (context-view ctx) #t) (arrange! (mode-change (context-view ctx) 'as-text #t))))
 (define-command (show-as-table)
   #:title "Show as Ta&ble" #:help "Shows the file as a table again."
   #:applies (applies-when #f)
   (arrange! (mode-change (context-view ctx) 'as-text #f)))
+(define (shows? ctx what) (and (context-view ctx) (eq? what (source-or-page (context-workspace ctx) (context-view ctx)))))
+(define-command (show-as-page)
+  #:title "Show as Pa&ge" #:help "Shows the file as a page again, as it was saved."
+  #:applies (lambda (ctx) (shows? ctx 'source))
+  (when (document-modified? (context-record ctx)) (raise-user-error "Save your changes first. The page shows what is in the file."))
+  (show-other! (context-view ctx) #f))
+;; On the window's thread, for the file is read there.
+(define (show-other! view source?)
+  (call-soon (lambda ()
+               (change-workspace! (mode-change view 'as-text source?))
+               (unless (read-again! view) (change-workspace! (mode-change view 'as-text (not source?)))))))
+(void (register! 'menu-item 'show-as-page (menu-item 'show-as-page 'view 10 31)))
 (void (register! 'menu-item 'show-as-text (menu-item 'show-as-text 'view 10 20))
       (register! 'menu-item 'show-as-table (menu-item 'show-as-table 'view 10 30)))
 
@@ -93,14 +106,14 @@
     (keep-keyboard! view element (lambda () ground)))
   (define made
     (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
-      (call-view (element-view-build ((entry-value e) (pane-of view attach!))))))
+      (call-view (element-view-build ((entry-value e) (pane-of view attach! (entry-owner e)))))))
   (cond [(element? made)
          (while-attached! made (lambda () (lambda () (forget! view))))
          (set! ground (document-ground #:grow 1 #:name "Document" #:waits? (lambda () (not (for/or ([e (in-hash-keys takers)]) (element-root-of e)))) made))
          ground]
         [else (text "The document could not be shown. It is still open, and its file is as it was." #:wrap? #t)]))
 
-(define (pane-of view attach!)
+(define (pane-of view attach! owner)
   (define record (signal-map (lambda (w) (view-record w view)) workspace-signal #:equal? eq?))
   ;; what it was at last, once it is closed
   (define ((last-of get) r) (when r (set! kept (hash-set kept get (get r)))) (hash-ref kept get #f))
@@ -111,7 +124,11 @@
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
                  (handed attach!)
-                 (handed (lambda (name . arguments) (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments)))))
+                 (handed (lambda (name . arguments)
+                           (define command (registry-lookup 'command name))
+                           (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
+                           (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
+                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

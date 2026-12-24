@@ -2,8 +2,8 @@
 ;; Styles and lists of a Word document: the commands that give a paragraph one, and the numbers that show. What a style or a list looks like is
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
-(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "typing.rkt")
-(provide add-paragraph-commands! word-numbers)
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
+(provide add-paragraph-commands! word-numbers paragraph-back file-of)
 
 (define (add-paragraph-commands! here)
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
@@ -49,7 +49,6 @@
 
 ;; ---- styles -----------------------------------------------------------------------------------------
 
-(define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
 (define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level word-number word-shading word-borders word-line-spacing word-tabs))
 (define (style-named looks id) (or (findf (lambda (l) (equal? (first l) id)) looks) (first looks)))
 
@@ -62,27 +61,59 @@
     (lambda (document end)
       (define old (style-named looks (hash-ref (said document end) 'word-style #f)))
       (define (same? key a b) (if (eq? key 'word-number) (equal? (and a (take a 2)) (and b (take b 2))) (equal? a b)))
-      (define (instead key now)
-        (cond [(eq? key 'word-style) (first new)]
-              [(memq key '(word-outline word-next)) (in-list-of (fourth new) key)]
-              [(same? key now (in-list-of (fourth old) key)) (in-list-of (fourth new) key)]
-              [else now]))
-      (define breaks (breaks-of document end))
-      (define-values (sets removals)
-        (for/fold ([sets '()] [removals '()]) ([at (in-list breaks)])
-          ;; some things are said of the first line or the last one alone
-          (define elsewhere (append (if (= at (first breaks)) '() '(list-level indent-first space-before)) (if (= at end) '() '(space-after))))
-          (define-values (s r) (place-changes document at (filter (lambda (k) (not (memq k elsewhere))) (append '(word-style word-outline word-next) paragraph-keys letters)) instead))
-          (values (append s sets) (append r removals))))
-      (define from (paragraph-start document breaks))
-      (for/fold ([sets sets] [removals removals]) ([key (in-list (cons 'heading letters))])
-        (define-values (was is) (if (eq? key 'heading) (values #f (third new)) (values (in-list-of (fifth old) key) (in-list-of (fifth new) key))))
-        (define places
-          (cond [(eq? key 'heading) (if (< from end) (list (cons from end)) '())]
-                [(equal? was is) '()]
-                [else (stretches-with document key was from end)]))
-        (cond [is (values (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key is)) sets) removals)]
-              [else (values sets (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key)) removals))])))))
+      (define (instead key now) (if (same? key now (in-list-of (fourth old) key)) (in-list-of (fourth new) key) now))
+      (styled document end old new instead (lambda (_key) '())))))
+
+;; The paragraph with another style. instead: a key of the paragraph's and its value -> the value it gets. kept: a key of letters -> where they stay as they
+;; are, (from . to) each.
+(define (styled document end old new instead kept)
+  (define (at-break key now)
+    (cond [(eq? key 'word-style) (first new)]
+          [(memq key '(word-outline word-next)) (in-list-of (fourth new) key)]
+          [(memq key letters) (if (equal? now (in-list-of (fourth old) key)) (in-list-of (fourth new) key) now)]
+          [else (instead key now)]))
+  (define breaks (breaks-of document end))
+  (define-values (sets removals)
+    (for/fold ([sets '()] [removals '()]) ([at (in-list breaks)])
+      ;; some things are said of the first line or the last one alone
+      (define elsewhere (append (if (= at (first breaks)) '() of-first-line) (if (= at end) '() '(space-after))))
+      (define-values (s r) (place-changes document at (filter (lambda (k) (not (memq k elsewhere))) (append '(word-style word-outline word-next) paragraph-keys letters)) at-break))
+      (values (append s sets) (append r removals))))
+  (define from (paragraph-start document breaks))
+  (for/fold ([sets sets] [removals removals]) ([key (in-list (cons 'heading letters))])
+    (define-values (was is) (if (eq? key 'heading) (values #f (third new)) (values (in-list-of (fifth old) key) (in-list-of (fifth new) key))))
+    (define places
+      (cond [(eq? key 'heading) (if (< from end) (list (cons from end)) '())]
+            [(equal? was is) '()]
+            [else (append* (for/list ([p (in-list (stretches-with document key was from end))]) (outside (car p) (cdr p) (kept key))))]))
+    (cond [is (values (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key is)) sets) removals)]
+          [else (values sets (append (for/list ([p (in-list places)]) (list (car p) (cdr p) key)) removals))])))
+
+;; The paragraph as its tracked change says that it was. -> what to set, what to take away, and what a value of its letters that came from the style
+;; becomes: key, value -> value.
+(define (paragraph-back document end kept)
+  (define was (third (hash-ref (said document end) 'word-paragraph-was)))
+  (define file (file-of document))
+  (define looks (style-looks file))
+  (define id (hash-ref (said document end) 'word-style #f))
+  (define old (style-named looks id))
+  (define new (let ([p (assq 'word-style was)]) (if p (style-named looks (cdr p)) old)))
+  (define (instead key now)
+    (define p (assq key was))
+    (cond [(not p) now]
+          [(and (cdr p) (eq? key 'word-number)) (in-list-of (list-look file (first (cdr p)) (second (cdr p))) key)]
+          [else (cdr p)]))
+  (define-values (sets removals) (if (assq 'word-style was) (styled document end old new instead kept) (only-paragraph document end instead)))
+  (define spacing (assq 'word-spacing was))
+  (values (append (if (and spacing (cdr spacing)) (list (list end (add1 end) 'word-spacing (cdr spacing))) '()) (list (list end (add1 end) 'word-paragraph-restored #t)) sets)
+          (append (if (and spacing (not (cdr spacing))) (list (list end (add1 end) 'word-spacing)) '()) (list (list end (add1 end) 'word-paragraph-was)) removals)
+          (lambda (key value) (if (equal? value (in-list-of (fifth old) key)) (in-list-of (fifth new) key) value))))
+(define (only-paragraph document end instead)
+  (define breaks (breaks-of document end))
+  (for/fold ([sets '()] [removals '()]) ([at (in-list breaks)])
+    (define elsewhere (append (if (= at (first breaks)) '() of-first-line) (if (= at end) '() '(space-after))))
+    (define-values (s r) (place-changes document at (filter (lambda (k) (not (memq k elsewhere))) paragraph-keys) instead))
+    (values (append s sets) (append r removals))))
 (define (paragraph-start document breaks)
   (define text (document-text document))
   (rope-line->offset text (rope-offset->line text (first breaks))))

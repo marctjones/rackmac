@@ -9,6 +9,7 @@
   [struct area ([top index/c] [left index/c] [bottom index/c] [right index/c])]
   [typed (-> sheet? area? string? maybe/c)]                         ; the same in each cell
   [cleared (-> sheet? area? maybe/c)]
+  [with-look (-> sheet? area? looks/c change/c)]                    ; a workbook's
   [rows-inserted (-> sheet? area? boolean? change/c)]               ; as many as are selected, below or above
   [rows-deleted (-> sheet? area? maybe/c)]
   [columns-inserted (-> sheet? area? boolean? change/c)]            ; to the right or to the left
@@ -60,6 +61,15 @@
 (define (cleared s a)
   (cells-change (for/list ([found (in-list (cells-in s a))] #:when (or (cell-value (third found)) (cell-formula (third found))))
                   (list (row-number s (first found)) (column-number s (second found)) ""))))
+
+;; Of whole rows and columns, what the sheet has.
+(define (with-look s a its)
+  (define all (within s a))
+  (define (numbers proc from to) (ranges-of (for/list ([i (in-inclusive-range from to)]) (proc s i))))
+  (list 'look
+        (for*/list ([r (in-list (numbers row-number (area-top all) (area-bottom all)))] [c (in-list (numbers column-number (area-left all) (area-right all)))])
+          (list (car r) (car c) (cdr r) (cdr c)))
+        its))
 
 (define (filled s a way)
   (define its (within s a))

@@ -25,7 +25,7 @@
   (for ([p (in-list all)]) (hash-update! found (key (car p) 0 (caddr p)) (lambda (rows) (cons (cadr p) rows)) '()))
   (define columns (make-hasheqv))      ; sheet -> its columns
   (for ([k (in-hash-keys found)]) (hash-update! columns (quotient k (* last-row last-column)) (lambda (cs) (cons (remainder k last-column) cs)) '()))
-  (cons columns (for/hasheqv ([(k rows) (in-hash found)]) (values k (list->vector (sort (remove-duplicates rows eqv?) <))))))
+  (cons columns (for/hasheqv ([(k rows) (in-hash found)]) (values k (list->vector (sort rows <))))))
 (define (first-at-least v n)
   (let find ([low 0] [high (vector-length v)])
     (if (= low high) low (let ([middle (quotient (+ low high) 2)]) (if (< (vector-ref v middle) n) (find (add1 middle) high) (find low middle))))))

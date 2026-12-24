@@ -1,17 +1,17 @@
 #lang racket/base
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/main.rkt" signal-peek window-closed? window-root)
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+         (only-in "../../rally/main.rkt" document-save! signal-peek window-closed? window-root)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
-         (only-in "../../rally/test.rkt" click! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
-         (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form relations shape sheet solid words)
+         (only-in "../../rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
+         (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
-         (only-in "../../rackmac-slides/main.rkt" deck-slides slides-view-deck))
+         (only-in "../../rackmac-slides/main.rkt" deck-slides slide-title slides-view-deck))
 
 ;; ---- what is drawn ----------------------------------------------------------------------------------
 
@@ -49,6 +49,18 @@
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (check-equal? (color-at (drawn file #:picture two) 110 200) '(0 255 0)))
 
+(test-case "a chart is drawn in its place"
+  (define file
+    (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
+                                         "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/>"
+                                         "</a:graphicData></a:graphic></p:graphicFrame>")))
+               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" bar-chart))))
+  (define p (drawn file))
+  (define (red-in? x y w h) (for*/or ([i (in-range x (+ x w) 5)] [j (in-range y (+ y h) 5)]) (equal? (color-at p i j) '(255 0 0))))
+  (check-true (red-in? 300 100 200 300) "the taller column, at the right")
+  (check-false (red-in? 100 100 200 100) "nothing above the lower one")
+  (check-false (red-in? 520 100 200 300) "nothing outside"))
+
 ;; ---- in the window ----------------------------------------------------------------------------------
 
 (start-shell!)
@@ -66,8 +78,8 @@
 (define picture (write-picture (render-picture 600 400 (lambda (g) (fill-rect! g "#00ff00" 0 0 600 400)))))
 (define (titled s) (shape #:ph "type=\"title\"" #:body (words s)))
 (define talk
-  (deck-file (list (sld (titled "Plan")) (sld (titled "Budget") "<p:pic><p:nvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr>" (box 300 200 300 200) "</p:spPr></p:pic>")
-                   (sld (titled "Thanks")))
+  (deck-file (list (sld (shape #:ph "type=\"title\"" #:look (box 100 200 760 140) #:body (words "Plan"))) (sld (titled "Budget") "<p:pic><p:nvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr>" (box 300 200 300 200) "</p:spPr></p:pic>")
+                   (sld (titled "Thanks") (shape #:look (box 300 200 360 140) #:body "<a:bodyPr/><a:p><a:fld id=\"{1}\" type=\"datetime1\"><a:t>1 May</a:t></a:fld></a:p>")))
              #:rels '(("p" "image" "../media/a.png") ("n" "notesSlide" "../notesSlides/n1.xml"))
              #:more (list (cons "ppt/media/a.png" picture) (cons "ppt/notesSlides/n1.xml" (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body (words "Say hello")))))))
 
@@ -78,8 +90,9 @@
 (define (at) (property (large) 'index))
 (define (record view) (view-record (current-workspace) view))
 ;; What failed. That something took long is said too, and depends on what else the computer does.
+(define refusal #rx"fills in itself")      ; which a test here asks for
 (define (faults)
-  (for/list ([r (in-list (recent-reports 50))] #:unless (eq? (report-level r) 'slow)) (list (report-level r) (report-subject r) (report-message r))))
+  (for/list ([r (in-list (recent-reports 50))] #:unless (or (eq? (report-level r) 'slow) (regexp-match? refusal (report-message r)))) (list (report-level r) (report-subject r) (report-message r))))
 
 (define view (open-file! (put! "talk.pptx" talk)))
 (test-case "the file opens as slides, with small ones beside, and the keys go through them"
@@ -190,9 +203,124 @@
   (check-equal? (length (all-of 'slide-thumb)) 3)
   (check-equal? (faults) '()))
 
-(test-case "nothing in it can be changed, and it is as it was"
+(test-case "nothing was changed by looking at it"
   (check-false (unsaved? view))
   (check-equal? (document-record-kind (record view)) 'powerpoint))
+
+;; ---- changes ------------------------------------------------------------------------------------------
+
+(define (slides-now) (property (large) 'shown))
+(define (titles) (for/list ([i (in-range (shown-slides-count (slides-now)))]) (shown-slide-title (slides-now) i)))
+(define (focused) (root-focused (window-root shell)))
+(define (saved-titles) (map slide-title (deck-slides (slides-view-deck (read-presentation (open-presentation (file->bytes (build-path folder "talk.pptx"))))))))
+(test-case "a click on a shape opens its words, and what is typed is on the slide, in the document and in the saved file"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'image #:name #rx"^Slide 1 of"))       ; its middle, where the title is
+  (until "the box to have the keyboard" (lambda () (not (eq? (focused) (large)))))
+  (headless-window-type! shell "New ")
+  (until "the words on the slide" (lambda () (regexp-match? #rx"New " (shown-slide-title (slides-now) 0))))
+  (check-not-false (focused) "the keyboard stays")
+  (check-false (eq? (focused) (large)))
+  (headless-window-type! shell "and ")
+  (until "more words" (lambda () (regexp-match? #rx"New and " (first (titles)))))
+  (check-true (unsaved? view))
+  (headless-window-key! shell 'escape)
+  (until "the slide to have the keyboard" (lambda () (eq? (focused) (large))))
+  (document-save! (file-of view))
+  (check-equal? (saved-titles) (titles))
+  (check-false (unsaved? view))
+  (check-equal? (faults) '()))
+
+(test-case "Undo takes the words back"
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (run! view 'undo) 'done)
+  (check-true (until "the words of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))))
+
+(test-case "a slide is copied, moved and deleted, and the pane goes along"
+  (define (do! name) (check-equal? (run! view name (slide-selection (slides-now) (at))) 'done))
+  (do! 'slide-duplicate)
+  (until "the copy" (lambda () (equal? (titles) '("Plan" "Plan" "Budget" "Thanks"))))
+  (check-equal? (at) 1 "the copy shows")
+  (until "its small one" (lambda () (window-run-frame! shell) (= (length (all-of 'slide-thumb)) 4)))
+  (do! 'slide-move-down)
+  (until "the move" (lambda () (equal? (titles) '("Plan" "Budget" "Plan" "Thanks"))))
+  (check-equal? (at) 2 "the slide that shows is still that one")
+  (do! 'slide-delete)
+  (until "it to be gone" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (check-equal? (at) 2)
+  (check-equal? (run! view 'undo) 'done)
+  (until "it to be back" (lambda () (= (length (titles)) 4)))
+  (check-equal? (at) 2 "and to show")
+  (for ([_ 2]) (check-equal? (run! view 'undo) 'done))
+  (until "the slides of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (check-equal? (faults) '()))
+
+(define (all-one-reading?) (for/and ([t (in-list (all-of 'slide-thumb))]) (eq? (property t 'shown) (slides-now))))
+(test-case "from the words on the slide to the notes, each keeps what was typed and the notes keep the keyboard"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'image #:name #rx"^Slide 1 of"))
+  (until "the box" (lambda () (not (eq? (focused) (large)))))
+  (headless-window-type! shell "One ")
+  (click! (find shell #:name "Notes" #:role 'text-input))
+  (define notes (focused))
+  (headless-window-type! shell "Two ")
+  (until "both" (lambda () (and (regexp-match? #rx"One " (first (titles))) (regexp-match? #rx"Two " (shown-slide-notes-words (slides-now) 0)))))
+  (check-eq? (focused) notes)
+  (check-equal? (at) 0)
+  (window-run-frame! shell)
+  (check-true (all-one-reading?) "the small slides are the new ones")
+  (for ([_ 2]) (check-equal? (run! view 'undo) 'done))
+  (until "the words of before" (lambda () (equal? (first (titles)) "Plan")))
+  (check-equal? (faults) '()))
+
+(test-case "a change that cannot be made is told, and the words are put back"
+  (click! (find shell #:role 'image #:name #rx"^Slide 1 of"))
+  (headless-window-key! shell 'escape)
+  (until "the slide to have the keyboard" (lambda () (eq? (focused) (large))))
+  (headless-window-key! shell 'end)
+  (until "the last slide" (lambda () (= (at) 2)))
+  (define version (document-record-version (record view)))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'image #:name #rx"^Slide 3 of"))
+  (until "the box" (lambda () (not (eq? (focused) (large)))))
+  (headless-window-key! shell 'home)
+  (headless-window-key! shell 'right)
+  (headless-window-type! shell "x")
+  (until "to be told" (lambda () (ormap (lambda (m) (regexp-match? refusal m)) (messages))))
+  (headless-window-key! shell 'escape)
+  (until "the box to close" (lambda () (eq? (focused) (large))))
+  (check-equal? (document-record-version (record view)) version)
+  (check-regexp-match #rx"1 May" (shown-slide-text (slides-now) 2)))
+
+(test-case "a small slide is dragged to another place, and Delete takes out the one that shows"
+  (window-run-frame! shell)
+  (drag! (find shell #:role 'list-item #:name #rx"^1 ") (find shell #:role 'list-item #:name #rx"^3 "))
+  (until "the first to be further down" (lambda () (not (equal? (first (titles)) "Plan"))))
+  (check-equal? (run! view 'undo) 'done)
+  (until "the order of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'list-item #:name #rx"^2 "))
+  (until "the second slide" (lambda () (= (at) 1)))
+  (headless-window-key! shell 'delete)
+  (until "it to be gone" (lambda () (equal? (titles) '("Plan" "Thanks"))))
+  (check-equal? (run! view 'undo) 'done)
+  (until "it to be back" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (click! (find shell #:role 'image #:name #rx"^Slide 2 of"))
+  (check-equal? (faults) '()))
+
+(test-case "notes are typed below the slide"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (click! (find shell #:name "Notes" #:role 'text-input))
+  (headless-window-type! shell "Oh. ")
+  (until "the notes" (lambda () (regexp-match? #rx"Oh[.] " (shown-slide-notes-words (slides-now) 0))))
+  (document-save! (file-of view))
+  (check-equal? (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0) (shown-slide-notes-words (slides-now) 0))
+  (check-equal? (faults) '()))
 
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
   (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))

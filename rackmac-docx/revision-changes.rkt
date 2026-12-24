@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Tracked changes of a changed text back into the document (docs/WORD-EDITOR.md, step 6), for write.rkt: which letters, breaks and rows are inserted
-;; or deleted, by whom and when. A state is what the text says of a place (text.rkt): (list author time), or #f.
+;; or deleted, by whom and when, and what formatting was changed. A state is what the text says of a place (text.rkt): (list author time), or #f.
 (require racket/contract/base racket/list "model.rkt" "revisions.rkt" "track.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (define state/c (or/c #f (list/c (or/c #f string?) (or/c #f string?))))
 (provide (contract-out
@@ -10,8 +10,15 @@
           [with-break-state (-> para? state/c state/c para?)]
           ;; The kids so that something can go in at this offset, also when it is in words that are deleted.
           [apart (-> list? exact-nonnegative-integer? list?)]
-          ;; A row of one of the body's tables that is no longer inserted or deleted, by the numbers that text.rkt gives.
-          [with-plain-row (-> docx? exact-nonnegative-integer? exact-nonnegative-integer? docx?)]
+          ;; A row of one of the body's tables inserted and deleted as said, by the numbers that text.rkt gives.
+          [with-row-state (-> docx? exact-nonnegative-integer? exact-nonnegative-integer? state/c state/c docx?)]
+          ;; A run's or a break's w:rPr, or a paragraph, whose formatting is a tracked change no longer: with what was there before when back? is true.
+          [answered-rpr (-> (or/c #f x?) boolean? (or/c #f x?))]
+          [answered-mark (-> para? boolean? para?)]
+          [answered-paragraph (-> para? boolean? para?)]
+          ;; These properties as a tracked change of the old ones.
+          [changed-rpr (-> (or/c #f x?) (or/c #f x?) state/c x?)]
+          [changed-paragraph (-> para? (or/c #f x?) state/c para?)]
           ;; Without the marks for where something was moved, once nothing in the document is moved.
           [without-idle-moves (-> docx? docx?)]))
 
@@ -79,13 +86,49 @@
   (define all (if (null? kids) others (ordered-insert others (x 'w:rPr (if rpr (x-attrs rpr) '()) kids) ppr-order)))
   (struct-copy para p [ppr (and (or (para-ppr p) (pair? all)) (struct-copy x ppr [kids all]))]))
 
-(define (with-plain-row d table row-number)
+(define (with-row-state d table row-number inserted deleted)
   (define its (list-ref (filter tbl? (docx-body d)) table))
   (define its-row (list-ref (filter row? (tbl-kids its)) row-number))
-  (define (plain k) (if (and (x? k) (eq? (x-name k) 'w:trPr)) (struct-copy x k [kids (without-named (x-kids k) '(w:ins w:del))]) k))
-  (define new-row (struct-copy row its-row [kids (map plain (row-kids its-row))]))
+  (define-values (first-ones others) (splitf-at (row-kids its-row) (lambda (k) (and (x? k) (eq? (x-name k) 'w:tblPrEx)))))
+  (define old (for/first ([k (in-list others)] #:when (and (x? k) (eq? (x-name k) 'w:trPr))) k))
+  ;; in the order of the schema: the row's own properties, then w:ins, w:del and w:trPrChange
+  (define-values (change its-own) (partition (lambda (k) (and (x? k) (eq? (x-name k) 'w:trPrChange))) (without-named (if old (x-kids old) '()) '(w:ins w:del))))
+  (define kids (append its-own (if inserted (list (x 'w:ins (attributes inserted) '())) '()) (if deleted (list (x 'w:del (attributes deleted) '())) '()) change))
+  (define new (if (null? kids) '() (list (x 'w:trPr (if old (x-attrs old) '()) kids))))
+  (define new-row (struct-copy row its-row [kids (append first-ones new (remq old others))]))
   (define new-table (struct-copy tbl its [kids (map (lambda (k) (if (eq? k its-row) new-row k)) (tbl-kids its))]))
   (docx-with-body d (map (lambda (b) (if (eq? b its) new-table b)) (docx-body d))))
+
+;; ---- formatting -----------------------------------------------------------------------------------------
+
+(define mark-names '(w:ins w:del w:moveFrom w:moveTo))
+;; The properties an element's change holds, or its own, without the change. kept-first, kept-last: names of what a change never holds, and where it stands.
+(define (answered e change-name back? [kept-first '()] [kept-last '()])
+  (define change (x-kid e change-name))
+  (define (named names) (filter (lambda (k) (and (x? k) (memq (x-name k) names))) (x-kids e)))
+  (cond [(not change) e]
+        [back? (define old (x-kid change (x-name e)))
+               (struct-copy x e [kids (append (named kept-first) (if old (x-kids old) '()) (named kept-last))])]
+        [else (struct-copy x e [kids (without-named (x-kids e) (list change-name))])]))
+(define (answered-rpr rpr back?)
+  (define its (and rpr (answered rpr 'w:rPrChange back?)))
+  (and its (or (pair? (x-kids its)) (pair? (x-attrs its))) its))
+(define (answered-paragraph p back?)
+  (struct-copy para p [ppr (and (para-ppr p) (answered (para-ppr p) 'w:pPrChange back? '() '(w:rPr w:sectPr)))]))
+(define (answered-mark p back?)
+  (define ppr (para-ppr p))
+  (define rpr (and ppr (x-kid ppr 'w:rPr)))
+  (if rpr
+      (struct-copy para p [ppr (struct-copy x ppr [kids (for/list ([k (in-list (x-kids ppr))]) (if (eq? k rpr) (answered rpr 'w:rPrChange back? mark-names) k))])])
+      p))
+
+(define (changed-rpr new old state)
+  (define was (x 'w:rPr '() (if old (without-named (x-kids old) '(w:rPrChange)) '())))
+  (x 'w:rPr (if new (x-attrs new) '()) (append (if new (without-named (x-kids new) '(w:rPrChange)) '()) (list (x 'w:rPrChange (attributes state) (list was))))))
+(define (changed-paragraph p old state)
+  (define ppr (or (para-ppr p) (x 'w:pPr '() '())))
+  (define was (x 'w:pPr '() (if old (without-named (x-kids old) '(w:rPr w:sectPr w:pPrChange)) '())))
+  (struct-copy para p [ppr (struct-copy x ppr [kids (append (without-named (x-kids ppr) '(w:pPrChange)) (list (x 'w:pPrChange (attributes state) (list was))))])]))
 
 (define (without-idle-moves d)
   (define body (docx-body d))

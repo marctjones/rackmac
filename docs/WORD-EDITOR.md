@@ -56,6 +56,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
 | Number of a clause or item | `word-number`: list, level and the label as read. The look shows the label as the line's prefix. The writer ignores the label | the break |
 | Inserted, deleted | `inserted` `deleted`, each an author and a time | characters, or the break |
+| Formatting that was changed | `word-was`, `word-paragraph-was`: author, time, and what was there before | characters; the break |
 | Comment | `(comment . "3")` with author, time, words, the id of the comment it answers and whether it is resolved; one made here is `"new-1"` until it is in the file | characters |
 | Picture, chart, note, equation | one character U+FFFC with `word-object` | characters |
 
@@ -116,6 +117,11 @@ the app without a window and compares each saved file with the screen. Nobody ha
   shown as inserted and what is deleted is struck through, with the name and the time (`tracked.rkt` in the part); what one put in oneself goes when it is deleted. Accept and
   Reject work on the change at the caret, on the selection, on a change in the panel Comments, which lists them, and on all (`change-commands.rkt`). Changes that others made in a
   file are answered the same way, rows of tables and moved words among them. A document that asks for tracking opens with it on and can be edited; one that is restricted stays read only.
-  `rackmac-docx/revision-changes.rkt` writes them. While changes are tracked, formatting, links and changes of tables are refused with a sentence that says so, since they cannot be
-  tracked here, and Enter after a heading gives another heading.
-- Next: the timing of a long file.
+  `rackmac-docx/revision-changes.rkt` writes them.
+- Tracked formatting (#993): letters say in `word-was`, and a paragraph's break in `word-paragraph-was`, who changed their look, when, and what each changed property was before. The
+  first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
+  `word-paragraph-restored`, so that the file gets back its own old properties, also those that the text does not show. A row put in or deleted while tracking is marked as a whole. Word's
+  file has no change of a link, so the old words are deleted and stand once more with the link. Columns cannot be put in or taken away while tracking.
+- Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
+  part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
+- Next, for contracts and policies: cross-references that update (#439), footnotes (#450), a table of contents and defined terms (#956). And the timing of a long file.

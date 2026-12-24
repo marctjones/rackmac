@@ -132,6 +132,10 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
 `(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. It takes and gives bytes, and never a path.
 
+`rackmac/mail` (`rackmac-shell/mail.rkt`) needs no grant either: `read-mail-document` makes a text of a saved message, and `attachments-in`, `attachment-at` and `attachment-content` are for what came with it ([MAIL.md](MAIL.md)).
+
+`rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` and `read-rtf` make a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
+
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows
 one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
 
@@ -141,7 +145,7 @@ one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel'
 and zooms ([PICTURES.md](PICTURES.md)).
 
 `rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a PowerPoint file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
-`slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens ([SLIDES.md](SLIDES.md)).
+`slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens. `slide-file-with-words`, `slide-file-with-moved`, `slide-file-with-copied` and `slide-file-without` give the file after a change, or say why not, and `slide-editor` puts a box to type in over a shape ([SLIDES.md](SLIDES.md)).
 
 ### What a part adds to the window (#975)
 

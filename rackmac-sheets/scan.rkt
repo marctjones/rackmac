@@ -1,5 +1,5 @@
 #lang racket/base
-;; XML read once from front to back, without a tree: a sheet can have millions of tags (docs/SHEETS.md, section 4). For parts of a workbook
+;; XML read once from front to back, without a tree: a sheet can have millions of tags (docs/SHEETS.md, section 5). For parts of a workbook
 ;; only: names are taken without their prefix, and what a tag is in is the reader's to know. UTF-8, which every office program writes.
 (require racket/contract/base racket/unsafe/ops)
 (provide

@@ -53,16 +53,16 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture.
 - *Left out:* animations and transitions, editing masters and themes, drawing shapes, video.
 - *Needs:* to read, nothing new: Rally 0.11 shows a window full screen on a chosen display and writes PDF. To edit, text edited at its place on a drawn slide, to be checked against Rally when it comes. No native library.
-- *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). Since 2026-12-24 a PowerPoint reader of our own, `rackmac-pptx`, and slides in the new shell ([SLIDES.md](SLIDES.md)); with a slide show full screen; charts are still to come.
+- *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). Since 2026-12-24 a PowerPoint reader of our own, `rackmac-pptx`, and slides in the new shell ([SLIDES.md](SLIDES.md)); with a slide show full screen, charts, and changing words, notes and the order of slides. Adding a slide from a layout and replacing a picture are still to come.
 
 **Rarer, in this order, to read only; each can be saved as Word, Excel or a note.** None needs a native library.
 
 | | Reading it well | Needs |
 |---|---|---|
-| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox | HTML reading; `.msg` also #604 |
-| **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts | Rally reads both for the clipboard, tables too; to be checked before writing another reader |
+| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox. Both since 2026-12-24 ([MAIL.md](MAIL.md)) | Saving as a note, pictures in the message |
+| **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Nothing |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views | Nothing |
-| **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look | The container reader, #604 |
+| **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look | Each its own reader. The container reader (#604) is there: `rackmac-compound/` |
 | **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values. Apple publishes no description of these files | The container reader, #603 |
 
 ## Rules for all of them

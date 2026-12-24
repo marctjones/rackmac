@@ -41,7 +41,6 @@
   (define s (regexp-replace* #px"^\\s+|\\s+$|[\u0000-\u0008\u000b-\u001f]" typed ""))
   (when (string=? s "") (error "A comment needs some words."))
   (string->immutable-string s))
-(define (author ctx) (let ([name (string-trim (context-setting ctx 'author.name))]) (if (string=? name "") "Author" (string->immutable-string name))))
 ;; A comment of the file has a number for its id, and one that is made here a name until it is in the file.
 (define (new-id document)
   (define last-one

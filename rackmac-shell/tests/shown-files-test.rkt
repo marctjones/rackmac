@@ -1,15 +1,15 @@
 #lang racket/base
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and an Excel file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] canvas? grid-view? signal-peek)
+(require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/string
+         (only-in "../../rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" "../chart-paint.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 
@@ -204,6 +204,134 @@
   (check-true (string? (second (computed view 'picture-shown))))
   (check-true (says? #rx"damaged"))
   (close-all!))
+
+
+;; ---- saved mail -------------------------------------------------------------------------------------
+
+(define (mail-lines . all) (string-append (string-join all "\r\n") "\r\n"))
+(define (attached name type content) (list "--b" (format "Content-Type: ~a" type) (format "Content-Disposition: attachment; filename=\"~a\"" name) "Content-Transfer-Encoding: base64" "" (bytes->string/latin-1 (base64-encode content #"\r\n"))))
+(define page
+  (string-append "<html><head><style>p{color:red}</style><script>alert('run')</script></head><body><p>Please <b>read</b> the <a href=\"https://example.com/a\">report</a>.</p>"
+                 "<img src=\"https://track.example.com/pixel.png\"><img src=\"cid:1\"><iframe src=\"https://example.com/frame\">framed</iframe>"
+                 "<a href=\"javascript:alert(1)\">one</a> <a href=\"file:///etc/passwd\">two</a> <a href=\"data:text/html,x\">three</a></body></html>"))
+(define letter
+  (apply mail-lines
+         `("From: Ann Example <ann@example.com>" "To: Bo <bo@example.com>" "Reply-To: other@example.net" "Subject: The =?utf-8?Q?caf=C3=A9?=" "Date: Thu, 24 Dec 2026 21:43:31 +0100"
+           "Content-Type: multipart/mixed; boundary=b" "" "--b" "Content-Type: text/html; charset=utf-8" "" ,page
+           ,@(attached "../../Prices.csv" "text/csv" #"Name,Price\nTea,3.50\n")
+           ,@(attached "setup.exe" "application/octet-stream" #"MZ\0\1")
+           ,@(attached "Notes.txt" "text/plain" #"some notes")
+           ,@(attached "run.command" "text/plain" #"echo hello")
+           "--b" "Content-Type: message/rfc822" "" "From: c@example.com" "Subject: Inside" "" "deep words" "--b--")))
+(define (place-of view words) (caar (regexp-match-positions (regexp-quote words) (text-in view))))
+;; As a click with Command does: it puts the caret there first.
+(define (follow! view words)
+  (define place (add1 (place-of view words)))
+  (update-view! view #:selection (selection-cursor place))
+  (check-equal? (run! view 'open-link place) 'done words))
+(define (settle!) (turns 40))
+
+(test-case "a saved message shows who, when, its words and what is attached, and is not changed"
+  (define view (opened "letter.eml" letter))
+  (define shows (text-in view))
+  (for ([words '("The caf\u00E9" "From: Ann Example <ann@example.com>" "Answers go to: other@example.net" "Prices.csv (" "setup.exe (" "Inside.eml (" "Please read the report." "Pictures in the message are not shown")])
+    (check-true (string-contains? shows words) words))
+  (for ([words '("alert" "color:red" "pixel" "../" "framed")]) (check-false (string-contains? shows words) words))
+  (define properties (property-set->list (document-properties (document-record-value (view-record (current-workspace) view)))))
+  (check-equal? (for/list ([p (in-list properties)] #:when (eq? (third p) 'link)) (fourth p)) '("https://example.com/a"))
+  (check-false (unsaved? view))
+  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
+  (check-equal? (text-in view) shows)
+  (check-equal? (file->string (file "letter.eml")) letter)
+  (close-all!))
+
+(test-case "an attachment opens in a tab of its own with its name, by its own kind, and is in no file"
+  (define view (opened "letter.eml" letter))
+  (define before (sort (map path->string (directory-list folder)) string<?))
+  (void (follow! view "Prices.csv"))
+  (settle!)
+  (define table (last (open-views)))
+  (check-not-equal? table view)
+  (check-equal? (document-record-kind (view-record (current-workspace) table)) 'csv)
+  (check-equal? (cell-text (computed table 'csv-sheet) 1 0) "Tea")
+  (check-equal? (signal-peek (file-title table)) "Prices.csv")
+  (check-false (signal-peek (document-path (file-of table))))
+  (check-false (unsaved? table))
+  (void (follow! view "Inside.eml"))
+  (settle!)
+  (check-regexp-match #rx"deep words" (text-in (last (open-views))))
+  (void (follow! view "Notes.txt"))
+  (settle!)
+  (check-equal? (text-in (last (open-views))) "some notes")
+  (check-equal? (sort (map path->string (directory-list folder)) string<?) before)
+  ;; one that is saved is an ordinary file, with that file's name
+  (choosing (file "kept.csv") (document-save-as! (file-of table)))
+  (check-equal? (file->bytes (file "kept.csv")) #"Name,Price\nTea,3.50\n")
+  (check-equal? (signal-peek (file-title table)) "kept.csv")
+  (close-all!))
+
+(test-case "a program that is attached is not opened, by Rackmac or by the system"
+  (define view (opened "letter.eml" letter))
+  (define-values (open asked-before) (values (length (open-views)) (length (test-files-calls system))))
+  (void (follow! view "setup.exe"))
+  (settle!)
+  (check-equal? (length (open-views)) open)
+  ;; one that is words is shown as text, once the person has said so
+  (answering "Cancel" (void (follow! view "run.command")) (settle!))
+  (check-regexp-match #rx"as text" (first asked))
+  (check-equal? (length (open-views)) open)
+  (answering "Open as Text" (void (follow! view "run.command")) (settle!))
+  (check-equal? (text-in (last (open-views))) "echo hello")
+  (check-true (for/or ([m (in-list (messages))]) (regexp-match? #rx"setup.exe.*was not opened" m)))
+  (check-equal? (length (test-files-calls system)) asked-before)
+  (close-all!))
+
+(test-case "all attachments are saved in one folder, over nothing that is there"
+  (define at (build-path folder "saved"))
+  (make-directory at)
+  (call-with-output-file (build-path at "Prices.csv") (lambda (out) (write-string "mine" out)))
+  (define view (opened "letter.eml" letter))
+  (choosing at (run! view 'save-attachments) (settle!))
+  ;; one that is still being written has another name until it is whole
+  (until "the files" (lambda () (let ([names (map path->string (directory-list at))]) (and (= 6 (length names)) (not (ormap (lambda (n) (regexp-match? #rx"^rkttmp" n)) names))))))
+  (check-equal? (sort (map path->string (directory-list at)) string<?) '("Inside.eml" "Notes.txt" "Prices 2.csv" "Prices.csv" "run.command" "setup.exe"))
+  (check-equal? (file->string (build-path at "Prices.csv")) "mine")
+  (check-equal? (file->bytes (build-path at "Prices 2.csv")) #"Name,Price\nTea,3.50\n")
+  (check-equal? (file->bytes (build-path at "setup.exe")) #"MZ\0\1")
+  (close-all!))
+
+(test-case "a message saved by Outlook reads as any other, and one inside it opens"
+  (define bytes
+    (message-file (list '(#x0037 "Plans") '(#x0042 "Ann") '(#x0065 "ann@example.com") '(#x3FDE (number . 65001)) '(#x1013 #"<p>Please <b>read</b></p><img src=\"https://track.example.com/a.png\">"))
+                  (person-of 0 1 "Bo" "bo@example.com") (attached-file 0 "Prices.csv" #"Name,Price\nTea,3.50\n") (attached-message 1 '((#x0037 "Earlier") (#x1000 "deep words")))))
+  (define view (opened "Plans.msg" bytes))
+  (for ([words '("Plans" "From: Ann <ann@example.com>" "To: Bo <bo@example.com>" "Prices.csv (" "Earlier.msg (" "Please read" "Pictures in the message are not shown")])
+    (check-true (string-contains? (text-in view) words) words))
+  (follow! view "Earlier.msg")
+  (settle!)
+  (check-regexp-match #rx"deep words" (text-in (last (open-views))))
+  (follow! view "Prices.csv")
+  (settle!)
+  (check-equal? (cell-text (computed (last (open-views)) 'csv-sheet) 1 0) "Tea")
+  (check-equal? (file->bytes (file "Plans.msg")) bytes)
+  (close-all!))
+
+(test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"
+  (define view
+    (opened "long.eml" (string-append "From: a@example.com\r\nContent-Type: text/html\r\n\r\n<style>p{color:red}</style><script>if (1 < 2) alert('run')</script>"
+                                      (string-append* (for/list ([i (in-range 6000)]) (format "<p><b>word</b> &amp; ~a</p>" i))))))
+  (define shows (text-in view))
+  (check-true (and (string-contains? shows "too long to show with its formatting") (string-contains? shows "word & 5999")))
+  (for ([words '("alert" "color" "<p>")]) (check-false (string-contains? shows words) words))
+  (close-all!))
+
+(test-case "a message that is too large says so"
+  (check-regexp-match #rx"100.0 MB" (read-mail-document (make-bytes 100000001 32))))
+
+(test-case "names that somebody else chose"
+  (check-equal? (map good-name '("../../a.pdf" "C:\\x\\b.doc" "a\u202Efdp.exe" ".hidden" "con.txt" "a:b?.txt" "x. ." "" "/" "..")) '("a.pdf" "b.doc" "afdp.exe" "hidden" "_con.txt" "a_b_.txt" "x" #f #f #f))
+  (define long (good-name (string-append (make-string 400 #\u00E9) ".docx")))
+  (check-true (and (string-suffix? long ".docx") (< (bytes-length (string->bytes/utf-8 long)) 255))))
 
 (test-case "nothing failed in the background"
   (check-equal? (failures) failures-before))

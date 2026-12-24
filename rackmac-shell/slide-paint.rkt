@@ -2,23 +2,28 @@
 ;; Draws a slide of rackmac-slides whose frames look as rackmac-pptx/main.rkt says, in points from the slide's top left.
 (require racket/contract/base racket/list
          (only-in "../rally/draw.rkt" draw-image! fill-path! fill-rect! gfx? gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient)
+         "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows)
          "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" "slide-text.rkt")
 (provide
  (contract-out
-  ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!.
-  [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?))) void?)]
+  ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!. hints?: whether a placeholder
+  ;; that nobody filled in says so.
+  [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
   ;; A line of the program's own words, in the middle of so much room.
   [paint-words! (-> gfx? string? string? real? real? void?)]))
 
-(define (paint-slide! g s width height #:picture-of picture-of #:find [find #f])
+(define (paint-slide! g s width height #:picture-of picture-of #:find [find #f] #:hints? [hints? #f])
   (define attrs (slide-attrs s))
   (gfx-set-smoothing! g 'smoothed)
   (fill-rect! g "#ffffff" 0 0 width height)
   (guarded (lambda () (fill! g (hash-ref attrs 'background #f) (box-steps width height) 0 0 width height picture-of)))
   (for ([f (in-list (append (hash-ref attrs 'under '()) (slide-frames s)))])
-    (guarded (lambda () (paint-frame! g f picture-of find)))))
+    (guarded (lambda ()
+               (define hint (and hints? (hash-ref (frame-attrs f) 'hint #f)))
+               (define b (frame-box f))
+               (if hint (paint-instead! g hint (rect-x b) (rect-y b) (rect-w b) (rect-h b)) (paint-frame! g f picture-of find))))))
 
 ;; What cannot be drawn is left out, and the rest of the slide stays.
 (define (guarded draw)
@@ -73,7 +78,7 @@
   (define-values (x y w h) (let ([b (frame-box f)]) (values (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
   (define steps (its 'outline '()))
   (cond
-    [(its 'chart) (paint-chart! g f x y w h)]
+    [(its 'chart) (paint-chart! g (its 'chart) x y w h)]
     [(its 'instead) (paint-instead! g (its 'instead) x y w h)]
     [(eq? (frame-kind f) 'table) (paint-table! g (first (flow-doc-blocks (frame-content f))) x y find)]
     [else
@@ -88,10 +93,6 @@
 (define (paint-words! g words color w h)
   (define t (set-blocks (list (plain-line words 20.0 color)) #:room w))
   (draw-set-text! g t 0 (/ (- h (set-text-height t)) 2) w))
-;; The place where a chart goes (rackmac#743): its frame's attrs have 'chart, the name of the part in the file that says what it is ("" when it
-;; has none). Until
-;; charts are read, a box with a word in it.
-(define (paint-chart! g f x y w h) (paint-instead! g (hash-ref (frame-attrs f) 'instead) x y w h))
 (define (paint-instead! g words x y w h)
   (define steps (box-steps w h))
   (fill-path! g "#0d000000" (path steps) x y)
