@@ -46,7 +46,8 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 
 ## Tests
 
-- **They run when Marc asks for them**, or as part of a merge to `main` or a release on his word. They are not required for a change, and writing one is no reason to run it.
+- **Always run them, without asking** (Marc, 2026-12-24): those of what a change touches, before it is merged. A change comes with its tests.
+- **Nothing opens on the person's screen**: no window, and no page, file or folder through the system. `rackmac-shell/tests/isolated.rkt` stands in for the system, and `start-shell!` in `support.rkt` stops a test whose commands would reach the real one.
 - One file: `raco test <file>`, never `racket <file>`, which prints a failure and still exits 0. The new core's tests are in each package's `tests/`; `tests/` at the top belongs to the old core, and
   #906 says what becomes of it.
 - **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first; in the
@@ -115,7 +116,7 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
 
 - Work on a branch from `develop`, merge it into `develop` and push. `main` moves on Marc's word. No pull requests, and no GitHub CI: this repository has no workflow.
 - Small commits: a short first line that names the issues (`(#59, #60)`), a blank line, then what changed and why.
-- Close a finished issue with `gh issue close N --repo marctjones/rackmac --reason completed --comment "Done in <sha>. Not tested."`; comment instead if it is partly done.
+- Close a finished issue with `gh issue close N --repo marctjones/rackmac --reason completed --comment "Done in <sha>."`; comment instead if it is partly done.
 - GitHub issues and milestones are the plan and say how far it is. No plan, hand-over note or status page is committed.
 - A decision of Marc's goes into [DECISIONS.md](DECISIONS.md). The design is [REDESIGN.md](REDESIGN.md), the architecture in short [ARCHITECTURE.md](ARCHITECTURE.md).
 - A release is an annotated tag `v0.N.0` on `main`, with notes, when Marc says so. Before a large change of direction, tag what is there, so that one can go back.
