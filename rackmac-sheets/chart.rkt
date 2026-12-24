@@ -121,6 +121,8 @@
   (cond
     [(not root) missing]
     [(null? parts) damaged]
+    [(let ([its (remove-duplicates (map (lambda (e) (hash-ref kinds (local-name e) #f)) parts))]) (and (pair? (cdr its)) (not other) (or (memq 'pie its) (memq 'scatter its))))
+     (not-shown "of kinds that Rackmac does not draw together")]
     [other (not-shown (hash-ref other-kinds (local-name other) "of a kind that Rackmac does not know"))]
     [else
      (define words (first-named root "txPr"))
@@ -217,7 +219,9 @@
   (string-append* "#" (for/list ([v (in-list (take c 3))]) (two (inexact->exact (round (* 255 part v)))))))
 
 (define (series-in s parent kind place p take-data)
-  (define-values (names _code) (take-data (first-named s "tx")))
+  (define tx (first-named s "tx"))
+  (define-values (names _code) (take-data tx))
+  (define own-name (let ([v (first-named tx "v")]) (and v (x-text v))))      ; written there, and not of a cell
   (define-values (ys code) (take-data (first-named s (if (eq? kind 'scatter) "yVal" "val"))))
   (define-values (xs _x-code) (if (eq? kind 'scatter) (take-data (first-named s "xVal")) (values #f #f)))
   (define its-values (if ys (numbers-of ys) (vector)))
@@ -244,7 +248,7 @@
   (define mark-fill (let ([f (fill-in (first-named marker "spPr") p)]) (cond [(string? f) f] [(and line (string? (vector-ref line 1))) (vector-ref line 1)] [else color])))
   (define said (or (first-named s "dLbls") (first-named parent "dLbls")))
   (define said-format (let ([f (first-named said "numFmt")]) (and f (not (true? (x-attr f 'sourceLinked "0"))) (x-attr f 'formatCode #f))))
-  (series (let ([v (and names (positive? (vector-length names)) (vector-ref names 0))]) (if v (format "~a" v) (format "Series ~a" (add1 place))))
+  (series (let ([v (or own-name (and names (positive? (vector-length names)) (vector-ref names 0)))]) (if v (format "~a" v) (format "Series ~a" (add1 place))))
           its-values
           (and (eq? kind 'scatter)
                ;; without numbers they are counted

@@ -22,7 +22,7 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 | Shown | Not shown, or shown otherwise |
 |---|---|
 | Columns and bars, lines, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Area, radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
-| Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all |
+| Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all, nor one that mixes pies or scattered points with other kinds |
 | Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | The name of an upright axis stands level above it; words are never turned, so labels that do not fit are left out in turn |
 | The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot. Pie slices that stand out are drawn in |
 | Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
