@@ -108,7 +108,8 @@
 
 ;; Goes back, and has the built-in part play the calls again. start: from the grant to a procedure that makes one kept
 ;; call; it enters the part, so the deadline is there. Gives the calls that no longer fit, for the person to see. The
-;; caller ends the trial with cell-accept! once they were shown.
+;; caller ends the trial with cell-accept! once they were shown. The calls played are still kept, so `start` must not keep
+;; them again with cell-keep-call!.
 (define (cell-take-back! c start)
   (define-values (g calls) (cell-go-back! c))
   (define play (start g))

@@ -64,6 +64,7 @@
     (raise-arguments-error 'write-kernel-file! "the file would be too large to read back" "limit in bytes" size-limit))
   (define-values (_now problem) (read-kernel-file path))
   (when problem (rename-file-or-directory path (path-add-extension path #".damaged" #".") #t))
+  (make-parent-directory* path)   ; the first start on a machine has no folder yet
   (call-with-atomic-output-file path (lambda (out _temporary) (write-bytes content out)))
   (void))
 
