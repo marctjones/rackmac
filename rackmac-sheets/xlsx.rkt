@@ -4,7 +4,7 @@
 ;; open-workbook looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-sheets does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro, no formula, no link.
 (require racket/contract/base racket/list racket/string file/zip
-         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
  (contract-out
   [workbook? (-> any/c boolean?)]
@@ -50,11 +50,12 @@
 (define (read-sheets w #:most-cells [most 2000000])
   (define-values (p _path _root relations) (workbook-part (workbook-bytes w)))
   (define texts (read-texts (office-part p (relation-target relations "sharedStrings") max-large)))
-  (define looks (read-looks (office-tree p (relation-target relations "styles")) (office-tree p (relation-target relations "theme"))))
-  (for/fold ([sheets '()] [left most] #:result (reverse sheets)) ([t (in-list (workbook-tabs w))])
+  (define theme (office-tree p (relation-target relations "theme")))
+  (define looks (read-looks (office-tree p (relation-target relations "styles")) theme))
+  (for/fold ([sheets '()] [left most] #:result (with-charts p w theme (reverse sheets))) ([t (in-list (workbook-tabs w))])
     (define-values (made used)
       (cond
-        [(eq? (tab-kind t) 'chart) (values (noted t looks "This sheet is a chart. Rackmac does not show charts yet; it stays in the file.") 0)]
+        [(eq? (tab-kind t) 'chart) (values (noted t looks) 0)]
         [else
          (with-handlers ([exn:fail:user? (lambda (e) (values (noted t looks (regexp-replace #rx"^This file cannot be opened: " (exn-message e) "This sheet cannot be shown: ")) 0))])
            (define bytes (office-part p (tab-path t) max-large))
@@ -62,8 +63,77 @@
                (read-sheet (tab-name t) bytes texts looks (workbook-date1904? w) left)
                (values (noted t looks "This sheet is missing from the file.") 0)))]))
     (values (cons made sheets) (- left used))))
-(define (noted t looks words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f (list words)))
+(define (noted t looks . words)
+  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '()))
+
+;; ---- charts -----------------------------------------------------------------------------------------
+
+(define max-charts 200)      ; of a sheet
+
+;; The sheets with the charts that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
+(define (with-charts p w theme-tree sheets)
+  (define colors (palette (read-theme theme-tree) (read-color-map #f) #f))
+  (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
+  (define (values-at reference) (cells-named by-name reference))
+  (for/list ([s (in-list sheets)] [t (in-list (workbook-tabs w))])
+    (with-handlers ([exn:fail? (lambda (e)
+                                (log-warning "rackmac: the charts of a sheet were not read: ~a" (exn-message e))
+                                (struct-copy sheet s [notes (append (sheet-notes s) '("Charts and pictures on this sheet cannot be shown."))]))])
+      (define path (and (tab-path t) (relation-target (office-relations p (tab-path t)) "drawing")))
+      (define tree (office-tree p path))
+      (cond
+        [(not tree) (if (eq? (tab-kind t) 'chart) (struct-copy sheet s [notes '("The chart of this sheet is missing from the file.")]) s)]
+        [else
+         (define relations (office-relations p path))
+         (define-values (charts others?)
+           (for*/fold ([charts '()] [others? #f]) ([anchor (in-list (x-elements tree))] [e (in-list (drawn-in anchor))])
+             (define data (and (string=? (local-name e) "graphicFrame") (first-named (first-named e "graphic") "graphicData")))
+             (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? (workbook-date1904? w))))
+             (if c (values (cons (place-chart s anchor c) charts) others?) (values charts #t))))
+         (struct-copy sheet s
+                      [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
+                                                                       (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))]
+                      [notes (append (sheet-notes s) (if others? '("Pictures and shapes on this sheet are not shown. They stay in the file.") '()))])]))))
+
+;; The frames and shapes that an anchor has, those in groups too. Of what is there for newer programs and again for older ones, the chart is the first.
+(define (drawn-in e)
+  (append* (for/list ([k (in-list (x-elements e))])
+             (case (local-name k)
+               [("graphicFrame" "pic" "sp" "cxnSp") (list k)]
+               [("grpSp" "Choice") (drawn-in k)]
+               [("AlternateContent") (let ([its (drawn-in (or (first-named k "Choice") k))]) (if (null? its) (let ([f (first-named k "Fallback")]) (if f (drawn-in f) '())) its))]
+               [else '()]))))
+
+(define (place-chart s anchor c)
+  (define (index e name) (let* ([k (and e (first-named e name))] [n (and k (read-number (string-trim (x-text k))))]) (if (exact-nonnegative-integer? n) n 0)))
+  (define-values (from to) (values (first-named anchor "from") (first-named anchor "to")))
+  (define (place e name hidden) (visible-index hidden (index e name)))
+  (define-values (row column) (values (place from "row" (sheet-hidden-rows s)) (place from "col" (sheet-hidden-columns s))))
+  ;; from its cells when it is said by them, as those have Rackmac's sizes
+  (define (span first name hidden sizes usual) (for/sum ([i (in-range first (min (place to name hidden) (+ first 200)))]) (hash-ref sizes i usual)))
+  (define size (first-named anchor "ext"))
+  (define (said name) (let ([v (and size (emu size name))]) (and v (* 4/3 v))))
+  (define (held v usual) (inexact->exact (round (if (and v (> v 40)) (min v 4000) usual))))
+  (placed-chart c row column
+                (held (if to (span column "col" (sheet-hidden-columns s) (sheet-widths s) (sheet-width s)) (said 'cx)) 480)
+                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288)))
+
+;; What cells hold, by a reference as Sheet1!$B$2:$B$7 or 'My sheet'!$A$1; #f for one that is not such a part of a row or a column. Hidden ones are left
+;; out, as Excel does.
+(define max-referred 50000)
+(define (cells-named by-name reference)
+  (define m (regexp-match #px"^(?:'((?:[^']|'')+)'|([^'!]+))!([^:!,]+)(?::([^:!,]+))?$" (string-trim reference "=" #:right? #f)))
+  (define s (and m (hash-ref by-name (string-foldcase (if (cadr m) (string-replace (cadr m) "''" "'") (caddr m))) #f)))
+  (define a (and s (parse-place (cadddr m))))
+  (define b (and a (if (list-ref m 4) (parse-place (list-ref m 4)) a)))
+  (define (away v) (membership v))
+  (and b (or (= (car a) (car b)) (= (cdr a) (cdr b)))
+       (let ([row-away? (away (sheet-hidden-rows s))] [column-away? (away (sheet-hidden-columns s))])
+         (for*/list ([r (in-inclusive-range (min (car a) (car b)) (min (max (car a) (car b)) (+ (min (car a) (car b)) max-referred)))] #:unless (row-away? r)
+                     [c (in-inclusive-range (min (cdr a) (cdr b)) (max (cdr a) (cdr b)))] #:unless (column-away? c))
+           (define found (cell-at s (visible-index (sheet-hidden-rows s) r) (visible-index (sheet-hidden-columns s) c)))
+           (define v (and found (cell-value found)))
+           (cond [(or (real? v) (string? v)) v] [else #f])))))
 
 ;; ---- the texts --------------------------------------------------------------------------------------
 
@@ -212,7 +282,6 @@
                  (set! width (or (number-of from to #"defaultColWidth") width))
                  (set! height (or (number-of from to #"defaultRowHeight") height))
                  (set! hide-rest? (flag? from to #"zeroHeight"))]
-                [(#"drawing") (note! "Charts and pictures on this sheet are not shown. They stay in the file.")]
                 [(#"conditionalFormatting") (note! "Colours that depend on values (conditional formatting) are not shown.")]
                 [else ((piece-reader-open! pieces) name)]))
             (lambda (name)
@@ -262,7 +331,7 @@
    (sheet name made rows columns looks (by-column widths) (by-row heights) (width->pixels width) (height->pixels height) (by-row row-looks) (by-column column-looks)
           (if hide-rest? rows (- last-row (vector-length rows-away))) (- last-column (vector-length columns-away))
           (min frozen-rows rows) frozen-columns rows-away columns-away (make-merges (apart shown-merges)) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)))
+          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '())
    count))
 
 ;; In order of a key, each key once: the one that came first. all: the newest first, so in the usual file it is only turned round.

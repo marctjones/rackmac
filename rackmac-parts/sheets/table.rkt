@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Sheets in a pane: a line with the whole content of the chosen cell, the table, and the sheets' tabs below it. Find opens a bar above.
+;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts beside it, and the sheets' tabs below. Find opens a bar above.
 (require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell)
 (provide table-view)
 
@@ -35,6 +35,20 @@
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
 
+  ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
+  (define panes (make-hasheqv))
+  (define charts? (signal #t))
+  (define (pane-of i)
+    (or (hash-ref panes i #f)
+        (let* ([s (list-ref sheets i)] [charts (sheet-charts s)]
+               [made (cond [(null? charts) (grid-of i)]
+                           [(sheet-empty? s) (charts-pane s charts)]
+                           [else (row #:grow 1 #:align 'stretch
+                                      (column #:grow 3 #:align 'stretch (grid-of i))
+                                      (column #:grow 2 #:align 'stretch #:visible? charts? (charts-pane s charts)))])])
+          (hash-set! panes i made)
+          made)))
+
   ;; Says what is chosen in the sheet that shows: here, and to the window for Copy.
   (define (tell!)
     (define s (sheet-now))
@@ -52,9 +66,11 @@
             (finder-bar find)
             (row #:padding 6 #:gap 8 #:align 'center
                  (text place #:width 72)
-                 (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content)))
+                 (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content))
+                 (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
+                         #:visible? (signal-map (lambda (i) (let ([s (list-ref sheets i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s))))) shown)))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
-            (signal-view #:grow 1 shown grid-of)
+            (signal-view #:grow 1 shown pane-of)
             (if (> (length sheets) 1)
                 (tabs (for/list ([s (in-list sheets)]) (tab (sheet-name s) (lambda () (row))))
                       #:selected shown #:on-change (lambda (i) (signal-set! shown i)) #:name "Sheets")
@@ -65,6 +81,20 @@
       (tell!)
       (signal-observe! shown (lambda (_) (tell!)))))
   pane)
+
+;; Each under the name of the cell that it begins in. One that fills its sheet has all the room.
+(define (charts-pane s charts)
+  (define alone? (and (sheet-empty? s) (null? (cdr charts))))
+  (define (shown p height)
+    (if (placed-chart-missing p)
+        (text (placed-chart-missing p) #:wrap? #t)
+        (chart-picture p #:height height)))
+  (if alone?
+      (column #:grow 1 #:align 'stretch #:padding 12 (shown (car charts) #f))
+      (scroll-area #:grow 1
+                   (apply column #:align 'stretch #:padding 12 #:gap 12
+                          (for/list ([p (in-list charts)])
+                            (column #:align 'stretch #:gap 4 (text (string-append "Chart at " (placed-chart-place s p))) (shown p 420)))))))
 
 (define longest 2000)     ; characters of a cell in the line above the table
 (define (one-line s) (string-replace (if (> (string-length s) longest) (string-append (substring s 0 longest) "\u2026") s) "\n" " "))

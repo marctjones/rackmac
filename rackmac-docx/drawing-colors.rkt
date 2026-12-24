@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The colours, fills and lines of DrawingML (ECMA-376, part 1, chapter 20.1), worked out with a theme. A colour is "#rrggbb", or "#aarrggbb" when
 ;; something shows through it. What a file has wrong is taken for what is not there.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
+(require racket/contract/base racket/list racket/string "office-file.rkt" "xml.rkt")
 (provide
  emu number-in hex->channels
  (contract-out

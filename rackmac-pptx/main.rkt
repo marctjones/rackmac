@@ -19,7 +19,7 @@
 ;;   'instead      words for what cannot be shown, in its place
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         "colors.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
  (contract-out
   [presentation? (-> any/c boolean?)]
