@@ -13,9 +13,9 @@ run or measured. How common a format is, is a judgement: a web search found no f
 | 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | After the simple Word editor, on Rally 0.11 | Yes; CSV first is the plan |
 | 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | Any time after, on Rally 0.11 | Yes |
 | 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept, on Rally 0.11 | Yes |
-| 4 | **PDF** | Probably what office workers open most, but its reader is native code and has to run in the sandbox | With Rally 0.15, the sandbox (rally #414), with a security review. No date. It then starts beside whatever step is under way | Yes |
+| 4 | **PDF** | Probably what office workers open most, but its reader is native code and has to run in the sandbox | With Rally's sandbox (rally #414), after its security review. No date. It then starts beside whatever step is under way | Yes |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing. Editing the first three does not wait for PDF | Excel, pictures and PowerPoint on Rally 0.11 | The plan |
-| – | **Word, fuller** | After the other common formats. It does not wait for PDF if the sandbox is late | Cross-references, comparing and restrictions on Rally 0.11; pages with 0.18 (rally #436) | Yes; not waiting for PDF is the plan |
+| – | **Word, fuller** | After the other common formats. It does not wait for PDF if the sandbox is late | Cross-references, comparing and restrictions on Rally 0.11; pages with Rally's (rally #436) | Yes; not waiting for PDF is the plan |
 | 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after, on Rally 0.11 | The plan |
 
 **PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. Entry 26 ends that for PowerPoint; Keynote and ODP stay late.
@@ -28,7 +28,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* every sheet, with values as Excel shows them (dates, currency, percent), column widths, merged cells, bold, fills and borders, frozen headings, and formulas with their last result. Charts show as a placeholder at first.
 - *Edit:* values and simple formulas, rows and columns, sort and filter, fill down, number format, bold and fill, a new sheet. Sums, averages, conditions and lookups are worked out again; a formula Rackmac cannot work out is kept and marked.
 - *Left out:* pivot tables, macros, making charts, conditional formatting rules, data connections.
-- *Needs:* merged and styled cells and rows of different heights (rally #105, in 0.11). A cell whose edited text differs from the shown one, as a formula's does, comes in Rally 0.12, and frozen columns in 0.17 (rally #478). No native library.
+- *Needs:* merged and styled cells and rows of different heights (rally #105, in 0.11). A cell whose edited text differs from the shown one, as a formula's does, waits for rally #481, and frozen columns for rally #478. No native library.
 - *Have:* the table model (1,155 lines) and the CSV reader, writer and commands (2,150, in the old core), and `rackmac-docx`'s way of keeping a package's untouched parts. No Excel reader. `simple-xlsx`, which #598 suggests weighing, would be a new dependency; a reader of our own is proposed.
 
 **PDF.** #224, #736.
@@ -36,7 +36,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* sharp pages at any zoom, quick scrolling in long files, Find, selecting and copying text, links, the outline, going to a page, printing.
 - *Edit:* highlight, a note, filling in a form, and taking out, turning or joining pages.
 - *Left out:* changing a PDF's text, redaction, certificates for signing, reading scans (OCR).
-- *Needs:* PDFium, built for the three systems, in a sandboxed process (rally #414, in 0.15). **PDFium is approved for drawing only** (2026-12-20). Editing through it needs Marc's word when that step comes, and a check: its public functions for annotations are partly marked experimental, and whether they cover highlights and forms was not confirmed.
+- *Needs:* PDFium, built for the three systems, in a sandboxed process (rally #414). **PDFium is approved for drawing only** (2026-12-20). Editing through it needs Marc's word when that step comes, and a check: its public functions for annotations are partly marked experimental, and whether they cover highlights and forms was not confirmed.
 - *Have:* writing PDF. Nothing that reads one.
 
 **Pictures.** #746, the light edits of #747.
@@ -44,7 +44,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, Word files and slides.
 - *Edit:* crop, turn, resize.
 - *Left out:* layers, filters, drawing. SVG comes later, since Rally does not read it (#748).
-- *Needs:* nothing new. Rally decodes pictures inside the window's process today; Rally 0.16 moves that to a process of its own (rally #445).
+- *Needs:* nothing new. Rally decodes pictures inside the window's process today; Rally plans to move that to a process of its own (rally #445).
 
 **PowerPoint.** #743, #740, the smaller part of #742.
 
