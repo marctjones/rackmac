@@ -124,4 +124,10 @@ the app without a window and compares each saved file with the screen. Nobody ha
   file has no change of a link, so the old words are deleted and stand once more with the link. Columns cannot be put in or taken away while tracking.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
-- Next, for contracts and policies: cross-references that update (#439), footnotes (#450), a table of contents and defined terms (#956). And the timing of a long file.
+- **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
+  from it anew (`remake!` in `file.rkt` of the part). It is one step of undo, which brings the old file back too, since the text says which file it is from. So `write.rkt` needs to know
+  nothing of it.
+- Cross-references (#439): the References menu puts in the number of a numbered paragraph, with those of the levels above it (`REF … \w \h`), or a heading's words, and brings all of them up
+  to date, as tracked changes while tracking is on (`reference-commands.rkt` in the part, `rackmac-docx/references.rkt` and `fields.rkt`). A reference whose paragraph is deleted is never
+  taken for one to the paragraph after it. They are updated by the command alone, and one that is out of date is not marked. A tracked change inside a field can be accepted and rejected.
+- Next, for contracts and policies: footnotes (#450), a table of contents and defined terms (#956). And the timing of a long file.

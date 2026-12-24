@@ -84,3 +84,16 @@
   (check-equal? (content-item-status (it 'word-field)) 'read-only)
   (check-not-false (memq (it 'stale-field) (report-warnings items)))
   (check-false (memq (it 'page-field) (report-warnings items))))
+
+(test-case "a number with those of the levels above it, and without its last full stop"
+  (define plain
+    (string-append "<?xml version=\"1.0\"?><w:numbering " wml-namespaces "><w:abstractNum w:abstractNumId=\"0\">"
+                   "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl>"
+                   "<w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/><w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"%2.\"/></w:lvl>"
+                   "<w:lvl w:ilvl=\"2\"><w:start w:val=\"1\"/><w:numFmt w:val=\"lowerRoman\"/><w:lvlText w:val=\"(%3)\"/></w:lvl>"
+                   "</w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"))
+  (define d (open-docx (make-package (doc-xml (string-append (np 0 "One") (np 0 "Two") (np 1 "A") (np 2 "I") (np 2 "II" "_Ref7")
+                                                             "<w:p>" (fld "REF _Ref7 \\w \\h" "1.a(iv)") (r " ") (fld "REF _Ref7 \\w" "see above") "</w:p>"))
+                                     #:parts (list (cons "word/numbering.xml" plain)))))
+  (check-equal? (sort (hash-values (paragraph-references d)) string<?) '("1" "2" "2.a" "2.a(i)" "2.a(ii)"))
+  (check-equal? (for/list ([f (docx-fields d)]) (list (field-status f) (field-expected f))) '((stale "2.a(ii)") (not-checked #f))))

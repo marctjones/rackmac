@@ -5,7 +5,7 @@
          (only-in "../../rally/main.rkt" document-save! signal-peek) (only-in "../../rally/test.rkt" current-file-choice)
          (only-in "../../rally/editor.rkt" sel-range-from selection-main selection-single)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-protection docx->text open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes)
+         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text field-result field-status open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes) (only-in "../word-places.rkt" word-place-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
          (only-in "../entries.rkt" margin-note) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
@@ -594,6 +594,68 @@
   (choosing (file "rejected.docx") (save! b))
   (check-file b "rejected.docx")
   (check-equal? (file->bytes earlier) (docx-bytes earlier-body))
+  (close-all!))
+
+(define clauses-numbering
+  (string-append "<?xml version=\"1.0\"?><w:numbering " wml-namespaces "><w:abstractNum w:abstractNumId=\"0\">"
+                 "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl>"
+                 "<w:lvl w:ilvl=\"1\"><w:start w:val=\"1\"/><w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"(%2)\"/></w:lvl>"
+                 "</w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"))
+(define (clause level words) (p (format "<w:pPr><w:numPr><w:ilvl w:val=\"~a\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>" level) (r words)))
+(define contract
+  (package->bytes (make-package (doc-xml (string-append (p (r "Agreement")) (clause 0 "Terms") (clause 0 "Payment") (clause 1 "in full") (clause 1 "on time") (p (r "As said in , and in .")) (p (r "End"))))
+                #:parts (list (cons "word/numbering.xml" clauses-numbering)))))
+(define (place-named view words)
+  (define document (document-of view))
+  (define all ((presentation-type-candidates word-place-type) (make-context (current-workspace) #:view view #:source 'menu)))
+  (or (findf (lambda (c) (string-suffix? (present-title c) words)) all) (error 'place-named "~a is not among ~a" words (map present-title all))))
+(define (statuses name) (for/list ([f (in-list (docx-fields (open-docx (file->bytes (file name)))))]) (list (field-result f) (field-status f))))
+
+(test-case "cross-references are put in, follow what they are to, and are undone"
+  (define view (opened "contract.docx" contract))
+  (command-on! view "Agreement" 'word-heading-1)
+  (define (refer-at! after words) (define-values (_from to) (place view after)) (command! view to to 'word-reference (place-named view words)))
+  (refer-at! "said in " "on time")
+  (refer-at! "and in " "Agreement")
+  (check-equal? (text-in view) "Agreement\nTerms\nPayment\nin full\non time\nAs said in 2(b), and in Agreement.\nEnd\n")
+  (check-equal? (marked view 'word-field) (list "2(b)" "Agreement"))
+  (save-and-check! view "contract.docx")
+  (check-equal? (statuses "contract.docx") '(("2(b)" current) ("Agreement" current)))
+  (check-exn #rx"up to date" (lambda () (command! view 0 0 'word-update-references)))
+  ;; a clause before it, another item before it, and the heading's words, in the middle and at both ends
+  (let-values ([(_from to) (place view "Terms")]) (type! view "\nDelivery" to))
+  (let-values ([(_from to) (place view "in full")]) (type! view "\nin euros" to))
+  (type! view " of Sale" 9)
+  (type! view "The " 0)
+  (type! view "sales " 4)
+  (check-true (string-contains? (text-in view) "As said in 2(b), and in Agreement."))
+  (define before (text-in view))
+  (command! view 0 0 'word-update-references)
+  (check-true (string-contains? (text-in view) "As said in 3(c), and in The sales Agreement of Sale.\n"))
+  (save-and-check! view "contract.docx")
+  (check-equal? (statuses "contract.docx") '(("3(c)" current) ("The sales Agreement of Sale" current)))
+  (run! view 'undo)
+  (check-equal? (text-in view) before)
+  (save-and-check! view "contract.docx")
+  (run! view 'redo)
+  (check-true (string-contains? (text-in view) "3(c)"))
+  ;; as a tracked change, and to a place that is gone
+  (delete! view "Terms\n")
+  (command! view 0 0 'word-track-changes)
+  (command! view 0 0 'word-update-references)
+  (check-equal? (marked view 'deleted) '("3(c)"))
+  (check-equal? (marked view 'inserted) '("2(c)"))
+  (save-and-check! view "contract.docx")
+  (command! view 0 0 'word-accept-all)
+  (check-true (string-contains? (text-in view) "As said in 2(c), and"))
+  (save-and-check! view "contract.docx")
+  (command! view 0 0 'word-track-changes)
+  (delete! view "on time\n")
+  (check-exn #rx"to a place that is gone" (lambda () (command! view 0 0 'word-update-references)))
+  ;; its bookmark is in the clause after it now, which must not be taken for what was meant
+  (let-values ([(_from to) (place view "in euros")]) (type! view "\nlast one" to))
+  (check-exn #rx"to a place that is gone" (lambda () (command! view 0 0 'word-update-references)))
+  (save-and-check! view "contract.docx")
   (close-all!))
 
 (test-case "Backspace and Delete go over what stays, and what is typed goes on after it"

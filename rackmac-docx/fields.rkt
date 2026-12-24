@@ -13,12 +13,12 @@
 ;;   'not-checked      anything else, including REF switches whose result Rackmac cannot predict
 ;; Rackmac never guesses (the numbering engine's rule): a numbered cross-reference counts as stale
 ;; only when its stored text is recognisably a label of the target's numbering level -- the level's
-;; whole label ("Section 1.01") or its number alone ("1.01") -- but not the current one; and
+;; whole label ("Section 1.01"), that without its last full stop, as Word writes it, or its number alone ("1.01") -- but not the current one; and
 ;; `update-fields` changes only those, a REF to bookmarked text, and a plain SEQ, each into the same
 ;; form it had. It updates only fields whose begin, separator and end sit in runs of their own at
 ;; the top level of one paragraph with no tracked change in the result; others are listed.
 (require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt" "revisions.rkt")
-(provide (struct-out field) docx-fields update-fields)
+(provide (struct-out field) docx-fields update-fields paragraph-references)
 
 ;; kind: 'complex or 'simple; switches: list of strings ("r" "h" ...); target: bookmark name or #f;
 ;; expected: what it should read, when known; updatable?: whether update-fields may change it.
@@ -139,15 +139,42 @@
 (define page-types '("PAGE" "NUMPAGES" "SECTIONPAGES" "SECTION" "PAGEREF"))
 (define word-types '("TOC" "TOA" "INDEX" "TA" "TC" "XE" "RD"))
 
-;; A regexp for any label of the template's shape: its placeholders as numbers or letters.
-(define (shape-rx template)
-  (pregexp (string-append "^" (string-join (map regexp-quote (regexp-split #rx"%[1-9]" template)) "[0-9A-Za-z]+") "$")))
+;; What a reference to a numbered paragraph can say, and a regexp for any label of the same shape: with numbers or letters where the template has its numbers.
+(struct form (text shape))
+(define (matches? f s) (regexp-match? (pregexp (string-append "^" (form-shape f) "$")) s))
+(define (form-of text template) (form text (string-join (map regexp-quote (regexp-split #rx"%[1-9]" template)) "[0-9A-Za-z]+")))
+(define (without-stop f) (form (regexp-replace #rx"[.]$" (form-text f) "") (regexp-replace #rx"[\\][.]$" (form-shape f) "")))
+(define (known? l) (and l (not (label-unsupported? l)) (label-template l) #t))
+(define (forms-of l)
+  (define whole (form-of (label-text l) (label-template l)))
+  (define number (regexp-match #rx"%[1-9](?:.*%[1-9])?" (label-template l)))
+  (append (list whole (without-stop whole)) (if (and number (label-number l)) (list (form-of (label-number l) (car number))) '())))
+
+;; For each numbered paragraph, by its id, what \w gives: its number after those of the levels above it that it does not say itself, such as 1(a) for the (a) below
+;; 1. A full stop goes at the end and before a bracket. Not compared with Word yet; Word writes its own when it updates its fields.
+(define (full-forms d labels)
+  (define above (make-hash))          ; list -> the latest paragraph of each level, (list level form) each, the deepest first
+  (for*/hash ([p (in-list (all-paragraphs (accept-all (docx-body d))))]
+              [l (in-value (hash-ref labels (para-id p) #f))]
+              #:when (known? l))
+    (define level (label-level l))
+    (define own (form-of (label-text l) (label-template l)))
+    (define over (filter (lambda (a) (< (first a) level)) (hash-ref above (label-num-id l) '())))
+    (define says-higher? (for/or ([k (in-list (regexp-match* #rx"%([1-9])" (label-template l) #:match-select cadr))]) (<= (string->number k) level)))
+    (define full (if (or says-higher? (null? over)) own (joined (second (first over)) own)))
+    (hash-set! above (label-num-id l) (cons (list level full) over))
+    (values (para-id p) (without-stop full))))
+(define (joined a b)
+  (define first-part (if (regexp-match? #px"^[[:alnum:]]" (form-text b)) a (without-stop a)))
+  (form (string-append (form-text first-part) (form-text b)) (string-append (form-shape first-part) (form-shape b))))
+(define (paragraph-references d) (for/hash ([(id f) (in-hash (full-forms d (docx-numbering-labels d)))]) (values id (form-text f))))
 
 (define (docx-fields d)
   (define body (docx-body d))
   (define accepted (accept-all body))
   (define marks (bookmarks accepted))
   (define labels (docx-numbering-labels d))
+  (define full (full-forms d labels))
   (define state (make-hasheq))
   (define seq (make-hash))
   (append*
@@ -169,24 +196,27 @@
            [(equal? type "REF")
             (define bm (and target (hash-ref marks target #f)))
             (cond
-              [(not bm) (values 'missing-target #f)]
+              ;; what a bookmark of Word's own was round is deleted: it stands in another paragraph now, which is not what was meant
+              [(or (not bm) (and (string=? (cdr bm) "") (regexp-match? #rx"^_Ref" target))) (values 'missing-target #f)]
               [(member "p" switches) (values 'not-checked #f)]
               [(not numeric?)
                (define want (normalize (cdr bm)))
                (values (if (equal? (normalize result) want) 'current 'stale) want)]
               [else
                (define l (hash-ref labels (car bm) #f))
+               (define r (normalize result))
+               (define whole (hash-ref full (car bm) #f))
                (cond
-                 [(or (not l) (label-unsupported? l) (not (label-template l))) (values 'not-checked #f)]
+                 [(not (known? l)) (values 'not-checked #f)]
+                 [(and (member "w" switches) (equal? r (form-text whole))) (values 'current r)]
+                 ;; the paragraph may be on another level now
+                 [(and (member "w" switches) (for/or ([f (in-hash-values full)]) (matches? f r))) (values 'stale (form-text whole))]
                  [else
-                  (define r (normalize result))
-                  (define full (label-text l))
-                  (define num (label-number l))
+                  (define forms (forms-of l))
+                  (define its (findf (lambda (f) (matches? f r)) forms))
                   (cond
-                    [(member r (list full num)) (values 'current r)]
-                    [(regexp-match? (shape-rx (label-template l)) r) (values 'stale full)]
-                    [(and num (regexp-match? (shape-rx (let ([m (regexp-match #rx"%[1-9](?:.*%[1-9])?" (label-template l))]) (car m))) r))
-                     (values 'stale num)]
+                    [(member r (map form-text forms)) (values 'current r)]
+                    [its (values 'stale (form-text its))]
                     [else (values 'not-checked #f)])])])]
            [(equal? type "SEQ")
             (cond

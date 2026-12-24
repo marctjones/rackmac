@@ -2,8 +2,10 @@
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt.
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own))
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "word-places.rkt")
+(define track/c (or/c #f (list/c string? string?)))
 (provide
+ paragraph-numbers word-place-at word-place-type
  (contract-out
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown.
   [read-docx (-> bytes? (or/c string? (cons/c string? list?)))]
@@ -17,10 +19,15 @@
   [list-look (-> bytes? string? (integer-in 0 8) list?)]
   [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
   [bullets-of (-> bytes? string?)]
-  [list-labels (-> bytes? list? (listof string?))]
   [new-docx (-> bytes?)]                   ; an empty document
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
   [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
+  ;; The document with something done to it in a place of its text, or, in words for the person, why it cannot be. track: (list author time) when it is to be a
+  ;; tracked change.
+  [reference-added (-> bytes? exact-nonnegative-integer? exact-nonnegative-integer? track/c (or/c string? bytes?))]   ; target: where the break of the paragraph is
+  [references-updated (-> bytes? track/c (or/c string? bytes?))]
+  ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
+  [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -31,16 +38,10 @@
   (string->immutable-string
    (format "~a-~a-~aT~a:~a:~aZ" (date-year d) (two (date-month d)) (two (date-day d)) (two (date-hour d)) (two (date-minute d)) (two (date-second d)))))
 
-;; The definitions of a file are read once, for as long as somebody has its bytes.
-(define definitions (make-weak-hasheq))
-(define (definitions-of bytes)
-  (or (hash-ref definitions bytes #f)
-      (let ([d (docx-definitions (open-docx bytes))]) (hash-set! definitions bytes d) d)))
 (define (style-looks bytes) (docx-style-looks (definitions-of bytes)))
 (define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))
 (define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
 (define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
-(define (list-labels bytes items) (docx-labels (definitions-of bytes) items))
 (define (write-docx bytes text settings)
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
@@ -62,6 +63,26 @@
                                (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
                                "These documents cannot be compared. One of them is damaged, or it is not a Word document.")])
     (docx->bytes (compare-docx earlier later #:author author #:date (time-stamp)))))
+
+;; change: document -> document
+(define (remade bytes change)
+  (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
+                  [exn:fail? (lambda (e)
+                               (log-warning "rackmac: a .docx was not changed: ~a" (exn-message e))
+                               "This cannot be done in this Word document.")])
+    (docx->bytes (change (open-docx bytes)))))
+(define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
+(define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
+(define (references-updated bytes track)
+  (remade bytes
+          (lambda (d)
+            (define-values (new updated left) (with-references-updated d track))
+            (when (zero? updated)
+              (raise-user-error
+               (cond [(zero? left) "Every cross-reference is up to date."]
+                     [(= left 1) "One cross-reference is to a place that is gone, or cannot be brought up to date here. Every other one is up to date."]
+                     [else (format "~a cross-references are to places that are gone, or cannot be brought up to date here. Every other one is up to date." left)])))
+            new)))
 
 ;; Without the name of the procedure that Racket puts before a message.
 (define (sentence message)
