@@ -24,7 +24,7 @@
                   shortcut-mod shortcut? text-event-length text-event-start text-event-text text-event-time text-event-type text-event?
                   wheel-event-dx wheel-event-dy wheel-event-mods wheel-event-phase wheel-event-time wheel-event-x wheel-event-y
                   wheel-event? wheel-notch wheel-step
-                  key-chord key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
+                  key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
                   theme-control-rules theme-style-names theme-value)
          (except-in "../rally/draw.rkt" current-caret-order)
          "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt")
@@ -52,7 +52,7 @@
 
 (provide action? action-id action-title action-keys action-enabled? action-enabled-now? action-checked? action-check-now action-icon
          action-edit action-offered? action-ready? edit/c shortcut/c shortcut->string
-         key-chord key-lookup key-mods-on key/c key-spec/c keymap-lookup named-keys pressed-chord sign? shortcut-matches? menu-label-text
+         key-lookup key-mods-on key/c key-spec/c keymap-lookup named-keys pressed-chord sign? shortcut-matches? menu-label-text
          default-text-keymap)
 (provide-handed action action-with perform)
 
@@ -77,7 +77,7 @@
 
 (provide button? button-text button-type button-style-names icon-button? icon-button-style-names
          checkbox? checkbox-style-names switch? switch-style-names radio-group? radio-group-selection radio-button-style-names
-         text? text-type text-span? text-span-text text-span-style text-span-action text-content/c text-content-string
+         text? text-span? text-span-text text-span-style text-span-action text-content/c text-content-string
          choice? choice-open? choice-selection combo-box? combo-box-open? combo-box-text-field has-the-words?
          number-field? number-field-text-field number->text text->number step-number
          slider? slider-type slider-value slider-style-names stepper? stepper-type stepper-style-names
@@ -202,7 +202,7 @@
 
 (provide drag? drag-actions drag-dragged drag-on-end drag-preview drag-within-window? drag-data? drag-data-forms drag-data-text
          drag-data-value drop-action/c drop-target?
-         drop-event drop-event? drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y)
+         drop-event? drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y)
 (provide-handed drag drop-target)
 (provide (rename-out [data-without-files drag-data] [request-without-files request-drag-data]))
 

@@ -199,10 +199,10 @@
 
 (define (late-in-place! o subject took)
   (define count (strike! (list 'late-view (owner-id o)) (now-ms)))
-  (report! (report 'slow o subject (format "held the window for ~a ms" (inexact->exact (round took))) #f))
+  (report! (report 'slow o subject (format "took ~a ms, and could not be ended" (inexact->exact (round took))) #f))
   (when (>= count 3)
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
-    (report! (report 'error o subject (format "~a was turned off: it held the window too often" (owner-id o)) 'turned-off))
+    (report! (report 'error o subject (format "~a was turned off: its views took too long too often" (owner-id o)) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
     (void (call-in-kernel (lambda () (thread (lambda () (unload! o))))))))
 
