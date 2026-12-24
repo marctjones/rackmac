@@ -133,7 +133,7 @@ How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (�
 ## The interface
 
 These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading; nothing was looked at on a screen.
-They have three parts: what holds now, what is planned and not in the app, and where an older rule and the app differ and Marc has to choose.
+They have three parts: what holds now, what is planned and not in the app, and where an older rule and the app differ: one that Marc has to choose, and eight where the app stays as it is.
 A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux.
 
 ### In force: look
@@ -153,7 +153,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
-- **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (more in the table at the end, 8).
+- **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first.
 
@@ -221,17 +221,23 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 ### For Marc to decide
 
-An older rule says one thing and the app does another. None of the older ones is in [DECISIONS.md](DECISIONS.md) as a decision of Marc's. Until he chooses, leave the app as it is.
-Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Recording, Templates and the Extensions menu.
+**The look.** The older rule is the Skeptical Engineering theme: warm paper, one moss accent, IBM Plex, notes in a serif font (#330 has the fonts). The app has the system's look and font, with the
+accent chosen in the system. Until he chooses, leave the app as it is.
 
-| | The older rule | The app now |
+### Where the app stays as it is
+
+An older rule said one thing and the app does another. None of these older rules is in [DECISIONS.md](DECISIONS.md) as a decision of Marc's. On 2026-12-24 Claude chose to keep the app as it is.
+**This is not a decision of Marc's, and he can change each one.**
+
+| | The older rule | The app, which holds |
 |---|---|---|
-| 1 | The Skeptical Engineering theme: warm paper, one moss accent, IBM Plex, notes in a serif font (#330 has the fonts) | The system's look and font, with the accent chosen in the system |
-| 2 | No dialog for an error: a line in the window instead | Some errors are a dialog: a part that cannot be turned on, recovery copies that cannot be deleted, safe mode |
-| 3 | ⌘N makes a new note | ⌘N makes a plain text document, ⇧⌘N a Markdown note |
-| 4 | ⌘[ and ⌘] move a heading a level up or down | They move an item of a list; a heading has no such command |
-| 5 | The toolbar also has Cut, Copy, Paste, Find, Link, Heading, more lists, Export, the two views and the palette | Eight buttons, listed above |
-| 6 | "Command Palette…" | "Find a Command…" |
-| 7 | Light and dark are chosen in the View menu | In Settings |
-| 8 | An empty panel says what to do next: "No headings yet. Start a line with # to make one.", "Nothing yet. Errors and messages appear here." | "No headings", "Nothing to report". Only the Notes panel says what to do |
-| 9 | An error with something to do is a bar with one sentence, Details and one action | Messages have no Details and no action. There is a bar for unsaved work of which no copy can be made |
+| 1 | No dialog for an error: a line in the window instead | Some errors are a dialog: a part that cannot be turned on, recovery copies that cannot be deleted, safe mode |
+| 2 | ⌘N makes a new note | ⌘N makes a plain text document, ⇧⌘N a Markdown note |
+| 3 | ⌘[ and ⌘] move a heading a level up or down | They move an item of a list; a heading has no such command |
+| 4 | The toolbar also has Cut, Copy, Paste, Find, Link, Heading, more lists, Export, the two views and the palette | Eight buttons, listed above |
+| 5 | "Command Palette…" | "Find a Command…" |
+| 6 | Light and dark are chosen in the View menu | In Settings |
+| 7 | An empty panel says what to do next: "No headings yet. Start a line with # to make one.", "Nothing yet. Errors and messages appear here." | "No headings", "Nothing to report". Only the Notes panel says what to do |
+| 8 | An error with something to do is a bar with one sentence, Details and one action | Messages have no Details and no action. There is a bar for unsaved work of which no copy can be made |
+
+Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Recording, Templates and the Extensions menu.
