@@ -101,10 +101,12 @@
 
 ;; What reading a file gives, before it is a document in the workspace. origin: see document-record.
 (struct content (kind value origin) #:transparent)
+;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path)
-  (define-values (_directory name _dir?) (split-path path))
+  (define-values (_directory file _dir?) (split-path path))
+  (define name (string-foldcase (path->string file)))
   (define e (for/first ([e (in-list (registry-entries 'document-kind))]
-                        #:when (ormap (lambda (pattern) (glob-match? pattern name)) (document-kind-files (entry-value e)))) e))
+                        #:when (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) (document-kind-files (entry-value e)))) e))
   (if e (entry-value e) text-kind))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.

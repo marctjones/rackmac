@@ -6,8 +6,8 @@
                   grid-view-active-cell grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?)
          (only-in "../rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
-         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/time.rkt"
-         (only-in "../rackmac-kernel/window.rkt" kernels-own))
+         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt"
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
  bytes->text text->bytes sheet? sheet-name sheet-notes workbook? workbook-names
@@ -28,18 +28,6 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; On a thread of the kernel's, which has a processor of its own (spawn-task). It ends with whoever waits for it, unless that is killed.
-(define (elsewhere name work)
-  (define result (box "The file could not be read."))
-  (define t
-    (spawn-task #:name name
-                (lambda (_w)
-                  (set-box! result
-                            (with-handlers ([exn:fail:user? exn-message]
-                                            [exn:fail? (lambda (e) (log-warning "rackmac: ~a: ~a" name (exn-message e)) "This file cannot be shown. It is damaged.")])
-                              (work))))))
-  (dynamic-wind void (lambda () (sync (task-done-evt t))) (lambda () (task-cancel! t)))
-  (unbox result))
 (define read-csv-sheet (kernels-own (lambda (text) (elsewhere 'read-csv (lambda () (csv->sheet text))))))
 (define read-workbook-sheets (kernels-own (lambda (w) (elsewhere 'read-workbook (lambda () (read-sheets w))))))
 

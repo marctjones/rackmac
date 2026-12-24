@@ -135,6 +135,9 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows
 one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
 
+`rackmac/pictures` (`rackmac-shell/pictures.rkt`) is a seventh, with the same grant: `read-shown-picture` makes a picture of a file's bytes, or a sentence that says why it cannot, and `picture-view` is the element that shows it
+and zooms ([PICTURES.md](PICTURES.md)).
+
 ### What a part adds to the window (#975)
 
 Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.
