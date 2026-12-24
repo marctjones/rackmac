@@ -121,7 +121,12 @@
 (test-case "a very long text is cut and says so"
   (define m (read-mail (bytes-append (message "Content-Type: text/plain" "") (make-bytes 5000000 97))))
   (check-equal? (string-length (cdr (first (mail-bodies m)))) 4000000)
-  (check-regexp-match #rx"very long" (first (mail-missing m))))
+  (check-regexp-match #rx"very long" (first (mail-missing m)))
+  ;; cut in the middle of a letter, before it is decoded, and shared between the parts
+  (define long (read-mail (bytes-append (message "Content-Type: text/plain; charset=utf-8" "") #"a" (string->bytes/utf-8 (make-string 6000000 #\u00E9)))))
+  (check-true (regexp-match? #px"^a\u00E9+$" (cdr (first (mail-bodies long)))))
+  (define two (read-mail (apply bytes-append (message "Content-Type: multipart/mixed; boundary=b" "") (for/list ([_ 4]) (bytes-append #"--b\r\n\r\n" (make-bytes 6000000 97) #"\r\n")))))
+  (check-true (<= (for/sum ([b (in-list (mail-bodies two))]) (string-length (cdr b))) 4000000)))
 
 (test-case "nonsense is read as well as it can be"
   (for ([head '("Content-Type: multipart/mixed" "Content-Type: multipart/mixed; boundary=\"\"" "Content-Type: ;;;===" "Content-Type: multipart/alternative; boundary=b" "Content-Transfer-Encoding: base64"
