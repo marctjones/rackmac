@@ -2,7 +2,7 @@
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/runtime-path
-         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt"))
+         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.
@@ -14,7 +14,7 @@
 (define-runtime-path shipped "../rackmac-parts")
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
-(define others '(picker))
+(define others '(picker files session))
 
 (define (start-parts! #:file file #:kept-in kept #:person [person '()] #:never [never '()] #:safe? [safe? #f])
   (set-kernel-home! #:file file #:shipped shipped #:kept-in kept #:never never #:safe? safe?)

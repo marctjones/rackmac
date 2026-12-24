@@ -49,6 +49,7 @@ rackmac-kernel/
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services and their kept values
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
+  files.rkt           ; writing a file whole, for the program that has the person's documents (§7.6.2)
   loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
   window.rkt          ; for the program with the window, and not in main.rkt: libraries for parts, and a part's code on the window's thread (§9.7)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
@@ -585,19 +586,18 @@ against the slot's contract at `register!`.
 - **A handle** (`make-document-handle`) stands for one thing of a service's, such as one document, and names the operations it is good for. Whoever is handed it may
   call those with it as the first argument, without the grant for the service, and learns nothing else from it. Only the provider can look inside.
 
-#### 7.6.2 The write primitive
-
-_Built on 2026-12-24 as `file-write!` (§9.5), which raises when it fails. It does not flush to the disk before the rename, and has no replace call of its own on Windows (#865)._
+#### 7.6.2 The write primitive (`files.rkt`)
 
 Writing a file is the one piece of I/O the kernel owns, because recovery and save depend on it being right.
 
 | Binding | Contract | Tier |
 |---|---|---|
-| `write-file-atomically` | `(-> capability? path? bytes? (or/c 'written (list/c 'failed string?)))` | S |
+| `write-whole-file!` | `(-> path-string? bytes? void?)` | S: raises when it could not, and then the file is as it was |
+| `may-be-granted?` | `(-> path? boolean?)` | S: whether a part may be handed the file at all (§9.5, "never given") |
 
-It writes a temporary file beside the target, flushes it to disk, and renames it over the target (a real replace on
-Windows), and it needs a write capability for the path (TRUST.md). The save, autosave and recovery services request
-it; they never write directly (#865).
+It writes a temporary file beside the target, flushes it to the disk, and renames it over the target, then flushes the folder (2026-12-24, compiled and timed,
+not tested). `file-write!` (§9.5) is the same with a grant. The flush is a foreign call, which the kernel does not make: it is the host door `flush-to-disk`,
+which `rackmac-shell/host.rkt` adds. **Without that door nothing is flushed.** On Windows the rename is still Racket's, with no replace call (#865).
 
 ### 7.7 Invocations
 
@@ -917,7 +917,7 @@ minor collection first. It is not known whether the large one is then avoided or
 | Door | Grant | |
 |---|---|---|
 | `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
-| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it and renamed; keeps the permissions |
+| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it, flushed and renamed (§7.6.2); keeps the permissions |
 | `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
 | `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
 | `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
@@ -932,8 +932,8 @@ minor collection first. It is not known whether the large one is then avoided or
 - **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
 - **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
-- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`.
-  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`, `flush-to-disk`.
+  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused, except that a file is then written without the flush.
 - **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
   with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
 

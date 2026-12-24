@@ -2,6 +2,9 @@
 ;; The session: the files that are open, where their tabs are, and each view's selection and scroll, kept in Rally's settings
 ;; file while the shell runs, so that a crash loses at most the last second or two. The next start brings them back. It is
 ;; computed from the workspace alone. A document that was never saved has no file to come back from: Rally's recovery has it.
+;;
+;; Which files are kept, which come back and where in them, says the service `session`, whose provider is a part. It sees places
+;; (entries.rkt) and no layout, and can add no file. Where it fails every file is kept.
 (require racket/contract/base racket/list racket/match
          (only-in "../rally/main.rkt" call-after datum->placement dock-apply dock-close-edit dock-layout dock-layout-center
                   dock-layout-sides dock-layout? dock-panes dock-side dock-side-content dock-side-open? dock-side-side dock-side-size
@@ -11,7 +14,7 @@
          (only-in "../rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
                   selection-ranges selection-single selection?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         "files.rkt" "panel.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "panel.rkt" "workspace.rkt")
 (provide
  (contract-out
   [restore-session! (-> void?)]                      ; opens what the last run had open
@@ -20,8 +23,7 @@
   [keep-session! (-> void?)]                         ; from now on the session is kept
   [end-session! (-> window? void?)]))                ; keeps everything as it is now, as the window closes, and nothing after it
 
-;; place: one view of the session, as it is written.
-(struct place (view path ranges main scroll) #:prefab)
+;; As it is written.
 (struct session (layout focus places) #:prefab)
 
 (define saved (setting 'session #f #:contract (or/c #f session?)))
@@ -52,6 +54,34 @@
            (dock-side side (node content) #:size size #:open? open?))))
 (define (without layout panes) (for/fold ([l layout]) ([pane (in-list panes)]) (dock-apply l (dock-close-edit pane))))
 
+;; ---- the service ------------------------------------------------------------------------------------
+
+(define session-doc
+  "Which open files the next start brings back. (keep places) is asked as they change and (bring-back places) at the start; each gives those that stay.")
+(register! 'service-slot 'session
+           (make-service-slot 'session
+                              (flat-named-contract "the operations keep and bring-back"
+                                (lambda (v)
+                                  (and (hash? v) (immutable? v)
+                                       (for/and ([o (in-list '(keep bring-back))])
+                                         (define f (hash-ref v o #f))
+                                         (and (procedure? f) (procedure-arity-includes? f 1))))))
+                              #f #:deadline 200 #:doc session-doc)
+           #:doc session-doc)
+(register! 'setting 'services.session
+           (make-setting-spec 'services.session symbol? 'default #:doc "Which provider the service session uses."))
+
+;; The places that the provider leaves, each of a file and a view it was given.
+(define (asked operation places)
+  (define answer
+    (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the session's ~a failed: ~a" operation (exn-message e)) places)])
+      (call-service 'session operation places)))
+  (define (given? p)
+    (for/or ([q (in-list places)]) (and (equal? (place-view p) (place-view q)) (equal? (place-path p) (place-path q)))))
+  (if (and (list? answer) (andmap place? answer))
+      (remove-duplicates (filter given? answer) #:key place-view)
+      places))
+
 ;; ---- keeping it -------------------------------------------------------------------------------------
 
 (define (session-of w)
@@ -64,11 +94,12 @@
              (if (selection? s) (for/list ([r (in-list (selection-ranges s))]) (cons (sel-range-anchor r) (sel-range-head r))) '((0 . 0)))
              (if (selection? s) (selection-main-index s) 0)
              (view-state-scroll v))))
-  (define kept (map place-view places))
+  (define chosen (asked 'keep places))
+  (define kept (map place-view chosen))
   (define gone (filter-not panel-pane? (remove* kept (dock-panes (shown-layout w)))))
   (session (layout->datum (without (shown-layout w) gone))
            (and (memv (workspace-focus w) kept) (workspace-focus w))
-           places))
+           chosen))
 (define (save!) (void (signal-set! saved (session-of (signal-peek workspace-signal)))))
 
 (define pause 1000)      ; ms: the session is written at most this often
@@ -98,7 +129,7 @@
       (with-transaction (restore! s)))))
 
 (define (restore! s)
-  (set! last-run (session-places s))
+  (set! last-run (asked 'bring-back (session-places s)))
   (define views   ; of the last run -> of this one
     (for*/hasheqv ([p (in-list last-run)] #:when (file-exists? (place-path p)) [view (in-value (open-file! (place-path p)))] #:when view)
       (put! view p)

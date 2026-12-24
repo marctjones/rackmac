@@ -95,6 +95,18 @@ person's own files are saved is the half that another part may take over. The ke
 changes, and the history part for history, and neither loads anything with a window. What the documents part keeps for a text is `rally-text`'s document, a rope with its properties, which from 0.11 is
 also a rich text with tables. It never holds Rally's editor state, which carries procedures; the pane makes one round the document for the view.
 
+**As built (2026-12-24, compiled and timed, not tested).** Opening and saving are the service `files`, and which tabs come back is the service `session`. Each has a shipped part, and both parts are small. What differs from the text above, or is new:
+
+- **Rally's documents stay in the window's program** (`rackmac-shell/files.rkt`, `recovery.rkt`), since a part cannot be given them. So the recovery copies are written by the
+  program and by no part. Nothing can replace that, in safe mode or out of it, and nothing turns it off. How long an old copy stays is still a setting.
+- **A provider of `files` is handed a grant for the one file and the bytes.** The grant ends with the call. After a save the program reads the file back, and only when it has exactly those bytes does the recovery copy go.
+  Otherwise, and when the provider fails, the program writes the file itself and says so. So a provider that wants other bytes in the file, such as encrypted ones, has to be a kind of document.
+- **A provider does not decide when to save.** Save is Rally's action, and there is no command for it yet that a part could be given.
+- **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
+- **A text that is not UTF-8 is not opened.** It used to open with the unreadable bytes replaced, and saving destroyed them.
+- **A provider of `session` sees places** (a file, the selection, the scroll) and gives back those that stay. It can add no file. The program keeps the layout and writes the session.
+- **The copy from before a replacement** (3.12) is `keep-copies-from-before!`, for whoever appoints a provider of documents or undo to call first. Nothing calls it yet.
+
 **Which entry wins** stays as entry 13 has it: the narrower scope first. At the same scope the order was by layer, and there are none now. It becomes
 an order by where a part came from, which is no measure of its power: the person's own parts, then parts the person installed, then shipped parts, then
 the newest. The person's setting for a service's slot still has the last word.
