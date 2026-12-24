@@ -3,7 +3,7 @@
 ;; person did in it, nothing outside the added folders is touched, and nothing is deleted unasked.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend file-change make-files-backend)
-         "../../rackmac-kernel/main.rkt" "../file-names.rkt" "../files.rkt" "../folders.rkt" "../panel.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../file-names.rkt" "../files.rkt" "../folders.rkt" (except-in "../entries.rkt" panel) "../panel.rkt" "../workspace.rkt")
 
 ;; ---- the system ---------------------------------------------------------------------------------------
 

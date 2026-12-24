@@ -11,8 +11,7 @@
 ;; does not show it.
 (require racket/contract/base
          (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set!)
-         "../rackmac-kernel/main.rkt" (only-in "entries.rkt" settings-item settings-item? settings-item-label settings-item-help settings-item-section
-                                               settings-item-order settings-item-control)
+         "../rackmac-kernel/main.rkt" "entries.rkt"
          "registry-changes.rkt" "workspace.rkt")
 (provide
  (struct-out settings-item)      ; entries.rkt has it, for parts

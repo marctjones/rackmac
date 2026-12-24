@@ -5,16 +5,18 @@
 ;;
 ;; What a person types is an edit-text command; the view then shows the document that the service has, whoever changed it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" computed element? focus! signal-map signal-peek signal-ref signal-view signal-view-child text)
+         (only-in "../rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
          (only-in "../rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
          (only-in "../rally/editor.rkt" make-editor-state)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
-         (only-in "commands.rkt") "decorations.rkt" "entries.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
+         (only-in "commands.rkt") "decorations.rkt" "entries.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text
 (provide (contract-out
-          ;; attach: is given the element that has the text, whenever one is made.
-          [text-pane (-> view-id? #:attach (-> element? any) element?)]))
+          ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
+          ;; follow: is given the place of one that was clicked with Mod.
+          [text-pane (-> view-id? #:attach (-> element? any) #:link-at (-> exact-nonnegative-integer? (or/c #f text-link?))
+                         #:follow (-> exact-nonnegative-integer? any) element?)]))
 
 ;; It sees the text and has it changed without asking the documents service, so it must hold what that would ask for.
 (register! 'service-slot 'editor
@@ -29,15 +31,16 @@
 (for ([command (in-list '(find-in-text find-next find-previous))] [order (in-naturals 1)])
   (void (register! 'menu-item command (menu-item command 'edit 30 (* 10 order)))))
 
-(define (text-pane view #:attach attach)
-  (define given (pane-of view attach))
+(define (text-pane view #:attach attach #:link-at link-at #:follow follow)
+  (define given (pane-of view (lambda (element) (set-property! links 'text-element element) (attach element))))
   (define here
     (signal-view #:grow 1 (following (lambda (chain) (provider-of 'editor chain)) (lambda (w) (and (view-of w view) view)))
                  (lambda (_)
                    (keep-focus! here)
                    (editor-for given view))))
+  (define links (link-layer here #:grow 1 #:link-at link-at #:on-follow follow))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
-  here)
+  links)
 
 ;; When the focus is in the editor that goes, it goes to the one that comes.
 (define (keep-focus! here)

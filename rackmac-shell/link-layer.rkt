@@ -1,0 +1,63 @@
+#lang racket/base
+;; What a pointer does with links in a text: resting on one says where it goes, and a click with Mod follows it. It lies round the editor,
+;; which is a part's and may be another one, and hears what the text does not use. So every editor with a text view has it.
+(require racket/contract/base
+         (only-in "../rally/main.rkt" set-property!)
+         (only-in "../rally/element.rkt" define-element element-absolute-bounds element-children element-data element? event-type event-x event-y
+                  intrinsic-size layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property
+                  run-callback! shortcut? takes/c)
+         (only-in "../rally/draw.rkt" rect-contains? rect-h rect-w rect-x rect-y)
+         (only-in "../rally/editor.rkt" sel-range-empty? selection-main text-view-position-at text-view-range-rects text-view-state-of
+                  text-view-state-selection text-view?)
+         "entries.rkt")
+(provide link-layer)
+
+;; text-element: that of the editor there now. link-at: a place in the text -> text-link or #f. on-follow: is given such a place.
+(define-element link-layer
+  #:properties (properties [text-element #f #:contract (or/c #f element?)]
+                           [link-at void #:contract (takes/c (-> exact-nonnegative-integer? any/c))]
+                           [on-follow #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
+  #:intrinsic (lambda (el) (intrinsic-size (car (element-children el))))
+  #:layout (lambda (el c)
+             (define inside (car (element-children el)))
+             (define its (layout-child! inside c))
+             (place-child! inside 0 0)
+             its)
+  #:on-event (lambda (el e)
+               (case (and (pointer-event? e) (event-type e))
+                 [(pointer-move) (rest-on! el (under el e) (shortcut? e)) #f]
+                 [(pointer-leave) (rest-on! el #f #f) #f]
+                 [(click)
+                  (define at (and (shortcut? e) (eq? (pointer-event-button e) 'left) (= (pointer-event-clicks e) 1) (nothing-selected? el) (under el e)))
+                  (when at (run-callback! el 'on-follow (car at)))
+                  (and at #t)]
+                 [else #f])))
+
+;; (cons place text-link) for the link whose words are under the pointer, or #f.
+(define (under el e)
+  (define text (property el 'text-element))
+  (and text (text-view? text)
+       (let* ([mine (element-absolute-bounds el)] [its (element-absolute-bounds text)]
+              [x (- (+ (event-x e) (rect-x mine)) (rect-x its))]
+              [y (- (+ (event-y e) (rect-y mine)) (rect-y its))]
+              [place (and (< -1 x (rect-w its)) (< -1 y (rect-h its)) (text-view-position-at text x y))]
+              ;; the nearest place to the right half of its last letter is after it
+              [link (and place (or ((property el 'link-at) place) (and (> place 0) ((property el 'link-at) (sub1 place)))))])
+         (and (text-link? link)
+              (for/or ([r (in-list (text-view-range-rects text (text-link-from link) (text-link-to link)))]) (rect-contains? r x y))
+              (cons (text-link-from link) link)))))
+(define (nothing-selected? el)
+  (sel-range-empty? (selection-main (text-view-state-selection (text-view-state-of (property el 'text-element))))))
+
+(define longest-shown 300)
+(define how-to (if (eq? (system-type) 'macosx) "Command-click to open" "Ctrl+click to open"))
+(define (rest-on! el found mod?)
+  (define target (and found (text-link-target (cdr found))))
+  (define hint
+    (and target (format "~a\n~a" (if (> (string-length target) longest-shown) (string-append (substring target 0 longest-shown) "\u2026") target) how-to)))
+  (unless (equal? hint (property el 'tooltip)) (set-property! el 'tooltip hint))
+  (define text (property el 'text-element))
+  (define hand? (and found mod? #t))
+  (when (and text (not (eq? hand? (hash-ref (element-data el) 'hand? #f))))
+    (hash-set! (element-data el) 'hand? hand?)
+    (set-property! text 'cursor (and hand? 'pointer))))
