@@ -127,6 +127,10 @@ issues, 32 moved into a Core milestone and 11 were closed as not planned with th
 
 **Where.** Decision card in the same thread, answered "Create everything now", 15:26 UTC.
 
+**Changed on 2026-12-24.** The milestones in this repository follow the steps of [REDESIGN.md](REDESIGN.md) §11 and are named for them, "1. MVP" to "9. Rarer formats, to read", with
+two beside them (parts from other people, and before a public release) and a few that begin with "Later". Marc asked for all issues to be brought up to date with the design: those about the old core
+were closed, and what was still wanted in them was carried to the issue named in each closing comment.
+
 ## 8. Three corrections to the Rally changes (2026-12-21)
 
 **Decision.** The Rally redesign review corrected three points, and the owner approved them:
