@@ -8,7 +8,7 @@
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob (only-in file/sha1 bytes->hex-string)
-         (only-in "../rally/main.rkt" call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
+         (only-in "../rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
                   document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set!)
@@ -252,7 +252,12 @@
 (define-command (open-copy [name string-type] [content file-content-type])
   #:title "Open a Copy" #:help "Shows a file that is inside another one." #:repeatable? #f
   (define its-name (or (good-name name) (raise-user-error "This file has no name that can be used.")))
-  (call-soon (lambda () (void (open-copy! its-name content)))))
+  (define (open!) (void (open-copy! its-name content)))
+  (call-soon (lambda ()
+               (if (or (kind-that-names its-name) (not (words? content)))
+                   (open!)
+                   (ask-choice #f (format "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?" its-name) '("Open as Text" "Cancel")
+                               (lambda (answer) (when (eqv? answer 0) (open!))) #:detail "It is only shown. Nothing in it runs." #:default 1)))))
 
 ;; Found by the file itself where there is one, since a path can be spelled in several ways.
 (define (view-of-file path)
