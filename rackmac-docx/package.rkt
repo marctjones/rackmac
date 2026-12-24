@@ -8,7 +8,7 @@
 ;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
 ;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
 ;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
-(require racket/date racket/list racket/port racket/string racket/file file/zip file/unzip "xml.rkt")
+(require racket/date racket/list racket/port racket/set racket/string racket/file file/zip file/unzip "xml.rkt")
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-names
@@ -17,6 +17,13 @@
 (struct part (name data) #:transparent)          ; name: "word/document.xml"; data: bytes
 (struct pkg (parts) #:transparent)
 (struct rel (id type target mode) #:transparent) ; target as written; mode: "External" or #f
+
+;; What a file may hold (#861). A zip of a few kilobytes can inflate to gigabytes, so a part is read only as far as this and the
+;; file is refused when there is more. The largest real documents, full of pictures, stay well below.
+(define max-parts 10000)
+(define max-part-bytes (* 256 1024 1024))
+(define max-total-bytes (* 512 1024 1024))
+(define (refuse why) (raise-user-error (string-append "This file cannot be opened: " why)))
 
 ;; A Word file with a password to open is an OLE compound file (encrypted), as is an old binary
 ;; .doc; neither is a zip. Refuse both plainly rather than with a zip error.
@@ -29,9 +36,20 @@
     (raise-user-error 'read-package
                       "this file is a password-protected (encrypted) Word document or an old binary .doc; Rackmac does not open these, so open it in Word"))
   (define parts '())
-  (define (reader name dir? in)
+  (define names (mutable-set))     ; as they are looked up, so in one case
+  (define total 0)
+  (define (reader name-bytes dir? in)
     (unless dir?
-      (set! parts (cons (part (bytes->string/utf-8 name #\?) (port->bytes in)) parts))))
+      (define name (bytes->string/utf-8 name-bytes #\?))
+      (define key (string-foldcase name))
+      (when (set-member? names key) (refuse "it has two parts of the same name, so programs would not agree on what it says."))
+      (when (>= (set-count names) max-parts) (refuse "it has too many parts."))
+      (define room (min max-part-bytes (- max-total-bytes total)))
+      (define data (port->bytes (make-limited-input-port in (add1 room) #f)))
+      (when (> (bytes-length data) room) (refuse "it is too large when it is unpacked."))
+      (set-add! names key)
+      (set! total (+ total (bytes-length data)))
+      (set! parts (cons (part name data) parts))))
   (cond
     [(bytes? src) (unzip (open-input-bytes src) reader)]
     [else (call-with-input-file src (lambda (in) (unzip in reader)))])

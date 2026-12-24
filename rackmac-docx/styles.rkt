@@ -24,7 +24,7 @@
 (require racket/list racket/string "xml.rkt" "model.rkt" "numbering.rkt")
 (provide (struct-out style) (struct-out styles) (struct-out formatting)
          parse-styles style-display-name paragraph-props run-props ppr->props rpr->props
-         docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
+         shading docx-formatting paragraph-format run-format toggle-props (struct-out theme) parse-theme)
 
 (struct style (id type name based-on default? ppr rpr) #:transparent)
 (struct styles (table default-ppr default-rpr default-para) #:transparent)
@@ -58,6 +58,7 @@
            (define v (int (x-attr k (cdr pr))))
            (when v (hash-set! h (car pr) v)))
          (when (x-attr k 'w:lineRule) (hash-set! h 'line-rule (x-attr k 'w:lineRule)))]
+        [(w:contextualSpacing) (hash-set! h 'contextual-spacing (on? k))]
         [(w:keepNext) (hash-set! h 'keep-next (on? k))]
         [(w:keepLines) (hash-set! h 'keep-lines (on? k))]
         [(w:pageBreakBefore) (hash-set! h 'page-break-before (on? k))]
@@ -156,12 +157,14 @@
 
 ;; ---- effective properties --------------------------------------------------------------------
 
-;; -> hasheq; numbering-ppr: (num-id ilvl) -> w:pPr element or #f.
-(define (paragraph-props sts ppr #:numbering-ppr [numbering-ppr (lambda (id lv) #f)])
+;; -> hasheq; numbering-ppr: (num-id ilvl) -> w:pPr element or #f. table-style: of the table the paragraph is in, which goes between
+;; the defaults and the paragraph's style, or #f.
+(define (paragraph-props sts ppr #:numbering-ppr [numbering-ppr (lambda (id lv) #f)] #:table-style [table-style #f])
   (define direct (ppr->props ppr))
   (define sid (hash-ref direct 'style (lambda () (styles-default-para sts))))
   (define styled (chain-props sts sid style-ppr ppr->props))
   (define h (ppr->props (styles-default-ppr sts)))
+  (override! h (chain-props sts table-style style-ppr ppr->props))
   (override! h styled)
   (define num-id (hash-ref direct 'num-id (lambda () (hash-ref styled 'num-id #f))))
   (define ilvl (hash-ref direct 'ilvl (lambda () (hash-ref styled 'ilvl 0))))
@@ -172,7 +175,7 @@
   h)
 
 ;; -> hasheq for a run with properties element `rpr` in a paragraph with properties `ppr`.
-(define (run-props sts ppr rpr)
+(define (run-props sts ppr rpr #:table-style [table-style #f])
   (define direct (rpr->props rpr))
   (define pdirect (ppr->props ppr))
   (define psid (hash-ref pdirect 'style (lambda () (styles-default-para sts))))
@@ -180,6 +183,7 @@
   (define csid (hash-ref direct 'style #f))
   (define char-style (chain-props sts csid style-rpr rpr->props))
   (define h (rpr->props (styles-default-rpr sts)))
+  (override! h (chain-props sts table-style style-rpr rpr->props))
   (for ([layer (in-list (list para-style char-style))])
     (for ([(k v) (in-hash layer)])
       (cond
@@ -234,12 +238,12 @@
   (formatting (parse-styles (part-root d "styles")) (part-root d "numbering")
               (and th (parse-theme th (part-root d "settings")))))
 
-(define (paragraph-format f p)
-  (paragraph-props (formatting-styles f) (para-ppr p)
+(define (paragraph-format f p #:table-style [table-style #f])
+  (paragraph-props (formatting-styles f) (para-ppr p) #:table-style table-style
                    #:numbering-ppr (lambda (id lv) (level-ppr (formatting-numbering f) id lv))))
 
-(define (run-format f p r)
-  (define h (run-props (formatting-styles f) (para-ppr p) (run-rpr r)))
+(define (run-format f p r #:table-style [table-style #f])
+  (define h (run-props (formatting-styles f) (para-ppr p) (run-rpr r) #:table-style table-style))
   (define th (formatting-theme f))
   (define fnt (hash-ref h 'font #f))
   (when (and (pair? fnt) (eq? (car fnt) 'theme))

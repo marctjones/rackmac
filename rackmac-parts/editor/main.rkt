@@ -32,7 +32,7 @@
   (define forget-scroll! void)
   (define view
     (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap keymap
-               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:on-zoom (pane-zoom! p)
+               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))
                                          (if (signal-ref finding?) (append its (list (search-source (signal-ref search)))) its)))
@@ -139,7 +139,7 @@
                                 #:on-change (lambda (on?) (signal-set! case? on?) (look-for! (signal-peek query))))
                       (text said #:live 'polite)
                       (icon-button 'dismiss #:name "Close Find" #:action hide!))
-            (wrap-row #:gap 6
+            (wrap-row #:gap 6 #:visible? (signal-map not (pane-read-only? p))
                       with-field
                       (button "Replace" #:enabled? searching? #:action replace!)
                       (button "Replace All" #:enabled? searching? #:action replace-all!))))

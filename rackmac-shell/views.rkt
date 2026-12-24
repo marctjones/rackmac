@@ -1,25 +1,17 @@
 #lang racket/base
 ;; The views that parts register (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
 ;; keyboard are told. Requiring this offers parts the libraries they draw with.
-(require (for-syntax racket/base) racket/async-channel racket/contract/base racket/match
+(require racket/async-channel racket/contract/base racket/match
          (only-in "../rally/main.rkt" call-soon computed element? signal signal-observe! signal-post! signal-ref signal-view signal-view-child stack text while-attached!)
          (only-in "../rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
          (only-in "../rally/description.rkt" column/data description-view)
-         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view offer-library!) (only-in "entries.rkt") "registry-changes.rkt")
+         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view) (only-in "offered.rkt") "registry-changes.rkt")
 (provide
  (contract-out
   [view-pane (-> symbol? element?)]
   [view-element (->* (view?) (#:on-described (-> element? any)) element?)]
   [view-name (-> symbol? (or/c #f string?))]
   [tell-input-observers! (-> element? element?)]))
-
-;; `(require rackmac/shell)` in a part. The mark is another one whenever entries.rkt, or this, was compiled again.
-(define-syntax (mark stx) (datum->syntax #'here (format "~a-~a" (current-inexact-milliseconds) (random 1000000000))))
-(offer-library! 'rackmac/shell
-                (resolved-module-path-name
-                 (module-path-index-resolve (module-path-index-join "entries.rkt" (variable-reference->module-path-index (#%variable-reference)))))
-                (variable-reference->empty-namespace (#%variable-reference))
-                #:identity (mark))
 
 (define (view-named name) (let ([e (registry-lookup 'view name)]) (and e (entry-value e))))
 ;; Its title, or #f when no part that is loaded has registered it.

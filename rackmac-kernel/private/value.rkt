@@ -5,7 +5,7 @@
 (require racket/contract/base racket/treelist racket/path "ambient.rkt" "presentable.rkt")
 (provide document-number? root?
          (struct-out document-kind) make-document-kind document-kind-problem
-         (struct-out document-record) new-document-record document-modified?
+         (struct-out document-record) (struct-out origin) new-document-record document-modified?
          (struct-out workspace) empty-workspace workspace-document workspace-ref
          (struct-out view-state) view-id? make-view-state
          (struct-out message) make-message message-limit)
@@ -17,12 +17,14 @@
 ;; ---- kinds of document (§3.3) ---------------------------------------------------------------------
 
 ;; decode: (bytes #:source path) -> value. encode: value -> bytes. methods: for a kind that a part defines, its functions by
-;; name (part-kind.rkt); else #f.
-(struct document-kind (name parent value/c decode encode empty files examples doc round-trip methods) #:transparent)
+;; name (part-kind.rkt); else #f. keeps-file?: a value does not say all that is in its file, so the file's bytes are kept beside it
+;; and encode is (value bytes) -> bytes, with #f for a document that is in no file yet. read-only?: it is shown and cannot be changed.
+(struct document-kind (name parent value/c decode encode empty files examples doc round-trip methods keeps-file? read-only?) #:transparent)
 
 (define (make-document-kind name #:value/c value/c #:decode decode #:encode encode #:empty empty #:examples examples #:doc doc
-                            #:parent [parent #f] #:files [files '()] #:round-trip [round-trip 'exact])
-  (define kind (document-kind name parent value/c decode encode empty files examples doc round-trip #f))
+                            #:parent [parent #f] #:files [files '()] #:round-trip [round-trip 'exact]
+                            #:keeps-file? [keeps-file? #f] #:read-only? [read-only? #f])
+  (define kind (document-kind name parent value/c decode encode empty files examples doc round-trip #f keeps-file? read-only?))
   (for ([e (in-list (cons (empty) examples))])
     (define problem (document-kind-problem kind e))
     (when problem (raise-arguments-error 'make-document-kind problem "kind" name "example" e)))
@@ -31,15 +33,16 @@
 ;; What is wrong with a value of the kind, or #f: it must be the kind's, presentable, and survive its file.
 (define (document-kind-problem kind v)
   (define (text x) (presented-text->string (present-text x)))
+  (define encode (if (document-kind-keeps-file? kind) (lambda (v) ((document-kind-encode kind) v #f)) (document-kind-encode kind)))
   (cond
     [(not ((flat-contract-predicate (document-kind-value/c kind)) v)) "the value does not satisfy the kind's value/c"]
     [(not (presentable? v)) "the value cannot be shown as text"]
     [(stand-in-text? (present-text v)) "the value could not be shown as text"]
     [else
-     (define bytes ((document-kind-encode kind) v))
+     (define bytes (encode v))
      (define again ((document-kind-decode kind) bytes))
      (cond [(not (equal? (text again) (text v))) "decoding what was encoded gives another text"]
-           [(and (eq? (document-kind-round-trip kind) 'exact) (not (equal? ((document-kind-encode kind) again) bytes)))
+           [(and (eq? (document-kind-round-trip kind) 'exact) (not (equal? (encode again) bytes)))
             "encoding what was decoded gives another file"]
            [else #f])]))
 
@@ -48,8 +51,9 @@
 ;; What is known of an open document. ref, kind, value and version are as the documents service has them. The rest is the
 ;; window's. source: its file, or #f. content-version: the version of the last change that was somebody's work: not made in the
 ;; background, nor taken back by Stop. saved-version: the content version that needs no saving, or #f when its content is on no disk, as what is
-;; recovered after a crash is. modes: symbols, those turned on last first. derived: name -> what was computed from it.
-(struct document-record (ref kind value version source content-version saved-version modes derived)
+;; recovered after a crash is. modes: symbols, those turned on last first. derived: name -> what was computed from it. origin: what
+;; it was read from, when its kind keeps the file, or #f; no change touches it.
+(struct document-record (ref kind value version source content-version saved-version modes derived origin)
   #:transparent
   #:methods gen:presentable
   [(define (present-text r) (text-of-value (document-record-value r)))
@@ -61,8 +65,10 @@
 (define (record-title r)
   (define source (document-record-source r))
   (if source (path->string (file-name-from-path source)) "Untitled"))
-(define (new-document-record ref kind value source #:version [version 0])
-  (document-record ref kind value version source version version '() (hasheq)))
+;; A file's bytes, and the value that they gave.
+(struct origin (bytes value) #:transparent)
+(define (new-document-record ref kind value source #:version [version 0] #:origin [origin #f])
+  (document-record ref kind value version source version version '() (hasheq) origin))
 (define (document-modified? r)
   (not (eqv? (document-record-content-version r) (document-record-saved-version r))))
 
