@@ -10,7 +10,7 @@ built, run or measured. How common a format is, is a judgement: a web search fou
 |---|---|---|---|
 | – | **Word, simple** (.docx) | Decided | After the MVP; tables with Rally 0.11 |
 | 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | At once |
-| 2 | **PDF** | Probably what office workers open most. Second only because its reader has to wait for Rally's sandbox; if that is there first, PDF goes first | With rally #414, which has no release |
+| 2 | **PDF** | Probably what office workers open most. Second only because its reader has to wait for Rally's sandbox; if that is there first, PDF goes first | With Rally's sandbox (rally #414), which Marc placed in a release of its own after 0.12, with a security review. No date. Pictures and PowerPoint need not wait for it |
 | 3 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | At once |
 | 4 | **PowerPoint** (.pptx) | Common, and the largest of the four to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | All four are readable before any gets more editing | |

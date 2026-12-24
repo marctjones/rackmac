@@ -38,7 +38,7 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
 - **It is honest about two openings in the compartment inside Racket:** ordinary Racket code with foreign calls, and code that runs on the window's thread. Each is
   a named grant with a plain sentence in the prompt, not a layer. The second is wider than first written: in Rally any element can reach the whole
   window (section 14).
-- **Rally is enough to start.** Later it needs two things that Rally has in scope and has given no release: the sandbox for a child process, and pages for
+- **Rally is enough to start.** Later it needs two things: the sandbox for a child process, which gets a release of its own after 0.12, and, with no release yet, pages for
   the fuller Word editor.
 
 ## 2. What the goals force
@@ -688,7 +688,7 @@ Reported here, not filed. **Nothing new is needed to start.**
 
 | | What | Why | When |
 |---|---|---|---|
-| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` compartment holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before PDF (section 11, step 7) and before other people's extensions |
+| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` compartment holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It gets a release of its own after 0.12, with a security review | Before PDF (section 11, step 7) and before other people's extensions |
 | 2 | **0.11 as planned**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels in a compartment | As planned |
 | 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go into any kind of compartment. With the last, the picker could be data | After 0.11; no hurry |
 | 4 | **Views under an owner** (rally #411), which Rally's design leaves open for Rackmac to ask for (its §12). Any element can reach the whole window today (section 14) | With it, a part that draws its own controls is held to its own view by Rally and not by a list of names Rackmac keeps | Wanted before other people's parts draw their own controls. Rackmac's own module covers the time until then |
@@ -706,7 +706,7 @@ can feed from a pipe itself.
 
 ## 11. Order of building
 
-Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold the work stops there and it is reported before anything is built on it. The time a key takes is compared with the results before, and a cost worth removing is reported in the same way. PDF and the fuller Word editor wait for something Rally has an issue for and no release. _Order changed on 2026-12-24 (DECISIONS.md, entry 25)._
+Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold the work stops there and it is reported before anything is built on it. The time a key takes is compared with the results before, and a cost worth removing is reported in the same way. PDF waits for Rally's sandbox, in a release of its own after 0.12, and the fuller Word editor for pages, which have no release. _Order changed on 2026-12-24 (DECISIONS.md, entry 25)._
 
 | | Step | Ends in |
 |---|---|---|
@@ -737,10 +737,10 @@ format at a time, are Claude's choice.
 | 3 | **May a part build Rally elements**, with a grant that says it can hang the window? The other way is views as data only, and then the editor and the picker cannot be replaced | Yes |
 | 4 | **Does the shipped history part use Rally's undo**, with a queue for each part? Entry 17 left this open. It matters less now, since another history part can be put in its place | Yes. One undo to maintain, and Undo then takes back your steps and not a part's |
 | 5 | **Does an edited span apply when you leave it**, as a spreadsheet cell does, with Apply only for many at once? Entry 12 says always Apply | Yes |
-| 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | In 0.12, which is about views from other people's code. Until then Rackmac takes no parts from strangers and reads no PDF ([FORMATS.md](FORMATS.md)) |
+| 6 | **Does Rally's sandbox get a release?** Rally decides its own plan, and you decide Rally's | **Answered by Marc in Rally's plan, 2026-12-24:** yes, one of its own after 0.12, with a security review. Until then Rackmac takes no parts from strangers and reads no PDF ([FORMATS.md](FORMATS.md)) |
 
 **Answered on 2026-12-24.** Question 1: yes, with documents and undo outside the core. Question 3: yes, and until Rally has #411 and #412 only shipped
-parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is Rally's plan.
+parts and Marc's own code draw their own controls. Question 4: Rally's undo is the shipped one, chosen by Claude and not decided by Marc (3.12). Questions 2 and 5 wait for their step, and question 6 is answered in Rally's plan (its milestone 0.12).
 
 **Earlier questions still open, and the answer this page assumes.** None of them is decided by it.
 
