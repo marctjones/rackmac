@@ -1,8 +1,8 @@
 #lang racket/base
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
-         (only-in "../../rally/main.rkt" signal-peek window-closed? window-root)
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+         (only-in "../../rally/main.rkt" document-save! signal-peek window-closed? window-root)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
@@ -11,7 +11,7 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
-         (only-in "../../rackmac-slides/main.rkt" deck-slides slides-view-deck))
+         (only-in "../../rackmac-slides/main.rkt" deck-slides slide-title slides-view-deck))
 
 ;; ---- what is drawn ----------------------------------------------------------------------------------
 
@@ -66,7 +66,7 @@
 (define picture (write-picture (render-picture 600 400 (lambda (g) (fill-rect! g "#00ff00" 0 0 600 400)))))
 (define (titled s) (shape #:ph "type=\"title\"" #:body (words s)))
 (define talk
-  (deck-file (list (sld (titled "Plan")) (sld (titled "Budget") "<p:pic><p:nvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr>" (box 300 200 300 200) "</p:spPr></p:pic>")
+  (deck-file (list (sld (shape #:ph "type=\"title\"" #:look (box 100 200 760 140) #:body (words "Plan"))) (sld (titled "Budget") "<p:pic><p:nvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"p\"/></p:blipFill><p:spPr>" (box 300 200 300 200) "</p:spPr></p:pic>")
                    (sld (titled "Thanks")))
              #:rels '(("p" "image" "../media/a.png") ("n" "notesSlide" "../notesSlides/n1.xml"))
              #:more (list (cons "ppt/media/a.png" picture) (cons "ppt/notesSlides/n1.xml" (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body (words "Say hello")))))))
@@ -190,9 +190,69 @@
   (check-equal? (length (all-of 'slide-thumb)) 3)
   (check-equal? (faults) '()))
 
-(test-case "nothing in it can be changed, and it is as it was"
+(test-case "nothing was changed by looking at it"
   (check-false (unsaved? view))
   (check-equal? (document-record-kind (record view)) 'powerpoint))
+
+;; ---- changes ------------------------------------------------------------------------------------------
+
+(define (slides-now) (property (large) 'shown))
+(define (titles) (for/list ([i (in-range (shown-slides-count (slides-now)))]) (shown-slide-title (slides-now) i)))
+(define (focused) (root-focused (window-root shell)))
+(define (saved-titles) (map slide-title (deck-slides (slides-view-deck (read-presentation (open-presentation (file->bytes (build-path folder "talk.pptx"))))))))
+(test-case "a click on a shape opens its words, and what is typed is on the slide, in the document and in the saved file"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'image #:name #rx"^Slide 1 of"))       ; its middle, where the title is
+  (until "the box to have the keyboard" (lambda () (not (eq? (focused) (large)))))
+  (headless-window-type! shell "New ")
+  (until "the words on the slide" (lambda () (regexp-match? #rx"New " (shown-slide-title (slides-now) 0))))
+  (check-not-false (focused) "the keyboard stays")
+  (check-false (eq? (focused) (large)))
+  (headless-window-type! shell "and ")
+  (until "more words" (lambda () (regexp-match? #rx"New and " (first (titles)))))
+  (check-true (unsaved? view))
+  (headless-window-key! shell 'escape)
+  (until "the slide to have the keyboard" (lambda () (eq? (focused) (large))))
+  (check-true (document-save! (file-of view)))
+  (check-equal? (saved-titles) (titles))
+  (check-false (unsaved? view))
+  (check-equal? (faults) '()))
+
+(test-case "Undo takes the words back"
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (run! view 'undo) 'done)
+  (until "the words of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks")))))
+
+(test-case "a slide is copied, moved and deleted, and the pane goes along"
+  (define (do! name) (check-equal? (run! view name (slide-selection (slides-now) (at))) 'done))
+  (do! 'slide-duplicate)
+  (until "the copy" (lambda () (equal? (titles) '("Plan" "Plan" "Budget" "Thanks"))))
+  (check-equal? (at) 1 "the copy shows")
+  (check-equal? (length (all-of 'slide-thumb)) 4)
+  (do! 'slide-move-down)
+  (until "the move" (lambda () (equal? (titles) '("Plan" "Budget" "Plan" "Thanks"))))
+  (check-equal? (at) 2 "the slide that shows is still that one")
+  (do! 'slide-delete)
+  (until "it to be gone" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (check-equal? (at) 2)
+  (check-equal? (run! view 'undo) 'done)
+  (until "it to be back" (lambda () (= (length (titles)) 4)))
+  (check-equal? (at) 2 "and to show")
+  (for ([_ 2]) (check-equal? (run! view 'undo) 'done))
+  (until "the slides of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (check-equal? (faults) '()))
+
+(test-case "notes are typed below the slide"
+  (headless-window-key! shell 'home)
+  (until "the first slide" (lambda () (= (at) 0)))
+  (click! (find shell #:name "Notes" #:role 'text-area))
+  (headless-window-type! shell "Oh. ")
+  (until "the notes" (lambda () (regexp-match? #rx"Oh[.] " (shown-slide-notes-words (slides-now) 0))))
+  (check-true (document-save! (file-of view)))
+  (check-equal? (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0) (shown-slide-notes-words (slides-now) 0))
+  (check-equal? (faults) '()))
 
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
   (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))

@@ -1,6 +1,6 @@
 #lang rackmac/part
-;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Find opens a bar above.
-(require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides)
+;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
+(require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
 (provide slides-in-pane start-show!)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none.
@@ -12,50 +12,101 @@
 (define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
 (define (slides p name)
-  (define read (signal-map (lambda (all) (and all (hash-ref all name #f))) (document-pane-derived p)))
-  (define at (signal 0))           ; the place of the slide that shows, for when the document is read again too
-  (signal-view #:grow 1 read
+  ;; While the file is read again after a change, the slides of before stay.
+  (define last-read #f)
+  (define read
+    (signal-map (lambda (all)
+                  (define now (and all (hash-ref all name #f)))
+                  (when now (set! last-read now))
+                  last-read)
+                (document-pane-derived p)))
+  (define at (signal 0))           ; the place of the slide that shows, for when the pane is made again too
+  ;; The pane stays as long as there are slides, so that nobody loses the keyboard while typing.
+  (define state (signal-map (lambda (now) (cond [(not now) 'reading] [(string? now) now] [(zero? (shown-slides-count now)) 'empty] [else 'slides])) read))
+  (signal-view #:grow 1 state
                (lambda (now)
-                 (cond [(not now) (said-instead "Reading the slides\u2026")]
-                       [(string? now) (said-instead now)]
-                       [(zero? (shown-slides-count now)) (said-instead "This presentation has no slides.")]
-                       [else (slides-pane p now at)]))))
+                 (case now
+                   [(reading) (said-instead "Reading the slides\u2026")]
+                   [(empty) (said-instead "This presentation has no slides.")]
+                   [(slides) (slides-pane p read at)]
+                   [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
 (define thumb-width 144)
-(define (slides-pane p shown at)
-  (define count (shown-slides-count shown))
-  (when (>= (signal-peek at) count) (signal-set! at 0))
-  (define (go! i) (signal-set! at (max 0 (min (sub1 count) i))))
-  (define (go to) (go! (case to [(next) (add1 (signal-peek at))] [(previous) (sub1 (signal-peek at))] [(first) 0] [else (sub1 count)])))
-  (define (place i) (format "Slide ~a of ~a" (add1 i) count))
+(define (slides-pane p read at)
+  (define shown (signal (signal-peek read)))         ; with a slide at least
+  (define (now) (signal-peek shown))
+  (define (count) (shown-slides-count (now)))
+  (when (>= (signal-peek at) (count)) (signal-set! at (sub1 (count))))
+  (define (go! i)
+    (flush-all!)
+    (signal-set! at (max 0 (min (sub1 (count)) i))))
+  (define (go to) (go! (case to [(next) (add1 (signal-peek at))] [(previous) (sub1 (signal-peek at))] [(first) 0] [else (sub1 (count))])))
+  ;; something that is said of the slide that shows
+  (define (of-slide get) (computed (lambda () (let ([v (signal-ref shown)]) (get v (min (signal-ref at) (sub1 (shown-slides-count v))))))))
+  (define (place v i) (format "Slide ~a of ~a" (add1 i) (shown-slides-count v)))
   ;; for who hears the window and does not see it: the words on the slide too
-  (define (spoken i) (string-join (filter (lambda (s) (not (string=? s ""))) (list (place i) (shown-slide-text shown i))) ". "))
+  (define (spoken v i) (string-join (filter (lambda (s) (not (string=? s ""))) (list (place v i) (shown-slide-text v i))) ". "))
 
-  (define large (slide-view shown #:index (signal-peek at) #:name (signal-map spoken at) #:on-go go))
+  ;; ---- changes: the words of a shape, and the notes
+  (define (commit! target old new) ((document-pane-run! p) 'slide-words (car target) (if (cdr target) (string-join (map number->string (cdr target)) " ") "notes") old new))
+  (define shape-writer (make-writer commit!))
+  (define notes-writer (make-writer commit!))
+  (define (flush-all!) (writer-flush! shape-writer) (writer-flush! notes-writer))
+  (define (name-now) (shown-slide-name (now) (signal-peek at)))
+  (define (edit-shape! place)
+    (writer-flush! shape-writer)
+    (define words (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)))
+    (writer-open! shape-writer (and words (cons (name-now) place)) (or words ""))
+    (slide-editor-show! editor (and words place))
+    (unless words (when (signal-peek editing?) (focus! large)))
+    (signal-set! editing? (and words #t)))
+  (define editing? (signal #f))
+  (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
+
+  (define large
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape edit-shape!))
   ((document-pane-attach! p) large)
+  (define editor
+    (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
+                  #:on-leave (lambda () (when (signal-peek editing?) (edit-shape! #f)))))
 
-  (define thumb-height (/ thumb-width (shown-slide-ratio shown)))
+  (define thumb-height (/ thumb-width (shown-slide-ratio (now))))
+  ;; a row goes by its place, and has the reading it was made for
   (define small
-    (list-view #:source (list-source (range count) #:label (lambda (i) (string-join (list (number->string (add1 i)) (shown-slide-title shown i)) " ")))
+    (list-view #:source (signal-map (lambda (v)
+                                      (list-source (for/list ([i (in-range (shown-slides-count v))]) (cons i v)) #:key car
+                                                   #:label (lambda (r) (string-join (list (number->string (add1 (car r))) (shown-slide-title v (car r))) " "))))
+                                    shown)
                #:name "Slides" #:grow 1 #:selected at #:activate-on 'click #:row-height (+ thumb-height 14)
-               #:row (lambda (i _selected?)
+               #:row (lambda (r _selected?)
                        (row #:gap 6 #:padding 7
-                            (text (number->string (add1 i)) #:width 28 #:align 'end)
-                            (slide-thumb shown #:index i #:width thumb-width #:height thumb-height)))
+                            (text (number->string (add1 (car r))) #:width 28 #:align 'end)
+                            (slide-thumb (cdr r) #:index (car r) #:width thumb-width #:height thumb-height)))
+               #:keys (hash 'delete delete! 'backspace delete!)
+               #:drag-row (lambda (r) (drag (drag-data #:value (cons 'slide (shown-slide-name (cdr r) (car r))) #:text (shown-slide-text (cdr r) (car r)))
+                                            #:actions '(move) #:within-window? #t))
+               #:drop-row (row-drop #:over (lambda (e _r place) (and (dragged e) (not (eq? place 'on)) 'move))
+                                    #:on-drop (lambda (e _action r place) (when r (move-to! (dragged e) (+ (car r) (if (eq? place 'after) 1 0))))))
                #:on-select go!))
+  (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
+  (define (dragged e) (let ([v (drag-data-value (drop-event-data e))]) (and (pair? v) (eq? (car v) 'slide) (index-of-name (now) (cdr v)) (cdr v))))
+  (define (move-to! name before)
+    (define from (index-of-name (now) name))
+    (define to (if (< from before) (sub1 before) before))
+    (flush-all!)
+    (unless (= from to) ((document-pane-run! p) 'slide-move-to name to)))
 
-  ;; The show goes on when this pane is gone, as when the file was read again. The place is then another pane's, whose slides may be fewer.
+  ;; The show goes on when this pane is gone, as when the document was closed. The place is then another pane's, whose slides may be fewer.
   (define (follow! i) (when (eq? (hash-ref starters (document-pane-view p) #f) start) (go! i)))
-  (define (start from) (start-slide-show! shown #:index (if (eq? from 'first) (first-shown shown) (signal-peek at)) #:on-slide follow!))
+  (define (start from)
+    (flush-all!)
+    (start-slide-show! (now) #:index (if (eq? from 'first) (first-shown (now)) (signal-peek at)) #:on-slide follow!))
 
-  (define find (make-finder shown (lambda () (signal-peek at)) go! large))
+  (define find (make-finder now (lambda () (signal-peek at)) go! large))
   (define remarks
-    (signal-map (lambda (i)
-                  (string-join (append (if (shown-slide-hidden? shown i) '("This slide is hidden: a slide show leaves it out.") '()) (shown-slide-missing shown i)) " "))
-                at))
-  (define notes (signal-map (lambda (i) (shown-slide-notes shown i)) at))
-  (define (some? s) (signal-map (lambda (words) (not (string=? words ""))) s))
+    (of-slide (lambda (v i)
+                (string-join (append (if (shown-slide-hidden? v i) '("This slide is hidden: a slide show leaves it out.") '()) (shown-slide-missing v i)) " "))))
   (define pane
     (split-pane #:grow 1 #:position (+ thumb-width 64) #:min 100 #:max 320
                 small
@@ -63,28 +114,55 @@
                         (finder-bar find)
                         (row #:padding 6 #:gap 6 #:align 'center
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
-                             (button "Next Slide" #:enabled? (signal-map (lambda (i) (< (add1 i) count)) at) #:action (lambda () (go 'next)))
-                             (text (signal-map place at) #:live 'polite)
+                             (button "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
+                             (text (of-slide place) #:live 'polite)
                              (button "Slide Show" #:action (lambda () (start 'here))))
-                        (column #:visible? (some? remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))
-                        large
-                        (column #:visible? (some? notes) #:height 110 #:align 'stretch
-                                (scroll-area #:grow 1 (column #:padding 10 #:gap 4 (text "Notes" #:foreground 'text-2) (text notes #:wrap? #t)))))))
+                        (column #:visible? (signal-map (lambda (words) (not (string=? words ""))) remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))
+                        editor
+                        (column #:height 110 #:align 'stretch #:padding 6 #:gap 4
+                                (text "Notes" #:foreground 'text-2)
+                                (leaving (text-area (writer-words notes-writer) #:name "Notes" #:grow 1 #:on-change (lambda (s) (writer-typed! notes-writer s)))
+                                         (lambda () (writer-flush! notes-writer)) #:grow 1)))))
   (define (tell! i)
+    (when (signal-peek editing?) (edit-shape! #f))
     (slide-view-show! large i)
     (list-view-scroll-to! small i)
-    ((document-pane-chosen! p) (slide-selection shown i)))
+    (open-notes!)
+    ((document-pane-chosen! p) (slide-selection (now) i)))
+  ;; The file was read again. The slide that shows stays the one, wherever it is now; one that has come, as a copy, or one that Undo brought back, is gone to.
+  (define (read-again! v)
+    (when (and (shown-slides? v) (positive? (shown-slides-count v)) (not (eq? v (now))))
+      (define old (now))
+      (define name (name-now))
+      (define come (for/list ([i (in-range (shown-slides-count v))] #:unless (index-of-name old (shown-slide-name v i))) i))
+      (define to (cond [(= (length come) 1) (car come)] [else (or (index-of-name v name) (min (signal-peek at) (sub1 (shown-slides-count v))))]))
+      (define same? (equal? (shown-slide-name v to) name))
+      (shown-slides-changed! old v)
+      (unless same? (when (signal-peek editing?) (edit-shape! #f)))
+      (slide-view-show! large to v)
+      (with-transaction (signal-set! shown v) (signal-set! at to))
+      (cond
+        [same?
+         (writer-read! notes-writer (shown-slide-notes-words v to))
+         (when (signal-peek editing?)
+           (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
+           (if words (writer-read! shape-writer words) (edit-shape! #f)))]
+        [else (open-notes!)])
+      ((document-pane-chosen! p) (slide-selection v to))))
   (while-attached! pane
     (lambda ()
       ((document-pane-commands! p) (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
       (tell! (signal-peek at))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
-      (define stop (signal-observe! at tell!))
+      (define stops (list (signal-observe! at (lambda (i) (unless (= i (property-index)) (tell! i)))) (signal-observe! read read-again!)))
       (lambda ()
-        (stop)
+        (flush-all!)
+        (for ([stop (in-list stops)]) (stop))
         (when (eq? (hash-ref starters name #f) start) (set! starters (hash-remove starters name))))))
+  (define (property-index) (slide-view-index large))
   pane)
+(define (index-of-name v name) (for/first ([i (in-range (shown-slides-count v))] #:when (equal? (shown-slide-name v i) name)) i))
 ;; The first slide that is not hidden; with none, the first.
 (define (first-shown shown) (or (for/first ([i (in-range (shown-slides-count shown))] #:unless (shown-slide-hidden? shown i)) i) 0))
 
@@ -93,7 +171,7 @@
 (struct finder (bar show! next! previous!))
 
 ;; Goes from slide to slide that has the words, on it or in its notes, and marks them on the slide.
-(define (make-finder shown now go! large)
+(define (make-finder reading now go! large)
   (define open? (signal #f))
   (define words (signal ""))
   (define case? (signal #f))
@@ -104,7 +182,7 @@
     (mark!)
     (cond
       [(signal-peek any?)
-       (define found (shown-slides-search shown (signal-peek words) #:from (modulo from (shown-slides-count shown)) #:case? (signal-peek case?) #:back? back?))
+       (define found (shown-slides-search (reading) (signal-peek words) #:from (modulo from (shown-slides-count (reading))) #:case? (signal-peek case?) #:back? back?))
        (signal-set! said (if found (format "Slide ~a" (add1 found)) "No match"))
        (when found (go! found))]
       [else (signal-set! said "")]))

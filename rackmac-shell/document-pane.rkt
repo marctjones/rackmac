@@ -93,14 +93,14 @@
     (keep-keyboard! view element (lambda () ground)))
   (define made
     (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
-      (call-view (element-view-build ((entry-value e) (pane-of view attach!))))))
+      (call-view (element-view-build ((entry-value e) (pane-of view attach! (entry-owner e)))))))
   (cond [(element? made)
          (while-attached! made (lambda () (lambda () (forget! view))))
          (set! ground (document-ground #:grow 1 #:name "Document" #:waits? (lambda () (not (for/or ([e (in-hash-keys takers)]) (element-root-of e)))) made))
          ground]
         [else (text "The document could not be shown. It is still open, and its file is as it was." #:wrap? #t)]))
 
-(define (pane-of view attach!)
+(define (pane-of view attach! owner)
   (define record (signal-map (lambda (w) (view-record w view)) workspace-signal #:equal? eq?))
   ;; what it was at last, once it is closed
   (define ((last-of get) r) (when r (set! kept (hash-set kept get (get r)))) (hash-ref kept get #f))
@@ -109,6 +109,10 @@
                  (signal-map (last-of document-record-value) record #:equal? eq?)
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
+                 (handed (lambda (name . arguments)
+                           (define command (newest-entry (current-registry) 'command name))
+                           (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
+                           (apply run-from-window! view name #:source 'key arguments)))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
                  (handed attach!)))
 

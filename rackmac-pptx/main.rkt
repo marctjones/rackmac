@@ -1,5 +1,5 @@
 #lang racket/base
-;; PowerPoint's decks, .pptx (ECMA-376, part 1, chapter 19), as decks of rackmac-slides (docs/SLIDES.md). Read only.
+;; PowerPoint's decks, .pptx (ECMA-376, part 1, chapter 19), as decks of rackmac-slides (docs/SLIDES.md). What changes a file is in edit.rkt.
 ;;
 ;; open-presentation looks at no more than the list of the slides, and says in words for the person why a file cannot be shown. read-presentation does
 ;; the rest, which can take seconds. Neither runs or follows anything that is in the file: no macro, no link.
@@ -17,44 +17,25 @@
 ;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits
 ;;   'crop         of a picture              'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
-;;   'chart        of a frame that is a chart: the name of the chart's part in the file, for whoever reads charts
+;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
+;;   'place        of a shape on the slide whose words can be changed: where it is (body.rkt), and 'words: those letters, as the file has them
+;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
+;;
+;; For changing it a slide has 'part, its part's name, and 'notes-words, the letters of its notes.
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         "../rackmac-docx/drawing-colors.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+         "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
+ presentation? presentation-bytes presentation-count open-presentation    ; file.rkt
  (contract-out
-  [presentation? (-> any/c boolean?)]
-  [presentation-bytes (-> presentation? bytes?)]
-  [presentation-count (-> presentation? exact-nonnegative-integer?)]      ; of slides
-  [open-presentation (-> bytes? presentation?)]                           ; or exn:fail:user
   [read-presentation (-> presentation? slides-view?)]                     ; its losses say what is not shown, each with its slide's id
   [empty-presentation-bytes (-> bytes?)]
   [pptx-slides-lens slides-lens?]))
 
-;; Two are equal when their files are.
-(struct presentation (bytes count) #:transparent)
-
-(define not-one "it is damaged, or it is not a PowerPoint file.")
-(define locked "This file needs a password or is in the old .ppt format. Rackmac opens neither: open it in PowerPoint and save it as .pptx without a password.")
-(define most-slides 3000)
 (define most-frames 100000)
 (define most-cells 200000)
 (define most-picture (* 64 1024 1024))        ; bytes, as they are in the file
 (define most-pictures (* 512 1024 1024))      ; of all together
-
-(define (start bytes)
-  (define f (open-office-file bytes #:not-one not-one #:locked locked))
-  (define path (or (relation-target (office-relations f "") "officeDocument") "ppt/presentation.xml"))
-  (define root (office-tree f path))
-  (unless (and root (string=? (local-name root) "presentation")) (refuse-file not-one))
-  (define relations (office-relations f path))
-  (define slides
-    (for*/list ([e (in-list (named (first-named root "sldIdLst") "sldId"))] [r (in-value (hash-ref relations (x-attr e 'r:id "") #f))] #:when r) (cdr r)))
-  (values f root relations slides))
-(define (open-presentation bytes)
-  (define-values (_f _root _relations slides) (start bytes))
-  (when (> (length slides) most-slides) (refuse-file "it has too many slides."))
-  (presentation (bytes->immutable-bytes bytes) (length slides)))
 
 ;; ---- the deck ---------------------------------------------------------------------------------------
 
@@ -84,7 +65,7 @@
                (layout s (master-of r m)))))
 
 (define (read-presentation p)
-  (define-values (f root relations paths) (start (presentation-bytes p)))
+  (define-values (f root relations paths) (presentation-parts p))
   (define size (first-named root "sldSz"))
   (define (extent key usual) (let ([v (and size (emu size key))]) (if (and v (<= 10 v 20000)) v usual)))
   (define r
@@ -127,9 +108,10 @@
       (define fill
         (and bg (or (fill-in (first-named bg "bgPr") p) (themed-fill (first-named bg "bgRef") p))))
       (settled r s fill lose!)))
-  (define notes (let ([n (relation-target (sheet-relations own) "notesSlide")]) (if n (read-notes r n p) empty-flow-doc)))
+  (define-values (notes notes-words)
+    (let ([n (relation-target (sheet-relations own) "notesSlide")]) (if n (read-notes r n p) (values empty-flow-doc ""))))
   (values (slide id 'blank frames notes
-                 (hasheq 'background (or background "#ffffff") 'under under 'number id 'hidden? (and (member (x-attr (sheet-root own) 'show "1") '("0" "false")) #t)))
+                 (hasheq 'background (or background "#ffffff") 'under under 'number id 'part path 'notes-words notes-words 'hidden? (and (member (x-attr (sheet-root own) 'show "1") '("0" "false")) #t)))
           (reverse losses)))
 
 ;; A fill as whoever draws needs it: a picture by its name.
@@ -145,13 +127,12 @@
 (define (read-notes r path p)
   (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree (reading-file r) path)))
   (define next! (counter))
-  (define blocks
-    (for*/list ([sp (in-list (named (first-named (first-named root "cSld") "spTree") "sp"))]
-                #:when (let ([ph (placeholder sp)]) (and ph (string=? (car ph) "body")))
-                [b (in-list (body-blocks (first-named sp "txBody") plain-looks p next! (hash) #f))])
-      b))
+  (define shapes
+    (filter (lambda (sp) (let ([ph (placeholder sp)]) (and ph (string=? (car ph) "body")))) (named (first-named (first-named root "cSld") "spTree") "sp")))
+  (define blocks (append-map (lambda (sp) (body-blocks (first-named sp "txBody") plain-looks p next! (hash) #f)) shapes))
   (define empty? (andmap (lambda (b) (null? (text-block-content b))) blocks))
-  (if empty? empty-flow-doc (make-flow-doc blocks)))
+  (values (if empty? empty-flow-doc (make-flow-doc blocks))
+          (if (pair? shapes) (body-words (first-named (car shapes) "txBody")) "")))
 (define (counter) (let ([n 0]) (lambda () (set! n (add1 n)) n)))
 
 ;; ---- pictures ---------------------------------------------------------------------------------------
@@ -260,6 +241,7 @@
     (define styled (if color (looks-with from-models (hasheq 'color color)) from-models))
     (looks-over styled (first-named (first-named e "txBody") "lstStyle") p))
 
+  (define places (if (eq? kind 'slide) (shape-places (tree-of s)) (hasheq)))
   (define (frame-at kind where content attrs)
     (frame (next!) kind (rect (place-x where) (place-y where) (place-w where) (place-h where)) content attrs))
   (define (instead where words) (frame-at 'shape where empty-flow-doc (hasheq 'instead words)))
@@ -321,13 +303,18 @@
              (list (+ (/ (- w h) 2) left) (+ (/ (- h w) 2) top) (max 1.0 (- h left right)) (max 1.0 (- w top bottom)))
              (list (+ tx left) (+ ty top) (max 1.0 (- tw left right)) (max 1.0 (- th top bottom)))))
        (define ph (placeholder e))
+       (define own-place (hash-ref places e #f))
+       (define to-change
+         (if own-place
+             (hasheq 'place own-place 'words (body-words body)
+                     'hint (and (not words?) ph (cond [(member (car ph) '("title" "ctrTitle")) "Click to add a title"] [(member (car ph) '("body" "obj" "subTitle")) "Click to add text"] [else #f])))
+             (hasheq)))
        (cond
-         ;; a placeholder that nobody filled in says so only while it is edited
-         [(and (not words?) (not (hash-ref look 'fill)) (not (hash-ref look 'line))) '()]
+         [(and (not words?) (not own-place) (not (hash-ref look 'fill)) (not (hash-ref look 'line))) '()]
          [else
           (list (frame-at (cond [(not ph) 'shape] [(string=? (car ph) "subTitle") 'subtitle] [else (case (family (car ph)) [(title) 'title] [(body) 'body] [else 'shape])])
                           where (if words? (make-flow-doc blocks) empty-flow-doc)
-                          (hash-set* look 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
+                          (hash-set* (for/fold ([all look]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
                                                'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
                                                'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
                                                             (and fit (not (string=? (local-name fit) "noAutofit")) #t)))))])]))
@@ -372,9 +359,10 @@
          [(regexp-match? #rx"/ole$" uri)
           (define picture (let find ([k data]) (cond [(not k) #f] [(string=? (local-name k) "pic") k] [else (for/or ([d (in-list (shapes-in k))]) (find d))])))
           (if picture (read-picture picture to-slide) (begin (lose! 'object "An object from another program is not shown.") (list (instead where "Object"))))]
-         [(regexp-match? #rx"/chart" uri) (lose! 'chart "Charts are not shown yet. They stay in the file.") 
-          (define target (hash-ref (sheet-relations s) (let ([c (first-named data "chart")]) (or (and c (x-attr c 'r:id)) "")) #f))
-          (list (frame-at 'shape where empty-flow-doc (hasheq 'instead "Chart" 'chart (if target (cdr target) ""))))]
+         [(regexp-match? #rx"/chart" uri)
+          (define c (or (chart-in-frame (reading-file r) data (sheet-relations s) p) "This chart is not shown."))
+          (when (string? c) (lose! 'chart c))
+          (list (frame-at 'shape where empty-flow-doc (if (string? c) (hasheq 'instead c) (hasheq 'chart c 'alt (chart-words c)))))]
          [else (lose! 'object "An object that Rackmac does not know is not shown.") (list (instead where "Object"))])]))
   ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names.
   (define (drawing-of e data)

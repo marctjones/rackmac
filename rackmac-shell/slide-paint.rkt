@@ -2,6 +2,7 @@
 ;; Draws a slide of rackmac-slides whose frames look as rackmac-pptx/main.rkt says, in points from the slide's top left.
 (require racket/contract/base racket/list
          (only-in "../rally/draw.rkt" draw-image! fill-path! fill-rect! gfx? gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient)
+         "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows)
          "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" "slide-text.rkt")
 (provide
@@ -73,7 +74,7 @@
   (define-values (x y w h) (let ([b (frame-box f)]) (values (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
   (define steps (its 'outline '()))
   (cond
-    [(its 'chart) (paint-chart! g f x y w h)]
+    [(its 'chart) (paint-chart! g (its 'chart) x y w h)]
     [(its 'instead) (paint-instead! g (its 'instead) x y w h)]
     [(eq? (frame-kind f) 'table) (paint-table! g (first (flow-doc-blocks (frame-content f))) x y find)]
     [else
@@ -88,10 +89,6 @@
 (define (paint-words! g words color w h)
   (define t (set-blocks (list (plain-line words 20.0 color)) #:room w))
   (draw-set-text! g t 0 (/ (- h (set-text-height t)) 2) w))
-;; The place where a chart goes (rackmac#743): its frame's attrs have 'chart, the name of the part in the file that says what it is ("" when it
-;; has none). Until
-;; charts are read, a box with a word in it.
-(define (paint-chart! g f x y w h) (paint-instead! g (hash-ref (frame-attrs f) 'instead) x y w h))
 (define (paint-instead! g words x y w h)
   (define steps (box-steps w h))
   (fill-path! g "#0d000000" (path steps) x y)

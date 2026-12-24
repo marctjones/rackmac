@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/main.rkt" call-soon set-property! while-attached!)
          (only-in "../rally/draw.rkt" draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
-         (only-in "../rally/element.rkt" define-element element-data event-mods event-time event-type invalidate! key-event-key key-event? pointer-event-button
+         (only-in "../rally/element.rkt" define-element element-bounds element-data event-mods event-time event-type event-x event-y invalidate! key-event-key key-event? pointer-event-button
                   pointer-event? properties property run-callback! takes/c wheel-event-dx wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-flow/main.rkt" flow-loss-node flow-loss-what flow-loss-detail flow-text)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt"
@@ -15,7 +15,7 @@
 (define index/c exact-nonnegative-integer?)
 (provide
  (rename-out [presentation? slide-file?] [presentation-count slide-file-count]) shown-slides?
- slide-view slide-view-show! slide-view-find! slide-view-prepare! slide-thumb end-words
+ slide-view slide-view-show! slide-view-find! slide-view-prepare! slide-view-index slide-view-fit slide-view-shape-at slide-thumb end-words
  (contract-out
   [bytes->slide-file (-> bytes? (or/c string? presentation?))]        ; quick; or why it cannot be opened
   [slide-file->bytes (-> presentation? bytes?)]
@@ -30,13 +30,21 @@
   [shown-slide-hidden? (-> shown-slides? index/c boolean?)]             ; one that a talk leaves out
   [shown-slide-missing (-> shown-slides? index/c (listof string?))]     ; sentences for what it does not show
   [shown-slide-ratio (-> shown-slides? (and/c real? positive?))]        ; width by height
-  ;; A value whose text is the slide's, for Copy.
+  ;; For a change: its name in the file, which stays its own wherever it is moved; and the letters of its notes and of a shape, #f for no such shape.
+  [shown-slide-name (-> shown-slides? index/c string?)]
+  [shown-slide-notes-words (-> shown-slides? index/c string?)]
+  [shown-slide-words (-> shown-slides? index/c list? (or/c #f string?))]
+  [shown-slide-shape (-> shown-slides? index/c list? (or/c #f frame?))]
+  [shown-slides-changed! (-> shown-slides? shown-slides? void?)]        ; from one reading to the next: takes over the small pictures of slides that are the same
+  ;; A value whose text is the slide's, for Copy, and the slide's name from it, or from a name; #f for another value.
   [slide-selection (-> shown-slides? index/c any/c)]
+  [slide-selection-name (-> any/c (or/c #f string?))]
   ;; The first slide from this one on, itself too, whose text or notes have these words, and round from the end to the start; or #f.
   [shown-slides-search (->* (shown-slides? string? #:from index/c) (#:case? boolean? #:back? boolean?) (or/c #f index/c))]))
 ;; (slide-view shown #:index i #:find string #:case? boolean #:name string #:on-go (lambda (to) any)) -> the element that shows a slide as large as fits. to:
 ;; 'next, 'previous, 'first or 'last, as the keys and the wheel ask for. (slide-view-show! element i) shows another; (slide-view-find! element string case?)
-;; marks the words. #:ground, for a slide show: 'black, where the slide fills what there is and a click goes to the next one, or 'end, where it is over.
+;; marks the words. (slide-view-show! element i shown) shows one of another reading of the file. #:on-shape: is given the place of a shape whose words can be
+;; changed when it is clicked, and #f for a click elsewhere. #:ground, for a slide show: 'black, where the slide fills what there is and a click goes to the next one, or 'end, where it is over.
 ;; (slide-view-prepare! element i) has the pictures of the slide that comes after it ready.
 ;; (slide-thumb shown #:index i) -> a small one.
 
@@ -78,6 +86,22 @@
 (define (shown-slide-notes v i) (vector-ref (shown-slides-notes v) i))
 (define (shown-slide-hidden? v i) (and (hash-ref (slide-attrs (nth v i)) 'hidden? #f) #t))
 (define (shown-slide-missing v i) (hash-ref (shown-slides-missing v) (slide-id (nth v i)) '()))
+(define (shown-slide-name v i) (hash-ref (slide-attrs (nth v i)) 'part ""))       ; "" for one that is damaged
+(define (shown-slide-notes-words v i) (hash-ref (slide-attrs (nth v i)) 'notes-words ""))
+(define (shown-slide-shape v i place) (findf (lambda (f) (equal? (hash-ref (frame-attrs f) 'place #f) place)) (slide-frames (nth v i))))
+(define (shown-slide-words v i place) (let ([f (shown-slide-shape v i place)]) (and f (hash-ref (frame-attrs f) 'words))))
+(define (shown-slides-changed! old new)
+  (define-values (n places) (values (shown-slides-count new) (for/hash ([s (in-vector (shown-slides-slides old))] [i (in-naturals)]) (values (hash-ref (slide-attrs s) 'part i) i))))
+  (define small (shown-slides-small old))
+  (for ([i (in-range n)])
+    (define s (nth new i))
+    (define before (hash-ref places (hash-ref (slide-attrs s) 'part #f) #f))
+    (when (and before (looks-the-same? (nth old before) s))
+      (for ([(key kept) (in-hash small)] #:when (and (= (car key) before) (cdr kept))) (hash-set! (shown-slides-small new) (cons i (cdr key)) kept)))))
+;; But for its number, which changes when one before it comes or goes, and shows only where the slide says it.
+(define (looks-the-same? a b)
+  (define (rest-of s) (hash-remove (slide-attrs s) 'number))
+  (and (equal? (slide-frames a) (slide-frames b)) (equal? (rest-of a) (rest-of b))))
 (define (shown-slide-ratio v) (/ (shown-slides-width v) (shown-slides-height v)))
 
 (struct chosen-slide (shown index)
@@ -85,6 +109,8 @@
   [(define (present-title x) (format "Slide ~a" (add1 (chosen-slide-index x))))
    (define (present-text x) (shown-slide-text (chosen-slide-shown x) (chosen-slide-index x)))])
 (define (slide-selection v i) (chosen-slide v i))
+(define (slide-selection-name v)
+  (cond [(chosen-slide? v) (shown-slide-name (chosen-slide-shown v) (chosen-slide-index v))] [(string? v) v] [else #f]))
 
 (define (finder words case?) (regexp (string-append (if case? "" "(?i:") (regexp-quote words) (if case? "" ")"))))
 (define (shown-slides-search v words #:from from #:case? [case? #f] #:back? [back? #f])
@@ -125,11 +151,28 @@
   (define ground (property el 'ground))
   (when ground (fill-rect! g "#000000" 0 0 w h))
   (if (eq? ground 'end) (paint-words! g end-words "#c0c0c0" w h) (paint-fitted el g w h (if ground 0 usual-margin))))
+;; How many pixels a point of the slide is.
+(define (fit-of v w h margin) (min (/ (- w (* 2 margin)) (shown-slides-width v)) (/ (- h (* 2 margin)) (shown-slides-height v))))
+;; Where the slide is in an element so large: its left, its top, and the pixels a point; or three #f when there is no room for it.
+(define (slide-view-fit el w h)
+  (define v (property el 'shown))
+  (define fit (if v (fit-of v w h usual-margin) 0))
+  (if (positive? fit) (values (/ (- w (* fit (shown-slides-width v))) 2) (/ (- h (* fit (shown-slides-height v))) 2) fit) (values #f #f #f)))
+;; The place of the shape there whose words can be changed, the one drawn last, or #f.
+(define (slide-view-shape-at el x y)
+  (define b (element-bounds el))
+  (define-values (left top fit) (slide-view-fit el (rect-w b) (rect-h b)))
+  (define-values (px py) (if fit (values (/ (- x left) fit) (/ (- y top) fit)) (values -1 -1)))
+  (for/last ([f (in-list (slide-frames (nth (property el 'shown) (property el 'index))))]
+             #:when (hash-ref (frame-attrs f) 'place #f)
+             #:when (let ([r (frame-box f)]) (and (<= (rect-x r) px (+ (rect-x r) (rect-w r))) (<= (rect-y r) py (+ (rect-y r) (rect-h r))))))
+    (hash-ref (frame-attrs f) 'place)))
+
 (define (paint-fitted el g w h margin)
   (define v (property el 'shown))
   (define i (property el 'index))
   (when (and v (< i (shown-slides-count v)) (> w (* 2 margin)) (> h (* 2 margin)))
-    (define fit (min (/ (- w (* 2 margin)) (shown-slides-width v)) (/ (- h (* 2 margin)) (shown-slides-height v))))
+    (define fit (fit-of v w h margin))
     (define scale (gfx-backing-scale g))
     (define (whole n) (/ (round (* n scale)) scale))
     (define-values (its-w its-h) (values (whole (* fit (shown-slides-width v))) (whole (* fit (shown-slides-height v)))))
@@ -175,7 +218,8 @@
     ;; so that a click gives it the keyboard, and a right click opens the document's menu
     [(pointer-event? e)
      (and (eq? (event-type e) 'pointer-down) (eq? (pointer-event-button e) 'left)
-          (or (not (property el 'ground)) (go 'next)))]
+          (cond [(property el 'ground) (go 'next)]
+                [else (when (property el 'on-shape) (run-callback! el 'on-shape (slide-view-shape-at el (event-x e) (event-y e)))) #t]))]
     [else #f]))
 
 (define-element slide-canvas
@@ -184,6 +228,7 @@
                            [find "" paint #:contract string?]
                            [case? #f paint #:contract boolean?]
                            [ground #f paint #:contract (or/c #f 'black 'end)]
+                           [on-shape #f #:contract (or/c #f (takes/c (-> (or/c #f list?) any)))]
                            [on-go #f #:contract (or/c #f (takes/c (-> symbol? any)))])
   #:content 'shown
   #:intrinsic (lambda (_el) (size 60 60))      ; it takes the room it is given
@@ -193,25 +238,39 @@
   #:focusable? #t
   #:role 'image)
 
-(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-go on-go)
-  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-go on-go))
+(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-go on-go)
+  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-go on-go))
   (while-attached! el
     (lambda ()
-      (set-shown-slides-views! v (add1 (shown-slides-views v)))
-      (define stop
-        (slide-pictures-listen! (shown-slides-pictures v) el
-                                (lambda ()
-                                  (invalidate! el '(paint))
-                                  (again! v))))
+      (put! el 'stop (listen! el))
       (lambda ()
-        (stop)
-        (hash-remove! (element-data el) 'kept)
-        (set-shown-slides-views! v (sub1 (shown-slides-views v)))
-        (when (zero? (shown-slides-views v))
-          (hash-clear! (shown-slides-small v))
-          (set-shown-slides-waiting! v '())))))
+        ((its el 'stop void))
+        (hash-remove! (element-data el) 'stop)
+        (hash-remove! (element-data el) 'kept))))
   el)
-(define (slide-view-show! el i) (set-property! el 'index i))
+;; While it is in a window it hears of the pictures of what it shows.
+(define (listen! el)
+  (define v (property el 'shown))
+  (set-shown-slides-views! v (add1 (shown-slides-views v)))
+  (define stop
+    (slide-pictures-listen! (shown-slides-pictures v) el
+                            (lambda ()
+                              (invalidate! el '(paint))
+                              (again! v))))
+  (lambda ()
+    (stop)
+    (set-shown-slides-views! v (sub1 (shown-slides-views v)))
+    (when (zero? (shown-slides-views v))
+      (hash-clear! (shown-slides-small v))
+      (set-shown-slides-waiting! v '()))))
+(define (slide-view-show! el i [v (property el 'shown)])
+  (unless (eq? v (property el 'shown))
+    (define stop (its el 'stop #f))
+    (set-property! el 'index 0)          ; which every reading with a slide has
+    (set-property! el 'shown v)
+    (when stop (put! el 'stop (listen! el)) (stop)))
+  (set-property! el 'index i))
+(define (slide-view-index el) (property el 'index))
 (define (slide-view-prepare! el i)
   (define v (property el 'shown))
   (define pictures (shown-slides-pictures v))

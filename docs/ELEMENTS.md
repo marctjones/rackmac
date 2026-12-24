@@ -141,7 +141,7 @@ one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel'
 and zooms ([PICTURES.md](PICTURES.md)).
 
 `rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a PowerPoint file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
-`slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens ([SLIDES.md](SLIDES.md)).
+`slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens. `slide-file-with-words`, `slide-file-with-moved`, `slide-file-with-copied` and `slide-file-without` give the file after a change, or say why not, and `slide-editor` puts a box to type in over a shape ([SLIDES.md](SLIDES.md)).
 
 ### What a part adds to the window (#975)
 
