@@ -5,7 +5,7 @@
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/main.rkt" call-soon set-property! while-attached!)
-         (only-in "../rally/draw.rkt" draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
+         (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
          (only-in "../rally/element.rkt" define-element element-bounds element-data event-mods event-time event-type event-x event-y invalidate! key-event-key key-event? pointer-event-button
                   pointer-event? properties property run-callback! takes/c wheel-event-dx wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-flow/main.rkt" flow-loss-node flow-loss-what flow-loss-detail flow-text)
@@ -161,7 +161,7 @@
 ;; The place of the shape there whose words can be changed, the one drawn last, or #f.
 (define (slide-view-shape-at el x y)
   (define b (element-bounds el))
-  (define-values (left top fit) (slide-view-fit el (rect-w b) (rect-h b)))
+  (define-values (left top fit) (slide-view-fit el (bounds-w b) (bounds-h b)))
   (define-values (px py) (if fit (values (/ (- x left) fit) (/ (- y top) fit)) (values -1 -1)))
   (for/last ([f (in-list (slide-frames (nth (property el 'shown) (property el 'index))))]
              #:when (hash-ref (frame-attrs f) 'place #f)

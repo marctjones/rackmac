@@ -110,7 +110,7 @@
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
                  (handed (lambda (name . arguments)
-                           (define command (newest-entry (current-registry) 'command name))
+                           (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
                            (apply run-from-window! view name #:source 'key arguments)))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))

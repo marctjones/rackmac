@@ -71,6 +71,7 @@
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
                   #:on-leave (lambda () (when (signal-peek editing?) (edit-shape! #f)))))
 
+  (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
   (define thumb-height (/ thumb-width (shown-slide-ratio (now))))
   ;; a row goes by its place, and has the reading it was made for
   (define small
@@ -88,8 +89,7 @@
                                             #:actions '(move) #:within-window? #t))
                #:drop-row (row-drop #:over (lambda (e _r place) (and (dragged e) (not (eq? place 'on)) 'move))
                                     #:on-drop (lambda (e _action r place) (when r (move-to! (dragged e) (+ (car r) (if (eq? place 'after) 1 0))))))
-               #:on-select go!))
-  (define (delete!) (flush-all!) ((document-pane-run! p) 'slide-delete (name-now)))
+               #:on-select (lambda (r) (go! (car r)))))
   (define (dragged e) (let ([v (drag-data-value (drop-event-data e))]) (and (pair? v) (eq? (car v) 'slide) (index-of-name (now) (cdr v)) (cdr v))))
   (define (move-to! name before)
     (define from (index-of-name (now) name))
@@ -147,7 +147,7 @@
          (when (signal-peek editing?)
            (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
            (if words (writer-read! shape-writer words) (edit-shape! #f)))]
-        [else (open-notes!)])
+        [else (list-view-scroll-to! small to) (open-notes!)])
       ((document-pane-chosen! p) (slide-selection v to))))
   (while-attached! pane
     (lambda ()
@@ -155,12 +155,11 @@
       (tell! (signal-peek at))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
-      (define stops (list (signal-observe! at (lambda (i) (unless (= i (property-index)) (tell! i)))) (signal-observe! read read-again!)))
+      (define stops (list (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))
       (lambda ()
         (flush-all!)
         (for ([stop (in-list stops)]) (stop))
         (when (eq? (hash-ref starters name #f) start) (set! starters (hash-remove starters name))))))
-  (define (property-index) (slide-view-index large))
   pane)
 (define (index-of-name v name) (for/first ([i (in-range (shown-slides-count v))] #:when (equal? (shown-slide-name v i) name)) i))
 ;; The first slide that is not hidden; with none, the first.

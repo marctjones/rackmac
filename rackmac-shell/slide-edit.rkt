@@ -3,7 +3,7 @@
 ;; person types words where they stand on the slide.
 (require racket/contract/base
          (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-set! text-area)
-         (only-in "../rally/draw.rkt" font)
+         (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
          (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-descendants element-root-of event-type
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
@@ -100,7 +100,7 @@
 ;; About as large as the words on the slide are.
 (define (font-of large el frame)
   (define b (element-bounds el))
-  (define-values (_left _top fit) (slide-view-fit large (rect-w b) (rect-h b)))
+  (define-values (_left _top fit) (slide-view-fit large (bounds-w b) (bounds-h b)))
   (define blocks (flow-doc-blocks (frame-content frame)))
   (define points (if (pair? blocks) (hash-ref (node-attrs (car blocks)) 'size 18.0) 18.0))
   (font #:size (max 11 (min 72 (* (or fit 1) points)))))

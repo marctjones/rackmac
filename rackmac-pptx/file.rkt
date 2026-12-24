@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A PowerPoint file as a value: its bytes as they were read, and beside them the parts that were changed since. So a change makes a new value and
 ;; leaves the old one, taking it back is putting back the parts of before, and a file without changes is written as it was read (docs/SLIDES.md).
-(require racket/contract/base "../rackmac-docx/office-file.rkt" "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt")
+(require racket/contract/base "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
   [presentation? (-> any/c boolean?)]

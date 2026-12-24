@@ -60,7 +60,7 @@
           (cons "ppt/presentation.xml"
                 (format "<p:presentation ~a><p:sldIdLst>~a</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>" spaces
                         (string-append* (for/list ([_ (in-list slides)] [i (in-naturals 1)]) (format "<p:sldId id=\"~a\" r:id=\"s~a\"/>" (+ 255 i) i)))))
-          (cons "ppt/_rels/presentation.xml.rels" (apply relations (for/list ([_ (in-list slides)] [i (in-naturals 1)]) (list (format "s~a" i) "slide" (format "slides/slide~a.xml" i)))))
+          (cons "ppt/_rels/presentation.xml.rels" (apply relations '("m" "slideMaster" "slideMasters/slideMaster1.xml") (for/list ([_ (in-list slides)] [i (in-naturals 1)]) (list (format "s~a" i) "slide" (format "slides/slide~a.xml" i)))))
           (cons "ppt/theme/theme1.xml" theme)
           (cons "ppt/slideMasters/slideMaster1.xml" master)
           (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml")))
@@ -70,3 +70,12 @@
                (list (cons (format "ppt/slides/slide~a.xml" i) s)
                      (cons (format "ppt/slides/_rels/slide~a.xml.rels" i) (apply relations '("rId1" "slideLayout" "../slideLayouts/slideLayout1.xml") rels)))))
     more)))
+
+;; A chart's part: two red columns, of 1 and 4.
+(define bar-chart
+  (string-append "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><c:chart><c:plotArea><c:layout/>"
+                 "<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/><c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>"
+                 "<c:tx><c:strRef><c:f>x</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>Sales</c:v></c:pt></c:strCache></c:strRef></c:tx><c:spPr><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></c:spPr>"
+                 "<c:val><c:numRef><c:f>y</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"2\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>4</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>"
+                 "<c:gapWidth val=\"20\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart><c:catAx><c:axId val=\"1\"/><c:crossAx val=\"2\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:crossAx val=\"1\"/></c:valAx>"
+                 "</c:plotArea><c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>"))

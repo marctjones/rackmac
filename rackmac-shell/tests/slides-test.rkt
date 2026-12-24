@@ -6,8 +6,8 @@
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
          (only-in "../../rally/host/window.rkt" window-run-frame!)
-         (only-in "../../rally/test.rkt" click! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
-         (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form relations shape sheet solid words)
+         (only-in "../../rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type!)
+         (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
@@ -48,6 +48,18 @@
                                          (box 100 100 200 200) "</p:spPr></p:pic>")))
                #:rels '(("p" "image" "../media/a.png")) #:more (list (cons "ppt/media/a.png" (write-picture two)))))
   (check-equal? (color-at (drawn file #:picture two) 110 200) '(0 255 0)))
+
+(test-case "a chart is drawn in its place"
+  (define file
+    (deck-file (list (sld (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"5080000\" cy=\"3810000\"/></p:xfrm><a:graphic>"
+                                         "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/>"
+                                         "</a:graphicData></a:graphic></p:graphicFrame>")))
+               #:rels '(("c" "chart" "../charts/chart1.xml")) #:more (list (cons "ppt/charts/chart1.xml" bar-chart))))
+  (define p (drawn file))
+  (define (red-in? x y w h) (for*/or ([i (in-range x (+ x w) 5)] [j (in-range y (+ y h) 5)]) (equal? (color-at p i j) '(255 0 0))))
+  (check-true (red-in? 300 100 200 300) "the taller column, at the right")
+  (check-false (red-in? 100 100 200 100) "nothing above the lower one")
+  (check-false (red-in? 520 100 200 300) "nothing outside"))
 
 ;; ---- in the window ----------------------------------------------------------------------------------
 
@@ -215,7 +227,7 @@
   (check-true (unsaved? view))
   (headless-window-key! shell 'escape)
   (until "the slide to have the keyboard" (lambda () (eq? (focused) (large))))
-  (check-true (document-save! (file-of view)))
+  (document-save! (file-of view))
   (check-equal? (saved-titles) (titles))
   (check-false (unsaved? view))
   (check-equal? (faults) '()))
@@ -223,14 +235,14 @@
 (test-case "Undo takes the words back"
   (check-equal? (run! view 'undo) 'done)
   (check-equal? (run! view 'undo) 'done)
-  (until "the words of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks")))))
+  (check-true (until "the words of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))))
 
 (test-case "a slide is copied, moved and deleted, and the pane goes along"
   (define (do! name) (check-equal? (run! view name (slide-selection (slides-now) (at))) 'done))
   (do! 'slide-duplicate)
   (until "the copy" (lambda () (equal? (titles) '("Plan" "Plan" "Budget" "Thanks"))))
   (check-equal? (at) 1 "the copy shows")
-  (check-equal? (length (all-of 'slide-thumb)) 4)
+  (until "its small one" (lambda () (window-run-frame! shell) (= (length (all-of 'slide-thumb)) 4)))
   (do! 'slide-move-down)
   (until "the move" (lambda () (equal? (titles) '("Plan" "Budget" "Plan" "Thanks"))))
   (check-equal? (at) 2 "the slide that shows is still that one")
@@ -244,13 +256,29 @@
   (until "the slides of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
   (check-equal? (faults) '()))
 
+(test-case "a small slide is dragged to another place, and Delete takes out the one that shows"
+  (window-run-frame! shell)
+  (drag! (find shell #:role 'list-item #:name #rx"^1 ") (find shell #:role 'list-item #:name #rx"^3 "))
+  (until "the first to be further down" (lambda () (not (equal? (first (titles)) "Plan"))))
+  (check-equal? (run! view 'undo) 'done)
+  (until "the order of before" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (window-run-frame! shell)
+  (click! (find shell #:role 'list-item #:name #rx"^2 "))
+  (until "the second slide" (lambda () (= (at) 1)))
+  (headless-window-key! shell 'delete)
+  (until "it to be gone" (lambda () (equal? (titles) '("Plan" "Thanks"))))
+  (check-equal? (run! view 'undo) 'done)
+  (until "it to be back" (lambda () (equal? (titles) '("Plan" "Budget" "Thanks"))))
+  (click! (find shell #:role 'image #:name #rx"^Slide 2 of"))
+  (check-equal? (faults) '()))
+
 (test-case "notes are typed below the slide"
   (headless-window-key! shell 'home)
   (until "the first slide" (lambda () (= (at) 0)))
-  (click! (find shell #:name "Notes" #:role 'text-area))
+  (click! (find shell #:name "Notes" #:role 'text-input))
   (headless-window-type! shell "Oh. ")
   (until "the notes" (lambda () (regexp-match? #rx"Oh[.] " (shown-slide-notes-words (slides-now) 0))))
-  (check-true (document-save! (file-of view)))
+  (document-save! (file-of view))
   (check-equal? (shown-slide-notes-words (read-shown-slides (bytes->slide-file (file->bytes (build-path folder "talk.pptx")))) 0) (shown-slide-notes-words (slides-now) 0))
   (check-equal? (faults) '()))
 
