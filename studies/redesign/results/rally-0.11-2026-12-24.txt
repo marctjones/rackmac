@@ -1,7 +1,7 @@
 Rally 0.11 (fe119e6) against 0.10 (98e5b31), 2026-12-24. The quiet runs, at the end, are the ones to use; the first
 part was made while other work ran, and its slowdown of up to 1 ms a key was that work.
 Racket 9.3, Marc's Mac, RALLY_HOST=headless, no window, load 3.7 to 6.3. Milliseconds. By turns, each version with its own Skia library.
-0.10 is Rackmac at 0055c92, 0.11 is eeaba22. The runs vary by a factor of two within one version, so none of this settles anything.
+0.10 is Rackmac at 0055c92, 0.11 is eeaba22. In this first part the runs vary by a factor of two within one version, so it settles nothing.
 
 rackmac-shell/bench/editor.rkt, a key in the pane to the end of the frame: three runs of each, three rows a run, medians of 400 keys.
                          0.10  lowest, middle, highest    0.11
