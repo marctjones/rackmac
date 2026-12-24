@@ -19,6 +19,8 @@
   [bullets-of (-> bytes? string?)]
   [list-labels (-> bytes? list? (listof string?))]
   [new-docx (-> bytes?)]                   ; an empty document
+  ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
+  [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -52,6 +54,14 @@
                                "This file cannot be read. It is damaged, or it is not a Word document.")])
     (define t (docx->text (open-docx bytes)))
     (cons (word-text-string t) (word-text-settings t))))
+
+;; Changes that either of them has tracked count as accepted.
+(define (docx-compared earlier later author)
+  (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
+                  [exn:fail? (lambda (e)
+                               (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
+                               "These documents cannot be compared. One of them is damaged, or it is not a Word document.")])
+    (docx->bytes (compare-docx earlier later #:author author #:date (time-stamp)))))
 
 ;; Without the name of the procedure that Racket puts before a message.
 (define (sentence message)
