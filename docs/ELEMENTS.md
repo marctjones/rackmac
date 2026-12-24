@@ -12,7 +12,7 @@ A part shows something in the window in one of two ways, and each view gets a pl
 | `rackmac/editor` | `(view elements)` | The text view with its decorations, commands and document |
 
 A part that was not given `(view elements)` cannot require the last two: compiling it says why. No two libraries that a part can require give
-different things the same name, since the part language has no `only-in`.
+different things the same name, since the part language has no `only-in`. Nor does one of these take a name that the part language has from the kernel.
 
 ## 1. A view as data
 
@@ -32,15 +32,16 @@ different things the same name, since the part language has no `only-in`.
 - The view is described when it is first shown, after each event, and after `(view-changed! counter)`. Changes that come quickly are taken together, about a frame's worth at a time.
 - When `describe` fails, the view stays as it was, and the kernel reports the failure with the part's name.
 - One described view is shown in one place at a time.
-- A drag from a view may not carry files.
+- `drag-description` takes no `#:files`. A part that writes the description's value out by hand can still name a file (§7).
 
 ## 2. A view of elements
 
 `(register! 'view 'clock (element-view "Clock" (lambda () (canvas draw-clock))))`. The procedure makes the element, each time the view is put in a window.
 
-- **Everything runs on the window's thread**, since Rally takes changes there alone. From a command or `start-work`, use `signal-post!` or `call-soon`.
+- **Everything but one thing runs on the window's thread**, since Rally takes changes there alone. The exception is what a text view asks for completions, which Rally runs on a thread of its own.
+  It has the same limit, and is not among the part's four threads or its share of the processor. From a command or `start-work`, use `signal-post!` or `call-soon`.
 - **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
-- **It has the limit of a callback, but nothing can end it.** A call that took too long is reported when it returns, and after three in a minute the part is turned off. One that never returns holds the window.
+- **It has the limit of a callback, but nothing can end it.** A call that took too long is reported when it returns, and after three in a minute the part is turned off. One that never returns holds the window, or for completions that one thread, until the part ends.
   The memory it takes is not charged to the part.
 - **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
 
@@ -87,8 +88,9 @@ Every public name of `rally`, `rally/element`, `rally/draw` and `rally/editor` w
 | **They run a part's work on a thread that the part's limits do not reach** | `task-view`, `arriving-items`, `arriving-items?`, `arriving-items-state`, `items-fetch!`, `items-fetch-stop!`, `fetch-while-attached!`. A part has `start-work`, and tells its view with `signal-post!` |
 | **A developer's tools** | `open-inspector`, `element-sources`, `live-require`, `run-live`, `rally-reload!`, `reloadable`, `reloaded` and every `reloaded-…`, `define-once` |
 | **Only a new type of element needs them, and its layout and paint are called directly** (rally #412) | `define-element`, `define-control`, `define-properties`, `constructor-…`, `constructor?`, `control-procedure`, `element-type` and every `element-type-…`, `element-binding`, `element-data`, `element-inputs`, `element-style`, `inputs->element`, `same-inputs?`, `properties`, `property-source`, `in-flow-children`, `layout-child!`, `place-child!`, `relayout!`, `intrinsic-size`, `min-content-width`, `add-state!`, `remove-state!`, `set-state!`, `set-uncontrolled!`, `look-properties`, `resolve-look`, `moving-look`, `motion-phase`, `motion-value`, `press-behavior`, `hold-behavior`, `roving-behavior`, `roving-step`, `type-ahead-behavior`, `zoom-behavior`, every `text-input-…`, `draw-part!`, `draw-focus-ring!`, `ring-overflow`, `draw-progress!`, `draw-slider!`, `draw-split-pane!`, `draw-text-input!`, `drop-target-on-drop`, `drop-target-on-leave`, `drop-target-over`, `rows-arriving?`, `rows-changes!`, `rows-count`, `rows-index`, `rows-parent-index`, `rows-ref`, `rows-watch`, every `source-…`, `list-view-role`, `text-view-type` from `rally/element` (`rackmac/editor` has it), `transition-for`, `transition-value/c`, `record-field`, `form-entry-make`, `mod?`, `line-break-symbols` |
-| **They make events, which only the window does** | `make-key-event`, `make-text-event`, `make-pointer-event`, `make-wheel-event`, `make-focus-event`, `make-edit-event`, `make-gesture-event`, and the structs' own names (`key-event` and so on; the readers and predicates are passed on) |
+| **They make events, which only the window does** | `make-key-event`, `make-text-event`, `make-pointer-event`, `make-wheel-event`, `make-focus-event`, `make-edit-event`, `make-gesture-event`, `drop-event`, and the structs' own names (`key-event` and so on; the readers and predicates are passed on) |
 | **They let a part's code into a value that others handle** | `gen:items`, `gen:change`, `prop:interpolate` |
+| **The part language has that name from the kernel** | `text-type`, the element type, where the kernel's is a presentation type; `key-chord`, where the kernel's reads a key from a string |
 | **Contracts that no name passed on needs** | `device/c`, `edits/c`, `gesture-phase/c`, `gesture-type/c`, `overlay-kind/c`, `pressure/c`, `swipe-direction/c`, `takes/c`, `wheel-phase/c` |
 | **A library already has them**, or they are for Rally's own tests | From `rally/editor`: the names of `rackmac/text` and `rackmac/undo`; `rope-chunk-max`, `rope-chunk-min`, `rope-chunks`, `rope-depth`, `rope-leaf-count`, `rope-shared-ends`, `rope-invariant-errors`, `decoration-set-depth`, `decoration-set-invariant-errors` |
 
@@ -124,4 +126,6 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 - Nothing here was run. That the wrapped procedures work inside Rally's layout, that a grant taken back ends a view's threads, and what wrapping costs at a key are all settled by reading only.
 - A layout or paint procedure that raises, such as `canvas`'s, may reach Rally without going through its handler for callbacks.
 - A description that is malformed is reported by Rally's log, without the part's name.
+- A part that writes a description's value as a prefab structure can put a file's path into a drag. Then the program it is dropped on reads that file, if the person drags it there.
+- A procedure that is a transparent structure is taken for Rally's own, and is not wrapped. The part language cannot make one; a part with `(full)` can.
 - A packaged app cannot load the libraries yet, since they are found by their files' paths, like the part language (#939).
