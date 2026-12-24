@@ -34,7 +34,7 @@
   [struct menu-section ([title string?] [entries list?])]
   [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]
   [struct pane
-    ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c]
+    ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [zoom! (-> real? any)] [attach! (-> any/c any)])]
   [struct place
@@ -141,12 +141,12 @@
 ;; The document, the caret and what is undone are not in it: it shows what the signals say, and says what the person did. So one can
 ;; take the place of another at any time. All of it is for the window's thread.
 ;;
-;; view: its name, which a command finds as context-view. The next six are signals: text, an editor state without a history; selection, or #f;
-;; decorations, a list; font; wrap?; line-spacing. scroll: gives the place kept, or #f.
+;; view: its name, which a command finds as context-view. The next seven are signals: text, an editor state without a history; selection, or #f;
+;; decorations, a list; font; wrap?; line-spacing; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
 ;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
 ;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
 ;; Opaque, so that what is in it goes to the part as it is.
-(struct pane (view text selection decorations font wrap? line-spacing scroll edit! replace! selected! scrolled! zoom! attach!))
+(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 

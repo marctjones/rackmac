@@ -1,7 +1,7 @@
 # The simple Word editor: how it is built, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `eeaba22`). What is decided is in [DECISIONS.md](DECISIONS.md), entries 19, 20 and 25, and in
-[FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is built, run or measured yet.**
+[FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is tested or measured yet** (section 6).
 Where this differs from [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md), which was written before documents and undo left the core, this document holds._
 
 ## 1. What it is
@@ -25,15 +25,15 @@ requires nothing of Rally. Every value is plain data, which `rackmac/text` deman
 
 **3. The kind comes from a part, `rackmac-parts/word`.** Two doors are missing today:
 
-- `make-text-kind` always reads and writes UTF-8. It needs `#:decode` and `#:encode` for kinds whose value is a rich text and whose file is something else.
-  They run as the part. Their time limit has to be looked at: a long contract takes longer to read than a command may take.
-- A part cannot require `rackmac-docx`. It is offered as `rackmac/docx`, as `rackmac/editor` is, with only the functions that take and give bytes and plain data.
+- `make-text-kind` takes `#:decode` and `#:encode` for kinds whose value is a rich text and whose file is something else.
+  They run as the part, with the ten seconds and the 256 MiB that loading has. Whether that is enough for a long contract is to be measured.
+- A part cannot require `rackmac-docx`. It is offered as `rackmac/docx`, with only two functions, which take and give bytes and plain data (`rackmac-shell/docx.rkt`).
 
-**4. An unedited file is written back byte for byte.** `read-content` refuses a file that does not survive `encode` after `decode`, and the zip is written anew today (#798). The
-origin therefore holds the bytes as read and what they were read as. When text and properties are still equal to that, the bytes are the answer.
+**4. An unedited file is written back byte for byte.** The zip would be written anew otherwise (#798). The origin is the bytes as read and the value they gave, and the kernel
+compares: when text and properties are still equal to that, the bytes are the answer, and the part is not asked (`rackmac-kernel/private/document-files.rkt`). So `encode` only ever gets a document that differs, with the bytes of its file.
 
 **5. While there is only a reader, nothing can be typed.** The pane says so to the text view (`#:read-only?`), and a `change-filter` in the kind's scope refuses
-every change, so no command or other part can make one that Save could not write. To be checked first: what a person is told when a filter refuses.
+every change, so no command or other part can make one that Save could not write. Commands of the window's say that the document can be read and not changed; a part's own say that it has moved on.
 
 **6. Limits come before the reader** (#861): number of parts, size of one and of all when inflated, number and depth of elements; two parts of one name and a DOCTYPE are
 refused. The message is a plain sentence.
@@ -46,6 +46,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 |---|---|---|
 | Bold, italic, underline, strike, link, heading 1 to 6 | Rally's `bold` `italic` `underline` `strike` `link` `heading` | characters |
 | Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
+| A line break inside a paragraph | a "\n" too, with `word-break` `line`; the paragraph ends at the next one without it | the break |
 | Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
 | Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
@@ -83,6 +84,9 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Stopped on 2026-12-24 at 17:30 UTC, before any code**, for the Mac's restart. To go on: step 1, in `rackmac-docx/package.rkt` (`read-package` reads each part whole), `xml.rkt`
-(`bytes->xdoc`) and `numbering.rkt` (`numbering-labels`, the loop over paragraphs). `rackmac-docx/projection.rkt` has most of the walk that `text.rkt` needs. Step 1
-needs no Skia. Step 2 needs Rally's drawing library built from the pinned version: `nice cargo build --release --locked -j 2` in `rally/native/rally-skia`.
+**Steps 1 and 2 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+
+- Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
+- Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
+- To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
+- Next: step 3.

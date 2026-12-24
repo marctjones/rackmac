@@ -1,9 +1,10 @@
 # Replaceable services
 
 _Status: signed by the owner on 2026-12-21 (#875). Its one open question was decided the same day (#875, milestone Core 0). This is the specification of layer 1 of
-[ARCHITECTURE.md](ARCHITECTURE.md) §2.6: the parts of the editor that ship with Rackmac and that a person can
-replace while it runs. Nothing here is built yet. Binding names are this document's; where a kernel binding is named,
-`KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
+[ARCHITECTURE.md](ARCHITECTURE.md) §2.6, the parts of the editor that ship with Rackmac and that a person can
+replace while it runs. Since 2026-12-24 a provider is a part ([REDESIGN.md](REDESIGN.md) §3.2, §3.12), and there is no package `rackmac-services`: the shell declares the
+services that need a window, in the module that has the service's name (`rackmac-shell/picker.rkt`), and the kernel declares documents, history, settings and the clock. Explain and recording are not built.
+Binding names are this document's; where a kernel binding is named, `KERNEL.md` is the authority and wins if the two disagree. Presentation types and `gen:presentable` are specified in
 `PRESENTATIONS.md`; layers, consent and capabilities in `TRUST.md`._
 
 ## 1. What a service is
@@ -235,15 +236,8 @@ A provider sees everything its service sees: the keys provider sees every key ty
 names, note titles), the recovery provider every unsaved document. So the access is given for one service at a time, and the prompt says what its
 provider sees. In-process confinement protects against accidents, not against hostile code, and the prompt does not promise more.
 
-| Layer | May register a provider | May contribute entries to a service |
-|-------|-------------------------|-------------------------------------|
-| 0 Kernel | no (it has no providers) | n/a |
-| 1 Services | the defaults | yes |
-| 2 Trusted extensions (built-ins, own code, approved by name and hash) | yes | yes |
-| 3 Confined extensions | for the services it was given | yes, through capabilities: a matcher, a panel's view description, a status segment, menu items for its own commands |
-
-A confined extension names the service in its manifest and the person gives it the access, or not. Entries from confined
-code run under the same invoker as everything else, with the capabilities that code holds and no others.
+A part names the service in its manifest, `(provides (service picker))`, and the person allows it or not ([KERNEL.md](KERNEL.md) §9). Rackmac's own provider for each service is a shipped part or the
+window's program, and is there when nothing else answers. Entries of a part run under the same invoker as everything else, with the grants of that part.
 
 ## 6. What the kernel keeps, whatever is in the slots
 

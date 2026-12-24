@@ -6,9 +6,9 @@
 ;;     racket rackmac-docx/tests/bench.rkt          ; prints the numbers
 ;;     raco test rackmac-docx/tests/bench.rkt       ; asserts the budgets with a 3x margin
 (require racket/list racket/string rackunit
-         "../package.rkt" "../xml.rkt" "../model.rkt" "../revisions.rkt" "../styles.rkt" "../numbering.rkt"
+         "../package.rkt" "../xml.rkt" "../model.rkt" "../revisions.rkt" "../styles.rkt" "../numbering.rkt" "../text.rkt"
          "build.rkt")
-(provide run-bench)
+(provide run-bench run-text-bench)
 
 (define para
   (string-append
@@ -48,7 +48,19 @@
         'accept-all t-accept 'numbering t-number 'run-formatting t-format 'round-trip? same?
         'labels (hash-count labels) 'peak-mb (quotient (current-memory-use 'peak) 1048576)))
 
+;; Opening for the Word editor: about 200 pages, which is 400 kB of words, from bytes to a text with properties.
+(define (run-text-bench #:paragraphs [n 2000])
+  (define bytes0
+    (package->bytes (make-package (doc-xml (string-append (string-append* (for/list ([_ (in-range n)]) para)) "<w:sectPr/>"))
+                                  #:parts (list (cons "word/numbering.xml" numbering)))))
+  (collect-garbage)
+  (define-values (d t-open) (ms (lambda () (open-docx bytes0))))
+  (define-values (t t-text) (ms (lambda () (docx->text d))))
+  (hash 'characters (string-length (word-text-string t)) 'settings (length (word-text-settings t)) 'open t-open 'text t-text))
+
 (module+ main
+  (define t (run-text-bench))
+  (for ([k '(characters settings open text)]) (printf "200 pages, ~a: ~a\n" k (let ([v (hash-ref t k)]) (if (exact? v) v (exact-round* v)))))
   (define r (run-bench))
   (for ([k '(paragraphs xml-mb unzip open save reopen accept-all numbering run-formatting round-trip? labels peak-mb)])
     (printf "~a: ~a\n" k (let ([v (hash-ref r k)]) (if (real? v) (if (exact? v) v (exact-round* v)) v)))))

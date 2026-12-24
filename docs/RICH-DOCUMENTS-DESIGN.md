@@ -1,5 +1,7 @@
 # Rich documents (.docx, .odt, .pages): design
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) (2026-12-23) changes this page: the text, and not the file's model, is the open
 document, and tables with merged cells can be edited ([DECISIONS.md](DECISIONS.md), entries 19 and 20). Where the two disagree, that page wins._
 
@@ -9,7 +11,7 @@ OpenDocument and Pages documents natively, covering the formatting lawyers use m
 whether IBM's Docling could be the native format for human and AI collaboration. Adopting it reverses three standing
 decisions, whose text stands until the owner records the decisions there (§0, §10): [PRODUCT.md](PRODUCT.md)`:83`
 ("Not a Word replacement. No page layout, styles galleries, tracked changes or comments"),
-[DESIGN.md](../DESIGN.md)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
+DESIGN.md (git history)`:595` (in-app `.docx` editing "Not planned. Word for the web is the editor (decided)") and
 The old re-plan (line 344) (#225 "Word read, index, compare" in the icebox). Downstream it would change
 The old re-plan (line 98) (`import-docx` accepts tracked changes and drops comments) and the Assistant's rule that comments are
 never written into a file ([ASSISTANT-DESIGN.md](ASSISTANT-DESIGN.md)`:79-80` and `:131`), which exists only because
@@ -18,7 +20,7 @@ of PRODUCT.md:83. Owner decisions recorded here: build the `.docx` editor as Tra
 here are main's as of `db866ab`._
 
 **Status (2026-10-17).** This design follows the Shared foundations the owner approved on 2026-10-17
-([DESIGN.md](../DESIGN.md) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
+(DESIGN.md (git history) §1, "Shared foundations", main at `db866ab`) and does not repeat them: one owner per
 document (for a `.docx`, the core model), the bytes-first codec for load, save, detection and recovery, the names
 `document<%>` and `text-projection<%>`, one anchor, one patch library, one annotation model and native panel, one
 `author-name` setting, shared painting and the read-only-with-a-reason state, and who owns which shared file. Where

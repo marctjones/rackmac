@@ -132,7 +132,7 @@
   (define its (element-absolute-bounds text))
   (define (click-at x mods)
     (told (for ([type '(pointer-move pointer-down pointer-up)])
-            (root-pointer! (window-root shell) type (+ (rect-x its) x) (+ (rect-y its) (rect-y words) (/ (rect-h words) 2)) 'left #:mods mods))))
+            (root-pointer! (window-root shell) type (+ (rect-x its) x) (+ (rect-y its) (rect-y words) (/ (rect-h words) 2)) #:mods mods))))
   (define middle (+ (rect-x words) (/ (rect-w words) 2)))
   (check-equal? (click-at middle '()) '())
   (check-equal? (click-at middle (list (shortcut-mod))) '((open-url "https://example.com/a")))

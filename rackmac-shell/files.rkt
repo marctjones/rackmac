@@ -99,8 +99,8 @@
   (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
     (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
 
-;; What reading a file gives, before it is a document in the workspace.
-(struct content (kind value) #:transparent)
+;; What reading a file gives, before it is a document in the workspace. origin: see document-record.
+(struct content (kind value origin) #:transparent)
 (define (kind-for path)
   (define-values (_directory name _dir?) (split-path path))
   (define e (for/first ([e (in-list (registry-entries 'document-kind))]
@@ -111,12 +111,12 @@
 (define (read-content path)
   (define kind (kind-for path))
   (define bytes (read-file path))
-  (define value ((document-kind-decode kind) bytes #:source path))
-  (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? ((document-kind-encode kind) value) bytes))
+  (define-values (value origin) (read-document kind bytes path))
+  (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value origin) bytes))
     (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value))
+  (content (document-kind-name kind) value origin))
 (define (write-record! record path)
-  (save-file! path ((document-kind-encode (kind-named (document-record-kind record))) (document-record-value record))))
+  (save-file! path (document->bytes (kind-named (document-record-kind record)) (document-record-value record) (document-record-origin record))))
 (define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
 ;; Which content it is, of a record or of what stands in for one: the document's number and its version.
 (define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))
@@ -132,7 +132,7 @@
   (define old (view-record w view))
   (define number (call-service 'documents 'open (content-kind c) (content-value c)))
   (apply change-workspace!
-         (open-change number (and old (document-record-source old)))
+         (open-change number (and old (document-record-source old)) #:origin (content-origin c))
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
                                             #:modes (let ([v (view-of w view)]) (if v (view-state-modes v) '()))))
          (if old (list (close-change (document-record-ref old))) '()))
@@ -176,7 +176,7 @@
                       #:equal? eq?)
             #:read (lambda (path) (and (not (stood-in?)) (read-content path)))
             #:write write-record! #:same? same-content?
-            #:new (lambda () (content (document-kind-name kind) ((document-kind-empty kind))))
+            #:new (lambda () (content (document-kind-name kind) ((document-kind-empty kind)) #f))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (string-append "Untitled" (extension-of kind)) #:recovery application-name))
 ;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open

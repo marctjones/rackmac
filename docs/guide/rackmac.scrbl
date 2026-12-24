@@ -117,7 +117,7 @@ Which data structure to use for what, with examples, is in @tt{docs/DATA-IDIOMS.
  @item{Make the folder @tt{rackmac-parts/@italic{name}} with @tt{part.rktd} and @tt{main.rkt}. Its manifest is its approval, so ask for no more than it needs.}
  @item{If it takes over work that the shell does, the shell declares a service for it with @tt{make-service-slot}: a contract, a time limit, and a sentence that
        says what it is. What the two exchange is plain data, with its structs in @tt{rackmac-shell/entries.rkt}.}
- @item{Add its name to the list in @tt{rackmac-shell/start.rkt}.}
+ @item{Add its name to the list in @tt{rackmac-shell/start.rkt}, and to @tt{parts} in @tt{rackmac-parts/info.rkt}, so that @tt{raco} leaves it to the loader.}
  @item{@tt{raco make} does not compile a part. A mistake in one shows when it is loaded.}]
 
 @section{Building, and handing in}
@@ -134,8 +134,8 @@ The rest of the working rules are in @tt{docs/DEVELOPMENT.md}.
 To build these pages, and the kernel's manual:
 
 @verbatim{
-raco scribble --dest @italic{folder} docs/guide/parts.scrbl docs/guide/rackmac.scrbl
-racket -S . -l- raco scribble --dest @italic{folder} rackmac-kernel/scribblings/rackmac-kernel.scrbl
+raco scribble ++main-xref-in --dest @italic{folder} docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl
+racket -S . -l- raco scribble ++main-xref-in --dest @italic{folder} rackmac-kernel/scribblings/rackmac-kernel.scrbl
 }
 
 @section{Where to read on}

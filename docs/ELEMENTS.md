@@ -1,6 +1,6 @@
 # What parts draw with
 
-_Built on 2026-12-24 against Rally 0.10. It compiles; nothing was run or tested. The design is [REDESIGN.md](REDESIGN.md) §3.4, §3.5 and §3.9, and the kernel's
+_Built on 2026-12-24 against Rally 0.10, and on Rally 0.11 since the same day. It compiles on both; nothing was run or tested on 0.11. The design is [REDESIGN.md](REDESIGN.md) §3.4, §3.5 and §3.9, and the kernel's
 side is [KERNEL.md](KERNEL.md) §9.7. The code is `rackmac-elements/` and `rackmac-shell/views.rkt`._
 
 A part shows something in the window in one of two ways, and each view gets a place of its own that clips it.
@@ -34,6 +34,10 @@ different things the same name, since the part language has no `only-in`. Nor do
 - The view is described when it is first shown, after each event, and after `(view-changed! counter)`. Changes that come quickly are taken together, about a frame's worth at a time.
 - When `describe` fails, the view stays as it was, and the kernel reports the failure with the part's name.
 - One described view is shown in one place at a time.
+- **A view that a part registers is shown nowhere yet** (#975). The window shows the views that a provider gives, such as the picker's, and the panels of the shell's own.
+- **New with Rally 0.11:** an editor and a grid as data, `editor/data` and `grid/data`. The words of an editor are a `shared-text`, so that the person and the part can both change them: an event brings
+  `text-edited`, and `shared-text-take` puts it in. `text-selected` tells what is selected, `cells-edited` what was typed into a grid, and `cell-data` says how one cell is shown. All of `rally/describe.rkt`
+  is passed on but `plain-data?`, so these need nothing from Rackmac. They ask for no grant. Rackmac's own parts do not use them yet.
 - `drag-description` takes no `#:files`. A part that writes the description's value out by hand can still name a file (§7).
 
 ## 2. A view of elements
@@ -124,6 +128,9 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+
+`rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
+`(plain-docx string)` a new file. It takes and gives bytes, and never a path.
 
 ### What a part adds to the window (#975)
 

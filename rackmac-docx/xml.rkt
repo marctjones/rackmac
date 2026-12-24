@@ -87,8 +87,34 @@
 
 (define decl-rx #px"^\\s*<\\?xml\\s+(.*?)\\?>(\\s*)")
 
+;; Limits on what is read into a tree, which takes many times the room of its text (#861). A DOCTYPE is refused as well: no
+;; Office file has one, and it is where entities that expand are declared.
+(define max-characters (* 64 1024 1024))
+(define max-tags 2000000)
+(define max-depth 500)
+(define (refuse why) (raise-user-error (string-append "This file cannot be opened: " why)))
+
+;; One pass over the characters. A "/>" inside an attribute counts as an end, which only makes the depth too small.
+(define (check-size str)
+  (define n (string-length str))
+  (when (> n max-characters) (refuse "one of its parts is too large."))
+  (define (at i) (if (< i n) (string-ref str i) #\nul))
+  (for/fold ([tags 0] [depth 0] #:result (void)) ([c (in-string str)] [i (in-naturals)] #:when (memv c '(#\< #\/)))
+    (when (> tags max-tags) (refuse "one of its parts has too many elements."))
+    (when (> depth max-depth) (refuse "its elements are nested too deeply."))
+    (define next (at (add1 i)))
+    (cond
+      [(eqv? c #\/) (values tags (if (eqv? next #\>) (sub1 depth) depth))]
+      [(eqv? next #\/) (values (add1 tags) (sub1 depth))]
+      [(eqv? next #\?) (values tags depth)]
+      [(eqv? next #\!)
+       (when (eqv? (at (+ i 2)) #\D) (refuse "it has a document type declaration, which no Office file has."))
+       (values tags depth)]
+      [else (values (add1 tags) (add1 depth))])))
+
 (define (bytes->xdoc bs)
   (define-values (enc str) (decode-bytes bs))
+  (check-size str)
   (define m (regexp-match decl-rx str))
   (define d (parameterize ([read-comments #t] [collapse-whitespace #f])
               (read-xml (open-input-string str))))

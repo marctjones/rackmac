@@ -8,7 +8,7 @@
 ;; An element this module does not know is 'placeholder with its own name as the detail, never
 ;; dropped. The file keeps all of them byte for byte whatever their status.
 (require racket/list racket/string "xml.rkt")
-(provide classify-run-item classify-inline classify-block what-label what-status snippet text-in)
+(provide picture-in classify-run-item classify-inline classify-block what-label what-status snippet text-in)
 
 (define (local-name e) (let* ([s (symbol->string (x-name e))] [i (let loop ([k (sub1 (string-length s))]) (cond [(< k 0) #f] [(char=? (string-ref s k) #\:) k] [else (loop (sub1 k))]))])
                          (if i (substring s (add1 i)) s)))
@@ -54,6 +54,23 @@
   (cond [(has-text-box? e) (cons 'text-box (snippet (text-in e)))]
         [(find-desc e (named? "imagedata")) (cons 'image #f)]
         [else (cons 'vml-shape #f)]))
+
+;; The first picture in a w:drawing or w:pict: (list relationship-id width height description), the sizes in pixels or #f; or #f.
+(define (picture-in e)
+  (define blip (find-desc e (named? "blip")))
+  (define data (find-desc e (named? "imagedata")))
+  (define extent (find-desc e (named? "extent")))
+  (define about (find-desc e (named? "docPr")))
+  (define style (let ([s (find-desc e (named? "shape"))]) (or (and s (x-attr s 'style)) "")))
+  (define (emus name) (let ([n (and extent (string->number (or (x-attr extent name) "") 10))]) (and n (positive? n) (/ n 9525))))
+  (define (points name)
+    (define m (regexp-match (pregexp (string-append "(?:^|;)\\s*" name ":\\s*([0-9]+(?:[.][0-9]+)?)pt")) style))
+    (define n (and m (string->number (cadr m) 10 'number-or-false 'decimal-as-exact)))
+    (and n (positive? n) (* n 4/3)))
+  (cond
+    [(and blip (x-attr blip 'r:embed)) => (lambda (id) (list id (emus 'cx) (emus 'cy) (and about (x-attr about 'descr))))]
+    [(and data (x-attr data 'r:id)) => (lambda (id) (list id (points "width") (points "height") (x-attr data 'o:title)))]
+    [else #f]))
 
 ;; Run items the projection itself turns into text or handles (and those that never show) are not
 ;; classified: -> #f. Anything else -> (cons what detail).
