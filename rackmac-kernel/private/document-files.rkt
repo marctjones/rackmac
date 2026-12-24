@@ -13,10 +13,13 @@
     [(string? v) (raise-user-error v)]
     [else (raise-arguments-error 'read-document "the kind read something that is no value of its own" "kind" (document-kind-name kind))]))
 
+;; An encode of a kind that keeps its file may give a string as well: why the value cannot be written.
 (define (document->bytes kind value from)
   (define encode (document-kind-encode kind))
   (cond [(and from (same-value? value (origin-value from))) (origin-bytes from)]
-        [(document-kind-keeps-file? kind) (encode value (and from (origin-bytes from)))]
+        [(document-kind-keeps-file? kind)
+         (define made (encode value (and from (origin-bytes from))))
+         (if (string? made) (raise-user-error made) made)]
         [else (encode value)]))
 
 ;; Whether two values of a document are the same content, also when it was changed and changed back.

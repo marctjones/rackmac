@@ -337,6 +337,14 @@
     (not (and (x? it) (memq (x-name it) '(w:fldChar w:instrText w:delInstrText))))))
 
 (define (insert-into-kids kids o items)
+  (define us (measure-kids kids '()))
+  (define-values (kind at inner) (locate us o))
+  (define inside (and (eq? kind 'inside) (unit-v (list-ref us at))))
+  (if (and (wrap? inside) (null? (unit-before (list-ref us at))))
+      ;; in the words of a link, which stays one
+      (append (take kids at) (list (struct-copy wrap inside [kids (insert-into-kids (wrap-kids inside) inner items)])) (drop kids (add1 at)))
+      (insert-between-kids kids o items)))
+(define (insert-between-kids kids o items)
   (define-values (L R split?) (cut-kids kids '() o))
   (cond
     [(and split? (pair? L) (run? (last L)) (pair? R) (run? (car R)))

@@ -1,0 +1,145 @@
+#lang rackmac/part
+;; What a change of a Word document's text becomes before it is made. What is typed looks like what is before it, a new paragraph is like
+;; the one it came from, and what cannot be written back into the file stays as it is: so nobody finds out at Save that something is lost.
+;;
+;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
+;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
+;; is typed in a field, or in words that a tracked change has deleted.
+(require racket/list racket/string rackmac/documents rackmac/text)
+(provide typed paragraph-end changeable?)
+
+;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
+(define (typed e document)
+  (define change (edit-change e))
+  (define asked (if (document-change? change) (document-change-edits change) '()))
+  (cond
+    ;; what Undo puts back was there before; a command for formatting puts in no text
+    [(or (null? asked) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
+    [else
+     (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
+     (and (pair? allowed) (dressed document allowed))]))
+
+;; ---- places -----------------------------------------------------------------------------------------
+
+(define (said-at document place) (property-set-at (document-properties document) place))
+(define (size document) (rope-length (document-text document)))
+(define (line-start text place) (rope-line->offset text (rope-offset->line text place)))
+
+;; Where the break is that ends the paragraph a place is in, or #f after the last one.
+(define (paragraph-end document place)
+  (define text (document-text document))
+  (define end (rope-line-end text (rope-offset->line text place)))
+  (cond [(= end (rope-length text)) #f]
+        [(eq? (hash-ref (said-at document end) 'word-break #f) 'line) (paragraph-end document (add1 end))]
+        [else end]))
+(define (changeable? document end) (and end (hash-ref (said-at document end) 'word-paragraph #f) #t))
+
+;; Whether the paragraph that ends here and the one after it can become one.
+(define (joins? document end)
+  (define next (and (< (add1 end) (size document)) (paragraph-end document (add1 end))))
+  (define (ends place) (hash-ref (said-at document place) 'ends #f))
+  (and next (changeable? document end) (changeable? document next)
+       (if (ends end)
+           (and (eq? (ends end) 'cell-paragraph) (memq (ends next) '(cell-paragraph cell)) #t)
+           (not (ends next)))))
+
+(define (ranges-in document from to keys) (filter (lambda (p) (memq (third p) keys)) (property-set-in (document-properties document) from to)))
+(define (fields-in document from to) (ranges-in document from to '(word-field)))
+
+;; ---- what of an edit can be done ----------------------------------------------------------------------
+
+;; An edit as those that may be made of it, in order. The text goes where the edit began.
+(define (allowed-edits document one)
+  (define-values (from to) (values (first one) (second one)))
+  (define string (plain (third one)))
+  (define gone (deletable document from to))
+  (define n (size document))
+  (define at-end? (and (= from n) (> n 0) (not (paragraph-end document from))))
+  (define here (paragraph-end document (if at-end? (sub1 n) from)))
+  (define takes-text?
+    (and (changeable? document here)
+         (for/and ([f (in-list (ranges-in document (max 0 (sub1 from)) (min n (add1 from)) '(word-field deleted)))]) (not (< (first f) from (second f))))))
+  (cond
+    [(string=? string "") (for/list ([g (in-list gone)]) (list (car g) (cdr g) ""))]
+    [(not takes-text?) '()]
+    ;; below the last paragraph there is none to type in, so it is a new one
+    [at-end? (list (list n n (if (string-suffix? string "\n") string (string-append string "\n"))))]
+    [(and (pair? gone) (= (car (first gone)) from))
+     (cons (list from (cdr (first gone)) string) (for/list ([g (in-list (rest gone))]) (list (car g) (cdr g) "")))]
+    [else (cons (list from from string) (for/list ([g (in-list gone)]) (list (car g) (cdr g) "")))]))
+
+;; Without what a Word file cannot have in it as a letter: the marks that stand for objects, and control characters.
+(define (plain s) (regexp-replace* #px"[\u0000-\u0008\u000b-\u001f\uFFFC\uFFFE\uFFFF]" (regexp-replace* #px"\r\n?" s "\n") ""))
+
+;; The stretches of from..to that can be taken away, as (from . to), none touching the next.
+(define (deletable document from to)
+  (let loop ([at from] [stretches '()])
+    (define end (and (< at to) (paragraph-end document at)))
+    (cond
+      [(>= at to) (reverse stretches)]
+      [(not (changeable? document end)) (if end (loop (add1 end) stretches) (reverse stretches))]
+      [else
+       (define words (without-parts-of-fields document at (min end to)))
+       (define break (if (and (< end to) (joins? document end)) (list (cons end (add1 end))) '()))
+       (loop (add1 end) (for/fold ([all stretches]) ([s (in-list (append words break))]) (with-stretch all s)))])))
+(define (with-stretch stretches s)
+  (cond [(= (car s) (cdr s)) stretches]
+        [(and (pair? stretches) (= (cdr (first stretches)) (car s))) (cons (cons (car (first stretches)) (cdr s)) (rest stretches))]
+        [else (cons s stretches)]))
+(define (without-parts-of-fields document from to)
+  (define cut (filter (lambda (f) (or (< (first f) from) (> (second f) to))) (fields-in document from to)))
+  (for/fold ([left (list (cons from to))]) ([f (in-list cut)])
+    (append* (for/list ([s (in-list left)])
+               (list (cons (car s) (max (car s) (min (cdr s) (first f)))) (cons (min (cdr s) (max (car s) (second f))) (cdr s)))))))
+
+;; ---- how the new text looks ---------------------------------------------------------------------------
+
+(define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
+;; What is said of one paragraph or one place, and not of what is typed beside it.
+(define of-its-own '(word-paragraph word-break word-object word-moved inserted deleted ends column-span row-span fill column-widths))
+
+(define (dressed document edits)
+  (define properties (document-properties document))
+  (define n (size document))
+  (define-values (sets removals _shift)
+    (for/fold ([sets '()] [removals '()] [shift 0]) ([e (in-list edits)])
+      (define-values (from to string) (values (first e) (second e) (third e)))
+      (define-values (more less) (if (string=? string "") (values '() '()) (look-of document properties n from to string (+ from shift))))
+      (values (append more sets) (append less removals) (+ shift (- (string-length string) (- to from))))))
+  (text-change document edits #:set sets #:remove removals))
+
+;; The settings and removals for a string that goes in at `at` of the new text. A property is the string's by itself only where a range
+;; goes on at both sides of it.
+(define (look-of document properties n from to string at)
+  (define end (or (paragraph-end document (min from (sub1 n))) (sub1 n)))
+  (define its-break (or (paragraph-end document (min to (sub1 n))) end))      ; the one that is left when two are joined
+  (define of-paragraph (property-set-at properties its-break))
+  (define beside
+    (property-set-at properties
+                     (cond [(and (> from (line-start (document-text document) from)) (< from n)) (sub1 from)]
+                           [(< to its-break) to]
+                           [else its-break])))
+  (define around
+    (for/fold ([h (hash)]) ([p (in-list (property-set-in properties (max 0 (sub1 from)) (min n (add1 to))))] #:when (and (< (first p) from) (> (second p) to)))
+      (hash-set h (third p) (fourth p))))
+  (define level (hash-ref of-paragraph 'word-outline #f))
+  (define of-letters
+    (let ([h (for/hash ([k (in-list letters)] #:when (hash-ref beside k #f)) (values k (hash-ref beside k)))]) (if level (hash-set h 'heading level) h)))
+  (define of-break
+    (hash-set (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v)) 'word-paragraph 'new))
+  (define of-this-break
+    (if (memq (hash-ref of-paragraph 'ends #f) '(cell cell-paragraph)) (hash-set of-break 'ends 'cell-paragraph) of-break))
+  (define (differences a b wanted all?)
+    (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
+            (for/list ([k (in-hash-keys around)]
+                       #:unless (hash-has-key? wanted k)
+                       #:when (or (memq k of-its-own) (memq k letters) (eq? k 'heading) (and all? (not (pair? k)))))
+              (list a b k))))
+  (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
+    (define after (+ at (string-length (first lines))))
+    (define-values (s1 r1) (if (= at after) (values '() '()) (differences at after of-letters #f)))
+    (cond
+      [(null? (rest lines)) (values (append s1 sets) (append r1 removals))]
+      [else
+       (define-values (s2 r2) (differences after (add1 after) of-this-break #t))
+       (loop (rest lines) (add1 after) (append s2 s1 sets) (append r2 r1 removals))])))

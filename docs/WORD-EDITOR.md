@@ -32,8 +32,11 @@ requires nothing of Rally. Every value is plain data, which `rackmac/text` deman
 **4. An unedited file is written back byte for byte.** The zip would be written anew otherwise (#798). The origin is the bytes as read and the value they gave, and the kernel
 compares: when text and properties are still equal to that, the bytes are the answer, and the part is not asked (`rackmac-kernel/private/document-files.rkt`). So `encode` only ever gets a document that differs, with the bytes of its file.
 
-**5. While there is only a reader, nothing can be typed.** The pane says so to the text view (`#:read-only?`), and a `change-filter` in the kind's scope refuses
-every change, so no command or other part can make one that Save could not write. Commands of the window's say that the document can be read and not changed; a part's own say that it has moved on.
+**5. What cannot be saved cannot be typed.** A `change-filter` in the kind's scope (`rackmac-parts/word/typing.rkt`) sees every change before it is made. It gives new text the look of the
+text round it, and leaves as they are: the structure of tables, content controls, tables in cells, parts of fields, and all of a document that is signed, restricted or set to track changes (until step 6).
+
+**5a. A save changes the file's own paragraphs** (`rackmac-docx/write.rkt`). The text is compared with what the file gives when it is read, and only the difference is done, to the XML that is there. So
+pictures, notes, bookmarks and unknown elements stay in a paragraph that was typed in. The result is read again, and unless its words are exactly those on the screen nothing is written and the person is told.
 
 **6. Limits come before the reader** (#861): number of parts, size of one and of all when inflated, number and depth of elements; two parts of one name and a DOCTYPE are
 refused. The message is a plain sentence.
@@ -84,11 +87,13 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 to 3 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+**Steps 1 to 3 and the first half of step 4 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
 - Step 3: pictures (PNG, JPEG, GIF and BMP; others are named), shaded paragraphs, and the panel Comments (`rackmac-shell/comments.rkt`) with comments and footnotes. A part gives them as
   `text-notes`, for any kind of document. Borders round paragraphs wait for Rally (rally#477). One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
-- Next: step 4.
+- Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
+  the thread that writes the copies of unsaved work too. For a long file that is to be measured.
+- Next: the second half of step 4: styles and headings, lists, and numbers that follow. Until then a new item shows the number of the one it was made from; the file has it right.
