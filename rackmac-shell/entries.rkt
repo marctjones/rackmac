@@ -2,7 +2,7 @@
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
-         (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt"
+         (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
          (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value))
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
@@ -10,10 +10,10 @@
 (define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
-;; How a setting is changed: on or off, a whole number in a range, one of some values with their names, or a button of its own, which is
+;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or a button of its own, which is
 ;; given the Settings window.
 (define control/c
-  (or/c 'switch
+  (or/c 'switch 'text
         (list/c 'number exact-integer? exact-integer?)
         (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
         (list/c 'button string? (-> any/c any))))
@@ -43,7 +43,8 @@
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
-  [struct margin-note ([title string?] [words string?] [position exact-nonnegative-integer?])]
+  [struct margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c #f string?)])]
+  [margin-note-type presentation-type?]
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
@@ -182,10 +183,14 @@
 (struct document-link (from to target words) #:transparent)
 
 ;; Something said about a place of a document, beside its text: a comment, or a footnote's words. title: who said it and when, or which
-;; note it is. The value of its rows in the panel Comments: a command takes it, and as text it is all of it.
-(struct margin-note (title words position)
+;; note it is. name: what its part knows it by, so that a command of the part's can tell which one it was given, or #f. The value of its rows in the
+;; panel Comments: a command takes it, and as text it is all of it.
+(struct margin-note (title words position name)
   #:transparent
   #:methods gen:presentable [(define (present-text n) (string-append (margin-note-title n) ": " (margin-note-words n)))])
+(define-presentation-type margin-note
+  #:contract margin-note? #:noun "comment" #:default 'go-to-note #:examples (list (margin-note "A. Doe" "Is this realistic?" 0 #f))
+  #:doc "A comment or a footnote of the document in front.")
 
 ;; A row that is not simply the value it stands for: what the services `outline` and `folders` answer with, and what the value of any
 ;; panel may have among its parts. cells: its words, the title first. value: what commands are given for it, or #f for the row itself.

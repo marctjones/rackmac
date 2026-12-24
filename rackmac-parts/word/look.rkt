@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
-(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text)
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt")
 (provide word-look word-pictures headings notes)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
@@ -78,7 +78,7 @@
       [(word-object) (if (shows-picture? value) '() (object from value))]     ; word-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
-      [else (if (pair? key) (style from to commented 2) '())]))      ; (comment . id)
+      [else (if (and (pair? key) (not (resolved? value))) (style from to commented 2) '())]))      ; (comment . id)
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
   (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
 
@@ -162,19 +162,24 @@
 
 ;; ---- beside the text --------------------------------------------------------------------------------
 
-;; (list title words place) for each comment, footnote and endnote, in the order of their places.
+;; (list title words place name) for each comment, footnote and endnote, in the order of their places; what answers a comment is right
+;; after it. name: the id of a comment.
 (define (notes document)
-  (for*/list ([p (in-list (property-set->list (document-properties document)))]
-              [said (in-value (note-of (third p) (fourth p)))]
-              #:when said)
-    (append said (list (first p)))))
-(define (note-of key value)
-  (cond
-    [(pair? key)       ; (comment . id): who, when and the words
-     (define when (second value))
-     (define who (or (first value) "Comment"))
-     (list (if (and (string? when) (>= (string-length when) 10)) (string-append who ", " (substring when 0 10)) who) (third value))]
-    [(and (eq? key 'word-object) (memq (first value) '(footnote endnote)))
-     (define detail (third value))
-     (list (string-append (if (eq? (first value) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail))]
-    [else #f]))
+  (define all (comments-of document))
+  (define comments (append* (for/list ([c (in-list (sort all < #:key comment-from))] #:unless (comment-parent c)) (thread-of all c))))
+  (define notes
+    (for*/list ([p (in-list (property-set->list (document-properties document)))]
+                #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))))
+      (define detail (third (fourth p)))
+      (list (string-append (if (eq? (first (fourth p)) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail) (first p) #f)))
+  ;; an answer has the place of its comment, and the sort leaves it after that
+  (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
+  (sort (append (for/list ([c (in-list comments)])
+                  (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
+                notes)
+        < #:key third))
+(define (title-of c)
+  (define time (comment-time c))
+  (string-append (if (comment-parent c) "Reply: " "") (or (comment-author c) "Comment")
+                 (if (and (string? time) (>= (string-length time) 10)) (string-append ", " (substring time 0 10)) "")
+                 (if (and (comment-done? c) (not (comment-parent c))) " (resolved)" "")))

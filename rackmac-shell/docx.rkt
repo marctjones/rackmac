@@ -18,9 +18,16 @@
   [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
   [bullets-of (-> bytes? string?)]
   [list-labels (-> bytes? list? (listof string?))]
-  [new-docx (-> bytes?)]))                 ; an empty document
+  [new-docx (-> bytes?)]                   ; an empty document
+  [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
+;; Now, as Word writes it for a comment or a change: the time where the person is, though it ends as one of Greenwich would.
+(define (time-stamp)
+  (define d (seconds->date (current-seconds)))
+  (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
+  (string->immutable-string
+   (format "~a-~a-~aT~a:~a:~aZ" (date-year d) (two (date-month d)) (two (date-day d)) (two (date-hour d)) (two (date-minute d)) (two (date-second d)))))
 
 ;; The definitions of a file are read once, for as long as somebody has its bytes.
 (define definitions (make-weak-hasheq))
