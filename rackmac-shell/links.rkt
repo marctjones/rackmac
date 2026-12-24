@@ -32,7 +32,11 @@
 
 (define (link-in-view w view position)
   (define record (view-record w view))
-  (for/or ([e (in-list (if record (resolve-every 'text-links (chain-at w view)) '()))]) ((entry-value e) record position)))
+  (for/or ([e (in-list (if record (resolve-every 'text-links (chain-at w view)) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link))))
+;; A command that a link names is run as if the person had chosen it, so it can only be one of the part that found the link.
+(define (own-command? link e w view)
+  (or (not (command-link? link))
+      (let ([c (resolve 'command (command-link-command link) (chain-at w view))]) (and c (eq? (entry-owner c) (entry-owner e))))))
 
 ;; ---- where a target leads -----------------------------------------------------------------------------
 
@@ -99,6 +103,8 @@
 
 ;; On the window's thread, as all below.
 (define (follow! view link)
+  (if (command-link? link) (void (apply run-from-window! view (command-link-command link) (command-link-arguments link))) (follow-target! view link)))
+(define (follow-target! view link)
   (define record (view-record (signal-peek workspace-signal) view))
   (define place (link-place (document-link-target link) (and record (document-record-source record))))
   (define (go!)
