@@ -60,6 +60,7 @@
 
 (define (ended!)
   (finished!)
+  (drop-copies-from-before!)
   (when next-run
     (define (given port) (and (file-stream-port? port) port))
     (define-values (_program out in errors)
