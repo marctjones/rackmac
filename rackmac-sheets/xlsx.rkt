@@ -16,7 +16,7 @@
 
 ;; tabs: of the sheets that show. Two are equal when their files are.
 (struct workbook (bytes tabs date1904?) #:transparent)
-;; path: the part's name in the package, or #f. kind: 'sheet, or 'chart for a sheet that is one chart.
+;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet.
 (struct tab (name path kind) #:transparent)
 (define (workbook-names w) (map tab-name (workbook-tabs w)))
 
@@ -84,7 +84,7 @@
                #:unless (member (x-attr e 'state "visible") '("hidden" "veryHidden")))
       (define id (for/first ([a (in-list (list 'r:id 'id))] #:when (x-attr e a)) (x-attr e a)))
       (define r (hash-ref relations (or id "") #f))
-      (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "worksheet")) 'sheet 'chart))))
+      (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "chartsheet")) 'chart 'sheet))))
   (when (null? tabs) (refuse "it has no sheets."))
   (workbook (bytes->immutable-bytes bytes) tabs (for/or ([e (in-list (named root "workbookPr"))]) (true? (x-attr e 'date1904)))))
 (define (workbook-part bytes)
@@ -156,6 +156,7 @@
 (define last-row 1048576)
 (define last-column 16384)
 (define max-merges 50000)
+(define max-column-groups 1000)      ; what a sheet says of its columns; each may be of all of them
 ;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher.
 (define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
 (define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
@@ -170,6 +171,7 @@
   (define-values (width height frozen-rows frozen-columns hide-rest?) (values 9.140625 15 0 0 #f))
   (define merged '())
   (define merge-count 0)
+  (define column-count 0)
   (define notes '())
   (define (note! words) (unless (member words notes) (set! notes (cons words notes))))
   ;; of the cell that is being read
@@ -221,7 +223,8 @@
           [id (set! in id)]))
   (define (open-column! from to)
     (define-values (first last) (values (index-of from to #"min") (index-of from to #"max")))
-    (when (and first last (<= 1 first last))
+    (set! column-count (add1 column-count))
+    (when (and first last (<= 1 first last) (<= column-count max-column-groups))
       (define w (number-of from to #"width"))
       (define style (index-of from to #"style"))
       (define hidden? (or (flag? from to #"hidden") (eqv? w 0)))
@@ -315,7 +318,7 @@
   (define turned (reverse all))
   (if (for/and ([a (in-list turned)] [b (in-list (if (null? turned) '() (cdr turned)))]) (< (key a) (key b)))
       turned
-      (remove-duplicates (sort turned < #:key key) = #:key key)))
+      (remove-duplicates (sort turned < #:key key) eqv? #:key key)))      ; = would compare each with each
 (define (membership v) (define h (for/hasheqv ([x (in-vector v)]) (values x #t))) (lambda (x) (hash-ref h x #f)))
 ;; Two merged ranges never overlap in what Excel writes, and a grid relies on it. In a damaged file the one that begins first is kept.
 (define (apart all)
