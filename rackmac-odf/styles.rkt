@@ -9,6 +9,7 @@
   [read-styles (-> office-file? (or/c #f x?) (or/c #f x?) (values styles? styles?))]      ; of content.xml: its automatic styles and its fonts
   [styles-root (-> styles? (or/c #f x?))]                    ; of styles.xml
   [style-look (-> styles? string? (or/c #f string?) hash?)]  ; family and name; #f for the default of the family
+  [look-over (-> styles? hash? string? string? hash?)]       ; a look with a style of this family and name put over it, as for some letters of a paragraph
   [style-chain (-> styles? string? (or/c #f string?) (listof x?))]      ; the style and those it is based on, the nearest first
   [style-named (-> styles? symbol? string? (or/c #f x?))]    ; another element by its own name and its style:name, or draw:name, such as a list style
   [said (-> hash? symbol? symbol? (or/c #f string?))]        ; in a look: a kind of properties and one of them
@@ -55,6 +56,7 @@
                (define default (hash-ref (styles-defaults st) family #f))
                (for/fold ([look (hasheq)]) ([e (in-list (append (if default (list default) '()) (reverse (style-chain st family name))))])
                  (over look e)))))
+(define (look-over st look family name) (for/fold ([look look]) ([e (in-list (reverse (style-chain st family name)))]) (over look e)))
 (define (over look e)
   (for/fold ([look look]) ([p (in-list (x-elements e))] #:when (regexp-match? #rx"^style:.*-properties$" (symbol->string (x-name p))))
     (hash-set look (x-name p)
@@ -68,6 +70,8 @@
                    (cond [(not part) (hash-set its name v)] [before (hash-set its name (format "~apt" (exact->inexact (* part before))))] [else its])]
                   ;; the later of the two ways to name a font holds, and so does the later of all sides at once and one side
                   [(style:font-name) (hash-set (hash-remove its 'fo:font-family) name v)]
+                  ;; a colour of its own is no longer the window's
+                  [(fo:color) (hash-set (if (x-attr p 'style:use-window-font-color) its (hash-remove its 'style:use-window-font-color)) name v)]
                   [(fo:font-family) (if (x-attr p 'style:font-name) its (hash-set (hash-remove its 'style:font-name) name v))]
                   [(fo:border fo:padding fo:margin)
                    (for/fold ([its (hash-set its name v)]) ([side (in-list '(left right top bottom))])

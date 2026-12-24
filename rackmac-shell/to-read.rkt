@@ -11,12 +11,13 @@
   ;; or #f.
   [struct format-to-read ([name symbol?] [files (listof string?)] [doc string?] [empty bytes?] [why-not (-> bytes? (or/c #f string?))]
                           [read (-> bytes? any/c)] [now (-> bytes? any/c)])]
-  [sheets-to-read (listof format-to-read?)]))      ; read gives a list of sheets
+  [sheets-to-read (listof format-to-read?)]      ; read gives a list of sheets
+  [texts-to-read (listof format-to-read?)]))     ; read gives (cons string settings), as read-docx does (docx.rkt), and is called as the file opens
 
 (struct format-to-read (name files doc empty why-not read now))
 
-;; read: bytes -> what is in the file, or exn:fail:user. It is kept for as long as somebody has the bytes. An exn:fail that is no exn:fail:user is a damaged file.
-(define (made name files doc empty check read)
+;; read: bytes -> what is in the file, or exn:fail:user. It is kept for as long as somebody has the bytes, if keep?. An exn:fail that is no exn:fail:user is a damaged file.
+(define (made name files doc empty check read #:keep? [keep? #t])
   (define kept (make-weak-hasheq))
   (define (now bytes) (let ([e (hash-ref kept bytes #f)]) (and e (ephemeron-value e))))
   (format-to-read name files doc (bytes->immutable-bytes empty)
@@ -27,10 +28,13 @@
                                    #f)))
                   (kernels-own (lambda (bytes)
                                  (or (now bytes)
-                                     (elsewhere name (lambda () (let ([v (read bytes)]) (hash-set! kept bytes (make-ephemeron bytes v)) v))))))
+                                     (elsewhere name (lambda () (let ([v (read bytes)]) (when keep? (hash-set! kept bytes (make-ephemeron bytes v))) v))))))
                   now))
 
 (define sheets-to-read
   (list (made 'open-sheets '("*.ods" "*.ots") "An OpenDocument spreadsheet, as LibreOffice writes it: sheets of cells, to read."
               (empty-odf-bytes 'sheets) (lambda (bytes) (open-odf bytes 'sheets)) read-odf-sheets)
         (made 'old-excel '("*.xls" "*.xlt") "An Excel file from before 2007: sheets of cells, to read." (empty-xls-bytes) check-xls read-xls)))
+(define texts-to-read
+  (list (made 'open-text '("*.odt" "*.ott") "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, to read." #:keep? #f
+              (empty-odf-bytes 'text) (lambda (bytes) (open-odf bytes 'text)) odt->text)))
