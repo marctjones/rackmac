@@ -7,15 +7,32 @@ Windows and Linux are equal targets; today Rackmac is built and tested on macOS 
 palette, tabs, and a live, redefinable core: extend or reshape the app with ordinary Racket
 code, no plugin API to learn beyond `#lang rackmac`. See [DESIGN.md](DESIGN.md) for the full
 design, [docs/PRODUCT.md](docs/PRODUCT.md) ("The interface") for the visual design and
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how to contribute. This file covers what is built.
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how to contribute.
 
 ## Run
 
-The app described here is the old core, which runs from the tag `old-core`: `git checkout old-core`, then
-`git submodule update --init`. On `develop` it does not compile, and its replacement is being built:
-`racket rackmac-shell/main.rkt [file ...]` opens, edits and saves plain text in tabs, and does nothing else yet.
+From the repository, on your own settings:
 
-    git clone --recurse-submodules https://github.com/marctjones/rackmac.git   # rally/ is a submodule
+    racket rackmac-shell/main.rkt
+
+A file may follow, and `--safe` before it starts Rackmac with only its own parts. This is a notes editor: Markdown as source or
+formatted, in tabs with a folder panel; Find, undo, saving and recovery after a crash; a palette of every command; and commands and
+parts of your own, approved and loaded while it runs.
+
+Once after cloning, and again after a pull that moves `rally/`, get and build what it needs (Racket 9.3 and Rust's `cargo`):
+
+    git submodule update --init
+    cargo build --release --manifest-path rally/native/rally-skia/Cargo.toml
+    raco make rackmac-shell/main.rkt
+
+When a part keeps Rackmac from starting properly, it comes up in safe mode by itself, at the latest at the third start. There the Parts window
+turns the part off. Stop (Cmd+. on a Mac) ends a command that does not end.
+
+## The old core
+
+The rest of this file describes the old core, which runs from the tag `old-core`: `git checkout old-core`, then
+`git submodule update --init`. On `develop` it does not compile.
+
     racket main.rkt [file ...]
     raco test tests            # 1,000+ tests; none opens a dialog or waits for a click
 

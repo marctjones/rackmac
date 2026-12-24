@@ -297,9 +297,11 @@
   (cond
     [(or (not e) (set-aside? name e)) (apply (or fallback f) args)]
     [else
-     (define start (current-inexact-monotonic-milliseconds))
+     ;; the collector's time is nobody's fault, so it does not count (#958)
+     (define (clock) (- (current-inexact-monotonic-milliseconds) (current-gc-milliseconds)))
+     (define start (clock))
      (define outcome (with-handlers ([exn:fail? (lambda (x) x)]) (call-with-values (lambda () (if kept? (parameterize ([current-provenance from]) (apply f args)) (apply f args))) list)))
-     (define late? (> (- (current-inexact-monotonic-milliseconds) start) (service-slot-deadline slot)))
+     (define late? (> (- (clock) start) (service-slot-deadline slot)))
      ;; A refusal is an answer, such as that there is no such document, and no failure of the provider's.
      (define failed? (and (exn? outcome) (not (exn:fail:kernel:refused? outcome))))
      (cond

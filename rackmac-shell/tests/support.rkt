@@ -2,7 +2,7 @@
 ;; What the shell's tests share: Rackmac started without a window, on Rally's headless host; a person who answers what is asked; and
 ;; parts that provide a service badly. isolated.rkt comes first.
 (require "isolated.rkt" rackunit compiler/find-exe racket/file racket/list racket/path racket/port racket/runtime-path racket/treelist
-         (only-in "../../rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! signal-peek)
+         (only-in "../../rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! screens signal-peek)
          (only-in "../../rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt" (only-in "../commands.rkt") (only-in "../kinds/markdown.rkt"))
@@ -14,6 +14,7 @@
 
 ;; Once in a process, since the kernel has one home.
 (define (start-shell! #:safe? [safe? #f])
+  (void (screens))   ; starts the headless host: until then what other threads tell the window waits
   (keep-settings! application-name)
   (void (start-parts! #:file (build-path person "kernel.rktd") #:kept-in (build-path person "kept") #:safe? safe?))
   (load-settings!))

@@ -1023,7 +1023,11 @@ What a command will ask for, in words, for the palette.
 @defproc[(access-to-run [r registry?] [names (listof symbol?)] [o owner?]) (or/c 'anyone request?)]{
 What an entry that runs the commands of these @racket[names] takes of @racket[o]: @racket['anyone] when each is its own, declared
 @racket[#:open?] or one that it was given, and else the request to call the first that is none of these. A name that nobody has registered yet is not its own. For the @racket[#:access] of a kind whose entries name
-commands, such as a menu item.}
+commands, such as a menu item.
+
+@examples[#:eval ev
+(access-to-run (current-registry) '(shout) (entry-owner (registry-lookup 'command 'shout)))
+]}
 
 @defproc[(commands-for [ctx context?] [values (listof presented?)]) (listof command?)]{
 The commands that can be used on values on screen, for a context menu: those with a
@@ -1677,6 +1681,13 @@ has no grant for views of elements.
 
 @examples[#:eval ev
 (call-window (lambda () (+ 1 2)))
+]}
+
+@defproc[(kernels-own [proc procedure?]) procedure?]{
+For what the program gives a part to call: a procedure that does the same, and runs as the kernel and not as the part that calls it.
+
+@examples[#:eval ev
+((kernels-own add1) 1)
 ]}
 
 @defproc[(call-view [make procedure?]) any]{

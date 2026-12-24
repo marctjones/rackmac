@@ -52,6 +52,8 @@
     (cond
       [(string? r) (check-true (library-ok? r) who)]
       [(inside? r text-dir) (void)]
+      ;; A part's text library requires only the text package, and the kinds of document that parts define are made of its values.
+      [(and (inside? r (build-path package-dir "part")) (equal? (name-of r) "text")) (check-not-false (member (name-of p) '("part" "part-kind")) who)]
       ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt and part-doors.rkt.
       [(inside? r (build-path package-dir "part")) (check-equal? (name-of p) "part" who)]
       [else

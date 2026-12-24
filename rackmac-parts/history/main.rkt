@@ -19,7 +19,8 @@
           [(cell-swap! cell now (if new (hash-set now number new) (hash-remove now number))) new]
           [else (update! number f)]))
 
-  ;; A commit after a gap waits for the others: they are in the documents' log.
+  ;; A commit after a gap waits for the others: they are in the documents' log. So does the first one heard, which need not be the
+  ;; first one made.
   (define (hear c)
     (define number (commit-document c))
     (define version (commit-version c))
@@ -27,9 +28,9 @@
      (cond
        [(not (commit-after c)) (update! number (lambda (_) #f))]
        [else
-        (update! number (lambda (p)
-                          (cond [(not p) (record-commit (past-from (sub1 version)) c)]
-                                [(<= version (past-version p)) p]
+        (update! number (lambda (known)
+                          (define p (or known (past-from 0)))
+                          (cond [(<= version (past-version p)) p]
                                 [(= version (add1 (past-version p))) (record-commit p c)]
                                 [else (catch-up p number)])))])))
 
@@ -44,10 +45,9 @@
   (define (now-and-past d)
     (define s (call-service 'documents 'read d))
     (define number (snapshot-document s))
-    (values s (update! number (lambda (p)
-                                (cond [(not p) (past-from (snapshot-version s))]
-                                      [(< (past-version p) (snapshot-version s)) (catch-up p number)]
-                                      [else p])))))
+    (values s (update! number (lambda (known)
+                                (define p (or known (past-from 0)))
+                                (if (< (past-version p) (snapshot-version s)) (catch-up p number) p)))))
 
   (define (move d purpose)
     (check-caller d 'commit-one)

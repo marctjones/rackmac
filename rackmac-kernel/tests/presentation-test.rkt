@@ -21,7 +21,9 @@
   (for ([e (in-list (registry-entries 'document-kind))]) (check-kind (entry-value e))))
 
 (test-case "every registered presentation type: its examples show, and its parent takes them"
-  (for ([e (in-list (registry-entries 'presentation-type))])
+  (for ([e (in-list (registry-entries 'presentation-type))]
+        ;; only a service, or a person's choice of a file, can make a value of these
+        #:unless (memq (entry-key e) '(document-handle file-to-read file-to-write folder-to-read folder-to-write)))
     (define t (entry-value e))
     (check-true (pair? (presentation-type-examples t)) (symbol->string (entry-key e)))
     (for ([x (in-list (presentation-type-examples t))])

@@ -53,7 +53,12 @@
   (define number (call-service 'documents 'open kind (if (string? value) (text value) value)))
   (when source (know! number (lambda (r) (struct-copy document-record r [source source]))))
   number)
-(define (close! number) (call-service 'documents 'close number))
+;; The number of the workspace's version goes up at this too, by more than what the document counted for in it.
+(define (close! number)
+  (define version (version-now number))
+  (call-service 'documents 'close number)
+  (define w (unbox the-window))
+  (set-box! the-window (struct-copy window w [changes (+ (window-changes w) version 2)])))
 (define (open-view! number id #:selection [selection #f])
   (change-window! #:views (hash-set (window-views (unbox the-window)) id (make-view-state number #:selection selection)) #:focus id))
 (define (value-now number) (snapshot-value (call-service 'documents 'read number)))

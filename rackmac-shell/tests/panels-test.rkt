@@ -3,7 +3,7 @@
 ;; Off screen, on Rally's headless host, with a clipboard in memory.
 (require "isolated.rkt" rackunit racket/file racket/list
          (only-in "../../rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
-                  request-clipboard signal-peek)
+                  request-clipboard screens signal-peek)
          (only-in "../../rally/element.rkt" element-descendants root-focus!)
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root make-headless run-host-step!)
          (only-in "../../rally/item-source.rkt" rows-count)
@@ -11,7 +11,7 @@
 
 ;; The rows are drawn by a part.
 (define home (make-temporary-directory))
-(void (start-parts! #:file (build-path home "kernel.rktd") #:kept-in (build-path home "parts")))
+(void (screens) (start-parts! #:file (build-path home "kernel.rktd") #:kept-in (build-path home "parts")))
 
 (define-presentation-type test-fruit
   #:contract string? #:noun "fruit" #:default 'eat-fruit #:examples '("Apple") #:doc "A fruit.")
@@ -26,8 +26,9 @@
 ;; The panel off screen with the focus in its rows, and those.
 (define (open-fruits)
   (define pane (panel-pane 'fruits #:on-open void))
-  (define rows (findf list-view? (element-descendants pane)))
   (define hl (make-headless pane #:width 240 #:height 300))
+  (headless-frame! hl)
+  (define rows (findf list-view? (element-descendants pane)))
   (root-focus! (headless-root hl) rows)
   (panel-focused! 'fruits)
   (headless-frame! hl)

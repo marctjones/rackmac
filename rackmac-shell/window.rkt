@@ -23,12 +23,16 @@
   (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))
 ;; A panel's part may have ended while it shows.
 (define (panel-name id) (let ([p (panel-named id)]) (if p (panel-title p) (symbol->string id))))
-(define the-dock
-  (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
-        #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (document-set-tab-title files id))))
-        #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! the-dock view))) (pane id)))
-        #:on-edit (lambda (edit) (dock-edited! edit))
-        #:on-focus-pane (lambda (id) (focused! id))))
+;; Each window has its own, since an element is in one window for good.
+(define the-dock #f)   ; the newest window's
+(define (new-dock)
+  (define its
+    (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
+          #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (document-set-tab-title files id))))
+          #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! its view))) (pane id)))
+          #:on-edit dock-edited!
+          #:on-focus-pane focused!))
+  its)
 (define (dock-edited! edit)
   (cond
     [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (document-set-close! files (dock-close-edit-pane edit))]
@@ -41,7 +45,7 @@
 (define (focus-document!)
   (call-soon (lambda ()
                (define view (workspace-focus (workspace-now)))
-               (when view (dock-focus-pane! the-dock view)))))
+               (when (and view the-dock) (dock-focus-pane! the-dock view)))))
 (void (signal-observe! (signal-map workspace-focus workspace-signal) (lambda (_) (focus-document!))))
 
 ;; ---- the documents' actions -------------------------------------------------------------------------
@@ -66,6 +70,7 @@
     [(and shell (not (window-closed? shell))) (window-to-front! shell)]
     [else
      (keep-session!)
+     (set! the-dock (new-dock))
      (set! shell
            (open-document-set-window files (hear-stop! (tell-input-observers!
                                             (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)

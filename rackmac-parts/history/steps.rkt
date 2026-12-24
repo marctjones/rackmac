@@ -48,7 +48,8 @@
        (for*/or ([a (in-list (change-places back))] [b (in-list (change-places change))])
          (and (<= (car a) (cdr b)) (<= (car b) (cdr a))))))
 
-;; Newest first. A group of steps is one.
+;; What Undo would take back, newest first. A group of steps is one. Those before the one that Undo takes have nothing left to
+;; do, such as what a command had changed when it was stopped.
 (define (step-labels p)
   (define h (past-history p))
-  (for/list ([id (in-list (history-steps h))]) (or (history-node-label h id) "Change")))
+  (for/list ([id (in-list (or (memv (history-undo-step h) (history-steps h)) '()))]) (or (history-node-label h id) "Change")))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The documents and history parts through their services: changes, undo as a model, taking a run back, and a kind that is no text.
 (require rackunit racket/file racket/list racket/runtime-path racket/string rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
-         "../../rackmac-kernel/part/documents.rkt" (only-in "../../rackmac-kernel/private/ambient.rkt" current-provenance provenance)
+         "../../rackmac-kernel/part/documents.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" text-change) (only-in "../../rally/rally-text/main.rkt" gen:change))
 
 (define (edit-of number at s #:base [base (version-now number)])
@@ -87,16 +87,14 @@
 
 ;; ---- steps of typing ------------------------------------------------------------------------------
 
-;; Typing at a time that the test says, in milliseconds.
-(define (type-at! number at s time)
-  (parameterize ([current-provenance (provenance 'kernel #f time #f)])
-    (insert! number at s #:note (hasheq 'typing? #t 'label "Typing"))))
+(define (type-at! number at s) (insert! number at s #:note (hasheq 'typing? #t 'label "Typing")))
 
 (test-case "typing without a pause is one step, and a pause begins another"
   (define d (open! ""))
-  (type-at! d 0 "a" 1000)
-  (type-at! d 1 "b" 1500)
-  (type-at! d 2 "c" 2001)
+  (type-at! d 0 "a")
+  (type-at! d 1 "b")
+  (sleep 0.6)
+  (type-at! d 2 "c")
   (check-equal? (undo-steps d) '("Typing" "Typing"))
   (undo! d)
   (check-equal? (text-now d) "ab")
@@ -107,8 +105,8 @@
 
 (test-case "typing in another place is a step of its own, without a pause too"
   (define d (open! "0123456789"))
-  (type-at! d 0 "a" 1000)
-  (type-at! d 11 "b" 1001)
+  (type-at! d 0 "a")
+  (type-at! d 11 "b")
   (undo! d)
   (check-equal? (text-now d) "a0123456789"))
 

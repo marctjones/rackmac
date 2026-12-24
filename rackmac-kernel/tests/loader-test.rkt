@@ -36,7 +36,7 @@
 ;; ---- manifests ------------------------------------------------------------------------------------
 
 (test-case "a manifest is read, and what is wrong names its field"
-  (define (wrong-field . fields)
+  (define (wrong-field fields)
     (with-handlers ([exn:fail:rackmac:part? exn:fail:rackmac:part-field])
       (read-part-manifest (apply part-folder 'm fields '((provide start) (define (start grants) 1))))
       #f))
@@ -57,7 +57,7 @@
   (define (greeter title)
     (part-folder 'greeter '() '(provide start)
                  `(define (start grants)
-                    (register! 'command 'greet (make-command 'greet (lambda (ctx) "hello") #:title ,title #:help "Greets.")))))
+                    (register! 'command 'greet (make-command 'greet (lambda (ctx) (void)) #:title ,title #:help "Greets.")))))
   (for ([title '("Hi" "Yo")])
     (define p (load! (greeter title)))
     (check-equal? (list (owner-id (part-owner p)) (owner-from (part-owner p))) '(greeter installed))
@@ -91,7 +91,7 @@
   (define other (load! (part-folder 'other '() '(provide start) '(define (start grants) 1))))
   (define folder (part-folder 'late '() '(provide start) '(define (start grants) 1)))
   (define-values (_a s1) (with-part 'sneaky (lambda () (load-part! folder) (void))))
-  (check-regexp-match #rx"may not load a part" (second s1))
+  (check-regexp-match #rx"was not given access to" (second s1))
   (define-values (_b s2) (with-part 'bully (lambda () (end-part! other))))
   (check-regexp-match #rx"may not unload" (second s2))
   (check-false (part-ended? other))
@@ -118,7 +118,7 @@
 
 ;; ---- names that are someone's (#936, #937) --------------------------------------------------------
 
-(define-command (kernel-save) #:title "Save" #:help "The kernel's own." "saved")
+(define-command (kernel-save) #:title "Save" #:help "The kernel's own." (void))
 
 (test-case "another's name takes the grant to replace it, in a narrower scope too"
   (define (taker id needs scope)
@@ -146,12 +146,12 @@
   (refused #rx"was not given .call .command kernel-save.." (load! (part-doing 'binder '(register! 'key-binding (key-chord "Mod+S") (invocation-template 'kernel-save '())))))
   (refused #rx"was not given .documents read." (load! (part-doing 'listener '(register! 'change-listener 'all (lambda (c) c)))))
   (refused #rx"was not given .documents change." (load! (part-doing 'filter '(register! 'change-filter 'all (lambda (e value) #f)))))
-  (refused #rx"only the kernel does" (load! (part-doing 'definer '(register! 'service-slot 'mine 1)))))
+  (refused #rx"only the kernel does" (load! (part-doing 'definer '(register! 'workspace-source 'mine (lambda () 1))))))
 
 ;; ---- commands, and one document (#919) ------------------------------------------------------------
 
 (test-case "a part runs another's command only with the grant, or when it is open to anyone"
-  (define-command (anyones) #:title "Anyone's" #:help "Open." "open")
+  (define-command (anyones) #:title "Anyone's" #:help "Open." (void))
   (define (runner id needs)
     (part-folder id `((needs ,@needs)) '(provide start)
                  '(define (start grants)
@@ -286,7 +286,7 @@
   (undo! ref)
   (check-equal? (now) #"5")
   (end-part! p)
-  (refused #rx"no kind of document named count" (now)))
+  (refused #rx"counting is not loaded" (now)))
 
 ;; ---- one thread loads the kernel (#923) -----------------------------------------------------------
 

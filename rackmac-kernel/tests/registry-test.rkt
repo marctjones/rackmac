@@ -148,7 +148,8 @@
   (check-equal? (text-now ref) "ab")
   (check-equal? (length (unbox heard)) 2)
   (check-equal? (unbox heard) '(2 1))
-  (check-true (pair? (reports-about 'ear)))
+  ;; It is no part, so the report is the provider's, about the listener.
+  (check-true (for/or ([r (in-list (recent-reports 20))]) (eq? (report-subject r) 'ear)))
   (unload o))
 
 (test-case "listeners that answer each other for ever are ended"

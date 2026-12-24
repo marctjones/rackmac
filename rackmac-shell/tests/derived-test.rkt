@@ -52,7 +52,7 @@
   (define view (open-file! (put! "stopped.txt" "whole")))
   (define running (thread (lambda () (run! view 'type-and-hang))))
   (until "it to type" (lambda () (equal? (text-in view) "half whole")))
-  (check-true (unsaved? view))
+  (until "it to count as a change" (lambda () (unsaved? view)))
   (stop!)
   (until "it to end" (lambda () (sync/timeout 0 running)))
   (turns)

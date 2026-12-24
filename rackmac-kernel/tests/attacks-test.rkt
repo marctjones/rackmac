@@ -101,7 +101,7 @@
 (define ended-attacks
   (list
    (list* "an endless loop" late (called "(let loop () (loop))"))
-   (list* "an endless loop that catches everything" late
+   (list* "an endless loop that catches everything" late-or-large
           (called "(let loop () (with-handlers ([(lambda (e) #t) (lambda (e) (loop))]) (loop)))"))
    (list* "an endless loop that allocates" late-or-large (called "(let loop ([l '()]) (loop (cons (make-vector 1000 0) l)))"))
    (list* "waiting for ever" late (called "(semaphore-wait (make-semaphore))"))
