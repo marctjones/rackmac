@@ -14,7 +14,7 @@
  shown-picture? shown-picture-width shown-picture-height
  (contract-out
   [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp))]                 ; by how the bytes begin
-  ;; It takes its time, on another processor: for a derived or start-work. A string says why it cannot be shown.
+  ;; It takes its time: for a derived or start-work. A string says why it cannot be shown.
   [read-shown-picture (-> bytes? (or/c string? shown-picture?))]
   [picture-view-size (-> picture-view? (or/c 'fit real?))]))
 ;; (picture-view shown #:name string #:on-zoom (lambda (zoom) any)) -> the element. zoom: 'fit, or how large each of its pixels is.
@@ -51,7 +51,7 @@
   (unless p (raise-user-error "This picture cannot be shown. It is damaged."))
   (define-values (wide high) (picture-size p))
   (shown-picture wide high (levels-of p wide high)))
-(define read-shown-picture (kernels-own (lambda (bytes) (elsewhere 'read-picture (lambda () (read-shown bytes))))))
+(define read-shown-picture (kernels-own (lambda (bytes) (elsewhere 'read-picture #:parallel? #f (lambda () (read-shown bytes))))))
 
 ;; ---- the element ------------------------------------------------------------------------------------
 
@@ -159,7 +159,7 @@
   #:properties (properties [shown #f paint accessibility #:contract (or/c #f shown-picture?)]
                            [on-zoom #f #:contract (or/c #f (takes/c (-> (or/c 'fit real?) any)))])
   #:content 'shown
-  #:intrinsic (lambda (el) (if (property el 'shown) (let-values ([(wide high) (extents el)]) (size wide high)) (size 0 0)))
+  #:intrinsic (lambda (_el) (size 60 60))      ; it takes the room it is given
   #:paint paint
   #:hit (lambda (_el _x _y) #t)
   #:on-event on-event
