@@ -384,6 +384,19 @@ reported before anything is built on it.
 of key components and check if we need things to be in core for performance" (12:47 UTC), and "Yes" (12:51 UTC) to "may I adopt the design and start
 building? That includes the small trial programs and timings, and only built-in parts and your own code drawing custom controls for now."
 
+## 23. What a part runs in is called a compartment (2026-12-24)
+
+**Decision.** The thing that keeps a part to what it was given is called a **compartment**, in the documents, in the code and in a part's manifest,
+`(compartment language)`. It replaces "wall", which entry 22 and the first versions of [REDESIGN.md](REDESIGN.md) used. There are three kinds: inside
+Racket, a place, and a sandboxed process.
+
+**Reason.** The owner asked for a better name than "wall". Each part runs in its own compartment and reaches only what it was given; Hardened JavaScript
+uses the word for much the same thing. "Sandbox" would promise more than the kind inside Racket can keep, so it is kept for the system's own sandbox round
+a process.
+
+**Where.** The project chat, 2026-12-24: the owner's "Is there a better name then wall?" (13:16 UTC), and "Update design" (13:23 UTC) to the answer that
+proposed "compartment".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

@@ -155,7 +155,7 @@ contains a crash, not an attacker. The sandbox for a child process comes later, 
 code you do not trust cannot be run safely, and Rackmac does not offer to.
 
 Here Rackmac differs from the Hurd, on purpose. There each part is a process, and the messages between them cost time. Rackmac keeps the shape, contracts and access, and puts
-the wall only where it earns its cost. Since parts talk through contracts and immutable values, one can move behind a wall later.
+a process of its own only where it earns its cost. Since parts talk through contracts and immutable values, one can move into a process later.
 
 **A restart keeps your work**, because documents, undo and settings are in the kernel's value. A part loses only what it kept to itself, such as which rows were open.
 

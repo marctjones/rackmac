@@ -1,4 +1,4 @@
-# Rackmac from scratch: parts, grants, walls and one text
+# Rackmac from scratch: parts, grants, compartments and one text
 
 _**Adopted by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entry 22), as written on 2026-12-23 and revised on 2026-12-24. Nothing here is built, run
 or measured yet. It was asked for as a rethink "from scratch", with no backward compatibility and no part of the current design protected. The other
@@ -24,17 +24,18 @@ FREEDOM-AND-TEXT, RICH-TEXT-DESIGN and RALLY-REVIEW. Read in part: TRUST (§2, �
 - **The idea stays.** Everything is an immutable value that can be shown as text, and changes only through one recorded step. A design from the goals
   arrives there again (section 6).
 - **The layers of trust go.** In their place are three things: a **part** (a piece of code with a list of what it may do), a **grant** (one item of that list,
-  as a value), and a **wall** (how strongly the part is kept to its list). **The wall, in plain words:** whatever stops a part from reaching or breaking what it was not
-  given. An operating system does it by giving each program its own memory. Rackmac has three, from light to strong: inside Racket, where a part can name
-  only the modules and values it was handed and has its own thread and memory limit; a Racket place, which shares no objects; and a separate sandboxed
-  process (3.5). There is one kind of part. The picker we ship, a file of Marc's and a stranger's
+  as a value), and a **compartment** (what the part runs in, which keeps it to its list). **A compartment, in plain words:** each part runs in its own, and from inside it
+  the part reaches only what it was given and can break nothing outside. An operating system does it by giving each program its own memory. Rackmac has
+  three kinds, from light to strong: inside Racket, where a part is written in a restricted language that can name only the modules and values it was
+  handed, and has its own memory limit and a deadline on every call; a Racket place, which has its own memory; and a separate sandboxed process (3.5).
+  The word was "wall" until 2026-12-24 (DECISIONS.md, entry 23). "Sandbox" would promise more than the kind inside Racket can keep. There is one kind of part. The picker we ship, a file of Marc's and a stranger's
   extension come in by the same loader.
 - **The kernel holds only what keeps the parts apart**, and knows nothing of text, settings, keys, documents or undo. Documents and undo are shipped
   parts that can be replaced like the picker. What stays is memory that outlives a part: a cell for each service, which the kernel keeps and cannot read (3.12).
-- **Parts meet only through names and plain values.** That is what lets a part be replaced, loaded again while it runs, or moved behind a thicker wall
+- **Parts meet only through names and plain values.** That is what lets a part be replaced, loaded again while it runs, or moved into a stronger compartment
   without changing its code.
 - **One text, with the objects in it.** Every surface gives its text with the range of each object, so text is always there and the object is always behind it.
-- **It is honest about two openings in the wall inside Racket:** ordinary Racket code with foreign calls, and code that runs on the window's thread. Each is
+- **It is honest about two openings in the compartment inside Racket:** ordinary Racket code with foreign calls, and code that runs on the window's thread. Each is
   a named grant with a plain sentence in the prompt, not a layer. The second is wider than first written: in Rally any element can reach the whole
   window (section 14).
 - **Rally is enough to start.** Later it needs two things that Rally has in scope and has given no release: the sandbox for a child process, and pages for
@@ -77,7 +78,7 @@ A thing is in the kernel only if a part that replaced it could give itself anyth
 | **Kept cells:** for each service, one slot holding one immutable value, with an atomic swap, the value from before a replacement, and the calls made since (3.12) | Something has to hold a document while the part that owns it is ended or replaced. The kernel holds it and has no code that understands it |
 | Its own small file: the approvals, and which part provides each service | It is read before any part is loaded, so it cannot be a document that a part holds |
 | Names: the table, and the rule for which entry wins | A part that chose the winner would always choose itself |
-| Parts: the loader, the walls, ending a part | It is what keeps them apart |
+| Parts: the loader, the compartments, ending a part | It is what keeps them apart |
 | Grants: making them, the store of approvals, the prompt, and telling the part that is called who calls it | Code that approves itself has every grant, and a part that could say who it is could say it is anyone |
 | The loop, the deadlines, Stop | The way back from a part that hangs |
 | Safe mode, and the shipped Explain | The way back from a part that breaks the start |
@@ -113,7 +114,7 @@ A part is a folder: a manifest, which is data, and modules.
   (id notes-picker)
   (provides (service picker))
   (needs (documents titles) (call (command open-document)) (view data))
-  (wall language))
+  (compartment language))
 ```
 
 ```racket
@@ -170,42 +171,54 @@ Three rules close the holes found in the current code (#918, #919, #936, #937):
 **Never granted, to anyone:** the store of approvals, the kernel's modules, the folder where parts are installed, another part's own data, another service's kept cell, and Rackmac's
 installation. A part with `full` can reach them by force; the design gives no way to do it by accident or unseen.
 
-### 3.5 Walls
+### 3.5 Compartments
 
-A wall is how the list is enforced. A part's manifest asks for one, and the person can set a thicker one.
+A compartment is what a part runs in, and how its list is enforced. A part's manifest asks for a kind, and the person can set a stronger one. Stronger, from here on, means a place and then a process.
 
-| Wall | Made of | Holds | Does not hold | Cost |
+**How the kind inside Racket keeps a part apart**, which is the kind most parts get:
+
+1. **A restricted language.** A part is written in `#lang rackmac/part`, which can name only approved modules. There is no way to write "open this file"
+   or "call native code". This does most of the work.
+2. **Access is handed over as values** (3.4). A command that writes a file is given that one file, not a path. Parts never load each other's modules; they
+   meet through named commands and services.
+3. **Racket's own guards, as a second net.** They refuse files, the network, programs and native calls if something gets past the language. In the
+   studies they held with the restricted language taken away (section 16).
+4. **Limits.** A memory limit for the part and a deadline on every call. The kernel can end the part and free what it held. Threads are given out by the
+   kernel, counted (section 16).
+5. **Only immutable data crosses.** Nothing is copied, so a crossing costs 0.002 to 0.005 ms (section 16), and the receiver cannot alter the sender's value.
+
+| Compartment | Made of | Holds | Does not hold | Cost |
 |---|---|---|---|---|
-| **`language`**: inside Racket | The part language and its allow-list of modules; a namespace and module registry of its own; a custodian with a memory limit; a deadline on each call; a security guard and a weaker code inspector as second nets | Mistakes, endless loops, runaway memory, reaching what was not given | A hole in Racket or a library; a crash or hang in native code; a part with the `full` grant | Low, not yet measured (3.6) |
+| **`language`**: inside Racket | The part language and its allow-list of modules; a namespace and module registry of its own; a custodian with a memory limit; a deadline on each call; a security guard and a weaker code inspector as second nets | Mistakes, endless loops, runaway memory, reaching what was not given | A hole in Racket or a library; a crash or hang in native code; a part with the `full` grant | Low: section 16 |
 | **`place`** | The same, in a Racket place: its own heap and collector | Also: no shared objects, and its collections do not pause typing | The same. It is the same process | Messages are copied. No elements |
 | **`process`** | A child process in the system's sandbox, speaking the same messages | Also crashes, and code that attacks | Misuse of what it was given | Start time, copying, a sandbox on three systems |
 
-**One set of messages.** What crosses any wall is a plain immutable value or a grant's handle, and a view is a description. Inside Racket the value is
+**One set of messages.** What crosses into or out of any compartment is a plain immutable value or a grant's handle, and a view is a description. Inside Racket the value is
 handed over as it is, which costs nothing because it cannot be changed. Across a place or a process the same value is written out. This is the property the Hurd pays for with a message at
 every call, and that Racket's immutable data gives for nothing inside one process.
 
-**How far "the same code behind any wall" goes.** It holds for a part whose entries are data, whose views are descriptions and whose functions take and
+**How far "the same code in any kind of compartment" goes.** It holds for a part whose entries are data, whose views are descriptions and whose functions take and
 give plain values: the kernel then stands a proxy in for each function. It needs a written form for each kind of value that crosses, the rope included,
-which today has none. It does not hold for a part with `view elements`, and a part on the typing path would be too slow behind a thicker wall. So the wall
+which today has none. It does not hold for a part with `view elements`, and a part on the typing path would be too slow in a stronger compartment. So the kind of compartment
 is a setting for most parts and not for all.
 
-| Part | Wall |
+| Part | Compartment |
 |---|---|
 | Keys, picker, menus, panels, the editor pane, kinds of document, a person's own code | `language` |
-| Search over a library, spelling, reading a large file | `place`. A parallel thread of a part behind the `language` wall would share the document without a copy, but on Racket 9.3 ending one can stop the whole program (rally #396), so until that is fixed lighter work runs on ordinary threads, as Rally's own does |
+| Search over a library, spelling, reading a large file | `place`. A parallel thread of a part in a `language` compartment would share the document without a copy, but on Racket 9.3 ending one can stop the whole program (rally #396), so until that is fixed lighter work runs on ordinary threads, as Rally's own does |
 | Native readers of files from strangers (PDF, pictures), and any part the person will not vouch for | `process` |
 
-**What the wall inside Racket rests on**, as checked in the Racket 9.3 reference (section 13 has the list):
+**What the compartment inside Racket rests on**, as checked in the Racket 9.3 reference (section 13 has the list):
 
-- **The allow-list is the wall.** A part in `#lang rackmac/part` can name only modules on the list its grants allow. Everything else is a second net.
+- **The allow-list is the compartment's boundary.** A part in `#lang rackmac/part` can name only modules on the list its grants allow. Everything else is a second net.
 - A security guard is asked when a file or connection is opened, not afterwards, and covers files, the network and links only.
 - A memory limit is checked after a collection, and memory two parts both reach is charged to one of them. It is a backstop against a runaway, not an account.
 - Under a weaker code inspector, compiled files loaded in the usual way cannot run. Racket's own sandbox gets round that with a load handler for
   libraries it was told to allow; a part's own code needs the same care (study 2).
-- Racket's own manual says of its sandbox that a flaw in Racket or an installed library may let code out. So this wall is described as protection against
+- Racket's own manual says of its sandbox that a flaw in Racket or an installed library may let code out. So this compartment is described as protection against
   mistakes and ordinary bad behaviour, never as a sandbox.
 
-**Until Rally's sandbox exists there is no `process` wall that stops an attacker**, and Rackmac does not offer to run code the person will not vouch for.
+**Until Rally's sandbox exists there is no `process` compartment that stops an attacker**, and Rackmac does not offer to run code the person will not vouch for.
 
 ### 3.6 A key in 16 ms
 
@@ -249,7 +262,7 @@ custodian for the call, swaps the kept cell atomically and keeps the call as dur
 
 Moving documents and undo out costs about 0.03 ms a key, which is 0.2% of 16 ms. In both arrangements about one key in a hundred took 0.5 to 1 ms and a
 few in ten thousand took 5 to 126 ms. Those are probably pauses of the garbage collector (section 16); they came as often inside as outside, so they are not a cost of the
-parts, and they are the real risk to 16 ms. Nothing here needs to go into the kernel. Not yet measured: drawing, tables, the wall's own language, and Windows and Linux.
+parts, and they are the real risk to 16 ms. Nothing here needs to go into the kernel. Not yet measured: drawing, tables, the part language itself, and Windows and Linux.
 
 When a number does not fit, the remedies are tried in this order, and each is taken only on a measurement that is written down with it:
 
@@ -307,16 +320,16 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
 
 ### 3.9 Views
 
-- **Data first.** A part describes its view as data and Rally draws it. This works behind every wall, and nothing of the part runs on the window's thread.
+- **Data first.** A part describes its view as data and Rally draws it. This works in every kind of compartment, and nothing of the part runs on the window's thread.
   Rally has rows, columns, text, buttons, fields, lists, tables and forms, and adds an editor and a grid in 0.11 (rally #407).
 - **Elements by grant.** A replaced editor pane, a picker with its own drawing or a dock cannot be said in that vocabulary. A part with `view elements` builds
-  Rally elements. It must be behind the `language` wall, and its code can hold the window still. The grant says so. **What it gets (corrected, section 14).** Not Rally's own public modules. In Rally every element can walk up to the window's root, and from there read all
+  Rally elements. It must be in a `language` compartment, and its code can hold the window still. The grant says so. **What it gets (corrected, section 14).** Not Rally's own public modules. In Rally every element can walk up to the window's root, and from there read all
   that is shown, see every key, send keys and run actions as if the person had, and change another part's elements. So a part gets `rackmac/elements`, a
   module of Rackmac's that passes on what makes and draws elements and leaves out what walks the tree, the root, the invoker and the theme's setters. The
   shell puts each part's view in a container that clips it, and shows the approval prompt in a window of its own. This closes the reach by leaving names
   out, which stops mistakes and no more. Rally lists every public name in one table, so a check can say at each Rally release which names are new.
 - **Rejected: data only.** It would make the editor and the picker impossible to replace, which is the freedom Marc asked for. **Rejected: elements for
-  every part.** Then no part could go behind a thicker wall, and any part could freeze the window.
+  every part.** Then no part could go into a stronger compartment, and any part could freeze the window.
 
 ### 3.10 Changing it while it runs
 
@@ -334,9 +347,9 @@ private, and the technique is copied). Shipped parts are compiled closed, for sp
 
 ### 3.11 What Racket gives that Emacs Lisp cannot
 
-- **Immutable data**: a snapshot is free, a background reader needs no lock, and a value can cross a wall without a copy.
+- **Immutable data**: a snapshot is free, a background reader needs no lock, and a value can cross between compartments without a copy.
 - **Custodians**: everything a part started ends with it.
-- **Module languages**: `#lang rackmac/part` is the wall, checked when the code is read, before any of it runs.
+- **Module languages**: `#lang rackmac/part` is the boundary of the compartment, checked when the code is read, before any of it runs.
 - **Static requires**: what a file reaches for is known before it runs, so the manifest can be proposed.
 - **Contracts**: a failure at a boundary names the part at fault.
 - **Syntax objects**: every definition knows its file and line, so Show Definition and patches need no index.
@@ -445,9 +458,9 @@ calls give when it is needed. **Rejected: recovery copies written by the kernel.
 
 ## 4. Marc's questions of 20:43
 
-- **With a wall round each part, do we need "untrusted extensions"?** No. There is one kind of part. What the person chooses at approval is the list and the wall.
+- **With each part in a compartment of its own, do we need "untrusted extensions"?** No. There is one kind of part. What the person chooses at approval is the list and the kind of compartment. (Marc's question said "sandbox"; the first version of this page said "wall".)
 - **Is my own code treated differently?** Not by the kernel. Only by what the approval offers first (section 12, question 2).
-- **Is it back to "in the core, or in its own process"?** No. Outside the kernel does not mean a process. Nearly every part is behind the wall inside Racket.
+- **Is it back to "in the core, or in its own process"?** No. Outside the kernel does not mean a process. Nearly every part is in a compartment inside Racket.
 - **Are they real system processes, or something lighter?** Lighter, for nearly all: a namespace, a custodian and a restricted language, in the same
   process. It is less secure than a process and much cheaper, and section 3.5 says exactly what it holds. A place is in between. A real process is kept for
   native readers and for code nobody vouches for.
@@ -456,16 +469,16 @@ calls give when it is needed. **Rejected: recovery copies written by the kernel.
 
 It is that recommendation, made exact. These points go beyond it or differ:
 
-1. **"The first wall for nearly everything, including your code" needs a rider.** The first wall holds only code in the part language. A file of ordinary
-   Racket with foreign calls cannot be held to a list inside the process by anything. So "no labels" is true, but a part with the `full` grant has a wall
+1. **"The first wall for nearly everything, including your code" needs a rider** (the recommendation's word for the compartment inside Racket). It holds only code in the part language. A file of ordinary
+   Racket with foreign calls cannot be held to a list inside the process by anything. So "no labels" is true, but a part with the `full` grant has a compartment
    with the door open, and the prompt has to say that.
 2. **A second opening the recommendation did not name:** code on the window's thread (`view elements`).
 3. **Heavy work goes to a place**, as recommended. Lighter work beside typing runs on ordinary threads for now (3.5).
-4. **Calls on the typing path may have to run on the kernel's thread** (3.6), which is a thinner wall for those few calls. Only if the study says so.
+4. **Calls on the typing path may have to run on the kernel's thread** (3.6), which is a weaker compartment for those few calls. Only if the study says so.
 5. **Your own code does not get everything by default.** The recommendation said "you can give it everything with one approval". Section 12, question 2,
    proposes that a file of yours starts with every grant but `full`. This is the one point where the proposal goes against what was approved, and it is
    yours to refuse.
-6. **A place is not a wall of its own kind.** It adds a separate heap to the wall inside Racket. It is listed as a wall because the part's code sees the
+6. **A place is not a compartment of its own kind.** It adds a separate heap to the compartment inside Racket. It is listed as a kind because the part's code sees the
    same difference: only written values cross.
 7. **Documents and undo are parts**, on Marc's word of 2026-12-24 (3.12). The recommendation kept them in the core.
 
@@ -519,14 +532,14 @@ It is that recommendation, made exact. These points go beyond it or differ:
 
 ## 8. Where this design is weak
 
-1. **The wall inside Racket is unproven.** It rests on a restricted language that has to be right, in a runtime that was not built as a security boundary.
+1. **The compartment inside Racket is unproven.** It rests on a restricted language that has to be right, in a runtime that was not built as a security boundary.
    The old core failed at exactly this. It needs the bypass tests of #851 to #856 and more before anyone relies on it.
 2. **Three costs were unmeasured** and now have first numbers (section 16): entering a part at each key is cheap; loading thirty shipped parts takes 34 ms
    of the 50 ms allowed, from kept compiled forms only, which is tight; and compiled parts cannot be declared under a weaker inspector, so the kept forms
    must lie where no part can write. **A part's own thread that never rests** is under no deadline and slows every call (section 16).
-3. **Two grants make the wall mostly a name:** `full` and `view elements`. If most useful parts need one of them, the design has gained order and
+3. **Two grants make the compartment mostly a name:** `full` and `view elements`. If most useful parts need one of them, the design has gained order and
    replaceability but little safety. The editor pane and the picker will need `view elements` from the first day.
-   Rally has no walls inside a window (section 14), so for these parts the wall is the list of names Rackmac passes on, and has to be kept right by hand.
+   Rally has no compartments inside a window (section 14), so for these parts the compartment is the list of names Rackmac passes on, and has to be kept right by hand.
 4. **Writing a part costs more than writing Emacs Lisp:** a restricted language, values instead of globals, changes instead of assignment. Working out
    the manifest and a good template are what keep that small.
 5. **A closed kernel can be wrong.** What it gets wrong, nobody can fix from outside.
@@ -567,9 +580,9 @@ Reported here, not filed. **Nothing new is needed to start.**
 
 | | What | Why | When |
 |---|---|---|---|
-| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` wall holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before other people's extensions. It holds up nothing earlier |
-| 2 | **0.11 as planned**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels behind a wall | As planned |
-| 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go behind any wall. With the last, the picker could be data | After 0.11; no hurry |
+| 1 | **The sandbox for a child process** (rally #414), on macOS, Windows and Linux, beside `launch-worker` | Without it the `process` compartment holds a crash and not an attacker, so Rackmac cannot offer parts nobody vouches for, nor a safe reader of strangers' PDFs. It is in Rally's scope with no release | Before other people's extensions. It holds up nothing earlier |
+| 2 | **0.11 as planned**: tables in the text (#363) with the table rules as plain functions, an editor and a grid in views as data (#407), paragraphs (#405), typing measured on Windows and Linux (#406) | Word, tables in notes, and panels in a compartment | As planned |
+| 3 | **More kinds of view as data**, over time: a tree, tabs, a split, a picture, and a list whose rows arrive late with a second column | Each kind lets more parts do without `view elements`, and so go into any kind of compartment. With the last, the picker could be data | After 0.11; no hurry |
 | 4 | **Views under an owner** (rally #411), which Rally's design leaves open for Rackmac to ask for (its §12). Any element can reach the whole window today (section 14) | With it, a part that draws its own controls is held to its own view by Rally and not by a list of names Rackmac keeps | Wanted before other people's parts draw their own controls. Rackmac's own module covers the time until then |
 | 5 | **Pages**: the paged view of the same text, with headers, footers, footnotes and printing (rally #363, "Room for pages") | The fuller Word editor Marc asked for. It has no release | After the light editor is in use |
 | 6 | **An element type's own code under the invoker, and a way to end it** (rally #412). Answered by the code: callbacks, signals and lifetimes go through the invoker; a type's layout, paint and event code is called directly, and the watchdog reports a stuck window without ending anything | With it, Stop would work against a part that draws its own controls | Wanted |
@@ -585,25 +598,25 @@ can feed from a pipe itself.
 
 ## 11. Order of building
 
-Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a wall does not hold or that a key cannot stay within 16 ms, the work stops there and it is reported before anything is built on it. Only the last two steps wait for something Rally has not planned.
+Each step ends in something that can be judged, and each is measured as it is built (3.6). The studies are small programs with no window. If one shows that a compartment does not hold or that a key cannot stay within 16 ms, the work stops there and it is reported before anything is built on it. Only the last two steps wait for something Rally has not planned.
 
 | | Step | Ends in |
 |---|---|---|
-| 1 | **Five studies, without a window. Done on 2026-12-24 but for (e), which waits for `rackmac/elements`; section 16 has what was found.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the wall as it will really be. Any of them can change section 3.5 or 3.6 |
+| 1 | **Five studies, without a window. Done on 2026-12-24 but for (e), which waits for `rackmac/elements`; section 16 has what was found.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
 | 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
 | 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
 | 5 | **The light Word editor**, after the study of the corpus; tables when 0.11 has them | Memos |
 | 6 | **Changing it live:** loading again, patches, the list of live changes | The freedom Emacs has, for the person's own code |
 | 7 | **The Library and the other ports**, then the old core is deleted | One core |
-| 8 | **The place wall**, then the **process wall** once Rally has the sandbox | Parts from other people |
+| 8 | **The place compartment**, then the **process compartment** once Rally has the sandbox | Parts from other people |
 | 9 | **The fuller Word editor**, once Rally has pages: margins, headers, footers, page numbers, breaks, PDF | Contracts and policies as they will print |
 
 ## 12. What Marc decides
 
 | | Question | Recommended |
 |---|---|---|
-| 1 | **Adopt this as the design**, in place of the layers of trust: one kind of part, grants, three walls, shipped parts loaded like any other? | Yes. It is what you approved at 20:43, made exact |
+| 1 | **Adopt this as the design**, in place of the layers of trust: one kind of part, grants, three kinds of compartment, shipped parts loaded like any other? | Yes. It is what you approved at 20:43, made exact |
 | 2 | **Your own code:** does a file of yours start in the part language with every grant but `full`, and get `full` only when you say so for that file? Today it gets everything after one approval (entry 5) | Yes. You lose nothing you ask for, and a mistake in a small command reaches less. "Full access" stays one click |
 | 3 | **May a part build Rally elements**, with a grant that says it can hang the window? The other way is views as data only, and then the editor and the picker cannot be replaced | Yes |
 | 4 | **Does the shipped history part use Rally's undo**, with a queue for each part? Entry 17 left this open. It matters less now, since another history part can be put in its place | Yes. One undo to maintain, and Undo then takes back your steps and not a part's |
@@ -671,11 +684,11 @@ for which Rally's tracker has no issue at all.
 
 | | Found | What has to change, and where |
 |---|---|---|
-| 1 | **No walls inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally, later:** views under an owner (rally #411) |
+| 1 | **No compartments inside a window.** `rally/element` gives any element its parent and root, the accessibility tree of the whole window, a hook on every key, and the functions that send keys and run actions. Styles and the theme's source are set for all | **Rackmac:** `rackmac/elements` instead of Rally's modules, a clipping container, the prompt in its own window (3.9). **Rally, later:** views under an owner (rally #411) |
 | 2 | **A part's drawing code cannot be ended.** A type's layout, paint and event code is not called through the invoker, and the watchdog only writes a report | **This page:** Stop has an exception (3.7). **Rally, later:** rally #412 |
 | 3 | **An editor state is a second extension system.** It has its own fields, filters, listeners and undo, as procedures inside the value | **Rackmac:** the store holds the document, never the editor state; parts get the kernel's filters and not Rally's; the pane sends Undo to the kernel. No change in Rally |
 | 4 | **Typing shows in the view before the kernel has seen it.** The view applies a key itself and then reports it | **Rackmac:** as [RALLY-REVIEW.md](RALLY-REVIEW.md) §4 has it: the pane waits a few milliseconds for the kernel inside the same turn, so a filter such as Track Changes shows no flicker. That wait is code of a part holding the window's thread, within its deadline. The pane can do it in a transaction filter of its editor state, which Rally runs before the view applies the key |
-| 5 | **An editor in a view described as data will not be a document** (#407, not begun): plain text and style names, edits as replacements, undo of its own | **Accepted.** One text for everything holds for documents. A walled part's panel has a text box, as RALLY-REVIEW.md proposed |
+| 5 | **An editor in a view described as data will not be a document** (#407, not begun): plain text and style names, edits as replacements, undo of its own | **Accepted.** One text for everything holds for documents. The panel of a part in a place or a process has a text box, as RALLY-REVIEW.md proposed |
 | 6 | **Recovery copies need a window**, through Rally's documents module | **This page:** 3.2 corrected |
 | 7 | **`rally-text` is internal by Rally's own table** | **Rally:** rally #413 |
 | 8 | **Grouping of typed keys into one undo step** is in the editor state's undo, not in the history | **Rackmac:** the kernel keeps its own grouping. Small |
@@ -683,8 +696,8 @@ for which Rally's tracker has no issue at all.
 
 ### What it does to the design
 
-The shape stands: parts, grants, walls, a kernel of mechanism, one text. Rally fits the kernel better than expected, since changes, history and rich text
-are plain values with no window. It fits worst where a part draws its own controls. There Rally gives no wall at all, and the wall is what Rackmac leaves
+The shape stands: parts, grants, compartments, a kernel of mechanism, one text. Rally fits the kernel better than expected, since changes, history and rich text
+are plain values with no window. It fits worst where a part draws its own controls. There Rally gives no compartment at all, and the compartment is what Rackmac leaves
 out. The editor pane, the picker and the dock are such parts, so for them "replaceable" holds and "held to its list" holds only against mistakes.
 
 ## 15. What of Rally Rackmac should not use, and what would change that
@@ -696,7 +709,7 @@ window" now reads "the documents and history parts load no window": the kernel i
 |---|---|---|---|---|---|---|
 | 1 | **Rally's own modules for elements, handed to a part** | Any element reaches the whole window: reads it, sees keys, sends input, changes others' elements | A view under an owner, whose elements cannot reach past it and whose callbacks are told apart | Yes: any program with plug-ins | Yes. It is the largest gap | #411 |
 | 2 | **An element type's own layout and paint as a safe place for a part's code** | Called directly, and nothing can end it; Stop is not seen | Those hooks through the invoker; a watchdog that calls the program | Yes: also a developer whose paint loops | Yes | #412 |
-| 3 | **The child process as a wall against attackers** | `launch-worker` limits memory only | A sandboxed worker on the three systems | Yes: previews of files, plug-ins | Yes, before other people's parts | #414 |
+| 3 | **The child process as a compartment against attackers** | `launch-worker` limits memory only | A sandboxed worker on the three systems | Yes: previews of files, plug-ins | Yes, before other people's parts | #414 |
 | 4 | **`rally-text` through `rally/editor`** | It loads the text view; the kernel has no window. By path it works, unpromised | A facade or package with no window | Yes: servers, tools, tests | Yes, cheap | #413 |
 | 5 | **The editor state's own fields, filters, listeners and undo, for parts** | A second extension system beside the kernel's, as procedures inside the value | Nothing. It is right for a program with no kernel of its own | No | No. Rackmac uses the document and the plain functions | |
 | 6 | **Rally's documents and document set, as the kernel's saving** | They need a window. Fine in the shell, where they are used today | Recovery slots in `rally/platform` | A little | Small | #415 |
@@ -704,7 +717,7 @@ window" now reads "the documents and history parts load no window": the kernel i
 | 8 | **The kit's command palette** (set aside before) | Actions only: no second column, no late rows, no steps, no commands on a row | A picker, of which the palette is one use | Yes: quick-open, search lists | Yes, not urgent. Until then Rackmac builds its own from Rally's parts | #416 |
 | 9 | **The live loader** (set aside before) | Private, and its public entry loads elements; the kernel has no window | The loader as a library about modules, with Rally's rules on top | Yes, beyond Rally | Yes, low. Until then the technique is copied; `rally-reload!` serves parts with elements | #417 |
 | 10 | **The editor in a view described as data, for a document** (#407, not begun) | Plain text, replacements, its own undo | Edits with properties; undo left to the author | Some | As a comment, not for 0.11 | Comment on #407 |
-| 11 | **A place as the wall for code nobody vouches for** (`place-view`) | A place is the same process | Nothing: `render-view` takes a signal, which Rackmac feeds from a process | | No | |
+| 11 | **A place as the compartment for code nobody vouches for** (`place-view`) | A place is the same process | Nothing: `render-view` takes a signal, which Rackmac feeds from a process | | No | |
 | 12 | **Parallel threads for a part's work** | Ending one can stop Racket 9.3 for good | Nothing: it is Racket's fault, and Rally's #396 has it | | No | |
 | 13 | **Names that take a file's path** (`read-picture`, `register-font-file!`, `write-pdf`, printing) | They would go round a part's `file` grant | Nothing: `read-picture` takes bytes and ports too | | No. `rackmac/elements` leaves them out or asks for the grant | |
 | 14 | **The door for scripts, open by default** | What comes through it acts as the person | Nothing: it is off unless the program opens it | | No. Off until the person turns it on | |
@@ -723,7 +736,7 @@ cost 0.01 to 0.03 ms a key. That is a floor: the measure had no watcher for the 
 126 ms a few times in ten thousand, came either way. They are probably pauses of the garbage collector: in a later run that recorded it, the one key over
 0.4 ms had a collection in it. That is one key, so it is not settled.
 
-**Does the wall hold?** 43 attacks on the language, and 12 on the second nets by each of two paths; all held, one of them late.
+**Does the compartment hold?** 43 attacks on the language, and 12 on the second nets by each of two paths; all held, one of them late.
 
 | Tried | Result |
 |---|---|
@@ -737,7 +750,7 @@ cost 0.01 to 0.03 ms a key. That is a floor: the measure had no watcher for the 
 | One allocation of 1.6 GB; a number of a hundred million digits | Refused by the memory limit before it was made |
 | **With all of Racket as the language**, as if the allow-list had a hole: files, programs, the network, foreign calls, unsafe operations, a place, `exit`, a guard of its own | Each stopped by the guard or the weaker inspector by itself, from source and from a kept compiled form alike. Files, programs and the network by the guard; foreign calls, unsafe operations and places by the inspector, when the part is compiled. Not tried: a foreign library that is already loaded and is found by name while running; there the guard was what stopped it |
 
-**What it showed about building the wall.**
+**What it showed about building the compartment.**
 
 1. **A part is compiled outside its guard and run inside it.** The expander reads compiled libraries while it works, and the guard refuses that. It is
    safe because a part has no phase-1 code: only its language's macros run then. Libraries are loaded under the loader's own inspector, as `racket/sandbox` does.
