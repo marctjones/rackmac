@@ -64,12 +64,12 @@
       (register! 'setting 'name (make-setting-spec 'name contract default #:doc doc #:scopes '(everywhere)) #:doc doc) ...
       '(name ...))))
 (define-settings kernel-setting-names
-  (kernel.typing-group-ms exact-nonnegative-integer? 500 "The longest pause, in milliseconds, inside one Undo step of typing.")
-  (kernel.commit-log-size exact-positive-integer? 10000 "How many recent changes the kernel keeps.")
+  (kernel.typing-group-ms (integer-in 0 10000) 500 "The longest pause, in milliseconds, inside one Undo step of typing.")
+  (kernel.commit-log-size (integer-in 100 1000000) 10000 "How many recent changes the kernel keeps.")
   (kernel.folder-root (or/c #f string?) #f "The folder above which no folder's settings are looked for; none for the disk's root.")
-  (kernel.budget.callback-ms (and/c real? positive?) 2 "How long, in milliseconds, an extension's callback may take before it is reported as slow.")
-  (kernel.budget.command-ms (and/c real? positive?) 50 "How long, in milliseconds, a command may take before it is reported as slow.")
-  (kernel.place-count exact-nonnegative-integer? 0 "How many places compute in the background; 0 for one fewer than the computer's cores."))
+  (kernel.budget.callback-ms (real-in 1 1000) 2 "How long, in milliseconds, an extension's callback may take before it is reported as slow.")
+  (kernel.budget.command-ms (real-in 1 10000) 50 "How long, in milliseconds, a command may take before it is reported as slow.")
+  (kernel.place-count (integer-in 0 64) 0 "How many places compute in the background; 0 for one fewer than the computer's cores."))
 
 ;; ---- scopes (§8.3, §8.6) --------------------------------------------------------------------------
 

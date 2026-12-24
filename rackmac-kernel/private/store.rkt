@@ -2,7 +2,7 @@
 ;; Committing: the only way the running editor's state changes (docs/KERNEL.md §4.4 to §4.6), and Stop's rollback (§10.3).
 (require racket/contract/base racket/match racket/treelist
          "ambient.rkt" "change.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "kinds.rkt" "kstate.rkt" "registry.rkt" "resolve.rkt"
-         "service.rkt" "transaction.rkt" "value.rkt")
+         "service.rkt" (only-in "settings.rkt" settings-lines) "transaction.rkt" "value.rkt")
 (provide commit! commit-on-loop! recent-commits recent-runs last-run allocate-run! record-run! roll-back-run!)
 
 (define (as-list v) (if (list? v) v (list v)))
@@ -155,7 +155,7 @@
 
 ;; A line of the person's settings that nothing accepts is said once, when it arrives.
 (define (report-settings c r)
-  (define (problems w) (setting-problems (workspace-ref w settings-docref) r))
+  (define (problems w) (setting-problems (settings-lines (workspace-ref w settings-docref)) r))
   (define before (problems (commit-before c)))
   (for ([p (in-list (problems (commit-after c)))] #:unless (member p before))
     (report! (report 'error person-owner 'settings p #f))))

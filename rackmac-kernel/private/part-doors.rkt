@@ -5,13 +5,13 @@
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
 (require "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
-         "loop.rkt" "part-kind.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt")
+         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
          (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref (rename-out [part-cell-swap! cell-swap!])
          registered call-registered call-origin
-         everywhere in-region in-mode in-kind
+         everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type
@@ -69,11 +69,25 @@
 (define (part-cell-swap! g old new) (cell-swap! g old new refuse-abandoned))
 (define (refuse-abandoned) (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped")))
 
-;; What others registered for the provider of a service to call, such as the listeners to changes, oldest first.
-(define (registered kind)
+;; For an entry that applies in one document only, by its number.
+(define (in-open-document number)
+  (unless (exact-positive-integer? number) (raise-argument-error 'in-document "exact-positive-integer?" number))
+  (in-document number))
+
+;; What others registered for the provider of a service to call, such as the listeners to changes, oldest first: what applies
+;; everywhere, in this document, or in its kind.
+(define (registered kind number document-kind)
   (define service (hash-ref service-kinds kind (lambda () (raise-argument-error 'registered "a kind of entry that a service calls" kind))))
   (check-provider 'registered service)
-  (for/fold ([values '()]) ([e (in-list (entries-of (current-registry) kind))]) (cons (cons (owner-id (entry-owner e)) (entry-value e)) values)))
+  (define r (current-registry))
+  (define (applies? s)
+    (case (scope-level s)
+      [(everywhere) #t]
+      [(document) (eqv? (scope-value s) number)]
+      [(kind) (memq (scope-value s) (kind-ancestors document-kind r))]
+      [else #f]))
+  (for/fold ([values '()]) ([e (in-list (entries-of r kind))] #:when (applies? (entry-scope e)))
+    (cons (cons (owner-id (entry-owner e)) (entry-value e)) values)))
 ;; Calls one of them. One that fails is reported and gives `otherwise`, so that it stops neither the others nor the caller.
 (define (call-registered r otherwise . arguments)
   (with-handlers ([exn:fail:kernel:owner? (lambda (_) otherwise)]   ; reported

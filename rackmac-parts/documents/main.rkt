@@ -20,10 +20,11 @@
     (define now (cell-ref cell))
     (define-values (next commits answer) (step now))
     (cond [(not next) answer]
-          [(cell-swap! cell now next) (for-each tell commits) answer]
+          [(cell-swap! cell now next) (for ([c (in-list commits)]) (tell c (kind-of (if (commit-after c) next now) c))) answer]
           [else (change-table! step)]))
-  (define (tell c)
-    (for ([listener (in-list (registered 'change-listener))]) (call-registered listener #f c)))
+  (define (kind-of table c) (record-kind (table-record table (commit-document c))))
+  (define (tell c kind)
+    (for ([listener (in-list (registered 'change-listener (commit-document c) kind))]) (call-registered listener #f c)))
 
   (define (open kind value)
     (unless (symbol? kind) (raise-argument-error 'open "symbol?" kind))
@@ -39,7 +40,6 @@
   ;; All of the edits or none.
   (define (commit-all edits)
     (define from (call-origin))
-    (define filters (registered 'change-filter))
     (change-table!
      (lambda (table)
        (let loop ([left edits] [table table] [commits '()])
@@ -47,7 +47,9 @@
            [(null? left) (values table (reverse commits) (reverse (map commit-version commits)))]
            [else
             (define e (first left))
-            (define-values (next made) (table-commit table (number-of (edit-document e)) e from (lambda (value c) (through filters e value c))))
+            (define number (number-of (edit-document e)))
+            (define filters (registered 'change-filter number (record-kind (table-record table number))))
+            (define-values (next made) (table-commit table number e from (lambda (value c) (through filters e value c))))
             (if next (loop (rest left) next (cons made commits)) (values #f '() #f))])))))
 
   ;; The edit's change after the filters, or #f when one refused it.

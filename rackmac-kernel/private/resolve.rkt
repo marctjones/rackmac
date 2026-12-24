@@ -130,9 +130,9 @@
   (define e (findf (lambda (e) (acceptable? spec e)) (resolve-all 'setting-value name chain)))
   (if e (entry-value e) (setting-spec-default spec)))
 
-;; What is wrong in the person's settings, as messages: a name nobody declared, or a value its setting does not accept.
-(define (setting-problems value r)
-  (for*/list ([l (in-list (settings-lines value))]
+;; What is wrong in lines of the person's settings, as messages: a name nobody declared, or a value its setting does not accept.
+(define (setting-problems lines r)
+  (for*/list ([l (in-list lines)]
               [e (in-value (newest-entry r 'setting (setting-line-name l)))]
               [problem (in-value
                         (cond [(not e) "no such setting"]

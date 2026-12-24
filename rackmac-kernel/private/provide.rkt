@@ -26,12 +26,11 @@
   (or (for/first ([e (in-list (entries-for (current-registry) 'service name))] #:when (eq? (entry-owner e) o)) (entry-value e))
       (raise-refused "~a does not offer the service ~a" (owner-id o) name)))
 
-;; The cells of the services that follow this one.
-(define (followers name)
-  (for*/list ([e (in-list (entries-of (current-registry) 'service-slot))]
-              [slot (in-value (entry-value e))]
-              #:when (and (eq? (service-slot-follows slot) name) (service-slot-cell slot)))
-    (service-slot-cell slot)))
+;; The services that follow this one, and their cells.
+(define (follower-names name)
+  (for*/list ([e (in-list (entries-of (current-registry) 'service-slot))] #:when (eq? (service-slot-follows (entry-value e)) name))
+    (entry-key e)))
+(define (followers name) (map cell-of (follower-names name)))
 ;; While a service is on trial, the ones it is tied to keep their provider: else going back could not tell the two trials apart.
 (define (check-untied name)
   (define leader (service-slot-follows (slot-of name)))
@@ -47,7 +46,8 @@
   (define c (cell-of name))
   (define grant (provider-cell-grant (offer-of o name)))
   (when (and on-trial? (not (cell-on-trial? c))) (for-each cell-hold! (followers name)))
-  (cell-appoint! c grant #:on-trial? on-trial?))
+  (cell-appoint! c grant #:on-trial? on-trial?)
+  (resume! name))
 (define (appointed-provider name) (cell-provider (cell-of name)))
 
 (define (accept-provider! name)
@@ -71,7 +71,21 @@
       (apply f (service-call-arguments call))))
   (check-untied name)
   (for-each cell-return! (followers name))
-  (cell-take-back! (cell-of name) (provider-cell-grant offer) play))
+  (define refused (cell-take-back! (cell-of name) (provider-cell-grant offer) play))
+  (for-each resume! (cons name (follower-names name)))
+  refused)
+
+;; A provider with the operation `resume` is told when it is given the cell, or the value in it was put back, for what it keeps
+;; outside the cell, such as whom it listens to.
+(define (resume! name)
+  (define p (appointed-provider name))
+  (define e (and p (for/first ([e (in-list (entries-for (current-registry) 'service name))] #:when (eq? (entry-owner e) p)) e)))
+  (define implementation (and e (provider-implementation (entry-value e))))
+  (define f (and (hash? implementation) (hash-ref implementation 'resume #f)))
+  (when f
+    (with-handlers ([exn:fail:kernel:owner? void]   ; reported
+                    [exn:fail? (lambda (x) (report! (report 'error p name (exn-message x) x)))])
+      (void (f)))))
 
 ;; Says how Rackmac's own provider of a service is loaded: load gives its owner. When nobody provides the service, because
 ;; the part was ended or none is loaded yet, the next call has it loaded and given the cell (invoker.rkt). id: the part's, which
@@ -92,7 +106,7 @@
   (define c (cell-of name))
   (define leader (service-slot-follows (slot-of name)))
   (cond
-    [(and leader (cell-on-trial? (cell-of leader))) (cell-appoint! c (provider-cell-grant (offer-of o name)) #:on-trial? #t) '()]
+    [(and leader (cell-on-trial? (cell-of leader))) (cell-appoint! c (provider-cell-grant (offer-of o name)) #:on-trial? #t) (resume! name) '()]
     [(cell-on-trial? c) (restore-provider! o name)]
     [else (appoint-provider! o name #:on-trial? #f) '()]))
 

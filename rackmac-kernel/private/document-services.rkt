@@ -54,5 +54,19 @@
 (define-presentation-type document-handle
   #:contract handle? #:noun "document" #:doc "One open document, as the documents service hands it out.")
 
+;; The person's settings. It keeps no calls either: what it does to its document, documents makes again.
+;;   (open text)                  -> void: the settings as they were saved, or #f for none
+;;   (text)                       -> string, to be saved
+;;   (set name value scope), (remove name scope) -> void; scope as in the file, or #f for everywhere
+;;   (lines)                      -> (listof (list name value scope line)), those in force
+;;   (problems)                   -> (listof string)
+;;   (hand operations)            -> handle: the settings as a document
+;;   (resume)                     -> void: see provide.rkt
+(declare-service! 'settings (provides? '(open . 1) '(text . 0) '(set . 3) '(remove . 2) '(lines . 0) '(problems . 0) '(hand . 1) '(resume . 0))
+                  "What the person has set, and where."
+                  #:operations (hasheq 'open (operation '(full) #f) 'text (operation #f #f) 'set (operation #f #f) 'remove (operation #f #f)
+                                       'lines (operation #f #f) 'problems (operation #f #f) 'hand (operation '(full) #f) 'resume (operation '(full) #f))
+                  #:follows 'documents)
+
 ;; kind -> the service whose provider calls its entries
 (define service-kinds (hasheq 'change-filter 'documents 'change-listener 'documents))

@@ -7,7 +7,7 @@
 (require racket/generic racket/list racket/match racket/port "change.rkt" "presentable.rkt" "value.rkt" "scope.rkt" "data-reader.rkt")
 (provide (struct-out setting-spec) make-setting-spec
          gen:settings settings? settings-lines (struct-out setting-line)
-         (struct-out settings-value) setting-change setting-removal settings-kind)
+         (struct-out settings-value) setting-change setting-removal settings-kind datum->scope)
 
 (struct setting-spec (name contract default doc scopes) #:transparent)
 (define (make-setting-spec name contract default #:doc doc #:scopes [scopes scope-levels])
@@ -59,6 +59,7 @@
     [(scope level name kind) `(,level ,name ,@(if kind (list kind) '()))]))
 (define (datum->scope d)
   (match d
+    [#f everywhere]
     [(list 'folder (? string? folder)) (in-folder folder)]
     [(list 'folder (? string? folder) (? symbol? kind)) (in-folder folder #:kind kind)]
     [(list 'region (? symbol? name)) (in-region name)]
