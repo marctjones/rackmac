@@ -120,3 +120,10 @@
   (define after (said-of d 3 '(word-spacing 240 #f)))
   (check-equal? (its after 3 'space-before) 16)
   (check-equal? (its after 3 'word-line-spacing) '(360 "auto")))
+
+(test-case "a body with nothing in it can be typed in"
+  (define d (opened "<w:sectPr/>"))
+  (check-equal? (words d) "\n")
+  (define after (typed d 0 0 "Hello"))
+  (check-equal? (words after) "Hello\n")
+  (check-equal? (words (open-docx (docx->bytes after))) "Hello\n"))

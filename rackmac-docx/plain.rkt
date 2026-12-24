@@ -33,9 +33,9 @@
                  "<Relationship Id=\"rId1\" Type=\"" relationships "/officeDocument\" Target=\"word/document.xml\"/>"
                  "</Relationships>"))
 
-;; Every "\n" ends a paragraph, and what follows the last one is a paragraph when it has anything in it.
+;; Every "\n" ends a paragraph, and what follows the last one is a paragraph when it has anything in it. There is always one.
 (define (plain-docx-bytes text)
-  (define lines (string-split text "\n" #:trim? #f))
+  (define lines (if (string=? text "") (list "") (string-split text "\n" #:trim? #f)))
   (define paragraphs (if (and (pair? lines) (pair? (rest lines)) (string=? (last lines) "")) (drop-right lines 1) lines))
   (define body
     (append (for/list ([line (in-list paragraphs)])
