@@ -14,11 +14,11 @@
          "elsewhere.rkt" "slide-paint.rkt" "slide-pictures.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
- presentation? presentation-count shown-slides?
+ (rename-out [presentation? slide-file?] [presentation-count slide-file-count]) shown-slides?
  (contract-out
-  [bytes->presentation (-> bytes? (or/c string? presentation?))]        ; quick; or why it cannot be opened
-  [presentation->bytes (-> presentation? bytes?)]
-  [empty-presentation (-> presentation?)]
+  [bytes->slide-file (-> bytes? (or/c string? presentation?))]        ; quick; or why it cannot be opened
+  [slide-file->bytes (-> presentation? bytes?)]
+  [empty-slide-file (-> presentation?)]
   ;; It takes its time, on another processor: for a derived or start-work. A string says why they cannot be shown.
   [read-shown-slides (-> presentation? (or/c string? shown-slides?))]
   [shown-slides-count (-> shown-slides? index/c)]
@@ -40,14 +40,14 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-(define (bytes->presentation bytes)
+(define (bytes->slide-file bytes)
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a presentation was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not a PowerPoint file.")])
     (open-presentation bytes)))
-(define presentation->bytes presentation-bytes)
-(define (empty-presentation) (open-presentation (empty-presentation-bytes)))
+(define slide-file->bytes presentation-bytes)
+(define (empty-slide-file) (open-presentation (empty-presentation-bytes)))
 
 ;; texts, notes: of each slide. missing: a slide's id -> sentences. small: the small pictures of slides, and lines: who waits for one; only the window's
 ;; thread uses these two.
