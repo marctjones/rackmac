@@ -58,12 +58,19 @@
 
 (define new-markdown
   (action 'new-markdown "New &Markdown Note" #:keys '((meta shift #\n)) #:run (lambda () (new-file! 'markdown))))
+;; The kind is a part's (rackmac-parts/word), which may be off.
+(define new-word
+  (action 'new-word "New &Word Document"
+          #:run (lambda ()
+                  (if (registry-lookup 'document-kind 'word)
+                      (new-file! 'word)
+                      (arrange! (message-change (make-message "Word documents are not available: the part for them is off or did not start." #:level 'warning)))))))
 ;; New, Open, Save, Save As and Close, by name.
 (define (document-action name) (document-set-action files name))
-;; The set's own entries, with the note's after New.
+;; The set's own entries, with the note's and the Word document's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
-  (list* (first entries) new-markdown (rest entries)))
+  (list* (first entries) new-markdown new-word (rest entries)))
 (offer-actions! file-entries)
 
 ;; ---- the window ---------------------------------------------------------------------------------------

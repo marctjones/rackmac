@@ -134,7 +134,8 @@
   (define of-paragraph (property-set-at properties its-break))
   (define beside
     (property-set-at properties
-                     (cond [(and (> from (line-start (document-text document) from)) (< from n)) (sub1 from)]
+                     (cond [(and (< from to) (< from end)) from]       ; what takes the place of words looks like the first of them
+                           [(and (> from (line-start (document-text document) from)) (< from n)) (sub1 from)]
                            [(< to its-break) to]
                            [else its-break])))
   (define around

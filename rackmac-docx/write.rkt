@@ -6,15 +6,16 @@
 ;;
 ;; In this order, each on the document that the one before gave:
 ;;   the words            paragraphs are told apart by 'word-paragraph, and words within them by a shortest edit script
-;;   paragraphs           their style, number and alignment
+;;   links                put on words and taken off
+;;   paragraphs           their style, number, alignment and the space round them
 ;;   characters           their formatting
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
 ;; reach a file.
 ;;
-;; Only what differs from what the styles already say is written. Links, comments, tracked changes, spacing and tables are not
+;; Only what differs from what the styles already say is written. Comments, tracked changes and tables are not
 ;; written yet; a difference in one of those is passed over.
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -27,7 +28,7 @@
     (call-with-id-source d
       (lambda ()
         (define want (read-in wanted))
-        (for/fold ([d d] [now (read-in (docx->text d))] #:result d) ([step (in-list (list with-words with-paragraphs with-characters))])
+        (for/fold ([d d] [now (read-in (docx->text d))] #:result d) ([step (in-list (list with-words with-links with-paragraphs with-characters))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
                 [else (define its (read-in (docx->text next)))
@@ -59,7 +60,7 @@
 
 (define (marks-of by-key length)
   (define marks (make-vector length #f))
-  (for* ([key (in-list '(word-field word-object link inserted deleted))] [r (in-list (hash-ref by-key key '()))])
+  (for* ([key (in-list '(word-field word-object inserted deleted))] [r (in-list (hash-ref by-key key '()))])
     (define said (cons key (if (eq? key 'word-object) (object-name-of (third r)) (third r))))
     (for ([i (in-range (first r) (second r))]) (vector-set! marks i (cons said (or (vector-ref marks i) '())))))
   marks)
@@ -218,6 +219,42 @@
           (list* (typed one piece) two (rest done)))))
   (append before made (rest from)))
 
+;; ---- links ------------------------------------------------------------------------------------------
+
+;; Where the text has another link than the document. The colour and the line under it are characters' formatting like any.
+(define (with-links d now want)
+  (define lines (list->vector (content-lines now)))
+  (for*/fold ([d d]) ([r (in-list (differences now want 'link))]
+                      [l (in-list (lines-in lines (first r) (second r)))] #:when (line-id l))
+    (define-values (from to) (values (- (max (first r) (line-from l)) (line-from l)) (- (min (second r) (line-at l)) (line-from l))))
+    (define to-place (and (third r) (regexp-match #rx"^#(.+)$" (third r))))
+    (define-values (with-target attributes)
+      (cond [(not (third r)) (values d #f)]
+            [to-place (values d (list (cons 'w:anchor (second to-place)) '(w:history . "1")))]
+            [else (define-values (d2 id) (with-link-rel d (third r))) (values d2 (list (cons 'r:id id) '(w:history . "1")))]))
+    (with-each with-target
+      (hash (line-id l) (lambda (p) (struct-copy para p [kids (linked (para-kids p) from to attributes)]))))))
+
+;; The kids with from..to in a link of these attributes, or in none for #f. What cannot be in a link, such as a part of a field, is refused; to
+;; take a link off, what is no link is let be.
+(define (linked kids from to attributes)
+  (define-values (before rest _split?) (cut-kids kids '() from))
+  (define-values (its after _split-too?) (cut-kids rest '() (- to from)))
+  (define (link? k) (and (wrap? k) (eq? (wrap-name k) 'w:hyperlink)))
+  (define (without-style k)
+    (cond [(run? k) (struct-copy run k [rpr (set-rpr-property (run-rpr k) 'w:rStyle #f)])] [else k]))
+  (define bare (append* (for/list ([k (in-list its)]) (if (link? k) (map without-style (wrap-kids k)) (list k)))))
+  (define (can-be-in? k) (if (run? k) (extendable? k) (x? k)))
+  (cond
+    [(not attributes) (append (filled before) bare (filled after))]
+    [(andmap can-be-in? bare) (append (filled before) (list (wrap 'w:hyperlink attributes bare)) (filled after))]
+    [else (cannot-write "a link was put on words that cannot be in one")]))
+;; Without a link that a cut left with nothing in it.
+(define (filled kids) (filter (lambda (k) (not (and (wrap? k) (eq? (wrap-name k) 'w:hyperlink) (null? (wrap-kids k))))) kids))
+
+(define (lines-in lines from to)
+  (for/list ([l (in-vector lines (min (line-index lines from) (vector-length lines)))] #:break (>= (line-from l) to) #:when (< (max from (line-from l)) (min to (line-at l)))) l))
+
 ;; ---- how paragraphs and characters are formatted --------------------------------------------------------
 
 ;; from to and the value that is wanted, where the two differ.
@@ -244,7 +281,7 @@
     (with-definitions d0 (filter string? (remove-duplicates (map third (hash-ref (content-by-key want) 'word-style '()))))
       (remove-duplicates (map (lambda (r) (first (third r))) (hash-ref (content-by-key want) 'word-number '())))))
   (define f (docx-formatting d))
-  (define (its c) (for/list ([key (in-list '(word-style word-number align))]) (places (content-by-key c) key)))
+  (define (its c) (for/list ([key (in-list '(word-style word-number align word-spacing))]) (places (content-by-key c) key)))
   (define-values (was is) (values (its now) (its want)))
   (define (number-of v) (and v (list (first v) (second v))))
   (with-each d
@@ -253,14 +290,14 @@
                 [said (in-value (for/list ([h (in-list is)]) (hash-ref h (line-at l) #f)))]
                 [says (in-value (for/list ([h (in-list was)]) (hash-ref h (line-at l) #f)))]
                 #:unless (and (equal? (first said) (first says)) (equal? (number-of (second said)) (number-of (second says)))
-                              (equal? (third said) (third says))))
+                              (equal? (third said) (third says)) (not (fourth said))))
       (values (line-id l)
               (lambda (p)
                 ;; another style may bring a number or take one away, so with one the number is looked at too
                 (define same-style? (equal? (first said) (first says)))
                 (define p1 (if same-style? p (styled p (first said))))
                 (define p2 (if (and same-style? (equal? (number-of (second said)) (number-of (second says)))) p1 (numbered f p1 (number-of (second said)) lists)))
-                (aligned f p2 (third said)))))))
+                (spaced (aligned f p2 (third said)) (fourth said)))))))
 
 (define (with-property p name value) (struct-copy para p [ppr (set-ppr-property (para-ppr p) name value)]))
 (define (styled p id) (with-property p 'w:pStyle id))
@@ -277,6 +314,15 @@
      (define bare (with-property p 'w:numPr #f))
      ;; one that its style gives is taken away with the list 0
      (if (not (its-number bare)) bare (with-property p 'w:numPr (x 'w:numPr '() (list (item 'w:numId "0")))))]))
+(define (spaced p wanted)
+  (define element (and (para-ppr p) (x-kid (para-ppr p) 'w:spacing)))
+  (define (with attributes name automatic twips)
+    (if twips
+        (append (filter (lambda (a) (not (memq (car a) (list name automatic)))) attributes) (list (cons name (number->string twips))))
+        attributes))
+  (cond [wanted (with-property p 'w:spacing (with (with (if element (x-attrs element) '()) 'w:before 'w:beforeAutospacing (first wanted))
+                                                  'w:after 'w:afterAutospacing (second wanted)))]
+        [else p]))
 (define (aligned f p wanted)
   (define (its p) (alignment (hash-ref (paragraph-format f p) 'jc #f)))
   (define bare (with-property p 'w:jc #f))
