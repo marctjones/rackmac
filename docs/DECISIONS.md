@@ -462,6 +462,13 @@ attributed to the owner, not by reading every line; the behaviour of each is als
 | 2026-10-10 | No Emacs compatibility preset ships | REPLAN §8 (also a product rule in DEVELOPMENT.md) |
 | 2026-10-17 | Settings are a text-first file, `settings.rkt` in `#lang rackmac/settings`, parsed and never evaluated | REPLAN §6 |
 | 2026-12-13 | Rackmac draws its own controls with `racket/draw`, not native controls; Skia stays possible later behind the drawing layer | HANDOFF 12-12 |
+| 2026-10-17 | One owner for each open document: its undo is there, and everything else that shows it is worked out from it. Files are loaded and saved as bytes, by the kind of document | DESIGN.md §1 (now REDESIGN.md §3.12) |
+| 2026-10-18 | "Rackmac never writes a comment or tracked change into a Markdown note. In formats that carry them natively (.docx, Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own attributed revisions and comments." | DESIGN.md §1 (also in PRODUCT.md) |
+| 2026-10-19 | Notes, Docling pages and unstyled text in Word documents share one set of faces, sizes and spacing. Notes and Docling pages go dark in Dark Mode; a `.docx` page stays white; a setting makes every page light | DESIGN.md §1 |
+| 2026-10-20 | A second setting, off by default, darkens the `.docx` page too | DESIGN.md §1 |
+| 2026-10-21 | A table of a note that is edited in a grid is written back to the note as one change | DESIGN.md §1 |
+| 2026-12-13 | Markdown Source or Formatted is chosen for each pane, not for the document | TEXT-ENGINE-DESIGN §4 |
+| 2026-12-13 | A text with no structure of its own has paragraphs | TEXT-ENGINE-DESIGN §4 |
 | 2026-12-13 | No rename of API names: "no Emacs names" covers only names and labels a person sees | PLAN 12-13 |
 | 2026-12-13 | A CSV or TSV grid is a view over the tab's text | PLAN 12-13 |
 | 2026-12-13 | Undo works across both panes of a split | PLAN 12-13 |
