@@ -1,0 +1,151 @@
+#lang scribble/manual
+
+@title{Working on Rackmac}
+@author["marctjones"]
+
+This guide is for people who change Rackmac itself. If you want to add a command or replace something for your own use, you
+do not need it: read @italic{Making a part for Rackmac} (@tt{docs/guide/parts.scrbl}) first. It is also the best
+introduction to the code, since most of Rackmac's own features are written the same way.
+
+@table-of-contents[]
+
+@section{Running it from the source}
+
+You need Racket 9.3 and Rust's @tt{cargo}. Once after cloning, and again after a pull that moves @tt{rally/}:
+
+@verbatim{
+git submodule update --init
+cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
+raco make rackmac-shell/main.rkt
+}
+
+Then, with files to open if you like:
+
+@verbatim{racket rackmac-shell/main.rkt [--safe] [file ...]}
+
+It uses your own settings and your own parts. @tt{--safe} starts it with only its own parts.
+
+@section{The four pieces}
+
+@verbatim{
+rackmac-shell      the window: tabs, menus, panels, files, Settings, the Parts window
+rackmac-parts      the parts that come with Rackmac, in #lang rackmac/part
+rackmac-elements   what a part may draw with
+rackmac-kernel     names, commands, grants, loading parts, Stop; no window
+rally/             the toolkit, a repository of its own (a submodule)
+}
+
+A piece knows those below it and never those above it. The kernel has no window and knows nothing of documents, undo, settings or menus. The
+parts are not required by anything: the loader reads them when Rackmac starts.
+
+@itemlist[
+ @item{@bold{The kernel} holds one table of names, the @italic{registry}. Everything that can be replaced is an entry in it: a kind
+       (such as @tt{command}), a name, a value, a scope that says where it holds, and an owner. It loads parts, hands them their
+       grants, and ends one that hangs. A thing belongs in the kernel only if a part that replaced it could give itself anything, or if a person needs it
+       to get back from a mistake.}
+ @item{@bold{The parts} do the work: @tt{documents}, @tt{history} (Undo), @tt{settings}, @tt{text}, @tt{editor} (with Find),
+       @tt{files}, @tt{session}, @tt{folders}, @tt{outline}, @tt{panels}, @tt{keys}, @tt{menus} and @tt{picker}. Each provides a
+       @italic{service}, a name with a contract that another part can take over; @tt{text} only adds commands.}
+ @item{@bold{The elements} are three libraries: views described as data, Rally's elements, and the text view. Each name in them was
+       looked at before it was passed on, because an element can reach the whole window.}
+ @item{@bold{The shell} is the program with the window. It keeps what is open in one immutable value, the @italic{workspace}, and
+       everything on screen is computed from it. It declares the services that need a window and starts the parts.}]
+
+The format libraries (@tt{rackmac-markdown}, @tt{rackmac-docx}, @tt{rackmac-flow}, @tt{rackmac-slides}, @tt{rackmac-mdslides}, @tt{rackmac-lens}) read
+and write files. They need no part of the editor, so any Racket program can use them.
+
+The folder @tt{rackmac/}, with @tt{main.rkt} and most of @tt{tests/}, is the old core. It is frozen and does not compile. To look at it running, use the
+tag @tt{old-core}. Add nothing to it, and copy from it only what you have understood.
+
+@section{What happens when you press a key}
+
+Following one key through the code shows how the pieces fit.
+
+@itemlist[#:style 'ordered
+ @item{Rally's text view gets the key and asks the pane it is in (@tt{rackmac-shell/text-pane.rkt}) to make an edit.}
+ @item{The shell runs the command @tt{edit-text} with the document and the edit. All that a person does is a command, so
+       that it can be found, given another key, or replaced.}
+ @item{The kernel's loop runs the command, one at a time, with a limit on how long it may take (@tt{rackmac-kernel/private/loop.rkt}).}
+ @item{The command hands the change to the service @tt{documents}. The part @tt{rackmac-parts/documents} applies it, which gives a new value, and swaps the
+       value into a cell that the kernel keeps.}
+ @item{It tells the listeners. The history part records the step for Undo. The workspace follows
+       (@tt{rackmac-shell/workspace.rkt}), and what is on screen is computed again.}
+ @item{What takes longer, such as how a Markdown note looks, is worked out when you pause (@tt{rackmac-shell/derived.rkt}).}]
+
+So a change is made in one place, the old value is still there for Undo, and nothing waits for something slow.
+
+@section{Where a change belongs}
+
+Take the first line that fits.
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{You want to} @bold{Look in})
+       (list "add a command, a key or a kind of text" @elem{a part; see @tt{docs/guide/parts.scrbl}})
+       (list "change how something works that a part does" @elem{that part in @tt{rackmac-parts}})
+       (list "change Markdown: its look, its commands" @elem{@tt{rackmac-shell/kinds}})
+       (list "read or write a file format" @elem{its library, such as @tt{rackmac-docx}})
+       (list "add a panel, a menu item or a line in Settings" @elem{@tt{rackmac-shell}: @tt{panel.rkt}, @tt{menus.rkt}, @tt{settings.rkt}})
+       (list "let parts draw with something new" @elem{@tt{rackmac-elements}, and the list in @tt{docs/ELEMENTS.md}})
+       (list "let parts add a new kind of thing" @elem{@tt{rackmac-shell/entries.rkt}, with its struct})
+       (list "make a control, or change how one looks" "Rally, in its own repository")
+       (list "change who may do what, or how Stop works" @elem{@tt{rackmac-kernel}, after reading @tt{docs/KERNEL.md} §9 and §10}))]
+
+If a feature can be a part, make it one. It can then be replaced, turned off by whoever does not want it, and can break nothing else.
+
+@section{How the code is written}
+
+@itemlist[
+ @item{@bold{Values do not change.} Data is an immutable struct, list or hash. State that changes is in few, known places: the registry, the kept
+       cells, the workspace's signal.}
+ @item{@bold{Contracts at the edge.} What a module gives others is in @tt{(provide (contract-out …))} with a contract that says something. Inside, plain
+       functions. A part has no contracts: the kernel checks what crosses.}
+ @item{@bold{Entries, not lists.} The shell's own menu items, panels and commands are registered like anyone's. Do not write a list of them
+       somewhere else.}
+ @item{@bold{Functions first}, a macro only for what a function cannot do, and classes nowhere.}
+ @item{@bold{Short modules.} Each begins with a comment that says what it is for. Other comments say why, not what.}
+ @item{@bold{Fix the cause.} If Rally is wrong, it is put right in Rally. A workaround gets an issue with the label @tt{tech-debt}.}
+ @item{@bold{All three systems.} macOS, Windows and Linux count the same. Write @tt{Mod} for Cmd or Ctrl.}
+ @item{@bold{No new dependency} beyond Racket's own distribution without asking Marc.}]
+
+Which data structure to use for what, with examples, is in @tt{docs/DATA-IDIOMS.md}. What people see and press follows @tt{docs/PRODUCT.md},
+“The interface”.
+
+@section{A shipped part, step by step}
+
+@itemlist[#:style 'ordered
+ @item{Read a small one: @tt{rackmac-parts/session} is five lines, and @tt{rackmac-parts/outline} is a little more.}
+ @item{Make the folder @tt{rackmac-parts/@italic{name}} with @tt{part.rktd} and @tt{main.rkt}. Its manifest is its approval, so ask for no more than it needs.}
+ @item{If it takes over work that the shell does, the shell declares a service for it with @tt{make-service-slot}: a contract, a time limit, and a sentence that
+       says what it is. What the two exchange is plain data, with its structs in @tt{rackmac-shell/entries.rkt}.}
+ @item{Add its name to the list in @tt{rackmac-shell/start.rkt}.}
+ @item{@tt{raco make} does not compile a part. A mistake in one shows when it is loaded.}]
+
+@section{Building, and handing in}
+
+@itemlist[
+ @item{Compile what you changed: @tt{nice raco make -j 2 @italic{files}}.}
+ @item{Work on a branch from @tt{develop}, and merge into @tt{develop}. @tt{main} moves when Marc says so. Tests run when Marc asks.}
+ @item{Commits are small. The first line says what changed and names the issue; the rest says why.}
+ @item{Compare the time of a key with the results before when you change what a key goes through:
+       @tt{racket rackmac-shell/bench/key.rkt}. It opens no window.}]
+
+The rest of the working rules are in @tt{docs/DEVELOPMENT.md}.
+
+To build these pages, and the kernel's manual:
+
+@verbatim{
+raco scribble --dest @italic{folder} docs/guide/parts.scrbl docs/guide/rackmac.scrbl
+racket -S . -l- raco scribble --dest @italic{folder} rackmac-kernel/scribblings/rackmac-kernel.scrbl
+}
+
+@section{Where to read on}
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{Page} @bold{What it answers})
+       (list @tt{docs/PRODUCT.md} "who Rackmac is for, and the rules for what people see")
+       (list @tt{docs/REDESIGN.md} "the design, why it is this way, and the order of building")
+       (list @tt{docs/KERNEL.md} "how the kernel works, piece by piece")
+       (list @tt{docs/SERVICES.md} "each service that can be replaced")
+       (list @tt{docs/ELEMENTS.md} "what parts draw with")
+       (list @tt{docs/PRESENTATIONS.md} "how everything has a text form")
+       (list @tt{docs/DECISIONS.md} "what Marc decided, when and why"))]
