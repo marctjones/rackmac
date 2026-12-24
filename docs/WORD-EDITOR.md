@@ -87,7 +87,8 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 to 5 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+**Steps 1 to 5 are in `develop` and tested** (2026-12-24): the tests of `rackmac-docx`, and `rackmac-shell/tests/word-test.rkt`, which opens, edits and saves made-up files in
+the app without a window and compares each saved file with the screen. Nobody has looked at one in the window or opened a saved one in Word yet.
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
@@ -104,5 +105,4 @@ do not grow with the text's size when it is zoomed. The first three are left out
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
   by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New Word Document in the File menu (`rackmac-shell/window.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
-- Next: the tests, when Marc allows them: `write-test`, `text-test`, `hostile-test` and `ops-test` in `rackmac-docx/tests`. Then the timing of a long file, and then step 6, which builds
-  on the same writer and changes the structure of files.
+- Next: the timing of a long file, and then step 6, which builds on the same writer and changes the structure of files.

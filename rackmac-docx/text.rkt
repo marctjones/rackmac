@@ -44,7 +44,7 @@
           [docx->text (-> docx? word-text?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
           [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
-         run-properties alignment highlights)       ; for write.rkt
+         run-properties alignment highlights with-a-paragraph)       ; for write.rkt
 
 (struct word-text (string settings) #:transparent)
 
@@ -63,8 +63,9 @@
   (write-string s (builder-out b))
   (set-builder-at! b (+ (builder-at b) (string-length s))))
 
-(define (put! b from to key value)
+(define (put! b from to its-key value)
   (when (< from to)
+    (define key (frozen its-key))
     (define before (hash-ref (builder-open b) key #f))
     (define v (frozen value))
     (cond
@@ -226,7 +227,12 @@
 
 ;; ---- the document ------------------------------------------------------------------------------------
 
-(define (docx->text d) (read-text d #t))
+(define (docx->text d) (read-text (with-a-paragraph d) #t))
+;; Some programs write a body with nothing in it. It is read, and written to (write.rkt), as one with an empty paragraph, or there would be
+;; nowhere to type.
+(define (with-a-paragraph d)
+  (define-values (section others) (partition (lambda (b) (and (x? b) (eq? (x-name b) 'w:sectPr))) (docx-body d)))
+  (if (pair? (items-of others #f)) d (docx-with-body d (append others (list (para "only" '() #f '())) section))))
 (define (paragraph-looks d pprs #:next? [next? #t])
   (define t (read-text (docx-with-body d (for/list ([ppr (in-list pprs)] [i (in-naturals)]) (para (format "look~a" i) '() ppr (list (run '() #f (list (x 'w:t '() '("x")))))))) next?))
   (define its (make-hasheqv))

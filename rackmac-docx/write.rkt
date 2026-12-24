@@ -23,7 +23,8 @@
 (define (cannot-write why)
   (raise-user-error (string-append "This change cannot be saved in the Word document: " why ".")))
 
-(define (docx-with-text d wanted)
+(define (docx-with-text given wanted)
+  (define d (with-a-paragraph given))
   (with-handlers ([exn:fail:docx-op? (lambda (e) (cannot-write (regexp-replace #rx"^Rackmac cannot do that edit: " (exn-message e) "")))])
     (call-with-id-source d
       (lambda ()

@@ -148,11 +148,12 @@
     (hash-set (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v)) 'word-paragraph 'new))
   (define of-this-break
     (if (memq (hash-ref of-paragraph 'ends #f) '(cell cell-paragraph)) (hash-set of-break 'ends 'cell-paragraph) of-break))
-  (define (differences a b wanted all?)
+  ;; Of letters only a link and the file go on by themselves: what is said of the breaks at both sides is not the letters'.
+  (define (differences a b wanted break?)
     (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
             (for/list ([k (in-hash-keys around)]
                        #:unless (hash-has-key? wanted k)
-                       #:when (or (memq k of-its-own) (memq k letters) (eq? k 'heading) (and all? (not (pair? k)))))
+                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file)))))
               (list a b k))))
   (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
     (define after (+ at (string-length (first lines))))

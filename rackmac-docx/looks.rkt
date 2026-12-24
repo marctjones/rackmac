@@ -12,7 +12,7 @@
 (provide (contract-out
           ;; The document without its content: enough for what is below, and small enough to be kept.
           [docx-definitions (-> docx? docx?)]
-          ;; (list id name level of-break of-letters) for each paragraph style. id: as in 'word-style. The first one is what a paragraph has
+          ;; (list id name level of-break of-letters) for each paragraph style, plain data that cannot change, as text.rkt gives. id: as in 'word-style. The first one is what a paragraph has
           ;; that names none.
           [docx-style-looks (-> docx? (listof (list/c (or/c #f string?) string? (or/c #f exact-positive-integer?) properties/c properties/c)))]
           ;; What the break of an item says, at a level from 0.
@@ -85,7 +85,8 @@
   (define looks (paragraph-looks d (cons #f (for/list ([s (in-list its)]) (x 'w:pPr '() (list (item 'w:pStyle (style-id s))))))))
   (for/list ([id (in-list (cons default (map style-id its)))] [name (in-list (cons "Normal" (map (lambda (s) (or (style-name s) (style-id s))) its)))] [look (in-list looks)])
     (define level (assq 'word-outline (car look)))
-    (list id name (and level (cdr level)) (car look) (cdr look))))
+    (list (fixed id) (fixed name) (and level (cdr level)) (car look) (cdr look))))
+(define (fixed s) (and s (string->immutable-string s)))
 
 ;; ---- lists ------------------------------------------------------------------------------------------
 
@@ -103,11 +104,11 @@
   (define-values (d names) (with-lists d0 (list id)))
   (define ppr (x 'w:pPr '() (list (x 'w:numPr '() (list (item 'w:ilvl (number->string level)) (item 'w:numId (named names id)))))))
   (for/list ([p (in-list (car (first (paragraph-looks d (list ppr)))))])
-    (if (eq? (car p) 'word-number) (cons 'word-number (cons id (cddr p))) p)))
+    (if (eq? (car p) 'word-number) (cons 'word-number (cons (fixed id) (cddr p))) p)))
 (define (docx-list-kind d id level)
   (cond [(own-list? id) (own-kind id)]
         [else (define root (part-root d "numbering")) (if root (num-level-kind root id level) 'other)]))
-(define (docx-bullets d) (let ([n (find-num d 'bullet)]) (if n (number->string n) "bullets")))
+(define (docx-bullets d) (let ([n (find-num d 'bullet)]) (if n (fixed (number->string n)) "bullets")))
 
 (define (docx-labels d0 items)
   (define-values (d names) (with-lists d0 (map first items)))
