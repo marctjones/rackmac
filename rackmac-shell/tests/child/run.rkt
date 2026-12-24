@@ -9,7 +9,7 @@
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/test.rkt" click! find)
            "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../entries.rkt" panel-item-cells panel-item-children)
-           "../../panel.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
+           "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])
@@ -77,6 +77,14 @@
      (ready! (list (safe-mode?)
                    (map own-part-state (own-parts))
                    (map report-message (filter (lambda (r) (memq (report-level r) '(error load-failed))) (recent-reports 200)))))]
+    ;; sets a setting, or says what the next run has
+    [("set-wrap")
+     (void (start! #:safe? #f) (open-shell!))   ; what parts tell the window waits for one
+     (set-setting! 'editor.wrap #f)
+     (define settings (build-path (app-dirs-config (folders)) "settings.rktd"))
+     (until "the setting on the disk" (lambda () (and (file-exists? settings) (regexp-match? #rx"editor.wrap" (file->string settings)))))
+     (ready!)]
+    [("wrap") (void (start! #:safe? #f)) (ready! (list (setting-now 'editor.wrap)))]
     ;; starts in safe mode and leaves it by the command, which closes the window
     [("restart-normally")
      (void (start! #:safe? #t))
