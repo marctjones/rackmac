@@ -1,0 +1,347 @@
+#lang scribble/manual
+@(require "program.rkt")
+@(define (keys mac other) (list (tt mac) " (" (tt other) " on Windows and Linux)"))
+@(define (menu . names) (apply bold names))
+
+@title{Making a part for Rackmac}
+@author["marctjones"]
+
+A @deftech{part} is a small program that changes Rackmac: a command, a key, a kind of file, or another way to do something
+that Rackmac does already. Other programs call this an extension. Everything Rackmac itself does with your documents is
+done by parts too, and yours are loaded in the same way.
+
+You write a part while Rackmac runs. Nothing has to be installed and nothing has to be started again.
+
+Each section begins with something to do and shows the whole program. The programs are files in the folder
+@tt{docs/guide/parts} of Rackmac's repository, and you can copy them.
+
+@table-of-contents[]
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "first"]{Your first command}
+
+@itemlist[#:style 'ordered
+ @item{Choose @menu{Tools > New Command…}. Rackmac asks what the command is called. Type @tt{Capitals} and press Return.}
+ @item{A new tab opens with a program in it. It works already. Choose @menu{Tools > Load This Part}, or press
+       @keys["Cmd+Shift+R" "Ctrl+Shift+R"].}
+ @item{A window asks whether to turn on the part “capitals”. Press @menu{Allow and Turn On}. A message says:
+       @italic{Your part “capitals” is on.}}
+ @item{Open a document, select a few words, press @keys["Cmd+Shift+P" "Ctrl+Shift+P"] to find a command, type @tt{Capitals}
+       and press Return.}]
+
+The words are in capitals now. @menu{Edit > Undo} takes that back in one step.
+
+This is the program that Rackmac wrote for you:
+
+@program["docs/guide/parts/capitals/main.rkt"]
+
+You only need to understand three lines to make it yours.
+
+@itemlist[
+ @item{A line that begins with @tt{;} is a note for people. Rackmac skips it.}
+ @item{@tt{(define (change words) …)} says what happens to the selected words. When nothing is selected, @tt{words} is
+       empty and the command puts in @tt{Hello!}. Otherwise @tt{(string-upcase words)} makes capitals of them.}
+ @item{@tt{#:title "Capitals"} is the name you see when you look for the command.}]
+
+@subsection{Change it}
+
+In the tab with the program, replace @tt{(string-upcase words)} with this:
+
+@verbatim{(string-append "“" words "”")}
+
+Press @keys["Cmd+Shift+R" "Ctrl+Shift+R"] again. The window asks once more, because the part is not the one you allowed
+before. After that the same command puts quotation marks round the words. The new version took the place of the old one at once.
+
+@subsection{What the other lines do}
+
+@itemlist[
+ @item{@tt{#lang rackmac/part} has to be the first line, written exactly like this.}
+ @item{@tt{(require rackmac/documents rackmac/text)} asks for the words that deal with documents and text, such as
+       @tt{snapshot-value} and @tt{text-change}.}
+ @item{@tt{(provide start)} and @tt{(define (start _grants) …)}: Rackmac calls @tt{start} once, when the part is turned on.
+       It adds what the part has to offer. Here that is one command.}
+ @item{@tt{#:help} is one sentence that says what the command does. It shows while you look for a command.}
+ @item{@tt{#:applies} says when the command makes sense: here, only in a text.}
+ @item{@tt{#:arguments} says what the command has to be given: here, the document you are in.}
+ @item{@tt{(define (run context document) …)} is what happens when you choose the command.}]
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "asking"]{Asking for something, and a key}
+
+@itemlist[#:style 'ordered
+ @item{Make a command with @menu{Tools > New Command…} and call it @tt{Brackets}.}
+ @item{Replace the whole program with the one below, and load it.}
+ @item{Select a word in a document and press @keys["Cmd+Shift+B" "Ctrl+Shift+B"]. Rackmac asks what to put in brackets. Type
+       something and press Return.}]
+
+@program["docs/guide/parts/brackets/main.rkt"]
+
+A command says what it needs in @tt{#:arguments}, and Rackmac asks for what it does not have yet. The command itself never
+asks and never waits. By the time @tt{run} is called it has everything: @tt{context}, then one value for each argument, in
+the same order.
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{Type} @bold{What the command is given})
+       (list @tt{document-handle-type} "the document you are in, without asking")
+       (list @tt{string-type} "text")
+       (list @tt{number-type} "a number")
+       (list @tt{boolean-type} "yes or no"))]
+
+Rackmac cannot yet ask for a file or a folder here. A part that needs a file asks for it by name (@secref{access}).
+
+A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
+
+@bold{Keys.} @tt{(key-chord "Mod+Shift+B")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
+@tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
+nothing uses. When a command of Rackmac's or of another part has it, your part may be refused, and the message says whose key it is.
+
+@bold{Menus.} A part cannot yet add its command to a menu or the toolbar. People find it with
+@keys["Cmd+Shift+P" "Ctrl+Shift+P"] or by its key.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "document"]{Reading and changing the document}
+
+In both programs so far, @tt{run} does the same four things. They are worth knowing well.
+
+@itemlist[#:style 'ordered
+ @item{@bold{Read.} @tt{(call-service 'documents 'read document)} gives the document as it is at this moment. It never changes
+       after that, whatever you type meanwhile. @tt{snapshot-value} is what is in it, and @tt{snapshot-version} is a number
+       that says which moment it was.}
+ @item{@bold{Find the place.} @tt{(context-selection context)} gives two positions, where the selection starts and where it ends. They are the same when only
+       the caret is there. Position 0 is before the first letter.}
+ @item{@bold{Say what changes.} An edit is @tt{(list from to words)}: put @tt{words} in place of what is between the two
+       positions. @tt{(text-change content edits)} takes a list of them. All positions are those of the text as you read
+       it, so you never have to work out how one edit moves the next. Two edits may not overlap.}
+ @item{@bold{Hand it in.} @tt{(call-service 'documents 'commit-one document (snapshot-version now) … )} makes the change. The
+       last part, @tt{(hasheq 'label "Capitals")}, is the name of the step for Undo.}]
+
+@bold{Undo.} All that one command changes is one step, whatever it does. So hand in a list of a hundred edits as one change,
+not as a hundred changes. If the command fails halfway or you stop it, what it had changed is taken back.
+
+@bold{What a command can reach.} It is given the document you are in, and that is all it can read or change. To see the other open
+documents, a part has to ask (@secref{access}).
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "access"]{Asking for access}
+
+@itemlist[#:style 'ordered
+ @item{With any program, save a text file named @tt{signature.txt} in your Documents folder.}
+ @item{Make a command called @tt{Signature}, and replace its program with the one below.}
+ @item{Beside @tt{main.rkt}, in the same folder, is a file @tt{part.rktd}. Open it with @menu{File > Open…} and put in what
+       is shown here. Save it. The folder is in the list at @secref{where}.}
+ @item{Go back to the program and load it. The window now says: @italic{It asks to: Read the file} and the file's place.}]
+
+@program["docs/guide/parts/signature/part.rktd"]
+@program["docs/guide/parts/signature/main.rkt"]
+
+A part can reach nothing outside Rackmac that it did not ask for: no file, no other program, no web page. It asks in
+@tt{part.rktd}, and you see the list, in plain words, before any of the part runs. What you allow is handed to @tt{start} in
+@tt{grants}, and you take it out by writing the same request again:
+
+@verbatim{(hash-ref grants '(file "~/Documents/signature.txt" read))}
+
+The value you get is called a @deftech{grant}. @tt{file-read} takes the grant and not the name of a file. That is why the
+part can read this file and no other.
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{Request} @bold{What it gives} @bold{Used with})
+       (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change it too" @tt{file-read file-write! file-facts})
+       (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change it too" @tt{folder-list folder-file folder-subfolder folder-make!})
+       (list @tt{(network "example.com" 443)} "one place on the network" @tt{network-connect})
+       (list @tt{(program "/usr/bin/git")} "one program, which can do all that you can" @tt{program-run})
+       (list @tt{(environment "HOME")} "one environment variable" @tt{environment-read})
+       (list @tt{(clipboard-read)} "what you copied, in any program" @tt{clipboard-text})
+       (list @tt{(open-with-system)} "opening links and files in other programs" @tt{open-with-system})
+       (list @tt{(documents titles)} "the names of the open documents; read or change for what is in them" @tt{call-service})
+       (list @tt{(call (command undo))} "running a command that is not the part's own" @tt{run-named-command ask-for-command})
+       (list @tt{(view elements)} "drawing its own controls" @secref{showing})
+       (list @tt{(observe-input)} "everything you type" "the kernel's manual")
+       (list @tt{(full)} "everything: Rackmac cannot hold the part to a list" "the kernel's manual"))]
+
+A place is written in full, or from your own folder as @tt{~/Documents/…}. Ask for as little as you can: whoever turns the part on reads the list.
+
+@bold{When the part changes, it asks again.} What you allow is this part with exactly these files in it. Rackmac says what is
+new in the list.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "format"]{A kind of text file}
+
+@itemlist[#:style 'ordered
+ @item{Make a command called @tt{Task List}, replace its program with this one, and load it.}
+ @item{With any program, save an empty text file named @tt{work.tasks}, and open it in Rackmac.}
+ @item{Type the lines @tt{Today:} and @tt{[ ] Call the printer}. Choose @menu{View > Outline}: the heading shows there, and a
+       click on it takes you to it.}
+ @item{With the caret in the second line, press @keys["Cmd+Shift+D" "Ctrl+Shift+D"]. The task is marked with an x. The same
+       key takes the mark off.}]
+
+@program["docs/guide/parts/task-list/main.rkt"]
+
+@itemlist[
+ @item{@tt{make-text-kind} makes the kind. @tt{#:files} says which files are of this kind, and @tt{#:examples} holds a text or two that Rackmac
+       tries when the part is loaded. The file stays plain text that any program can open. Typing, Find, Undo and saving
+       work without another line from you.}
+ @item{@tt{(in-kind 'task-list)} is where something holds. With @tt{#:scope here}, the command and its key are there in these
+       files and nowhere else, so the key can mean something different in your notes.}
+ @item{@tt{text-outline} gives the headings, each as @tt{(outline-entry level title position)}. It is asked at every key while the
+       outline shows, so it should be quick.}]
+
+For something that takes longer to work out, such as colours for a long text, a part registers a @tt{derived} value, which
+Rackmac works out when you pause, and @tt{text-decorations} that show it. Both see every document of the kind, so the part has to ask for
+@tt{(documents read)}. Rackmac's Markdown works this way (@tt{rackmac-shell/kinds/markdown.rkt}).
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "long"]{Work that takes a while}
+
+@itemlist[#:style 'ordered
+ @item{Make a command called @tt{Quotation}. Put the two files below in its folder and load it. The window says: @italic{It
+       asks to: Read what you copied, in any program.}}
+ @item{Copy a few lines in any program, go to a note and run @menu{Paste as Quotation}.}]
+
+@program["docs/guide/parts/quotation/part.rktd"]
+@program["docs/guide/parts/quotation/main.rkt"]
+
+You can go on typing whatever a part does, because a command has to be quick. One that has not ended after two
+seconds is ended by Rackmac, and what it changed is taken back. The network, other programs and the clipboard can take
+longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-text} are refused in a command itself.
+
+@itemlist[
+ @item{@tt{(start-work (lambda () …))} does something beside your typing, and the command goes on at once. A part may have
+       four of these at a time.}
+ @item{@tt{(ask-for-command 'insert-quotation context document words)} runs a command when the work is done. You have gone on typing in the meantime,
+       so that command reads the document again before it changes it.}
+ @item{@menu{Help > Stop the Running Command}, or @keys["Cmd+." "Ctrl+."], ends a command while it runs, with the work it
+       started. Work goes on when its command has ended by itself, so give it an end of its own.}]
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "replace"]{Taking the place of something in Rackmac}
+
+The list you find a command in is a part as well, called the picker. Here is another one. It is shorter than Rackmac's and
+finds only titles that have your words in them just as you typed them.
+
+@itemlist[#:style 'ordered
+ @item{Make a command called @tt{Plain Picker}, put these two files in its folder, and load it. The window says:
+       @italic{It asks to: Stand in for the picker. It sees all that the picker is given.}}
+ @item{Choose @menu{Tools > Parts…}. Under @menu{In Place of Rackmac's Own}, choose @tt{plain-picker} for the picker.}
+ @item{Press @keys["Cmd+Shift+P" "Ctrl+Shift+P"]. Your picker opens.}
+ @item{To go back, choose @menu{Rackmac's own} in the same place.}]
+
+@program["studies/redesign/plain-picker/part.rktd"]
+@program["studies/redesign/plain-picker/main.rkt"]
+
+@tt{(provides (service picker))} in @tt{part.rktd} asks to do this work, and @tt{provide-service!} does it. Loading the part
+does not put it in place: you choose that in the Parts window, and you can change your mind there.
+
+If your part fails three times within a minute, Rackmac uses its own again until the next start. Two services hold something you would not want to lose: @tt{documents},
+which has every open document, and @tt{history}, which has all that you can undo. A part in their place is @italic{on trial}. Rackmac keeps what was there before until you
+press @menu{Keep}, and @menu{Go Back} brings it back.
+
+These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolbar}, @tt{panels}, @tt{outline}, @tt{folders},
+@tt{editor}, @tt{status}, @tt{files}, @tt{session}, @tt{settings}, @tt{documents} and @tt{history}. What each is given and has to answer is in
+@tt{docs/SERVICES.md}. The best start is Rackmac's own part for it, in @tt{rackmac-parts}.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "showing"]{Two ways to show something}
+
+The plain picker shows a field and a list, and yet it draws nothing. There are two ways to do that.
+
+@bold{A view as data} is a description: a column with a field and a list in it. @tt{(require rackmac/views)} has the words for
+it, and every part may use them. You give @tt{described-view} a title, a procedure that describes what to show now, and one that is told
+what the person did. After each thing the person does, the view is described again. It cannot make the window hang, and Stop
+works on it.
+
+@bold{A view of elements} is drawn by your part, with Rally, the toolkit that Rackmac is built on. It can do anything a
+window can: move the caret in a list while you type in a field, or draw a chart. It needs the request @tt{(view elements)}, and the window that asks you says why that matters: if it
+hangs, the window hangs, and Stop cannot end it. Rackmac's own picker is one:
+
+@program["rackmac-parts/picker/main.rkt"]
+
+Begin with data. Go over to elements when there is something you cannot describe. What the two libraries have is listed in
+@tt{docs/ELEMENTS.md}.
+
+@bold{What does not work yet.} A part can show a view where it takes the place of something, such as the picker. It cannot yet add
+a panel of its own beside the documents, although the window that asks you to allow a part speaks of one.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "wrong"]{When something goes wrong}
+
+Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem.
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{It says} @bold{What to do})
+       (list "on" "Nothing.")
+       (list "on, and its files have changed since" "Load Again takes the files as they are now.")
+       (list "not allowed yet" "Turn On… asks you.")
+       (list "could not be loaded" "Read the last problem. The version from before, if there was one, is still on.")
+       (list "turned off by Rackmac, because it failed too often" "Change it and load it again.")
+       (list "off in safe mode" "Help > Restart Normally."))]
+
+What fails while a part runs also shows in the Activity Log: @menu{View > Activity Log}.
+
+@bold{First mistakes.}
+
+@itemlist[
+ @item{@italic{does not begin with the line #lang rackmac/part}: that has to be the very first line, with nothing before it.}
+ @item{@italic{unbound identifier}: a word is misspelt, or its library is not in @tt{require}. @tt{string-join} and
+       @tt{string-split}, for example, need @tt{racket/string}. Some of Racket is left out on purpose: a part has
+       @tt{start-work} and no @tt{thread}, and @tt{file-read} and no @tt{open-input-file}.}
+ @item{@italic{a part may require only a library on its list, or a file of its own}: the list is @tt{racket/list},
+       @tt{racket/math}, @tt{racket/string}, @tt{racket/match}, @tt{racket/set}, @tt{rackmac/documents}, @tt{rackmac/text},
+       @tt{rackmac/undo}, @tt{rackmac/data}, @tt{rackmac/views}, @tt{rackmac/shell}, and with @tt{(view elements)} also
+       @tt{rackmac/elements} and @tt{rackmac/editor}. A file of your own in the same folder is written
+       @tt{(require "words.rkt")}.}
+ @item{@italic{expected: ) to close (}: a bracket is missing. It is nearly always at the end of the piece you changed last.}
+ @item{Nothing happens: is the part on? Is the command one that applies here? Is the key taken by something else?}]
+
+@bold{If Rackmac does not start properly} because of a part, it starts in safe mode the next time. Only its own parts are on then, and the
+Parts window lets you turn yours off or change it. You can also choose @menu{Help > Restart in Safe Mode}.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "where"]{Where parts are, and what is in one}
+
+Each part is a folder in Rackmac's own folder:
+
+@itemlist[
+ @item{macOS: @tt{~/Library/Application Support/Rackmac/parts}}
+ @item{Windows: @tt{%APPDATA%\Rackmac\parts}}
+ @item{Linux: @tt{~/.config/Rackmac/parts}}]
+
+To take a part someone gave you, put its folder there and turn it on in the Parts window. Look at what it asks for. Until
+Rackmac can run a part in a process of its own, take parts only from people you trust.
+
+@tt{part.rktd} says what the part is. It is data and is never run:
+
+@verbatim{
+(part 1
+ (id my-part)                              ; small letters, digits and hyphens
+ (provides (service picker))               ; what it can stand in for
+ (needs (clipboard-read) (view elements))  ; what it asks for
+ (main "main.rkt"))                        ; the file with start; main.rkt when left out
+}
+
+Only @tt{id} has to be there. The other files are programs, all in the folder itself and each beginning with @tt{#lang rackmac/part}.
+
+What a part keeps in its own variables is gone when it is loaded again. What matters belongs in a document or a file.
+
+@; ------------------------------------------------------------------------------------------------
+@section{Everything a part can add}
+
+@tt{(register! kind name value)} adds something, and it goes away with the part. @tt{#:scope} says where it holds:
+@tt{everywhere}, @tt{(in-kind 'markdown)}, @tt{(in-mode …)} or @tt{(in-document …)}.
+
+@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
+ (list (list @bold{Kind} @bold{Value} @bold{For})
+       (list @tt{command} @tt{make-command} "something a person can do")
+       (list @tt{key-binding} @tt{invocation-template} "a key that runs a command")
+       (list @tt{setting} @tt{make-setting-spec} "a setting, read with context-setting")
+       (list @tt{document-kind} @elem{@tt{make-text-kind}, @tt{make-document-kind}} "a kind of file")
+       (list @tt{text-outline} "a procedure that gives outline-entry values" "headings")
+       (list @tt{derived} @tt{derived} "something worked out from a document when you pause")
+       (list @tt{text-decorations} "a procedure that gives decorations" "how a text looks; needs rackmac/editor")
+       (list @tt{change-listener} "a procedure of a commit" "being told of changes")
+       (list @tt{change-filter} "a procedure of an edit and the document's value" "looking at a change before it is made"))]
+
+@tt{derived}, @tt{text-decorations} and @tt{change-listener} need @tt{(documents read)}, and @tt{change-filter} needs
+@tt{(documents change)}. A name that another part has already cannot be taken without a request to replace it.
+
+Every name that a part can use is in the reference, @tt{docs/guide/reference.scrbl}. How to work on Rackmac itself is in the
+other guide, @tt{docs/guide/rackmac.scrbl}.

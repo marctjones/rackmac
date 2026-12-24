@@ -1269,7 +1269,8 @@ A request is plain data, as a manifest writes it: @racket[(documents titles)], @
 @racket[(wrap (_kind _name))], @racket[(replace (_kind _name))], @racket[(view data)] and, for what is
 outside, @racket[(file _path read)], @racket[(folder _path read-write)], @racket[(network _host _port)],
 @racket[(program _path)], @racket[(environment _name)], @racket[(clipboard-read)] and @racket[(open-with-system)].
-Nothing uses these yet: @racket[(view elements)], @racket[(observe-input)] and @racket[(full)]. A part's @tt{start} is given a hash from each
+@racket[(view elements)] and @racket[(observe-input)] are for the program with the window, which says what they open. @racket[(full)] is
+for a part in any language, which is not held to the list of what a part may use. A part's @tt{start} is given a hash from each
 request it was given to its grant. The kernel and the person hold everything and are given nothing.
 
 @examples[#:eval ev
