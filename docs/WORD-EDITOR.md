@@ -102,6 +102,7 @@ do not grow with the text's size when it is zoomed. The first three are left out
   (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out after the tests. Nothing is saved when the copy cannot be made.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
-  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). A new Word document has Word's usual look, but no command in the menus makes one yet:
-  New is the window's own (`rackmac-shell/window.rkt`), and a part cannot reach it.
-- Next: step 6.
+  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New Word Document in the File menu (`rackmac-shell/window.rkt`) makes one with
+  Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
+- Next: the tests, when Marc allows them: `write-test`, `text-test`, `hostile-test` and `ops-test` in `rackmac-docx/tests`. Then the timing of a long file, and then step 6, which builds
+  on the same writer and changes the structure of files.
