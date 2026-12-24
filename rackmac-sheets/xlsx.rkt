@@ -3,8 +3,8 @@
 ;;
 ;; open-workbook looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-sheets does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro, no formula, no link.
-(require racket/contract/base racket/list racket/port racket/string file/unzip file/zip
-         "../rackmac-docx/xml.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+(require racket/contract/base racket/list racket/string file/zip
+         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
  (contract-out
   [workbook? (-> any/c boolean?)]
@@ -20,60 +20,13 @@
 (struct tab (name path kind) #:transparent)
 (define (workbook-names w) (map tab-name (workbook-tabs w)))
 
-(define (refuse why) (raise-user-error (string-append "This file cannot be opened: " why)))
-
 ;; ---- the package ------------------------------------------------------------------------------------
 
-(define max-parts 20000)
-(define max-small (* 32 1024 1024))      ; a part that is read as a tree
 (define max-large (* 512 1024 1024))     ; a sheet, or the texts
 (define max-characters (* 48 1024 1024)) ; of all texts, four bytes each
 (define max-tabs 1000)
-
-;; Its parts by name, in one case. Nothing is unpacked yet.
-(struct package (in directory names))
-(define (open-package bytes)
-  (when (regexp-match? #rx#"^\320\317\21\340\241\261\32\341" bytes)
-    (raise-user-error "This file needs a password or is in the old .xls format. Rackmac opens neither: open it in Excel and save it as .xlsx without a password."))
-  (define in (open-input-bytes bytes))
-  (define directory (with-handlers ([exn:fail? (lambda (_) (refuse "it is damaged, or it is not an Excel file."))]) (read-zip-directory in)))
-  (define entries (zip-directory-entries directory))
-  (when (> (length entries) max-parts) (refuse "it has too many parts."))
-  (define names (for/hash ([e (in-list entries)]) (values (key-of (bytes->string/utf-8 e #\?)) e)))
-  (unless (= (hash-count names) (length entries)) (refuse "it has two parts of the same name, so programs would not agree on what it says."))
-  (package in directory names))
-(define (key-of name) (string-foldcase (string-trim name "/" #:right? #f)))
-
-;; The bytes of a part, or #f. It is unpacked no further than most, whatever the file says of its size.
-(define (part-of p name most)
-  (define entry (and name (hash-ref (package-names p) (key-of name) #f)))
-  (define content #f)
-  (when entry
-    (unzip-entry (package-in p) (package-directory p) entry
-                 (lambda (_name _directory? in)
-                   (define all (port->bytes (make-limited-input-port in (add1 most) #f)))
-                   (when (> (bytes-length all) most) (refuse "it is too large when it is unpacked."))
-                   (set! content all))))
-  content)
-(define (tree-of p name) (let ([b (part-of p name max-small)]) (and b (bytes->xdoc b))))
-
-(define (local-name e) (last (string-split (symbol->string (x-name e)) ":")))
-(define (named e name) (if e (filter (lambda (k) (string=? (local-name k) name)) (x-elements e)) '()))
-(define (true? s) (and s (member s '("1" "true")) #t))
-
-;; What a part refers to: id -> (cons type target). type: the last word of the address that names it, the same in both of the standard's editions.
-(define (relations-of p name)
-  (define-values (folder file) (split-name name))
-  (define d (tree-of p (string-append folder "_rels/" file ".rels")))
-  (for/hash ([e (in-list (named (and d (xdoc-root d)) "Relationship"))] #:unless (equal? (x-attr e 'TargetMode) "External"))
-    (values (x-attr e 'Id "") (cons (last (string-split (string-append "/" (x-attr e 'Type "")) "/" #:trim? #f)) (resolve folder (x-attr e 'Target ""))))))
-(define (split-name name)
-  (define m (regexp-match #rx"^(.*/)?([^/]*)$" name))
-  (values (or (cadr m) "") (caddr m)))
-(define (resolve folder target)
-  (define steps (string-split (if (string-prefix? target "/") target (string-append folder target)) "/"))
-  (string-join (reverse (for/fold ([out '()]) ([s (in-list steps)]) (cond [(string=? s "..") (if (pair? out) (cdr out) out)] [(string=? s ".") out] [else (cons s out)]))) "/"))
-(define (target-of relations type) (for/first ([(_id r) (in-hash relations)] #:when (string=? (car r) type)) (cdr r)))
+(define not-one "it is damaged, or it is not an Excel file.")
+(define locked "This file needs a password or is in the old .xls format. Rackmac opens neither: open it in Excel and save it as .xlsx without a password.")
 
 ;; ---- the workbook -----------------------------------------------------------------------------------
 
@@ -85,27 +38,26 @@
       (define id (for/first ([a (in-list (list 'r:id 'id))] #:when (x-attr e a)) (x-attr e a)))
       (define r (hash-ref relations (or id "") #f))
       (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "chartsheet")) 'chart 'sheet))))
-  (when (null? tabs) (refuse "it has no sheets."))
+  (when (null? tabs) (refuse-file "it has no sheets."))
   (workbook (bytes->immutable-bytes bytes) tabs (for/or ([e (in-list (named root "workbookPr"))]) (true? (x-attr e 'date1904)))))
 (define (workbook-part bytes)
-  (define p (open-package bytes))
-  (define path (or (target-of (relations-of p "") "officeDocument") "xl/workbook.xml"))
-  (define d (tree-of p path))
-  (define root (and d (xdoc-root d)))
-  (unless (and root (string=? (local-name root) "workbook")) (refuse "it is damaged, or it is not an Excel file."))
-  (values p path root (relations-of p path)))
+  (define p (open-office-file bytes #:not-one not-one #:locked locked))
+  (define path (or (relation-target (office-relations p "") "officeDocument") "xl/workbook.xml"))
+  (define root (office-tree p path))
+  (unless (and root (string=? (local-name root) "workbook")) (refuse-file not-one))
+  (values p path root (office-relations p path)))
 
 (define (read-sheets w #:most-cells [most 2000000])
   (define-values (p _path _root relations) (workbook-part (workbook-bytes w)))
-  (define texts (read-texts (part-of p (target-of relations "sharedStrings") max-large)))
-  (define looks (read-looks (tree-of p (target-of relations "styles")) (tree-of p (target-of relations "theme"))))
+  (define texts (read-texts (office-part p (relation-target relations "sharedStrings") max-large)))
+  (define looks (read-looks (office-tree p (relation-target relations "styles")) (office-tree p (relation-target relations "theme"))))
   (for/fold ([sheets '()] [left most] #:result (reverse sheets)) ([t (in-list (workbook-tabs w))])
     (define-values (made used)
       (cond
         [(eq? (tab-kind t) 'chart) (values (noted t looks "This sheet is a chart. Rackmac does not show charts yet; it stays in the file.") 0)]
         [else
          (with-handlers ([exn:fail:user? (lambda (e) (values (noted t looks (regexp-replace #rx"^This file cannot be opened: " (exn-message e) "This sheet cannot be shown: ")) 0))])
-           (define bytes (part-of p (tab-path t) max-large))
+           (define bytes (office-part p (tab-path t) max-large))
            (if bytes
                (read-sheet (tab-name t) bytes texts looks (workbook-date1904? w) left)
                (values (noted t looks "This sheet is missing from the file.") 0)))]))
@@ -129,7 +81,7 @@
      (when in-text?
        (define s (text-between bs from to raw?))
        (set! characters (+ characters (string-length s)))
-       (when (> characters max-characters) (refuse "it has too much text."))
+       (when (> characters max-characters) (refuse-file "it has too much text."))
        (set! pieces (cons s pieces))))
    (lambda ()
      (begin0 (string->immutable-string (plain-characters (if (and (pair? pieces) (null? (cdr pieces))) (car pieces) (string-append* (reverse pieces)))))

@@ -14,7 +14,8 @@
 ;; A change asked for, made for the document at version `base`. note: plain data about it, as an immutable hasheq:
 ;;   'label string, for the Undo menu
 ;;   'purpose 'edit (when it is left out), 'undo or 'redo, or 'background for one that is no step of undo
-;;   'typing? whether it may join the typing before it
+;;   'typing? whether it may join the typing before it, and the typing after it may join it
+;;   'new-step? whether typing begins a step all the same, as the first after a save does
 ;; Transparent, so that the kernel looks through the change when it crosses.
 (struct edit (document base change note) #:transparent)
 

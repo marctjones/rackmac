@@ -1,7 +1,7 @@
 #lang racket/base
 ;; How a workbook's cells look: xl/styles.xml and the colours of its theme, as one look for each style that a cell can name.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/xml.rkt" "number-format.rkt" "scan.rkt" "sheet.rkt")
-(provide (contract-out [read-looks (-> (or/c #f xdoc?) (or/c #f xdoc?) (vectorof look? #:flat? #t))]))
+(provide (contract-out [read-looks (-> (or/c #f x?) (or/c #f x?) (vectorof look? #:flat? #t))]))
 
 (define most-looks 100000)
 
@@ -15,7 +15,7 @@
 (define (on? e) (and e (not (member (x-attr e 'val "1") '("0" "false" "none")))))
 
 (define (read-looks styles theme)
-  (define root (and styles (xdoc-root styles)))
+  (define root styles)
   (define theme-colors (read-theme theme))
   (define palette
     (let ([own (for/list ([e (in-list (kids (kid (kid root 'colors) 'indexedColors) 'rgbColor))]) (rgb->color (x-attr e 'rgb "")))])
@@ -96,7 +96,7 @@
 
 ;; In the order that a colour names them: light and dark, each before its pair, though the theme has the dark one first.
 (define (read-theme theme)
-  (define scheme (kid (kid (and theme (xdoc-root theme)) 'themeElements) 'clrScheme))
+  (define scheme (kid (kid theme 'themeElements) 'clrScheme))
   (define (named name usual)
     (define e (kid scheme name))
     (define its (and e (let ([all (x-elements e)]) (and (pair? all) (car all)))))

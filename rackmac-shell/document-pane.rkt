@@ -7,7 +7,8 @@
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off.
 (require racket/contract/base
          (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
-         (only-in "../rally/element.rkt" element-root-of root-focused)
+         (only-in "../rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
+                  root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
@@ -70,14 +71,36 @@
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   here)
 
+;; What a part's view is in. It has the keyboard while nothing in the view can take it, as when a file is still being read: the dock would give it to
+;; the tab instead, and what comes later could not know that it was meant for the document.
+(define-element document-ground
+  #:properties (properties [waits? void #:contract procedure?])
+  #:intrinsic (lambda (el) (intrinsic-size (car (element-children el))))
+  #:layout (lambda (el c)
+             (define inside (car (element-children el)))
+             (define its (layout-child! inside c))
+             (place-child! inside 0 0)
+             its)
+  #:focusable? (lambda (el) (and ((property el 'waits?)) #t))
+  #:role 'group)
+
 (define (made-by e view attach)
+  (define ground #f)
+  (define takers (make-weak-hasheq))      ; the elements that take the keyboard; one is in the window only while it shows
+  (define (attach! element)
+    (hash-set! takers element #t)
+    (attach element)
+    (keep-keyboard! view element (lambda () ground)))
   (define made
     (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
-      (call-view (element-view-build ((entry-value e) (pane-of view attach))))))
-  (cond [(element? made) (while-attached! made (lambda () (lambda () (forget! view)))) made]
+      (call-view (element-view-build ((entry-value e) (pane-of view attach!))))))
+  (cond [(element? made)
+         (while-attached! made (lambda () (lambda () (forget! view))))
+         (set! ground (document-ground #:grow 1 #:name "Document" #:waits? (lambda () (not (for/or ([e (in-hash-keys takers)]) (element-root-of e)))) made))
+         ground]
         [else (text "The document could not be shown. It is still open, and its file is as it was." #:wrap? #t)]))
 
-(define (pane-of view attach)
+(define (pane-of view attach!)
   (define record (signal-map (lambda (w) (view-record w view)) workspace-signal #:equal? eq?))
   ;; what it was at last, once it is closed
   (define ((last-of get) r) (when r (set! kept (hash-set kept get (get r)))) (hash-ref kept get #f))
@@ -87,15 +110,15 @@
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
                  (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
-                 (handed (lambda (element) (attach element) (keep-keyboard! view element)))))
+                 (handed attach!)))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
-(define (keep-keyboard! view element)
+(define (keep-keyboard! view element ground)
   (while-attached! element
     (lambda ()
       (call-soon (lambda ()
                    (define root (element-root-of element))
-                   (when (and root (equal? view front) (not (root-focused root))) (focus! element))))
+                   (when (and root (equal? view front) (memq (root-focused root) (list #f (ground)))) (focus! element))))
       void)))
 
 ;; ---- what holds while it has the focus --------------------------------------------------------------

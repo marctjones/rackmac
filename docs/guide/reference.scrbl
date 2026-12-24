@@ -362,7 +362,7 @@ What the service @tt{documents} speaks in.
 @defstruct*[#:link-target? #f snapshot ([document exact-positive-integer?] [kind symbol?] [version exact-nonnegative-integer?] [value any/c])]{A document as it was at one moment.}
 @defstruct*[#:link-target? #f edit ([document any/c] [base exact-nonnegative-integer?] [change change?] [note hash?])]{
 A change to make, for the document at version @tt{base}. @tt{note} is an immutable hash with any of these: @racket['label], a string for the Undo menu; @racket['purpose], which is
-@racket['edit], @racket['undo], @racket['redo] or, for a change that is no step of undo, @racket['background]; and @racket['typing?], whether it may join the typing before it.}
+@racket['edit], @racket['undo], @racket['redo] or, for a change that is no step of undo, @racket['background]; @racket['typing?], whether it may join the typing before it; and @racket['new-step?], whether typing begins a step all the same, as the first after a save does.}
 @defstruct*[#:link-target? #f commit ([document exact-positive-integer?] [version exact-nonnegative-integer?] [change any/c] [inverse any/c] [before any/c] [after any/c]
                                       [note hash?] [by (or/c #f symbol?)] [run (or/c #f exact-integer?)] [time real?])]{
 A change that was made. @tt{version} is the document's after it, @tt{inverse} takes it back, and @tt{before} and @tt{after} are the values. @tt{by} is the part that asked.

@@ -4,12 +4,12 @@
 (require racket/contract/base racket/math
          (only-in "../rally/main.rkt" set-property!)
          (only-in "../rally/behavior.rkt" zoom-behavior)
-         (only-in "../rally/draw.rkt" call-with-clip current-picture-limit draw-image-scaled! fill-rect! gfx-backing-scale picture-size read-picture render-picture size)
+         (only-in "../rally/draw.rkt" call-with-clip draw-image-scaled! fill-rect! gfx-backing-scale size)
          (only-in "../rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
                   pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "elsewhere.rkt" "picture-place.rkt")
+         "elsewhere.rkt" "picture-place.rkt" "shown-picture.rkt")
 (provide
  shown-picture? shown-picture-width shown-picture-height
  (contract-out
@@ -30,27 +30,6 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest above
-;; the size it shows at is drawn.
-(struct shown-picture (width height levels) #:authentic)
-
-(define most-pixels 64000000)      ; four bytes each, for as long as it shows
-(define small-enough 256)
-(define (levels-of picture wide high)
-  (let halve ([p picture] [wide wide] [high high] [all '()])
-    (if (<= (max wide high) small-enough)
-        (list->vector (reverse (cons p all)))
-        (let ([w (max 1 (quotient (add1 wide) 2))] [h (max 1 (quotient (add1 high) 2))])
-          (halve (render-picture w h (lambda (g) (draw-image-scaled! g p 0 0 w h))) w h (cons p all))))))
-(define (read-shown bytes)
-  (define p
-    (parameterize ([current-picture-limit most-pixels])
-      (read-picture bytes #:too-large
-                    (lambda (wide high)
-                      (raise-user-error (format "This picture has ~a \u00D7 ~a pixels. Rackmac shows pictures of up to ~a million pixels." wide high (quotient most-pixels 1000000)))))))
-  (unless p (raise-user-error "This picture cannot be shown. It is damaged."))
-  (define-values (wide high) (picture-size p))
-  (shown-picture wide high (levels-of p wide high)))
 (define read-shown-picture (kernels-own (lambda (bytes) (elsewhere 'read-picture #:parallel? #f (lambda () (read-shown bytes))))))
 
 ;; ---- the element ------------------------------------------------------------------------------------

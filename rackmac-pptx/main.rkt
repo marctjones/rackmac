@@ -1,0 +1,427 @@
+#lang racket/base
+;; PowerPoint's decks, .pptx (ECMA-376, part 1, chapter 19), as decks of rackmac-slides (docs/SLIDES.md). Read only.
+;;
+;; open-presentation looks at no more than the list of the slides, and says in words for the person why a file cannot be shown. read-presentation does
+;; the rest, which can take seconds. Neither runs or follows anything that is in the file: no macro, no link.
+;;
+;; Every place, size and colour is worked out from the slide, its layout, its master and the theme, so whoever draws a deck needs none of those. The
+;; deck's meta has 'pictures, a hash from what an image frame holds to the picture's bytes. A slide's attrs: 'background, a fill; 'under, the frames
+;; that come from its layout and master and are drawn first; 'number; 'hidden?. A frame's:
+;;
+;;   'outline      its steps, from the top left of the box, turned as the shape is, or '()
+;;   'fill         a colour, (list 'linear degrees stops), (list 'radial stops), (list 'picture name crop), or #f. crop: parts left out at the left,
+;;                 top, right and bottom, or #f
+;;   'line         (vector width colour dash head? tail?) or #f
+;;   'text-box     where its words go, (list x y w h) from the top left of the box
+;;   'anchor       'top 'middle 'bottom      'wrap?   whether a line that is too long goes on below
+;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits
+;;   'crop         of a picture              'alt     words for it
+;;   'instead      words for what cannot be shown, in its place
+(require racket/contract/base racket/list racket/math racket/string file/zip
+         "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
+         "colors.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+(provide
+ (contract-out
+  [presentation? (-> any/c boolean?)]
+  [presentation-bytes (-> presentation? bytes?)]
+  [presentation-count (-> presentation? exact-nonnegative-integer?)]      ; of slides
+  [open-presentation (-> bytes? presentation?)]                           ; or exn:fail:user
+  [read-presentation (-> presentation? slides-view?)]                     ; its losses say what is not shown, each with its slide's id
+  [empty-presentation-bytes (-> bytes?)]
+  [pptx-slides-lens slides-lens?]))
+
+;; Two are equal when their files are.
+(struct presentation (bytes count) #:transparent)
+
+(define not-one "it is damaged, or it is not a PowerPoint file.")
+(define locked "This file needs a password or is in the old .ppt format. Rackmac opens neither: open it in PowerPoint and save it as .pptx without a password.")
+(define most-slides 3000)
+(define most-frames 100000)
+(define most-cells 200000)
+(define most-picture (* 64 1024 1024))        ; bytes, as they are in the file
+(define most-pictures (* 512 1024 1024))      ; of all together
+
+(define (start bytes)
+  (define f (open-office-file bytes #:not-one not-one #:locked locked))
+  (define path (or (relation-target (office-relations f "") "officeDocument") "ppt/presentation.xml"))
+  (define root (office-tree f path))
+  (unless (and root (string=? (local-name root) "presentation")) (refuse-file not-one))
+  (define relations (office-relations f path))
+  (define slides
+    (for*/list ([e (in-list (named (first-named root "sldIdLst") "sldId"))] [r (in-value (hash-ref relations (x-attr e 'r:id "") #f))] #:when r) (cdr r)))
+  (values f root relations slides))
+(define (open-presentation bytes)
+  (define-values (_f _root _relations slides) (start bytes))
+  (when (> (length slides) most-slides) (refuse-file "it has too many slides."))
+  (presentation (bytes->immutable-bytes bytes) (length slides)))
+
+;; ---- the deck ---------------------------------------------------------------------------------------
+
+;; What reading a file goes by. frames, cells and room: how many are left; pictures: name -> bytes, or a sentence that says why there are none.
+(struct reading (file defaults styles [frames #:mutable] [cells #:mutable] [room #:mutable] pictures masters layouts))
+;; A master or a layout, or a slide's own part.
+(struct sheet (path root relations))
+(struct master (sheet theme map))
+(struct layout (sheet master))
+
+(define (sheet-of r path)
+  (define root (office-tree (reading-file r) path))
+  (unless root (refuse-file "a part of it is missing."))
+  (sheet path root (office-relations (reading-file r) path #:links? #t)))
+(define (master-of r path)
+  (hash-ref! (reading-masters r) path
+             (lambda ()
+               (define s (sheet-of r path))
+               (master s (read-theme (let ([t (relation-target (sheet-relations s) "theme")]) (and t (office-tree (reading-file r) t))))
+                       (read-color-map (first-named (sheet-root s) "clrMap"))))))
+(define (layout-of r path)
+  (hash-ref! (reading-layouts r) path
+             (lambda ()
+               (define s (sheet-of r path))
+               (define m (relation-target (sheet-relations s) "slideMaster"))
+               (unless m (refuse-file "a part of it is missing."))
+               (layout s (master-of r m)))))
+
+(define (read-presentation p)
+  (define-values (f root relations paths) (start (presentation-bytes p)))
+  (define size (first-named root "sldSz"))
+  (define (extent key usual) (let ([v (and size (emu size key))]) (if (and v (<= 10 v 20000)) v usual)))
+  (define r
+    (reading f (first-named root "defaultTextStyle") (office-tree f (relation-target relations "tableStyles")) most-frames most-cells most-pictures
+             (make-hash) (make-hash) (make-hash)))
+  (define-values (slides losses)
+    (for/fold ([slides '()] [losses '()] #:result (values (reverse slides) (append* (reverse losses)))) ([path (in-list paths)] [id (in-naturals 1)])
+      (define-values (made lost)
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (define why (if (exn:fail:user? e) (regexp-replace #rx"^This file cannot be opened: " (exn-message e) "This slide cannot be shown: ") "This slide cannot be shown. It is damaged."))
+                                     (unless (exn:fail:user? e) (log-warning "rackmac-pptx: slide ~a: ~a" id (exn-message e)))
+                                     (values (slide id 'blank '() empty-flow-doc (hasheq 'number id)) (list (cons 'slide why))))])
+          (read-slide r path id (extent 'cx 960.0) (extent 'cy 540.0))))
+      (values (cons made slides)
+              (cons (for/list ([l (in-list (remove-duplicates lost))]) (flow-loss id (car l) (cdr l))) losses))))
+  (slides-view (make-deck slides #:size (cons (extent 'cx 960.0) (extent 'cy 540.0))
+                          #:meta (hasheq 'pictures (for/hash ([(name v) (in-hash (reading-pictures r))] #:when (bytes? v)) (values name v))))
+               losses))
+
+(define (read-slide r path id width height)
+  (define own (sheet-of r path))
+  (define its-layout (let ([l (relation-target (sheet-relations own) "slideLayout")]) (if l (layout-of r l) (refuse-file "its layout is missing."))))
+  (define m (layout-master its-layout))
+  (define (over s map) (let ([e (first-named (first-named (sheet-root s) "clrMapOvr") "overrideClrMapping")]) (if e (read-color-map e) map)))
+  (define map (over own (over (layout-sheet its-layout) (master-map m))))
+  (define p (palette (master-theme m) map #f))
+  (define losses '())
+  (define (lose! what words) (set! losses (cons (cons what words) losses)))
+  (define count 0)
+  (define (next!) (set! count (add1 count)) count)
+  (define (frames-of s kind) (read-frames r s kind its-layout p id next! lose!))
+  (define (shows-master? s) (not (member (x-attr (sheet-root s) 'showMasterSp "1") '("0" "false"))))
+  (define under
+    (append (if (and (shows-master? own) (shows-master? (layout-sheet its-layout))) (frames-of (master-sheet m) 'master) '())
+            (if (shows-master? own) (frames-of (layout-sheet its-layout) 'layout) '())))
+  (define frames (frames-of own 'slide))
+  (define background
+    (for/or ([s (in-list (list own (layout-sheet its-layout) (master-sheet m)))])
+      (define bg (first-named (first-named (sheet-root s) "cSld") "bg"))
+      (define fill
+        (and bg (or (fill-in (first-named bg "bgPr") p) (themed-fill (first-named bg "bgRef") p))))
+      (settled r s fill lose!)))
+  (define notes (let ([n (relation-target (sheet-relations own) "notesSlide")]) (if n (read-notes r n p) empty-flow-doc)))
+  (values (slide id 'blank frames notes
+                 (hasheq 'background (or background "#ffffff") 'under under 'number id 'hidden? (and (member (x-attr (sheet-root own) 'show "1") '("0" "false")) #t)))
+          (reverse losses)))
+
+;; A fill as whoever draws needs it: a picture by its name.
+(define (settled r s fill lose!)
+  (cond
+    [(or (not fill) (symbol? fill)) #f]
+    [(and (pair? fill) (eq? (car fill) 'picture))
+     (define name (picture-named r s (second fill)))
+     (cond [(and name (bytes? (hash-ref (reading-pictures r) name))) (list 'picture name (third fill))]
+           [else (lose! 'picture "A picture that fills a shape or the background is not shown.") #f])]
+    [else fill]))
+
+(define (read-notes r path p)
+  (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree (reading-file r) path)))
+  (define next! (counter))
+  (define blocks
+    (for*/list ([sp (in-list (named (first-named (first-named root "cSld") "spTree") "sp"))]
+                #:when (let ([ph (placeholder sp)]) (and ph (string=? (car ph) "body")))
+                [b (in-list (body-blocks (first-named sp "txBody") plain-looks p next! (hash) #f))])
+      b))
+  (define empty? (andmap (lambda (b) (null? (text-block-content b))) blocks))
+  (if empty? empty-flow-doc (make-flow-doc blocks)))
+(define (counter) (let ([n 0]) (lambda () (set! n (add1 n)) n)))
+
+;; ---- pictures ---------------------------------------------------------------------------------------
+
+;; The name under which the picture of a relation is kept, or #f when there is none in the file. It is read once.
+(define (picture-named r s id)
+  (define relation (hash-ref (sheet-relations s) id #f))
+  (define name (and relation (string=? (car relation) "image") (cdr relation)))
+  (when (and name (not (hash-has-key? (reading-pictures r) name)))
+    (hash-set! (reading-pictures r) name
+               (with-handlers ([exn:fail? (lambda (_) "A picture is too large, or damaged, and is not shown.")])
+                 (define bytes (office-part (reading-file r) name (min most-picture (reading-room r))))
+                 (cond
+                   [(not bytes) "A picture is missing from the file."]
+                   [(regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bytes)
+                    (set-reading-room! r (- (reading-room r) (bytes-length bytes)))
+                    (bytes->immutable-bytes bytes)]
+                   [else (format "A picture in a format that Rackmac does not show (~a) is left out." (or (kind-of name) "unknown"))]))))
+  name)
+(define (kind-of name) (let ([m (regexp-match #rx"[.]([A-Za-z0-9]+)$" name)]) (and m (string-upcase (cadr m)))))
+
+;; ---- shapes -----------------------------------------------------------------------------------------
+
+;; The type and the number of a placeholder, or #f for a shape that is none.
+(define (placeholder e)
+  (define own (for/first ([k (in-list (x-elements e))] #:when (regexp-match? #rx"^nv" (local-name k))) k))
+  (define ph (first-named (first-named own "nvPr") "ph"))
+  (and ph (cons (x-attr ph 'type "obj") (x-attr ph 'idx "0"))))
+(define (family type)
+  (case type [("title" "ctrTitle" "vertTitle") 'title] [("subTitle" "body" "obj" "vertBody" "vertObj" "tbl" "chart" "dgm" "media" "clipArt" "pic") 'body] [else (string->symbol type)]))
+(define (tree-of s) (first-named (first-named (sheet-root s) "cSld") "spTree"))
+(define (placeholders s) (filter placeholder (if (tree-of s) (x-elements (tree-of s)) '())))
+
+;; The shapes of the layout and the master that a slide's placeholder takes after, the nearest first.
+(define (models e kind its-layout)
+  (define ph (placeholder e))
+  (define (like type) (lambda (o) (eq? (family (car (placeholder o))) (family type))))
+  (cond
+    [(or (not ph) (eq? kind 'master)) '()]
+    [else
+     (define in-layout
+       (and (eq? kind 'slide)
+            (let ([all (placeholders (layout-sheet its-layout))])
+              (or (and (not (string=? (cdr ph) "0")) (findf (lambda (o) (equal? (cdr (placeholder o)) (cdr ph))) all))
+                  (findf (lambda (o) (equal? (car (placeholder o)) (car ph))) all)
+                  (findf (like (car ph)) all)))))
+     (define type (car (if in-layout (placeholder in-layout) ph)))
+     (filter values (list in-layout (findf (like type) (placeholders (master-sheet (layout-master its-layout))))))]))
+
+;; Where something is: its box before it is turned, and how it is turned and mirrored.
+(struct place (x y w h degrees flip-h? flip-v?))
+(define (place-in xfrm)
+  (define-values (off ext) (values (first-named xfrm "off") (first-named xfrm "ext")))
+  (and off ext
+       (place (or (emu off 'x) 0.0) (or (emu off 'y) 0.0) (max 0.0 (or (emu ext 'cx) 0.0)) (max 0.0 (or (emu ext 'cy) 0.0))
+              (let ([d (/ (or (number-in xfrm 'rot) 0) 60000.0)]) (- d (* 360 (floor (/ d 360)))))
+              (true? (x-attr xfrm 'flipH)) (true? (x-attr xfrm 'flipV)))))
+;; What a group does to the places in it: they are scaled into its box, then mirrored and turned with it.
+(define (within xfrm outer)
+  (define its (and xfrm (place-in xfrm)))
+  (define-values (from size) (values (first-named xfrm "chOff") (first-named xfrm "chExt")))
+  (cond
+    [(not (and its from size)) outer]
+    [else
+     (define-values (cx cy cw ch) (values (or (emu from 'x) 0.0) (or (emu from 'y) 0.0) (or (emu size 'cx) 0.0) (or (emu size 'cy) 0.0)))
+     (define-values (sx sy) (values (if (positive? cw) (/ (place-w its) cw) 1.0) (if (positive? ch) (/ (place-h its) ch) 1.0)))
+     (define-values (mx my) (values (+ (place-x its) (/ (place-w its) 2)) (+ (place-y its) (/ (place-h its) 2))))
+     (define a (degrees->radians (place-degrees its)))
+     (lambda (p)
+       (define-values (w h) (values (* sx (place-w p)) (* sy (place-h p))))
+       (define dx (- (+ (place-x its) (* sx (- (place-x p) cx)) (/ w 2)) mx))
+       (define dy (- (+ (place-y its) (* sy (- (place-y p) cy)) (/ h 2)) my))
+       (define-values (fx fy) (values (if (place-flip-h? its) (- dx) dx) (if (place-flip-v? its) (- dy) dy)))
+       (define-values (px py) (values (+ mx (- (* (cos a) fx) (* (sin a) fy))) (+ my (* (sin a) fx) (* (cos a) fy))))
+       (define mirrored? (not (eq? (place-flip-h? its) (place-flip-v? its))))
+       (define d (+ (place-degrees its) (if mirrored? (- (place-degrees p)) (place-degrees p))))
+       (outer (place (- px (/ w 2)) (- py (/ h 2)) w h (- d (* 360 (floor (/ d 360))))
+                     (not (eq? (place-flip-h? its) (place-flip-h? p))) (not (eq? (place-flip-v? its) (place-flip-v? p))))))]))
+
+;; Of what a newer program wrote in two ways, the one for programs that do not know the first; it is often a picture.
+(define (shapes-in tree)
+  (append-map (lambda (e)
+                (if (string=? (local-name e) "AlternateContent")
+                    (let* ([fallback (first-named e "Fallback")] [its (if fallback (shapes-in fallback) '())])
+                      (if (null? its) (let ([c (first-named e "Choice")]) (if c (shapes-in c) '())) its))
+                    (list e)))
+              (if tree (x-elements tree) '())))
+
+(define level "The words of a turned shape, and a turned picture, are shown level.")
+
+;; The frames of a slide, or of a layout or a master, whose placeholders show only on a slide.
+(define (read-frames r s kind its-layout p number next! lose!)
+  (define m (layout-master its-layout))
+  (define styles (first-named (sheet-root (master-sheet m)) "txStyles"))
+  (define base (looks-over plain-looks (reading-defaults r) p))
+
+  (define (looks-for e shapes style)
+    (define ph (placeholder e))
+    (define type (and ph (family (car (if (pair? shapes) (placeholder (car shapes)) ph)))))
+    (define of-master
+      (if ph (looks-over base (first-named styles (case type [(title) "titleStyle"] [(body) "bodyStyle"] [else "otherStyle"])) p) base))
+    (define from-models
+      (for/fold ([l of-master]) ([shape (in-list (reverse shapes))]) (looks-over l (first-named (first-named shape "txBody") "lstStyle") p)))
+    (define ref (first-named style "fontRef"))
+    (define color (color-in ref p))
+    (define styled (if color (looks-with from-models (hasheq 'color color)) from-models))
+    (looks-over styled (first-named (first-named e "txBody") "lstStyle") p))
+
+  (define (frame-at kind where content attrs)
+    (frame (next!) kind (rect (place-x where) (place-y where) (place-w where) (place-h where)) content attrs))
+  (define (instead where words) (frame-at 'shape where empty-flow-doc (hasheq 'instead words)))
+  (define (name-of e) (let ([own (for/first ([k (in-list (x-elements e))] #:when (regexp-match? #rx"^nv" (local-name k))) k)]) (first-named own "cNvPr")))
+  (define (alt-of e) (let ([n (name-of e)]) (or (and n (x-attr n 'descr)) "")))
+  (define (hidden? e) (let ([n (name-of e)]) (and n (true? (x-attr n 'hidden)))))
+
+  ;; the look of its box: outline, fill and line. group: the fill of the group it is in
+  (define (box-look e shapes where group usual)
+    (define-values (w h) (values (place-w where) (place-h where)))
+    (define all (cons e shapes))
+    (define (first-of get) (for/or ([k (in-list all)]) (get (first-named k "spPr"))))
+    (define style (first-named e "style"))
+    (define form (first-of (lambda (k) (or (first-named k "custGeom") (first-named k "prstGeom")))))
+    (define o
+      (cond [(not form) (and usual (preset-outline usual w h (hash)))]
+            [(string=? (local-name form) "custGeom") (custom-outline form w h)]
+            [else (preset-outline (x-attr form 'prst "rect") w h (adjustments (first-named form "avLst")))]))
+    (when (and o (not (outline-known? o))) (lose! 'shape "Some shapes are shown as plain boxes."))
+    (define said (first-of (lambda (k) (fill-in k p))))
+    (define fill (cond [(eq? said 'group) group] [said (settled r s said lose!)] [else (settled r s (themed-fill (first-named style "fillRef") p) lose!)]))
+    (define lines (filter values (append (for/list ([k (in-list all)]) (line-of (first-named (first-named k "spPr") "ln") p))
+                                         (list (themed-line (first-named style "lnRef") p)))))
+    (define (line-part i) (for/or ([l (in-list lines)]) (vector-ref l i)))
+    (define ink (let ([f (line-part 1)]) (cond [(string? f) f] [(pair? f) (case (car f) [(linear) (cdar (third f))] [(radial) (cdar (second f))] [else #f])] [else #f])))
+    (values o
+            (hasheq 'outline (if o (turned-steps (outline-steps o) w h (place-degrees where) (place-flip-h? where) (place-flip-v? where)) '())
+                    'fill (and o (not (outline-open? o)) fill)
+                    'line (and ink (vector (max 0.25 (or (line-part 0) 0.75)) ink (or (line-part 2) 'solid) (line-part 3) (line-part 4))))))
+
+  (define (read-shape e to-slide group)
+    (define shapes (models e kind its-layout))
+    (define its (or (place-in (first-named (first-named e "spPr") "xfrm"))
+                    (for/or ([k (in-list shapes)]) (place-in (first-named (first-named k "spPr") "xfrm")))))
+    (cond
+      [(not its) '()]
+      [else
+       (define where (to-slide its))
+       (define-values (o look) (box-look e shapes where group "rect"))
+       (define style (first-named e "style"))
+       (define body (first-named e "txBody"))
+       (define blocks (if body (body-blocks body (looks-for e shapes style) p (counter) (sheet-relations s) (and (eq? kind 'slide) number)) '()))
+       (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
+       (define properties (filter values (for/list ([k (in-list (cons e shapes))]) (first-named (first-named k "txBody") "bodyPr"))))
+       (define (said key) (for/or ([k (in-list properties)]) (x-attr k key)))
+       (define (inset key usual) (or (for/or ([k (in-list properties)]) (emu k key)) usual))
+       (define fit (for*/or ([k (in-list properties)] [name (in-list '("normAutofit" "spAutoFit" "noAutofit"))]) (first-named k name)))
+       (define (reduced key usual) (let ([v (and fit (string=? (local-name fit) "normAutofit") (number-in fit key))]) (if v (max 0.0 (min 1.0 (/ v 100000.0))) usual)))
+       (define turn (+ (place-degrees where) (if (place-flip-v? where) 180 0) (case (said 'vert) [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else 0])))
+       (define turned (- turn (* 360 (floor (/ turn 360)))))
+       (define upright? (or (< turned 1) (> turned 359)))
+       (when (and words? (not upright?)) (lose! 'turned level))
+       (define-values (left top right bottom) (values (inset 'lIns 7.2) (inset 'tIns 3.6) (inset 'rIns 7.2) (inset 'bIns 3.6)))
+       (define-values (tx ty tw th) (apply values (outline-text o)))
+       ;; words that would stand upright or upside down: level in the room that the turned shape has
+       (define-values (w h) (values (place-w where) (place-h where)))
+       (define box
+         (if (< 45 (- turned (* 180 (floor (/ turned 180)))) 135)
+             (list (+ (/ (- w h) 2) left) (+ (/ (- h w) 2) top) (max 1.0 (- h left right)) (max 1.0 (- w top bottom)))
+             (list (+ tx left) (+ ty top) (max 1.0 (- tw left right)) (max 1.0 (- th top bottom)))))
+       (define ph (placeholder e))
+       (cond
+         ;; a placeholder that nobody filled in says so only while it is edited
+         [(and (not words?) (not (hash-ref look 'fill)) (not (hash-ref look 'line))) '()]
+         [else
+          (list (frame-at (cond [(not ph) 'shape] [(string=? (car ph) "subTitle") 'subtitle] [else (case (family (car ph)) [(title) 'title] [(body) 'body] [else 'shape])])
+                          where (if words? (make-flow-doc blocks) empty-flow-doc)
+                          (hash-set* look 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
+                                               'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
+                                               'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
+                                                            (and fit (not (string=? (local-name fit) "noAutofit")) #t)))))])]))
+
+  (define (read-picture e to-slide)
+    (define shapes (models e kind its-layout))
+    (define its (or (place-in (first-named (first-named e "spPr") "xfrm"))
+                    (for/or ([k (in-list shapes)]) (place-in (first-named (first-named k "spPr") "xfrm")))))
+    (define fill (fill-in e p))
+    (cond
+      [(not its) '()]
+      [else
+       (define where (to-slide its))
+       (define name (and (pair? fill) (eq? (car fill) 'picture) (picture-named r s (second fill))))
+       (define bytes (if name (hash-ref (reading-pictures r) name) "A picture that is not in the file is left out."))
+       (define-values (_o look) (box-look e '() where #f "rect"))
+       (cond
+         [(string? bytes) (lose! 'picture bytes) (list (instead where (if (string=? (alt-of e) "") "Picture" (alt-of e))))]
+         [else
+          (unless (or (< (place-degrees where) 1) (> (place-degrees where) 359)) (lose! 'turned level))
+          (list (frame-at 'image where name (hash-set* look 'crop (third fill) 'alt (alt-of e))))])]))
+
+  (define (read-graphic e to-slide)
+    (define its (or (place-in (first-named e "xfrm")) (for/or ([k (in-list (models e kind its-layout))]) (place-in (first-named (first-named k "spPr") "xfrm")))))
+    (define data (first-named (first-named e "graphic") "graphicData"))
+    (define its-table (first-named data "tbl"))
+    (cond
+      [(not its) '()]
+      [else
+       (define where (to-slide its))
+       (define uri (or (and data (x-attr data 'uri)) ""))
+       (cond
+         [its-table
+          (define l (looks-over base (first-named styles "otherStyle") p))
+          (define t (read-table its-table #:styles (reading-styles r) #:looks l #:palette p #:next! (counter) #:links (sheet-relations s) #:number number #:count! cell!))
+          (list (frame-at 'table where (make-flow-doc (list t)) (hasheq)))]
+         [(regexp-match? #rx"/diagram$" uri)
+          (define drawn (drawing-of e data))
+          (cond [drawn (define inner (sheet-of r drawn))
+                       (read-all (shapes-in (first-named (sheet-root inner) "spTree")) (compose1 to-slide (moved (place-x its) (place-y its))) #f)]
+                [else (lose! 'diagram "A diagram (SmartArt) is not shown.") (list (instead where "Diagram"))])]
+         [(regexp-match? #rx"/ole$" uri)
+          (define picture (let find ([k data]) (cond [(not k) #f] [(string=? (local-name k) "pic") k] [else (for/or ([d (in-list (shapes-in k))]) (find d))])))
+          (if picture (read-picture picture to-slide) (begin (lose! 'object "An object from another program is not shown.") (list (instead where "Object"))))]
+         [(regexp-match? #rx"/chart" uri) (lose! 'chart "Charts are not shown yet. They stay in the file.") (list (instead where "Chart"))]
+         [else (lose! 'object "An object that Rackmac does not know is not shown.") (list (instead where "Object"))])]))
+  ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names.
+  (define (drawing-of e data)
+    (define ids (first-named data "relIds"))
+    (define part (hash-ref (sheet-relations s) (or (and ids (x-attr ids 'r:dm)) "") #f))
+    (define model (and part (office-tree (reading-file r) (cdr part))))
+    (define id (for*/or ([ext (in-list (named (first-named model "extLst") "ext"))]) (let ([d (first-named ext "dataModelExt")]) (and d (x-attr d 'relId)))))
+    (define target (hash-ref (sheet-relations s) (or id "") #f))
+    (and target (string=? (car target) "diagramDrawing") (cdr target)))
+  (define ((moved dx dy) p) (struct-copy place p [x (+ dx (place-x p))] [y (+ dy (place-y p))]))
+  (define (cell!) (set-reading-cells! r (sub1 (reading-cells r))) (or (>= (reading-cells r) 0) (begin (lose! 'size "A table is too large to be shown whole.") #f)))
+
+  (define (read-all shapes to-slide group)
+    (append*
+     (for/list ([e (in-list shapes)] #:unless (hidden? e))
+       (set-reading-frames! r (sub1 (reading-frames r)))
+       (cond
+         [(negative? (reading-frames r)) (lose! 'size "There is too much on this slide to be shown whole.") '()]
+         [(and (not (eq? kind 'slide)) (placeholder e)) '()]
+         [else
+          (case (local-name e)
+            [("sp" "cxnSp") (read-shape e to-slide group)]
+            [("pic") (read-picture e to-slide)]
+            [("graphicFrame") (read-graphic e to-slide)]
+            [("grpSp")
+             (define look (first-named e "grpSpPr"))
+             (define fill (fill-in look p))
+             (read-all (shapes-in e) (within (first-named look "xfrm") to-slide) (if (or (not fill) (eq? fill 'group)) group (settled r s fill lose!)))]
+            [else '()])]))))
+  (read-all (shapes-in (tree-of s)) values #f))
+
+(define pptx-slides-lens (make-slides-lens #:name 'pptx #:get read-presentation))
+
+;; ---- an empty presentation --------------------------------------------------------------------------
+
+(define (empty-presentation-bytes)
+  (define out (open-output-bytes))
+  (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+  (zip->output
+   (for/list ([part (in-list
+                     (list
+                      (cons "[Content_Types].xml"
+                            (string-append "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                                           "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                                           "<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/></Types>"))
+                      (cons "_rels/.rels"
+                            (format "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"~a/officeDocument\" Target=\"ppt/presentation.xml\"/></Relationships>" office))
+                      (cons "ppt/presentation.xml"
+                            "<p:presentation xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>")))])
+     (define content (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" (cdr part))))
+     (make-zip-entry 'file (car part) content (bytes-length content) (hash) 6))
+   out #:timestamp 1577880000 #:utc-timestamps? #t)
+  (get-output-bytes out))

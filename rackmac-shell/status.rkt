@@ -91,6 +91,7 @@
          [(csv) "CSV"]
          [(excel) "Excel"]
          [(picture) "Picture"]
+         [(powerpoint) "PowerPoint"]
          [(markdown) (if (memq 'markdown-source (view-state-modes (hash-ref (workspace-views (context-workspace ctx))
                                                                             (context-view ctx))))
                          "Markdown Source"

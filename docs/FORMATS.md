@@ -44,7 +44,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, Word files and slides.
 - *Edit:* crop, turn, resize.
 - *Left out:* layers, filters, drawing. SVG comes later, since Rally does not read it (#748).
-- *Have:* since 2026-12-24 a reader with fit, zoom and actual size ([PICTURES.md](PICTURES.md)); nobody has tried it yet.
+- *Have:* since 2026-12-24 a reader with fit, zoom and actual size ([PICTURES.md](PICTURES.md)).
 - *Needs:* nothing new. Rally decodes pictures inside the window's process today; Rally plans to move that to a process of its own (rally #445).
 
 **PowerPoint.** #743, #740, the smaller part of #742.
@@ -53,7 +53,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture.
 - *Left out:* animations and transitions, editing masters and themes, drawing shapes, video.
 - *Needs:* to read, nothing new: Rally 0.11 shows a window full screen on a chosen display and writes PDF. To edit, text edited at its place on a drawn slide, to be checked against Rally when it comes. No native library.
-- *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). No PowerPoint reader.
+- *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). Since 2026-12-24 a PowerPoint reader of our own, `rackmac-pptx`, and slides in the new shell ([SLIDES.md](SLIDES.md)); full screen and charts are still to come.
 
 **Rarer, in this order, to read only; each can be saved as Word, Excel or a note.** None needs a native library.
 
