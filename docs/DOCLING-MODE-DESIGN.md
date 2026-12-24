@@ -1,5 +1,7 @@
 # Docling mode: a native viewer and editor for DoclingDocument files
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Track 2's design, 2026-10-17. It answers the owner's request for "a mode that can only read and write docling using
 only the features that docling supports, so a human could see exactly what a docling document is supposed to
 communicate": a native, WYSIWYG view of a `DoclingDocument` JSON file that can also edit it, with nothing added that

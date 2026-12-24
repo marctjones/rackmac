@@ -84,13 +84,11 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **An office app, not an editor for programmers.** Proportional text, page width, Office shortcuts
   (⌘B, ⌘I, ⌘K, ⌥⌘1–3, ⇧⌘L, ⌘,), menus called File, Edit, Format, View. Code looks like code only when the
   document is code.
-- **Nothing named after Emacs** in the default product; the flexibility stays underneath and returns as an
-  opt-in preset later.
+- **Nothing named after Emacs.** The flexibility stays underneath, and no preset with Emacs's keys ships (owner, 2026-10-10).
 - **Markdown with Org's good ideas.** Notes are `.md` files; outline, folding, checkboxes and states, tags, dates
   and links are layered on syntax other tools also understand. No `.org` files.
 - **Modern layout and color, drawn by Rally**, light and dark, with no `racket/gui` (owner, 2026-12-13 and 2026-12-21).
-- **Calm and safe.** Status messages and an information bar instead of modal errors; autosave and recovery; a
-  banner when a file changes on disk.
+- **Calm and safe.** Unsaved work is kept and offered back, a file that changed on disk is noticed, and messages do not get in the way of writing ("The interface" has the rules).
 - **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
   (owner, 2026-12-20). PDF is the exception: PDFium draws it.
 - **Read well first, then edit what office work needs** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 25). For Word, Excel, PDF and PowerPoint, a file first opens and
@@ -101,7 +99,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   A system service (spelling, the clipboard's rich types, key storage, the Trash, a native view) sits behind one
   interface with an implementation, or a working fallback, on each system. Because most of the audience works on
   Windows, a feature that works only on the Mac does not meet this audience's needs ([DECISIONS.md](DECISIONS.md), "Carried over").
-- **Pre-release forever.** Releases are `v0.x`; each phase ends in a tag with a one-line meaning.
+- **Pre-release.** Releases are `v0.x`, until Marc says otherwise.
 
 ## What it is not
 
@@ -121,7 +119,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 - **Not integrated with Outlook, SharePoint or Microsoft 365 through APIs.** Synced folders, the clipboard,
   and opening, importing and exporting files are the whole integration. No Graph, no sign-in, no mail filing. (A PDF viewer is planned: FORMATS.md.)
 - **Not a cloud service.** No account, no telemetry, no server. Files live where the person put them.
-- **Not an Emacs.** Not in names, keys or habits, until someone turns the preset on.
+- **Not an Emacs.** Not in names, keys or habits.
 
 ## How the programming power stays available without being in the way
 
@@ -134,7 +132,7 @@ How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (�
 
 ## The interface
 
-These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading.
+These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading; nothing was looked at on a screen.
 They have three parts: what holds now, what is planned and not in the app, and where an older rule and the app differ and Marc has to choose.
 A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux.
 
@@ -142,9 +140,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - **Colours have names and no values.** Rally's theme for the system has the colours, in light, dark and high contrast, with the accent the person chose in the system.
   Code writes a name (`'accent`, `'dim`, `'window`) or a style (`'strong`, `'link`). A picture made in code has no theme, so its grey has to be seen on light and dark.
-- **Light and dark for the whole app** (owner, 2026-10-20): Settings > Appearance, as the system or one of the two. A `.docx` page stays white with black text in both,
-  unless a setting that is off by default darkens it.
-- **Text has a contrast of at least 4.5:1** in both. Nothing is told by colour alone: a task is a box with a mark in it.
+- **Light and dark for the whole app** (owner, 2026-10-20): Settings > Appearance, as the system or one of the two.
+- **Text has a contrast of at least 4.5:1** in both. The colours are Rally's, and so is the test of it. Nothing is told by colour alone: a task is a box with a mark in it.
 - **Type.** Menus, buttons and text are in the system's font. Fixed width is for code, and for whoever turns it on in Settings. Headings in a note are bold and 1.6, 1.4, 1.2 and 1.1 times the text.
   Text size and line spacing are the person's.
 - **Spacing in windows and dialogs:** 20 round the edge, 24 between groups, 16 or 12 between rows, 8 between a control and what belongs to it, 6 or 2 between a line and its explanation.
@@ -155,9 +152,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 ### In force: the window
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
-- **The tabs are one flat strip with a "+"**, the same on every system (owner, 2026-09-25).
-- **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. A panel says what it would hold when it is empty,
-  and what to do if there is something to do ("No folder yet. Choose File > Add Notes Folder.").
+- **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
+- **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (more in the table at the end, 8).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is.
 
@@ -168,7 +164,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Dim what does not apply; hide only what belongs to another kind of document.** The Format menu is there for notes alone. The same condition holds for the menu, the button, the key and the picker.
 - **Menus:** File, Edit, Format, View, Tools, Help, in this order, with the usual names for what is in them.
 - **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
-- **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it and works the same on the three systems. None is a sequence, and none is one that a system keeps for itself.
+- **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
 
 | Command | Key | | Command | Key |
 |---|---|---|---|---|
@@ -185,13 +181,13 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
-- Text from another program appears as it was (owner, 2026-12-18).
+- A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour
 
 - **Office words.** Document, tab, note, folder, cut, paste. Nothing named after Emacs, and no "buffer", "mode", "kill" or "yank" in a title, help or message. What a person adds is a *part*.
 - **Say what happened and what to do**, in a sentence, with the name of the file. No codes, no blame, no exclamation marks.
-- **Messages** go to the status line and stay in the Activity Log. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Clear", "Cancel"), and what loses something is never the one that Return presses.
+- **Messages** go to the status line and stay in the Activity Log. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
 - **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. Every command is one step of Undo.
 - **Typing never waits.** What takes long is done beside it, and Stop ends it.
 - **Everything works from the keyboard**, with the focus seen by its shape and not only its colour.
@@ -207,10 +203,16 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The start screen**, when nothing is open: New Note, Add Folder…, Open…, and the last files. No setup and no questions.
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
-- **Pasting:** what was copied in Rackmac keeps its formatting; Paste as Plain Text is ⇧⌥⌘V.
+- **The "+" at the end of the tabs** (owner, 2026-09-25).
+- **Pasting:** text from another program appears exactly as it was, with what Markdown would take for a mark escaped; only what was copied in Rackmac keeps its formatting (owner, 2026-12-18).
+  Paste as Plain Text is ⇧⌥⌘V.
+- **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
+- **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
+- **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
+- **More of the usual menus:** Open Recent, Reopen Closed Tab, Import, Print, Word Count, Keyboard Shortcuts, About.
 - **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
-- **Word documents:** a white page, and a toolbar with what a Word document needs ([WORD-EDITOR.md](WORD-EDITOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
+- **Word documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a Word document needs ([WORD-EDITOR.md](WORD-EDITOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
   Each change is made at once, is one step of Undo, and can also be made with a command.
 - **Folding:** the triangle beside a heading shows when the pointer is there, and a folded part keeps a "…" (owner, 2026-12-16).
@@ -218,6 +220,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 ### For Marc to decide
 
 An older rule says one thing and the app does another. None of the older ones is in [DECISIONS.md](DECISIONS.md) as a decision of Marc's. Until he chooses, leave the app as it is.
+Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Recording, Templates and the Extensions menu.
 
 | | The older rule | The app now |
 |---|---|---|
@@ -228,3 +231,5 @@ An older rule says one thing and the app does another. None of the older ones is
 | 5 | The toolbar also has Cut, Copy, Paste, Find, Link, Heading, more lists, Export, the two views and the palette | Eight buttons, listed above |
 | 6 | "Command Palette…" | "Find a Command…" |
 | 7 | Light and dark are chosen in the View menu | In Settings |
+| 8 | An empty panel says what to do next: "No headings yet. Start a line with # to make one.", "Nothing yet. Errors and messages appear here." | "No headings", "Nothing to report". Only the Notes panel says what to do |
+| 9 | An error with something to do is a bar with one sentence, Details and one action | Messages have no Details and no action. There is a bar for unsaved work of which no copy can be made |

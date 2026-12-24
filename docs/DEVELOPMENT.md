@@ -40,7 +40,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - Compile what you changed: `nice raco make -j 2 <files>`. `raco make rackmac-shell/main.rkt` compiles the app.
 - **A part is not compiled by `raco make`.** The loader does that when Rackmac starts, so a mistake in one shows only then.
 - The guides: `raco scribble --dest DIR docs/guide/parts.scrbl docs/guide/rackmac.scrbl`. The programs in them are files in `docs/guide/parts/`, read when the page is built.
-- The kernel's manual: `racket -S . -l- raco scribble --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`. The format libraries have manuals in their `scribblings/`.
+- The kernel's manual: `racket -S . -l- raco scribble --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`; it has not been gone through since the kernel was split (#949). The format libraries have manuals in their `scribblings/`.
 - `rackmac-shell/bench/key.rkt` times a key through the whole app without a window. Times are compared with the results before (`studies/redesign/results/`), never with a limit.
 - Never start the app, send keystrokes or take pictures of the screen from an automated session, unless Marc asks for it.
 

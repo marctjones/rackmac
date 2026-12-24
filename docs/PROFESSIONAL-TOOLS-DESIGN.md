@@ -1,5 +1,7 @@
 # Professional tools: everyday writing aids and practice tools
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Proposal for the owner, 2026-10-21, written by the lead session. Nothing here is approved, built or filed. The
 issues in §4 are drafts: the lead files them only after the owner approves them, row by row or all at once._
 

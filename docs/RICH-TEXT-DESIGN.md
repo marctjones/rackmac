@@ -16,7 +16,7 @@ and 0.11 (rally #363 with its "Room for pages", #405, #105, #406, #407). **Every
 ### a) The text is the document
 
 **What it replaces.** Item 1 of the Shared foundations (Marc, 2026-10-17) says that for a `.docx` the core model in `rackmac-docx` owns the
-document and its undo, and the view's text is derived from it. TEXT-ENGINE-DESIGN.md §4.5 says the same of every format whose truth is not
+document and its undo, and the view's text is derived from it. TEXT-ENGINE-DESIGN.md §4.5 (git history) said the same of every format whose truth is not
 text. Both were written when a text could hold only characters, and the Word view was a native Mac control.
 
 **Why change it.**

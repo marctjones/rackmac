@@ -1,5 +1,7 @@
 # Rich documents (.docx, .odt, .pages): design
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _[RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md) (2026-12-23) changes this page: the text, and not the file's model, is the open
 document, and tables with merged cells can be edited ([DECISIONS.md](DECISIONS.md), entries 19 and 20). Where the two disagree, that page wins._
 

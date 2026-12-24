@@ -1,5 +1,7 @@
 # Tables: one table model, a grid editor, and serializers for CSV, TSV, Markdown and Docling
 
+_This page names `DESIGN.md`, which was deleted on 2026-12-24: git history has it, and [DECISIONS.md](DECISIONS.md), "Carried over", has what Marc decided in it._
+
 _Proposal for the owner, 2026-10-17. Track 4 of the reorganized work, design only: no app code changes with this
 document. It builds on DESIGN.md §1 "Shared foundations" (approved 2026-10-17, commit db866ab), and on Track 0 as
 built (commits 684262e and e67ec8f, now on `main`: the codec, `document<%>`, anchors, `decode-text`). Track 2

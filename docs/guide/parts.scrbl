@@ -92,8 +92,8 @@ Rackmac cannot yet ask for a file or a folder here. A part that needs a file ask
 A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
 
 @bold{Keys.} @tt{(key-chord "Mod+Shift+B")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
-@tt{Shift} and @tt{Alt}. Add the command before the key that runs it. If Rackmac or another
-part has the key already, your part is not turned on and the message says whose key it is. Choose another one then.
+@tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
+nothing uses. When a command of Rackmac's or of another part has it, your part may be refused, and the message says whose key it is.
 
 @bold{Menus.} A part cannot yet add its command to a menu or the toolbar. People find it with
 @keys["Cmd+Shift+P" "Ctrl+Shift+P"] or by its key.
