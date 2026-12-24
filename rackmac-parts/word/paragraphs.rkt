@@ -209,17 +209,8 @@
 ;; Counted anew after each change, as Word does, over all paragraphs that have a number or a bullet. How far one hangs out is among the
 ;; paragraph's own attributes.
 (define (word-numbers document)
-  (define text (document-text document))
-  (define properties (document-properties document))
-  (define places
-    (sort (for*/list ([p (in-list (property-set->list properties))] #:when (eq? (third p) 'word-number)
-                      [at (in-range (first p) (second p))]
-                      #:unless (eq? (hash-ref (property-set-at properties at) 'word-break #f) 'line))
-            (cons at (fourth p)))
-          < #:key car))
   ;; Also when there are none: the file's styles and lists are read here then, in the background, and not when a command first needs them.
-  (define labels (list-labels (file-of document) (for/list ([p (in-list places)]) (list (second p) (third p)))))
   (decoration-set
-   (for/list ([p (in-list places)] [label (in-list labels)] #:unless (string=? label ""))
-     (line-decoration (paragraph-start document (breaks-of document (car p)))
-                      #:prefix (if (eq? (list-ref p 4) 'nothing) label (string-append label " "))))))
+   (for/list ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
+     (line-decoration (paragraph-start document (breaks-of document (first n)))
+                      #:prefix (if (eq? (third n) 'nothing) (second n) (string-append (second n) " "))))))

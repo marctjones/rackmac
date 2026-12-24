@@ -2,7 +2,7 @@
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt")
-(provide word-look word-pictures headings notes)
+(provide word-look word-pictures headings notes link-of heading-of-entry)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -159,6 +159,26 @@
               [shown (in-value (string-trim (string-replace title "\uFFFC" "")))]
               #:unless (string=? shown ""))
     (list (fourth p) shown (first p))))
+
+(define (link-of document place)
+  (and (< place (rope-length (document-text document)))
+       (findf (lambda (p) (eq? (third p) 'link)) (property-set-in (document-properties document) place (add1 place)))))
+;; Of an entry in a table of contents its heading, as `headings` gives it; #f for any other place. The entry is the number, the words and the page, of which the
+;; first and the last can be missing. Of headings with the same words it is the one that is as far down as the entry is among such entries.
+(define (heading-of-entry document place)
+  (define (entry? p) (and (eq? (third p) 'link) (string-prefix? (fourth p) "#_Toc")))
+  (define p (link-of document place))
+  (define (titles p)
+    (define pieces (map string-normalize-spaces (string-split (rope-ref-string (document-text document) (first p) (second p)) "\t" #:trim? #f)))
+    (define (joined l) (string-normalize-spaces (string-join l " ")))
+    (define paged? (and (pair? (rest pieces)) (regexp-match? #px"^(?:[0-9]+|[ivxlcdm]+)$" (last pieces))))
+    (define without-page (if paged? (drop-right pieces 1) pieces))
+    (remove-duplicates (append (list (joined without-page)) (if (pair? (rest without-page)) (list (joined (rest without-page))) '()) (list (joined pieces)))))
+  (define all (if (and p (entry? p)) (headings document) '()))
+  (for/or ([title (in-list (if (null? all) '() (titles p)))])
+    (define its (filter (lambda (h) (string=? title (string-normalize-spaces (second h)))) all))
+    (define before (for/sum ([o (in-list (property-set->list (document-properties document)))] #:when (and (entry? o) (< (first o) (first p)) (member title (titles o)))) 1))
+    (and (pair? its) (list-ref its (min before (sub1 (length its)))))))
 
 ;; ---- beside the text --------------------------------------------------------------------------------
 

@@ -36,16 +36,19 @@
 ;; ---- looks ------------------------------------------------------------------------------------------
 
 ;; The looks of the cell styles that were asked for, by the number that a sheet has for each. The first is the usual one.
-(struct look-table (st numbers [all #:mutable] usual-size))
+(struct look-table (st numbers all usual-size))      ; all: number -> look
 (define (make-look-table st)
   (define usual (or (points (said (style-look st "table-cell" "Default") 'style:text-properties 'fo:font-size)) 10))
-  (define t (look-table st (make-hash) '() usual))
+  (define t (look-table st (make-hash) (make-hasheqv) usual))
   (look-number t "Default")
   t)
 (define (look-number t name)
   (hash-ref! (look-table-numbers t) name
-             (lambda () (set-look-table-all! t (cons (look-from (look-table-st t) name (look-table-usual-size t)) (look-table-all t))) (sub1 (length (look-table-all t))))))
-(define (look-table-looks t) (list->vector (reverse (look-table-all t))))
+             (lambda ()
+               (define n (hash-count (look-table-all t)))
+               (hash-set! (look-table-all t) n (look-from (look-table-st t) name (look-table-usual-size t)))
+               n)))
+(define (look-table-looks t) (for/vector ([n (in-range (hash-count (look-table-all t)))]) (hash-ref (look-table-all t) n)))
 
 (define (look-from st name usual-size)
   (define l (style-look st "table-cell" name))
@@ -97,6 +100,7 @@
 (define (scan-sheets bs st looks most)
   (define sheets '())
   (define count 0)                   ; of all cells
+  (define merge-count 0)             ; of the sheet
   (define d #f)
   (define-values (row column) (values 0 0))
   ;; of the row that is being read
@@ -124,6 +128,7 @@
     (define shown? (not (equal? (said (style-look st "table" (attribute bs from to #"table:style-name")) 'style:table-properties 'table:display) "false")))
     (set! d (draft (string->immutable-string name) shown? '() (hasheqv) '() (hasheqv) (hasheqv) '() '() '() '() '() #f #f))
     (set!-values (row column) (values 0 0))
+    (set! merge-count 0)
     (set! column-defaults '())
     (set! columns-in-order #f)
     (set! sheets (cons d sheets))
@@ -206,14 +211,15 @@
     (define n (min cell-times (- last-column column)))
     (when spans
       (define m (merge row column (min (sub1 last-row) (+ row (car spans) -1)) (min (sub1 last-column) (+ column (cdr spans) -1))))
-      (if (< (length-up-to (draft-merges d) max-merges) max-merges) (set-draft-merges! d (cons m (draft-merges d))) (note! "It has more merged cells than are shown.")))
+      (set! merge-count (add1 merge-count))
+      (if (<= merge-count max-merges) (set-draft-merges! d (cons m (draft-merges d))) (note! "It has more merged cells than are shown.")))
     (define said-look (or style row-default))
     (define number (if (or v formula said-look) (look-number looks (or said-look (column-default column) "Default")) 0))
     (define kept?
       (cond [covered? #f]
             [(or v formula) #t]
             [else (and said-look (positive? number) (or (< n many) (begin (set-draft-row-looks! d (hash-set (draft-row-looks d) row number)) #f))
-                       (seen? (list-ref (look-table-all looks) (- (length (look-table-all looks)) number 1))))]))
+                       (seen? (hash-ref (look-table-all looks) number)))]))
     (when kept?
       (for ([c (in-range column (min (+ column n) (+ column most)))])
         (define its (if said-look number (let ([default (column-default c)]) (if default (look-number looks default) 0))))
@@ -273,7 +279,6 @@
   (reverse sheets))
 (define others "Pictures and shapes on this sheet are not shown. They stay in the file.")
 (define (finite v) (and v (< -1e300 v 1e300) v))
-(define (length-up-to l n) (let count ([l l] [k 0]) (if (or (null? l) (= k n)) k (count (cdr l) (add1 k)))))
 (define (error-in words formula) (and formula (regexp-match? #px"^(?:#(?:N/A|DIV/0!|VALUE!|REF!|NAME[?]|NUM!|NULL!)|Err:[0-9]{3})$" words) (string->symbol words)))
 
 ;; ---- a sheet ----------------------------------------------------------------------------------------
@@ -316,10 +321,14 @@
   (values (sort charts (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b)) (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))
           (if (and others? (not (member others (draft-notes d)))) (list others) '())))
 
-;; Ranges that overlap, which only a damaged file has: the one that begins higher stays.
+;; Ranges that overlap, which only a damaged file has: the one that begins higher stays. No more than so many columns of all ranges are looked at, so that
+;; very many wide ones take no minutes; those that are left then show as single cells.
+(define most-merged-columns 5000000)
 (define (apart all)
   (define taken (make-vector last-column -1))       ; column -> the last row that a merged range has there
+  (define looked-at 0)
   (for/list ([m (in-list (sort all < #:key merge-top))]
+             #:break (begin (set! looked-at (+ looked-at 1 (- (merge-right m) (merge-left m)))) (> looked-at most-merged-columns))
              #:when (for/and ([c (in-inclusive-range (merge-left m) (merge-right m))]) (< (vector-ref taken c) (merge-top m))))
     (for ([c (in-inclusive-range (merge-left m) (merge-right m))]) (vector-set! taken c (merge-bottom m)))
     m))
