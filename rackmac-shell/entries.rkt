@@ -37,6 +37,9 @@
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [zoom! (-> real? any)] [attach! (-> any/c any)])]
+  [struct document-pane
+    ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? (-> any) #:immutable #t) any)]
+     [attach! (-> any/c any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
@@ -148,6 +151,12 @@
 ;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
 ;; Opaque, so that what is in it goes to the part as it is.
 (struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach!))
+
+;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
+;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
+;; takes, or #f. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
+;; element that has the keyboard, once, for the keys and the menu there.
+(struct document-pane (view value derived chosen! commands! attach!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 

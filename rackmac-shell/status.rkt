@@ -11,7 +11,7 @@
          (only-in "../rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "entries.rkt" status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         "keys.rkt" "registry-changes.rkt" "workspace.rkt")
+         "document-pane.rkt" "keys.rkt" "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now: what the service draws.
 (struct shown-segment (name text command) #:transparent)
@@ -77,7 +77,7 @@
   (define view (context-view ctx))
   (define value (context-value ctx))
   (define selection (and view (view-state-selection (hash-ref (workspace-views (context-workspace ctx)) view))))
-  (and selection (text? value)
+  (and selection (text? value) (not (shows-own-view? (context-workspace ctx) view))
        (let* ([t (document-text value)]
               [head (sel-range-head (selection-main selection))]
               [line (rope-offset->line t head)])
@@ -88,6 +88,8 @@
   (and record
        (case (document-record-kind record)
          [(text) "Plain Text"]
+         [(csv) "CSV"]
+         [(excel) "Excel"]
          [(markdown) (if (memq 'markdown-source (view-state-modes (hash-ref (workspace-views (context-workspace ctx))
                                                                             (context-view ctx))))
                          "Markdown Source"

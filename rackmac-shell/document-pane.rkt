@@ -1,0 +1,124 @@
+#lang racket/base
+;; A document in a pane. A part may show the documents of its kind in a way of its own, such as a table:
+;;
+;;   (register! 'document-view 'csv (lambda (p) (element-view "Table" (lambda () ...))) #:scope (in-kind 'csv))
+;;
+;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
+;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off.
+(require racket/contract/base
+         (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
+         (only-in "../rally/element.rkt" element-root-of root-focused)
+         "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
+         (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
+         "entries.rkt" "menus.rkt" "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+(provide
+ (contract-out
+  ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
+  [document-view-pane (-> view-id? #:attach (-> element? any) #:text (-> element?) element?)]
+  ;; Whether the view shows its document in a way of a part's.
+  [shows-own-view? (-> workspace? view-id? boolean?)]
+  ;; The focus went to this view, or with #f to something that is no document. What the view chose and does itself then holds for the menus.
+  [document-focused! (-> (or/c #f view-id?) void?)]))
+
+(define-registry-kind document-view
+  #:key symbol? #:value (-> document-pane? element-view?) #:access '(documents read)
+  #:doc "Shows the documents of a kind in a way of its own, in place of the text editor.")
+
+;; ---- which way --------------------------------------------------------------------------------------
+
+(define (offered-view chain) (let ([all (resolve-every 'document-view chain)]) (and (pair? all) (car all))))
+(define (as-text? w view)
+  (define v (view-of w view))
+  (and v (memq 'as-text (view-state-modes v)) (text? (document-record-value (view-record w view)))))
+(define (own-view w view) (and (view-of w view) (not (as-text? w view)) (offered-view (chain-at w view))))
+(define (shows-own-view? w view) (and (own-view w view) #t))
+
+(void (register! 'mode 'as-text (mode-spec 'as-text "As Text" "Shows the text of a file that is shown as a table otherwise." '())))
+(define ((applies-when own?) ctx)
+  (define view (context-view ctx))
+  (define w (context-workspace ctx))
+  (and view (context-record ctx) (text? (context-value ctx)) (offered-view (chain-at w view)) (eq? own? (shows-own-view? w view))))
+(define-command (show-as-text)
+  #:title "Show as &Text" #:help "Shows the text of the file, which can be edited."
+  #:applies (applies-when #t)
+  (arrange! (mode-change (context-view ctx) 'as-text #t)))
+(define-command (show-as-table)
+  #:title "Show as Ta&ble" #:help "Shows the file as a table again."
+  #:applies (applies-when #f)
+  (arrange! (mode-change (context-view ctx) 'as-text #f)))
+(void (register! 'menu-item 'show-as-text (menu-item 'show-as-text 'view 10 20))
+      (register! 'menu-item 'show-as-table (menu-item 'show-as-table 'view 10 30)))
+
+;; ---- the pane ---------------------------------------------------------------------------------------
+
+(define (document-view-pane view #:attach attach #:text make-text)
+  ;; A view that has closed is out of the workspace before its element is out of the window: nothing is made anew for it.
+  (define last-shown #f)
+  (define shows
+    (following (lambda (chain)
+                 (define w (signal-peek workspace-signal))
+                 (when (view-of w view) (set! last-shown (own-view w view)))
+                 last-shown)
+               (lambda (w) (and (view-of w view) view))))
+  (define here
+    (signal-view #:grow 1 shows
+                 (lambda (e)
+                   (keep-focus! here)
+                   (forget! view)
+                   (if e (made-by e view attach) (make-text)))))
+  (signal-view-child here)   ; made now, so that the focus can go there before the first layout
+  here)
+
+(define (made-by e view attach)
+  (define made
+    (with-handlers ([exn:fail? (lambda (x) (log-warning "rackmac: ~a: ~a" (entry-key e) (exn-message x)) #f)])
+      (call-view (element-view-build ((entry-value e) (pane-of view attach))))))
+  (cond [(element? made) (while-attached! made (lambda () (lambda () (forget! view)))) made]
+        [else (text "The document could not be shown. It is still open, and its file is as it was." #:wrap? #t)]))
+
+(define (pane-of view attach)
+  (define record (signal-map (lambda (w) (view-record w view)) workspace-signal #:equal? eq?))
+  ;; what it was at last, once it is closed
+  (define ((last-of get) r) (when r (set! kept (hash-set kept get (get r)))) (hash-ref kept get #f))
+  (define kept (hasheq))
+  (document-pane view
+                 (signal-map (last-of document-record-value) record #:equal? eq?)
+                 (signal-map (last-of document-record-derived) record #:equal? eq?)
+                 (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
+                 (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
+                 (handed (lambda (element) (attach element) (keep-keyboard! view element)))))
+
+;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
+(define (keep-keyboard! view element)
+  (while-attached! element
+    (lambda ()
+      (call-soon (lambda ()
+                   (define root (element-root-of element))
+                   (when (and root (equal? view front) (not (root-focused root))) (focus! element))))
+      void)))
+
+;; ---- what holds while it has the focus --------------------------------------------------------------
+
+;; chosen: a value whose text Copy takes, or #f. commands: name -> what the view does itself for that command.
+(struct own (chosen commands))
+(define nothing (own #f (hasheq)))
+(define owns (hash))         ; view -> own; only the window's thread uses these
+(define front #f)
+(define (own-change! view change)
+  (set! owns (hash-set owns view (change (hash-ref owns view nothing))))
+  (when (equal? view front) (tell! view)))
+(define (forget! view)
+  (set! owns (hash-remove owns view))
+  (when (equal? view front) (tell! view)))
+(define (tell! view)
+  (define o (hash-ref owns view nothing))
+  (define value (own-chosen o))
+  (focus-commands (own-commands o))
+  (void (signal-set! subject-signal
+                     (if value
+                         (subject #f (list (presented value (address 'workspace (list 'chosen view)) (workspace-version (signal-peek workspace-signal)) #f)) #f)
+                         no-subject))))
+(define (document-focused! view)
+  (set! front view)
+  (when (and view (hash-has-key? owns view)) (tell! view)))

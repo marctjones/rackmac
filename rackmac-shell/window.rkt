@@ -7,7 +7,7 @@
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
                   document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "document-pane.rkt" "files.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
@@ -15,13 +15,17 @@
 
 ;; A document's pane, with the menu of a right click and the keys of where it is.
 (define (pane view)
-  (text-pane view #:attach (lambda (element)
-                             (set-property! element 'context-menu (lambda () (context-menu-for view)))
-                             (follow-keys! element (lambda (w) (and (view-of w view) view))))
+  (define (attach element)
+    (set-property! element 'context-menu (lambda () (context-menu-for view)))
+    (follow-keys! element (lambda (w) (and (view-of w view) view))))
+  (document-view-pane view #:attach attach #:text (lambda () (text-editor view attach))))
+(define (text-editor view attach)
+  (text-pane view #:attach attach
              #:link-at (lambda (position) (link-in-view (workspace-now) view position))
              #:follow (lambda (position) (run-from-window! view 'open-link position))))
 (define (focused! pane)
   (panel-focused! (and (panel-pane? pane) pane))
+  (document-focused! (and (not (panel-pane? pane)) pane))
   (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))
 ;; A panel's part may have ended while it shows.
 (define (panel-name id) (let ([p (panel-named id)]) (if p (panel-title p) (symbol->string id))))

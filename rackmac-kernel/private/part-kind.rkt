@@ -43,21 +43,27 @@
 (define ((value-of-kind? name) v) (and (kind-value? v) (eq? (kind-value-kind v) name)))
 
 ;; apply: (change-data data) -> (values data inverse-change-data). present: data -> string. encode: data -> bytes; decode:
-;; bytes -> data. rebase: (change-data over-data) -> change-data or #f. empty, examples: data.
+;; bytes -> data. With keeps-file? they are as a text kind's below: encode is (data bytes) -> bytes, and either may give a string that says why
+;; not. rebase: (change-data over-data) -> change-data or #f. empty, examples: data.
 (define (make-part-kind name #:empty empty #:apply apply #:present present #:encode encode #:decode decode #:doc doc
                         #:rebase [rebase (lambda (_c _over) #f)]
-                        #:examples [examples '()] #:files [files '()] #:round-trip [round-trip 'exact])
+                        #:examples [examples '()] #:files [files '()] #:round-trip [round-trip 'exact]
+                        #:keeps-file? [keeps-file? #f] #:read-only? [read-only? #f])
   (define methods (hasheq 'apply apply 'present present 'encode encode 'rebase rebase))
   (define (made data) (kind-value name data))
   (define kind
     (parameterize ([being-made (cons name methods)])
       (make-document-kind name
                           #:value/c (value-of-kind? name)
-                          #:decode (lambda (bytes #:source [_source #f]) (made (decode bytes)))
-                          #:encode (lambda (v) ((method name 'encode) (kind-value-data v)))
+                          #:decode (lambda (bytes #:source [_source #f])
+                                      (define read (decode bytes))
+                                      (if (and keeps-file? (string? read)) read (made read)))
+                          #:encode (if keeps-file?
+                                        (lambda (v file) ((method name 'encode) (kind-value-data v) file))
+                                        (lambda (v) ((method name 'encode) (kind-value-data v))))
                           #:empty (lambda () (made empty))
                           #:examples (map made (if (null? examples) (list empty) examples))
-                          #:doc doc #:files files #:round-trip round-trip)))
+                          #:doc doc #:files files #:round-trip round-trip #:keeps-file? keeps-file? #:read-only? read-only?)))
   (struct-copy document-kind kind [methods methods]))
 ;; A kind whose values are texts, as Rackmac's own notes are: the documents and history parts, the text view and every command for a
 ;; text work with it. examples: strings. empty: a string, or a document.
