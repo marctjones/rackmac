@@ -9,7 +9,7 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 
@@ -307,6 +307,9 @@
   (check-true (and (string-contains? shows "too long to show with its formatting") (string-contains? shows "word & 5999")))
   (for ([words '("alert" "color" "<p>")]) (check-false (string-contains? shows words) words))
   (close-all!))
+
+(test-case "a message that is too large says so"
+  (check-regexp-match #rx"100.0 MB" (read-mail-document (make-bytes 100000001 32))))
 
 (test-case "names that somebody else chose"
   (check-equal? (map good-name '("../../a.pdf" "C:\\x\\b.doc" "a\u202Efdp.exe" ".hidden" "con.txt" "a:b?.txt" "x. ." "" "/" "..")) '("a.pdf" "b.doc" "afdp.exe" "hidden" "_con.txt" "a_b_.txt" "x" #f #f #f))

@@ -29,14 +29,14 @@
 (define (any? ctx) (pair? (attachments-in (context-value ctx))))
 (define (at-caret ctx) (let ([s (context-selection ctx)]) (and s (attachment-at (context-value ctx) (first s)))))
 
-;; A web link, or the name of an attachment.
+;; A link to the web or to mail, or the name of an attachment. No other kind of link is one here, whatever the text says.
 (define (link-in record place)
   (define document (document-record-value record))
   (define a (attachment-at document place))
   (define range (and a (attachment-range document a)))
   (if (and range (< place (cdr range)))
       (command-link (car range) (cdr range) (attachment-name a) (attachment-name a) 'open-this-attachment (list place))
-      (for/first ([p (in-list (property-set-in (document-properties document) place (add1 place)))] #:when (eq? (third p) 'link))
+      (for/first ([p (in-list (property-set-in (document-properties document) place (add1 place)))] #:when (and (eq? (third p) 'link) (regexp-match? #px"^(?i:https?://|mailto:)" (fourth p))))
         (document-link (first p) (second p) (fourth p) (rope-ref-string (document-text document) (first p) (second p))))))
 
 (define (open! ctx a) (run-named-command 'open-copy ctx (attachment-name a) (attachment-content (context-value ctx) a)))
@@ -50,7 +50,12 @@
 ;; Never over a file that is there: under the next name that is free.
 (define (save-in! ctx folder attachments)
   (for/fold ([taken (map (lambda (e) (string-foldcase (car e))) (folder-list folder))]) ([a (in-list attachments)])
-      (define name (for/first ([n (in-naturals 1)] #:unless (member (string-foldcase (name-for-copy (attachment-name a) n)) taken)) (name-for-copy (attachment-name a) n)))
-      (file-write! (folder-file folder name 'read-write) (attachment-content (context-value ctx) a))
-      (cons (string-foldcase name) taken))
+    (define-values (name file)
+      (let next ([n 1])
+        (define name (name-for-copy (attachment-name a) n))
+        (define file (folder-file folder name 'read-write))
+        ;; the disk is asked too: to it two names can be one that are not the same text
+        (if (or (member (string-foldcase name) taken) (file-facts file)) (next (add1 n)) (values name file))))
+    (file-write! file (attachment-content (context-value ctx) a))
+    (cons (string-foldcase name) taken))
   (void))

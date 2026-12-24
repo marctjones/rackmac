@@ -23,7 +23,12 @@
 
 ;; ---- the text ---------------------------------------------------------------------------------------
 
+(define largest 100000000)      ; bytes: mail services take far less
 (define (read-mail-document bytes)
+  (if (> (bytes-length bytes) largest)
+      (format "This message has ~a. Rackmac shows messages of up to ~a." (size-in-words (bytes-length bytes)) (size-in-words largest))
+      (read-whole bytes)))
+(define (read-whole bytes)
   (define file (bytes->immutable-bytes bytes))
   (define read
     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a message was not read: ~a" (exn-message e)) "This message cannot be shown. It is damaged.")])
