@@ -3,9 +3,9 @@
 ;; node, plus the token-role vocabulary and the extension-set used to switch extensions on/off.
 ;; Inline nodes (mdlib-inlines, inlines.rkt) hang off paragraphs and headings through an
 ;; inline-cell (below); `block-inlines` in main.rkt is the accessor consumers use.
-(require racket/promise "../rally/rally-text/edits.rkt")
+(require racket/promise (only-in "../rally/text.rkt" edit edit? edit-start edit-end edit-text))
 (provide (all-defined-out)
-         (struct-out edit))
+         edit edit? edit-start edit-end edit-text)
 
 ;; --- Tokens -----------------------------------------------------------------------------------
 
@@ -110,8 +110,8 @@
 ;; --- Edits ----------------------------------------------------------------------------------
 
 ;; One text edit (design §3.1, §4.4): the characters [start, end) of the old text are replaced by
-;; `text`. `parser-reparse!` takes one; mdlib-edits' operations return them. Defined in rally-text
-;; (edits.rkt), since nothing in it is Markdown's, and re-exported here unchanged.
+;; `text`. `parser-reparse!` takes one; mdlib-edits' operations return them. Defined in rally/text,
+;; since nothing in it is Markdown's, and re-exported here unchanged.
 
 ;; --- Extensions -----------------------------------------------------------------------------
 

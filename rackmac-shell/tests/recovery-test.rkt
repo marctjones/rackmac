@@ -194,7 +194,6 @@
   (kept! view)
   (define p (load-approved! other-documents))
   (choose-provider! 'documents 'other-documents)
-  (until "the copy from before" (lambda () (= (length (copies)) 2)))
   (check-equal? (copies) '("new and old" "new and old") "Rally's own, and one of the unsaved document as it was")
   (thunk view)
   (turns)
