@@ -129,7 +129,9 @@
       (with-transaction (restore! s)))))
 
 (define (restore! s)
-  (set! last-run (asked 'bring-back (session-places s)))
+  ;; Another version may have written them otherwise. What is not a place is left out here, since restore-place! reads last-run too.
+  (define written (session-places s))
+  (set! last-run (asked 'bring-back (if (list? written) (filter place? written) '())))
   (define views   ; of the last run -> of this one
     (for*/hasheqv ([p (in-list last-run)] #:when (file-exists? (place-path p)) [view (in-value (open-file! (place-path p)))] #:when view)
       (put! view p)
