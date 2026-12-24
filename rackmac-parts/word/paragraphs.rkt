@@ -3,7 +3,7 @@
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide add-paragraph-commands! word-numbers paragraph-back)
+(provide add-paragraph-commands! word-numbers paragraph-back file-of)
 
 (define (add-paragraph-commands! here)
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
