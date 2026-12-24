@@ -11,11 +11,11 @@
   [body-with-words (-> x? string? x?)]
   [new-body (-> symbol? (-> string? symbol?) x?)]        ; an empty one: its element's name, and what gives the names of drawing elements
   [drawing-names (-> x? (-> string? symbol?))]           ; by the prefix that a part's root gives them
-  ;; Where the shapes are that have words of their own: element -> its place, the steps down from the spTree. Those in a group too, but none that
-  ;; stands there twice, for older programs.
-  [shape-places (-> (or/c #f x?) (hash/c x? (listof exact-nonnegative-integer?)))]
-  ;; The spTree with that shape changed; #f when no shape is there.
-  [tree-with-shape (-> x? (listof exact-nonnegative-integer?) (-> x? x?) (or/c #f x?))]))
+  ;; Where everything is that a person can change on a slide: element -> its place, the steps down from the spTree. Shapes, pictures, lines, tables, charts
+  ;; and groups, what is in a group too, and the cells of a table; but nothing that stands there twice, for older programs.
+  [element-places (-> (or/c #f x?) (hash/c x? (listof exact-nonnegative-integer?)))]
+  ;; The spTree with that element changed; #f when nothing is there, or change gives #f.
+  [tree-with-element (-> x? (listof exact-nonnegative-integer?) (-> x? (or/c #f x?)) (or/c #f x?))]))
 
 ;; ---- paragraphs -------------------------------------------------------------------------------------
 
@@ -127,20 +127,20 @@
   (lambda (name) (string->symbol (string-append prefix ":" name))))
 (define (new-body name drawing) (x name '() (list (x (drawing "bodyPr") '() '()) (x (drawing "lstStyle") '() '()) (x (drawing "p") '() '()))))
 
-(define (shape-places tree)
+(define placed '("sp" "pic" "cxnSp" "graphicFrame" "grpSp" "tc"))
+(define with-more-inside '("grpSp" "graphicFrame" "graphic" "graphicData" "tbl" "tr"))
+(define (element-places tree)
   (define found (make-hasheq))
   (let walk ([e tree] [place '()])
     (when e
       (for ([k (in-list (x-elements e))] [i (in-naturals)])
-        (case (local-name k)
-          [("sp") (hash-set! found k (reverse (cons i place)))]
-          [("grpSp") (walk k (cons i place))]
-          [else (void)]))))
+        (when (member (local-name k) placed) (hash-set! found k (reverse (cons i place))))
+        (when (member (local-name k) with-more-inside) (walk k (cons i place))))))
   found)
-(define (tree-with-shape tree place change)
+(define (tree-with-element tree place change)
   (let down ([e tree] [place place])
     (cond
-      [(null? place) (and (string=? (local-name e) "sp") (change e))]
+      [(null? place) (and (member (local-name e) placed) (change e))]
       [else
        (define kids (x-elements e))
        (define old (and (< (car place) (length kids)) (list-ref kids (car place))))

@@ -4,13 +4,15 @@
 ;; (start-slide-show! shown #:index i #:on-slide (lambda (i) any)) shows the slides full screen, with the notes on a second display where there is one. A
 ;; part opens no windows, so this does; the person leaves it with Escape.
 (require (only-in "slide-view.rkt" slide-file? slide-file-count bytes->slide-file slide-file->bytes empty-slide-file read-shown-slides shown-slides? shown-slides-count
-                  shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio slide-selection slide-selection-name
+                  shown-slide-title shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio slide-selection slide-selection-name slide-selection-place slide-selection-words slide-selection-range
+                  slide-selection-picture? slide-selection-in shown-slide-picture? shown-slide-next-cell slide-view-choose! slide-view-chosen
                   shown-slides-search shown-slide-name shown-slide-notes-words shown-slide-words shown-slides-changed!
                   slide-view slide-view-index slide-view-show! slide-view-find! slide-thumb)
          "slide-edit.rkt" (only-in "slide-show.rkt" start-slide-show!)
          (only-in "../rackmac-elements/handed.rkt" provide-handed))
 (provide slide-file? slide-file-count bytes->slide-file slide-file->bytes empty-slide-file read-shown-slides shown-slides? shown-slides-count shown-slide-title
-         shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio slide-selection slide-selection-name shown-slides-search
+         shown-slide-text shown-slide-notes shown-slide-hidden? shown-slide-missing shown-slide-ratio slide-selection slide-selection-name slide-selection-place slide-selection-words slide-selection-range slide-selection-picture? slide-selection-in
+         shown-slide-picture? shown-slide-next-cell shown-slides-search slide-file-with-picture slide-file-with-box slide-thing-moved
          shown-slide-name shown-slide-notes-words shown-slide-words
-         slide-file-with-words slide-file-with-moved slide-file-with-copied slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
-(provide-handed slide-view slide-view-index slide-view-show! slide-view-find! slide-thumb shown-slides-changed! slide-editor slide-editor-show! leaving start-slide-show!)
+         slide-file-with-words slide-file-with-moved slide-file-with-copied slide-file-with-added slide-layout-type slide-file-without slide-file-place slide-file-names slide-file-difference slide-file-apply)
+(provide-handed slide-view slide-view-choose! slide-view-chosen slide-view-index slide-view-show! slide-view-find! slide-thumb shown-slides-changed! slide-editor slide-editor-show! slide-editor-range leaving start-slide-show!)

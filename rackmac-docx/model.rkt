@@ -7,9 +7,9 @@
 ;; controls...). Run contents stay XML elements, interpreted only by the functions here, so the
 ;; writer always puts back exactly what was read: `docx->package` with no edits is the original.
 ;;
-;; Element names are WordprocessingML names with the `w:` prefix. A document that binds the
-;; namespace to another prefix (or as the default namespace) is renamed on reading and back on
-;; writing. Strict OOXML (a different namespace) is refused, as the design says.
+;; Element names are WordprocessingML names with the `w:` prefix. A part that binds the
+;; namespace to another prefix (or as the default namespace) is renamed on reading (package-xdoc),
+;; and once it is changed it is written so. Strict OOXML (a different namespace) is refused, as the design says.
 (require racket/list racket/string "xml.rkt" "package.rkt")
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
@@ -21,9 +21,8 @@
 
 ;; pkg: the package as read; main: the main part's name; xdoc: document.xml as read;
 ;; body: blocks; body0: the body as read (so an unedited document saves as it was);
-;; body-attrs: the w:body element's attributes; rename: #f or the prefix the file uses for
-;; WordprocessingML (renamed to w: while open).
-(struct docx (pkg main xdoc body body0 body-attrs rename) #:transparent)
+;; body-attrs: the w:body element's attributes.
+(struct docx (pkg main xdoc body body0 body-attrs) #:transparent)
 (struct para (id attrs ppr kids) #:transparent)  ; ppr: the w:pPr element or #f; kids: inlines
 (struct tbl (attrs kids) #:transparent)          ; kids: islands (w:tblPr, w:tblGrid...) and rows
 (struct row (attrs kids) #:transparent)          ; kids: islands (w:trPr...) and cells
@@ -136,36 +135,6 @@
     [(wrap? i) (x (wrap-name i) (wrap-attrs i) (map inline->x (wrap-kids i)))]
     [else i]))
 
-;; ---- namespace prefix ----------------------------------------------------------------------
-
-(define (wml-prefix root)
-  (define strict? (for/or ([a (in-list (x-attrs root))]) (equal? (cdr a) strict-wml-ns)))
-  (when strict?
-    (raise-user-error 'open-docx "this document uses Strict Office Open XML, which Rackmac does not open yet"))
-  (for/first ([a (in-list (x-attrs root))] #:when (equal? (cdr a) wml-ns))
-    (define n (symbol->string (car a)))
-    (cond [(string=? n "xmlns") ""] [(string-prefix? n "xmlns:") (substring n 6)] [else #f])))
-
-;; Renames element names (and prefixed attribute names) between `from` and `to` prefixes; ""
-;; stands for the default namespace, whose attributes are unprefixed and stay as they are.
-(define (rename-prefix e from to)
-  (define (rn sym attr?)
-    (define s (symbol->string sym))
-    (cond
-      [(string=? from "")
-       (if (or attr? (regexp-match? #rx":" s)) sym (string->symbol (string-append to ":" s)))]
-      [(string-prefix? s (string-append from ":"))
-       (define local (substring s (add1 (string-length from))))
-       (string->symbol (if (string=? to "") local (string-append to ":" local)))]
-      [else sym]))
-  (let loop ([e e])
-    (if (x? e)
-        (x (rn (x-name e) #f)
-           (for/list ([a (in-list (x-attrs e))])
-             (if (regexp-match? #rx"^xmlns" (symbol->string (car a))) a (cons (rn (car a) #t) (cdr a))))
-           (map loop (x-kids e)))
-        e)))
-
 ;; ---- opening and saving --------------------------------------------------------------------
 
 (define (open-docx src)
@@ -173,28 +142,26 @@
   (define main (main-document-name pk))
   (define d (or (package-xdoc pk main)
                 (raise-user-error 'open-docx "the package has no main document part (~a)" main)))
-  (define prefix (wml-prefix (xdoc-root d)))
-  (unless prefix
+  (define root (xdoc-root d))
+  (define namespaces (map cdr (x-attrs root)))
+  (when (member strict-wml-ns namespaces)
+    (raise-user-error 'open-docx "this document uses Strict Office Open XML, which Rackmac does not open yet"))
+  (unless (member wml-ns namespaces)
     (raise-user-error 'open-docx "the main part is not a WordprocessingML document"))
-  (define rename (and (not (string=? prefix "w")) prefix))
-  (define root (if rename (rename-prefix (xdoc-root d) rename "w") (xdoc-root d)))
   (define body-x (or (x-kid root 'w:body) (x 'w:body '() '())))
   (define body (parameterize ([id-counter (box 0)] [ids-seen (make-hash)]) (x->blocks (x-kids body-x))))
-  (docx pk main d body body (x-attrs body-x) rename))
+  (docx pk main d body body (x-attrs body-x)))
 
 (define (docx-with-body d body) (struct-copy docx d [body body]))
 
 ;; The document.xml tree for the current body, with the root's other children as they were read.
 (define (current-root d)
-  (define root0 (xdoc-root (docx-xdoc d)))
-  (define root (if (docx-rename d) (rename-prefix root0 (docx-rename d) "w") root0))
-  (define new-root
-    (struct-copy x root
-                 [kids (for/list ([k (in-list (x-kids root))])
-                         (if (and (x? k) (eq? (x-name k) 'w:body))
-                             (x 'w:body (docx-body-attrs d) (blocks->x (docx-body d)))
-                             k))]))
-  (if (docx-rename d) (rename-prefix new-root "w" (docx-rename d)) new-root))
+  (define root (xdoc-root (docx-xdoc d)))
+  (struct-copy x root
+               [kids (for/list ([k (in-list (x-kids root))])
+                       (if (and (x? k) (eq? (x-name k) 'w:body))
+                           (x 'w:body (docx-body-attrs d) (blocks->x (docx-body d)))
+                           k))]))
 
 ;; With `#:force? #f` an unedited document gives back the package exactly as read.
 (define (docx->package d #:force? [force? #f] #:parts [extra '()])

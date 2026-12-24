@@ -127,6 +127,8 @@
 (test-case "a click opens a link only with Mod, and only on its words"
   (define shell (open-shell!))
   (write-note! "[the page](https://example.com/a) and more")
+  ;; It hides the marks, so the words are somewhere else before it is worked out.
+  (until "the note's look" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
   (turns)
   (window-run-frame! shell)
   (define text (findf text-view? (element-descendants (window-content shell))))

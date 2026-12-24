@@ -11,6 +11,8 @@
   ;; that nobody filled in says so.
   [paint-slide! (->* (gfx? slide? real? real? #:picture-of (-> any/c real? (or/c #f picture?))) (#:find (or/c #f (-> string? list?)) #:hints? boolean?) void?)]
   [slide-picture-names (-> slide? list?)]
+  ;; Of a frame that is a table: each cell, and where it is drawn on the slide.
+  [table-cell-boxes (-> frame? (listof (cons/c any/c rect?)))]
   ;; A line of the program's own words, in the middle of so much room.
   [paint-words! (-> gfx? string? string? real? real? void?)]))
 
@@ -115,7 +117,8 @@
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 
-(define (paint-table! g t x y find)
+;; Where each cell is, from the table's top left: (vector cell its-text x y width height).
+(define (laid-table t)
   (define widths (list->vector (hash-ref (table-attrs t) 'widths '())))
   (define columns (vector-length widths))
   (define (across from count) (for/sum ([i (in-range (min from columns) (min columns (+ from count)))]) (vector-ref widths i)))
@@ -137,10 +140,16 @@
     (when (positive? missing)
       (define last-row (sub1 (min rows (+ (vector-ref c 1) span))))
       (vector-set! heights last-row (+ missing (vector-ref heights last-row)))))
+  (for/list ([c (in-list cells)])
+    (vector (vector-ref c 0) (vector-ref c 2) (vector-ref c 3) (down 0 (vector-ref c 1)) (vector-ref c 4) (down (vector-ref c 1) (cell-rowspan (vector-ref c 0))))))
+(define (table-cell-boxes f)
+  (for/list ([c (in-list (laid-table (first (flow-doc-blocks (frame-content f)))))])
+    (cons (vector-ref c 0) (rect (+ (rect-x (frame-box f)) (vector-ref c 2)) (+ (rect-y (frame-box f)) (vector-ref c 3)) (vector-ref c 4) (vector-ref c 5)))))
+
+(define (paint-table! g t x y find)
+  (define cells (laid-table t))
   (define (each draw)
-    (for ([c (in-list cells)])
-      (define its (vector-ref c 0))
-      (draw its (vector-ref c 2) (+ x (vector-ref c 3)) (+ y (down 0 (vector-ref c 1))) (vector-ref c 4) (down (vector-ref c 1) (cell-rowspan its)))))
+    (for ([c (in-list cells)]) (draw (vector-ref c 0) (vector-ref c 1) (+ x (vector-ref c 2)) (+ y (vector-ref c 3)) (vector-ref c 4) (vector-ref c 5))))
   (each (lambda (c _t x y w h)
           (define fill (hash-ref (cell-attrs c) 'fill #f))
           (unless (and (pair? fill) (eq? (car fill) 'picture)) (when (or (string? fill) (pair? fill)) (fill! g fill (box-steps w h) x y w h (lambda _ #f))))))
