@@ -266,6 +266,11 @@
     (define view (open! name "text"))
     (define chords (append* (hash-values (bound-chords (chain-at (current-workspace) view)))))
     (check-false (check-duplicates chords) name)
-    (for* ([os '(macosx windows unix)] [c (in-list chords)])
-      (check-pred string? (shortcut->string (chord->shortcut c) #:os os)))
+    ;; Mod is Control on Windows and Linux, so two that differ on the Mac can be the same key there.
+    (for ([os '(macosx windows unix)])
+      (define shown (for/list ([c (in-list chords)]) (shortcut->string (chord->shortcut c) #:os os)))
+      (check-false (check-duplicates shown) (format "~a on ~a" name os))
+      (unless (eq? os 'macosx)
+        (for ([c (in-list chords)] [s (in-list shown)] #:when (regexp-match? #rx"^Mod[+]" (key-chord->string c)))
+          (check-regexp-match #rx"^Ctrl[+]" s))))
     (close-all!)))

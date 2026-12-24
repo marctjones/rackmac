@@ -14,9 +14,9 @@
   (check-equal? (xdoc-before d) '() "the declaration is not also a processing instruction"))
 
 (test-case "character data merges: text, entities, character references, CDATA"
-  (define d (doc "<w:t>a &amp; b &lt; &#233;<![CDATA[<raw>]]>z</w:t>"))
+  (define d (doc "<w:t xmlns:w=\"u\">a &amp; b &lt; &#233;<![CDATA[<raw>]]>z</w:t>"))
   (check-equal? (x-kids (xdoc-root d)) (list (string-append "a & b < " (string (integer->char 233)) "<raw>z")))
-  (check-true (canonical=? d (rt "<w:t>a &amp; b &lt; &#233;<![CDATA[<raw>]]>z</w:t>"))))
+  (check-true (canonical=? d (rt "<w:t xmlns:w=\"u\">a &amp; b &lt; &#233;<![CDATA[<raw>]]>z</w:t>"))))
 
 (test-case "prefixes, attribute order and values survive"
   (define d (doc "<w:p xmlns:w=\"u\" w14:paraId=\"1A\" w:rsidR=\"00\"><mc:AlternateContent/></w:p>"))
@@ -24,6 +24,24 @@
   (check-equal? (map car (x-attrs (xdoc-root d))) '(xmlns:w w14:paraId w:rsidR))
   (check-equal? (x-name (car (x-kids (xdoc-root d)))) 'mc:AlternateContent)
   (check-equal? (x-attr (xdoc-root (rt "<a v=\"x &amp; &quot;y&quot; &#9;z\"/>")) 'v) "x & \"y\" \tz"))
+
+(test-case "each namespace has its usual prefix once it is read, and every prefix is declared once it is written"
+  (define (usual s) (xdoc->bytes (let ([d (doc s)]) (struct-copy xdoc d [root (with-usual-prefixes (xdoc-root d))]))))
+  (define w "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+  (define rels "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+  (check-equal? (usual (format "<w:a xmlns:w=\"~a\" xmlns:q=\"~a\" xmlns:r=\"urn:mine\" q:id=\"1\" r:x=\"2\"/>" w rels))
+                (string->bytes/utf-8 (format "<w:a xmlns:w=\"~a\" xmlns:r=\"~a\" xmlns:other-r=\"urn:mine\" r:id=\"1\" other-r:x=\"2\"/>" w rels)))
+  ;; the default namespace holds for elements alone, and until there is another
+  (check-equal? (usual (format "<a xmlns=\"~a\" v=\"1\"><b xmlns=\"urn:mine\"><c/></b><d/></a>" w))
+                (string->bytes/utf-8 (format "<w:a xmlns:w=\"~a\" v=\"1\"><b xmlns=\"urn:mine\"><c/></b><w:d/></w:a>" w)))
+  (check-equal? (xdoc->bytes (doc (format "<w:a xmlns:w=\"~a\"><w:b r:id=\"1\"/></w:a>" w)))
+                (string->bytes/utf-8 (format "<w:a xmlns:w=\"~a\" xmlns:r=\"~a\"><w:b r:id=\"1\"/></w:a>" w rels)))
+  (define newer (xdoc-root (bytes->xdoc (xdoc->bytes (doc (format "<w:a xmlns:w=\"~a\" w14:paraId=\"1\"/>" w))))))
+  (check-equal? (x-attr newer 'mc:Ignorable) "w14")
+  (check-true (and (x-attr newer 'xmlns:w14) (x-attr newer 'xmlns:mc) #t))
+  ;; what declares all it uses stays as it is
+  (define whole (format "<w:a xmlns:w=\"~a\"><b:c xmlns:b=\"urn:mine\" b:d=\"1\"/></w:a>" w))
+  (check-equal? (usual whole) (string->bytes/utf-8 whole)))
 
 (test-case "comments and processing instructions are kept"
   (define d (rt "<a><!-- note --><?pi data?></a>"))

@@ -16,6 +16,8 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 - **The menu Slide** duplicates the slide that shows (⇧⌘D), deletes it, and moves it up or down. A small slide can be dragged to another place, and Delete takes it out. Undo takes back each of these, and typing in steps, one for each pause.
 - **A line above the slide says what it does not show**, such as a film, and that a slide is hidden.
 
+PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFICE.md](OLD-OFFICE.md)).
+
 ## 2. The choices
 
 1. **The reader works everything out.** `rackmac-pptx` gives each shape its place, colours, line, fonts and spacing, from the slide, its layout, its master and the theme. Whoever draws needs none of those. The result is a deck of
