@@ -5,7 +5,7 @@
          (only-in "../../rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
                   request-clipboard signal-peek)
          (only-in "../../rally/element.rkt" element-descendants root-focus!)
-         (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root make-headless)
+         (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root make-headless run-host-step!)
          (only-in "../../rally/item-source.rkt" rows-count)
          "../../rackmac-kernel/main.rkt" "../menus.rkt" "../panel.rkt" "../panels.rkt" "../start.rkt" "../workspace.rkt")
 
@@ -59,6 +59,7 @@
   (headless-key! hl 'end)
   (check-equal? eaten '() "moving opens nothing")
   (headless-key! hl 'enter)
+  (run-host-step! #:timeout 0.1)   ; it is opened at the loop's next turn
   (check-equal? eaten '("Cherry"))
   (check-equal? (action-id (first (value-menu (subject-selection (signal-peek subject-signal)) #:more '()))) 'eat-fruit))
 

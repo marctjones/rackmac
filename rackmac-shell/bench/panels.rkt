@@ -6,8 +6,9 @@
 ;; KEPT-FOLDER keeps the parts compiled from one run to the next. Whatever the kernel reported goes to the terminal. It stops with an
 ;; error when something did not work.
 (require racket/file racket/list racket/set racket/treelist
-         (only-in "../../rally/main.rkt" focus! keep-settings! list-view? list-view-rows signal-peek window-root)
-         (only-in "../../rally/element.rkt" element-descendants root-element root-focused)
+         (only-in "../../rally/main.rkt" action? action-id action-title current-clipboard focus! keep-settings! list-view? list-view-rows memory-clipboard property
+                  request-clipboard-text signal-peek window-root)
+         (only-in "../../rally/element.rkt" element-descendants element-parent perform root-element root-focused)
          (only-in "../../rally/item-source.rkt" rows-count)
          (only-in "../../rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)
          (only-in "../../rally/host/native/driver.rkt" native-window-frame-times)
@@ -78,6 +79,23 @@
 (row "Down in the outline: 50%, 99%" (list-ref moves 50) (list-ref moves 98))
 (unless (equal? (chosen-titles) '("Heading 100")) (error 'panels "100 rows down is ~s" (chosen-titles)))
 (define caret-before (caret))
+
+;; The menu of a right click on what is chosen in the list: its first entry, how long it took, and what its Copy puts on the clipboard.
+(define (menu-of rows-list first-title text)
+  (define pane (let up ([el rows-list]) (if (property el 'context-menu) el (up (element-parent el)))))
+  (define start (now))
+  (define menu ((property pane 'context-menu)))
+  (row (format "the menu of the row ~a" text) (- (now) start))
+  (define actions (filter action? (flatten menu)))
+  (unless (equal? (action-title (first actions)) first-title) (error 'panels "the menu starts with ~s" (map action-title actions)))
+  (unless (memq 'find-in-panel (map action-id actions)) (error 'panels "Find is not in the menu: ~s" (map action-title actions)))
+  (parameterize ([current-clipboard (memory-clipboard)])
+    (perform (findf (lambda (a) (eq? (action-id a) 'copy)) actions))
+    (define got #f)
+    (request-clipboard-text (lambda (t) (set! got t)))
+    (until "the clipboard having it" (lambda () got))
+    (unless (equal? got text) (error 'panels "Copy gave ~s" got))))
+(menu-of (first (lists-with 300)) "Go to Heading" "Heading 100")
 (press! 'enter)
 (until "Return going to the heading" (lambda () (not (equal? (caret) caret-before))))
 (for ([_ 5]) (step!))   ; the focus goes to the document
@@ -133,13 +151,23 @@
 (until "opening a note" (lambda () (let ([p (front-file)]) (and p (regexp-match? #rx"note 150.md$" (path->string p))))))
 (row "opening a note from its row" (- (now) opened))
 
-(define (end! part ok?)
+(until "the folder in front" (lambda () (pair? (lists-with showing))))
+(for ([_ 10]) (step!))   ; the focus goes to the note
+(focus! (first (lists-with showing)))
+(for ([_ 5]) (step!))
+(press! 'end)
+(menu-of (first (lists-with showing)) "Open Note" "note 199.md")
+
+(define (end! part ok? #:first [use void])
   (define its (findf (lambda (o) (eq? (owner-id o) part)) (loaded-owners)))
   (define start (now))
   (unload-owner! its)
+  (use)
+  (eprintf "~a ended\n" part)
   (until (format "~a coming back" part)
          (lambda () (and (for/or ([o (in-list (loaded-owners))]) (and (eq? (owner-id o) part) (not (eq? o its)))) (ok?))))
   (row (format "the part ~a ended, and back" part) (- (now) start)))
+(end! 'picker (lambda () #t) #:first (lambda () (void (service-ref 'picker (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))))
 (end! 'panels (lambda () (pair? (lists-with showing))))
 (end! 'folders (lambda () (pair? (lists-with showing))))
 (void (open-file! note))
