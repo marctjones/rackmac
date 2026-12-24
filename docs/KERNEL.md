@@ -518,6 +518,7 @@ left for Line". A test never opens anything.
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
 | `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
 | `context-selection` | `(-> context? (or/c #f (list/c from to)))` | Parts only: what is chosen in the text the command was run in |
+| `context-focus` | `(-> context? any/c)` | Parts only: the value of what the person was at, such as a panel's row, or `#f` |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
 | `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |

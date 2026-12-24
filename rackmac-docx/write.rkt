@@ -10,14 +10,14 @@
 ;;   links                put on words and taken off
 ;;   paragraphs           their style, number, alignment and the space round them
 ;;   characters           their formatting
+;;   changes              which of them are tracked as inserted or deleted, and whether further ones are to be (revision-changes.rkt)
 ;;   comments             new ones, answers, changed ones and those that are gone (comment-changes.rkt)
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
 ;; reach a file.
 ;;
-;; Only what differs from what the styles already say is written. Tracked changes are not
-;; written yet; a difference in one of those is passed over.
+;; Only what differs from what the styles already say is written.
 (require racket/contract/base racket/list racket/string
-         "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" (only-in "protection.rkt" with-track-revisions) "revision-changes.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -33,7 +33,7 @@
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
         (define first-read (read-in (docx->text d)))
-        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-paragraphs with-characters))])
+        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-paragraphs with-characters with-revisions with-tracking))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
                 [else (define its (read-in (docx->text next)))
@@ -65,7 +65,7 @@
 
 (define (marks-of by-key length)
   (define marks (make-vector length #f))
-  (for* ([key (in-list '(word-field word-object inserted deleted))] [r (in-list (hash-ref by-key key '()))])
+  (for* ([key (in-list '(word-field word-object))] [r (in-list (hash-ref by-key key '()))])
     (define said (cons key (if (eq? key 'word-object) (object-name-of (third r)) (third r))))
     (for ([i (in-range (first r) (second r))]) (vector-set! marks i (cons said (or (vector-ref marks i) '())))))
   marks)
@@ -84,6 +84,48 @@
        (for/and ([i (in-range from to)] [j (in-naturals b-from)])
          (and (char=? (string-ref (content-string a) i) (string-ref (content-string b) j))
               (equal? (vector-ref (content-marks a) i) (vector-ref (content-marks b) j))))))
+
+;; ---- tracked changes ---------------------------------------------------------------------------------
+
+(define (with-revisions d now want)
+  (define changed (for*/hasheqv ([key (in-list '(inserted deleted))] [r (in-list (differences now want key))] [i (in-range (first r) (second r))]) (values i #t)))
+  (cond
+    [(hash-empty? changed) d]
+    [else
+     (define-values (inserted deleted) (values (places (content-by-key want) 'inserted) (places (content-by-key want) 'deleted)))
+     (define (state-at i) (list (hash-ref inserted i #f) (hash-ref deleted i #f)))
+     (define rows (places (content-by-key now) 'word-row))
+     (define-values (in-paragraphs plain-rows)
+       (for/fold ([in-paragraphs (hash)] [plain-rows '()]) ([l (in-list (content-lines now))])
+         (define stretches (stretches-of changed state-at (line-from l) (line-at l)))
+         (define break? (hash-ref changed (line-at l) #f))
+         (cond
+           [(and (null? stretches) (not break?)) (values in-paragraphs plain-rows)]
+           [(line-id l)
+            (values (hash-set in-paragraphs (line-id l)
+                              (lambda (p)
+                                (define with-letters
+                                  (for/fold ([kids (para-kids p)]) ([s (in-list stretches)])
+                                    (with-state kids (- (first s) (line-from l)) (- (second s) (line-from l)) (first (third s)) (second (third s)))))
+                                (define p1 (struct-copy para p [kids with-letters]))
+                                (if break? (apply with-break-state p1 (state-at (line-at l))) p1)))
+                    plain-rows)]
+           [(and (null? stretches) (hash-ref rows (line-at l) #f) (equal? (state-at (line-at l)) '(#f #f)))
+            (values in-paragraphs (cons (hash-ref rows (line-at l)) plain-rows))]
+           [else (cannot-write "a tracked change was made in a part that is only shown")])))
+     (without-idle-moves
+      (for/fold ([d (with-each d in-paragraphs)]) ([r (in-list plain-rows)]) (with-plain-row d (first r) (second r))))]))
+;; (list from to state) for each stretch of from..to that is changed and is to have one state.
+(define (stretches-of changed state-at from to)
+  (for/fold ([found '()] #:result (reverse found)) ([i (in-range from to)] #:when (hash-ref changed i #f))
+    (define state (state-at i))
+    (if (and (pair? found) (= (second (first found)) i) (equal? (third (first found)) state))
+        (cons (list (first (first found)) (add1 i) state) (rest found))
+        (cons (list i (add1 i) state) found))))
+
+(define (with-tracking d now want)
+  (define (tracking? c) (pair? (hash-ref (content-by-key c) 'word-tracking '())))
+  (if (eq? (tracking? now) (tracking? want)) d (with-track-revisions d (tracking? want))))
 
 ;; ---- comments ---------------------------------------------------------------------------------------
 
@@ -226,8 +268,9 @@
           (struct-copy para rest-of-q [kids (append (para-kids (without-part p a (paragraph-length p))) (para-kids rest-of-q))]))))
   (append (take ps i) (list one) (drop ps (add1 j))))
 
-(define (with-inserted ps at s new-id)
-  (define-values (i a) (place-in ps at))
+(define (with-inserted given at s new-id)
+  (define-values (i a) (place-in given at))
+  (define ps (if (string=? s "") given (list-update given i (lambda (p) (struct-copy para p [kids (apart (para-kids p) a)])))))
   (define-values (before from) (split-at ps i))
   (define (typed p s) (if (string=? s "") p (struct-copy para p [kids (insert-into-kids (para-kids p) a (text->items s))])))
   ;; from its last line to its first, each going in front of what was put in before it
