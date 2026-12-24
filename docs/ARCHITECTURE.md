@@ -177,8 +177,8 @@ its capabilities as arguments.
 
 ## 8. Getting there
 
-The stages, their gates and the current state are the GitHub milestones: Core 0 to Core 5 in this repository and
-Rally C1 to C3 in Rally's (`DECISIONS.md`, entry 7). In outline: specifications; the kernel; Rally's changes beside it; a walking skeleton (one window, text and Markdown,
+The current state is the GitHub milestones: in this repository one for each step of `REDESIGN.md` §11 that is still ahead, numbered in their order
+(`DECISIONS.md`, entry 7). In outline: specifications; the kernel; Rally's changes beside it; a walking skeleton (one window, text and Markdown,
 the services); extensions ported in parallel, then the old core deleted in one commit; trust; release gates. No
 compatibility layer between the old API and the new one is written at any point.
 

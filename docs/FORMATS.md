@@ -19,7 +19,7 @@ run or measured. How common a format is, is a judgement: a web search found no f
 | 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after | The plan |
 
 **PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. Entry 26 ends that for PowerPoint; Keynote and ODP stay late.
-Markdown slides, diagrams and charts (milestones 108 and 110) are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 2 and 3 use.
+Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown, diagrams and charts") are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 2 and 3 use.
 
 ## What each one gets
 
@@ -58,7 +58,7 @@ Markdown slides, diagrams and charts (milestones 108 and 110) are not files that
 
 | | Reading it well | Needs |
 |---|---|---|
-| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices, and it has no issue yet. No sending, no mailbox | HTML reading; `.msg` also #604 |
+| **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox | HTML reading; `.msg` also #604 |
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts | Rally reads both for the clipboard, tables too; to be checked before writing another reader |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views | Nothing |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look | The container reader, #604 |
