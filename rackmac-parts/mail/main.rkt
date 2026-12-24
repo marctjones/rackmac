@@ -8,8 +8,9 @@
 (define (start _grants)
   (register! 'document-kind 'mail
              (make-text-kind 'mail #:files '("*.eml") #:read-only? #t #:doc "A saved message: who, when, its text and what is attached."
-                             #:decode read-mail-document
-                             #:encode (lambda (_document file) (or file "A message cannot be written here."))))
+                             #:empty empty-mail-document #:decode read-mail-document
+                             ;; it cannot be changed, so what it came from is what it is
+                             #:encode (lambda (document _file) (mail-document-file document))))
   (register! 'text-links 'mail link-in #:scope here)
   (register! 'menu 'mail (menu-title "&Message" 28) #:scope here)
   (define which (make-argument 'attachment attachment-type #:prompt "Attachment" #:default at-caret))
