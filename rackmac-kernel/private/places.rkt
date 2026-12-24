@@ -22,7 +22,8 @@
   (define name (and (string? relative) (string->immutable-string relative)))   ; a part could change it after it was looked at
   (unless (and name (path-string? name) (relative-path? name) (andmap path? (explode-path name)))
     (raise-argument-error who "the name of something in the folder" relative))
-  (build-path (written-path (cadr (grant-request g))) name))
+  ;; By its steps, since a request writes a path in one way only: "a//b" is "a/b", and "a/" is "a".
+  (apply build-path (explode-path (build-path (written-path (cadr (grant-request g))) name))))
 
 (define (exists? p) (or (file-exists? p) (directory-exists? p)))
 

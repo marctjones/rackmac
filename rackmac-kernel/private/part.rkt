@@ -5,7 +5,7 @@
          "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-         part-libraries part-namespace compile-part declare-part! start-of kept-part keep-part!
+         part-libraries part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
          ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
@@ -138,7 +138,6 @@
 ;; forms, each after those it requires.
 (define (compile-part source namespace)
   (define modules (part-source-modules source))
-  (define weak (make-inspector (current-code-inspector)))
   (define (add name above done)
     (cond
       [(assoc name done) done]
@@ -147,19 +146,21 @@
       [else
        (define forms (read-forms name (hash-ref modules name)))
        (define before (for/fold ([done done]) ([r (in-list (own-requires forms))]) (add r (cons name above) done)))
-       (define form (compile-module name forms namespace weak))
+       (define form (compile-module name forms namespace))
        (declare-part! (list form) namespace)
        (cons (cons name form) before)]))
   (reverse (map cdr (add (part-manifest-main (part-source-manifest source)) '() '()))))
 
 ;; Under a weaker code inspector, so source that names an unsafe or protected operation is refused. The libraries the
-;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise.
-(define (compile-module name forms namespace weak)
+;; expander loads for its macros are loaded under the kernel's own: Racket refuses them otherwise. language: only the tests
+;; name another, to see what holds when the part language has a hole.
+(define (compile-module name forms namespace #:language [language `(file ,(path->string language-name))])
   (define strong (current-code-inspector))
+  (define weak (make-inspector strong))
   (define load (current-load/use-compiled))
   (define (load-library path expected) (parameterize ([current-code-inspector strong]) (load path expected)))
   (parameterize ([current-namespace namespace] [current-code-inspector weak] [current-load/use-compiled load-library])
-    (compile (datum->syntax #f (list* #'module (string->symbol name) `(file ,(path->string language-name)) forms)))))
+    (compile (datum->syntax #f (list* #'module (string->symbol name) language forms)))))
 
 ;; Declaring runs nothing of the part. It is done under the kernel's inspector: ordinary macros, such as `for`, expand to
 ;; unsafe operations, and what the source itself may name was checked when it was compiled.
