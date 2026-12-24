@@ -203,7 +203,12 @@
 (define (turn-on! id)
   (when (held? (current-owner)) (raise-refused "~a may not turn a part on" (owner-id (current-owner))))
   (forget-strikes! (list 'off id))
-  (forget-strikes! (list 'ended id)))
+  (forget-strikes! (list 'ended id))
+  (forget-strikes! (list 'late-view id))
+  ;; and what it provided is asked of it again
+  (for* ([e (in-list (entries-of (current-registry) 'service-slot))] [key (in-value (list 'provider (entry-key e) id))])
+    (forget-strikes! key)
+    (forget-strikes! (cons 'set-aside key))))
 
 ;; ---- time (§10.2) ---------------------------------------------------------------------------------
 

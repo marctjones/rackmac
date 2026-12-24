@@ -513,6 +513,7 @@ left for Line". A test never opens anything.
 | `context?` and accessors | `struct-out` | E |
 | `context-value` | `(-> context? (or/c #f any/c))` | E: the document's value, or `#f` |
 | `context-record` | `(-> context? (or/c #f document-record?))` | E: the document's record, for its version |
+| `context-selection` | `(-> context? (or/c #f (list/c from to)))` | Parts only: what is chosen in the text the command was run in |
 | `context-setting` | `(-> context? symbol? any/c)` | E: §8.4, in this context's scope |
 | `context-argument-address` | `(-> context? symbol? (or/c #f address? (listof (or/c #f address?))))` | E: where the argument's value lives, to change it there |
 | `context-refresh` | `(-> context? context?)` | S: the same place in the current workspace |
@@ -567,7 +568,7 @@ against the slot's contract at `register!`.
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); else the one of a shipped part or of the window's program; else the slot's default. The shipped part is loaded again when nothing is left |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
 | `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
-| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `ship-provider!` | | S: for a service with a cell |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `provider-on-trial?`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
   deadline, the invoker records a **strike** against the provider and answers that call from the next one: Rackmac's own, then the
@@ -880,7 +881,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 - **Reading and compiling have the deadline and the memory limit too**, though not the guard. A part has no phase-1 code, but a `define-syntax-rule`
   that expands to itself never ends, and neither does reading a number of a hundred million digits.
 - **A kept form** is trusted like the kernel's own code. It is good only for the same source, the same build of the language, the same Racket and the same
-  place on disk. Whoever loads parts gives a folder that no part can write.
+  place on disk. Whoever loads parts gives a folder that no part can write; it is made when the first form is kept.
 - **The guard** answers one question: whether something exists in the folders of Racket's own libraries, or what the current folder is, which Racket asks when a part's
   modules start.
 - **Threads.** `start-work` stands for `thread`. A part may have four at a time. All parts' threads together take one thread's turns from the loop (nested thread
@@ -946,7 +947,9 @@ minor collection first. It is not known whether the large one is then avoided or
 | `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
 | `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
 | `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
-| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval. Only what the part asks for can be approved |
+| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval, in place of earlier ones of that part. Only what the part asks for can be approved |
+| `load-part-again!` | `(-> path-string? #:from ... #:approval approval? part?)` | S: loads the part as its files are now, and then ends the copy that was loaded. When it does not load, that copy goes on |
+| `turn-off-part!`, `turn-on-part!`, `part-off?` | `(-> symbol? ...)` | S: the person does not want it now. Its approval stays, and it is not loaded at a start |
 | `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
 | `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
 | `safe-mode?` | `(-> boolean?)` | S |
@@ -954,6 +957,9 @@ minor collection first. It is not known whether the large one is then avoided or
 - **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
 - **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
 - **An approval is for the next load.** A loaded part is not given more.
+- **Turned off is written** in the kernel's file, as `(off <id>)`, so it holds at the next start. A shipped part cannot be turned off, only replaced.
+- **A part's name is its own.** Who owns something goes by the part's id, so a part of the person's may not take a shipped part's, nor that of a part loaded from another folder.
+- **Loaded again, a part keeps its place:** a service whose value the kernel keeps goes from the old copy to the new one, on trial.
 - **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. It is also the part that is brought when nobody provides its service (`ship-provider!`).
 - **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
 - One part that fails is reported (`'load-failed`) and stops no other.

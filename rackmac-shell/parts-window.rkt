@@ -1,0 +1,142 @@
+#lang racket/base
+;; The Parts window (docs/REDESIGN.md §3.3, §3.7): the person's own parts, each with what it may do and what can be done with it; who provides
+;; what a part of theirs offers to; and Rackmac's own parts. What stands here is asked again whenever the registry changes or a button here
+;; was pressed. What is done is done at once.
+(require racket/contract/base racket/list racket/string
+         (only-in "../rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
+                  signal-set! signal-view text window-closed? window-to-front!)
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "window.rkt")
+(provide show-parts (contract-out [open-parts-window! (-> any)]))
+
+(define shown #f)
+(define (open-parts-window!)
+  (if (and shown (not (window-closed? shown)))
+      (window-to-front! shown)
+      (set! shown (open-window (page) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
+                               #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
+  shown)
+
+(define-command (show-parts)
+  #:title "&Parts\u2026" #:help "Shows your own parts and Rackmac's: turn one off, load it again, or choose which one is used." #:repeatable? #f
+  (call-soon open-parts-window!))
+(void (register! 'menu-item 'show-parts (menu-item 'show-parts 'tools 10 10)))
+
+;; What is not in the registry, such as an approval or a file, changes by what is done here: then this counts up.
+(define done (signal 0))
+(define (done!) (void (signal-set! done (add1 (signal-peek done)))))
+
+;; Does what a button says. When it cannot be done the person is told why.
+(define ((doing thunk))
+  (with-handlers ([exn:fail? (lambda (e) (ask-choice shown "That could not be done." '("OK") void #:detail (exn-message e) #:default 0))])
+    (thunk))
+  (done!))
+
+;; ---- the page ---------------------------------------------------------------------------------------
+
+(define (page)
+  (define changes (registry-signal))
+  ;; asked: a thunk. Shown again when what it gives has changed, or something was done.
+  (define (following asked show)
+    (signal-view (computed (lambda () (signal-ref changes) (cons (signal-ref done) (asked))) #:equal? equal?)
+                 (lambda (now) (show (cdr now)))))
+  (column #:align 'stretch
+          (scroll-area #:grow 1
+                       (column #:padding 20 #:gap 24 #:align 'stretch
+                               (following own-parts own-section)
+                               (following replaceables provider-section)
+                               (following (lambda () (map approval-part (stray-approvals))) stray-section)
+                               (following shipped-parts shipped-section)))))
+
+(define (section title . rows) (apply column #:gap 12 #:align 'stretch (text title #:style-class 'heading) rows))
+(define (note words) (text words #:font 'caption #:foreground 'text-2 #:wrap? #t))
+(define (nothing) (column))
+
+(define (own-section parts)
+  (apply section "Your Parts"
+         (append (if (safe-mode?) (list (text "Rackmac is in safe mode, so your parts are off. Tools > Restart Normally turns them on again." #:wrap? #t)) '())
+                 (if (null? parts) (list (text "You have none yet. Tools > New Command makes one." #:wrap? #t)) (map own-line parts)))))
+
+(define (own-line p)
+  (define-values (id path state) (values (own-part-id p) (own-part-path p) (own-part-state p)))
+  (define (act label thunk) (button label #:name (format "~a: ~a" label id) #:action (doing thunk)))
+  (define (on!) (load-with-approval! path #:owner shown #:on-allowed (lambda (_id) (done!))))
+  (column #:gap 6 #:align 'stretch
+          (text (format "~a \u2014 ~a" id (state-words state)))
+          (note (if (null? (own-part-requests p))
+                    "It has access to nothing beyond the document its commands are used in."
+                    (string-join (map request-words (own-part-requests p)) ". " #:after-last ".")))
+          (and (own-part-problem p) (note (string-append "Last problem: " (own-part-problem p))))
+          (apply row #:gap 8
+                 (append
+                  (case state
+                    [(on changed) (list (act "Load Again" on!) (act "Turn Off" (lambda () (turn-off-part! id))))]
+                    [(safe-mode) (if (part-off? id) '() (list (act "Turn Off" (lambda () (turn-off-part! id)))))]
+                    [else (list (act (if (eq? state 'not-allowed) "Turn On\u2026" "Turn On") on!))])
+                  (list (act "Edit" (lambda () (edit! path))))
+                  (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
+                      (list (act "Withdraw Approval" (lambda () (withdraw! id))))
+                      '())))))
+(define (state-words state)
+  (case state
+    [(on) "on"]
+    [(changed) "on, and its files have changed since"]
+    [(off) "off"]
+    [(stopped) "turned off by Rackmac, because it failed too often"]
+    [(not-allowed) "not allowed yet"]
+    [(failed) "could not be loaded"]
+    [else "off in safe mode"]))
+
+(define (edit! folder)
+  (define-values (main) (with-handlers ([exn:fail? (lambda (_) "part.rktd")])
+                          (define-values (manifest _hash) (read-part-manifest folder))
+                          (part-manifest-main manifest)))
+  (void (open-file! (build-path folder main)))
+  (void (open-shell!)))
+
+;; ---- who provides what --------------------------------------------------------------------------------
+
+(define (provider-section services)
+  (if (null? services)
+      (nothing)
+      (apply section "In Place of Rackmac's Own" (map provider-line services))))
+(define (provider-line r)
+  (define service (replaceable-service r))
+  (define options (cons #f (replaceable-offers r)))
+  (column #:gap 6 #:align 'stretch
+          (row #:gap 16 #:align 'center
+               (column #:grow 1 #:gap 2 #:align 'stretch (text (string-titlecase (symbol->string service))) (note (replaceable-doc r)))
+               (choice (for/list ([o (in-list options)]) (if o (symbol->string o) "Rackmac's own"))
+                       #:name (format "Which part is used for: ~a" service)
+                       #:selection (signal (index-of options (replaceable-chosen r)))
+                       #:on-change (lambda (i) ((doing (lambda () (choose! service (list-ref options i))))))))
+          (and (replaceable-trial? r)
+               (column #:gap 6 #:align 'stretch
+                       (note "On trial. Rackmac keeps what was there before until you keep the new one.")
+                       (row #:gap 8
+                            (button "Keep" #:name (format "Keep: ~a" service) #:action (doing (lambda () (keep-choice! service))))
+                            (button "Go Back" #:name (format "Go back: ~a" service) #:action (doing (lambda () (go-back-and-tell! service)))))))))
+(define (choose! service id)
+  (if (and (not id) (for/or ([r (in-list (replaceables))]) (and (eq? (replaceable-service r) service) (replaceable-trial? r))))
+      (go-back-and-tell! service)
+      (choose-provider! service id)))
+(define (go-back-and-tell! service)
+  (define refused (go-back! service))
+  (unless (null? refused)
+    (ask-choice shown "Some changes could not be made again." '("OK") void #:default 0
+                #:detail (format "~a of the changes made while the other part was on trial did not fit any more." (length refused)))))
+
+;; ---- the rest -----------------------------------------------------------------------------------------
+
+(define (stray-section ids)
+  (if (null? ids)
+      (nothing)
+      (apply section "Approvals of Parts That Are Gone"
+             (for/list ([id (in-list ids)])
+               (row #:gap 16 #:align 'center
+                    (text (symbol->string id) #:grow 1)
+                    (button "Withdraw Approval" #:name (format "Withdraw Approval: ~a" id) #:action (doing (lambda () (withdraw! id)))))))))
+
+(define (shipped-section ids)
+  (section "Rackmac's Own Parts"
+           (text (string-join (map symbol->string ids) ", ") #:wrap? #t)
+           (note "These are always there: when no part of yours does their work, or one of yours fails, they do it.")))

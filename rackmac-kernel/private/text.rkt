@@ -9,4 +9,4 @@
          document? document-text
          gen:change change? change-apply change-rebase
          decoration-set? decorations-in decoration-from decoration-to decoration-spec
-         selection? selection-main sel-range-from)
+         selection? selection-main sel-range-from sel-range-to)

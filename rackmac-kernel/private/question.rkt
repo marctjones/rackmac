@@ -2,9 +2,9 @@
 ;; Asking the person about a part (docs/REDESIGN.md §3.4, docs/TRUST.md §10): what a prompt has to say, as data, and the one
 ;; way for the answer into the kernel's file. The prompt itself is the window's. Nothing of the part runs for any of it.
 (require racket/list racket/match
-         "ambient.rkt" "cell.rkt" "errors.rkt" "home.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
+         "ambient.rkt" "cell.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "part.rkt" "provide.rkt" "registry.rkt" "service.rkt")
 (provide (struct-out question) part-question source-question request-words answer-question!
-         approvals-now withdraw-approval! keep-provider! forget-provider! home-kernel-file)
+         approvals-now withdraw-approval! turn-off-part! turn-on-part! part-off? keep-provider! forget-provider! home-kernel-file)
 
 ;; part: its id. hash: of the content that is asked about. requests: what it asks for. before: which of these were approved for
 ;; other content of a part with this id, so that a prompt can show what is new.
@@ -24,14 +24,17 @@
        (question id path hash requests (filter (lambda (q) (member q given)) requests))))
 
 ;; The person's answer: which of the requests the part is given. It is loaded with those, and a part that is loaded already is
-;; not changed. A person who wants none of the part does not answer.
+;; not changed. A person who wants none of the part does not answer. The answer takes the place of those about earlier contents of the
+;; part, so that the list of approvals has each part once.
 (define (answer-question! q approved)
   (only-kernel 'answer-question!)
   (when (safe-mode?) (raise-refused "answer-question!: in safe mode no part but the shipped ones is loaded or approved"))
   (for ([r (in-list approved)])
     (unless (member r (question-requests q)) (raise-arguments-error 'answer-question! "the part did not ask for it" "part" (question-part q) "request" r)))
   (define a (make-approval (question-hash q) (question-part q) approved))
-  (change-file! (lambda (f) (kernel-file-approve f a)))
+  (define (earlier? old) (eq? (approval-part old) (question-part q)))
+  (change-file! (lambda (f)
+                  (kernel-file-approve (for/fold ([f f]) ([old (in-list (filter earlier? (all-approvals f)))]) (kernel-file-withdraw f (approval-hash old))) a)))
   a)
 
 (define (approvals-now) (sort (all-approvals (home-kernel-file)) symbol<? #:key approval-part))
@@ -39,6 +42,22 @@
 (define (withdraw-approval! a)
   (only-kernel 'withdraw-approval!)
   (change-file! (lambda (f) (kernel-file-withdraw f (approval-hash a)))))
+
+;; Ends the part, by its id, and leaves it out at every start until it is turned on again. Its approval stays. Not a shipped one:
+;; that is brought back when nobody provides its service. In safe mode too.
+(define (turn-off-part! id)
+  (only-kernel 'turn-off-part!)
+  (define its (filter (lambda (o) (eq? (owner-id o) id)) (map entry-value (entries-of (current-registry) 'owner))))
+  (when (or (memq id '(kernel person)) (for/or ([o (in-list its)]) (eq? (owner-from o) 'shipped)))
+    (raise-refused "turn-off-part!: ~a is Rackmac's own" id))
+  (change-file! (lambda (f) (kernel-file-turn-off f id)))
+  (for-each unload! its)
+  (bring-providers!))
+;; Whether the person or the kernel turned it off. It is loaded by whoever has the path (load-part-again!).
+(define (turn-on-part! id)
+  (turn-on! id)
+  (change-file! (lambda (f) (kernel-file-turn-on f id))))
+(define (part-off? id) (kernel-file-off? (home-kernel-file) id))
 
 ;; The person accepts the provider that a service has, which ends its trial, and only then is it written: until then a start has
 ;; the one from before (REDESIGN.md §3.12). This is the one place that writes a provider.

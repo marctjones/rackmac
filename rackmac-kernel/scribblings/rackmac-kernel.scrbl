@@ -710,6 +710,7 @@ everywhere for one of its operations.
 @deftogether[(
 @defproc[(appoint-provider! [o owner?] [service symbol?] [#:on-trial? on-trial? boolean? #t]) void?]
 @defproc[(appointed-provider [service symbol?]) (or/c #f owner?)]
+@defproc[(provider-on-trial? [service symbol?]) boolean?]
 @defproc[(accept-provider! [service symbol?]) void?]
 @defproc[(restore-provider! [o owner?] [service symbol?]) (listof refused-call?)]
 @defproc[(ship-provider! [service symbol?] [part symbol?] [load (-> owner?)]) void?]
@@ -1563,10 +1564,18 @@ loaded, whoever asks.
 @defproc[(answer-question! [q question?] [approved (listof request?)]) approval?]
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
+@defproc[(load-part-again! [path path-string?] [#:from from (or/c 'person 'installed)] [#:approval approval approval?]) part?]
+@defproc[(turn-off-part! [id symbol?]) void?]
+@defproc[(turn-on-part! [id symbol?]) void?]
+@defproc[(part-off? [id symbol?]) boolean?]
 )]{
 What a prompt asks about a part, or @racket[#f] when this content was approved; each request in plain words; and the
 person's answer, which is written to the kernel's file. @racket[question-before] has the requests that were approved
-for other content of that part.
+for other content of that part, and an answer takes the place of earlier ones for that part.
+
+@racket[load-part-again!] loads a part as its files are now and then ends the copy that was loaded; when it does not load, that
+copy goes on. @racket[turn-off-part!] ends a part that the person does not want now and keeps it from being loaded at the next
+start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again.
 
 @examples[#:eval ev
 (define q (part-question asking))

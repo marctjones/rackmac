@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
-(require racket/list racket/match racket/path
+(require racket/file racket/list racket/match racket/path
          "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
@@ -246,6 +246,7 @@
 (define (keep-part! folder source libraries forms)
   (define file (kept-file folder source))
   (define fresh (path-add-extension file (string->bytes/utf-8 (format ".~a" (current-inexact-milliseconds))) #"."))
+  (make-directory* folder)   ; the first start on a machine has none yet
   (call-with-output-file fresh
     (lambda (out)
       (write-bytes (key-of source libraries) out)

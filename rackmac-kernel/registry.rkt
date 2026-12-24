@@ -40,6 +40,7 @@
   [make-provider (-> symbol? any/c string? provider?)]
   [appoint-provider! (->* (owner? symbol?) (#:on-trial? boolean?) void?)]
   [appointed-provider (-> symbol? (or/c #f owner?))]
+  [provider-on-trial? (-> symbol? boolean?)]
   [accept-provider! (-> symbol? void?)]
   [restore-provider! (-> owner? symbol? (listof refused-call?))]
   [ship-provider! (-> symbol? symbol? (-> owner?) void?)]
