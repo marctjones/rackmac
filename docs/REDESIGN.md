@@ -234,6 +234,23 @@ while each step is built, on a note of 200 pages with tables of 500 rows, agains
 | Swapping a kept cell | The kernel's own cost at each commit |
 | Taking over the cells when a part is replaced, and keeping the calls during a trial | What replaceability costs |
 
+**First numbers (2026-12-24, `studies/redesign/`, this Mac, Racket 9.3, no window, no drawing, no tables).** A text of 601,000 characters with 2,000
+property ranges, on the pinned Rally's text library. "Inside" is plain calls and a box. "Outside" enters each part through a nested thread with a
+custodian for the call, swaps the kept cell atomically and keeps the call as during a trial. Milliseconds, median of 3,000, second run:
+
+| | Inside the kernel | Outside, as parts |
+|---|---|---|
+| A key: make the change, filter, commit, record | 0.045 | 0.066 to 0.075 |
+| Applying a change and swapping the cell | 0.009 | 0.008 to 0.017 |
+| Recording a step in the history | 0.005 to 0.011 | 0.009 to 0.020 |
+| Undo of one step | 0.03 | 0.02 to 0.05 |
+| Pasting 10 pages, and its undo | 0.7 to 1.0 | 0.2 to 0.8 |
+| One crossing by itself (`a-crossing.rkt`) | 0 | 0.002 to 0.003 |
+
+Moving documents and undo out costs about 0.03 ms a key, which is 0.2% of 16 ms. In both arrangements about one key in a hundred took 0.5 to 1 ms and a
+few in ten thousand took 5 to 126 ms. Those are pauses of the garbage collector; they came as often inside as outside, so they are not a cost of the
+parts, and they are the real risk to 16 ms. Nothing here needs to go into the kernel. Not yet measured: drawing, tables, the wall's own language, and Windows and Linux.
+
 When a number does not fit, the remedies are tried in this order, and each is taken only on a measurement that is written down with it:
 
 1. **A cheaper crossing** for the few calls on the typing path: they run on the kernel's loop thread under a deadline alone, and the loop thread is
@@ -341,7 +358,8 @@ hand anything over. So the kernel keeps, for each service, one **kept cell**:
 ```
 
 Only the part that provides the service holds the grant for its cell. The kernel has no code that knows what a document, a change or a history is; to
-it the value is one reference. Because the value is immutable, keeping it costs nothing, and a swap either happened whole or did not happen.
+it the value is one reference. Because the value is immutable, keeping it costs nothing, and a swap either happened whole or did not happen. One care,
+found in the first study: Racket's `box-cas!` can fail on this Mac with nothing changed, so the swap tries again while the cell still holds the old value.
 
 | | Is a part | Its cell holds |
 |---|---|---|
