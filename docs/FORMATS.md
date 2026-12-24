@@ -28,7 +28,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* every sheet, with values as Excel shows them (dates, currency, percent), column widths, merged cells, bold, fills and borders, frozen headings, and formulas with their last result. Charts show as a placeholder at first.
 - *Edit:* values and simple formulas, rows and columns, sort and filter, fill down, number format, bold and fill, a new sheet. Sums, averages, conditions and lookups are worked out again; a formula Rackmac cannot work out is kept and marked.
 - *Left out:* pivot tables, macros, making charts, conditional formatting rules, data connections.
-- *Needs:* merged and styled cells and rows of different heights (rally #105, in 0.11). Frozen columns, and a cell whose edited text differs from the shown one, are in no Rally release (asked for in rally #480). No native library.
+- *Needs:* merged and styled cells and rows of different heights (rally #105, in 0.11). A cell whose edited text differs from the shown one, as a formula's does, comes in Rally 0.12, and frozen columns in 0.17 (rally #478). No native library.
 - *Have:* the table model (1,155 lines) and the CSV reader, writer and commands (2,150, in the old core), and `rackmac-docx`'s way of keeping a package's untouched parts. No Excel reader. `simple-xlsx`, which #598 suggests weighing, would be a new dependency; a reader of our own is proposed.
 
 **PDF.** #224, #736.

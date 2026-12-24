@@ -711,7 +711,7 @@ Section 11 says which of them Rackmac takes, and when.
 | 6 | **An element type's own code under the invoker, and a way to end it** (rally #412). Answered by the code: callbacks, signals and lifetimes go through the invoker; a type's layout, paint and event code is called directly, and the watchdog reports a stuck window without ending anything | With it, Stop would work against a part that draws its own controls | **0.13** |
 | 7 | **`rally-text` as something a program may require by itself** (rally #413). Rally's table of public names calls it internal, reached through `rally/editor`, which loads the text view | The documents and history parts need changes, history and rich text with no window (the kernel itself no longer needs any of it). It works today by path, because Rally is a folder inside Rackmac | **Here**, in 0.11, as `rally/text`. Decorations and plain edits follow in 0.12 (rally #475) |
 | 8 | **Recovery copies without a window**, in `rally/platform` (rally #415) | Then recovery copies could be written with no window loaded (3.2), and the workaround of #943 goes | **0.12** |
-| 9 | **What no release has**: line spacing of one paragraph, tab stops with leaders and paragraph borders (rally #479); frozen columns, and a cell whose edited text differs from the shown one (rally #480) | Memos and workbooks that look as in Office, and formulas edited in their cell | Asked for on 2026-12-24. Until then Rackmac keeps them in the file and does not draw them |
+| 9 | **Details of Word and Excel**: line spacing of one paragraph, tab stops with leaders, paragraph borders, and indents that follow the zoom (rally #477); frozen columns, and a cell whose edited text differs from the shown one (rally #478) | Memos and workbooks that look as in Office, and formulas edited in their cell | **0.12** for a cell's edited text, **0.17** for the others (Marc, 2026-12-24). Until then Rackmac keeps them in the file and does not draw them |
 
 Asked before and now answered by the code: a text view does not say which value a plain range presents, and need not. The document is Rackmac's, so its kind
 answers `objects-at` from the text's properties.
@@ -749,12 +749,12 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | Step | On Rally 0.11 | What waits |
 |---|---|---|
 | 3 MVP | All of it | Nothing |
-| 4 Simple Word editor | All of it, tables too. Clause and list numbers are counted by Rackmac | Drawing the line spacing of one paragraph, tab stops and paragraph borders: in no release (rally #479) |
+| 4 Simple Word editor | All of it, tables too. Clause and list numbers are counted by Rackmac | Drawing the line spacing of one paragraph, tab stops and paragraph borders: 0.17 (rally #477) |
 | 5 Text everywhere | All of it, with row text of our own | Nothing. 0.16 would make it simpler (rally #409, #416, #446) |
 | 6 Changing it live | All of it. The kernel has its own loader | Nothing |
-| 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Frozen columns: in no release (rally #480) |
+| 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Frozen columns: 0.17 (rally #478) |
 | 8 Library and ports | All of it, printing too | Previews that run a document, which are not in the plan: 0.15 |
-| 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell: in no release (rally #480). A field above the grid can stand in |
+| 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell: 0.12 (rally #478). Until then a field above the grid can stand in |
 | 10 Fuller Word editor | First part | Pages: 0.18 (rally #436) |
 | 11 Rarer formats | All of it | Nothing |
 | PDF | Nothing | 0.15 (rally #414) |
@@ -767,11 +767,11 @@ A release that is left out still costs: its changes come with the next one that 
 
 | Rally | Take it | For | What it costs here |
 |---|---|---|---|
-| 0.12 | As soon as it is out (#978) | Recovery copies without a window (#943), decorations in `rally/text`, less memory, a faster start | Rally's modules move once: about 120 lines in 66 files name them by path. Mechanical |
+| 0.12 | As soon as it is out (#978) | Recovery copies without a window (#943), decorations in `rally/text`, a formula edited in its cell, less memory, a faster start | Rally's modules move once: about 120 lines in 66 files name them by path. Mechanical |
 | 0.13 | Before other people's parts draw, or together with 0.15 (#979) | Ending a stuck view, a view that belongs to its part (#940) | Little changes; the work is #940 |
 | 0.14 | With 0.15 | Nothing the plan waits for. Tools for Claude Code, if the Assistant has a place by then (#969) | About 20 names for developers move |
 | 0.15 | As soon as it is out (#980) | PDF, other people's parts | The work is the process compartment (#911) |
-| 0.16, 0.17 | With 0.18, or earlier if long documents are slow or the picker needs it | A general picker, pictures decoded in a process of their own, faster layout of long texts | `text-view-state` changes, which two of our files use |
+| 0.16, 0.17 | 0.17 once the simple Word editor is in use, since it makes memos look right; 0.16 comes with it (#981) | Line spacing, tab stops and borders of a paragraph, frozen columns, faster layout of long texts; a general picker, pictures decoded in a process of their own | `text-view-state` changes, which two of our files use |
 | 0.18 | Before pages in the Word editor (#981) | Pages, headers, footers, footnotes | Not known before its design |
 | 0.19 | Before a public release (#982) | Look and accessibility on each system | Not known yet |
 
