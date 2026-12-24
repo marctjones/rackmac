@@ -1,0 +1,485 @@
+#lang racket/base
+;; A Word document as a text with properties (docs/WORD-EDITOR.md, section 3): what an editor shows and changes, while the
+;; package stays beside it. The names of the properties that Rally's text has too are Rally's, so that its text view draws them;
+;; nothing here requires Rally. Every value is plain data that cannot change.
+;;
+;; Paragraphs. Each is a line, and what is said of it is on the "\n" that ends it, the last one's too. A line break inside
+;; a paragraph is a "\n" as well, whose 'word-break is 'line, since a text view shows no other break as one: the paragraph ends at
+;; the next "\n" without it.
+;;
+;; On characters:
+;;   bold italic underline strike     #t
+;;   link                             where it goes: an address, or "#name" for a place in the document
+;;   heading                          1 to 6
+;;   word-font word-size              a name; points
+;;   word-color word-highlight        "#rrggbb"
+;;   word-caps                        'all or 'small
+;;   word-position                    'super or 'sub
+;;   word-hidden word-moved           #t
+;;   word-field                       the field's instruction, on its result
+;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
+;;   (comment . id)                   (list author time words)
+;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
+;;                                    description); a note's (list number words)
+;;   word-break                       'page, on one U+000C
+;; On a paragraph's break:
+;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
+;;   list-level                       from 1, on one that has a number or a bullet
+;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
+;;   word-paragraph                   which one of the file's it is; one inside a content control or a table in a cell has none
+;;   word-style                       the style's id
+;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
+;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
+(require racket/contract/base racket/list racket/string
+         "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt")
+(provide (contract-out
+          ;; settings: (list from to key value) each, by where they start; no two of one key overlap
+          [struct word-text ([string string?] [settings (listof list?)])]
+          [docx->text (-> docx? word-text?)]))
+
+(struct word-text (string settings) #:transparent)
+
+(define object-mark (string #\uFFFC))
+(define page-mark (string #\page))
+
+;; ---- the text as it is written -----------------------------------------------------------------------
+
+;; Neighbours of one key with equal values are put in as one range, and of two that overlap the later one stands where they do: a
+;; link inside a link, or a change inside a change of the same kind.
+;; open: key -> (vector from to value), the last range of it.
+(struct builder (out [at #:mutable] open [settings #:mutable]))
+(define (make-builder) (builder (open-output-string) 0 (make-hash) '()))
+
+(define (write-text! b s)
+  (write-string s (builder-out b))
+  (set-builder-at! b (+ (builder-at b) (string-length s))))
+
+(define (put! b from to key value)
+  (when (< from to)
+    (define before (hash-ref (builder-open b) key #f))
+    (define v (frozen value))
+    (cond
+      [(and before (<= (vector-ref before 0) from (vector-ref before 1)) (equal? (vector-ref before 2) v))
+       (vector-set! before 1 (max to (vector-ref before 1)))]
+      [else
+       (when before
+         (vector-set! before 1 (min from (vector-ref before 1)))
+         (when (< (vector-ref before 0) (vector-ref before 1)) (close-range! b key before)))
+       (hash-set! (builder-open b) key (vector from to v))])))
+(define (close-range! b key range)
+  (set-builder-settings! b (cons (list (vector-ref range 0) (vector-ref range 1) key (vector-ref range 2)) (builder-settings b))))
+(define (put-all! b from to properties)
+  (for ([p (in-list properties)]) (put! b from to (car p) (cdr p))))
+
+(define (built b)
+  (for ([(key range) (in-hash (builder-open b))]) (close-range! b key range))
+  (word-text (get-output-string (builder-out b)) (sort (builder-settings b) < #:key car)))
+
+(define (frozen v)
+  (cond [(string? v) (string->immutable-string v)]
+        [(pair? v) (cons (frozen (car v)) (frozen (cdr v)))]
+        [(hash? v) (for/hasheq ([(k x) (in-hash v)]) (values k (frozen x)))]
+        [else v]))
+
+;; ---- values ------------------------------------------------------------------------------------------
+
+(define (pixels twips) (/ twips 15))
+(define (hex s) (and s (regexp-match? #px"^[0-9A-Fa-f]{6}$" s) (string-append "#" (string-downcase s))))
+(define highlights
+  (hash "yellow" "#ffff00" "green" "#00ff00" "cyan" "#00ffff" "magenta" "#ff00ff" "blue" "#0000ff" "red" "#ff0000" "darkBlue" "#000080"
+        "darkCyan" "#008080" "darkGreen" "#008000" "darkMagenta" "#800080" "darkRed" "#800000" "darkYellow" "#808000"
+        "darkGray" "#808080" "lightGray" "#c0c0c0" "black" "#000000" "white" "#ffffff"))
+
+(define (given . pairs) (filter cdr pairs))
+
+;; A run's formatting (styles.rkt) as properties. Word's own size and font stand where a file names none.
+(define (run-properties h)
+  (define (its key) (hash-ref h key #f))
+  (define font (its 'font))
+  (given (cons 'bold (its 'bold))
+         (cons 'italic (its 'italic))
+         (cons 'underline (not (member (or (its 'underline) "none") '("none"))))
+         (cons 'strike (or (its 'strike) (its 'dstrike)))
+         (cons 'word-font (if (string? font) font "Times New Roman"))
+         (cons 'word-size (/ (or (its 'size) 20) 2))
+         (cons 'word-color (hex (its 'color)))
+         (cons 'word-highlight (or (hash-ref highlights (its 'highlight) #f) (hex (its 'shading))))
+         (cons 'word-caps (cond [(its 'caps) 'all] [(its 'small-caps) 'small] [else #f]))
+         (cons 'word-position (case (its 'vert-align) [("superscript") 'super] [("subscript") 'sub] [else #f]))
+         (cons 'word-hidden (its 'vanish))))
+
+(define (alignment jc)
+  (case jc
+    [("center") 'center]
+    [("right" "end") 'end]
+    [("both" "distribute") 'justify]
+    [else #f]))
+
+(define (heading-level f props)
+  (define level (hash-ref props 'outline-level #f))
+  (define name (style-display-name (formatting-styles f) (hash-ref props 'style #f)))
+  (cond [level (and (<= 0 level 5) (add1 level))]
+        [(and name (regexp-match #px"^[Hh]eading ([1-6])$" name)) => (lambda (m) (string->number (cadr m)))]
+        [else #f]))
+
+;; Characters of a w:t that would be read as breaks. Word shows each as a space.
+(define (one-line s) (regexp-replace* #rx"[\r\n\t\f\v]" s " "))
+
+;; ---- fields ------------------------------------------------------------------------------------------
+
+;; One that has begun and not ended. phase: 'code while its instruction is read, then 'result.
+(struct field ([phase #:mutable] [code #:mutable]))
+(define (field-link code)
+  (cond [(regexp-match #px"^\\s*HYPERLINK\\s+\"([^\"]+)\"" code) => cadr]
+        [(regexp-match #px"^\\s*HYPERLINK\\s+\\\\l\\s+\"([^\"]+)\"" code) => (lambda (m) (string-append "#" (cadr m)))]
+        [else #f]))
+
+;; ---- what is in containers ---------------------------------------------------------------------------
+
+;; The elements inside a content control or custom XML, or #f for any other element.
+(define (contents e)
+  (case (and (x? e) (x-name e))
+    [(w:sdt) (let ([c (x-kid e 'w:sdtContent)]) (if c (x-kids c) '()))]
+    [(w:customXml) (x-kids e)]
+    [else #f]))
+
+;; The rows of a table and the cells of a row, those in content controls too. Such a one is still an element: it is read as
+;; the model reads a table that has only this.
+(define (rows-of kids)
+  (append* (for/list ([k (in-list kids)])
+             (cond [(row? k) (list k)]
+                   [(contents k) => (lambda (inside) (rows-of (table-kids-of inside)))]
+                   [else '()]))))
+(define (table-kids-of elements) (tbl-kids (first (x->blocks (list (x 'w:tbl '() elements))))))
+(define (cells-of kids)
+  (append* (for/list ([k (in-list kids)])
+             (cond [(cell? k) (list k)]
+                   [(contents k) => (lambda (inside) (cells-of (row-kids (first (table-kids-of (list (x 'w:tr '() inside)))))))]
+                   [else '()]))))
+
+;; What is shown of blocks, in order: paragraphs, tables, comment marks, and a pair from classify-block for what has a label only.
+;; in-cell?: tables are given as the paragraphs of their cells, for a text has no table in a cell.
+(define (items-of blocks in-cell?)
+  (append*
+   (for/list ([b (in-list blocks)])
+     (cond
+       [(para? b) (list b)]
+       [(tbl? b)
+        (if in-cell?
+            (append* (for*/list ([r (in-list (rows-of (tbl-kids b)))] [c (in-list (cells-of (row-kids r)))]) (items-of (cell-kids c) #t)))
+            (list b))]
+       [(contents b) => (lambda (inside) (items-of (x->blocks inside) in-cell?))]
+       [(and (x? b) (memq (x-name b) '(w:commentRangeStart w:commentRangeEnd))) (list b)]
+       [(and (x? b) (classify-block b)) => list]
+       [else '()]))))
+(define (line-item? i) (or (para? i) (pair? i)))
+(define no-paragraph (para #f '() #f '()))
+
+;; ---- tables ------------------------------------------------------------------------------------------
+
+(define (number-in e name default)
+  (define k (and e (x-kid e name)))
+  (or (and k (string->number (or (x-attr k 'w:val) "") 10)) default))
+(define (element-in kids name) (findf (lambda (k) (and (x? k) (eq? (x-name k) name))) kids))
+
+;; A cell at its column. merge: #f, or 'restart or 'continue of a merge downwards.
+(struct placed (column span merge fill cell))
+(define max-columns 200)
+(define (place-cells r)
+  (define-values (cells _next)
+    (for/fold ([cells '()] [column (min max-columns (max 0 (number-in (element-in (row-kids r) 'w:trPr) 'w:gridBefore 0)))])
+              ([c (in-list (cells-of (row-kids r)))] #:break (>= column max-columns))
+      (define properties (element-in (cell-kids c) 'w:tcPr))
+      (define span (max 1 (min (number-in properties 'w:gridSpan 1) (- max-columns column))))
+      (define merge (and properties (x-kid properties 'w:vMerge)))
+      (define shade (and properties (x-kid properties 'w:shd)))
+      (values (cons (placed column span (and merge (if (equal? (x-attr merge 'w:val) "restart") 'restart 'continue)) (and shade (hex (shading shade))) c) cells)
+              (+ column span))))
+  (reverse cells))
+(define (cell-at cells column) (findf (lambda (c) (= (placed-column c) column)) cells))
+;; How many rows the cell covers: its own and those right below that go on with it.
+(define (rows-covered c below)
+  (if (eq? (placed-merge c) 'restart)
+      (add1 (length (takef below (lambda (cells)
+                                   (define its (cell-at cells (placed-column c)))
+                                   (and its (eq? (placed-merge its) 'continue) (= (placed-span its) (placed-span c)))))))
+      1))
+
+;; ---- the document ------------------------------------------------------------------------------------
+
+(define (docx->text d)
+  (define f (docx-formatting d))
+  (define b (make-builder))
+  (define-values (its-numbering next-label!) (make-numbering (formatting-numbering f) (part-root d "styles")))
+  (define targets       ; relationship id -> where it goes, a part's name when it is in the file
+    (for/hash ([r (in-list (part-rels (docx-pkg d) (docx-main d)))])
+      (values (rel-id r) (if (equal? (rel-mode r) "External") (rel-target r) (resolve-target (docx-main d) (or (rel-target r) ""))))))
+  (define comments (for/hash ([c (in-list (docx-comments d))]) (values (comment-id c) c)))
+  (define comment-starts (make-hash))
+  (define notes (hash 'footnote (note-words d "footnotes") 'endnote (note-words d "endnotes")))
+  (define note-counts (make-hasheq))
+
+  ;; What many paragraphs and runs have in common is worked out once.
+  (define paragraph-memo (make-hash))
+  (define (paragraph-props-of p table-style)
+    (hash-ref! paragraph-memo (cons table-style (para-ppr p)) (lambda () (paragraph-format f p #:table-style table-style))))
+  (define run-memo (make-hash))
+  (define (run-properties-of p rpr table-style)
+    (hash-ref! run-memo (list table-style (val-of (para-ppr p) 'w:pStyle) rpr)
+               (lambda () (run-properties (run-format f p (run '() rpr '()) #:table-style table-style)))))
+
+  ;; ---- comments and notes
+
+  (define (comment-mark! e)
+    (define id (x-attr e 'w:id))
+    (if (eq? (x-name e) 'w:commentRangeStart)
+        (hash-set! comment-starts id (builder-at b))
+        (comment! id (hash-ref comment-starts id #f))))
+  (define (comment! id from)
+    (define c (hash-ref comments id #f))
+    (hash-remove! comment-starts id)
+    (when (and c from) (put! b from (builder-at b) (cons 'comment id) (list (comment-author c) (comment-date c) (comment-text c)))))
+
+  (define (note-detail kind id)
+    (define n (add1 (hash-ref note-counts kind 0)))
+    (hash-set! note-counts kind n)
+    (list (format-number n (if (eq? kind 'footnote) "decimal" "lowerRoman")) (hash-ref (hash-ref notes kind) id "")))
+
+  (define (picture-detail e)
+    (define found (picture-in e))
+    (define part (and found (hash-ref targets (first found) #f)))
+    (and part (package-ref (docx-pkg d) part) (cons part (rest found))))
+
+  ;; ---- a paragraph
+
+  ;; ends: what its break ends in a table, or #f. on-break: more to say on it. near: which of the spaces before and after are kept.
+  (define (paragraph! p #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f] #:before? [before? #t] #:after? [after? #t])
+    (define props (paragraph-props-of p table-style))
+    (define (its key [default #f]) (hash-ref props key default))
+    (define heading (heading-level f props))
+    (define-values (list-id level) (its-numbering (para-ppr p)))
+    (define number (and list-id (next-label! list-id level)))
+    (define first-line? #t)
+    (define line-from (builder-at b))
+    (define mark-rpr (and (para-ppr p) (x-kid (para-ppr p) 'w:rPr)))
+
+    (define (end-line! last?)
+      (define at (builder-at b))
+      (when heading (put! b line-from at 'heading heading))
+      (write-text! b "\n")
+      (define (say! key value) (when value (put! b at (add1 at) key value)))
+      (define (say-length! key twips) (when (and twips (positive? twips)) (say! key (pixels twips))))
+      (put-all! b at (add1 at) (run-properties-of p mark-rpr table-style))
+      (say! 'align (alignment (its 'jc)))
+      (define numbered? (and first-line? number (not (string=? (label-text number) ""))))
+      ;; a list's item says its indent also when it has none, or it would get the usual one of its level
+      (if numbered? (say! 'indent-start (pixels (max 0 (its 'ind-left 0)))) (say-length! 'indent-start (its 'ind-left)))
+      (say-length! 'indent-end (its 'ind-right))
+      (when first-line?
+        (define in (if (its 'ind-hanging) (- (its 'ind-hanging)) (its 'ind-first-line 0)))
+        (when (or numbered? (not (zero? in))) (say! 'indent-first (pixels in)))
+        (when before? (say-length! 'space-before (its 'spacing-before))))
+      (when (and last? after?) (say-length! 'space-after (its 'spacing-after)))
+      (when numbered? (say! 'list-level (add1 level)))
+      (say! 'word-style (its 'style))
+      (say! 'word-shading (hex (its 'shading)))
+      (say! 'word-borders (let ([h (its 'borders)]) (and h (positive? (hash-count h)) h)))
+      (say! 'word-line-spacing (and (its 'line) (list (its 'line) (its 'line-rule "auto"))))
+      (say! 'word-tabs (let ([l (its 'tabs '())]) (and (pair? l) l)))
+      (cond
+        [last?
+         (say! 'word-paragraph (para-id p))
+         (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
+         (say! 'ends ends)
+         (for ([m (in-list (if mark-rpr (x-elements mark-rpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
+         (put-all! b at (add1 at) on-break)]
+        [else (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
+              (say! 'word-break 'line)
+              (when ends (say! 'ends 'cell-paragraph))])
+      (set! first-line? #f)
+      (set! line-from (builder-at b)))
+
+    (define fields '())           ; innermost first
+    ;; around: what the containers say of all in them, as properties
+    (define (emit! s properties around)
+      (unless (or (string=? s "") (and (pair? fields) (eq? (field-phase (first fields)) 'code)))
+        (define from (builder-at b))
+        (write-text! b s)
+        (define to (builder-at b))
+        (put-all! b from to properties)
+        (put-all! b from to around)
+        (when (pair? fields)
+          (put! b from to 'word-field (field-code (first fields)))
+          (define link (ormap (lambda (x) (field-link (field-code x))) fields))
+          (when link (put! b from to 'link link)))))
+    (define (object! c detail properties around)
+      (emit! object-mark (cons (cons 'word-object (list (car c) (what-label (car c)) detail)) properties) around))
+
+    (define (item! e properties around)
+      (case (x-name e)
+        [(w:t w:delText) (emit! (one-line (x-text e)) properties around)]
+        [(w:tab w:ptab) (emit! "\t" properties around)]
+        [(w:noBreakHyphen w:softHyphen w:sym) (emit! (item-text e) properties around)]
+        [(w:cr) (end-line! #f)]
+        [(w:br) (if (member (x-attr e 'w:type) '("page" "column"))
+                    (emit! page-mark (cons '(word-break . page) properties) around)
+                    (end-line! #f))]
+        [(w:fldChar)
+         (case (x-attr e 'w:fldCharType)
+           [("begin")
+            (define form (x-kid e 'w:ffData))
+            (when (and form (x-kid form 'w:checkBox)) (object! '(form-checkbox . #f) #f properties around))
+            (set! fields (cons (field 'code "") fields))]
+           [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
+           [("end") (when (pair? fields) (set! fields (rest fields)))])]
+        [(w:instrText)
+         (when (and (pair? fields) (eq? (field-phase (first fields)) 'code))
+           (set-field-code! (first fields) (string-append (field-code (first fields)) (x-text e))))]
+        [(w:commentReference)
+         ;; one that has no range is on the character before it
+         (define id (x-attr e 'w:id))
+         (define said? (hash-has-key? (builder-open b) (cons 'comment id)))
+         (unless (or said? (= (builder-at b) line-from)) (comment! id (hash-ref comment-starts id (sub1 (builder-at b)))))]
+        [(w:footnoteReference) (object! '(footnote . #f) (note-detail 'footnote (x-attr e 'w:id)) properties around)]
+        [(w:endnoteReference) (object! '(endnote . #f) (note-detail 'endnote (x-attr e 'w:id)) properties around)]
+        [else
+         (define c (classify-run-item e))
+         (when c (object! c (or (and (eq? (car c) 'image) (picture-detail e)) (cdr c)) properties around))]))
+
+    (define (inlines! kids around)
+      (for ([i (in-list kids)])
+        (cond
+          [(run? i)
+           (define properties (run-properties-of p (run-rpr i) table-style))
+           (for ([e (in-list (run-items i))] #:when (x? e)) (item! e properties around))]
+          [(rev? i) (inlines! (rev-kids i) (append (revision (rev-kind i) (rev-author i) (rev-date i)) around))]
+          [(wrap? i)
+           (inlines! (wrap-kids i)
+                     (case (wrap-name i)
+                       [(w:hyperlink) (let ([to (link-target (wrap-attrs i))]) (if to (cons (cons 'link to) around) around))]
+                       [(w:fldSimple) (cons (cons 'word-field (cdr (or (assq 'w:instr (wrap-attrs i)) '(#f . "")))) around)]
+                       [else around]))]
+          [(not (x? i)) (void)]
+          [(memq (x-name i) '(w:commentRangeStart w:commentRangeEnd)) (comment-mark! i)]
+          [(contents i) => (lambda (inside) (inlines! (map x->inline (filter x? inside)) around))]
+          [(memq (x-name i) markers) (void)]
+          [else (define c (classify-inline i))
+                (object! c (if (eq? (car c) 'equation) (x-text i) (cdr c)) (run-properties-of p #f table-style) around)])))
+
+    (inlines! (para-kids p) '())
+    (end-line! #t))
+
+  (define (revised! from to name author date)
+    (case name
+      [(w:ins w:moveTo) (put! b from to 'inserted (list author date))]
+      [(w:del w:moveFrom) (put! b from to 'deleted (list author date))]
+      [else (void)]))
+  (define (link-target attributes)
+    (define (its name) (cdr (or (assq name attributes) '(#f . #f))))
+    (define to (hash-ref targets (its 'r:id) #f))
+    (define place (its 'w:anchor))
+    (cond [(and to place) (string-append to "#" place)] [to to] [place (string-append "#" place)] [else #f]))
+
+  ;; ---- blocks
+
+  ;; ends-at: what the break of the last line ends, for a cell; its other lines end a paragraph of it.
+  (define (lines! items #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f])
+    (define lines (filter line-item? items))
+    (define last-line (and ends (pair? lines) (last lines)))
+    (for/fold ([before #f]) ([i (in-list items)] [after (in-list (append (rest* items) '(#f)))])
+      (define last? (eq? i last-line))
+      (define line-ends (and ends (if last? ends 'cell-paragraph)))
+      (define more (if last? on-break '()))
+      (cond
+        [(para? i)
+         (define (drops-space? other)
+           (and (para? other)
+                (hash-ref (paragraph-props-of i table-style) 'contextual-spacing #f)
+                (equal? (hash-ref (paragraph-props-of i table-style) 'style #f) (hash-ref (paragraph-props-of other table-style) 'style #f))))
+         (paragraph! i #:ends line-ends #:on-break more #:table-style table-style
+                     #:before? (not (drops-space? before)) #:after? (not (drops-space? after)))
+         i]
+        [(pair? i) (block-object! i line-ends more) i]
+        [(tbl? i) (table! i) i]
+        [else (comment-mark! i) before]))
+    (void))
+  (define (block-object! c ends on-break)
+    (define at (builder-at b))
+    (write-text! b object-mark)
+    (put! b at (add1 at) 'word-object (list (car c) (what-label (car c)) (cdr c)))
+    (break! ends on-break))
+  (define (break! ends properties)
+    (define at (builder-at b))
+    (write-text! b "\n")
+    (when ends (put! b at (add1 at) 'ends ends))
+    (put-all! b at (add1 at) properties))
+
+  (define (table! t)
+    (define properties (element-in (tbl-kids t) 'w:tblPr))
+    (define style (or (val-of properties 'w:tblStyle) (default-table-style f)))
+    (define grid (element-in (tbl-kids t) 'w:tblGrid))
+    (define widths
+      (for/list ([c (in-list (if grid (x-kids-named grid 'w:gridCol) '()))])
+        (define w (string->number (or (x-attr c 'w:w) "") 10))
+        (and w (positive? w) (pixels w))))
+    (define rows (rows-of (tbl-kids t)))
+    (define placed-rows (map place-cells rows))
+    (define columns
+      (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
+        (max n (+ (placed-column c) (placed-span c)))))
+    (let loop ([rows rows] [placed-rows placed-rows])
+      (unless (null? rows)
+        (row! (first placed-rows) (rest placed-rows) columns style)
+        (define at (builder-at b))
+        (break! 'row '())
+        (define trpr (element-in (row-kids (first rows)) 'w:trPr))
+        (for ([m (in-list (if trpr (x-elements trpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
+        (loop (rest rows) (rest placed-rows))))
+    (break! 'table (given (cons 'column-widths (and (= (length widths) columns) (andmap values widths) widths))
+                          (cons 'word-style style))))
+  ;; Every row has a cell for each column. Those that a merged one covers are there and empty.
+  (define (row! cells below columns style)
+    (let loop ([column 0])
+      (when (< column columns)
+        (define c (cell-at cells column))
+        (cond
+          [(or (not c) (eq? (placed-merge c) 'continue))
+           (break! 'cell '())
+           (loop (add1 column))]
+          [else
+           (define its-rows (rows-covered c below))
+           (define its-items (items-of (cell-kids (placed-cell c)) #t))
+           (lines! (if (ormap line-item? its-items) its-items (append its-items (list no-paragraph)))
+                   #:ends 'cell #:table-style style
+                   #:on-break (given (cons 'column-span (and (> (placed-span c) 1) (placed-span c)))
+                                     (cons 'row-span (and (> its-rows 1) its-rows))
+                                     (cons 'fill (placed-fill c))))
+           (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
+           (loop (+ column (placed-span c)))]))))
+
+  (lines! (items-of (docx-body d) #f))
+  (built b))
+
+(define markers '(w:bookmarkStart w:bookmarkEnd w:proofErr w:permStart w:permEnd w:moveFromRangeStart w:moveFromRangeEnd
+                  w:moveToRangeStart w:moveToRangeEnd w:customXmlInsRangeStart w:customXmlInsRangeEnd w:customXmlDelRangeStart
+                  w:customXmlDelRangeEnd))
+(define (rest* l) (if (null? l) '() (rest l)))
+(define (val-of e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
+
+(define (revision kind author date)
+  (define said (list author date))
+  (case kind
+    [(ins) `((inserted . ,said))]
+    [(del) `((deleted . ,said))]
+    [(moveTo) `((inserted . ,said) (word-moved . #t))]
+    [else `((deleted . ,said) (word-moved . #t))]))
+
+(define (default-table-style f)
+  (for/first ([s (in-hash-values (styles-table (formatting-styles f)))] #:when (and (equal? (style-type s) "table") (style-default? s)))
+    (style-id s)))
+
+;; The notes of a part: id -> their words.
+(define (note-words d part)
+  (define root (part-root d part))
+  (for/hash ([n (in-list (if root (x-elements root) '()))])
+    (values (x-attr n 'w:id) (string-trim (blocks-text (x->blocks (x-kids n)))))))
