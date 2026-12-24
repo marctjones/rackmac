@@ -10,7 +10,7 @@ _Reviewed on 2026-12-23 against Rally 0.9 and its plans: [RALLY-REVIEW.md](RALLY
 [FREEDOM-AND-TEXT.md](FREEDOM-AND-TEXT.md), on what a person may modify and on text views of everything. What Marc has agreed is in
 [DECISIONS.md](DECISIONS.md), entries 19 to 21. For the rest, this page stands._
 
-_The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, transactions, registry, scope, commands,
+_The detail is in four specifications: [KERNEL.md](KERNEL.md) (values, services, registry, scope, commands,
 time), [PRESENTATIONS.md](PRESENTATIONS.md), [TRUST.md](TRUST.md) and [SERVICES.md](SERVICES.md)._
 
 ## 1. The idea
@@ -22,7 +22,7 @@ state; a blocking interface; packages with full authority; no types) both follow
 
 Rackmac keeps the uniformity and the late binding and changes what they are made of:
 
-> Everything is a typed immutable value that can always be presented as text, and changes only through transactions.
+> Everything is a typed immutable value that can always be presented as text, and a document changes only through one door.
 
 ## 2. The seven concepts
 
@@ -32,7 +32,7 @@ example for every binding, and tests that need no window.
 | # | Concept | What it is | Racket form |
 |---|---------|------------|-------------|
 | 1 | Value | Everything the editor holds or shows is an immutable value with a contract: a note, a table, a task, a search result, a command, the window layout | structs with contracts, persistent collections, a rope for text, `racket/generic` for protocols |
-| 2 | Transaction | The only way a value changes: a described change applied to a value gives a new value | a `transaction` struct and a pure `apply` |
+| 2 | Change | The only way a document changes: a described change, committed by the service `documents`, whose provider is a shipped part and can be replaced ([REDESIGN.md](REDESIGN.md) §3.12) | `gen:change` of the text package; the kernel keeps the documents' table and knows nothing of what is in it |
 | 3 | Presentation | A value shown somewhere. Every kind has a text presentation; richer ones are optional. What is on screen remembers the value it presents | `gen:presentable`; presentation types as contracts |
 | 4 | Command | A named function declared once, with typed arguments and a condition. Any presented value of the right type is a valid argument | `define-command` over a contracted procedure; context passed as a value |
 | 5 | Registry and scope | One table of everything extensible, looked up at call time. Each entry has an owner, a definition site, a contract and a scope | one immutable hash in one box; `define-registry-kind` |
@@ -44,20 +44,19 @@ An eighth concept needs an owner decision.
 ### 2.1 Value
 
 A document is a value, and so is the workspace (open documents, panes, focus, messages), a settings set and a
-picker's candidates. A document kind is a struct that implements `gen:document`: decode bytes into the value, encode
-it back, present it. Because values are immutable, a snapshot is free, a worker reads one without a lock, and two
+picker's candidates. A document kind is an entry that says how to decode bytes into the value, encode
+it back and check it; the value can present itself. Because values are immutable, a snapshot is free, a worker reads one without a lock, and two
 versions can be compared in a test.
 
-The kernel ships one value kind, text: the rope, changes, history, markers and decorations of the text package.
+The app registers the kind text: the rope, changes, history, markers and decorations are the text package's.
 Plain text, Markdown and code are that kind with a grammar. Tables, Word documents and task lists are kinds of their
 own, defined by extensions.
 
-### 2.2 Transaction
+### 2.2 Change
 
-A transaction says what changes, in which value, by whom and why (a command name; a label for Undo). Applying one is
-a pure function. The kernel keeps the stream, and everything that needs to know about change reads that one stream:
-undo and redo for every kind of document, Stop with rollback, recording and playback, autosave and recovery,
-listeners and filters.
+A commit says what changed, in which document, by whom, in which run and why (a label for Undo). Applying a change is
+a pure function. The documents part makes the commits one at a time and keeps the latest, and everything that needs to know of a change hears those:
+undo and redo for every kind of document, Stop, autosave and recovery, listeners and filters. The kernel keeps the value while a part is replaced.
 
 ### 2.3 Presentation
 
@@ -75,7 +74,7 @@ Three things follow with no code per surface:
 
 A command is declared once and appears in the menu, the palette, a key, a form, a recording and the scripting API.
 Its arguments have presentation types, so the editor can ask for a missing one, offer what is on screen that fits,
-and check a scripted call. A command receives its context as a value and returns transactions; it reads no global
+and check a scripted call. A command receives its context as a value and changes documents through their service; it reads no global
 "current document".
 
 ### 2.5 Registry and scope
@@ -102,8 +101,8 @@ The specification is [TRUST.md](TRUST.md).
 ### 2.7 Time
 
 The kernel owns the command loop, Stop and the scheduler. Derived data (structure, spelling marks, an index, a word
-count) is computed from a snapshot off the typing path and committed as a transaction only if the version still
-matches. How long a keystroke takes is compared with the results before (REDESIGN.md §3.6).
+count) is computed from a snapshot off the typing path and shown if it still
+fits; it is no part of the document. How long a keystroke takes is compared with the results before (REDESIGN.md §3.6).
 
 ## 3. Data structures
 
@@ -151,7 +150,7 @@ Rally stays an independent toolkit that knows nothing of Rackmac. It supplies:
 - a general multi-line text view, rebuilt in Rally over an immutable state struct changed by pure functions (only
   the pure layout module moves as it is);
 - a dock element that takes a layout value and reports each change as a `dock-edit`; `dock-apply` is a pure
-  function from layout and edit to layout. Rally stores no layout and knows nothing of transactions; Rackmac wraps
+  function from layout and edit to layout. Rally stores no layout and knows nothing of documents; Rackmac wraps
   each edit in one;
 - native hosts for macOS, GTK 4 and Windows, and a headless host for tests.
 
@@ -171,9 +170,9 @@ its capabilities as arguments.
 | The kernel has no GUI | layering test over `rackmac-kernel` |
 | Every public binding has a contract and a documented example | a test over each package's exports |
 | Every value kind and every surface presents as text | one test over the registry |
-| State changes only through transactions | no `set!` or mutable struct in the kernel outside the registry's box and the transaction log |
+| State is in few places | no `set!` or mutable struct in the kernel outside the boxes that KERNEL.md §2 names |
 | Everything extensible is a registry entry with an owner | unload test: after unloading, the registry equals what it was before loading |
-| Typing never waits | the keystroke benchmark, in every quick check |
+| Typing never waits | the time of a key, compared with the results before |
 | A confined extension holds only what it was handed | the bypass tests of the 2026-12-21 security evaluation (#851 to #856) |
 
 ## 8. Getting there

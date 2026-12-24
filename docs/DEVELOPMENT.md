@@ -101,13 +101,15 @@ built-in list, launch points, undoable registrations, hooks, doors):
   PNG tiles without a window, for before-and-after images.
 - `rackmac-markdown/` (docs/MARKDOWN-DESIGN.md) is a separate sibling package with its own tests:
   `raco test rackmac-markdown` (no install needed; it also runs unlinked).
-- `rackmac-kernel/` (docs/KERNEL.md, Core 1) is the new core: values, transactions, presentations, commands, the registry
+- `rackmac-kernel/` (docs/KERNEL.md, Core 1) is the new core: values, services, presentations, commands, the registry
   and scope, parts and grants, and time, with no window and no other dependency than rally-text. Nothing in `rackmac/`
   may require it, nor it `rackmac/` (`tools/layers.rkt`). `raco test rackmac-kernel` runs its tests; they need rackcheck
   and `rackmac-lens`. Two of them are gates: every export has a contract and a manual entry with a running example
-  (`rackmac-kernel/tests/interface-test.rkt`), and the order of the modules and the three boxes of state are fixed
-  (`rackmac-kernel/tests/layering-test.rkt`). `racket rackmac-kernel/bench/keystroke.rkt` times a keystroke,
-  to compare with the results before (docs/REDESIGN.md §3.6). The manual: `raco scribble --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`.
+  (`rackmac-kernel/tests/interface-test.rkt`), and the order of the modules and the boxes of state are fixed
+  (`rackmac-kernel/tests/layering-test.rkt`). `rackmac-shell/bench/key.rkt` times a key through the whole app
+  without a window, to compare with the results before (docs/REDESIGN.md §3.6; `studies/redesign/results/`). The manual: `raco scribble --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`.
+- `rackmac-parts/` (docs/REDESIGN.md §3.12) has the shipped parts: documents, history, settings and text. They are written in
+  `#lang rackmac/part`, loaded when the app starts and not compiled by `raco make`, so an error in one shows only when it is loaded.
 - `rackmac-lens/` (docs/PRESENTATIONS.md §3.6) is a tiny sibling package, `racket/base` only: the
   lens-law property-test helper the app's tests, rackmac-docx and the Docling tests share. `raco test rackmac-lens`;
   the app's tests require it by relative path, as they do rackmac-markdown.

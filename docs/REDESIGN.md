@@ -317,6 +317,19 @@ The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
   0.9 ms as a part, which reads the text again. That happens once for each thing a person sets.
 - **On Rally 0.10 (98e5b31)** all three ways took about 5% longer than on bfe2f96, Rally alone and the core among them (a key as parts: 0.168 to 0.175 ms), so the parts did not get slower against the
   others. Whether it is the new Rally or the state of the machine is not known. One collection of 37 ms fell into a key.
+- **The whole app, before and after the switch** (`rackmac-shell/bench/key.rkt`: from the text view's command to the workspace's signal, no layout or drawing; `app-key-2026-12-24.txt`).
+  The same program on both versions, minutes apart, on a Mac busy with other work:
+
+  | Milliseconds, medians of three rounds | Plain, 200 pages: core | parts | Markdown, 100 KB: core | parts |
+  |---|---|---|---|---|
+  | A key, typing on | 0.10 | 0.19 to 0.21 | 0.89 to 0.97 | 0.18 to 0.20 |
+  | A key at a random place | 0.10 to 0.11 | 0.14 to 0.15 | 1.16 to 1.24 | 0.15 to 0.16 |
+  | Undo of one step | 0.10 | 0.18 to 0.23 | 2.2 to 2.6 | 0.20 |
+  | 99% of the keys, typing on, under | 0.37 to 0.39 | 0.63 to 0.64 | 2.5 to 2.8 | 0.55 to 1.35 |
+
+  So a key in plain text got about 0.1 ms slower, and one in a note about 0.75 ms faster, probably because the note's look is no longer a part of the document that each change has to carry; that was not traced. Rally is the same
+  in both, so the difference is Rackmac's. The slowest key of all, 114 to 121 ms, is the note's, before as after.
+- **The parts after the switch** (`key-after-2026-12-24.txt`, `replace-settings-after-2026-12-24.txt`) take what they took: a key 0.17 to 0.18 ms, settings 0.9 ms to change one. Going back after a trial of 1,000 keys takes 54 ms (57 to 59 just before the switch).
 - **Later the same day**, with the kept calls saying where they came from and the fence for Stop, the times of a key had not changed (0.157 to 0.171 ms).
 
 The study before the parts were written (`m-key.rkt`, plain calls and nested threads in place of a kernel and parts, with ranges) had 0.045 inside and 0.066 to 0.075
@@ -497,7 +510,7 @@ is refused when played again, and the person is shown which. **A trial ends** wh
 person is asked; the kept calls are dropped then. While it runs, the list is bounded by a count, and at the bound the person is asked to accept or go back. Safe mode always starts with the shipped documents and history parts. A changed part of the
 person's own that is loaded again (3.10) is on trial the same way.
 
-**As built (2026-12-24, `rackmac-kernel/private/cell.rkt` and `kernel-file.rkt`).** Compiled and timed, not tested. Nothing uses them yet. Where building
+**As built (2026-12-24, `rackmac-kernel/private/cell.rkt` and `kernel-file.rkt`).** Compiled and timed, not tested. Where building
 it settled something this section left open:
 
 - **A grant for a cell ends when the next provider is appointed.** After that, reading or swapping with it is refused. A swap gives `#f` only when another
@@ -515,7 +528,8 @@ it settled something this section left open:
   trial, the history's cell keeps its value from before as well; when documents goes back, so does the history, first, and it then hears the calls as they are played again.
   While documents is on trial, nobody else can be appointed to history.
 
-**The parts as built (2026-12-24, `rackmac-parts/`).** Documents, history and text run as parts beside the kernel's own store, which the app still uses. Compiled and timed, not tested.
+**The parts as built (2026-12-24, `rackmac-parts/`).** Documents, history, text and settings run as parts, and the app uses them. The kernel's own store, transactions, undo, text kind and settings
+document are gone. Compiled and timed; neither tested nor tried with a window.
 
 - **What a history records depends on the documents' commits alone.** An undo is a commit that says so, and the history does not trust it: it works the undo out again and compares. If they are the same, it goes back a
   step, and if not it records an ordinary change. So playing the documents' commits again also gives the undos, and no call to `history` is kept.
@@ -529,16 +543,19 @@ it settled something this section left open:
   whole. The same way loads it the first time. A follower such as history that ends while documents is on trial joins that trial.
 - **A call is kept with who asked, in which run and when**, and says the same when it is played again. So typing falls into the same steps of undo, and what Stop took back is taken back again.
 - **What a listener or filter commits in answer to a change was kept too.** While calls are played again the kernel refuses such a commit, since it comes in its own turn.
-- **Stop.** After the loop's thread is killed, each cell gets a fence as the store has: a swap begun before it is refused or loses. Then documents is asked to take back what the run changed. If it
+- **Stop.** After the loop's thread is killed, each cell gets a fence: a swap begun before it is refused or loses. Then documents is asked to take back what the run changed. If it
   fails at that, it is ended, and the shipped one takes over and is asked again. Asking twice changes nothing the second time. A step that Stop took back has nothing left to undo, so Undo passes over
-  it; but unlike in the kernel's own store, what could be redone before the stopped command no longer can.
+  it; but what could be redone before the stopped command no longer can.
 - **Settings are a text document of the settings part.** So they are edited, searched and undone as text, and changing one touches its line only and leaves comments alone. After each change the part tells the
   kernel the lines, and the kernel keeps them as entries of the person's, which are resolved like all others. Only the appointed provider can tell them. Each value has to satisfy its setting's contract, and
   the kernel's own settings now have a range, so no provider can lift a limit. A text that cannot be read changes nothing.
 - **A part that may change documents cannot change through the text what only the person may set** (`kernel.` and `services.`): a filter of the settings part refuses it.
 - **A filter or listener can be for one document or one kind**, so the settings part is not called at each key in a note.
 - **A provider is told when it is given the cell** or the value in it was put back (`resume`), if it has that operation. A provider that was replaced and is still loaded is not told of changes.
-- **Not done yet:** the app on these parts, and the kernel's store and settings gone. A documents part that really hangs has not been tried.
+- **What the window knows is the window's.** Tabs, carets, layout, messages, a document's file and what was computed from it are in `rackmac-shell/workspace.rkt`, which follows the documents' commits.
+  The kernel asks it for the workspace when a command is run. So Stop takes back what a command did to documents, and leaves the carets and messages.
+- **What is computed from a document is kept beside it** (`rackmac-shell/derived.rkt`). A note's look used to be written into the note by a transaction of its own after each pause.
+- **Not done yet:** the app has not been started on these parts. A documents part that really hangs has not been tried.
 
 Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
 0.00005 ms. Going back with 100,000 kept calls takes 0.13 ms before any is played. Reading the kernel's file with thirty approvals takes 0.6 to 1.0 ms, once at the start;
@@ -694,7 +711,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 | | Step | Ends in |
 |---|---|---|
 | 1 | **Five studies, without a window. Done on 2026-12-24; section 16 has what was found, and [ELEMENTS.md](ELEMENTS.md) has (e).** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
-| 2 | **The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
+| 2 | **Built on 2026-12-24, not tested. The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
 | 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
 | 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
 | 5 | **The light Word editor**, after the study of the corpus; tables when 0.11 has them | Memos |

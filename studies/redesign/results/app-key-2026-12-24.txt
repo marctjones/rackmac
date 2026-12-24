@@ -1,0 +1,49 @@
+2026-12-24, documents, undo, text and settings taken out of the core (develop 829280d with this commit's bench/key.rkt), Marc's Mac, Racket 9.3, Rally 98e5b31.
+Load average 6 to 10 throughout. The whole app without a window: rackmac-shell/bench/key.rkt.
+
+=== before: develop 390edc3, documents and undo in the core
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.102  99% 0.376  slowest 1.382
+  a key at a random place  median 0.109  99% 0.414  slowest 1.902
+  undo of one step         median 0.104  99% 0.389  slowest 0.396
+  a key                    median 0.099  99% 0.392  slowest 0.785
+  a key at a random place  median 0.098  99% 0.369  slowest 1.955
+  undo of one step         median 0.096  99% 0.363  slowest 0.386
+  a key                    median 0.096  99% 0.367  slowest 0.908
+  a key at a random place  median 0.096  99% 0.382  slowest 1.689
+  undo of one step         median 0.099  99% 0.488  slowest 0.533
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.967  99% 2.693  slowest 120.725
+  a key at a random place  median 1.236  99% 2.967  slowest 8.128
+  undo of one step         median 2.614  99% 4.895  slowest 5.169
+  a key                    median 0.928  99% 2.512  slowest 8.344
+  a key at a random place  median 1.167  99% 2.667  slowest 7.030
+  undo of one step         median 2.596  99% 4.883  slowest 4.906
+  a key                    median 0.887  99% 2.752  slowest 8.056
+  a key at a random place  median 1.155  99% 2.596  slowest 7.800
+  undo of one step         median 2.247  99% 4.415  slowest 6.807
+
+=== after: as parts
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.205  99% 0.626  slowest 1.018
+  a key at a random place  median 0.147  99% 0.530  slowest 1.366
+  undo of one step         median 0.184  99% 0.779  slowest 0.839
+  a key                    median 0.210  99% 0.644  slowest 1.627
+  a key at a random place  median 0.143  99% 0.702  slowest 1.304
+  undo of one step         median 0.227  99% 0.716  slowest 1.020
+  a key                    median 0.190  99% 0.641  slowest 1.132
+  a key at a random place  median 0.144  99% 0.518  slowest 1.842
+  undo of one step         median 0.203  99% 0.735  slowest 0.806
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.200  99% 1.297  slowest 114.072
+  a key at a random place  median 0.158  99% 0.741  slowest 4.732
+  undo of one step         median 0.202  99% 0.650  slowest 4.420
+  a key                    median 0.186  99% 0.552  slowest 17.771
+  a key at a random place  median 0.155  99% 0.662  slowest 4.513
+  undo of one step         median 0.204  99% 1.504  slowest 4.316
+  a key                    median 0.179  99% 1.349  slowest 3.813
+  a key at a random place  median 0.154  99% 0.504  slowest 4.032
+  undo of one step         median 0.199  99% 1.565  slowest 3.817
+reports: ((slow hear "took 4 ms") (slow hear "took 18 ms") (slow hear "took 3 ms") (slow documents "documents was late at commit-one") (error hear "stopped after 100 ms") (slow hear "took 13 ms"))

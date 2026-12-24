@@ -397,7 +397,7 @@ holds, such as a search result, stays as it is. The version of a document that i
 (presented-type shown)
 (run-command 'shout (here) #:arguments '("# "))
 (define now (refresh-presented (current-workspace) shown))
-(present-text (document-record-value (presented-value now)))
+(presented-text->string (present-text (document-record-value (presented-value now))))
 (document-record? (resolve-address (current-workspace) (address note '())))
 (root-version (current-workspace) note)
 (root-version (current-workspace) 1000)
@@ -902,9 +902,9 @@ over.
 (setting-ref 'width (context-scope (here)))
 (setting-ref 'width (root-scope-chain (current-workspace) (current-registry) 'workspace))
 (setting-spec-default width)
-(call-service 'settings 'set 'width 60 '(in-kind text))
+(call-service 'settings 'set 'width 60 '(kind text))
 (setting-ref 'width (context-scope (here)))
-(call-service 'settings 'remove 'width '(in-kind text))
+(call-service 'settings 'remove 'width '(kind text))
 (setting-ref 'width (context-scope (here)))
 ]}
 
