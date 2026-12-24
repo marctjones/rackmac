@@ -97,6 +97,10 @@ an Excel file through the app, without a window on the screen, and tries the tab
 
 Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
 
+**9. A person can say what a column of a CSV file has** (Table menu, Kind of Column): text, numbers, or dates in one of three orders. Sorting and the filter go by it, and text stands at the left. Otherwise it is worked
+out from the cells, where 3/4/2026 is a day in March. The choice belongs to the open table, by the column's heading: the file does not change, and closing it forgets the choice, as does another heading. Excel's cells say
+themselves what they are.
+
 Time, first measured on 2026-12-24 on Marc's Mac while other work ran, without a window: in a made-up sheet of 50,000 rows with a formula in each, reading takes 0.6 to 1.1 seconds, the first change 0.7 to 1.1, each one after
 it 0.1 to 0.3, a row put in at the top 3 to 7, and writing the file 0.6 to 1.2.
 
