@@ -56,7 +56,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
 | Number of a clause or item | `word-number`: list, level and the label as read. The look shows the label as the line's prefix. The writer ignores the label | the break |
 | Inserted, deleted | `inserted` `deleted`, each an author and a time | characters, or the break |
-| Comment | `(comment . "3")` with author, time and words | characters |
+| Comment | `(comment . "3")` with author, time, words, the id of the comment it answers and whether it is resolved; one made here is `"new-1"` until it is in the file | characters |
 | Picture, chart, note, equation | one character U+FFFC with `word-object` | characters |
 
 - **Content controls** (`w:sdt`) are gone into, both blocks and inline, since tables of contents and cover pages are in them. The library's older projection shows them as flat text.
@@ -109,4 +109,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
   for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. Where a merged cell is in the way the command says so and does nothing. Not
   there: merging and splitting cells, borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
-- Next: comments and tracked changes of step 6, and the timing of a long file.
+- Step 6, comments (#499): the Review menu puts a comment on words, answers it, changes it, resolves and deletes it, and a right click on one in the panel Comments does the same
+  (`comment-commands.rkt` in the part, `rackmac-docx/comment-changes.rkt` for the file). The name at them is the setting `author.name`, "Your name" in Settings: until it is
+  given, the name the person logs in with. A comment whose words are all deleted goes with them, as in Word.
+- Next: tracked changes of step 6, and the timing of a long file.

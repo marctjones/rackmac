@@ -84,6 +84,15 @@
   (check-regexp-match #rx"damaged" (third all))
   (check-regexp-match #rx"no data" (fourth all)))
 
+(test-case "a sheet that is a chart, a name of its own, and kinds that are not drawn together"
+  (define (named-ser more) (format "<c:ser><c:tx><c:v>Own name</c:v></c:tx>~a</c:ser>" more))
+  (define one (chart-xml (format "<c:lineChart>~a</c:lineChart>" (named-ser (format "<c:val>~a</c:val>" (numbers 1 2))))))
+  (define s (first (read-sheets (open-workbook (workbook-of (list (list "Chart1" "visible" "<drawing r:id=\"d\"/>")) #:more (chart-parts one))))))
+  (check-equal? (sheet-notes s) '())
+  (check-equal? (series-name (only (placed-chart-chart (first (sheet-charts s))))) "Own name")
+  (define (scattered) (format "<c:scatterChart><c:ser><c:yVal>~a</c:yVal></c:ser></c:scatterChart>" (numbers 1 2)))
+  (check-regexp-match #rx"together" (chart-of (chart-xml (string-append "<c:barChart>" (named-ser "") "</c:barChart>" (scattered))))))
+
 (test-case "wild numbers and places do no harm"
   (define c (chart-of (chart-xml (format "<c:lineChart><c:ser><c:idx val=\"-7\"/><c:val><c:numRef><c:numCache><c:pt idx=\"99999999999\"><c:v>1</c:v></c:pt><c:pt idx=\"0\"><c:v>1e999</c:v></c:pt><c:pt idx=\"1\"><c:v>4</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:lineChart>"))))
   (check-equal? (series-values (only c)) '#(#f 4)))

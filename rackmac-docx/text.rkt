@@ -18,7 +18,7 @@
 ;;   word-hidden word-moved           #t
 ;;   word-field                       the field's instruction, on its result
 ;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
-;;   (comment . id)                   (list author time words)
+;;   (comment . id)                   (list author time words parent done?); parent: the id of the comment that it answers, or #f
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
 ;;   word-break                       'page, on one U+000C
@@ -312,7 +312,7 @@
   (define (comment! id from)
     (define c (hash-ref comments id #f))
     (hash-remove! comment-starts id)
-    (when (and c from) (put! b from (builder-at b) (cons 'comment id) (list (comment-author c) (comment-date c) (comment-text c)))))
+    (when (and c from) (put! b from (builder-at b) (cons 'comment id) (list (comment-author c) (comment-date c) (comment-text c) (comment-parent c) (and (comment-done? c) #t)))))
 
   (define (note-detail kind id)
     (define n (add1 (hash-ref note-counts kind 0)))

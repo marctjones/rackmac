@@ -3,7 +3,7 @@
 ;; once and there is nothing to confirm.
 (require racket/contract/base racket/list racket/math
          (only-in "../rally/main.rkt" action action? button choice column element? number-field open-window row scroll-area signal-map
-                  switch text window-closed? window-to-front! window?)
+                  switch text text-field window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" "look.rkt" "settings.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]))   ; Settings…, given what opens the window it is in front of
 
@@ -46,6 +46,7 @@
   (define its (settings-item-control item))
   (cond
     [(eq? its 'switch) (switch "" #:name label #:checked? (setting-signal name) #:on-change choose!)]
+    [(eq? its 'text) (text-field (setting-signal name) #:name label #:width 200 #:on-change (lambda (s) (choose! (string->immutable-string s))))]
     [(eq? (first its) 'number)
      (number-field (signal-map exact-round (setting-signal name)) #:name label #:width 90 #:min (second its) #:max (third its)
                    #:on-change (lambda (n) (choose! (exact-round n))))]

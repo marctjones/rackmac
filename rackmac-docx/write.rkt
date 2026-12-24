@@ -10,13 +10,14 @@
 ;;   links                put on words and taken off
 ;;   paragraphs           their style, number, alignment and the space round them
 ;;   characters           their formatting
+;;   comments             new ones, answers, changed ones and those that are gone (comment-changes.rkt)
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
 ;; reach a file.
 ;;
-;; Only what differs from what the styles already say is written. Comments and tracked changes are not
+;; Only what differs from what the styles already say is written. Tracked changes are not
 ;; written yet; a difference in one of those is passed over.
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -31,7 +32,8 @@
       (lambda ()
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
-        (for/fold ([d d] [now (read-in (docx->text d))] #:result d) ([step (in-list (list with-words with-links with-paragraphs with-characters))])
+        (define first-read (read-in (docx->text d)))
+        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-paragraphs with-characters))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
                 [else (define its (read-in (docx->text next)))
@@ -82,6 +84,23 @@
        (for/and ([i (in-range from to)] [j (in-naturals b-from)])
          (and (char=? (string-ref (content-string a) i) (string-ref (content-string b) j))
               (equal? (vector-ref (content-marks a) i) (vector-ref (content-marks b) j))))))
+
+;; ---- comments ---------------------------------------------------------------------------------------
+
+;; given: the text before anything was done to it. now has the words of `want`, and so the paragraphs that its comments stand in.
+(define (with-comment-changes d given now want)
+  (define (comments-of c) (for/hash ([(key ranges) (in-hash (content-by-key c))] #:when (and (pair? key) (eq? (car key) 'comment))) (values (cdr key) ranges)))
+  (define-values (before after) (values (comments-of given) (comments-of want)))
+  (define lines (list->vector (content-lines now)))
+  (define (place at)
+    (define l (vector-ref lines (min (line-index lines at) (sub1 (vector-length lines)))))
+    (unless (line-id l) (cannot-write "a comment was put on a part that is only shown"))
+    (cons (line-id l) (- at (line-from l))))
+  (define (wanted id ranges) (comment-wanted id (lambda () (cons (place (first (first ranges))) (place (second (last ranges))))) (third (first ranges))))
+  (define (said c) (for/hash ([(id ranges) (in-hash c)]) (values id (third (first ranges)))))
+  (if (equal? (said before) (said after))
+      d
+      (with-comments d (hash-keys before) (for/list ([(id ranges) (in-hash after)]) (wanted id ranges)))))
 
 ;; ---- the words --------------------------------------------------------------------------------------
 
