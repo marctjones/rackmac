@@ -126,6 +126,14 @@
   (check-equal? (losses v) '(chart))
   (check-equal? (slide-text (first-slide v)) "old"))
 
+(test-case "a chart's frame names the chart's part, for whoever draws it"
+  (define chart
+    (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"127000\" cy=\"127000\"/></p:xfrm><a:graphic>"
+                   "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                   "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/></a:graphicData></a:graphic></p:graphicFrame>"))
+  (define v (read-file (deck-file (list (sheet "sld" chart)) #:rels '(("c" "chart" "../charts/chart1.xml")))))
+  (check-equal? (for/list ([f (in-list (slide-frames (first-slide v)))]) (hash-ref (frame-attrs f) 'chart #f)) '("ppt/charts/chart1.xml")))
+
 (test-case "notes, links, numbers of slides and breaks"
   (define v
     (read-file

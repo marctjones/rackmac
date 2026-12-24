@@ -17,6 +17,7 @@
 ;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits
 ;;   'crop         of a picture              'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
+;;   'chart        of a frame that is a chart: the name of the chart's part in the file, for whoever reads charts
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          "colors.rkt" "geometry.rkt" "table.rkt" "text.rkt")
@@ -371,7 +372,9 @@
          [(regexp-match? #rx"/ole$" uri)
           (define picture (let find ([k data]) (cond [(not k) #f] [(string=? (local-name k) "pic") k] [else (for/or ([d (in-list (shapes-in k))]) (find d))])))
           (if picture (read-picture picture to-slide) (begin (lose! 'object "An object from another program is not shown.") (list (instead where "Object"))))]
-         [(regexp-match? #rx"/chart" uri) (lose! 'chart "Charts are not shown yet. They stay in the file.") (list (instead where "Chart"))]
+         [(regexp-match? #rx"/chart" uri) (lose! 'chart "Charts are not shown yet. They stay in the file.") 
+          (define target (hash-ref (sheet-relations s) (let ([c (first-named data "chart")]) (or (and c (x-attr c 'r:id)) "")) #f))
+          (list (frame-at 'shape where empty-flow-doc (hasheq 'instead "Chart" 'chart (if target (cdr target) ""))))]
          [else (lose! 'object "An object that Rackmac does not know is not shown.") (list (instead where "Object"))])]))
   ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names.
   (define (drawing-of e data)
