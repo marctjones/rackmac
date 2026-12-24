@@ -1,6 +1,6 @@
 #lang scribble/manual
 @(require scribble/example
-          (for-label racket/base racket/contract/base racket/treelist rackmac-kernel))
+          (for-label racket/base racket/contract/base racket/treelist rackmac-kernel rackmac-kernel/window))
 
 @(define ev (make-base-eval))
 @(ev '(require rackmac-kernel racket/contract/base racket/treelist racket/list
@@ -17,7 +17,7 @@ parts add, @tech{commands} with typed arguments, one rule that says which entry 
 owners that do no more than they were given, and a loop that keeps typing fast. It has no GUI and needs only
 @racketmodname[racket/base] and the text package.
 
-Everything below is provided by @racketmodname[rackmac-kernel], and each section names a smaller
+Everything below but the last section is provided by @racketmodname[rackmac-kernel], and each section names a smaller
 module that provides its part.
 
 A first look: a command that puts a sign at the start of a note, run as a menu would run it, and
@@ -1914,6 +1914,53 @@ shipped one at the next start.
 @examples[#:eval ev
 (forget-provider! 'shelf)
 (delete-directory/files home-folder)
+]}
+
+@; ===================================================================================================
+@section[#:tag "window"]{A part and the window}
+
+@defmodule[rackmac-kernel/window]
+
+For the program that has the window, and not part of @racketmodname[rackmac-kernel]. A window takes changes on its own
+thread alone, so what a part gives it runs on that thread, with the part's settings put over the ones that hold there.
+Nothing can end such a call. One that is late is reported when it returns, and the third within a minute turns the part off.
+
+@defproc[(offer-library! [name symbol?] [path path?] [namespace namespace?]
+                         [#:needs needs (or/c #f known-request?) #f] [#:identity identity string?]) void?]{
+Lets parts require the program's own copy of a module, declared in that namespace. A part gets it only when its source
+names it and it was given what the library needs. The names a part may write are the part language's. The identity says which build of the library it is, for the parts
+that are kept compiled.
+
+@examples[#:eval ev
+(require rackmac-kernel/window)
+(offer-library! 'rackmac/views (collection-file-path "list.rkt" "racket") (current-namespace) #:identity "1")
+]}
+
+@deftogether[(
+@defproc[(hand-over [v any/c] [as-it-is? (-> procedure? any/c)]) any/c]
+@defproc[(handed-over? [v any/c]) boolean?]
+)]{
+A value as the running part gives it to the window: each procedure in it, itself or in a list, an immutable vector or an immutable hash,
+runs as that part wherever it is called. Those for which @racket[as-it-is?] answers true stay as they are. The kernel's own code hands over nothing,
+and gets the value back.
+
+@examples[#:eval ev
+(handed-over? (hand-over add1 (lambda (p) #f)))
+]}
+
+@defproc[(call-window [thunk (-> any)]) any]{
+For a library that parts use: does the window's own work for the running part, with the kernel's settings and on the same thread. It is refused when the part
+has no grant for views of elements.
+
+@examples[#:eval ev
+(call-window (lambda () (+ 1 2)))
+]}
+
+@defproc[(call-view [make procedure?]) any]{
+For the program: makes a part's view. @racket[make] was handed over by the part, and may take as long as loading does.
+
+@examples[#:eval ev
+(eval:error (call-view void))
 ]}
 
 @(close-eval ev)
