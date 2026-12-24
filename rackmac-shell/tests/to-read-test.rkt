@@ -58,6 +58,19 @@
   (check-false (answering "OK" (open-file! (put! "text.ods" (sample "report.odt")))))
   (check-regexp-match #rx"text.ods" (format "~a" asked)))
 
+(test-case "a text document looks as a Word document does, and nothing that is done to it changes it"
+  (define bytes (sample "report.odt"))
+  (define view (opened "report.odt" bytes))
+  (for ([what '(word-look word-labels word-pictures word-notes)]) (void (computed view what)))
+  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'word-headings)) '((1 "Quarterly report") (2 "Numbers")))
+  (check-regexp-match #rx"^Quarterly report\nPlain, bold" (text-in view))
+  (frame!)
+  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "report.odt")) bytes)
+  (close-all!))
+
 (test-case "nothing went wrong on the way, and nothing asked the system to open anything"
   (check-equal? (remove* failures-before (failures)) '())
   (check-equal? (test-files-calls system) '()))
