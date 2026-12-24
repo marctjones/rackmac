@@ -48,7 +48,7 @@
                        (for/list ([v (in-list choices)] [i (in-naturals)])
                          (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f #f))
                        (and (null? choices) (presentation-type-read type) #t)
-                       (or typed (and (null? choices) (proposed a ctx)) "")))
+                       (or typed (and (null? choices) (as-typed (proposed a ctx))) "")))
        (pick! request
               (lambda (answer)
                 (cond
@@ -72,7 +72,9 @@
                    (change-workspace! (message-change (make-message (format "\u201c~a\u201d is Rackmac\u2019s own, and no command is given it." path) #:level 'warning))))
                  (take g))))
 
-;; What the command proposes for the argument, or #f: the first of the choices, or a text to begin with where the answer is typed.
+;; A value as the text to begin with in the field, such as a number.
+(define (as-typed v) (if (or (not v) (string? v)) v (present-title v)))
+;; What the command proposes for the argument, or #f: the first of the choices, or what the answer that is typed begins with.
 (define (proposed a ctx) (and (argument-default a) ((argument-default a) ctx)))
 (define (choices-for a ctx)
   (define type (argument-type a))

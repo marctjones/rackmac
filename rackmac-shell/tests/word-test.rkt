@@ -7,7 +7,7 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rackmac-docx/main.rkt" docx-comments docx-protection docx->text open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" docx-bytes)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
-         (only-in "../entries.rkt" margin-note) "../files.rkt" "../workspace.rkt" (only-in "../window.rkt"))
+         (only-in "../entries.rkt" margin-note) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
 
 (start-shell!)
@@ -20,6 +20,7 @@
 (unless (and seen (eq? seen (current-files-backend))) (error "a command would reach the real system: see isolated.rkt"))
 (close-all!)
 
+(define (document-of view) (document-record-value (view-record (current-workspace) view)))
 (define (save! view) (document-save! (file-of view)))
 (define (opened name bytes) (or (open-file! (put! name bytes)) (error 'opened "~a was not opened: ~a ~a" name asked (messages))))
 (define (choose! view from to) (update-view! view #:selection (selection-single from to)))
@@ -274,25 +275,34 @@
 
 (test-case "a command that needs words asks for them, one after the other"
   (define view (opened "asked.docx" memo))
-  (define (answers words)
-    `((lambda (request answer)
-        (answer (if (equal? (pick-request-prompt request) "Number of rows") "2" ,words))
-        (element-view "Asked" (lambda () (text "Asked"))))))
   (define-values (from to) (place view "closes"))
-  (with-provider 'picker 'answers-words (answers "Is this so?") #:before '((require rackmac/elements rackmac/shell))
+  ;; Runs thunk while a picker answers by itself.
+  (define (with-answers id words thunk)
+    (define p
+      (load-approved!
+       (part-folder id '((provides (service picker)) (needs (view elements)))
+                    '(require rackmac/elements rackmac/shell) '(provide start)
+                    `(define (start grants)
+                       (provide-service! 'picker (lambda (request answer)
+                                                   (answer (if (equal? (pick-request-prompt request) "Number of rows") "2" ,words))
+                                                   (element-view "Asked" (lambda () (text "Asked")))))))))
+    (set-setting! 'services.picker id)
+    (thunk)
+    (reset-settings! '(services.picker))
+    (end-part! p))
+  (with-answers 'answers-words "Is this so?"
     (lambda ()
       (choose! view from to)
       (void (run! view 'word-comment))
       (until "the comment" (lambda () (memf (lambda (s) (pair? (third s))) (property-set->list (document-properties (document-of view))))))))
   (save-and-check! view "asked.docx")
-  (with-provider 'picker 'answers-numbers (answers "3") #:before '((require rackmac/elements rackmac/shell))
+  (with-answers 'answers-numbers "3"
     (lambda ()
       (choose! view 0 0)
       (void (run! view 'word-insert-table))
       (until "the table" (lambda () (string-prefix? (text-in view) "\n\n\n\n\n\n\n\n\nTo all")))))
   (close-all!))
 
-(define (document-of view) (document-record-value (view-record (current-workspace) view)))
 ;; The words that are inserted, or deleted, in order.
 (define (marked view key)
   (for/list ([s (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third s) key)) (substring (text-in view) (first s) (second s))))
