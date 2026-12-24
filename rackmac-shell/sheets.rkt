@@ -145,11 +145,11 @@
                ;; an empty file has a column to type in
                #:columns (lambda () (with s (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
                #:cell (lambda (r c) (with s (cell-text s r c)))
+               #:cell-edit-text (lambda (r c) (with s (text-to-edit s r c)))
                #:column-label (lambda (c) (with s (column->letters (column-number s c))))
                #:row-label (lambda (r) (with s (number->string (add1 (row-number s r)))))
                #:align (lambda (r c) (with s (cell-align s (cell-at s r c))))
-               ;; A cell opens with what it shows, so one with a formula does not open: its result would take the formula's place (rally #481).
-               #:editable? (lambda (r c) (and (signal-peek changes?) (with s (let ([its (cell-at s r c)]) (not (and its (cell-formula its)))))))
+               #:editable? (lambda (_r _c) (signal-peek changes?))
                #:cell-style (and (not (plain? (signal-peek now)))
                                  (lambda (r c)
                                    (define s (signal-peek now))

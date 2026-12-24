@@ -65,8 +65,8 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 
 **6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written.
 
-**7. A cell opens for typing with what it shows**, and a cell with a formula does not open, since its result would take the formula's place. To replace one, clear it first. Rally 0.12 lets a cell open with another
-text than it shows (rally #481); then both open with what they hold.
+**7. A cell opens for typing with what it holds**, not with what it shows: its formula, 3.14159 where 3.14 shows, 12.5% where 13% does. A date opens as it shows, or as 2026-03-04 where its format leaves the day or the
+time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
 
 **8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
 
