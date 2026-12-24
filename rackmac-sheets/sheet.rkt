@@ -5,6 +5,7 @@
 ;; Rows and columns count from 0 and leave out the hidden ones; row-number and column-number say which of the file they are.
 (require racket/contract/base racket/dict racket/list racket/string "formula.rkt" "number-format.rkt")
 (define index/c exact-nonnegative-integer?)
+(define kind/c (or/c 'text 'number 'ymd 'dmy 'mdy))      ; the last three: days, by what comes first
 (define color/c (or/c #f string?))        ; "#rrggbb"
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
@@ -32,6 +33,7 @@
   [column-number (-> sheet? index/c index/c)]
   [visible-index (-> vector? index/c index/c)]                                ; where a row or column of the file shows, given the hidden ones
   [without-rows (-> sheet? (listof index/c) sheet?)]                          ; the sheet with these rows hidden too, which are numbers of the file, in order
+  [with-kinds (-> sheet? (hash/c index/c kind/c #:immutable #t #:flat? #t) sheet?)]
   [without-columns (-> sheet? (listof index/c) sheet?)]
   [with-cells (-> sheet? (hash/c index/c (hash/c index/c (or/c #f cell?) #:immutable #t #:flat? #t) #:immutable #t #:flat? #t) sheet?)]     ; row -> column -> its cell now, or #f for none
   [range-text (-> sheet? index/c index/c index/c index/c string?)]            ; tabs between cells, a line break after each row but the last
@@ -52,9 +54,9 @@
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
 ;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
-;; charts: placed-charts, from the top.
+;; charts: placed-charts, from the top. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts)
+               hidden-rows hidden-columns merges date1904? notes charts kinds)
   #:authentic)
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
@@ -159,6 +161,7 @@
                [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
 
+(define (with-kinds s kinds) (struct-copy sheet s [kinds kinds]))
 (define (without-columns s columns)
   (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-columns s)) columns)) <)))
   (define gone (for/hasheqv ([c (in-vector away)]) (values c #t)))
@@ -178,7 +181,7 @@
                                                        (cell (now (cell-column c)) (cell-value c) (cell-style c) (cell-formula c))))]
                                     #:when (positive? (vector-length cells)))
                         (line (line-row l) cells))]
-               [columns (now (sheet-columns s))] [widths (by-column (sheet-widths s))] [column-looks (by-column (sheet-column-looks s))]
+               [columns (now (sheet-columns s))] [widths (by-column (sheet-widths s))] [column-looks (by-column (sheet-column-looks s))] [kinds (by-column (sheet-kinds s))]
                [most-columns (- (sheet-most-columns s) (- (vector-length away) (vector-length (sheet-hidden-columns s))))]
                [frozen-columns (now (sheet-frozen-columns s))] [hidden-columns away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [column (now (placed-chart-column c))]))]))
@@ -228,7 +231,8 @@
         [else (cell-text s r c)]))
 (define (cell-align s c)
   (define v (and c (cell-value c)))
-  (or (and c (look-align (look-of s c)))
+  (or (and c (eq? (hash-ref (sheet-kinds s) (cell-column c) #f) 'text) 'start)
+      (and c (look-align (look-of s c)))
       (cond [(real? v) 'end] [(symbol? v) 'center] [else 'start])))
 
 ;; ---- copying ----------------------------------------------------------------------------------------

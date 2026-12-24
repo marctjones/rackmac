@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The bars above a table that ask for more than a menu can: sorting by several columns, the filter, and the separator to split a column at.
 (require racket/list rackmac/elements rackmac/sheets)
-(provide sort-bar filter-bar split-bar column-names (struct-out picked))
+(provide sort-bar filter-bar split-bar kind-bar column-names (struct-out picked))
 
 ;; "B: Price", or "B" for a column without a heading: of an area with its headings, if it has them.
 (define (column-names s where)
@@ -76,3 +76,13 @@
        (text (format "Split ~a at each" name))
        (choice (map car separators) #:selection which #:on-change (lambda (n) (signal-set! which n)) #:name "Separator")
        (button "Split" #:action (lambda () (split! (cdr (list-ref separators (signal-peek which)))) (close!)))))
+
+;; ---- the kind of a column ----------------------------------------------------------------------------
+
+(define kinds '((#f . "Worked out from its cells") (text . "Text") (number . "Numbers") (dmy . "Dates, the day first") (mdy . "Dates, the month first") (ymd . "Dates, the year first")))
+;; now: the kind that was given, or #f. set!: is given the kind that is chosen, at once.
+(define (kind-bar name now set-kind! close!)
+  (bar "Kind of Column" close!
+       (text (format "Sort and filter ~a as" name))
+       (choice (map cdr kinds) #:selection (index-where kinds (lambda (k) (eq? (car k) now))) #:on-change (lambda (n) (set-kind! (car (list-ref kinds n)))) #:name "Kind")
+       (text "The file stays as it is." #:foreground 'text-2)))

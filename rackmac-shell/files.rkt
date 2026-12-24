@@ -13,6 +13,7 @@
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
          (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
+         (only-in "../rally/rally-platform/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
          "file-names.rkt" "kinds/text.rkt" "workspace.rkt")
@@ -37,9 +38,9 @@
   [file-renamed! (-> view-id? path? void?)]
   ;; Closes the view without asking, whatever is unsaved: the person has said so.
   [give-up-file! (-> view-id? void?)]
-  ;; The view's content as it is now, in a document that no tab shows: so Rally keeps a copy of it on the disk until that document is
-  ;; closed, whatever becomes of the view's.
-  [copy-aside! (-> view-id? document?)]))
+  ;; A recovery copy of the view's content as it is now, beside the one that Rally keeps, which follows what is typed. It is on the disk
+  ;; when this returns, and stays until it is deleted, or another run recovers it.
+  [copy-aside! (-> view-id? slot?)]))
 
 (define application-name "Rackmac")
 (define files-doc "Opens and saves your files.")
@@ -317,12 +318,11 @@
 (define (copy-aside! view)
   (define record (view-record (current-workspace) view))
   (define path (signal-peek (document-path (document-set-ref files view))))
-  (define shown (signal #f #:equal? eq?))
-  (define aside
-    (document shown #:read void #:write write-record! #:same? eq? #:recovery application-name #:autosave-after 0
-              #:file-name (string-append "Untitled" (extension-of (kind-named (document-record-kind record))))))
-  (when path (document-open! aside path))   ; so that the copy says whose it is; nothing is read
-  (signal-set! shown record)
+  (define extension (or (and path (path-get-extension path)) (string->bytes/utf-8 (extension-of (kind-named (document-record-kind record))))))
+  (define aside (take-slot application-name))
+  (with-handlers ([exn:fail? (lambda (e) (slot-delete! aside) (raise e))])
+    ;; Rally does not say what the file was when it was opened, so saving this copy, once recovered, asks before it writes over the file.
+    (slot-write! aside #:extension extension #:path path #:stamp #f (lambda (at) (write-record! record at))))
   aside)
 
 ;; ---- what the workspace knows of them ------------------------------------------------------------------

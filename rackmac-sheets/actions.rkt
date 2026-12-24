@@ -178,23 +178,32 @@
     [else (values all #f)]))
 
 (define (text-of s r c) (cell-text s r c))
+;; Whether the first row names the columns. One with nothing in it needs no name, as when it was just put in.
 (define (has-headings? s a)
-  (define names (for/list ([c (in-inclusive-range (area-left a) (area-right a))]) (cell-at s (area-top a) c)))
+  (define (filled? c) (and c (cell-value c) #t))
+  (define-values (named unnamed)
+    (partition (lambda (c) (filled? (cell-at s (area-top a) c))) (range (area-left a) (add1 (min (area-right a) (max (area-left a) (sub1 (sheet-columns s))))))))
+  (define names (for/list ([c (in-list named)]) (cell-value (cell-at s (area-top a) c))))
   (and (< (area-top a) (area-bottom a))
-       (for/and ([n (in-list names)]) (and n (string? (cell-value n)) (not (written-number (cell-value n)))))
-       (not (check-duplicates (map cell-value names)))))
+       (pair? names)
+       (for/and ([n (in-list names)]) (and (string? n) (not (written-number n))))
+       (not (check-duplicates names))
+       (or (null? unnamed) (not (for*/or ([l (in-list (lines-in s a))] [c (in-list unnamed)]) (filled? (cell-in l c)))))))
 
 ;; What a cell counts as when it is compared: (cons 0 number), (cons 1 text), (cons 2 yes or no) or #f for an empty one. order: how the texts of its
-;; column are written as days, or #f.
+;; column are written as days, 'text or 'number when they are none, or #f when nothing is known.
 (define (key-of c order)
   (define v (and c (cell-value c)))
   (cond [(not v) #f]
         [(real? v) (cons 0 v)]
         [(symbol? v) (cons 2 (symbol->string v))]
         [(string=? (string-trim v) "") #f]
-        [(or (and order (written-day v order)) (written-number v)) => (lambda (n) (cons 0 n))]
-        [else (cons 1 (string-foldcase v))]))
-(define (order-of s a column)
+        [else (key-of-text v order)]))
+(define (key-of-text t order)
+  (define n (and (not (eq? order 'text)) (or (and (memq order '(ymd dmy mdy)) (written-day t order)) (written-number t))))
+  (if n (cons 0 n) (cons 1 (string-foldcase t))))
+(define (order-of s a column) (hash-ref (sheet-kinds s) column (lambda () (worked-out-order s a column))))
+(define (worked-out-order s a column)
   (day-order (for*/list ([l (in-list (lines-in s a))] [c (in-value (cell-in l column))] #:when (and c (string? (cell-value c)) (not (string=? (string-trim (cell-value c)) ""))))
                (cell-value c))))
 (define (cell-in l column) (for/first ([c (in-vector (line-cells l))] #:when (= (cell-column c) column)) c))
@@ -271,9 +280,7 @@
   (define (same?)
     (or (string-ci=? text words)
         (let ([mine (key-of (cell-at s r c) order)] [other (key-of-words)]) (and mine other (= 0 (car mine) (car other)) (= (cdr mine) (cdr other))))))
-  (define (key-of-words) (cond [(string=? words "") #f]
-                               [(or (and order (written-day words order)) (written-number words)) => (lambda (n) (cons 0 n))]
-                               [else (cons 1 (string-foldcase words))]))
+  (define (key-of-words) (and (not (string=? words "")) (key-of-text words order)))
   (define (compared ok?)
     (define-values (mine other) (values (key-of (cell-at s r c) order) (key-of-words)))
     (or (not other) (and mine (= (car mine) (car other)) (ok? mine other))))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The registry, owners, scopes, settings, keys, regions, hooks and the invoker (#881, #882, #884).
 (require rackunit racket/contract/base racket/list rackcheck "../main.rkt" "../part/documents.rkt" (only-in "../part/text.rkt" document-change-edits text-change) "support.rkt"
-         (only-in "../../rally/rally-text/main.rkt" selection-cursor decoration-set decoration-mark))
+         (only-in "../../rally/text.rkt" selection-cursor decoration-set decoration-mark))
 
 (define (chain-on ref) (root-scope-chain (current-workspace) (current-registry) ref))
 (define-syntax-rule (as id body ...) (with-owner id (lambda () body ... (void)))) (define-syntax-rule (as-part id requests body ...) (with-part id (lambda () body ... (void)) #:given requests))

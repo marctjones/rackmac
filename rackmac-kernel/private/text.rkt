@@ -6,9 +6,8 @@
                   [rope? text?] [rope->string text->string] [rope-length text-length] [rope-ref-string text-ref-string]
                   [rich-text? document?] [rich-text-rope document-text]
                   gen:change change? change-apply change-rebase
-                  selection? selection-main sel-range-from sel-range-to)
-         ;; decorations are not in rally/text, and rally/editor, which has them, loads the text view
-         (only-in "../../rally/rally-text/main.rkt" decoration-set? decorations-in decoration-from decoration-to decoration-spec))
+                  selection? selection-main sel-range-from sel-range-to
+                  decoration-set? decorations-in decoration-from decoration-to decoration-spec))
 (provide text? text->string text-length text-ref-string
          document? document-text
          gen:change change? change-apply change-rebase
