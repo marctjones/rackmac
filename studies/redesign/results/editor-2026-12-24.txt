@@ -1,0 +1,17 @@
+The editor as a part, with Find in it, against develop aa4bd95, where the pane was the window's own code.
+Racket 9.3, RALLY_HOST=headless, no window. The Mac was busy with other work (load 3.6 to 6.8), so the slowest 1% says little.
+
+rackmac-shell/bench/editor.rkt: a key in the pane to the end of the frame, median of 400 keys, in ms. Three runs of each, by turns,
+of three rows each. The lowest and the highest of the nine rows:
+                         before          as a part
+  an empty text          1.19 to 4.13    1.27 to 2.28     (one run of each was disturbed; the quiet ones: 1.19 to 1.62, 1.27 to 1.63)
+  a text of 200 pages    1.96 to 2.24    2.07 to 2.60
+  a note of 100 KB       2.56 to 3.43    2.72 to 3.09
+  the note, Find open and marking a word that is on every line: 2.75 to 3.31 (one run, as a part only)
+
+rackmac-shell/bench/start.rkt, two runs of each:
+  a key in the document, 50%             1.10 1.14       1.21 1.22
+  Undo or Redo by its key, 50%           1.07 1.09       1.13 1.17
+
+So a key takes about 0.1 to 0.2 ms more. Not measured: how that divides. What the change adds to a key is the calls into the part and out
+of it and the signals in between; the document's own work (bench/key.rkt) and Rally's drawing are the same code as before.
