@@ -24,16 +24,15 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 - Search the issues before you file one. File one for a bug you leave or a workaround you ship (label `tech-debt`).
 - Add no hooks, gates, checking scripts or process rules.
 
-## Build. Don't test.
+## Build and test
 
 - `nice raco make -j 2 <the files you changed>`
-- Don't run tests or checks of any kind: no test files, suites, manual test or window checks, not even one quick one.
-  This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
+- **Always run your tests, without asking** (Marc, 2026-12-24): those of what you changed before you merge, and write the ones that are missing.
+- Nothing may open on Marc's screen: no windows, and no test may reach the system's opener. So every test in `rackmac-shell/tests/` requires `isolated.rkt` first, before the kernel loads.
 - Speed measurements are allowed, and comparing them with earlier results, as long as they open no window.
-- When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
-- Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
-- A test run uses `raco test tests/<file>.rkt`; `racket tests/<file>.rkt` exits 0 on failure.
-- A test that reads a setting or makes temporary files requires `rackmac-shell/tests/isolated.rkt` first (old core: `tests/isolated-home.rkt` right after `no-front.rkt`).
+- When it compiles and its tests pass, merge into `develop` and push at once. Fix a failure at its root, or file it and say so.
+- A test run uses `nice raco test <file>`; `racket tests/<file>.rkt` exits 0 on failure.
+- In the old core's tests `tests/isolated-home.rkt` comes first instead, right after `no-front.rkt`.
 - Don't build or test while an Excise performance test is running.
 
 ## Never
