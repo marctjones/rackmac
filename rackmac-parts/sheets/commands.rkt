@@ -94,9 +94,27 @@
   (add-look! 'sheet-as-date "Show as D&ate" "Shows the numbers of days as dates, such as 2026-12-24." "Number Format" (always 'format "yyyy-mm-dd") 30 40)
   (add-look! 'sheet-as-general "Show as It &Is" "Shows the numbers without a format." "Number Format" (always 'format "General") 30 50)
   (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
+  (add-look! 'sheet-align-left "Align &Left" "Puts what the selected cells show at the left." "Align" (always 'align 'left) 40 10)
+  (add-look! 'sheet-align-center "Align &Center" "Puts what the selected cells show in the middle." "Align" (always 'align 'center) 40 20)
+  (add-look! 'sheet-align-right "Align Rig&ht" "Puts what the selected cells show at the right." "Align" (always 'align 'right) 40 30)
+  (add! 'sheet-sum "Insert Su&m" "Adds up the numbers above the chosen cell, or left of it, or the selected ones."
+        (lambda (ctx)
+          (define chosen (selection-in (context-subject ctx)))
+          (define s (selection-sheet chosen))
+          (define change (summed s (selection-area chosen) (selection-active chosen)))
+          (unless change (error "Click in the empty cell below some numbers, or right of them."))
+          (commit! ctx (sheet-name s) change "Insert Sum"))
+        (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-table 50 5)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
+
+  (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
+  (define (its-sheet ctx) (sheet-name (selection-sheet (selection-in (context-subject ctx)))))
+  (add! 'sheet-rename "R&ename Sheet\u2026" "Gives the sheet another name, in the formulas that use it too."
+        (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'rename-sheet name) "Rename Sheet")) chosen? 'sheet-table 60 20
+        #:arguments (list (make-argument 'name string-type #:prompt "New name of the sheet")))
+  (add! 'sheet-delete "&Delete Sheet" "Takes the sheet away, with all that is on it." (lambda (ctx) (commit! ctx (its-sheet ctx) '(delete-sheet) "Delete Sheet")) chosen? 'sheet-table 60 30)
 
   (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
   (define (add-chart! name title kind help order)
