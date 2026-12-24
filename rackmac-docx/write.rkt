@@ -5,6 +5,7 @@
 ;; touched stays: pictures, notes, fields, bookmarks and what this program knows nothing of.
 ;;
 ;; In this order, each on the document that the one before gave:
+;;   tables               their rows and columns, and new ones (tables.rkt)
 ;;   the words            paragraphs are told apart by 'word-paragraph, and words within them by a shortest edit script
 ;;   links                put on words and taken off
 ;;   paragraphs           their style, number, alignment and the space round them
@@ -12,10 +13,10 @@
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
 ;; reach a file.
 ;;
-;; Only what differs from what the styles already say is written. Comments, tracked changes and tables are not
+;; Only what differs from what the styles already say is written. Comments and tracked changes are not
 ;; written yet; a difference in one of those is passed over.
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -23,11 +24,12 @@
 (define (cannot-write why)
   (raise-user-error (string-append "This change cannot be saved in the Word document: " why ".")))
 
-(define (docx-with-text given wanted)
-  (define d (with-a-paragraph given))
+(define (docx-with-text given all-wanted)
+  (define d0 (with-a-paragraph given))
   (with-handlers ([exn:fail:docx-op? (lambda (e) (cannot-write (regexp-replace #rx"^Rackmac cannot do that edit: " (exn-message e) "")))])
-    (call-with-id-source d
+    (call-with-id-source d0
       (lambda ()
+        (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
         (for/fold ([d d] [now (read-in (docx->text d))] #:result d) ([step (in-list (list with-words with-links with-paragraphs with-characters))])
           (define next (step d now want))
