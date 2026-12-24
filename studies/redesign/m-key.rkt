@@ -87,7 +87,16 @@
   (printf "~a\n" (arrangement-name a))
   (collect-garbage)
   ;; 1. typing in a row, one undo group for each word of five keys
-  (row "a key (4 pieces of work)" (for/list ([i (in-range keys)]) (ms (lambda () (key! (+ middle i) (quotient i 5))))))
+  (define gc-times '())
+  (row "a key (4 pieces of work)"
+       (for/list ([i (in-range keys)])
+         (define gc0 (current-gc-milliseconds))
+         (define t (ms (lambda () (key! (+ middle i) (quotient i 5)))))
+         (set! gc-times (cons (cons t (- (current-gc-milliseconds) gc0)) gc-times))
+         t))
+  (let ([slow (filter (lambda (p) (> (car p) 0.4)) gc-times)])
+    (printf "    keys over 0.4 ms: ~a of ~a; of those, with a collection during the key: ~a\n"
+            (length slow) keys (length (filter (lambda (p) (> (cdr p) 0)) slow))))
   ;; 2. the pieces by themselves
   (define change (make-typing (unbox documents-cell) middle))
   (row "making the change" (for/list ([i (in-range keys)]) (ms (lambda () (call (arrangement-kind a) (lambda () (make-typing (unbox documents-cell) middle)))))))

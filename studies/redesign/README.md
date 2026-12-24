@@ -1,8 +1,11 @@
 # Studies for docs/REDESIGN.md
 
 Small programs with no window, for section 11, step 1, and the measures of section 3.6. They are not tests and are not
-part of any suite. Each says at its top how to run it. The numbers found are in REDESIGN.md.
+part of any suite. Each says at its top how to run it. What they found is in REDESIGN.md, section 16.
 
 - `a-crossing.rkt`: what entering a part costs.
 - `m-key.rkt`: a key, a change and undo with documents and undo inside the kernel and outside it.
-- `wall/`: a stand-in for the part language and its loader, for the study of whether the wall holds. Not finished.
+- `d-replace.rkt`, `queues.rkt`: replacing the documents and history parts with documents open; a faulty replacement.
+- `wall/part-lang.rkt`, `wall/load-part.rkt`: a stand-in for the part language and its loader.
+- `wall/c-attacks.rkt`: attacks on that wall, the second nets, and a part's thread that never rests.
+- `wall/b-loading.rkt`: loading thirty parts at the start.
