@@ -42,7 +42,8 @@
 ;; 'color, 'paginate ...).
 (struct slide (id layout frames notes attrs) #:transparent)
 ;; id: unique within its slide. kind: one of frame-kinds. box: a rect, or #f for the layout's place.
-;; content: a flow-doc for a text frame; for an image frame, an image reference (opaque: #746).
+;; content: a flow-doc for a text frame; for an image frame, an image reference (opaque: #746). A 'shape is one that a file
+;; draws, with or without words; a 'table holds one flow table. How they look is in attrs (rackmac-pptx/main.rkt says how).
 (struct frame (id kind box content attrs) #:transparent)
 (struct rect (x y w h) #:transparent)
 
@@ -53,8 +54,8 @@
 ;;   content        one body filling the slide (no title)
 ;;   blank          nothing placed by the layout
 (define slide-layouts '(title section title-content two-content content blank))
-(define frame-kinds '(title subtitle body image))
-(define (text-frame? f) (and (memq (frame-kind f) '(title subtitle body)) #t))
+(define frame-kinds '(title subtitle body shape table image))
+(define (text-frame? f) (and (memq (frame-kind f) '(title subtitle body shape table)) #t))
 
 (define deck-sizes '(("16:9" . (960 . 540)) ("4:3" . (960 . 720))))
 (define (deck-size name) (let ([e (assoc name deck-sizes)]) (and e (cdr e))))
