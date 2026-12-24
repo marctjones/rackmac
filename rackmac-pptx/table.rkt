@@ -3,7 +3,7 @@
 ;;
 ;; The table's attrs: 'widths of its columns; a row's: 'height, the least it has; a cell's: 'column, where it begins, 'fill, 'lines (vector left top
 ;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom) and 'anchor.
-(require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "colors.rkt" "text.rkt")
+(require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" "text.rkt")
 (provide
  (contract-out
   ;; styles: the root of tableStyles.xml. count!: is told of each cell, and gives #f when there are too many.

@@ -36,7 +36,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 | Shown | Not shown, and said above the table when a sheet has it |
 |---|---|
-| Every visible sheet, in the file's order | Charts, pictures and drawings |
+| Every visible sheet, in the file's order | Pictures and drawings; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
 | Text, numbers, yes and no, errors; dates in both of Excel's calendars | Conditional formatting |
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
 | A formula's result as it was saved. The formula itself is in the line above the table | |
@@ -65,7 +65,7 @@ sheet looks to Excel, and are reported to Rally's project. The reader has the bo
 | 4 | Typing in a CSV cell, which edits the text | | |
 | 5 | Typing in an Excel cell and saving, with every untouched part of the file as it was; then formulas (#735) | | |
 
-On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. The reader's 20 tests, in `rackmac-sheets/tests/`, pass since the same day, on
+On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. The reader's tests, in `rackmac-sheets/tests/`, pass since the same day, on
 files made up for them and none from Excel. **Nobody has opened a file in the window**, and no time or memory was measured, so how a large
 file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CSV file and
 an Excel file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.

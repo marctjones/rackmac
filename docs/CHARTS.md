@@ -1,0 +1,37 @@
+# Charts stored in files
+
+_Written by Claude on 2026-12-24 (#991). Showing the charts that Excel files and slides have; making new ones is #750. The choices are Claude's; Marc can overrule any of them._
+
+## 1. How it is made
+
+A chart is a part of its own in the file, in the same format in Excel, PowerPoint and Word. So there is one reader and one painter:
+
+- `rackmac-sheets/chart.rkt` makes a `chart` of the part, or a sentence that says why it is not shown. `chart-in-frame` takes the `graphicData` of a frame, on a sheet or on a slide.
+- `rackmac-shell/chart-paint.rkt` has `paint-chart!`, which draws one in a box, on a window or in a picture. It needs no element and no theme.
+- `rackmac-sheets/chart-scale.rkt` is the arithmetic of axes and of values on top of each other.
+- The colours are those of `rackmac-docx/drawing-colors.rkt`, which was `rackmac-pptx/colors.rkt` before.
+
+The numbers are those that the program kept in the chart. No formula is worked out, and the workbook inside a slide's chart is not opened. A chart without kept numbers, as some programs write, takes them from the cells of the same
+Excel file.
+
+**On a sheet, the charts stand at the right of the table**, from the top one down, each under the name of the cell that it begins in, and a button hides them. In Excel they lie over the cells; Rally's grid has no place for an element that scrolls
+with its cells. A sheet that is only a chart shows it as large as the pane.
+
+## 2. What is shown
+
+| Shown | Not shown, or shown otherwise |
+|---|---|
+| Columns and bars, lines, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Area, radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
+| Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all |
+| Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | The name of an upright axis stands level above it; words are never turned, so labels that do not fit are left out in turn |
+| The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot. Pie slices that stand out are drawn in |
+| Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
+
+## 3. Limits
+
+A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file says of the number of points is not believed. A damaged chart gives a sentence, and the rest of the sheet stays.
+
+## 4. Where the work stands
+
+In `develop` since 2026-12-24 for Excel files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
+They pass. **Their charts are written by hand after the standard: no chart that Excel itself wrote has been tried, and nobody has looked at one.** Slides are next, with the same two functions.

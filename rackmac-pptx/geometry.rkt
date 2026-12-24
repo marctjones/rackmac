@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The outlines of shapes, in points from the top left of the shape's box: PowerPoint's own shapes by their names (ECMA-376, part 1, 20.1.10.56) and
 ;; those that a file draws itself. An outline is a list of steps, (move x y), (line x y), (curve x1 y1 x2 y2 x y) and (close), as Rally draws them.
-(require racket/contract/base racket/list racket/math racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-slides/outline.rkt" "colors.rkt")
+(require racket/contract/base racket/list racket/math racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-slides/outline.rkt" "../rackmac-docx/drawing-colors.rkt")
 (define length/c (>=/c 0))
 (provide
  (contract-out

@@ -89,4 +89,4 @@
   (sheet name (list->vector (reverse lines)) rows columns looks
          (for/hasheqv ([(c n) (in-hash widest)]) (values c (max 56 (min 360 (+ 20 (* 8 n)))))) (hasheqv)
          100 24 (hasheqv) (hasheqv) rows columns 0 0 (vector) (vector) no-merges #f
-         (if cut? (list (format "The table is too long to be shown whole: it ends at row ~a. Show as Text has all of it." (add1 last-row))) '())))
+         (if cut? (list (format "The table is too long to be shown whole: it ends at row ~a. Show as Text has all of it." (add1 last-row))) '()) '()))
