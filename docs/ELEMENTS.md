@@ -134,6 +134,8 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 
 `rackmac/mail` (`rackmac-shell/mail.rkt`) needs no grant either: `read-mail-document` makes a text of a saved message, and `attachments-in`, `attachment-at` and `attachment-content` are for what came with it ([MAIL.md](MAIL.md)).
 
+`rackmac/old-office` (`rackmac-shell/old-office.rkt`) needs no grant: `old-word->docx` makes the bytes of a `.docx` of an old Word file, or says why it cannot ([OLD-OFFICE.md](OLD-OFFICE.md)).
+
 `rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` and `read-rtf` make a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
 
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows

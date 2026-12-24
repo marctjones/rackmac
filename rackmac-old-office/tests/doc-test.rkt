@@ -1,0 +1,68 @@
+#lang racket/base
+;; Old Word files, read. Those in files/ are made up: macos.doc is from macOS's textutil, the others from LibreOffice 24.2, none from Word itself.
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-ref read-package) "../../rackmac-compound/main.rkt")
+(define-runtime-path files "files")
+(define (bytes-of name) (file->bytes (build-path files name)))
+(define (read name) (docx->text (open-docx (doc->docx (bytes-of name)))))
+;; The words that have a setting, each with what it says.
+(define (having t key)
+  (define s (word-text-string t))
+  (for/list ([p (in-list (word-text-settings t))] #:when (equal? key (if (pair? (third p)) (car (third p)) (third p)))) (cons (substring s (first p) (second p)) (fourth p))))
+
+(test-case "letters, headings, lists and a table"
+  (define t (read "report.doc"))
+  (check-true (string-prefix? (word-text-string t) "Quarterly report\nPlain, bold, italic and accents: \u00E9 \u00FC \u00F1 \u20AC \u201Cquotes\u201D \u65E5\u672C\u8A9E \u03A9\u03BB.\nNumbers\nFirst point\n"))
+  (check-equal? (having t 'heading) '(("Quarterly report" . 1) ("Numbers" . 2)))
+  (check-equal? (having t 'italic) '(("italic" . #t)))
+  (check-equal? (map (lambda (n) (third (cdr n))) (having t 'word-number)) '("\u2022" "\u2022" "1." "2."))
+  (check-equal? (length (filter (lambda (e) (eq? (cdr e) 'row)) (having t 'ends))) 3)
+  (check-false (string-contains? (word-text-string t) "Header text")))
+
+(test-case "a file that macOS wrote, with letters that take two places"
+  (check-regexp-match #rx"^The title\nPlain, bold, italic, under and a link[.] Caf\u00E9 \u4F60\u597D \U1F600[.]\n" (word-text-string (read "macos.doc"))))
+
+(test-case "links, notes, comments, tracked changes and hidden words"
+  (define t (read "rich.doc"))
+  (define s (word-text-string t))
+  (check-equal? (having t 'link) '(("web link" . "https://example.com/page") ("mail link" . "mailto:someone@example.com")))
+  (check-false (string-contains? s "HYPERLINK"))
+  (check-equal? (map (lambda (c) (list (car c) (cadr c) (cadddr c))) (having t 'comment))
+                '(("t" "Alex Example" "Comment at a point.") ("one on several words" "Robin Sample" "Comment on several words.")))
+  (check-equal? (map car (having t 'inserted)) '("inserted words "))
+  (check-equal? (map car (having t 'deleted)) '("removed words"))
+  (check-true (string-contains? s "Symbol: \u263A."))
+  (check-false (string-contains? s "Footnote one")))
+
+(test-case "what a copy keeps that the text does not show"
+  (define parts (doc->docx (bytes-of "rich.doc")))
+  (define (part name) (bytes->string/utf-8 (package-ref (read-package parts) name)))
+  (check-regexp-match #rx"Sample header" (part "word/header.xml"))
+  (check-regexp-match #rx"<w:instrText[^>]*> PAGE </w:instrText>" (part "word/footer.xml"))
+  (check-regexp-match #rx"Footnote one[.]" (part "word/footnotes.xml"))
+  (check-regexp-match #rx"<w:vanish/>" (part "word/document.xml")))
+
+(test-case "files that cannot be read say why"
+  (define (says rx bytes) (check-regexp-match rx (doc->docx bytes)))
+  (says #rx"password" (bytes-of "secret.doc"))
+  (says #rx"[.]rtf" #"{\\rtf1 hello}")
+  (says #rx"[.]html" #"<html><body>Hello</body></html>")
+  (says #rx"not a Word document" #"plain words")
+  (says #rx"not a Word document" (write-compound '(("Workbook" . #"abc"))))
+  (says #rx"password" (write-compound '(("EncryptedPackage" . #"abc") ("EncryptionInfo" . #"abc"))))
+  (define old (make-bytes 2048 0))
+  (bytes-copy! old 0 (bytes #xDC #xA5 #x68 0))
+  (says #rx"before Word 97" (write-compound (list (cons "WordDocument" old))))
+  (check-equal? (doc->docx #"PK\3\4rest") #"PK\3\4rest"))
+
+(test-case "a damaged file is a sentence or a document, soon"
+  (define good (bytes-of "rich.doc"))
+  (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+    (random-seed 608)
+    (for ([_ (in-range 400)])
+      (define bad (bytes-copy good))
+      (for ([_ (in-range 12)]) (bytes-set! bad (+ 512 (random (- (bytes-length bad) 512))) (random 256)))
+      (define from (current-inexact-milliseconds))
+      (define made (with-handlers ([exn:fail? exn-message]) (doc->docx bad)))
+      (check-true (or (string? made) (bytes? made)))
+      (check-true (< (- (current-inexact-milliseconds) from) 3000))
+      (when (bytes? made) (check-not-exn (lambda () (docx->text (open-docx made))))))))
