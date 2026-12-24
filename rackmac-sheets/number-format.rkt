@@ -12,6 +12,7 @@
   [general-format number-format?]
   [date-and-time-format number-format?]
   [date-format? (-> number-format? boolean?)]
+  [day-first? (-> number-format? boolean?)]                    ; whether it shows the day before the month
   [percent-format? (-> number-format? boolean?)]
   [text-format? (-> number-format? boolean?)]                  ; one that shows what is typed as it is, @
   ;; The text, and the colour that the section asks for, as "#rrggbb", or #f.
@@ -112,6 +113,10 @@
 (define (take-up-to n l) (if (> (length l) n) (take l n) l))
 (define (date-format? f) (eq? (section-for (first (number-format-sections f))) 'date))
 
+(define (day-first? f)
+  (define letters (for/list ([t (in-list (section-tokens (first (number-format-sections f))))] #:when (date? t)) (char-downcase (date-letter t))))
+  (define-values (d m) (values (index-of letters #\d) (index-of letters #\m)))
+  (and d m (< d m)))
 (define (percent-format? f) (let ([s (first (number-format-sections f))]) (and (eq? (section-for s) 'number) (memq 'percent (section-tokens s)) #t)))
 (define (text-format? f) (and (number-format-text f) (equal? (number-format-sections f) (list (parse-section "General")))))
 

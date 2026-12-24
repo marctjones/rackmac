@@ -8,12 +8,23 @@
  (contract-out
   [separator-of (->* (string?) (#:tabs? boolean?) char?)]      ; guessed from the first rows; tabs?: whether the file's name says tab
   [csv->sheet (->* (string?) (#:tabs? boolean? #:name string? #:most-cells exact-positive-integer?) sheet?)]
+  [sheet->csv (-> sheet? string?)]                             ; what shows, with commas
   [number-like? (-> string? boolean?)]
   [typed-in-csv (-> sheet? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)) sheet?)]      ; with other texts in these cells
   ;; Calls field! with row, column, where the field's text is from and to, whether it is in quotes, and where it all is, the quotes too, from and
   ;; to; until that gives #f.
   [scan (-> string? char? procedure? void?)]
   [field-text (-> string? exact-nonnegative-integer? exact-nonnegative-integer? boolean? string?)]))      ; given the first three of those
+
+(define (sheet->csv s)
+  (define out (open-output-string))
+  (for ([r (in-range (sheet-rows s))])
+    (for ([c (in-range (sheet-columns s))])
+      (define text (cell-text s r c))
+      (unless (zero? c) (write-char #\, out))
+      (write-string (if (regexp-match? #rx"[,\"\r\n]|^ | $" text) (string-append "\"" (regexp-replace* #rx"\"" text "\"\"") "\"") text) out))
+    (write-string "\r\n" out))
+  (get-output-string out))
 
 (define (scan text separator field!)
   (define n (string-length text))

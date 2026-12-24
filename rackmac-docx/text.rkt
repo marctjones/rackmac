@@ -18,6 +18,8 @@
 ;;   word-hidden word-moved           #t
 ;;   word-field                       the field's instruction, on its result
 ;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
+;;   word-was                         (list author time changed): a tracked change of the formatting. changed: a list of (key . value) with what each of
+;;                                    these properties was where it was another, #f for none; on a paragraph's break, of the break's own letters
 ;;   (comment . id)                   (list author time words parent done?); parent: the id of the comment that it answers, or #f
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
@@ -33,8 +35,11 @@
 ;;   word-style                       the style's id
 ;;   word-spacing                     (list before after), twips or #f: the space round it that was chosen by hand since the file was read. The reader never says it
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
+;;   word-paragraph-was               as word-was, of the paragraph's style, number, alignment, indents and space. A number is (list list-id level)
 ;;   word-next                        what the break of a new paragraph after this one says, as a list of pairs, when its style asks for another style
 ;;   word-outline                     the paragraph's heading level, also where it has no words to be a 'heading
+;; What the reader never says, for write.rkt: word-restored and word-paragraph-restored, #t where the change that the file has of the letters or of the
+;; paragraph was rejected. The file then gets back what it says was there, also what this text knows nothing of.
 ;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
 ;; Of one whose rows and columns can be changed (tables.rkt), what each of them is in the file, counted from 0. On the table's break:
 ;;   word-table                       which of the body's tables, or 'new
@@ -50,7 +55,7 @@
           [docx->text (-> docx? word-text?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
           [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
-         run-properties alignment highlights with-a-paragraph       ; for write.rkt
+         run-properties alignment highlights with-a-paragraph letter-keys       ; for write.rkt
          numbered-tables table-widths table-columns place-cells (struct-out placed))      ; for tables.rkt
 
 (struct word-text (string settings) #:transparent)
@@ -109,6 +114,17 @@
         "darkGray" "#808080" "lightGray" "#c0c0c0" "black" "#000000" "white" "#ffffff"))
 
 (define (given . pairs) (filter cdr pairs))
+
+;; What was another before: (key . value) for each key whose value differs, with the old one.
+(define (changed-from now old keys #:same? [same? equal?])
+  (define (its pairs key) (let ([p (assq key pairs)]) (and p (cdr p))))
+  (for/list ([key (in-list keys)] #:unless (same? (its now key) (its old key))) (cons key (its old key))))
+(define letter-keys '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
+(define paragraph-keys '(word-style align indent-start indent-end indent-first space-before space-after list-level word-number
+                         word-shading word-borders word-line-spacing word-tabs))
+(define (change-in properties name) (and properties (x-kid properties name)))
+;; The properties that a w:rPrChange or a w:pPrChange says were there.
+(define (old-properties change name) (or (x-kid change name) (x name '() '())))
 
 ;; A run's formatting (styles.rkt) as properties. Word's own size and font stand where a file names none.
 (define (run-properties h)
@@ -307,6 +323,33 @@
     (hash-ref! run-memo (list table-style (val-of (para-ppr p) 'w:pStyle) rpr)
                (lambda () (run-properties (run-format f p (run '() rpr '()) #:table-style table-style)))))
 
+  ;; (word-was . value) in a list, for a run whose formatting was changed, or nothing.
+  (define (letters-were p rpr table-style)
+    (define change (change-in rpr 'w:rPrChange))
+    (if change
+        (list (cons 'word-was
+                    (list (x-attr change 'w:author) (x-attr change 'w:date)
+                          (changed-from (run-properties-of p rpr table-style) (run-properties-of p (old-properties change 'w:rPr) table-style) letter-keys))))
+        '()))
+  ;; The same of paragraphs, by their w:pPr. Read together, as each reading looks at all styles.
+  (define (paragraphs-were pprs)
+    (define (bare e) (x 'w:pPr '() (filter (lambda (k) (not (and (x? k) (memq (x-name k) '(w:rPr w:sectPr w:pPrChange))))) (x-kids e))))
+    (define looks
+      (if (null? pprs)
+          '()
+          (map car (paragraph-looks d (append* (for/list ([e (in-list pprs)]) (list (bare e) (bare (old-properties (change-in e 'w:pPrChange) 'w:pPr))))) #:next? #f))))
+    (define (number-only pairs) (map (lambda (p) (if (eq? (car p) 'word-number) (cons 'word-number (take (cdr p) 2)) p)) pairs))
+    (let loop ([pprs pprs] [looks looks] [found (hasheq)])
+      (cond [(null? pprs) found]
+            [else (define change (change-in (first pprs) 'w:pPrChange))
+                  (loop (rest pprs) (cddr looks)
+                        (hash-set found (first pprs) (list (x-attr change 'w:author) (x-attr change 'w:date)
+                                                           (changed-from (number-only (first looks)) (number-only (second looks)) paragraph-keys))))])))
+  (define known-changes (paragraphs-were (for*/list ([p (in-list (all-paragraphs (docx-body d)))] #:when (change-in (para-ppr p) 'w:pPrChange)) (para-ppr p))))
+  (define (paragraph-was p)
+    (define ppr (para-ppr p))
+    (and (change-in ppr 'w:pPrChange) (or (hash-ref known-changes ppr #f) (hash-ref (paragraphs-were (list ppr)) ppr))))
+
   ;; ---- comments and notes
 
   (define (comment-mark! e)
@@ -376,6 +419,8 @@
          (when (and whole? (null? fields) (hash-ref own p #f) (= (- at paragraph-from) (paragraph-length p))) (say! 'word-paragraph (para-id p)))
          (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
          (say! 'ends ends)
+         (say! 'word-paragraph-was (paragraph-was p))
+         (put-all! b at (add1 at) (letters-were p mark-rpr table-style))
          (for ([m (in-list (if mark-rpr (x-elements mark-rpr) '()))]) (revised! at (add1 at) (x-name m) (x-attr m 'w:author) (x-attr m 'w:date)))
          (put-all! b at (add1 at) on-break)]
         [else (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
@@ -435,7 +480,7 @@
       (for ([i (in-list kids)])
         (cond
           [(run? i)
-           (define properties (run-properties-of p (run-rpr i) table-style))
+           (define properties (append (letters-were p (run-rpr i) table-style) (run-properties-of p (run-rpr i) table-style)))
            (for ([e (in-list (run-items i))] #:when (x? e)) (item! e properties around))]
           [(rev? i) (inlines! (rev-kids i) (append (revision (rev-kind i) (rev-author i) (rev-date i)) around))]
           [(wrap? i)

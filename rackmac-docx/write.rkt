@@ -8,8 +8,9 @@
 ;;   tables               their rows and columns, and new ones (tables.rkt)
 ;;   the words            paragraphs are told apart by 'word-paragraph, and words within them by a shortest edit script
 ;;   links                put on words and taken off
-;;   paragraphs           their style, number, alignment and the space round them
-;;   characters           their formatting
+;;   answers              tracked changes of formatting that the text has no longer: gone, or with what was there before (revision-changes.rkt)
+;;   paragraphs           their style, number, alignment and the space round them, and what these were where that is tracked
+;;   characters           what their formatting was where that is tracked, and then their formatting
 ;;   changes              which of them are tracked as inserted or deleted, and whether further ones are to be (revision-changes.rkt)
 ;;   comments             new ones, answers, changed ones and those that are gone (comment-changes.rkt)
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
@@ -33,7 +34,7 @@
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
         (define first-read (read-in (docx->text d)))
-        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-paragraphs with-characters with-revisions with-tracking))])
+        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-answers with-paragraphs with-old-letters with-characters with-revisions with-tracking))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
                 [else (define its (read-in (docx->text next)))
@@ -95,12 +96,12 @@
      (define-values (inserted deleted) (values (places (content-by-key want) 'inserted) (places (content-by-key want) 'deleted)))
      (define (state-at i) (list (hash-ref inserted i #f) (hash-ref deleted i #f)))
      (define rows (places (content-by-key now) 'word-row))
-     (define-values (in-paragraphs plain-rows)
-       (for/fold ([in-paragraphs (hash)] [plain-rows '()]) ([l (in-list (content-lines now))])
+     (define-values (in-paragraphs in-rows)
+       (for/fold ([in-paragraphs (hash)] [in-rows '()]) ([l (in-list (content-lines now))])
          (define stretches (stretches-of changed state-at (line-from l) (line-at l)))
          (define break? (hash-ref changed (line-at l) #f))
          (cond
-           [(and (null? stretches) (not break?)) (values in-paragraphs plain-rows)]
+           [(and (null? stretches) (not break?)) (values in-paragraphs in-rows)]
            [(line-id l)
             (values (hash-set in-paragraphs (line-id l)
                               (lambda (p)
@@ -109,12 +110,12 @@
                                     (with-state kids (- (first s) (line-from l)) (- (second s) (line-from l)) (first (third s)) (second (third s)))))
                                 (define p1 (struct-copy para p [kids with-letters]))
                                 (if break? (apply with-break-state p1 (state-at (line-at l))) p1)))
-                    plain-rows)]
-           [(and (null? stretches) (hash-ref rows (line-at l) #f) (equal? (state-at (line-at l)) '(#f #f)))
-            (values in-paragraphs (cons (hash-ref rows (line-at l)) plain-rows))]
+                    in-rows)]
+           [(and (null? stretches) (hash-ref rows (line-at l) #f))
+            (values in-paragraphs (cons (append (hash-ref rows (line-at l)) (state-at (line-at l))) in-rows))]
            [else (cannot-write "a tracked change was made in a part that is only shown")])))
      (without-idle-moves
-      (for/fold ([d (with-each d in-paragraphs)]) ([r (in-list plain-rows)]) (with-plain-row d (first r) (second r))))]))
+      (for/fold ([d (with-each d in-paragraphs)]) ([r (in-list in-rows)]) (apply with-row-state d r)))]))
 ;; (list from to state) for each stretch of from..to that is changed and is to have one state.
 (define (stretches-of changed state-at from to)
   (for/fold ([found '()] #:result (reverse found)) ([i (in-range from to)] #:when (hash-ref changed i #f))
@@ -122,6 +123,76 @@
     (if (and (pair? found) (= (second (first found)) i) (equal? (third (first found)) state))
         (cons (list (first (first found)) (add1 i) state) (rest found))
         (cons (list i (add1 i) state) found))))
+
+;; ---- tracked changes of formatting ------------------------------------------------------------------------
+
+;; Two are one change when the same person made them at the same time: what the file says was there before then stays as it is.
+(define (same-change? a b) (if (and a b) (equal? (take a 2) (take b 2)) (not (or a b))))
+;; Where one of the two has a change of this key that the other has not: place -> (cons its value in now, its value in want), #f for none.
+(define (changes-apart now want key)
+  (define-values (a b) (values (hash-ref (content-by-key now) key '()) (hash-ref (content-by-key want) key '())))
+  (if (and (null? a) (null? b))
+      (hasheqv)
+      (let ([was (places (content-by-key now) key)] [is (places (content-by-key want) key)])
+        (for*/fold ([h (hasheqv)]) ([rs (in-list (list a b))] [r (in-list rs)] [i (in-range (first r) (second r))])
+          (define-values (x y) (values (hash-ref was i #f) (hash-ref is i #f)))
+          (if (same-change? x y) h (hash-set h i (cons x y)))))))
+
+(define (with-answers d now want)
+  (define (gone key restored)
+    (define back (places (content-by-key want) restored))
+    (for/hasheqv ([(i v) (in-hash (changes-apart now want key))] #:when (car v)) (values i (if (hash-ref back i #f) 'back 'final))))
+  (define-values (letters paragraphs) (values (gone 'word-was 'word-restored) (gone 'word-paragraph-was 'word-paragraph-restored)))
+  (if (and (hash-empty? letters) (hash-empty? paragraphs))
+      d
+      (with-each d
+        (for*/hash ([l (in-list (content-lines now))]
+                    [stretches (in-value (stretches-of letters (lambda (i) (hash-ref letters i)) (line-from l) (line-at l)))]
+                    [mark (in-value (hash-ref letters (line-at l) #f))]
+                    [paragraph (in-value (hash-ref paragraphs (line-at l) #f))]
+                    #:when (or (pair? stretches) mark paragraph))
+          (unless (line-id l) (cannot-write "a tracked change was made in a part that is only shown"))
+          (values (line-id l)
+                  (lambda (p)
+                    (define with-letters
+                      (for/fold ([kids (para-kids p)]) ([s (in-list stretches)])
+                        (map-runs-in-kids kids '() (- (first s) (line-from l)) (- (second s) (line-from l))
+                                          (lambda (r) (struct-copy run r [rpr (answered-rpr (run-rpr r) (eq? (third s) 'back))])))))
+                    (define p1 (struct-copy para p [kids with-letters]))
+                    (define p2 (if mark (answered-mark p1 (eq? mark 'back)) p1))
+                    (if paragraph (answered-paragraph p2 (eq? paragraph 'back)) p2)))))))
+
+;; Where the text has a change of letters that the document has not yet. Their formatting is still what it was when the file was read. What it was before
+;; the change is that with all that was done to it untracked since: the wanted one, but for what the change says.
+(define (with-old-letters d now want)
+  (define new (for/hasheqv ([(i v) (in-hash (changes-apart now want 'word-was))] #:when (cdr v)) (values i (cdr v))))
+  (cond
+    [(hash-empty? new) d]
+    [else
+     (define f (docx-formatting d))
+     (define in-table (places (content-by-key now) 'ends))
+     (define (here c) (for/list ([key (in-list letter-keys)])
+                        (for*/hasheqv ([r (in-list (hash-ref (content-by-key c) key '()))] [i (in-range (first r) (second r))] #:when (hash-ref new i #f)) (values i (third r)))))
+     (define-values (was is) (values (here now) (here want)))
+     (define (state-at i)
+       (define change (hash-ref new i))
+       (list change (for*/list ([(key a b) (in-parallel letter-keys was is)]
+                                [old (in-value (let ([said (assq key (third change))]) (if said (cdr said) (hash-ref b i #f))))]
+                                #:unless (equal? old (hash-ref a i #f)))
+                      (cons key old))))
+     (with-each d
+       (for*/hash ([l (in-list (content-lines now))]
+                   #:when (line-id l)
+                   [stretches (in-value (stretches-of new state-at (line-from l) (line-at l)))]
+                   #:when (pair? stretches))
+         (values (line-id l)
+                 (lambda (p)
+                   (for/fold ([p p]) ([s (in-list stretches)])
+                     (define-values (change adjusted) (apply values (third s)))
+                     (define (with-old r)
+                       (define old (for/fold ([r r]) ([a (in-list adjusted)]) (struct-copy run r [rpr (formatted f p r (car a) (cdr a) (hash-has-key? in-table (line-at l)))])))
+                       (struct-copy run r [rpr (changed-rpr (run-rpr r) (run-rpr old) (take change 2))]))
+                     (struct-copy para p [kids (map-runs-in-kids (para-kids p) '() (- (first s) (line-from l)) (- (second s) (line-from l)) with-old)]))))))]))
 
 (define (with-tracking d now want)
   (define (tracking? c) (pair? (hash-ref (content-by-key c) 'word-tracking '())))
@@ -342,11 +413,12 @@
 
 (define (with-paragraphs d0 now want)
   ;; the styles and lists that a command took from looks.rkt, if the file has them not
-  (define-values (d lists)
-    (with-definitions d0 (filter string? (remove-duplicates (map third (hash-ref (content-by-key want) 'word-style '()))))
-      (remove-duplicates (map (lambda (r) (first (third r))) (hash-ref (content-by-key want) 'word-number '())))))
+  (define new-changes (changes-apart now want 'word-paragraph-was))
+  (define (values-of key) (append (map third (hash-ref (content-by-key want) key '()))
+                                  (for*/list ([v (in-hash-values new-changes)] [old (in-value (and (cdr v) (assq key (third (cdr v)))))] #:when (and old (cdr old))) (cdr old))))
+  (define-values (d lists) (with-definitions d0 (filter string? (remove-duplicates (values-of 'word-style))) (remove-duplicates (map first (values-of 'word-number)))))
   (define f (docx-formatting d))
-  (define (its c) (for/list ([key (in-list '(word-style word-number align word-spacing))]) (places (content-by-key c) key)))
+  (define (its c) (for/list ([key (in-list paragraph-properties)]) (places (content-by-key c) key)))
   (define-values (was is) (values (its now) (its want)))
   (define (number-of v) (and v (list (first v) (second v))))
   (with-each d
@@ -354,15 +426,22 @@
                 #:when (line-id l)
                 [said (in-value (for/list ([h (in-list is)]) (hash-ref h (line-at l) #f)))]
                 [says (in-value (for/list ([h (in-list was)]) (hash-ref h (line-at l) #f)))]
-                #:unless (and (equal? (first said) (first says)) (equal? (number-of (second said)) (number-of (second says)))
+                [change (in-value (cdr (hash-ref new-changes (line-at l) '(#f . #f))))]
+                #:unless (and (not change) (equal? (first said) (first says)) (equal? (number-of (second said)) (number-of (second says)))
                               (equal? (third said) (third says)) (not (fourth said))))
+      (define (made p said)
+        ;; another style may bring a number or take one away, so with one the number is looked at too
+        (define same-style? (equal? (first said) (first says)))
+        (define p1 (if same-style? p (styled p (first said))))
+        (define p2 (if (and same-style? (equal? (number-of (second said)) (number-of (second says)))) p1 (numbered f p1 (number-of (second said)) lists)))
+        (spaced (aligned f p2 (third said)) (fourth said)))
       (values (line-id l)
               (lambda (p)
-                ;; another style may bring a number or take one away, so with one the number is looked at too
-                (define same-style? (equal? (first said) (first says)))
-                (define p1 (if same-style? p (styled p (first said))))
-                (define p2 (if (and same-style? (equal? (number-of (second said)) (number-of (second says)))) p1 (numbered f p1 (number-of (second said)) lists)))
-                (spaced (aligned f p2 (third said)) (fourth said)))))))
+                (define new (made p said))
+                (cond [change (define old (for/list ([v (in-list said)] [key (in-list paragraph-properties)]) (let ([was (assq key (third change))]) (if was (cdr was) v))))
+                              (changed-paragraph new (para-ppr (made p old)) (take change 2))]
+                      [else new]))))))
+(define paragraph-properties '(word-style word-number align word-spacing))
 
 (define (with-property p name value) (struct-copy para p [ppr (set-ppr-property (para-ppr p) name value)]))
 (define (styled p id) (with-property p 'w:pStyle id))
@@ -395,15 +474,13 @@
         [(equal? (its bare) wanted) bare]
         [else (with-property p 'w:jc (case wanted [(center) "center"] [(end) "right"] [(justify) "both"] [else "left"]))]))
 
-(define character-keys '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
-
 (define (with-characters d now want)
   (define f (docx-formatting d))
   (define in-table (places (content-by-key now) 'ends))
   (define lines (list->vector (content-lines now)))
   ;; id -> (list from to key value table?) each, in the paragraph's own places
   (define found
-    (for*/fold ([found (hash)]) ([key (in-list character-keys)] [r (in-list (differences now want key))])
+    (for*/fold ([found (hash)]) ([key (in-list letter-keys)] [r (in-list (differences now want key))])
       (let loop ([i (line-index lines (first r))] [found found])
         (define l (and (< i (vector-length lines)) (vector-ref lines i)))
         (cond

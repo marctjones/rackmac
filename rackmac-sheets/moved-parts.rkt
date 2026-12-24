@@ -32,7 +32,9 @@
     (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?(?:mergeCell|hyperlink|conditionalFormatting|dataValidation|ignoredError|protectedRange|sortState|autoFilter|comment|threadedComment|sortCondition))(?=\\s)[^>]*?\\s(?:ref|sqref)=\"#GONE\"[^>]*(?:(?<=/)>|>.*?</\\1>))"
                      marked #""))
   (define tidy (regexp-replace* #px#"\\s(?:ref|sqref|activeCell|topLeftCell)=\"#GONE\"" without #""))
-  (recounted (recounted tidy #"mergeCells" #"mergeCell") #"dataValidations" #"dataValidation"))
+  (define counted (recounted (recounted tidy #"mergeCells" #"mergeCell") #"dataValidations" #"dataValidation"))
+  ;; those without a count, which may not be empty either
+  (regexp-replace* #px#"<((?:[^:<> /]+:)?(?:hyperlinks|protectedRanges|ignoredErrors))(?:\\s[^>]*)?>\\s*</\\1>" counted #""))
 ;; A list's count, and no list when it is empty.
 (define (recounted bs list-name name)
   (regexp-replace (byte-pregexp (bytes-append #"(?s:(<(?:[^:<> /]+:)?" list-name #")((?:\\s[^>]*)?)>(.*?)</(?:[^:<> /]+:)?" list-name #">)")) bs

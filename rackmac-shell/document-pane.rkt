@@ -6,7 +6,7 @@
 ;; p is a document-pane (entries.rkt). Every other document that is a text goes to the text editor (text-pane.rkt). One that is a text and has
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
-(require racket/contract/base
+(require racket/contract/base racket/treelist
          (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
          (only-in "../rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
@@ -127,8 +127,8 @@
                  (handed (lambda (name . arguments)
                            (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
-                           (with-handlers ([exn:fail? (lambda (e) (arrange! (message-change (make-message (exn-message e) #:level 'error))) 'failed)])
-                             (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))))))
+                           (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
+                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

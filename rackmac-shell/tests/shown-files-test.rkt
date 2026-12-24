@@ -8,7 +8,7 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
+         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
@@ -298,6 +298,22 @@
   (check-equal? (file->string (build-path at "Prices.csv")) "mine")
   (check-equal? (file->bytes (build-path at "Prices 2.csv")) #"Name,Price\nTea,3.50\n")
   (check-equal? (file->bytes (build-path at "setup.exe")) #"MZ\0\1")
+  (close-all!))
+
+(test-case "a message saved by Outlook reads as any other, and one inside it opens"
+  (define bytes
+    (message-file (list '(#x0037 "Plans") '(#x0042 "Ann") '(#x0065 "ann@example.com") '(#x3FDE (number . 65001)) '(#x1013 #"<p>Please <b>read</b></p><img src=\"https://track.example.com/a.png\">"))
+                  (person-of 0 1 "Bo" "bo@example.com") (attached-file 0 "Prices.csv" #"Name,Price\nTea,3.50\n") (attached-message 1 '((#x0037 "Earlier") (#x1000 "deep words")))))
+  (define view (opened "Plans.msg" bytes))
+  (for ([words '("Plans" "From: Ann <ann@example.com>" "To: Bo <bo@example.com>" "Prices.csv (" "Earlier.msg (" "Please read" "Pictures in the message are not shown")])
+    (check-true (string-contains? (text-in view) words) words))
+  (follow! view "Earlier.msg")
+  (settle!)
+  (check-regexp-match #rx"deep words" (text-in (last (open-views))))
+  (follow! view "Prices.csv")
+  (settle!)
+  (check-equal? (cell-text (computed (last (open-views)) 'csv-sheet) 1 0) "Tea")
+  (check-equal? (file->bytes (file "Plans.msg")) bytes)
   (close-all!))
 
 (test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"

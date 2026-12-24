@@ -43,3 +43,6 @@
   (check-false (search s "tea" #:from '(1 . 1)))
   (check-equal? (search s "tea" #:from '(0 . -1) #:case? #t) '(1 . 1))
   (check-equal? (search s "tea" #:from '(1 . 1) #:back? #t) '(0 . 0)))
+
+(test-case "a sheet as a new file has what shows, in quotes where it needs them"
+  (check-equal? (sheet->csv (csv->sheet "a;\"b, c\"\n\"say \"\"x\"\"\";007\n")) "a,\"b, c\"\r\n\"say \"\"x\"\"\",007\r\n"))

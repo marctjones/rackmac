@@ -2,7 +2,7 @@
 ;; Changing a workbook: what shows, what is written, and that all else of the file stays as it was. Workbooks are made here.
 (require racket/list racket/string rackunit "../main.rkt" "../../rackmac-docx/package.rkt" "../../rackmac-docx/xml.rkt" "build.rkt")
 
-(define styles "<cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"9\"/><xf numFmtId=\"4\" fontId=\"0\"><alignment horizontal=\"center\"/></xf></cellXfs>")
+(define styles "<fonts count=\"1\"><font><sz val=\"11\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><cellXfs count=\"3\"><xf numFmtId=\"0\"/><xf numFmtId=\"9\"/><xf numFmtId=\"4\" fontId=\"0\"><alignment horizontal=\"center\"/></xf></cellXfs>")
 (define (c place value #:s [s 0] #:f [f #f] #:t [t #f])
   (format "<c r=\"~a\"~a~a>~a~a</c>" place (if (zero? s) "" (format " s=\"~a\"" s)) (if t (format " t=\"~a\"" t) "") (if f (format "<f>~a</f>" f) "") (if value (format "<v>~a</v>" value) "")))
 (define (rows . all) (string-append "<sheetData>" (string-append* (for/list ([r (in-list all)] [n (in-naturals 1)]) (format "<row r=\"~a\" spans=\"1:4\">~a</row>" n (string-append* r)))) "</sheetData>"))
@@ -29,7 +29,7 @@
     (define-values (a b) (values (sheet-named again name) (sheet-named w name)))
     (for* ([r (in-range (sheet-rows a))] [c (in-range (sheet-columns a))])
       (check-equal? (cell-content a r c) (cell-content b r c))
-      (define (seen s) (let ([l (look-of s (cell-at s r c))]) (list (look-bold? l) (look-align l) (look-fill l))))
+      (define (seen s) (let ([l (look-of s (cell-at s r c))]) (list (and (look-bold? l) (not (string=? (cell-text s r c) ""))) (look-align l) (look-fill l))))
       (check-equal? (seen a) (seen b))))
   (define p (read-package (workbook-bytes w)))
   (for ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.](?:xml|rels)$" name)) (check-not-exn (lambda () (bytes->xdoc (package-ref p name))) name)))
@@ -77,6 +77,17 @@
   (check-exn #rx"cannot be read" (lambda () (after w '(cells ((6 0 "=SUM(A1"))))))
   (check-exn #rx"no sheet named Other" (lambda () (after w '(cells ((6 0 "=Other!A1")))))))
 
+(test-case "a day is read in the order in which its cell shows days, and with the names of months"
+  (define (typed-in code text)
+    (define w (after (book goods) (list 'look '((6 0 6 0)) (list 'format code)) (list 'cells (list (list 6 0 text)))))
+    (cell-text (sheet-named w "Goods") 6 0))
+  (check-equal? (typed-in "dd/mm/yyyy" "3/4/2026") "03/04/2026")
+  (check-equal? (typed-in "m/d/yyyy" "3/4/2026") "3/4/2026")
+  (check-equal? (typed-in "dd/mm/yyyy" "2026-04-03") "03/04/2026")
+  (check-equal? (typed-in "General" "3/4/2026") "3/4/2026" "without a format the month comes first")
+  (for ([t '("24 Dec 2026" "24-Dec-26" "December 24, 2026")]) (check-equal? (typed-in "yyyy-mm-dd" t) "2026-12-24"))
+  (check-equal? (typed-in "yyyy-mm-dd" "24 Dez 2026") "24 Dez 2026"))
+
 (test-case "a percent is typed as it shows"
   (define w (book (rows (list (c "A1" "1.5" #:s 1)))))
   (check-equal? (content w '(0 . 0)) "150%")
@@ -96,6 +107,18 @@
   (check-equal? (content now '(2 . 1)) "=A3*2")
   (check-false (regexp-match? #rx#"shared" (part-of now "xl/worksheets/s0.xml")))
   (check-saved now))
+
+(test-case "a shared formula stays shared while only its results change, or another of its cells is typed over"
+  (define shared "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">A1*2</f><v>2</v></c></row><row r=\"2\"><c r=\"A2\"><v>2</v></c><c r=\"B2\"><f t=\"shared\" si=\"0\"/><v>4</v></c></row><row r=\"3\"><c r=\"A3\"><v>3</v></c><c r=\"B3\"><f t=\"shared\" si=\"0\"/><v>6</v></c></row></sheetData>")
+  (define now (after (book shared) '(cells ((0 0 "5") (1 1 "none")))))
+  (check-equal? (table-of now) '(("5" "10") ("2" "none") ("3" "6")))
+  (define xml (part-of now "xl/worksheets/s0.xml"))
+  (check-regexp-match #rx#"<c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">A1[*]2</f><v>10</v></c>" xml)
+  (check-regexp-match #rx#"<row r=\"3\"><c r=\"A3\"><v>3</v></c><c r=\"B3\"><f t=\"shared\" si=\"0\"/><v>6</v></c></row>" xml)
+  (check-saved now)
+  (define moved (after now '(insert-rows 0 1)))
+  (check-equal? (table-of moved) '(("" "") ("5" "10") ("2" "none") ("3" "6")))
+  (check-saved moved))
 
 (test-case "rows put in and taken out, with all that names cells"
   (define more (string-append goods "<mergeCells count=\"2\"><mergeCell ref=\"A5:C5\"/><mergeCell ref=\"F3:G3\"/></mergeCells><conditionalFormatting sqref=\"B2:B4 C9\"><cfRule type=\"expression\" priority=\"1\"><formula>$C2&gt;3</formula></cfRule></conditionalFormatting>"
@@ -188,3 +211,30 @@
   (define w (workbook-changed (open-workbook (empty-workbook-bytes)) "Sheet1" '(cells ((0 0 "Date") (1 0 "2026-12-24") (1 1 "=A2+1")))))
   (check-equal? (table-of w "Sheet1") '(("Date" "") ("2026-12-24" "46381")))
   (check-saved w))
+
+(test-case "bold, a fill and a number format, of cells that have something and of others"
+  (define w (book goods))
+  (define (look-in w r c) (let ([s (sheet-named w "Goods")]) (look-at s r c (cell-at s r c))))
+  (define bold (after w '(look ((0 0 0 3)) (bold #t))))
+  (check-true (for/and ([c 4]) (look-bold? (look-in bold 0 c))))
+  (check-false (look-bold? (look-in bold 1 0)))
+  (check-saved bold)
+  (check-false (look-bold? (look-in (after bold '(look ((0 0 0 0)) (bold #f))) 0 0)))
+  (define filled (after bold '(look ((0 0 1 1)) (fill "#ffff00")) '(look ((1 1 2 1)) (format "0%"))))
+  (check-equal? (list (look-fill (look-in filled 0 0)) (look-bold? (look-in filled 0 0)) (look-align (look-in filled 1 1))) '("#ffff00" #t center))
+  (check-equal? (cell-text (sheet-named filled "Goods") 1 1) "350%")
+  (check-saved filled)
+  (check-false (look-fill (look-in (after filled '(look ((0 0 0 0)) (fill #f))) 0 0))))
+
+(test-case "a new sheet, that others' formulas can use"
+  (define w (after (book goods) '(add-sheet "Next & last")))
+  (check-equal? (workbook-names w) '("Goods" "Next & last"))
+  (define now (after (workbook-changed w "Next & last" '(cells ((0 0 "4") (1 0 "=A1+Goods!C2")))) '(cells ((6 0 "='Next & last'!A2")))))
+  (check-equal? (table-of now "Next & last") '(("4") ("14")))
+  (check-equal? (cell-text (sheet-named now "Goods") 6 0) "14")
+  (check-saved now)
+  (check-saved w)
+  (define linked (book (string-append goods "<hyperlinks><hyperlink ref=\"A2\" location=\"Goods!A1\"/></hyperlinks>")))
+  (check-false (regexp-match? #rx#"hyperlink" (part-of (after linked '(delete-rows ((1 . 1)))) "xl/worksheets/s0.xml")) "no empty list is left")
+  (check-exn #rx"already a sheet" (lambda () (after w '(add-sheet "goods"))))
+  (check-exn #rx"31 characters" (lambda () (after w '(add-sheet "a/b")))))

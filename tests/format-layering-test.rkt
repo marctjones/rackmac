@@ -23,7 +23,8 @@
     ;; the new core (docs/KERNEL.md §1); rackmac-kernel/tests/layering-test.rkt holds the order of its modules
     ("rackmac-kernel"   ("base" "rally-text") ())
     ("rackmac-docx"     ("base") ())
-    ("rackmac-mail"     ("base") ())
+    ("rackmac-compound" ("base") ())
+    ("rackmac-mail"     ("base" "rackmac-compound") ())
     ("rackmac-sheets"   ("base" "rackmac-docx") ())
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer

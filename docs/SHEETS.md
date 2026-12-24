@@ -1,12 +1,13 @@
-# CSV and Excel files: how they are shown, and in which steps
+# CSV and Excel files: how they are shown and changed, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `ff3bd3f`). What is decided is in [FORMATS.md](FORMATS.md) and [DECISIONS.md](DECISIONS.md): readers first, good
-and not perfect, only what offices use, in Racket, without another program. The choices below are Claude's; Marc can overrule any of them. Section 6 says what is done and what nobody has tried._
+and not perfect, only what offices use, in Racket, without another program. The choices below are Claude's; Marc can overrule any of them. Section 7 says what is done and what nobody has tried._
 
 ## 1. What it is
 
 A `.csv`, `.tsv` or `.xlsx` opens as a table: letters across the top, numbers down the side, a line above it with the whole content of the chosen cell. An Excel file has its sheets
-as tabs below. The person can select, copy and find. Nothing in the table can be changed yet, and a file that was not changed is never rewritten.
+as tabs below. The person can select, copy and find, type in cells, add, delete and move rows and columns, sort, filter, fill, paste and replace. Every action is one step of Undo. A file that was not
+changed is never rewritten, and in one that was, what was not touched stays as it is written.
 
 ## 2. The choices
 
@@ -39,31 +40,55 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 | Every visible sheet, in the file's order | Pictures and drawings; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
 | Text, numbers, yes and no, errors; dates in both of Excel's calendars | Conditional formatting |
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
-| A formula's result as it was saved. The formula itself is in the line above the table | |
+| A formula's result as it was saved, worked out again when a cell that it uses changes. The formula itself is in the line above the table | |
 | Bold, italic, underline, strike, size, colour, fill, alignment, wrapped text | |
 | Column widths, row heights, merged cells, frozen rows; hidden rows and columns stay hidden | |
 
-Left out in silence, since they change no value: comments, data validation, print settings, macros (which are never run), filters' arrows. What waits for Rally is in section 5.
+When a sheet is changed, all of these stay in the file, shown or not.
 
-## 4. Limits for hostile files (#861)
+Left out in silence, since they change no value: comments, data validation, print settings, macros (which are never run), filters' arrows. What waits for Rally is in section 6.
+
+## 4. How a file is changed
+
+**1. A change is plain data** (`rackmac-sheets/changes.rkt`), the same for both kinds of file: these cells with these texts, these rows gone, this order of rows. `actions.rkt` makes them of what is selected, and knows nothing of files.
+
+**2. In a CSV file it becomes the smallest edits of the text** (`csv-edit.rkt`), so the quotes, separators and line ends of all else stay, and Undo is that of every text.
+
+**3. An Excel document is the bytes of its file and its changes since.** Each change is written into the XML of the rows it is about and into what else names cells: formulas on every sheet, names, merged cells, tables, conditions, lists,
+comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.rkt`, `moved-parts.rkt`). Saving puts those parts in place of the old ones and leaves every other part byte for byte. Undo is the document of before.
+
+- *Rejected:* writing a new workbook from what Rackmac understands. It would lose what Rackmac does not know.
+
+**4. Formulas are worked out again for the cells that hang on a change** (`calculate.rkt`, about 150 functions). One that cannot be shows **?**, never its old value, and is saved without a value. The file asks Excel to work everything out when it opens it.
+
+**5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet, a part of an array formula, sorting over merged cells, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
+
+**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written.
+
+**7. A cell opens for typing with what it shows**, and a cell with a formula does not open, since its result would take the formula's place. To replace one, clear it first. Rally 0.12 lets a cell open with another
+text than it shows (rally #481); then both open with what they hold.
+
+**8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
+
+## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
 says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file and an old `.xls` are refused with a sentence.
 
-## 5. What Rally 0.11 does not draw
+## 6. What Rally 0.11 does not draw
 
 Read in `grid-source.rkt` and `grid-view.rkt`, not tried: **borders of cells**, **a long text running on over the empty cells beside it**, and frozen columns (rally #478). The first two matter for how close a
 sheet looks to Excel, and are reported to Rally's project. The reader has the borders already.
 
-## 6. The steps, and where the work stands
+## 7. The steps, and where the work stands
 
 | | Step | What Marc sees | |
 |---|---|---|---|
 | 1 | The library's table and CSV reader, the door `document-view`, the part with its table | **Opens a CSV file as a table**; selects, copies, finds; Show as Text | In `develop`, not tried |
 | 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results | In `develop`, not tried |
 | 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel | |
-| 4 | Typing in a CSV cell, which edits the text | | |
-| 5 | Typing in an Excel cell and saving, with every untouched part of the file as it was; then formulas (#735) | | |
+| 4 | Changing a CSV file in its table (#960) | **Corrects a colleague's list**: types, sorts, filters, fills, pastes, saves | In `develop`, tests pass, not tried |
+| 5 | The same in an Excel file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | In `develop`, tests pass, not tried |
 
 On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. The reader's tests, in `rackmac-sheets/tests/`, pass since the same day, on
 files made up for them and none from Excel. **Nobody has opened a file in the window**, and no time or memory was measured, so how a large
@@ -71,3 +96,8 @@ file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CS
 an Excel file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
 
 Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
+
+Time, first measured on 2026-12-24 on Marc's Mac while other work ran, without a window: in a made-up sheet of 50,000 rows with a formula in each, reading takes 0.6 to 1.1 seconds, the first change 0.7 to 1.1, each one after
+it 0.1 to 0.3, a row put in at the top 3 to 7, and writing the file 0.6 to 1.2.
+
+**No file that was saved here has been opened in Excel**, and no file that Excel wrote has been changed here: the tests read a saved file again with Rackmac's own reader.
