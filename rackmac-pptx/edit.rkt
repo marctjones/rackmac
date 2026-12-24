@@ -155,7 +155,7 @@
 (define (free-name f name)
   (define-values (stem end) (let ([m (regexp-match #px"^(.*?)[0-9]*([.][^./]*)?$" name)]) (values (cadr m) (or (caddr m) ""))))
   (define rx (pregexp (string-append "^" (regexp-quote (part-key stem)) "([0-9]{1,9})" (regexp-quote (part-key end)) "$")))
-  (define highest (for/fold ([n 0]) ([other (in-list (office-names f))]) (let ([m (regexp-match rx (part-key other))]) (if m (max n (string->number (cadr m))) n))))
+  (define highest (for/fold ([n 0]) ([other (in-list (office-part-names f))]) (let ([m (regexp-match rx (part-key other))]) (if m (max n (string->number (cadr m))) n))))
   (string-append stem (number->string (add1 highest)) end))
 
 (define types-name "[Content_Types].xml")

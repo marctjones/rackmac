@@ -59,7 +59,7 @@
 
 (define p (open-presentation deck))
 (define (slide-name n) (part (format "slides/slide~a.xml" n)))
-(define (names q) (sort (office-names (presentation-office q)) string<?))
+(define (names q) (sort (office-part-names (presentation-office q)) string<?))
 (define (bytes-of q name) (office-part (presentation-office q) name 10000000))
 (define (tree q name) (office-tree (presentation-office q) name))
 (define (deck-of q) (slides-view-deck (read-presentation q)))

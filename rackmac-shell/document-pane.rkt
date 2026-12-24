@@ -109,13 +109,13 @@
                  (signal-map (last-of document-record-value) record #:equal? eq?)
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
                  (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
+                 (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
+                 (handed attach!)
                  (handed (lambda (name . arguments)
                            (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
                            (with-handlers ([exn:fail? (lambda (e) (arrange! (message-change (make-message (exn-message e) #:level 'error))) 'failed)])
-                             (apply run-from-window! view name #:source 'key arguments))))
-                 (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
-                 (handed attach!)))
+                             (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

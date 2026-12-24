@@ -12,7 +12,7 @@
   [refuse-file (-> string? none/c)]                                            ; "This file cannot be opened: " and why
   ;; The same file with other parts: name -> bytes, or #f for one that is taken out. Later ones go over those of before.
   [office-file-with (-> office-file? (hash/c string? (or/c bytes? #f)) office-file?)]
-  [office-names (-> office-file? (listof string?))]                            ; of all its parts, as they are written
+  [office-part-names (-> office-file? (listof string?))]                            ; of all its parts, as they are written
   [part-key (-> string? string?)]                                              ; the same for every way to write one name
   [relations-name (-> string? string?)]                                        ; of the part that says what a part refers to
   [resolve-target (-> string? string? string?)]                                ; what a target in a part's relations names
@@ -46,7 +46,7 @@
   (office-file in directory names (hash)))
 (define (office-file-with f parts)
   (struct-copy office-file f [changes (for/fold ([all (office-file-changes f)]) ([(name b) (in-hash parts)]) (hash-set all (part-key name) (and b (cons name b))))]))
-(define (office-names f)
+(define (office-part-names f)
   (define changes (office-file-changes f))
   (append (for/list ([(key e) (in-hash (office-file-names f))] #:unless (hash-has-key? changes key)) (bytes->string/utf-8 e #\?))
           (for/list ([c (in-hash-values changes)] #:when c) (car c))))

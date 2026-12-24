@@ -19,7 +19,8 @@
 (define (workbook-of sheets #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:more [more '()])
   (define ids (for/list ([i (in-range (length sheets))]) (format "s~a" i)))
   (zip (append
-        (list (cons "_rels/.rels" (relations '("r" "officeDocument" "xl/workbook.xml")))
+        (list (cons "[Content_Types].xml" "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"xml\" ContentType=\"application/xml\"/></Types>")
+              (cons "_rels/.rels" (relations '("r" "officeDocument" "xl/workbook.xml")))
               (cons "xl/workbook.xml"
                     (format "<workbook xmlns=\"~a\" xmlns:r=\"~a\">~a<sheets>~a</sheets></workbook>" main office about
                             (string-append* (for/list ([s (in-list sheets)] [id (in-list ids)] [n (in-naturals 1)])

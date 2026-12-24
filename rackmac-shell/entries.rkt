@@ -38,8 +38,8 @@
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [zoom! (-> real? any)] [attach! (-> any/c any)])]
   [struct document-pane
-    ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [commands! (-> (hash/c symbol? (-> any) #:immutable #t) any)]
-     [attach! (-> any/c any)])]
+    ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
+     [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
@@ -155,10 +155,11 @@
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
-;; takes, or #f. run!: runs a command that the same part registered, given its name and its arguments, as the
-;; person's own act: a change to the document is one. It gives 'done, 'running when it takes longer, or what became of it, and the person is told why. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
-;; element that has the keyboard, once, for the keys and the menu there.
-(struct document-pane (view value derived chosen! run! commands! attach!))
+;; takes, or #f. commands!: the commands that the view does itself while it has the focus, such as find-in-text, by name. attach!: is given each
+;; element that has the keyboard, once, for the keys and the menu there. Copy, cut and paste can be among the commands too, and paste is given
+;; the clipboard's text. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
+;; what is chosen there; gives 'done, 'running when it takes longer, or what became of it, and the person is told why it failed.
+(struct document-pane (view value derived chosen! commands! attach! run!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 

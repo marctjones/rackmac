@@ -12,9 +12,13 @@
   [general-format number-format?]
   [date-and-time-format number-format?]
   [date-format? (-> number-format? boolean?)]
+  [percent-format? (-> number-format? boolean?)]
+  [text-format? (-> number-format? boolean?)]                  ; one that shows what is typed as it is, @
   ;; The text, and the colour that the section asks for, as "#rrggbb", or #f.
   [format-number (->* (number-format? real?) (#:date1904? boolean?) (values string? (or/c #f string?)))]
   [format-text (-> number-format? string? (values string? (or/c #f string?)))]
+  [day->date (-> exact-nonnegative-integer? boolean? (values exact-integer? exact-integer? exact-integer?))]      ; year, month and day of a date's number; since 1904?
+  [date->day (-> exact-integer? exact-integer? exact-integer? boolean? exact-integer?)]                         ; a month or a day too many goes on into the next
   [general-text (-> real? exact-positive-integer? string?)]))  ; with so many significant digits
 
 ;; for: 'date 'fraction 'number 'general 'text. test: a procedure of a number, or #f.
@@ -107,6 +111,9 @@
   (number-format (if (null? for-numbers) (list (parse-section "General")) for-numbers) its-text))
 (define (take-up-to n l) (if (> (length l) n) (take l n) l))
 (define (date-format? f) (eq? (section-for (first (number-format-sections f))) 'date))
+
+(define (percent-format? f) (let ([s (first (number-format-sections f))]) (and (eq? (section-for s) 'number) (memq 'percent (section-tokens s)) #t)))
+(define (text-format? f) (and (number-format-text f) (equal? (number-format-sections f) (list (parse-section "General")))))
 
 (define general-format (parse-number-format "General"))
 (define date-and-time-format (parse-number-format "yyyy-mm-dd hh:mm:ss"))
@@ -369,6 +376,18 @@
         [(= day 60) (values 1900 2 29)]
         [(zero? day) (values 1900 1 0)]
         [else (from-epoch (- day (if (< day 60) 25568 25569)))]))
+;; Back from it. A month after the twelfth is one of the next year, and so on.
+(define (date->day year month day date1904?)
+  (define-values (y m) (let ([all (+ (* 12 year) (sub1 month))]) (values (floor (/ all 12)) (add1 (modulo all 12)))))
+  (define epoch (+ (to-epoch y m) (sub1 day)))
+  (cond [date1904? (+ epoch 24107)] [(>= (+ epoch 25569) 61) (+ epoch 25569)] [else (+ epoch 25568)]))
+(define (day->date day date1904?) (civil day date1904?))
+(define (to-epoch year month)      ; of the month's first day
+  (define y (if (<= month 2) (sub1 year) year))
+  (define era (floor (/ y 400)))
+  (define of-era (- y (* era 400)))
+  (define of-year (quotient (+ (* 153 (if (> month 2) (- month 3) (+ month 9))) 2) 5))
+  (+ (* era 146097) (* of-era 365) (quotient of-era 4) (- (quotient of-era 100)) of-year -719468))
 ;; From days since 1970-01-01, in eras of 400 years that begin in March.
 (define (from-epoch days)
   (define z (+ days 719468))

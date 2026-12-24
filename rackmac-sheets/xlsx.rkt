@@ -1,24 +1,31 @@
 #lang racket/base
-;; Excel's workbooks, .xlsx and .xlsm (ECMA-376, part 1, chapter 18), as sheets (docs/SHEETS.md). Read only.
+;; Reads Excel's workbooks, .xlsx and .xlsm (ECMA-376, part 1, chapter 18), as sheets (docs/SHEETS.md). workbook.rkt has the workbook as a document.
 ;;
-;; open-workbook looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-sheets does the
-;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro, no formula, no link.
+;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
+;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
 (require racket/contract/base racket/list racket/string file/zip
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
+ max-large plain-characters
  (contract-out
-  [workbook? (-> any/c boolean?)]
-  [workbook-bytes (-> workbook? bytes?)]
-  [workbook-names (-> workbook? (listof string?))]       ; of the sheets that show
-  [open-workbook (-> bytes? workbook?)]                  ; or exn:fail:user
-  [read-sheets (->* (workbook?) (#:most-cells exact-positive-integer?) (listof sheet?))]
+  ;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet. shown?: whether it is not hidden.
+  [struct tab ([name string?] [path (or/c #f string?)] [kind (or/c 'chart 'sheet)] [shown? boolean?])]
+  [struct book-file ([file office-file?] [path string?] [relations hash?] [tabs (listof tab?)] [date1904? boolean?] [names hash?])]      ; names: as calculate.rkt has them
+  [open-book (->* (bytes?) ((hash/c string? (or/c #f bytes?))) book-file?)]          ; with other bytes for some parts; or exn:fail:user
+  ;; sheets: one for each tab, with rows and columns as the file counts them, hidden ones too. hidden: (cons rows columns) of each. whole?: whether all cells are there.
+  [struct contents ([sheets (vectorof sheet? #:flat? #t)] [hidden (vectorof pair? #:flat? #t)] [tables (listof table?)] [whole? boolean?])]
+  [read-contents (->* (book-file?) (#:most-cells exact-positive-integer?) contents?)]
+  [read-tab (-> book-file? tab? exact-integer? (values sheet? pair? exact-integer?))]          ; one of them again, with at most so many cells; and how many it has
+  [read-tables (-> book-file? (listof table?))]
+  [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
+  [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
+  [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
+  [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
   [empty-workbook-bytes (-> bytes?)]))
 
-;; tabs: of the sheets that show. Two are equal when their files are.
-(struct workbook (bytes tabs date1904?) #:transparent)
-;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet.
-(struct tab (name path kind) #:transparent)
-(define (workbook-names w) (map tab-name (workbook-tabs w)))
+(struct tab (name path kind shown?) #:transparent)
+(struct book-file (file path relations tabs date1904? names))
+(struct contents (sheets hidden tables whole?))
 
 ;; ---- the package ------------------------------------------------------------------------------------
 
@@ -30,52 +37,104 @@
 
 ;; ---- the workbook -----------------------------------------------------------------------------------
 
-(define (open-workbook bytes)
-  (define-values (_p _path root relations) (workbook-part bytes))
-  (define tabs
-    (for/list ([e (in-list (append-map (lambda (s) (named s "sheet")) (named root "sheets")))] [_ (in-range max-tabs)]
-               #:unless (member (x-attr e 'state "visible") '("hidden" "veryHidden")))
-      (define id (for/first ([a (in-list (list 'r:id 'id))] #:when (x-attr e a)) (x-attr e a)))
-      (define r (hash-ref relations (or id "") #f))
-      (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "chartsheet")) 'chart 'sheet))))
-  (when (null? tabs) (refuse-file "it has no sheets."))
-  (workbook (bytes->immutable-bytes bytes) tabs (for/or ([e (in-list (named root "workbookPr"))]) (true? (x-attr e 'date1904)))))
-(define (workbook-part bytes)
-  (define p (open-office-file bytes #:not-one not-one #:locked locked))
+(define (open-book bytes [others (hash)])
+  (define p (office-file-with (open-office-file bytes #:not-one not-one #:locked locked) others))
   (define path (or (relation-target (office-relations p "") "officeDocument") "xl/workbook.xml"))
   (define root (office-tree p path))
   (unless (and root (string=? (local-name root) "workbook")) (refuse-file not-one))
-  (values p path root (office-relations p path)))
+  (define relations (office-relations p path))
+  (define tabs
+    (for/list ([e (in-list (append-map (lambda (s) (named s "sheet")) (named root "sheets")))] [_ (in-range max-tabs)])
+      (define id (for/first ([a (in-list (list 'r:id 'id))] #:when (x-attr e a)) (x-attr e a)))
+      (define r (hash-ref relations (or id "") #f))
+      (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "chartsheet")) 'chart 'sheet)
+           (not (member (x-attr e 'state "visible") '("hidden" "veryHidden"))))))
+  (unless (ormap tab-shown? tabs) (refuse-file "it has no sheets."))
+  (define names
+    (for*/hash ([all (in-list (named root "definedNames"))] [e (in-list (named all "definedName"))])
+      (define of (x-attr e 'localSheetId))
+      (values (cons (string-foldcase (x-attr e 'name "")) (and of (read-number of))) (string->immutable-string (string-trim (x-text e))))))
+  (book-file p path relations tabs (for/or ([e (in-list (named root "workbookPr"))]) (true? (x-attr e 'date1904))) names))
 
-(define (read-sheets w #:most-cells [most 2000000])
-  (define-values (p _path _root relations) (workbook-part (workbook-bytes w)))
-  (define texts (read-texts (office-part p (relation-target relations "sharedStrings") max-large)))
-  (define theme (office-tree p (relation-target relations "theme")))
-  (define looks (read-looks (office-tree p (relation-target relations "styles")) theme))
-  (for/fold ([sheets '()] [left most] #:result (with-charts p w theme (reverse sheets))) ([t (in-list (workbook-tabs w))])
-    (define-values (made used)
-      (cond
-        [(eq? (tab-kind t) 'chart) (values (noted t looks) 0)]
-        [else
-         (with-handlers ([exn:fail:user? (lambda (e) (values (noted t looks (regexp-replace #rx"^This file cannot be opened: " (exn-message e) "This sheet cannot be shown: ")) 0))])
-           (define bytes (office-part p (tab-path t) max-large))
-           (if bytes
-               (read-sheet (tab-name t) bytes texts looks (workbook-date1904? w) left)
-               (values (noted t looks "This sheet is missing from the file.") 0)))]))
-    (values (cons made sheets) (- left used))))
+(define (read-contents b #:most-cells [most 2000000])
+  (define-values (texts looks) (texts-and-looks b))
+  (define-values (sheets hidden whole? _left)
+    (for/fold ([sheets '()] [hidden '()] [whole? #t] [left most]) ([t (in-list (book-file-tabs b))])
+      (define-values (s its used) (read-one b t texts looks left))
+      (values (cons s sheets) (cons its hidden) (and whole? (<= used left)) (max 0 (- left used)))))
+  (define made (contents (list->vector (reverse sheets)) (list->vector (reverse hidden)) (read-tables b) whole?))
+  ;; some programs write formulas without what they give
+  (define missing (for*/list ([(s i) (in-indexed (contents-sheets made))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (eq? (cell-value c) '?)) (list i (line-row l) (cell-column c))))
+  (if (null? missing) made (struct-copy contents made [sheets (with-values (contents-sheets made) (worked-out-again b made missing))])))
+(define (texts-and-looks b)
+  (define-values (p relations) (values (book-file-file b) (book-file-relations b)))
+  (values (read-texts (office-part p (relation-target relations "sharedStrings") max-large))
+          (read-looks (office-tree p (relation-target relations "styles")) (office-tree p (relation-target relations "theme")))))
+(define (read-tab b t most)
+  (define-values (texts looks) (texts-and-looks b))
+  (read-one b t texts looks most))
+;; The sheet, what is hidden in it, and how many cells it has: one more than most when not all were read.
+(define (read-one b t texts looks most)
+  (define nothing (cons (vector) (vector)))
+  (cond
+    [(eq? (tab-kind t) 'chart) (values (noted t looks) nothing 0)]
+    [else
+     (with-handlers ([exn:fail:user? (lambda (e) (values (noted t looks (regexp-replace #rx"^This file cannot be opened: " (exn-message e) "This sheet cannot be shown: ")) nothing 0))])
+       (define bytes (office-part (book-file-file b) (tab-path t) max-large))
+       (if bytes
+           (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
+           (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
   (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '()))
+
+(define (read-tables b)
+  (define p (book-file-file b))
+  (for*/list ([(t i) (in-indexed (book-file-tabs b))] #:when (and (tab-path t) (eq? (tab-kind t) 'sheet))
+              [r (in-hash-values (office-relations p (tab-path t)))] #:when (string=? (car r) "table")
+              [e (in-value (office-tree p (cdr r)))] #:when e
+              [m (in-value (regexp-match #rx"^([^:]+):?(.*)$" (x-attr e 'ref "")))] #:when m
+              [a (in-value (parse-place (cadr m)))] [z (in-value (if (string=? (caddr m) "") a (parse-place (caddr m))))] #:when (and a z))
+    (table (x-attr e 'displayName (x-attr e 'name "")) i (car a) (cdr a) (car z) (cdr z)
+           (for*/list ([its (in-list (named e "tableColumns"))] [c (in-list (named its "tableColumn"))]) (plain-characters (x-attr c 'name "")))
+           (not (member (x-attr e 'totalsRowCount "0") '("0"))))))
+
+(define (worked-out-again b c changed)
+  (define-values (now offset) (let ([s (current-seconds)]) (values s (date-time-zone-offset (seconds->date s)))))
+  (recalculated #:sheets (contents-sheets c) #:changed changed #:names (book-file-names b) #:tables (contents-tables c)
+                #:hidden (for/vector ([h (in-vector (contents-hidden c))]) (car h)) #:date1904? (book-file-date1904? b)
+                #:today (+ (/ (+ now offset) 86400) (if (book-file-date1904? b) 24107 25569))))
+(define (with-values sheets results)
+  (define by-sheet
+    (for/fold ([all (hasheqv)]) ([r (in-list results)])
+      (hash-update all (first r) (lambda (h) (hash-update h (second r) (lambda (its) (hash-set its (third r) (fourth r))) (hasheqv))) (hasheqv))))
+  (for/vector #:length (vector-length sheets) ([s (in-vector sheets)] [i (in-naturals)])
+    (define its (hash-ref by-sheet i #f))
+    (if its
+        (with-cells s (for/hasheqv ([(r cells) (in-hash its)])
+                        (values r (for/hasheqv ([(c v) (in-hash cells)])
+                                    (define old (cell-at s r c))
+                                    (values c (cell c v (if old (cell-style old) 0) (and old (cell-formula old))))))))
+        s)))
+
+(define (shown-sheets b c)
+  (define all
+    (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets c))] [h (in-vector (contents-hidden c))])
+      (define rows (if (zero? (vector-length (car h))) s (without-rows s (vector->list (car h)))))
+      (cons t (if (zero? (vector-length (cdr h))) rows (without-columns rows (vector->list (cdr h)))))))
+  ;; a chart may show cells of a sheet that is hidden
+  (define with (with-charts (book-file-file b) (office-tree (book-file-file b) (relation-target (book-file-relations b) "theme")) (book-file-date1904? b) (map car all) (map cdr all)))
+  (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t)) s))
 
 ;; ---- charts -----------------------------------------------------------------------------------------
 
 (define max-charts 200)      ; of a sheet
 
 ;; The sheets with the charts that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
-(define (with-charts p w theme-tree sheets)
+(define (with-charts p theme-tree date1904? tabs sheets)
   (define colors (palette (read-theme theme-tree) (read-color-map #f) #f))
   (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
   (define (values-at reference) (cells-named by-name reference))
-  (for/list ([s (in-list sheets)] [t (in-list (workbook-tabs w))])
+  (for/list ([s (in-list sheets)] [t (in-list tabs)])
     (with-handlers ([exn:fail? (lambda (e)
                                 (log-warning "rackmac: the charts of a sheet were not read: ~a" (exn-message e))
                                 (struct-copy sheet s [notes (append (sheet-notes s) '("Charts and pictures on this sheet cannot be shown."))]))])
@@ -88,7 +147,7 @@
          (define-values (charts others?)
            (for*/fold ([charts '()] [others? #f]) ([anchor (in-list (x-elements tree))] [e (in-list (drawn-in anchor))])
              (define data (and (string=? (local-name e) "graphicFrame") (first-named (first-named e "graphic") "graphicData")))
-             (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? (workbook-date1904? w))))
+             (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? date1904?)))
              (if c (values (cons (place-chart s anchor c) charts) others?) (values charts #t))))
          (struct-copy sheet s
                       [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
@@ -169,7 +228,7 @@
     (define pieces (make-piece-reader))
     (scan-xml bs
               (lambda (name _from _to) ((piece-reader-open! pieces) name))
-              (lambda (name) ((piece-reader-close! pieces) name) (when (equal? name #"si") (set! found (cons ((piece-reader-taken! pieces)) found))))
+              (lambda (name _after) ((piece-reader-close! pieces) name) (when (equal? name #"si") (set! found (cons ((piece-reader-taken! pieces)) found))))
               (lambda (from to raw?) ((piece-reader-text! pieces) bs from to raw?))))
   (list->vector (reverse found)))
 
@@ -228,7 +287,8 @@
     (set! value #f)
     (set! formula #f))
   (define (close-cell!)
-    (define v (cell-value-of type value (lambda () ((piece-reader-taken! pieces))) texts))
+    (define said (cell-value-of type value (lambda () ((piece-reader-taken! pieces))) texts))
+    (define v (if (and formula (not said) (not value)) '? said))      ; a formula whose value nobody wrote
     (cond
       [(or (>= row last-row) (>= column last-column) (not (or v formula (seen? style)))) (void)]
       [(>= count most) (unless cut (set! cut row))]
@@ -239,7 +299,9 @@
     (and l (or (look-fill l) (pair? (look-borders l))) #t))
   (define (open-formula! from to)
     (set! in 'formula)
-    (define id (and (equal? (attribute bs from to #"t") "shared") (attribute bs from to #"si")))
+    (define kind (attribute bs from to #"t"))
+    (when (member kind '("array" "dataTable")) (set! formula (spread "" (or (attribute bs from to #"ref") ""))))
+    (define id (and (equal? kind "shared") (attribute bs from to #"si")))
     (define first-one (and id (hash-ref shared id #f)))
     (cond [first-one (set! formula (moved (vector-ref first-one 0) (- row (vector-ref first-one 1)) (- column (vector-ref first-one 2))))]
           [id (set! in id)]))
@@ -268,7 +330,7 @@
             (lambda (name from to)
               (case name
                 [(#"c") (open-cell! from to)]
-                [(#"v") (set! in 'value)]
+                [(#"v") (set! in 'value) (set! value "")]
                 [(#"f") (open-formula! from to)]
                 [(#"row") (open-row! from to)]
                 [(#"col") (open-column! from to)]
@@ -284,7 +346,7 @@
                  (set! hide-rest? (flag? from to #"zeroHeight"))]
                 [(#"conditionalFormatting") (note! "Colours that depend on values (conditional formatting) are not shown.")]
                 [else ((piece-reader-open! pieces) name)]))
-            (lambda (name)
+            (lambda (name _after)
               (case name
                 [(#"c") (close-cell!)]
                 [(#"v" #"f") (set! in #f)]
@@ -296,43 +358,28 @@
                     [else
                      (define text (string->immutable-string (text-between bs from to raw?)))
                      (cond [(moved? formula) (void)]
+                           [(spread? formula) (set! formula (spread (string-append (spread-text formula) text) (spread-range formula)))]
                            [else (set! formula (if formula (string-append formula text) text))
                                  (when (string? in) (hash-set! shared in (vector formula row column)))])])))
   (end-row!)
 
-  ;; from the file's numbers to those of what shows
-  (define-values (rows-away columns-away) (values (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values))))
-  (define-values (row-away? column-away?) (values (membership rows-away) (membership columns-away)))
-  (define (shown-row r) (visible-index rows-away r))
-  (define (shown-column c) (visible-index columns-away c))
-  (define made
-    (for*/vector ([l (in-list (in-order lines car))] #:unless (row-away? (car l))
-                  [its (in-value (for/vector ([c (in-list (cdr l))] #:unless (column-away? (car c)))
-                                   (define v (cdr c))
-                                   (cell (shown-column (car c)) (vector-ref v 0) (vector-ref v 1) (vector-ref v 2))))]
-                  #:when (positive? (vector-length its)))
-      (line (shown-row (car l)) its)))
-  (define shown-merges
-    (for*/list ([m (in-list (reverse merged))]      ; in the file's order
-                [top (in-value (shown-row (merge-top m)))] [left (in-value (shown-column (merge-left m)))]
-                [bottom (in-value (sub1 (shown-row (add1 (merge-bottom m)))))] [right (in-value (sub1 (shown-column (add1 (merge-right m)))))]
-                #:when (and (<= top bottom) (<= left right) (or (< top bottom) (< left right))))
-      (merge top left bottom right)))
+  (define made (for/vector ([l (in-list (in-order lines car))])
+                 (line (car l) (for/vector ([c (in-list (cdr l))]) (define v (cdr c)) (cell (car c) (vector-ref v 0) (vector-ref v 1) (vector-ref v 2))))))
+  (define merges (apart (filter (lambda (m) (or (< (merge-top m) (merge-bottom m)) (< (merge-left m) (merge-right m)))) (reverse merged))))
   (define rows
     (max (if (zero? (vector-length made)) 0 (add1 (line-row (vector-ref made (sub1 (vector-length made))))))
-         (for/fold ([n 0]) ([m (in-list shown-merges)]) (max n (add1 (merge-bottom m))))))
+         (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-bottom m))))))
   (define columns
     (max (for/fold ([n 0]) ([l (in-vector made)]) (define its (line-cells l)) (max n (add1 (cell-column (vector-ref its (sub1 (vector-length its)))))))
-         (for/fold ([n 0]) ([m (in-list shown-merges)]) (max n (add1 (merge-right m))))))
-  (define near (+ columns 50))       ; what is said of columns further on is about nothing that shows
-  (define (by-column h) (for*/hasheqv ([(c v) (in-hash h)] #:unless (column-away? c) [shown (in-value (shown-column c))] #:when (< shown near)) (values shown v)))
-  (define (by-row h) (for/hasheqv ([(r v) (in-hash h)] #:unless (row-away? r)) (values (shown-row r) v)))
+         (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-right m))))))
+  (define near (+ columns 50 (length hidden-columns)))       ; what is said of columns further on is about nothing that shows
+  (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:when (< c near)) (values c v)))
   (values
-   (sheet name made rows columns looks (by-column widths) (by-row heights) (width->pixels width) (height->pixels height) (by-row row-looks) (by-column column-looks)
-          (if hide-rest? rows (- last-row (vector-length rows-away))) (- last-column (vector-length columns-away))
-          (min frozen-rows rows) frozen-columns rows-away columns-away (make-merges (apart shown-merges)) date1904?
+   (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
+          (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
           (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '())
-   count))
+   (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
+   (if cut (add1 most) count)))
 
 ;; In order of a key, each key once: the one that came first. all: the newest first, so in the usual file it is only turned round.
 (define (in-order all key)
@@ -358,7 +405,7 @@
   (define pieces (inline))          ; always taken, or they would be the next cell's
   (cond
     [(equal? type "inlineStr") (and (not (string=? pieces "")) pieces)]
-    [(not value) #f]
+    [(or (not value) (string=? value "")) #f]
     [else
      (case type
        [("s") (define i (read-number value))
@@ -381,16 +428,23 @@
   (zip->output
    (for/list ([(name words)
                (in-parallel
-                '("[Content_Types].xml" "_rels/.rels" "xl/workbook.xml" "xl/_rels/workbook.xml.rels" "xl/worksheets/sheet1.xml")
+                '("[Content_Types].xml" "_rels/.rels" "xl/workbook.xml" "xl/_rels/workbook.xml.rels" "xl/styles.xml" "xl/worksheets/sheet1.xml")
                 (list
                  (format (string-append "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
                                         "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                                         "<Override PartName=\"/xl/workbook.xml\" ContentType=\"~a.sheet.main+xml\"/>"
+                                        "<Override PartName=\"/xl/styles.xml\" ContentType=\"~a.styles+xml\"/>"
                                         "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"~a.worksheet+xml\"/></Types>")
-                         type type)
+                         type type type)
                  (relations '("officeDocument" . "xl/workbook.xml"))
                  (format "<workbook xmlns=\"~a\" xmlns:r=\"~a\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" main office)
-                 (relations '("worksheet" . "worksheets/sheet1.xml"))
+                 (relations '("worksheet" . "worksheets/sheet1.xml") '("styles" . "styles.xml"))
+                 (format (string-append "<styleSheet xmlns=\"~a\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>"
+                                        "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                                        "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                                        "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                                        "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs></styleSheet>")
+                         main)
                  (format "<worksheet xmlns=\"~a\"><sheetData/></worksheet>" main)))])
      (define content (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" words)))
      (make-zip-entry 'file name content (bytes-length content) (hash) 6))
