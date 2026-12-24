@@ -113,7 +113,11 @@
   (test-case "a script that is named as a document is not opened either"
     (define at (put! "letter.pdf" "#!/bin/sh\necho no\n"))
     (file-or-directory-permissions at #o755)
-    (check-equal? (opened-by "[letter](letter.pdf)") (list (list 'reveal! (real at))))))
+    (check-equal? (opened-by "[letter](letter.pdf)") (list (list 'reveal! (real at)))))
+  (test-case "nor is a document's name that stands for another file"
+    (define at (file "stands-for.pdf"))
+    (make-file-or-directory-link (put! "real-page.html" "<p>") at)
+    (check-equal? (map car (opened-by "[look](stands-for.pdf)")) '(reveal!))))
 
 (test-case "a place on the network is not even looked at"
   (for ([target '("\\\\\\\\server\\\\share\\\\x.pdf" "//server/share/x.pdf" "file://server/share/x.pdf")])

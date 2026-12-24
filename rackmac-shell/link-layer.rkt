@@ -58,6 +58,10 @@
   (unless (equal? hint (property el 'tooltip)) (set-property! el 'tooltip hint))
   (define text (property el 'text-element))
   (define hand? (and found mod? #t))
-  (when (and text (not (eq? hand? (hash-ref (element-data el) 'hand? #f))))
-    (hash-set! (element-data el) 'hand? hand?)
-    (set-property! text 'cursor (and hand? 'pointer))))
+  (define its-own (hash-ref (element-data el) 'its-own #f))   ; while the hand shows, (cons text cursor): what is to be put back
+  (cond [(and text hand? (not its-own))
+         (hash-set! (element-data el) 'its-own (cons text (property text 'cursor)))
+         (set-property! text 'cursor 'pointer)]
+        [(and its-own (not hand?))
+         (hash-remove! (element-data el) 'its-own)
+         (set-property! (car its-own) 'cursor (cdr its-own))]))

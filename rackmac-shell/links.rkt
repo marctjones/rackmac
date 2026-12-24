@@ -128,7 +128,8 @@
     [(directory-exists? path) (reveal! path)]
     [(file-exists? path)
      (cond [(regexp-match? notes name) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
-           [(regexp-match? documents name) (with-handlers ([exn:fail? show-in-folder!]) (open-file path))]
+           ;; what stands for another file has only a name of its own
+           [(and (regexp-match? documents name) (not (link-exists? path))) (with-handlers ([exn:fail? show-in-folder!]) (open-file path))]
            [else (show-in-folder! #f)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
      (ask (format "There is no note \u201C~a\u201D. Make it?" name) (format "It goes in ~a" (path->string (path-only path))) "Make Note" (lambda () (make-note! path)))]
