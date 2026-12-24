@@ -14,7 +14,7 @@
              #:scope (in-kind 'csv) #:doc "The table of a CSV file.")
   (register! 'document-view 'csv (lambda (p) (table-view p (lambda (document) (let ([s (csv-sheet-now (document-text document))]) (and s (list s)))) 'csv-sheet #:adds? #t)) #:scope (in-kind 'csv) #:doc "Shows a CSV file as a table.")
 
-  (add-sheet-commands! (in-kind 'csv) change-csv!)
+  (add-sheet-commands! (in-kind 'csv) change-csv! #:kinds? #t)
 
   (register! 'document-kind 'excel
              (make-document-kind 'excel #:files '("*.xlsx" "*.xlsm") #:doc "An Excel workbook: sheets of cells."

@@ -27,6 +27,10 @@
   ;; which they are told.
   [open-copy! (-> string? bytes? (or/c #f view-id?))]
   [file-title (-> view-id? signal?)]                          ; for its tab
+  ;; Reads the view's file again, by the way of showing it that the view has now. Whether it was read; the person is told when it was not.
+  [read-again! (-> view-id? boolean?)]
+  ;; Whether the view shows its file by another kind than the one of its source (text-source below): #f, or 'page, or 'source.
+  [source-or-page (-> workspace? view-id? (or/c #f 'page 'source))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
@@ -114,8 +118,26 @@
                         #:when (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) (document-kind-files (entry-value e)))) e))
   (and e (entry-value e)))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
+
+;; A file can be written in a language, such as a web page, and be shown as what it says. Show as Text shows what is written, to be edited
+;; (document-pane.rkt), which is the mode as-text of the view.
+(define-registry-kind text-source
+  #:key symbol? #:value symbol?
+  #:doc "For a kind of document whose files are text: the kind that shows and edits what is written in them, such as text.")
+(define (source-of kind)
+  (for/first ([e (in-list (registry-entries 'text-source))] #:when (eq? (entry-key e) (document-kind-name kind))) (kind-named (entry-value e))))
+(define (source-chosen? w view) (let ([v (view-of w view)]) (and v (memq 'as-text (view-state-modes v)) #t)))
+(define (kind-in view path)
+  (define kind (kind-for path))
+  (or (and (source-chosen? (current-workspace) view) (source-of kind)) kind))
+(define (source-or-page w view)
+  (define record (view-record w view))
+  (define path (and record (document-record-source record)))
+  (define kind (and path (kind-for path)))
+  (and kind (source-of kind) (if (eq? (document-kind-name kind) (document-record-kind record)) 'page 'source)))
+
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
-(define (read-content path) (content-of (kind-for path) (read-file path) path))
+(define (read-content view path) (content-of (kind-in view path) (read-file path) path))
 (define (content-of kind bytes path)
   (define-values (value origin) (read-document kind bytes path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value origin) bytes))
@@ -199,7 +221,7 @@
                         (define s (signal-ref stand-in))
                         (if (and s (eqv? (car s) view)) (cdr s) record))
                       #:equal? eq?)
-            #:read (lambda (path) (and (not (stood-in?)) (read-content path)))
+            #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
             #:write write-record! #:same? same-content?
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
@@ -224,6 +246,9 @@
 (define (new-file! [kind 'text])
   (parameterize ([new-kind (kind-named kind)]) (document-set-new! files)))
 (define (open-file! path) (document-set-open! files path))
+(define (read-again! view)
+  (define d (document-set-ref files view))
+  (and (document-open! d (signal-peek (document-path d))) #t))
 
 (define copy-names (make-hasheqv))      ; view -> the name of what it is a copy of
 (define (open-copy! name bytes)

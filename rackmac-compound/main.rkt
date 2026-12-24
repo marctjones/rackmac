@@ -16,7 +16,7 @@
   [node-child (-> node? string? (or/c #f node?))]             ; large letters or small
   [node-at (-> compound? (listof string?) (or/c #f node?))]   ; by the names from the root
   [node-with-id (-> compound? exact-nonnegative-integer? (or/c #f node?))]
-  [read-stream (-> compound? node? bytes?)]                   ; raises exn:fail:user for one that is damaged
+  [read-stream (->* (compound? node?) (exact-nonnegative-integer?) bytes?)]     ; no more than so many bytes of it. Raises exn:fail:user for one that is damaged
   ;; A file with these: each (cons name content), with bytes for a stream and such a list for a storage.
   [write-compound (-> (listof (cons/c string? (or/c bytes? list?))) bytes?)]))
 
@@ -106,13 +106,14 @@
           [(or (>= n most) (>= count most)) (damaged)]
           [else (loop (next-in bs size table n) (cons n found) (add1 count))])))
 
-(define (read-stream c n)
+(define (read-stream c n [most (node-size n)])
   (define bs (compound-bytes c))
   (define size (compound-sector-size c))
-  (define long (node-size n))
-  (when (or (not (eq? (node-kind n) 'stream)) (> long (bytes-length bs))) (damaged))
+  (define whole (node-size n))
+  (when (or (not (eq? (node-kind n) 'stream)) (> whole (bytes-length bs))) (damaged))
+  (define long (min whole most))
   (define out (make-bytes long))
-  (define small? (< long (compound-cutoff c)))
+  (define small? (< whole (compound-cutoff c)))
   (define unit (if small? mini-size size))
   (define minis (compound-minis c))
   (define (place k)

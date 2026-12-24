@@ -76,6 +76,7 @@
 ;; What the part from here to there has: bodies and attachments in order; and what is missing.
 (define (walk bs from to)
   (define count 0)
+  (define room most-text-bytes)
   (define missing '())
   (define (miss! words) (unless (member words missing) (set! missing (cons words missing))))
 
@@ -91,7 +92,16 @@
     (define name (let ([s (or (hash-ref its-parameters "filename" #f) (hash-ref parameters "name" #f))]) (and s (not (string=? (clean s) "")) (clean s))))
     (define (attached #:name [name name])
       (list (attachment name type (size-of body to how) (and (not (string=? disposition "attachment")) (raw headers "content-id") #t) body to how)))
-    (define (text) (bytes->text (decode-bytes bs body to how) (hash-ref parameters "charset" #f)))
+    ;; Decoded no further than there is room for, of all the text in the message.
+    (define (content)
+      (define end (min to (+ body (case how [(base64) (quotient (* room 3) 2)] [(quoted-printable) (* 3 room)] [else room]))))
+      (define its (decode-bytes bs body end how))
+      (define kept (if (> (bytes-length its) room) (subbytes its 0 room) its))
+      (define cut? (or (< end to) (not (eq? kept its))))
+      (set! room (- room (bytes-length kept)))
+      (when cut? (miss! too-long))
+      (if cut? (whole-letters kept) kept))
+    (define (text) (bytes->text (content) (hash-ref parameters "charset" #f)))
     (define boundary (hash-ref parameters "boundary" #f))
     (cond
       [(> count most-parts) (miss! "The message has very many parts. The last ones are not shown.") '()]
@@ -117,7 +127,7 @@
             [else (append* (for/list ([p (in-list places)]) (inside p reads?)))])])]
       [(and reads? (not name) (not (string=? disposition "attachment")) (member type '("text/plain" "text/html" "message/delivery-status" "text/rfc822-headers")))
        (list (if (string=? type "text/html")
-                 (cons 'html (html-text bs body to how (hash-ref parameters "charset" #f)))
+                 (cons 'html (html-text (content) (hash-ref parameters "charset" #f)))
                  (cons 'plain (if (string-ci=? (hash-ref parameters "format" "") "flowed") (unflow (text) (string-ci=? (hash-ref parameters "delsp" "") "yes")) (text)))))]
       [(string=? type "message/rfc822")
        (define-values (its _body) (headers-in bs body to))
@@ -158,8 +168,7 @@
       [else (loop next start found n)])))
 
 ;; A page can say its character set itself.
-(define (html-text bs from to how charset)
-  (define page (decode-bytes bs from to how))
+(define (html-text page charset)
   (define m (and (not charset) (regexp-match #px#"(?i:<meta[^>]{0,200}charset=[\"']?([a-z0-9_:.-]{1,40}))" page 0 (min 4096 (bytes-length page)))))
   (bytes->text page (or charset (and m (bytes->string/latin-1 (cadr m))))))
 

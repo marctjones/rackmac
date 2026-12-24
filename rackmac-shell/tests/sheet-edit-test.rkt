@@ -125,6 +125,24 @@
   (check-true (says? #rx"1 duplicate row was removed"))
   (close-all!))
 
+(test-case "the kind of a column is chosen; sorting goes by it, the file does not change, and a new column before it changes nothing"
+  (define codes "name,code\nc,9\na,10\nb,007\n")
+  (define-values (view grid) (opened "kind.csv" codes))
+  (go! grid 1 1)
+  (menu! view 'sheet-kind)
+  (define kind (find shell #:name "Kind"))
+  (click! kind)
+  (press! shell 'down)      ; Text
+  (press! shell 'enter)
+  (frame!)
+  (check-equal? (text-in view) codes)
+  (go! grid 1 0)
+  (menu! view 'sheet-column-left)
+  (go! grid 1 2)
+  (menu! view 'sheet-sort-up)
+  (check-equal? (text-in view) ",name,code\n,b,007\n,a,10\n,c,9\n")
+  (close-all!))
+
 (test-case "a filter shows some rows, what is done is done to those, and the file is not changed by it"
   (define-values (view grid) (opened "filter.csv" text))
   (go! grid 1 2)

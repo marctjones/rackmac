@@ -18,11 +18,19 @@
 (define chart-frame "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"9\" name=\"C\"/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"900000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/></a:graphicData></a:graphic></p:graphicFrame>")
 (define link "<p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"Go\"><a:hlinkClick r:id=\"j\" action=\"ppaction://hlinksldjump\"/></p:cNvPr><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>")
 (define (part name) (string-append "ppt/" name))
+;; The layout of a deck's first slide, with what a new slide does not take from it: its words, its line, and a footer that the slide before lacks.
+(define opening-layout
+  (string-replace
+   (string-replace (sheet "sldLayout" (string-append (shape #:ph "type=\"ctrTitle\"" #:body (words "Click here") #:name "Title 1") (shape #:ph "type=\"subTitle\" idx=\"1\"" #:body (words "And here") #:name "Subtitle 2")
+                                                     (shape #:look (box 0 0 10 10) #:name "Line") (shape #:ph "type=\"pic\" idx=\"13\"" #:look (box 0 0 100 100) #:name "Picture 3")
+                                                     (shape #:ph "type=\"ftr\" sz=\"quarter\" idx=\"11\"") (shape #:ph "type=\"sldNum\" sz=\"quarter\" idx=\"12\"")))
+                   "<p:sldLayout " "<p:sldLayout type=\"title\" ")
+   "<p:cSld>" "<p:cSld name=\"Opening\">"))
 (define deck
   (zipped
    (list (cons "[Content_Types].xml"
                (apply types (append (list '("ppt/presentation.xml" . "presentationml.presentation.main") '("ppt/slideMasters/slideMaster1.xml" . "presentationml.slideMaster")
-                                          '("ppt/slideLayouts/slideLayout1.xml" . "presentationml.slideLayout") '("ppt/theme/theme1.xml" . "theme")
+                                          '("ppt/slideLayouts/slideLayout1.xml" . "presentationml.slideLayout") '("ppt/theme/theme1.xml" . "theme") '("ppt/slideLayouts/slideLayout2.xml" . "presentationml.slideLayout")
                                           '("ppt/notesSlides/notesSlide1.xml" . "presentationml.notesSlide") '("ppt/notesMasters/notesMaster1.xml" . "presentationml.notesMaster")
                                           '("ppt/theme/theme2.xml" . "theme") '("ppt/charts/chart1.xml" . "drawingml.chart") '("docProps/app.xml" . "extended-properties"))
                                     (for/list ([i '(1 2 3)]) (cons (format "ppt/slides/slide~a.xml" i) "presentationml.slide")))))
@@ -39,9 +47,11 @@
                (relations '("rId1" "slide" "slides/slide1.xml") '("rId2" "slide" "slides/slide2.xml") '("rId3" "slide" "slides/slide3.xml") '("rId8" "notesMaster" "notesMasters/notesMaster1.xml") '("rId9" "slideMaster" "slideMasters/slideMaster1.xml")))
          (cons "ppt/theme/theme1.xml" theme) (cons "ppt/theme/theme2.xml" theme)
          (cons "ppt/slideMasters/slideMaster1.xml" master)
-         (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml")))
+         (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml") '("rId2" "slideLayout" "../slideLayouts/slideLayout2.xml") '("rId3" "slideLayout" "../slideLayouts/slideLayout1.xml")))
          (cons "ppt/slideLayouts/slideLayout1.xml" layout)
          (cons "ppt/slideLayouts/_rels/slideLayout1.xml.rels" (relations '("rId1" "slideMaster" "../slideMasters/slideMaster1.xml")))
+         (cons "ppt/slideLayouts/slideLayout2.xml" opening-layout)
+         (cons "ppt/slideLayouts/_rels/slideLayout2.xml.rels" (relations '("rId1" "slideMaster" "../slideMasters/slideMaster1.xml") '("rId2" "hyperlink" "http://example.org" #t)))
          (cons "ppt/notesMasters/notesMaster1.xml" (sheet "notesMaster" ""))
          (cons "ppt/notesMasters/_rels/notesMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme2.xml")))
          (cons "ppt/slides/slide1.xml" (sld (title "First") (shape #:ph "idx=\"7\"" #:body two-looks) link))
@@ -200,6 +210,43 @@
                             "ppt/slides/slide4.xml" "ppt/slides/_rels/slide4.xml.rels") string<?))
   (define changed (with-slide-notes q (slide-name 4) "Whisper" "Other"))
   (check-equal? (list (notes-of changed 1) (notes-of changed 2)) '("Whisper" "Other")))
+
+(define opening "ppt/slideLayouts/slideLayout2.xml")
+(define (shapes-of q name) (named (first-named (first-named (tree q name) "cSld") "spTree") "sp"))
+(define (holder e) (first-named (first-named (first-named e "nvSpPr") "nvPr") "ph"))
+(test-case "a slide is made from a layout: its placeholders, empty, and nothing else of it"
+  (check-equal? (map file-layout-name (presentation-layouts p)) '("Opening" "Layout"))
+  (define q (saved (with-slide-added p opening (slide-name 1))))
+  (check-equal? (titles q) '("First" "" "Secret plan" "Third"))
+  (check-equal? (second (presentation-slides q)) (slide-name 4))
+  (check-equal? (map (lambda (e) (x-attrs (holder e))) (shapes-of q (slide-name 4))) '(((type . "ctrTitle")) ((type . "subTitle") (idx . "1")) ((type . "pic") (idx . "13"))))
+  (check-equal? (map (lambda (e) (map local-name (x-elements e))) (shapes-of q (slide-name 4))) '(("nvSpPr" "spPr" "txBody") ("nvSpPr" "spPr" "txBody") ("nvSpPr" "spPr")))
+  (check-equal? (map local-name (x-elements (tree q (slide-name 4)))) '("cSld" "clrMapOvr"))
+  (check-equal? (relation-target (office-relations (presentation-office q) (slide-name 4)) "slideLayout") opening)
+  (check-whole q "with a new slide")
+  (check-equal? (titles (with-slide-words q (slide-name 4) '(2) "" "Hello")) '("First" "Hello" "Secret plan" "Third"))
+  (check-equal? (last (presentation-slides (with-slide-added p opening #f))) (slide-name 4)))
+(test-case "a new slide has a number and a footer where the slide before has them"
+  (define number "<a:bodyPr/><a:p><a:fld id=\"{1}\" type=\"slidenum\"><a:rPr><a:hlinkClick r:id=\"rId9\"/></a:rPr><a:t>1</a:t></a:fld></a:p>")
+  (define from (presentation-with p (hash (slide-name 1) (string->bytes/utf-8 (sld (title "First") (shape #:ph "type=\"sldNum\" idx=\"99\"" #:body number)))
+                                           "ppt/slides/_rels/slide1.xml.rels" (string->bytes/utf-8 (relations '("rId1" "slideLayout" "../slideLayouts/slideLayout1.xml") '("rId9" "hyperlink" "http://example.org" #t))))))
+  (define q (saved (with-slide-added from opening (slide-name 1))))
+  (define its (last (shapes-of q (slide-name 4))))
+  (check-equal? (x-attrs (holder its)) '((type . "sldNum") (sz . "quarter") (idx . "12")))
+  (check-equal? (length (all-in its "fld")) 1)
+  (check-equal? (length (shapes-of q (slide-name 4))) 4 "and no footer")
+  (check-false (check-duplicates (map (lambda (e) (x-attr e 'id)) (all-in (tree q (slide-name 4)) "cNvPr"))))
+  (check-whole q "with a number"))
+(test-case "which layout a new slide has"
+  (check-equal? (file-layout-name (layout-after p (slide-name 1))) "Layout" "that of the slide before")
+  (define none (for/fold ([q p]) ([n '(1 2 3)]) (without-slide q (slide-name n))))
+  (check-equal? (file-layout-name (layout-after none #f)) "Opening")
+  (define bare (presentation-with none (hash "ppt/presentation.xml" (string->bytes/utf-8 (format "<p:presentation ~a><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId9\"/></p:sldMasterIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>" spaces)))))
+  (define q (saved (with-slide-added bare opening #f)))
+  (check-equal? (map local-name (x-elements (tree q "ppt/presentation.xml"))) '("sldMasterIdLst" "sldIdLst" "sldSz"))
+  (check-equal? (presentation-count q) 1)
+  (check-equal? (presentation-layouts (open-presentation (empty-presentation-bytes))) '())
+  (check-exn #rx"changed since" (lambda () (with-slide-added p "ppt/slideLayouts/slideLayout9.xml" #f))))
 
 (test-case "a deleted slide leaves nothing of itself in the file"
   (define q (saved (without-slide p (slide-name 2))))
