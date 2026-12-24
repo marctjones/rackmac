@@ -2,6 +2,7 @@
 ;; Files of LibreOffice in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/main.rkt" [document-save! save!] grid-view? text-area-text)
+         (only-in "../../rally/elements/text-view.rkt" text-view?)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
@@ -93,7 +94,7 @@
   (void (computed (opened "Notes.ppt" (file->bytes with-notes-file)) 'old-powerpoint))
   (void (until "the slide" (lambda () (says? #rx"Slide 1 of 3"))))
   (frame!)
-  (check-equal? (text-area-text (find shell #:name "Notes" #:role 'text-input)) "Notes for slide one")
+  (check-equal? (text-area-text (shown text-view?)) "Notes for slide one")
   (check-true (and (open-file! (put! "messages.pot" "msgid \"Open\"")) (open-file! (put! "graph.dot" "digraph {}")) #t) "text of programmers, with the ending of old templates")
   (check-false (answering "OK" (open-file! (put! "false.ppt" "not at all"))))
   (check-regexp-match #rx"false.ppt" (format "~a" asked))
