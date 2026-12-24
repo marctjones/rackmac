@@ -68,8 +68,8 @@ repository). For the network door (§9.5) also `racket/tcp`, and `openssl`, whic
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
-presentable, value, transaction, registry, resolve, invoker, compartment, part, register, kinds, presentation type, store,
-hook, command, loop, task, doors, question, loader, start. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
+presentable, value, transaction, registry, resolve, invoker, compartment, register, home, places, kinds, presentation type, store,
+hook, command, loop, task, doors, part, question, loader, start (the list has them all). Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -1163,6 +1163,7 @@ minor collection first. It is not known whether the large one is then avoided or
 - **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
 - **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
 - **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
+- **The two ports of `network-connect` are the one thing that is handed to a part and can change.** The rule that only unchangeable data crosses (§9.2) does not hold for them.
 - **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`.
   `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused.
 - **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
@@ -1455,7 +1456,7 @@ contracts are the exact ones.
 | `#:place? #t` | `#:compute (list module 'function)`, `place-apply` (§10.4) | a closure cannot be sent to a place |
 | tasks on ordinary threads | on parallel threads (§10.4) | measured: 1.0 ms against 0.2 ms at the 99th percentile |
 
-**Not built in Core 1:** `write-file-atomically` (§7.6.2, #865), and the services themselves (Core 2). The kernel calls
+**Not built in Core 1:** `write-file-atomically` (built since as `file-write!`, §9.5), and the services themselves (Core 2). The kernel calls
 the asker, the reporter and the clock through their slots, and with none registered it asks nobody, keeps the reports
 (`recent-reports`) and uses the system's clock.
 
