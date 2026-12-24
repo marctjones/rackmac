@@ -1,15 +1,18 @@
 #lang racket/base
-;; The panels service (docs/SERVICES.md §7.7; rackmac #894): draws the panels of panel.rkt, and shows and hides them.
+;; The panels of panel.rkt in the window (docs/SERVICES.md §7.7; rackmac #894): shown, hidden, and what a person does with their rows.
 ;;
 ;; A panel's rows are its value's parts, in a list, or a tree where some have parts of their own. What a person can do with them is the
 ;; same in every panel: choose one or several, copy them, find a row by its words, run the commands that take such a value, and open
 ;; one, which runs its type's default command. While a panel has the focus its chosen rows are subject-signal.
 ;;
-;; Where a panel goes and how it is drawn is the service 'panels.
+;; Where a panel goes and how its rows are drawn is the service 'panels, whose provider is a part. It is given the rows' words, never
+;; what they stand for, so whatever it draws, every panel can be copied and searched as text.
 (require racket/contract/base racket/list racket/set racket/string racket/treelist
-         (only-in "../rally/main.rkt" action column computed focus! has-the-words? list-source list-view set-property! signal signal-map
-                  signal-observe! signal-peek signal-ref signal-set! text-field tree-source while-attached!)
-         "../rackmac-kernel/main.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source set-property! signal signal-map
+                  signal-observe! signal-peek signal-ref signal-set! signal-view text text-field tree-source while-attached!)
+         (only-in "../rally/element.rkt" element-descendants element-focusable?)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
+         "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
 (provide show-panel
          (contract-out
           [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]
@@ -17,12 +20,29 @@
 
 ;; ---- the service ------------------------------------------------------------------------------------
 
+(define slot-doc "Says where a panel goes in the layout, and draws its rows.")
+(void
+ (register! 'service-slot 'panels
+            (make-service-slot 'panels
+                               (flat-named-contract "the operations place and view"
+                                 (lambda (v)
+                                   (and (hash? v) (immutable? v)
+                                        (for/and ([o (in-list '((place . 3) (view . 1)))])
+                                          (define f (hash-ref v (car o) #f))
+                                          (and (procedure? f) (procedure-arity-includes? f (cdr o)))))))
+                               #f #:deadline 200 #:doc slot-doc)
+            #:doc slot-doc)
+ (register! 'setting 'services.panels
+            (make-setting-spec 'services.panels symbol? 'default #:doc "Which provider the service panels uses.")))
+
 (define (current-chain) (context-scope (front-context (signal-peek workspace-signal))))
 (define (front-context w) (make-context w #:view (active-view w) #:source 'menu))
 
-;; The element of a panel's pane. on-open: called with the front view once a row was opened, by Return or a click, so that the
-;; keyboard can go to the document it acted in. Moving along the rows opens none.
-(define (panel-pane name #:on-open on-open) ((hash-ref (service-ref 'panels (current-chain)) 'view) name on-open))
+;; The layout with the panel in it, where the service says.
+(define (placed name place layout chain)
+  (define new ((hash-ref (service-ref 'panels chain) 'place) name place layout))
+  (unless (and (dock-layout? new) (dock-find new name)) (raise-arguments-error 'show-panel "the panel was given no place" "panel" name))
+  new)
 
 (define-command (show-panel [panel symbol-type])
   #:title "Show or Hide Panel" #:help "Shows a panel beside the documents, or hides it."
@@ -30,35 +50,52 @@
     (unless found (raise-arguments-error 'show-panel "there is no such panel" "panel" panel))
     (arrange! (layout-change (if (panel-in-front? layout panel)
                                  (take-panel-away panel layout)
-                                 ((hash-ref (service-ref 'panels (context-scope ctx)) 'place) panel (panel-place found) layout))))))
+                                 (placed panel (panel-place found) layout (context-scope ctx)))))))
 
 ;; ---- the rows ---------------------------------------------------------------------------------------
 
 ;; key: its own among all the rows, also where two parts have one key. path: the parts' keys from the panel's value down to it.
-(struct part (key path value children) #:transparent)
-(define (parts-of value [parent-key '()] [parent-path '()])
+;; value: what commands are given for it. opens?: whether opening it runs one.
+(struct part (key path value type cells children open? opens?) #:transparent)
+(define (parts-of p value [parent-key '()] [parent-path '()])
   (for/fold ([seen (hash)] [parts '()] #:result (reverse parts)) ([v (in-treelist (present-parts value))])
     (define k (present-key v))
     (define nth (hash-ref seen k 0))
     (define key (list* nth k parent-key))
     (define path (append parent-path (list k)))
-    (values (hash-set seen k (add1 nth)) (cons (part key path v (parts-of v key path)) parts))))
+    (define its (or (and (panel-item? v) (panel-item-value v)) v))
+    (define type (ask panel-type-of (list p its) #f))
+    (values (hash-set seen k (add1 nth))
+            (cons (part key path its type (cells v) (parts-of p v key path) (if (panel-item? v) (panel-item-open? v) #t)
+                        (and (default-command type) #t))
+                  parts))))
 
 (define (cells v) (if (presentable-implements? v 'present-cells) (present-cells v) (list (present-title v))))
-(define (label p) (let ([cs (cells (part-value p))]) (if (null? cs) "" (first cs))))
-(define (more-cells p) (let ([cs (cells (part-value p))]) (if (null? cs) '() (rest cs))))
 
 ;; The parts with the words, and those that such a part is in.
 (define (with-words parts words)
   (for*/list ([p (in-list parts)]
               [children (in-value (with-words (part-children p) words))]
-              #:when (or (pair? children) (has-the-words? words (string-join (cells (part-value p)) " "))))
+              #:when (or (pair? children) (has-the-words? words (string-join (part-cells p) " "))))
     (struct-copy part p [children children])))
 ;; Every part, in the order of the rows.
 (define (all-parts parts) (append-map (lambda (p) (cons p (all-parts (part-children p)))) parts))
 
+;; What the view is given of them. The words change less often than what they stand for: a key typed above a heading moves the heading.
+(define (rows-of parts)
+  (for/list ([p (in-list parts)]) (panel-row (part-key p) (part-cells p) (rows-of (part-children p)) (part-open? p) (part-opens? p))))
+;; value-of: gives what the row of a key stands for now.
+(define (source-of rows value-of)
+  (define (label r) (let ([cs (panel-row-cells r)]) (if (null? cs) "" (first cs))))
+  (define (more-cells r) (let ([cs (panel-row-cells r)]) (if (null? cs) '() (rest cs))))
+  (define (its-value r) (value-of (panel-row-key r)))
+  (define (text-of r) (string-join (panel-row-cells r) "\t"))
+  (if (ormap (lambda (r) (pair? (panel-row-children r))) rows)
+      (tree-source rows panel-row-children #:key panel-row-key #:label label #:cells more-cells #:presents its-value #:text text-of)
+      (list-source rows #:key panel-row-key #:label label #:cells more-cells #:presents its-value #:text text-of)))
+
 ;; What the procedure of a panel says, or otherwise when it fails, which the kernel has reported.
-(define (ask proc ctx otherwise) (with-handlers ([exn:fail? (lambda (_) otherwise)]) (proc ctx)))
+(define (ask proc arguments otherwise) (with-handlers ([exn:fail? (lambda (_) otherwise)]) (apply proc arguments)))
 
 ;; ---- opening a row ----------------------------------------------------------------------------------
 
@@ -78,76 +115,90 @@
   (signal-set! front-panel name)
   (unless name (void (signal-set! subject-signal no-subject))))
 
-(define (default-view name on-open)
-  (define p (or (panel-named name) (raise-arguments-error 'panel-pane "there is no such panel" "panel" name)))
+;; The element of a panel's pane. on-open: called with the front view once a row was opened, by Return or a click, so that the
+;; keyboard can go to the document it acted in. Moving along the rows opens none. The panel, and the part that draws it, may be
+;; replaced or gone while the pane is there.
+(define (panel-pane name #:on-open on-open)
   (define changes (registry-signal))
-  (define parts     ; none once the panel is gone from the registry
+  (define the-panel (computed (lambda () (signal-ref changes) (panel-named name)) #:equal? eq?))
+  (define value
     (computed (lambda ()
-                (signal-ref changes)
-                (define now (panel-named name))
+                (define p (signal-ref the-panel))
                 (define ctx (front-context (signal-ref workspace-signal)))
-                (if now (parts-of (ask (panel-value now) ctx '())) '()))))
+                (if p (ask (panel-value p) (list ctx) '()) '()))
+              #:equal? eq?))
+  (define parts (signal-map (lambda (p value) (if p (parts-of p value) '())) the-panel value #:equal? eq?))
 
   (define finding? (signal #f))
   (define words (signal ""))
-  (define shown (signal-map (lambda (parts words) (if (string=? (string-trim words) "") parts (with-words parts words))) parts words))
-  (define rows (signal-map all-parts shown))
-  (define closed (signal (set)))        ; the keys of the rows a person closed; finding opens every row
-  (define expanded
-    (signal-map (lambda (rows closed words)
-                  (for/hash ([r (in-list rows)]
-                             #:when (and (pair? (part-children r)) (or (not (string=? words "")) (not (set-member? closed (part-key r))))))
-                    (values (part-key r) #t)))
-                rows closed words))
+  (define shown (signal-map (lambda (parts words) (if (string=? (string-trim words) "") parts (with-words parts words))) parts words #:equal? eq?))
+  (define flat (signal-map all-parts shown #:equal? eq?))
+  (define by-key (signal-map (lambda (ps) (for/hash ([p (in-list ps)]) (values (part-key p) p))) flat #:equal? eq?))
+  (define (part-now key) (hash-ref (signal-peek by-key) key #f))
+  (define rows (signal-map rows-of shown #:equal? equal?))
+  (define (value-now key) (let ([p (part-now key)]) (and p (part-value p))))
+  (define source (signal-map (lambda (rows) (source-of rows value-now)) rows #:equal? eq?))
 
   (define at (signal #f))               ; the key of the row the keyboard is at
   (define chosen (signal (set)))        ; the keys of the chosen rows
   (define chosen-values
     (computed (lambda ()
-                (define keys (signal-ref chosen))
+                (define keys (let ([keys (signal-ref chosen)]) (if (set? keys) keys (set))))
                 (define version (workspace-version (signal-ref workspace-signal)))
-                (for/list ([r (in-list (signal-ref rows))] #:when (set-member? keys (part-key r)))
-                  (presented (part-value r) (address 'workspace (cons name (part-path r))) version (panel-type p))))))
+                (for/list ([p (in-list (signal-ref flat))] #:when (set-member? keys (part-key p)))
+                  (presented (part-value p) (address 'workspace (cons name (part-path p))) version (part-type p))))))
   (define (choose! key)
     (signal-set! at key)
     (signal-set! chosen (set key)))
-  (define (open! r)
-    (define command (default-command (panel-type p)))
+  (define (open! key)
+    (define p (part-now key))
+    (define command (and p (default-command (part-type p))))
     (when command
-      (choose! (part-key r))
+      (choose! key)
       (define outcome (run! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject (signal-peek chosen-values))))
       (define view (active-view (signal-peek workspace-signal)))
       (when (and view (eq? outcome 'done)) (on-open view))))
   ;; the key of the row that is current by what the panel says, such as the heading the caret is under
   (define current
     (computed (lambda ()
-                (define it (and (panel-current p) (ask (panel-current p) (front-context (signal-ref workspace-signal)) #f)))
-                (and it (for/first ([r (in-list (signal-ref rows))] #:when (equal? (part-value r) it)) (part-key r))))))
+                (define p (signal-ref the-panel))
+                (define ctx (front-context (signal-ref workspace-signal)))
+                (define it (and p (panel-current p) (ask (panel-current p) (list ctx) #f)))
+                (and it (for/first ([r (in-list (signal-ref flat))] #:when (equal? (part-value r) it)) (part-key r))))))
 
-  (define rows-view
-    (list-view #:name (panel-title p) #:grow 1 #:columns (panel-columns p)
-               #:source (signal-map source-of shown) #:expanded expanded
-               #:on-expand (lambda (r open?)
-                             (define key (part-key r))
-                             (signal-set! closed ((if open? set-remove set-add) (signal-peek closed) key)))
-               #:selected at #:on-select (lambda (r) (signal-set! at (part-key r)))
-               #:selection 'many #:selected-keys chosen #:on-select-keys (lambda (keys) (signal-set! chosen keys))
-               #:activate-on (panel-activate-on p) #:on-activate open!
-               #:empty (panel-empty p)))
+  (define (title) (let ([p (signal-peek the-panel)]) (if p (panel-title p) (symbol->string name))))
+  (define (drawing p)
+    (view-element
+     ((hash-ref (service-ref 'panels (current-chain)) 'view)
+      (panel-request (panel-title p) (panel-columns p) (panel-activate-on p) (panel-empty p) rows source at chosen finding?
+                     ;; what a part calls runs on a thread of the kernel's
+                     (kernels-own (lambda (key) (call-soon (lambda () (open! key)))))))))
+  (define providers (providers-signal 'panels))
+  ;; Again when another part provides the service. When none does, asking for it brings back the one Rackmac ships.
+  (define drawn
+    (signal-view #:grow 1 (computed (lambda () (list (signal-ref the-panel) (signal-ref providers))) #:equal? equal?)
+                 (lambda (now)
+                   (define p (first now))
+                   (cond [(not p) (text "The part that shows this is not loaded.")]
+                         [else (or (ask drawing (list p) #f) (text "This panel could not be shown."))]))))
+  (define (focus-rows!)
+    (define el (findf element-focusable? (element-descendants drawn)))
+    (when el (focus! el)))
+
   (define (stop-finding!)
     (signal-set! words "")
     (signal-set! finding? #f)
-    (focus! rows-view))
+    (focus-rows!))
   (define find-field
-    (text-field words #:name (string-append "Find in " (panel-title p)) #:placeholder "Find" #:visible? finding?
+    (text-field words #:name (string-append "Find in " (title)) #:placeholder "Find" #:visible? finding?
                 #:on-change (lambda (typed) (signal-set! words typed))
-                #:on-enter (lambda (_typed) (focus! rows-view))))
+                #:on-enter (lambda (_typed) (focus-rows!))))
   (define (find!)
     (signal-set! finding? #t)
     (focus! find-field))
 
-  (define pane (column #:grow 1 #:align 'stretch find-field rows-view))
-  (set-property! rows-view 'context-menu
+  (define pane (column #:grow 1 #:align 'stretch find-field drawn))
+  (set-property! pane 'context-menu
                  (lambda () (value-menu (signal-peek chosen-values)
                                         #:more (list (list (action 'find-in-panel "Find\u2026" #:keys '((meta #\f)) #:run find!))))))
   (follow-keys! pane active-view #:also (hash '(meta #\f) find! '(escape) (lambda () (when (signal-peek finding?) (stop-finding!)))))
@@ -165,19 +216,7 @@
         (when (eq? (signal-peek front-panel) name) (panel-focused! #f)))))
   pane)
 
-(define (source-of parts)
-  (define-values (value-of text-of) (values part-value (lambda (r) (string-join (cells (part-value r)) "\t"))))
-  (if (ormap (lambda (r) (pair? (part-children r))) parts)
-      (tree-source parts part-children #:key part-key #:label label #:cells more-cells #:presents value-of #:text text-of)
-      (list-source parts #:key part-key #:label label #:cells more-cells #:presents value-of #:text text-of)))
-
-(define slot-doc "Says where a panel goes in the layout, and draws it.")
+;; the shell's own panel: what the kernel and the extensions told the person
 (void
- (register! 'service-slot 'panels
-            (make-service-slot 'panels (hash/c symbol? procedure? #:immutable #t) (hasheq 'place place-panel 'view default-view) #:doc slot-doc)
-            #:doc slot-doc)
- (register! 'setting 'services.panels
-            (make-setting-spec 'services.panels symbol? 'default #:doc "Which provider the service panels uses."))
- ;; the shell's own panel: what the kernel and the extensions told the person
  (register! 'panel 'activity
             (panel "Activity Log" 'bottom (lambda (ctx) (workspace-messages (context-workspace ctx))) #:empty "Nothing to report")))

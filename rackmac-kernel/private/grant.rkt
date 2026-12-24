@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Grants (docs/REDESIGN.md §3.4): one thing a part may do. A request is plain data, as a manifest writes it; a grant is the
 ;; value that the kernel makes of it once the person approved it. No grant, no access.
-(require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt")
+(require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt" "presentable.rkt")
 (provide grant? grant-request grant-live? grant-holder grant-custodian grant-within
          make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? provided->request written-path
          holds? need! name-request
@@ -11,7 +11,13 @@
 ;; below the part's. So a grant ends with the part it was given to, whoever holds the value then; and what a door opened with
 ;; it ends with the grant. within: the folder that a grant narrowed from a folder's has to stay in, or #f.
 (struct grant (request holder custodian within) #:authentic #:sealed
-  #:property prop:custom-write (lambda (g port mode) (fprintf port "#<grant:~s>" (grant-request g))))
+  #:property prop:custom-write (lambda (g port mode) (fprintf port "#<grant:~s>" (grant-request g)))
+  ;; As text a file or a folder is its name, which is what a person sees in a list of them.
+  #:methods gen:presentable
+  [(define (present-text g)
+     (match (grant-request g)
+       [(list (or 'file 'folder) path _) (let-values ([(_base name _dir?) (split-path path)]) (if (path? name) (path->string name) path))]
+       [q (format "~s" q)]))])
 (define (grant-live? g) (not (custodian-shut-down? (grant-custodian g))))
 
 ;; ---- requests -------------------------------------------------------------------------------------

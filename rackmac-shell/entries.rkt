@@ -1,14 +1,20 @@
 #lang racket/base
 ;; What parts and the window tell each other in, as data: `(require rackmac/shell)` in a part, which takes no grant. Nothing here
 ;; requires Rally. A kind of entry that parts add to belongs here too: one that a part declared would go with that part.
-(require racket/contract/base)
+(require racket/contract/base (only-in racket/treelist list->treelist) "../rackmac-kernel/presentation.rkt")
 (provide
  (contract-out
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)])]
   [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
-     [main exact-nonnegative-integer?] [scroll any/c])]))
+     [main exact-nonnegative-integer?] [scroll any/c])]
+  [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
+  [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
+  [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
+  [struct panel-request
+    ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
+     [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)])]))
 
 ;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f.
 (struct candidate (key title detail) #:transparent)
@@ -20,3 +26,30 @@
 ;; What the service `session` is asked about: a file that is open in a view. ranges: what is selected, each from where to where;
 ;; main: which of them is the main one. scroll: how far down, as the view keeps it. Prefab, since the session is written as it is.
 (struct place (view path ranges main scroll) #:prefab)
+
+;; ---- panels (docs/SERVICES.md §7.7) ------------------------------------------------------------------
+
+;; A heading of a document, and the value of its row in the outline: a command takes it, and as text it is its title.
+(struct outline-entry (level title position)
+  #:transparent
+  #:methods gen:presentable [(define (present-text e) (outline-entry-title e))])
+
+;; A row that is not simply the value it stands for: what the services `outline` and `folders` answer with, and what the value of any
+;; panel may have among its parts. cells: its words, the title first. value: what commands are given for it, or #f for the row itself.
+;; children: the rows below it. open?: whether those show at first.
+(struct panel-item (key cells value children open?)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title i) (if (null? (panel-item-cells i)) "" (car (panel-item-cells i))))
+   (define (present-text i) (present-title i))
+   (define (present-key i) (panel-item-key i))
+   (define (present-cells i) (panel-item-cells i))
+   (define (present-parts i) (list->treelist (panel-item-children i)))])
+
+;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
+;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.
+;; at: a signal of the key of the row the keyboard is at, or #f, and chosen: one of the set of the chosen rows' keys. The view sets both.
+;; finding?: a signal, whether only rows with some words show. open: does what opening the row with this key does.
+(struct panel-request (title columns activate-on empty rows source at chosen finding? open) #:transparent)
+;; opens?: whether opening it does something; otherwise the view may show or hide the rows below it.
+(struct panel-row (key cells children open? opens?) #:transparent)
