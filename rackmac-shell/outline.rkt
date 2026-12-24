@@ -13,7 +13,8 @@
          (only-in "../rally/main.rkt" signal-ref)
          (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
          "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide go-to-heading heading-type (struct-out outline-entry))
+(provide go-to-heading heading-type (struct-out outline-entry)
+         (contract-out [headings-in (-> workspace? view-id? (listof outline-entry?))]))   ; none until they were worked out
 
 (define-registry-kind text-outline
   #:key symbol? #:value (-> document-record? (listof outline-entry?))
@@ -50,10 +51,13 @@
               #:when (and (exact-nonnegative-integer? n) (< n (vector-length headings))))
     (struct-copy panel-item i [value (vector-ref headings n)] [children (with-headings (panel-item-children i) headings)])))
 
+(define (headings-of record chain)
+  (define readers (if record (resolve-every 'text-outline chain) '()))
+  (if (pair? readers) ((entry-value (first readers)) record) '()))
+(define (headings-in w view) (headings-of (view-record w view) (chain-at w view)))
+
 (define (rows ctx)
-  (define record (context-record ctx))
-  (define readers (if record (resolve-every 'text-outline (context-scope ctx)) '()))
-  (define entries (if (pair? readers) ((entry-value (first readers)) record) '()))
+  (define entries (headings-of (context-record ctx) (context-scope ctx)))
   (with-headings (items-for entries (context-scope ctx)) (list->vector entries)))
 ;; Both what the panel shows and where the caret is in it are asked for one record, one after the other.
 (define last-rows (cons #f '()))

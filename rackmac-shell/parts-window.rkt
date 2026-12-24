@@ -63,7 +63,7 @@
   (column #:gap 6 #:align 'stretch
           (text (format "~a \u2014 ~a" id (state-words state)))
           (note (if (null? (own-part-requests p))
-                    "It has access to nothing beyond the document its commands are used in."
+                    (string-append every-part " It has access to nothing else.")
                     (string-join (map request-words (own-part-requests p)) ". " #:after-last ".")))
           (and (own-part-problem p) (note (string-append "Last problem: " (own-part-problem p))))
           (apply row #:gap 8

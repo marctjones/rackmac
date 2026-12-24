@@ -1,32 +1,22 @@
 #lang racket/base
-;; The views that parts register (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
+;; The views of parts (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
 ;; keyboard are told. Requiring this offers parts the libraries they draw with.
 (require racket/async-channel racket/contract/base racket/match
-         (only-in "../rally/main.rkt" call-soon computed element? signal signal-observe! signal-post! signal-ref signal-view signal-view-child stack text while-attached!)
+         (only-in "../rally/main.rkt" call-soon element? signal signal-observe! signal-post! signal-view-child stack text while-attached!)
          (only-in "../rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
          (only-in "../rally/description.rkt" column/data description-view)
-         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view) (only-in "offered.rkt") "registry-changes.rkt")
+         "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view) (only-in "offered.rkt"))
 (provide
  (contract-out
-  [view-pane (-> symbol? element?)]
   [view-element (->* (view?) (#:on-described (-> element? any)) element?)]
-  [view-name (-> symbol? (or/c #f string?))]
   [tell-input-observers! (-> element? element?)]))
 
-(define (view-named name) (let ([e (registry-lookup 'view name)]) (and e (entry-value e))))
-;; Its title, or #f when no part that is loaded has registered it.
-(define (view-name name) (let ([v (view-named name)]) (and v (view-title v))))
 
 ;; ---- a part's view --------------------------------------------------------------------------------
 
-;; The element that shows the view of that name, and another one when a part registers it anew or is ended. A described view is to be
-;; shown in one place at a time: what tells that it changed is heard once.
-(define (view-pane name)
-  (define changes (registry-signal))
-  (define now (computed (lambda () (signal-ref changes) (view-named name)) #:equal? eq?))
-  (signal-view #:grow 1 now (lambda (v) (if v (view-element v) (text "The part that shows this is not loaded.")))))
 ;; The element for a view that a part gave, clipped to its own place. A described view is empty until the part has described it: then
-;; on-described is given the element, laid out with what is in it.
+;; on-described is given the element, laid out with what is in it. One is to be shown in one place at a time: what tells that it changed is
+;; heard once.
 (define (view-element v #:on-described [on-described void])
   (stack #:grow 1 #:clip-children? #t (if (described? v) (described-element v on-described) (built-element v))))
 

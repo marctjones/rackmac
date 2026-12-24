@@ -85,9 +85,12 @@ the same order.
        (list @tt{document-handle-type} "the document you are in, without asking")
        (list @tt{string-type} "text")
        (list @tt{number-type} "a number")
-       (list @tt{boolean-type} "yes or no"))]
+       (list @tt{boolean-type} "yes or no")
+       (list @elem{@tt{file-to-read-type}, @tt{folder-to-read-type}} "a file or a folder to read, which you choose in the system's dialog")
+       (list @elem{@tt{file-to-write-type}, @tt{folder-to-write-type}} "the same, to write as well"))]
 
-Rackmac cannot yet ask for a file or a folder here. A part that needs a file asks for it by name (@secref{access}).
+A file or a folder that you choose is given as a @tech{grant}: the command can use that one and no other, and the part need not ask for access to it beforehand
+(@secref{access}).
 
 A title ends in @tt{…} when the command asks for something, so that you know it before you choose it.
 
@@ -95,8 +98,8 @@ A title ends in @tt{…} when the command asks for something, so that you know i
 @tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
 nothing uses. When a command of Rackmac's or of another part has it, your part may be refused, and the message says whose key it is.
 
-@bold{Menus.} A part cannot yet add its command to a menu or the toolbar. People find it with
-@keys["Cmd+Shift+P" "Ctrl+Shift+P"] or by its key.
+@bold{Menus.} People find the command with @keys["Cmd+Shift+P" "Ctrl+Shift+P"] or by its key. It can be in a menu and in the toolbar too
+(@secref{window}).
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "document"]{Reading and changing the document}
@@ -129,7 +132,7 @@ documents, a part has to ask (@secref{access}).
  @item{Make a command called @tt{Signature}, and replace its program with the one below.}
  @item{Beside @tt{main.rkt}, in the same folder, is a file @tt{part.rktd}. Open it with @menu{File > Open…} and put in what
        is shown here. Save it. The folder is in the list at @secref{where}.}
- @item{Go back to the program and load it. The window now says: @italic{It asks to: Read the file} and the file's place.}]
+ @item{Go back to the program and load it. The window now says: @italic{This one also asks to:} read the file, with the file's place.}]
 
 @program["docs/guide/parts/signature/part.rktd"]
 @program["docs/guide/parts/signature/main.rkt"]
@@ -145,8 +148,8 @@ part can read this file and no other.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (list @bold{Request} @bold{What it gives} @bold{Used with})
-       (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change it too" @tt{file-read file-write! file-facts})
-       (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change it too" @tt{folder-list folder-file folder-subfolder folder-make!})
+       (list @tt{(file "~/Documents/a.txt" read)} "one file; read-write to change it too" @tt{file-read file-write! file-facts file-trash! file-delete!})
+       (list @tt{(folder "~/Documents/Notes" read)} "all in a folder; read-write to change it too" @tt{folder-list folder-file folder-subfolder folder-make! folder-rename!})
        (list @tt{(network "example.com" 443)} "one place on the network" @tt{network-connect})
        (list @tt{(program "/usr/bin/git")} "one program, which can do all that you can" @tt{program-run})
        (list @tt{(environment "HOME")} "one environment variable" @tt{environment-read})
@@ -193,8 +196,8 @@ Rackmac works out when you pause, and @tt{text-decorations} that show it. Both s
 @section[#:tag "long"]{Work that takes a while}
 
 @itemlist[#:style 'ordered
- @item{Make a command called @tt{Quotation}. Put the two files below in its folder and load it. The window says: @italic{It
-       asks to: Read what you copied, in any program.}}
+ @item{Make a command called @tt{Quotation}. Put the two files below in its folder and load it. The window says: @italic{This one
+       also asks to:} read what you copied, in any program.}
  @item{Copy a few lines in any program, go to a note and run @menu{Paste as Quotation}.}]
 
 @program["docs/guide/parts/quotation/part.rktd"]
@@ -213,6 +216,32 @@ longer than that, so @tt{network-connect}, @tt{program-run} and @tt{clipboard-te
        started. Work goes on when its command has ended by itself, so give it an end of its own.}]
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "window"]{A panel, a menu item and a button}
+
+@itemlist[#:style 'ordered
+ @item{Make a command called @tt{Tally}, replace its program with this one, and load it.}
+ @item{Choose @menu{View > Tally}. The panel opens at the right. Press @menu{One More} in it.}
+ @item{Choose @menu{Tools > Count One More}, or press the new button in the toolbar. The number in the panel goes up.}]
+
+@program["docs/guide/parts/tally/main.rkt"]
+
+@itemlist[
+ @item{@bold{The panel.} @racket[(panel "Tally" 'right tally)] has a title, a place and what it shows. The place is @racket['sidebar], @racket['right] or
+       @racket['bottom]. The @menu{View} menu lists every panel. This one shows a view as data: @tt{describe} says what is in it now, @tt{happened} is told
+       which button was pressed, and @tt{view-changed!} has it described again (@secref{showing}).}
+ @item{@bold{A panel of rows} needs no view. Give @tt{panel} a procedure of the context instead: each part of the value it gives, such as each thing in a list, is a row.
+       It sees the document in front and no other. Copy and finding work in the rows without another line from you.}
+ @item{@bold{The menu item.} @racket[(menu-item 'count-one 'tools 50 10)] names the command, the menu, a group and a place in the group. The menus are
+       @racket['file], @racket['edit], @racket['view], @racket['format] in notes, @racket['tools], and @racket['context] for a right click in a document.
+       To have a menu of your own, register a @tt{menu-title} under the kind @tt{menu}.}
+ @item{@bold{The button.} @racket[(toolbar-item 'count-one 'add 50 10)] names the command and one of Rally's pictures.}]
+
+Register the command first, and then what runs it. All of this goes away when the part is turned off.
+
+@tt{rackmac/shell} has two more: @tt{status-segment}, for words in the status line, and @tt{settings-item}, for a line in Settings that changes a setting of the part's own.
+What each takes is in the reference.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "replace"]{Taking the place of something in Rackmac}
 
 The list you find a command in is a part as well, called the picker. Here is another one. It is shorter than Rackmac's and
@@ -220,7 +249,7 @@ finds only titles that have your words in them just as you typed them.
 
 @itemlist[#:style 'ordered
  @item{Make a command called @tt{Plain Picker}, put these two files in its folder, and load it. The window says:
-       @italic{It asks to: Stand in for the picker. It sees all that the picker is given.}}
+       @italic{This one also asks to:} stand in for the picker, which sees all that the picker is given.}
  @item{Choose @menu{Tools > Parts…}. Under @menu{In Place of Rackmac's Own}, choose @tt{plain-picker} for the picker.}
  @item{Press @keys["Cmd+Shift+P" "Ctrl+Shift+P"]. Your picker opens.}
  @item{To go back, choose @menu{Rackmac's own} in the same place.}]
@@ -258,8 +287,7 @@ hangs, the window hangs, and Stop cannot end it. Rackmac's own picker is one:
 Begin with data. Go over to elements when there is something you cannot describe. What the two libraries have is listed in
 @tt{docs/ELEMENTS.md}.
 
-@bold{What does not work yet.} A part can show a view where it takes the place of something, such as the picker. It cannot yet add
-a panel of its own beside the documents, although the window that asks you to allow a part speaks of one.
+Either kind can be shown in a panel of the part's own (@secref{window}), or where the part takes the place of something, such as the picker.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
@@ -334,7 +362,14 @@ What a part keeps in its own variables is gone when it is loaded again. What mat
        (list @tt{key-binding} @tt{invocation-template} "a key that runs a command")
        (list @tt{setting} @tt{make-setting-spec} "a setting, read with context-setting")
        (list @tt{document-kind} @elem{@tt{make-text-kind}, @tt{make-document-kind}} "a kind of file")
+       (list @tt{panel} @tt{panel} "something beside the documents")
+       (list @tt{menu-item} @tt{menu-item} "a command in a menu")
+       (list @tt{menu} @tt{menu-title} "a menu in the menu bar")
+       (list @tt{toolbar-item} @tt{toolbar-item} "a button in the toolbar")
+       (list @tt{status-segment} @tt{status-segment} "words in the status line")
+       (list @tt{settings-item} @tt{settings-item} "a line in Settings")
        (list @tt{text-outline} "a procedure that gives outline-entry values" "headings")
+       (list @tt{text-links} "a procedure that gives a document-link or #f" "links that open with a click")
        (list @tt{derived} @tt{derived} "something worked out from a document when you pause")
        (list @tt{text-decorations} "a procedure that gives decorations" "how a text looks; needs rackmac/editor")
        (list @tt{change-listener} "a procedure of a commit" "being told of changes")

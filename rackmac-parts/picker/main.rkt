@@ -10,7 +10,7 @@
 
 (define (chooser request answer)
   (define candidates (pick-request-candidates request))
-  (define typed (signal ""))
+  (define typed (signal (pick-request-initial request)))
   ;; Where what is typed is an answer, Return gives that until a row is chosen.
   (define at-first (if (pick-request-typed? request) #f 0))
   (define chosen (signal at-first))

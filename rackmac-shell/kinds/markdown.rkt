@@ -4,10 +4,11 @@
 ;;
 ;; The look is a decoration set that is computed in the background (derived.rkt), and the one there is moves with each edit until
 ;; the next arrives.
-(require (only-in "../../rally/editor.rkt" decoration-set?)
+(require racket/string (only-in "../../rally/editor.rkt" decoration-set?)
+         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          "../derived.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
-         "../outline.rkt" (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         "../links.rkt" "../outline.rkt" (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
@@ -37,6 +38,20 @@
              (define look (look-of record))
              (if (decoration-set? look) (map (lambda (h) (apply outline-entry h)) (look-headings look (document-text (document-record-value record)))) '()))
            #:scope (in-kind 'markdown))
+
+;; [[Note#Heading]] is the note of that name beside this one.
+(register! 'text-links 'markdown
+           (lambda (record position)
+             (define l (link-at (parsed (document-record-value record)) position))
+             (and l (document-link (md:inline-start l) (md:inline-end l) (if (md:link? l) (md:link-dest l) (wiki-target l)) (inlines->text (list l)))))
+           #:scope (in-kind 'markdown))
+(define (wiki-target l)
+  (define (escaped s) (string-replace (string-replace s "%" "%25") "#" "%23"))
+  (define-values (name heading) (values (string-trim (md:wiki-link-target l)) (md:wiki-link-heading l)))
+  (string-append (cond [(string=? name "") ""]
+                       [(regexp-match? #rx"(?i:[.](?:md|markdown))$" name) (string-append "./" (escaped name))]
+                       [else (string-append "./" (escaped name) ".md")])
+                 (if heading (string-append "#" (escaped heading)) "")))
 
 ;; One name in two scopes: where the mode is on its entry is the nearer, and stands in for the kind's.
 (register! 'text-decorations 'markdown (shown-by values) #:scope (in-kind 'markdown))

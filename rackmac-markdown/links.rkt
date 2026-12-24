@@ -6,18 +6,21 @@
 ;; require it by its path.
 (require racket/class racket/string racket/list racket/path net/uri-codec net/url
          "main.rkt")
-(provide link-target-at resolve-link)
+(provide link-at link-target-at resolve-link)
 
 ;; The target of the link covering `pos` in `doc`, as written: a URL or path for a link or
 ;; autolink, "[[Target]]" for a wiki link; #f when there is none.
 (define (link-target-at doc pos)
+  (define i (link-at doc pos))
+  (cond [(not i) #f] [(link? i) (link-dest i)] [else (string-append "[[" (wiki-link-target i) "]]")]))
+;; The link or wiki-link covering `pos` itself, or #f.
+(define (link-at doc pos)
   (define blk (block-at doc pos))
   (and blk (leaf-block? blk)
        (let find ([inls (block-inlines blk)])
          (for/or ([i (in-list inls)] #:when (and (<= (inline-start i) pos) (< pos (inline-end i))))
            (cond
-             [(link? i) (link-dest i)]
-             [(wiki-link? i) (string-append "[[" (wiki-link-target i) "]]")]
+             [(or (link? i) (wiki-link? i)) i]
              [(emph? i) (find (emph-children i))]
              [(strong? i) (find (strong-children i))]
              [(strike? i) (find (strike-children i))]

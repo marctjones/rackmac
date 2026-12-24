@@ -36,7 +36,9 @@
        (column #:grow 1 #:gap 2 #:align 'stretch
                (text (settings-item-label item))
                (and help (text help #:font 'caption #:foreground 'text-2 #:wrap? #t)))
-       (control name item)))
+       ;; a part's may not fit its setting, such as a switch for a number, and the other lines are there all the same
+       (with-handlers ([exn:fail? (lambda (_) (text "This cannot be shown." #:foreground 'text-2))])
+         (control name item))))
 
 (define (control name item)
   (define label (settings-item-label item))

@@ -8,8 +8,8 @@
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob
-         (only-in "../rally/main.rkt" computed document document? document-path document-open! document-recover! document-set document-set-ids document-set-new!
-                  document-set-open! document-set-recover! document-set-ref document-set? document-unsaved dock-apply dock-close-edit
+         (only-in "../rally/main.rkt" computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
+                  document-set-close! document-set-open! document-set-recover! document-set-ref document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set!)
          (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
@@ -24,6 +24,11 @@
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
+  [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
+  ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
+  [file-renamed! (-> view-id? path? void?)]
+  ;; Closes the view without asking, whatever is unsaved: the person has said so.
+  [give-up-file! (-> view-id? void?)]
   ;; The view's content as it is now, in a document that no tab shows: so Rally keeps a copy of it on the disk until that document is
   ;; closed, whatever becomes of the view's.
   [copy-aside! (-> view-id? document?)]))
@@ -112,10 +117,9 @@
   (content (document-kind-name kind) value origin))
 (define (write-record! record path)
   (save-file! path (document->bytes (kind-named (document-record-kind record)) (document-record-value record) (document-record-origin record))))
-(define (same-content? a b)
-  (or (eq? a b)
-      (and a b (equal? (document-record-ref a) (document-record-ref b))
-           (= (document-record-content-version a) (document-record-content-version b)))))
+(define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
+;; Which content it is, of a record or of what stands in for one: the document's number and its version.
+(define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))
 
 ;; Where the caret is in what a view is about to show: where it was, when the content has that place, or else at the start.
 (define (selection-for value old)
@@ -164,11 +168,27 @@
 (define new-kind (make-parameter text-kind))
 (define (make-file view)
   (define kind (new-kind))
-  (document (computed (lambda () (view-record (signal-ref workspace-signal) view)) #:equal? eq?)
-            #:read read-content #:write write-record! #:same? same-content?
+  (define (stood-in?) (let ([s (signal-peek stand-in)]) (and s (eqv? (car s) view))))
+  (document (computed (lambda ()
+                        (define record (view-record (signal-ref workspace-signal) view))
+                        (define s (signal-ref stand-in))
+                        (if (and s (eqv? (car s) view)) (cdr s) record))
+                      #:equal? eq?)
+            #:read (lambda (path) (and (not (stood-in?)) (read-content path)))
+            #:write write-record! #:same? same-content?
             #:new (lambda () (content (document-kind-name kind) ((document-kind-empty kind)) #f))
-            #:show! (lambda (c) (show-content! view c))
+            #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (string-append "Untitled" (extension-of kind)) #:recovery application-name))
+;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open
+;; the file while nothing is read or shown, and the content it sees is the state that was saved: (cons view (list number version)).
+(define stand-in (signal #f #:equal? eq?))
+(define (with-stand-in view thunk)
+  (define record (view-record (current-workspace) view))
+  (dynamic-wind
+   (lambda () (signal-set! stand-in (cons view (list (document-record-ref record) (document-record-saved-version record)))))
+   thunk
+   (lambda () (signal-set! stand-in #f)))
+  (void))
 ;; What a new document's name ends in: the first of the kind's patterns that is one ending, as *.md is.
 (define (extension-of kind)
   (or (for/first ([pattern (in-list (document-kind-files kind))] #:when (regexp-match? #rx"^[*][.][^*?]+$" pattern)) (substring pattern 1)) ""))
@@ -179,14 +199,28 @@
 (define (new-file! [kind 'text])
   (parameterize ([new-kind (kind-named kind)]) (document-set-new! files)))
 (define (open-file! path) (document-set-open! files path))
+
+;; Found by the file itself where there is one, since a path can be spelled in several ways.
+(define (view-of-file path)
+  (define identity (and (file-exists? path) (file-or-directory-identity path)))
+  (for/first ([view (in-list (signal-peek (document-set-ids files)))]
+              #:when (let ([its (signal-peek (document-path (document-set-ref files view)))])
+                       (and its (or (equal? its path) (and identity (file-exists? its) (= identity (file-or-directory-identity its)))))))
+    view))
+
+;; The copy of unsaved work is made again a few seconds later, and names the new file.
+(define (file-renamed! view path)
+  (with-stand-in view (lambda () (document-open! (document-set-ref files view) path)))
+  (tell-workspace! (signal-peek standings)))
+(define (give-up-file! view)
+  (with-stand-in view
+    (lambda ()
+      (document-new! (document-set-ref files view))   ; what it sees now has no file and is not unsaved, so closing asks nothing
+      (document-set-close! files view))))
 ;; A copy of unsaved work goes in the view its file has, unless there is unsaved work there too.
 (define (recover-file! recovery)
   (define path (recovery-path recovery))
-  (define view
-    (and path
-         (for/first ([view (in-list (signal-peek (document-set-ids files)))]
-                     #:when (equal? (signal-peek (document-path (document-set-ref files view))) path))
-           view)))
+  (define view (and path (view-of-file path)))
   (define d (and view (document-set-ref files view)))
   (cond [(or (not d) (signal-peek (document-unsaved d))) (document-set-recover! files recovery)]
         [(document-recover! d recovery) (show-view! view) view]
@@ -215,6 +249,8 @@
 ;; The workspace's records say the same, for commands to read. Recovered work is a record nobody has edited, so it has to be
 ;; said that no disk has it.
 (define (tell-workspace! now)
+  (unless (signal-peek stand-in) (tell-of! now)))
+(define (tell-of! now)
   (define changes
     (append*
      (for*/list ([standing (in-list now)]

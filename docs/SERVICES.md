@@ -428,10 +428,18 @@ A `panel` has a type for its rows, or a procedure that gives one for each row; o
 shows or hides what is below it. Not as above: which panels show is kept with the session but is not undoable; there is no place `dialog`; the panels of a
 side are tabs, not stacked sections; and the part `panels` draws with elements, with the grant `(view elements)`, not with a view as data. The kernel makes
 new grants for the folders at each start, from paths that the window keeps in Rally's settings. A folder is looked at when its panel first shows, when a file
-in it is opened or saved that is not listed, and on Refresh Notes Folders: nothing watches the disk.
+in it is opened or saved that is not listed, on Refresh Notes Folders, and when another program adds, renames or deletes something in it.
+
+New Note, Rename Note and Delete Note (#976) are commands of the window's, in the menu of a row. The part has no share in them and still has grants to read only. A
+part of the person's can take one's place with `(replace (command new-note))` and the like, and needs `(folder <path> read-write)` for the folders it writes in. Each run
+of Rackmac's own has a grant to write in the one added folder, which ends with the run. A name has to be good on macOS, Windows and Linux (`file-names.rkt`). A
+note that is open keeps its tab, its unsaved text and its Undo when it is renamed. Delete asks, and uses the system's trash; where that fails it asks again, and then deletes for good.
 
 Timed without a window (`rackmac-shell/bench/panels.rkt`, 300 headings, 1,000 notes): the outline adds 3 to 5 ms to a key, of which 1.8 ms is reading the
 headings from the note's look; the folder panel adds under 1.5 ms; a part that is ended is back in 10 to 25 ms.
+
+A part of the person's can have a panel, menu items, buttons, a part of the status line and lines in Settings too (#975): [ELEMENTS.md](ELEMENTS.md) §6 has what each
+needs. A panel shows rows or a view of the part's own. Which panel is where, and Show or Hide, work the same for both; Find and Copy are for rows.
 
 ### 7.8 Settings pages
 

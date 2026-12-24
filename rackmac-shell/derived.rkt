@@ -14,7 +14,7 @@
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
   #:doc "Something computed from a document in the background.")
 
-;; Of one value of one document. asked: the content version it was last wanted for. computing?: whether a task is at it; there is
+;; Of one value of one document. asked: the version it was last wanted for. computing?: whether a task is at it; there is
 ;; never more than one. Only Rally's interface thread uses these.
 (struct job (asked computing?) #:transparent)
 (define jobs (hash))   ; (cons document name) -> job
@@ -38,7 +38,7 @@
     (arrange! (derived-change number (document-record-version record) name #f)))
   (set! jobs (for/hash ([(key j) (in-hash jobs)] #:when (hash-has-key? wanted key)) (values key j)))
   (for ([(key e) (in-hash wanted)])
-    (define version (document-record-content-version (workspace-document w (car key))))
+    (define version (document-record-version (workspace-document w (car key))))
     (define j (hash-ref jobs key (lambda () (job #f #f))))
     (unless (eqv? (job-asked j) version)
       (set-job! key (job version (job-computing? j)))
@@ -53,7 +53,7 @@
 (define (compute! key e j)
   (define record (workspace-document (signal-peek workspace-signal) (car key)))
   (when record
-    (define asked (document-record-content-version record))
+    (define asked (document-record-version record))
     (set-job! key (job asked #t))
     (spawn-task #:name (cdr key) #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
                 (lambda (_w)

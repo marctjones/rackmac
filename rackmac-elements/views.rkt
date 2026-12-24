@@ -7,7 +7,7 @@
 ;;     (described-view "Counter"
 ;;                     (lambda () (column/data (text/data (format "~a" count)) (button/data "More" #:action 'more)))
 ;;                     #:on-event (lambda (e) (when (eq? (view-event-id e) 'more) (set! count (add1 count))))))
-;;   (register! 'view 'counter counter)
+;;   (register! 'panel 'counter (panel "Counter" 'right counter))     ; with rackmac/shell
 ;;
 ;; It is described when it is first shown, after each event, and when the part says that it changed: (view-changed! counter).
 (require (except-in "../rally/describe.rkt" drag-description plain-data?) (prefix-in rally: (only-in "../rally/describe.rkt" drag-description))

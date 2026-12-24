@@ -5,12 +5,15 @@
 ;; same in every panel: choose one or several, copy them, find a row by its words, run the commands that take such a value, and open
 ;; one, which runs its type's default command. While a panel has the focus its chosen rows are subject-signal.
 ;;
+;; A panel may have a view instead (#975), which a part draws or describes: then it is that view's own what is in it.
+;;
 ;; Where a panel goes and how its rows are drawn is the service 'panels, whose provider is a part. It is given the rows' words, never
 ;; what they stand for, so whatever it draws, every panel can be copied and searched as text.
 (require racket/contract/base racket/list racket/set racket/string racket/treelist
          (only-in "../rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source set-property! signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal-view text text-field tree-source while-attached!)
          (only-in "../rally/element.rkt" element-descendants element-focusable?)
+         (only-in "../rackmac-elements/kinds.rkt" view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
 (provide show-panel
@@ -97,24 +100,14 @@
 ;; What the procedure of a panel says, or otherwise when it fails, which the kernel has reported.
 (define (ask proc arguments otherwise) (with-handlers ([exn:fail? (lambda (_) otherwise)]) (apply proc arguments)))
 
-;; ---- opening a row ----------------------------------------------------------------------------------
-
-;; The command that opens a value of the type: its own default, or its nearest parent's.
-(define (default-command type)
-  (define (type-named name) (let ([e (registry-lookup 'presentation-type name)]) (and e (entry-value e))))
-  (define t (and type (type-named type)))
-  (and t (for/or ([name (in-list (cons type (presentation-type-ancestors t (current-registry))))])
-           (define its (type-named name))
-           (and its (presentation-type-default its)))))
-
 ;; ---- the element ------------------------------------------------------------------------------------
 
 ;; The panel that has the focus, or had it last; #f while that is a document.
 (define front-panel (signal #f))
 (define (panel-focused! name)
-  (focus-commands (hasheq))   ; the panel's pane says its own
-  (signal-set! front-panel name)
-  (unless name (void (signal-set! subject-signal no-subject))))
+  (focus-commands (hasheq))   ; a panel of rows says its own, and then what is chosen in it
+  (unless (and name (eq? name (signal-peek front-panel))) (signal-set! subject-signal no-subject))
+  (void (signal-set! front-panel name)))
 
 ;; The element of a panel's pane. on-open: called with the front view once a row was opened, by Return or a click, so that the
 ;; keyboard can go to the document it acted in. Moving along the rows opens none. The panel, and the part that draws it, may be
@@ -122,13 +115,32 @@
 (define (panel-pane name #:on-open on-open)
   (define changes (registry-signal))
   (define the-panel (computed (lambda () (signal-ref changes) (panel-named name)) #:equal? eq?))
+  ;; its view, 'rows, or #f when it is gone
+  (define shows (signal-map (lambda (p) (and p (if (view? (panel-content p)) (panel-content p) 'rows))) the-panel #:equal? eq?))
+  (signal-view #:grow 1 shows
+               (lambda (it)
+                 (cond [(not it) (text "The part that shows this is not loaded.")]
+                       [(eq? it 'rows) (rows-pane name the-panel on-open)]
+                       [else (view-pane name it)]))))
+
+;; The keys that are bound go on working in it, where the view does not take them.
+(define (view-pane name view)
+  (define el (view-element view))
+  (follow-keys! el active-view)
+  (while-attached! el (lambda () (lambda () (leave! name))))
+  el)
+;; What is hidden has the focus no more, and what is chosen in it is no longer what a menu's Copy means.
+(define (leave! name) (when (eq? (signal-peek front-panel) name) (panel-focused! #f)))
+
+(define (rows-pane name the-panel on-open)
+  (define (rows-panel) (let ([p (signal-ref the-panel)]) (and p (not (view? (panel-content p))) p)))
   (define value
     (computed (lambda ()
-                (define p (signal-ref the-panel))
+                (define p (rows-panel))
                 (define ctx (front-context (signal-ref workspace-signal)))
-                (if p (ask (panel-value p) (list ctx) '()) '()))
+                (if p (ask (panel-content p) (list ctx) '()) '()))
               #:equal? eq?))
-  (define parts (signal-map (lambda (p value) (if p (parts-of p value) '())) the-panel value #:equal? eq?))
+  (define parts (computed (lambda () (let ([p (rows-panel)] [v (signal-ref value)]) (if p (ask parts-of (list p v) '()) '()))) #:equal? eq?))
 
   (define finding? (signal #f))
   (define words (signal ""))
@@ -162,7 +174,7 @@
   ;; the key of the row that is current by what the panel says, such as the heading the caret is under
   (define current
     (computed (lambda ()
-                (define p (signal-ref the-panel))
+                (define p (rows-panel))
                 (define ctx (front-context (signal-ref workspace-signal)))
                 (define it (and p (panel-current p) (ask (panel-current p) (list ctx) #f)))
                 (and it (for/first ([r (in-list (signal-ref flat))] #:when (equal? (part-value r) it)) (part-key r))))))
@@ -216,9 +228,16 @@
       (define stops (list (signal-observe! subject-here tell!) (signal-observe! current follow!)))
       (lambda ()
         (for ([stop (in-list stops)]) (stop))
-        ;; hidden, what is chosen in it is no longer what a menu's Copy means
-        (when (eq? (signal-peek front-panel) name) (panel-focused! #f)))))
+        (leave! name))))
   pane)
+
+;; A panel goes with its part, also from the window. When a part is loaded again the new copy has its panel before the old one's goes.
+(define (forget-lost-panels!)
+  (define layout (shown-layout (signal-peek workspace-signal)))
+  (define lost (lost-panels layout))
+  (unless (null? lost) (change-workspace! (layout-change (foldl take-panel-away layout lost)))))
+;; at the loop's next turn, since what shows them hears of the same change
+(void (signal-observe! (registry-signal) (lambda (_) (call-soon forget-lost-panels!))))
 
 ;; the shell's own panel: what the kernel and the extensions told the person
 (void

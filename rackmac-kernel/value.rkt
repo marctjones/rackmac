@@ -24,6 +24,7 @@
      [saved-version (or/c #f count/c)] [modes (listof symbol?)] [derived (and/c hash? immutable?)] [origin (or/c #f origin?)])]
   [struct origin ([bytes bytes?] [value any/c])]
   ;; From a file and to one. What is read is refused, with words for the person, when its kind says why it cannot be shown.
+  [same-value? (-> any/c any/c boolean?)]
   [read-document (-> document-kind? bytes? (or/c #f path?) (values any/c (or/c #f origin?)))]
   [document->bytes (-> document-kind? any/c (or/c #f origin?) bytes?)]
   [new-document-record (->* (document-number? symbol? any/c (or/c #f path?)) (#:version count/c #:origin (or/c #f origin?)) document-record?)]

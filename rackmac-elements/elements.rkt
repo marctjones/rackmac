@@ -31,7 +31,7 @@
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
-;; (register! 'view 'clock (element-view "Clock" (lambda () (canvas draw-clock)))). build: gives the element, on the window's thread,
+;; (register! 'panel 'clock (panel "Clock" 'right (element-view "Clock" (lambda () (canvas draw-clock))))). build: gives the element, on the window's thread,
 ;; each time the view is put in a window.
 (provide element-view element-view?)
 (define (element-view title build)

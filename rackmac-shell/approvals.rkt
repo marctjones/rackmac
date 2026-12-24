@@ -64,13 +64,13 @@
   (define before (question-before q))
   (define new (remove* before requests))
   (define asks
-    (cond [(null? requests) "It asks for nothing beyond showing a panel of its own and adding commands."]
-          [(and known? (null? new)) "It asks for nothing new. It can:"]
-          [else "It asks to:"]))
+    (cond [(null? requests) "This one asks for nothing more."]
+          [(and known? (null? new)) "This one asks for nothing new. It can also:"]
+          [else "This one also asks to:"]))
   (column #:grow 1 #:padding 20 #:gap 12 #:align 'stretch
           (text (format "Turn on the part \u201c~a\u201d?" (question-part q)) #:style-class 'heading)
           (text (path->string (question-path q)) #:font 'caption #:foreground 'text-2 #:wrap? #t)
-          (text (if known? (string-append "It has changed since you allowed it. " asks) asks) #:wrap? #t)
+          (text (string-append (if known? "It has changed since you allowed it. " "") every-part " " asks) #:wrap? #t)
           (scroll-area #:grow 1
                        (apply column #:gap 8 #:align 'stretch
                               (for/list ([r (in-list requests)])

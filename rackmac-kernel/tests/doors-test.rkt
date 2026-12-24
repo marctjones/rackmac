@@ -86,6 +86,9 @@
   (list (list 'file-read (file-request note 'read) file-read)
         (list 'file-write! (file-request (at "scratch.txt") 'read-write) (lambda (g) (file-write! g #"x")))
         (list 'file-facts (file-request note 'read) file-facts)
+        (list 'file-trash! (file-request (at "scratch.txt") 'read-write) file-trash!)
+        (list 'file-delete! (file-request (at "scratch.txt") 'read-write) file-delete!)
+        (list 'folder-rename! (folder-request notes 'read-write) (lambda (g) (folder-rename! g "note.txt" "taken.txt")))
         (list 'folder-list (folder-request notes 'read) folder-list)
         (list 'folder-file (folder-request notes 'read) (lambda (g) (folder-file g "note.txt")))
         (list 'folder-subfolder (folder-request notes 'read) (lambda (g) (folder-subfolder g "old")))
@@ -167,6 +170,34 @@
   (check-equal? (with-grant q (lambda (g) (file-read (folder-file g "own-link.txt")))) #"own" "a link inside the folder is fine")
   (check-equal? (file->bytes outside) #"not given")
   (check-false (directory-exists? (at "new"))))
+
+(test-case "a part renames and deletes files in a folder that it may write in, and takes no name that is taken"
+  (define folder (at "moving"))
+  (define (names) (map text (directory-list folder)))
+  (for ([name '("one.txt" "two.txt")]) (put! (build-path folder name) (string->bytes/utf-8 name)))
+  (define q (folder-request folder 'read-write))
+  (with-grant q (lambda (g) (folder-rename! g "one.txt" "three.txt")))
+  (check-equal? (names) '("three.txt" "two.txt"))
+  (refused #rx"is taken" (with-grant q (lambda (g) (folder-rename! g "three.txt" "two.txt"))))
+  (refused #rx"there is no file" (with-grant q (lambda (g) (folder-rename! g "one.txt" "four.txt"))))
+  (refused #rx"for reading only" (with-grant (folder-request folder 'read) (lambda (g) (folder-rename! g "two.txt" "four.txt"))))
+  (refused #rx"the name of something in the folder" (with-grant q (lambda (g) (folder-rename! g "two.txt" "../four.txt"))))
+  (with-grant q (lambda (g) (folder-rename! g "two.txt" "TWO.txt")))
+  (check-equal? (names) (sort '("three.txt" "TWO.txt") string<?))
+  (refused #rx"for reading only" (with-grant q (lambda (g) (file-delete! (folder-file g "three.txt" 'read)))))
+  (with-grant q (lambda (g) (file-delete! (folder-file g "three.txt"))))
+  (check-equal? (names) '("TWO.txt")))
+(test-on-unix "a link that leads out of the folder is neither renamed nor deleted, and of one inside only the link goes"
+  (define folder (at "moving-links"))
+  (void (put! (build-path folder "own.txt") #"own"))
+  (make-file-or-directory-link outside (build-path folder "out.txt"))
+  (make-file-or-directory-link "own.txt" (build-path folder "link.txt"))
+  (define q (folder-request folder 'read-write))
+  (refused #rx"leads out of" (with-grant q (lambda (g) (folder-rename! g "out.txt" "in.txt"))))
+  (refused #rx"leads out of" (with-grant q (lambda (g) (file-delete! (folder-file g "out.txt")))))
+  (with-grant q (lambda (g) (file-delete! (folder-file g "link.txt"))))
+  (check-false (link-exists? (build-path folder "link.txt")))
+  (check-equal? (file->bytes (build-path folder "own.txt")) #"own"))
 
 (define (sublist? start whole) (and (<= (length start) (length whole)) (equal? start (take whole (length start)))))
 (test-case "whatever the name, a file in the folder or nothing"
@@ -306,6 +337,16 @@
 (test-case "a part reads the clipboard with its grant, where there is a window"
   (check-regexp-match #rx"there is no window" (read-clipboard))
   (with-host-door 'clipboard-text (lambda (on-text) (on-text "copied")) (lambda () (check-equal? (read-clipboard) "copied"))))
+
+(test-case "a part moves a file that it may write to the trash"
+  (define p (put! (at "unwanted.txt") #"x"))
+  (define trashed '())
+  (with-host-door 'trash (lambda (p) (set! trashed (cons p trashed)))
+    (lambda ()
+      (with-grant (file-request p 'read-write) file-trash!)
+      (refused #rx"for reading only" (with-grant (file-request p 'read) file-trash!))
+      (refused #rx"there is no file" (with-grant (file-request (at "not-there.txt") 'read-write) file-trash!))))
+  (check-equal? (map file-or-directory-identity trashed) (list (file-or-directory-identity p))))
 
 (test-case "a part has the system open links to the web and mail, and files that it was given, and nothing else"
   (define opened '())

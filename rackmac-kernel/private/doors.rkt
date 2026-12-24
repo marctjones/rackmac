@@ -7,7 +7,7 @@
 ;; so it is closed when the grant is taken back or its part ends.
 (require racket/async-channel racket/file racket/lazy-require racket/list racket/match racket/port racket/tcp
          "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "places.rkt" "presentation-type.rkt" "register.rkt" "registry.rkt" "whole-file.rkt")
-(provide file-read file-write! file-facts folder-list folder-file folder-subfolder folder-make!
+(provide file-read file-write! file-facts file-trash! file-delete! folder-list folder-file folder-subfolder folder-make! folder-rename!
          network-connect program-run environment-read clipboard-text open-with-system
          file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
 (lazy-require [openssl (ssl-connect ssl-secure-client-context)])
@@ -16,11 +16,12 @@
 ;;   clipboard-text   (-> (-> (or/c string? #f) any) any)   calls back once with the clipboard's text, at once or later
 ;;   open-url         (-> string? any)
 ;;   open-file        (-> path? any)                       it refuses what would run
+;;   trash            (-> path? any)                       moves it to the system's trash; raises when it cannot
 ;;   flush-to-disk    (-> (or/c output-port? path?) any)   returns when the disk has the file's content, or the folder's names; raises when it
 ;;                                                         does not take the content (whole-file.rkt)
 (define-registry-kind host-door
-  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file flush-to-disk)) #t)) #:value procedure? #:access 'kernel
-  #:doc "Something outside Rackmac that needs the window's program: the clipboard, opening a link or a file, or having the disk keep what was written.")
+  #:key (lambda (v) (and (memq v '(clipboard-text open-url open-file trash flush-to-disk)) #t)) #:value procedure? #:access 'kernel
+  #:doc "Something outside Rackmac that needs the window's program: the clipboard, opening a link or a file, the trash, or having the disk keep what was written.")
 (define (host-door name)
   (define e (newest-entry (current-registry) 'host-door name))
   (if e (entry-value e) (raise-refused "~a: there is no window to do it" name)))
@@ -86,6 +87,29 @@
              (define p (grant-place g))
              (and (file-exists? p) (hasheq 'size (file-size p) 'modified (file-or-directory-modify-seconds p))))))
 
+;; The file itself where the grant is for a link: the door has to do with the name in the folder, and not with where that leads. Both
+;; have to be in what was given.
+(define (named-place g)
+  (grant-place g)
+  (define-values (base name _dir?) (split-path (written-path (cadr (grant-request g)))))
+  (build-path (real-place base) name))
+(define (existing-file who g)
+  (define p (named-place g))
+  (unless (file-exists? p) (raise-refused "~a: there is no file ~a" who p))
+  p)
+
+;; Moves the file to the system's trash, where the person can take it back. Raises when the system has none for it.
+(define (file-trash! g)
+  (request-of 'file-trash! g 'file)
+  (check-writable 'file-trash! g)
+  (outside 'file-trash! (lambda () ((host-door 'trash) (existing-file 'file-trash! g))))
+  (void))
+;; For good.
+(define (file-delete! g)
+  (request-of 'file-delete! g 'file)
+  (check-writable 'file-delete! g)
+  (outside 'file-delete! (lambda () (delete-file (existing-file 'file-delete! g)))))
+
 ;; What is in the folder, by name: (list (cons "notes.md" 'file) (cons "old" 'folder)).
 (define (folder-list g)
   (request-of 'folder-list g 'folder)
@@ -111,6 +135,22 @@
   (request-of 'folder-make! g 'folder)
   (check-writable 'folder-make! g)
   (outside 'folder-make! (lambda () (make-directory* (grant-place g)))))
+
+;; Gives a file in the folder another name, or another place in it. A name that is taken is refused, except that capitals may be
+;; changed where the disk takes both spellings for one name.
+(define (folder-rename! g from to)
+  (request-of 'folder-rename! g 'folder)
+  (check-writable 'folder-rename! g)
+  (define-values (old new) (values (folder-file g from) (folder-file g to)))
+  (outside 'folder-rename!
+           (lambda ()
+             (define-values (a b) (values (existing-file 'folder-rename! old) (named-place new)))
+             (define same?
+               (and (file-exists? b) (string=? (string-foldcase (path->string a)) (string-foldcase (path->string b)))
+                    (= (file-or-directory-identity a) (file-or-directory-identity b))))
+             (when (and (not same?) (or (file-exists? b) (directory-exists? b) (link-exists? b)))
+               (raise-refused "folder-rename!: the name ~a is taken" b))
+             (rename-file-or-directory a b same?))))
 
 ;; ---- the network ---------------------------------------------------------------------------------
 

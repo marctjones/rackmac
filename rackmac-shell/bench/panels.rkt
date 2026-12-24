@@ -136,7 +136,7 @@
 
 ;; A row's value, found by the text it has; and a command given it, as a click or a menu does.
 (define (note-value name)
-  (let find ([rows (present-parts ((panel-value (panel-named 'folders)) (make-context (signal-peek workspace-signal) #:source 'menu)))])
+  (let find ([rows (present-parts ((panel-content (panel-named 'folders)) (make-context (signal-peek workspace-signal) #:source 'menu)))])
     (for/or ([r (in-treelist rows)])
       (if (equal? (present-title r) name) (panel-item-value r) (find (present-parts r))))))
 (define (on value type) (chosen-subject (list (presented value (address 'workspace '(folders)) 0 type))))

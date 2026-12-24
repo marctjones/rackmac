@@ -10,18 +10,21 @@
          (only-in "../rally/main.rkt" action computed signal-map signal-peek signal-ref signal-view text toolbar)
          (only-in "../rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
+         (only-in "entries.rkt" status-segment status-segment? status-segment-text status-segment-command status-segment-order)
          "keys.rkt" "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now: what the service draws.
 (struct shown-segment (name text command) #:transparent)
 (provide
  (contract-out
-  [struct status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]
   [struct shown-segment ([name symbol?] [text string?] [command (or/c #f symbol?)])]
   [status-view (-> any/c)]))
 
-(struct status-segment (text command order) #:transparent)
-(define-registry-kind status-segment #:key symbol? #:value status-segment? #:doc "A part of the status line.")
+;; A click runs the command with the person's power, so a part has its own there, or one that it was given to call.
+(define (access r e)
+  (define command (status-segment-command (entry-value e)))
+  (if command (access-to-run r (list command) (entry-owner e)) 'anyone))
+(define-registry-kind status-segment #:key symbol? #:value status-segment? #:access access #:doc "A part of the status line.")
 
 (define (segments w)
   (define view (active-view w))

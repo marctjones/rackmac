@@ -95,7 +95,12 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{setting} "a symbol, the setting's own" @tt{make-setting-spec} "nothing")
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@tt{make-text-kind} or @tt{make-document-kind}} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @tt{outline-entry}} "nothing")
-       (list @tt{view} "a symbol" @elem{@tt{described-view} or @tt{element-view}} @elem{for the second, @tt{(view elements)}})
+       (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @tt{document-link} or @tt{#f}} "nothing")
+       (list @tt{panel} "a symbol" @tt{panel} @elem{for a view of elements, @tt{(view elements)}})
+       (list @tt{menu} "a symbol" @tt{menu-title} "nothing")
+       (list @elem{@tt{menu-item}, @tt{toolbar-item}} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
+       (list @tt{status-segment} "a symbol" @tt{status-segment} "the same, for the command that a click runs")
+       (list @tt{settings-item} "the setting's own name" @tt{settings-item} "that the setting is the part's own")
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
@@ -104,7 +109,7 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{change-filter} "a symbol" @elem{a procedure of an @tt{edit} and the document's value, that gives a change, or @tt{#f} to refuse it}
              @tt{(documents change)}))]
 
-A view that is registered is not shown anywhere yet: a view is seen when a service gives it to the window, as the picker does.
+A command has to be registered before the key, menu item or button that runs it.
 
 @bold{Scopes.} Where an entry applies. When several of one name do, the narrowest is used.
 
@@ -121,9 +126,16 @@ A setting, for @tt{register!}. @tt{contract} says which values it may have, and 
 @tt{scopes} are the levels it may be set at: @tt{region}, @tt{document}, @tt{mode}, @tt{kind}, @tt{folder} and @tt{everywhere}. Without it, all of them.}
 
 @defproc[#:link-target? #f (make-text-kind [name symbol?] [#:doc doc string?] [#:parent parent symbol? 'text] [#:files files (listof string?) '()]
-                                           [#:examples examples (listof string?) '()]) document-kind?]{
+                                           [#:examples examples (listof string?) '()] [#:empty empty string? ""]
+                                           [#:decode decode (or/c #f (-> bytes? (or/c document? string?))) #f]
+                                           [#:encode encode (or/c #f (-> document? (or/c #f bytes?) bytes?)) #f]
+                                           [#:read-only? read-only? boolean? #f]) document-kind?]{
 A kind of text file. Its documents are texts, so editing, undo and every command for text work in them. @tt{files} are patterns such as @tt{"*.log"}.
-Files are read and written as UTF-8.}
+@tt{empty} is what a new one has in it. Files are read and written as UTF-8.
+
+With @tt{decode} and @tt{encode}, which go together, the file is something else that is shown as a text. @tt{decode} gives the document, or a string that says why the
+file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.
+With @tt{read-only?} the document can be looked at and not changed.}
 
 @defproc[#:link-target? #f (make-document-kind [name symbol?]
            [#:empty empty any/c]
@@ -165,7 +177,7 @@ taken from what the person chose, when that fits. With @tt{many?} the value is a
 @bold{Types for arguments:} @tt{text-type}, @tt{string-type}, @tt{number-type}, @tt{boolean-type}, @tt{symbol-type}, @tt{value-type}, @tt{document-handle-type},
 @tt{file-to-read-type}, @tt{file-to-write-type}, @tt{folder-to-read-type} and @tt{folder-to-write-type}. An argument of
 @tt{document-handle-type} is a handle that opens the document the command was run in, and nobody is asked for it. The value for one of the last four is a grant.
-The window cannot ask a person for a file or a folder yet, so a command with such an argument can be run only by something that gives it one.
+The person chooses it in the system's dialog.
 
 @defproc[#:link-target? #f (invocation-template [command symbol?] [arguments list?]) any/c]{A command with its arguments, for a key.}
 @defproc[#:link-target? #f (key-chord [text string?]) any/c]{A key, such as @tt{"Mod+Shift+K"}. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere.}
@@ -281,11 +293,15 @@ Each of these takes the grant for it first. It is refused when the grant is of a
 @defproc[#:link-target? #f (file-read [file grant?]) bytes?]{What is in the file. One that is larger than half the memory the part may use is refused.}
 @defproc[#:link-target? #f (file-write! [file grant?] [content bytes?]) any]{Writes the whole file. It always is the old one or the new one, never half of each. It needs a grant with @tt{read-write}.}
 @defproc[#:link-target? #f (file-facts [file grant?]) (or/c #f hash?)]{Its size in bytes, as @racket['size], and when it was changed, in seconds, as @racket['modified]. @tt{#f} when there is no such file.}
+@defproc[#:link-target? #f (file-trash! [file grant?]) void?]{Moves the file to the system's trash. It needs @tt{read-write}, and fails when there is no such file or the system has no trash for it.}
+@defproc[#:link-target? #f (file-delete! [file grant?]) any]{Deletes the file for good. It needs @tt{read-write}.}
 @defproc[#:link-target? #f (folder-list [folder grant?]) (listof (cons/c string? (or/c 'file 'folder)))]{What is in the folder.}
 @defproc[#:link-target? #f (folder-file [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{
 A grant for one file in the folder, which need not exist yet. It gives no more than the folder's own, and ends with it.}
 @defproc[#:link-target? #f (folder-subfolder [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{The same for a folder in it.}
 @defproc[#:link-target? #f (folder-make! [folder grant?]) any]{Makes the folder, and those above it, when it is not there. It needs @tt{read-write}.}
+@defproc[#:link-target? #f (folder-rename! [folder grant?] [from string?] [to string?]) any]{
+Gives a file in the folder another name, or another place in it. It needs @tt{read-write}, and is refused when the name is taken.}
 @defproc[#:link-target? #f (environment-read [variable grant?]) (or/c #f string?)]{The variable's value, or @tt{#f}.}
 @defproc[#:link-target? #f (open-with-system [g grant?] [what (or/c string? grant?)]) void?]{
 Opens an @tt{http}, @tt{https} or @tt{mailto} link, or a file for which the part has a grant, in the program that the system uses for it. It refuses a file that would run.}
@@ -423,12 +439,37 @@ The other names are Rally's. @tt{docs/ELEMENTS.md}, section 5, says which are le
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "shell"]{rackmac/shell}
 
-What the services of the window are given and give. All are plain values.
+What a part adds to the window with, and what the services of the window are given and give.
+
+@bold{For the window.} Things with the same @tt{group} stand together, and @tt{order} says which comes first.
+
+@defproc[#:link-target? #f (panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
+           [#:type type (or/c #f symbol?) #f] [#:current current (or/c #f (-> context? any/c)) #f] [#:activate-on activate-on (or/c 'double 'click) 'double]
+           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"]) panel?]{
+Something beside the documents, which the View menu lists. @tt{content} is a view, or a procedure whose value has the rows for its parts. The procedure is asked after each change while the panel shows, with the
+context of the document in front. The options are for rows: @tt{type} is the presentation type whose default command opens one, and the part has to be one that may run it; @tt{current} gives the value whose row is the current one;
+@tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; and @tt{empty} is what shows when there are none.
+The readers are @tt{panel?}, @tt{panel-title}, @tt{panel-place}, @tt{panel-content}, @tt{panel-type}, @tt{panel-current}, @tt{panel-activate-on}, @tt{panel-columns} and @tt{panel-empty}.}
+@defstruct*[#:link-target? #f menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
+@defstruct*[#:link-target? #f menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
+A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.}
+@defstruct*[#:link-target? #f toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
+@defstruct*[#:link-target? #f status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
+Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
+@defstruct*[#:link-target? #f settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
+A line in Settings for the setting of the same name. @tt{control} is @racket['switch], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name.}
+@defstruct*[#:link-target? #f document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
+A link in a text: where it stands, where it leads as it is written there, and the words that show for it. Rackmac decides whether it may open.}
+@defstruct*[#:link-target? #f margin-note ([title string?] [words string?] [position exact-nonnegative-integer?])]{
+Something said about a place in a document, such as a comment. @tt{title} is who said it, or which note it is.}
+
+@bold{For the services}
 
 @defstruct*[#:link-target? #f candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]{
 Something to pick. @tt{detail} is a few words beside it, and @tt{help} a sentence shown while it is chosen.}
-@defstruct*[#:link-target? #f pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]{
-What the picker is asked. @tt{problem} is what was wrong with the answer before. With @tt{typed?}, what is typed is an answer too.}
+@defstruct*[#:link-target? #f pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
+                                            [initial string?])]{
+What the picker is asked. @tt{problem} is what was wrong with the answer before. With @tt{typed?}, what is typed is an answer too. @tt{initial} is what the field has at first.}
 @defstruct*[#:link-target? #f key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]{A key, or several in a row, and the title of the command they run. @tt{shown} is how this system writes them.}
 @defstruct*[#:link-target? #f key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]{
 What a key does: the state after it, the keys of the row that is run or @tt{#f}, and what the status line says then.}
@@ -449,9 +490,9 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
                                              [finding? any/c] [open (-> any/c any)])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does.}
-@defstruct*[#:link-target? #f pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+@defstruct*[#:link-target? #f pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)])]{
-What @tt{editor} is given for one view of a text. From @tt{text} to @tt{line-spacing} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
+What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
 @tt{attach!} is given the element that has the text, once.}
 @defstruct*[#:link-target? #f place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
 A file that is open in a view, for @tt{session}: what is selected in it, which range is the main one, and how far down it is.}
