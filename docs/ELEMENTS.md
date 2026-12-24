@@ -1,0 +1,127 @@
+# What parts draw with
+
+_Built on 2026-12-24 against Rally 0.10. It compiles; nothing was run or tested. The design is [REDESIGN.md](REDESIGN.md) §3.4, §3.5 and §3.9, and the kernel's
+side is [KERNEL.md](KERNEL.md) §9.7. The code is `rackmac-elements/` and `rackmac-shell/views.rkt`._
+
+A part shows something in the window in one of two ways, and each view gets a place of its own that clips it.
+
+| Library | Grant | What it is |
+|---|---|---|
+| `rackmac/views` | none asked: every part has `(view data)` | Rally's vocabulary for a view as data, `described-view` and `view-changed!` |
+| `rackmac/elements` | `(view elements)` | Rally's elements, signals, drawing and looks, and `element-view` |
+| `rackmac/editor` | `(view elements)` | The text view with its decorations, commands and document |
+
+A part that was not given `(view elements)` cannot require the last two: compiling it says why. No two libraries that a part can require give
+different things the same name, since the part language has no `only-in`.
+
+## 1. A view as data
+
+```racket
+#lang rackmac/part
+(require rackmac/views)
+(define count 0)
+(define counter
+  (described-view "Counter"
+                  (lambda () (column/data (text/data (number->string count)) (button/data "More" #:action 'more)))
+                  #:on-event (lambda (e) (when (eq? (view-event-id e) 'more) (set! count (add1 count))))))
+(provide start)
+(define (start grants) (register! 'view 'counter counter))
+```
+
+- `describe` and `on-event` run as any call of a part's: with a deadline, a memory limit and Stop, and never on the window's thread.
+- The view is described when it is first shown, after each event, and after `(view-changed! counter)`. Changes that come quickly are taken together, about a frame's worth at a time.
+- When `describe` fails, the view stays as it was, and the kernel reports the failure with the part's name.
+- One described view is shown in one place at a time.
+- A drag from a view may not carry files.
+
+## 2. A view of elements
+
+`(register! 'view 'clock (element-view "Clock" (lambda () (canvas draw-clock))))`. The procedure makes the element, each time the view is put in a window.
+
+- **Everything runs on the window's thread**, since Rally takes changes there alone. From a command or `start-work`, use `signal-post!` or `call-soon`.
+- **Each procedure a part gives runs as that part**, wherever Rally calls it: with its guard, its grants and its name on a failure. What such a procedure returns is wrapped in its turn.
+- **It has the limit of a callback, but nothing can end it.** A call that took too long is reported when it returns, and after three in a minute the part is turned off. One that never returns holds the window.
+  The memory it takes is not charged to the part.
+- **A thread, timer or subscription that a view starts** ends when the grant is taken back or the part ends.
+
+## 3. The keys
+
+A part with `(observe-input)` registers an `input-observer`, a procedure that takes a `key-press`: its type (`'key-down` or `'key-up`), key and modifiers. `rackmac/views` has the readers.
+It is told after the key went on its way, on another thread, so it can neither take a key nor slow one. It is told nothing while a field that hides what is typed has the focus.
+When it falls 200 keys behind, keys are left out.
+
+## 4. Full access
+
+A part with `(full)` may be written in any language, such as `#lang racket/base`, and require any module. It requires `'rackmac/kernel` for what the part language has of the kernel, and exports `start`.
+
+- It runs with Rackmac's own guard, inspector and environment. So the approval says that Rackmac cannot hold it to its list.
+- It still has the deadlines, the memory limit, and an owner that can be ended; and it still needs a grant for each of the kernel's doors.
+- What runs is the source that was approved. It is not kept compiled, so it loads more slowly.
+- Another library that it requires is loaded as a copy of its own. It can pass Rally's values to the window only through the three libraries above, for which it needs their grants.
+
+## 5. Rally's public names, one by one
+
+Every public name of `rally`, `rally/element`, `rally/draw` and `rally/editor` was looked at. `rackmac-elements/elements.rkt` and `editor.rkt` write out each name that is passed on, so
+**a name that Rally adds is not passed on until somebody has looked at it**. In both files `provide` passes a name on as it is: values, readers and plain drawing.
+`provide-handed` is for one that takes a procedure or changes something: it wraps the part's procedures and does Rally's work with the kernel's settings.
+
+### Changed when passed on
+
+| Name | For a part |
+|---|---|
+| `read-picture` | Takes bytes only. Rally's takes a path too, which would go round the grant for a file |
+| `drag-data` | No `#:files` |
+| `request-drag-data` | Not the form `'files`, and no folder to put them in |
+| `write-picture`, `write-pdf`, `pages->pdf` | As they are: they give bytes, and keeping those takes a `file` grant |
+
+### Left out
+
+| Why | Names |
+|---|---|
+| **They reach the whole window** (rally #411) | `element-parent`, `element-ancestors`, `element-owner`, `element-root`, `element-root-of`, `make-root`, `root?` and every `root-…`, `focus-in`, `focus-in?`, `focus-in-element`, `focus-order`, `fire!`, `run-callback!`, `claim-press!`, `popup-host` and every `popup-host-…`, `update-element!`, `vnode`, `vnode?` |
+| **They read what is shown, for assistive technology** | every `accessibility-…`, `semantics` and every `semantics-…`, `semantic-actions/c`, `semantic-text/c`, `element-semantics`, `normalize-actions`, `read-text`, `set-element-text-range!`, `text-content` and every `text-content-…` but `text-content/c` and `text-content-string`, `text-run` and every `text-run-…`, `live/c` |
+| **They set looks or callbacks for all** | `current-theme`, `call-with-theme`, `set-theme-source!`, `has-theme-source?`, `system-theme`, `system-appearance`, `system-look` and every `system-look-…`, `make-system-look`, `style-rule` and every `style-rule-…`, `define-element-style`, `define-style-names`, `apply-style!`, `clear-style-cache!`, `tooltip-delay`, `current-invoker`, `direct-invoker`, `guarded-invoker`, `invoke-callback`, `invoker/c`, `current-caret-order`, `current-format-locale`, `current-key-os`, `current-words`, `english-words`, `words/c`, `current-source-opener`, `current-watchdog-limit`, `current-live-redefinition?` |
+| **Windows, screens and the program** | `open-window`, `window?` and every `window-…`, `set-window-title!`, `wait-for-windows`, `screens`, `host-screen` and every `host-screen-…`, `host-offers?`, `placement` and every `placement-…`, `datum->placement`, `dialog`, `dialog?`, `dialog-shown?`, `dialog-layer-style-names`, `ask-choice`, `call-now` (it can wait for itself), `application?` and every `application-…`, `current-application`, `run-application`, `quit-application!`, `menu-bar`, `bar-menu`, `set-menu-bar!`, `edit-menu`, `edit-commands`, `set-app-name!`, `set-app-progress!`, `tray`, `tray?`, `set-tray!`, `notification` and every `notification-…`, `notify!`, `withdraw-notification!`, `set-global-key!`, `remove-global-key!` |
+| **Files, documents and settings: Rackmac has its own doors and services** | `choose-file`, `as-files`, `drag-data-files`, `write-file!`, `print-pages!`, `document` and every `document-…`, `open-document-window`, `open-document-set-window`, `leave-documents!`, `note-recent-file!`, `forget-recent-files!`, `recent-files`, `recent-files-menu`, `recoveries`, `recovery?` and every `recovery-…`, `offer-recovery!`, `keep-settings!`, `setting`, `view-state` |
+| **Reading the clipboard takes the grant `(clipboard-read)`** and the kernel's `clipboard-text` | `clipboard?`, `current-clipboard`, `memory-clipboard`, `request-clipboard`, `request-clipboard-forms`, `request-clipboard-text` |
+| **They run a part's work on a thread that the part's limits do not reach** | `task-view`, `arriving-items`, `arriving-items?`, `arriving-items-state`, `items-fetch!`, `items-fetch-stop!`, `fetch-while-attached!`. A part has `start-work`, and tells its view with `signal-post!` |
+| **A developer's tools** | `open-inspector`, `element-sources`, `live-require`, `run-live`, `rally-reload!`, `reloadable`, `reloaded` and every `reloaded-…`, `define-once` |
+| **Only a new type of element needs them, and its layout and paint are called directly** (rally #412) | `define-element`, `define-control`, `define-properties`, `constructor-…`, `constructor?`, `control-procedure`, `element-type` and every `element-type-…`, `element-binding`, `element-data`, `element-inputs`, `element-style`, `inputs->element`, `same-inputs?`, `properties`, `property-source`, `in-flow-children`, `layout-child!`, `place-child!`, `relayout!`, `intrinsic-size`, `min-content-width`, `add-state!`, `remove-state!`, `set-state!`, `set-uncontrolled!`, `look-properties`, `resolve-look`, `moving-look`, `motion-phase`, `motion-value`, `press-behavior`, `hold-behavior`, `roving-behavior`, `roving-step`, `type-ahead-behavior`, `zoom-behavior`, every `text-input-…`, `draw-part!`, `draw-focus-ring!`, `ring-overflow`, `draw-progress!`, `draw-slider!`, `draw-split-pane!`, `draw-text-input!`, `drop-target-on-drop`, `drop-target-on-leave`, `drop-target-over`, `rows-arriving?`, `rows-changes!`, `rows-count`, `rows-index`, `rows-parent-index`, `rows-ref`, `rows-watch`, every `source-…`, `list-view-role`, `text-view-type` from `rally/element` (`rackmac/editor` has it), `transition-for`, `transition-value/c`, `record-field`, `form-entry-make`, `mod?`, `line-break-symbols` |
+| **They make events, which only the window does** | `make-key-event`, `make-text-event`, `make-pointer-event`, `make-wheel-event`, `make-focus-event`, `make-edit-event`, `make-gesture-event`, and the structs' own names (`key-event` and so on; the readers and predicates are passed on) |
+| **They let a part's code into a value that others handle** | `gen:items`, `gen:change`, `prop:interpolate` |
+| **Contracts that no name passed on needs** | `device/c`, `edits/c`, `gesture-phase/c`, `gesture-type/c`, `overlay-kind/c`, `pressure/c`, `swipe-direction/c`, `takes/c`, `wheel-phase/c` |
+| **A library already has them**, or they are for Rally's own tests | From `rally/editor`: the names of `rackmac/text` and `rackmac/undo`; `rope-chunk-max`, `rope-chunk-min`, `rope-chunks`, `rope-depth`, `rope-leaf-count`, `rope-shared-ends`, `rope-invariant-errors`, `decoration-set-depth`, `decoration-set-invariant-errors` |
+
+`register-font-file!` is in none of Rally's public modules, so a part has no way to it.
+
+### They reach past the part's place and cannot be left out
+
+| Name | What it can do | Why it stays |
+|---|---|---|
+| `popup`, `choice`, `combo-box`, `menu`, a context menu, a tooltip | Draw over the rest of the window. `popup` with `#:kind 'modal` holds the window until it is closed | Hardly a control does without one. So the prompt for a part's grants has to be in a window of its own |
+| `focus!` | Takes the keys from where the person types. It takes one of the part's own elements, and no window | A picker has to put the caret in its field |
+| `set-clipboard!`, `set-clipboard-text!` | Replace what is on the clipboard | Copy is an action of the control's own |
+| `action` with `#:edit` | On a button or in a menu, runs Copy, Paste or Undo on whatever has the focus, also outside the part's place | Only the person's click does it, and it is how a toolbar has Copy |
+| Any element that Rally itself hands to a procedure of the part's | Is as the part's own: its children can be read and changed | Rally gives such procedures the element they belong to |
+
+This keeps a part from doing harm by mistake. **It does not hold one that means harm**: names are left out, and nothing more. Rally's own answer is a view under an owner (rally #411).
+Until then only the shipped parts and Marc's own code get `(view elements)`.
+
+## 6. For the shell
+
+`rackmac-shell/views.rkt` offers the libraries when it is required, which has to be before any part is loaded.
+
+| Binding | |
+|---|---|
+| `(view-pane name)` | The element that shows the view of that name. It follows the registry: when a part is replaced, its new view takes the place, and when it is ended, a line says that it is not loaded |
+| `(view-name name)` | Its title, or `#f` when no loaded part has it |
+| `(tell-input-observers! element)` | Once for each window, with its outermost element: tells the observers of the keys |
+
+`(registry-entries 'view)` lists the views. **Nothing in the shell uses this yet**; that comes with the shell's own parts.
+
+## 7. What is not known
+
+- Nothing here was run. That the wrapped procedures work inside Rally's layout, that a grant taken back ends a view's threads, and what wrapping costs at a key are all settled by reading only.
+- A layout or paint procedure that raises, such as `canvas`'s, may reach Rally without going through its handler for callbacks.
+- A description that is malformed is reported by Rally's log, without the part's name.
+- A packaged app cannot load the libraries yet, since they are found by their files' paths, like the part language (#939).

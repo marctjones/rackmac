@@ -189,8 +189,8 @@ three rules are kept at the one place where a part is entered, and #918, #919, #
 - A box or a hash that can still change may not cross.
 - A service declares, for each operation, what calling it takes and whether the call is kept in a trial.
 
-**Not built:** `view elements`, `observe-input` and `full`, which can be
-asked for and approved and then do nothing; the prompt, though the kernel has what it asks and takes the answer (KERNEL.md §9.6); asking when a part first needs something, in place of before it is
+**Built since (2026-12-24, compiled and not tested):** `view elements`, `view data`, `observe-input` and `full`
+([ELEMENTS.md](ELEMENTS.md)); nothing in the shell uses them yet. **Not built:** the prompt, though the kernel has what it asks and takes the answer (KERNEL.md §9.6); asking when a part first needs something, in place of before it is
 loaded; a folder of a part's own for its data; services that a part declares; a part's own commits, which come
 with the documents part. The shell's code is not parts yet and is held to nothing.
 None of this has been tested.
@@ -392,7 +392,8 @@ used it last. Explain is a view over the table of names, so it cannot fall behin
   that is shown, see every key, send keys and run actions as if the person had, and change another part's elements. So a part gets `rackmac/elements`, a
   module of Rackmac's that passes on what makes and draws elements and leaves out what walks the tree, the root, the invoker and the theme's setters. The
   shell puts each part's view in a container that clips it, and shows the approval prompt in a window of its own. This closes the reach by leaving names
-  out, which stops mistakes and no more. Rally lists every public name in one table, so a check can say at each Rally release which names are new.
+  out, which stops mistakes and no more. **As built ([ELEMENTS.md](ELEMENTS.md)):** each name that is passed on is written out, so one that Rally adds is left out until somebody has looked at it. The editor's names
+  are a library of their own, `rackmac/editor`. A popup, and taking the focus, reach past the container and could not be left out.
 - **Rejected: data only.** It would make the editor and the picker impossible to replace, which is the freedom Marc asked for. **Rejected: elements for
   every part.** Then no part could go into a stronger compartment, and any part could freeze the window.
 
@@ -692,7 +693,7 @@ Each step ends in something that can be judged, and each is measured as it is bu
 
 | | Step | Ends in |
 |---|---|---|
-| 1 | **Five studies, without a window. Done on 2026-12-24 but for (e), which waits for `rackmac/elements`; section 16 has what was found.** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
+| 1 | **Five studies, without a window. Done on 2026-12-24; section 16 has what was found, and [ELEMENTS.md](ELEMENTS.md) has (e).** (a) What entering a part costs at a key. (b) Loading thirty parts, and compiled parts under a weaker inspector. (c) Attacks on the part language, starting from #851 to #856, and whether the weaker inspector stops the unsafe operations. (d) Replacing the documents part and the history part with documents open: the cells taken over, the history's queues, a replacement that fails, and going back to the copy from before with the kept calls played again. (e) The names `rackmac/elements` passes on, checked one by one against Rally's table of public names, those that take a file's path among them (`read-picture`, `register-font-file!`, `write-pdf`, printing), which need a `file` grant | Numbers, and the compartment as it will really be. Any of them can change section 3.5 or 3.6 |
 | 2 | **The kernel, reshaped:** parts and grants in place of layers, one loader, the three rules of 3.4, ending a part without #935, the kept cells and the kernel's own file; then documents, history, the text kind and settings as shipped parts | A kernel in which nothing is trusted by name and that holds no document |
 | 3 | **The shell as parts**, each with a manifest. The picker is the first that is replaced by another | A window where any part can be turned off |
 | 4 | **Text everywhere:** spans, `objects-at`, View as Text, editing a span | Find and commands on every surface |
@@ -765,7 +766,7 @@ for which Rally's tracker has no issue at all.
 | A text with properties as one value | 0.9 | `document`, a rope and a property set, with its change. The text view takes it and reports each edit as a transaction; `#:change` takes the program's edits |
 | Tables as part of the one text, as plain functions | 0.11, on its branch | `rich-text.rkt`: a rich text is that same document; `keep-tables-whole` and the table commands take a document and give a change, with no editor state and no window. It is what Rackmac asked for |
 | Views as data, from another place | 0.9 | Eight kinds. `render-view` takes a description or a signal of them, so Rackmac can feed one from a process itself |
-| A callback runs as the part that gave it | 0.9, in part | A queued thunk and a timer run in the settings of the code that gave them. A window's callbacks run in the settings of whoever opened the window, which is the shell. So `rackmac/elements` wraps each callback a part gives, as the kernel's owned procedures do today |
+| A callback runs as the part that gave it | 0.9, in part | A queued thunk and a timer run in the settings of the code that gave them. A window's callbacks run in the settings of whoever opened the window, which is the shell. So `rackmac/elements` wraps each callback a part gives. Not as the kernel's owned procedures are, which run on a thread of their own: these stay on the window's thread, so a late one is only reported, and the third in a minute turns the part off (KERNEL.md §9.7) |
 | A worker process with a memory limit | 0.9 | `launch-worker` in `rally/platform/processes`. It holds a crash, not an attacker |
 | The window's arrangement as a value | 0.9, more in 0.10 | The dock takes a layout and reports edits |
 | Reloading with what was typed kept | 0.9 | `rally-reload!`, public and marked as able to change |
@@ -809,7 +810,7 @@ window" now reads "the documents and history parts load no window": the kernel i
 | 10 | **The editor in a view described as data, for a document** (#407, not begun) | Plain text, replacements, its own undo | Edits with properties; undo left to the author | Some | As a comment, not for 0.11 | Comment on #407 |
 | 11 | **A place as the compartment for code nobody vouches for** (`place-view`) | A place is the same process | Nothing: `render-view` takes a signal, which Rackmac feeds from a process | | No | |
 | 12 | **Parallel threads for a part's work** | Ending one can stop Racket 9.3 for good | Nothing: it is Racket's fault, and Rally's #396 has it | | No | |
-| 13 | **Names that take a file's path** (`read-picture`, `register-font-file!`, `write-pdf`, printing) | They would go round a part's `file` grant | Nothing: `read-picture` takes bytes and ports too | | No. `rackmac/elements` leaves them out or asks for the grant | |
+| 13 | **Names that take a file's path** (`read-picture`, `register-font-file!`, `write-pdf`, printing) | They would go round a part's `file` grant | Nothing: `read-picture` takes bytes and ports too | | No. In `rackmac/elements` `read-picture` takes bytes only, `write-pdf` and `write-picture` give bytes, and `print-pages!` is left out. `register-font-file!` is not public | |
 | 14 | **The door for scripts, open by default** | What comes through it acts as the person | Nothing: it is off unless the program opens it | | No. Off until the person turns it on | |
 
 Everything else Rackmac should use as it is: the text view, the history, rich text, lists, trees and grids with their sources, the dock, views as data, the
