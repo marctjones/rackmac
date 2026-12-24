@@ -10,6 +10,11 @@
                   rope-offset->line rope-line->offset rope-line-end rope-line-string
                   property-set? empty-property-set property-set-put property-set-at property-set-in property-set->list property-set-count
                   property-step rich-text rich-text-change rich-text-change-text
+                  text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
+                  text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref
+                  text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells
+                  text-table-cell? text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span
+                  text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties
                   [rich-text? document?] [rich-text-rope document-text] [rich-text-properties document-properties]
                   [rich-text-change? document-change?]))
 
@@ -33,6 +38,11 @@
  rope-offset->line rope-line->offset rope-line-end rope-line-string
  property-set? empty-property-set property-set-at property-set-in property-set->list property-set-count
  document? document-text document-properties document-change?
+ text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
+ text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref
+ text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells
+ text-table-cell? text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span
+ text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties
  (contract-out
   [plain-data? (-> any/c boolean?)]
   [make-document (->* (rope?) ((listof setting/c)) document?)]
