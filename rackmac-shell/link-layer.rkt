@@ -12,7 +12,7 @@
          "entries.rkt")
 (provide link-layer)
 
-;; text-element: that of the editor there now. link-at: a place in the text -> text-link or #f. on-follow: is given such a place.
+;; text-element: that of the editor there now. link-at: a place in the text -> document-link or #f. on-follow: is given such a place.
 (define-element link-layer
   #:properties (properties [text-element #f #:contract (or/c #f element?)]
                            [link-at void #:contract (takes/c (-> exact-nonnegative-integer? any/c))]
@@ -33,7 +33,7 @@
                   (and at #t)]
                  [else #f])))
 
-;; (cons place text-link) for the link whose words are under the pointer, or #f.
+;; (cons place document-link) for the link whose words are under the pointer, or #f.
 (define (under el e)
   (define text (property el 'text-element))
   (and text (text-view? text)
@@ -43,16 +43,16 @@
               [place (and (< -1 x (rect-w its)) (< -1 y (rect-h its)) (text-view-position-at text x y))]
               ;; the nearest place to the right half of its last letter is after it
               [link (and place (or ((property el 'link-at) place) (and (> place 0) ((property el 'link-at) (sub1 place)))))])
-         (and (text-link? link)
-              (for/or ([r (in-list (text-view-range-rects text (text-link-from link) (text-link-to link)))]) (rect-contains? r x y))
-              (cons (text-link-from link) link)))))
+         (and (document-link? link)
+              (for/or ([r (in-list (text-view-range-rects text (document-link-from link) (document-link-to link)))]) (rect-contains? r x y))
+              (cons (document-link-from link) link)))))
 (define (nothing-selected? el)
   (sel-range-empty? (selection-main (text-view-state-selection (text-view-state-of (property el 'text-element))))))
 
 (define longest-shown 300)
 (define how-to (if (eq? (system-type) 'macosx) "Command-click to open" "Ctrl+click to open"))
 (define (rest-on! el found mod?)
-  (define target (and found (text-link-target (cdr found))))
+  (define target (and found (document-link-target (cdr found))))
   (define hint
     (and target (format "~a\n~a" (if (> (string-length target) longest-shown) (string-append (substring target 0 longest-shown) "\u2026") target) how-to)))
   (unless (equal? hint (property el 'tooltip)) (set-property! el 'tooltip hint))

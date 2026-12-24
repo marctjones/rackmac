@@ -1,8 +1,8 @@
 #lang rackmac/part
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
-(require racket/list racket/string rackmac/editor rackmac/text)
-(provide word-look headings)
+(require racket/list racket/string rackmac/docx rackmac/editor rackmac/text)
+(provide word-look word-pictures headings notes)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -75,7 +75,7 @@
       [(word-hidden) (within-lines from to hide-range)]
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
-      [(word-object) (object from value)]
+      [(word-object) (if (shows-picture? value) '() (object from value))]     ; word-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-number) (for*/list ([at (in-range from to)]) (number at value))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
@@ -107,9 +107,43 @@
 
 (define (bracketed s) (string-append "[" s "]"))
 (define (picture-words value detail)
-  (define about (and (list? detail) (= (length detail) 4) (fourth detail)))
+  (define about (and (list? detail) (= (length detail) 5) (fourth detail)))
   (bracketed (if (and (string? about) (not (string=? about ""))) (string-append (second value) ": " about) (second value))))
 (define (one-line s) (regexp-replace* #px"[\r\n\u2028\u2029]+" s " "))
+
+;; ---- pictures ---------------------------------------------------------------------------------------
+
+;; Apart from the look, as reading them takes longer. Each is shown as large as the document says, and no wider than a page's text.
+(define widest 640)
+(define usual-width 320)
+(define most-kept (* 48 1024 1024))      ; bytes of the pictures of one document; past it they are coarser, and then only named
+
+(define (shows-picture? value) (and (eq? (first value) 'image) (list? (third value)) (= (length (third value)) 5)))
+(define (size-of detail)
+  (define wide (or (second detail) usual-width))
+  (define high (or (third detail) (* 3/4 wide)))
+  (define factor (min 1 (/ widest wide)))
+  (values (max 1 (* factor wide)) (max 1 (* factor high))))
+(define (room-for detail scale) (let-values ([(w h) (size-of detail)]) (* 4 w h scale scale)))
+
+(define (word-pictures document)
+  (define found
+    (filter (lambda (p) (and (eq? (third p) 'word-object) (shows-picture? (fourth p)))) (property-set->list (document-properties document))))
+  (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))
+  (define scale (if fine? 2 1))
+  (define-values (made _room)
+    (for/fold ([made '()] [room most-kept]) ([p (in-list found)])
+      (define value (fourth p))
+      (define detail (third value))
+      (define needs (room-for detail scale))
+      (define-values (w h) (size-of detail))
+      (define shown (and (<= needs room) (picture-shown (fifth detail) w h scale)))
+      (define label (picture-words value detail))
+      (values (cons (replace-range (first p) (second p)
+                                   (if shown (inline-image shown #:width w #:height h #:description label) (one-line label)) #:style 'dim)
+                    made)
+              (if shown (- room needs) room))))
+  (decoration-set made))
 
 ;; ---- the headings -----------------------------------------------------------------------------------
 
@@ -122,3 +156,22 @@
               [shown (in-value (string-trim (string-replace title "\uFFFC" "")))]
               #:unless (string=? shown ""))
     (list (fourth p) shown (first p))))
+
+;; ---- beside the text --------------------------------------------------------------------------------
+
+;; (list title words place) for each comment, footnote and endnote, in the order of their places.
+(define (notes document)
+  (for*/list ([p (in-list (property-set->list (document-properties document)))]
+              [said (in-value (note-of (third p) (fourth p)))]
+              #:when said)
+    (append said (list (first p)))))
+(define (note-of key value)
+  (cond
+    [(pair? key)       ; (comment . id): who, when and the words
+     (define when (second value))
+     (define who (or (first value) "Comment"))
+     (list (if (and (string? when) (>= (string-length when) 10)) (string-append who ", " (substring when 0 10)) who) (third value))]
+    [(and (eq? key 'word-object) (memq (first value) '(footnote endnote)))
+     (define detail (third value))
+     (list (string-append (if (eq? (first value) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail))]
+    [else #f]))

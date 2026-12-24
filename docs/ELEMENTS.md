@@ -127,7 +127,7 @@ Until then only the shipped parts and Marc's own code get `(view elements)`.
 The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`rackmac-shell/panels.rkt`) the second.
 
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
-`pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item` and `outline-entry` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
+`pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
 `(plain-docx string)` a new file. It takes and gives bytes, and never a path.
@@ -146,6 +146,12 @@ Every part may add these, with nothing asked for but what the last column says. 
 - A procedure in one of these runs as the part, with the limit of a callback, and sees the document in front and no other, as a command does.
 - One that fails is reported and left out, and the rest of the window is as it was. After three late answers the part is turned off, and then its panel, items and buttons go.
 - A name that Rackmac or another part has already takes the grant to replace it.
+
+### Links
+
+`text-links` (`rackmac-shell/links.rkt`) is how a kind of document says where its links are: a procedure of the document's record and a position, which gives a `document-link` or `#f`. It is asked when the pointer
+moves over the text and when the command `open-link` looks for one at the caret, so it reads what is parsed already where it can. Where a link leads, and what may open, is decided in `links.rkt` alone: a part gives the
+target as it is written and opens nothing. `link-layer.rkt` lies round the pane, so an editor of a part's own has the click too, if it draws with a text view.
 
 ### The editor
 

@@ -5,7 +5,7 @@
          (only-in "../../rally/main.rkt" document-check! document-kept document-path document-save! document-save-as! document-set-close!
                   document-set-leave! signal-peek)
          (only-in "../../rally/test.rkt" current-file-choice)
-         "../../rackmac-kernel/main.rkt" "../files.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../workspace.rkt" run!))
 
 (start-shell!)
 

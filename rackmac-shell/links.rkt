@@ -11,23 +11,23 @@
 ;;
 ;; A kind of document has links when the registry says how to find one:
 ;;
-;;   (register! 'text-links 'markdown (lambda (record position) (text-link 10 24 "other.md" "the other note")) #:scope (in-kind 'markdown))
+;;   (register! 'text-links 'markdown (lambda (record position) (document-link 10 24 "other.md" "the other note")) #:scope (in-kind 'markdown))
 (require racket/contract/base racket/list racket/path racket/string net/uri-codec net/url-string net/url-structs
          (only-in "../rally/main.rkt" ask-choice call-soon computed signal-observe! signal-peek signal-ref)
          (only-in "../rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (only-in "../rally/rally-platform/rally/platform/files.rkt" open-file open-url reveal!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!)
          "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide open-link (struct-out text-link)
+(provide open-link (struct-out document-link)
          (contract-out
-          [link-in-view (-> workspace? view-id? exact-nonnegative-integer? (or/c #f text-link?))]
+          [link-in-view (-> workspace? view-id? exact-nonnegative-integer? (or/c #f document-link?))]
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))
                            (or/c (list/c 'web string?) (list/c 'heading string?) (list/c 'path path? (or/c #f string?)) (list/c 'refused string?)))]
           [says-another-address? (-> string? string? boolean?)]))      ; the words that show, and the target
 
 (define-registry-kind text-links
-  #:key symbol? #:value (-> document-record? exact-nonnegative-integer? (or/c #f text-link?))
+  #:key symbol? #:value (-> document-record? exact-nonnegative-integer? (or/c #f document-link?))
   #:doc "Finds the link at a place in a document.")
 
 (define (link-in-view w view position)
@@ -100,7 +100,7 @@
 ;; On the window's thread, as all below.
 (define (follow! view link)
   (define record (view-record (signal-peek workspace-signal) view))
-  (define place (link-place (text-link-target link) (and record (document-record-source record))))
+  (define place (link-place (document-link-target link) (and record (document-record-source record))))
   (define (go!)
     (with-handlers ([exn:fail? (lambda (e) (tell! (format "The link was not opened: ~a" (exn-message e))))])
       (case (first place)
@@ -108,9 +108,9 @@
         [(heading) (go-to! view (second place))]
         [(path) (open-place! (second place) (third place))]
         [(refused) (tell! (second place))])))
-  (if (and (not (eq? (first place) 'refused)) (says-another-address? (text-link-words link) (text-link-target link)))
-      (ask (format "This link says \u201C~a\u201D and goes somewhere else. Open it?" (string-trim (text-link-words link)))
-           (format "It goes to ~a" (text-link-target link)) "Open" go!)
+  (if (and (not (eq? (first place) 'refused)) (says-another-address? (document-link-words link) (document-link-target link)))
+      (ask (format "This link says \u201C~a\u201D and goes somewhere else. Open it?" (string-trim (document-link-words link)))
+           (format "It goes to ~a" (document-link-target link)) "Open" go!)
       (go!)))
 
 (define notes #px"(?i:[.](?:md|markdown|txt))$")

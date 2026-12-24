@@ -43,7 +43,7 @@
 (register! 'text-links 'markdown
            (lambda (record position)
              (define l (link-at (parsed (document-record-value record)) position))
-             (and l (text-link (md:inline-start l) (md:inline-end l) (if (md:link? l) (md:link-dest l) (wiki-target l)) (inlines->text (list l)))))
+             (and l (document-link (md:inline-start l) (md:inline-end l) (if (md:link? l) (md:link-dest l) (wiki-target l)) (inlines->text (list l)))))
            #:scope (in-kind 'markdown))
 (define (wiki-target l)
   (define (escaped s) (string-replace (string-replace s "%" "%25") "#" "%23"))

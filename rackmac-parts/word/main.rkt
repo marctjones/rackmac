@@ -12,9 +12,12 @@
   (register! 'change-filter 'word-read-only (lambda (_change _value) #f) #:scope here
              #:doc "Refuses every change, since none could be saved yet.")
   (register! 'derived 'word-look (derived word-look 40) #:scope here #:doc "How a Word document looks: fonts, sizes, colours, numbers.")
-  (register! 'text-decorations 'word (lambda (record) (let ([look (its 'word-look record)]) (if look (list look) '()))) #:scope here)
+  (register! 'derived 'word-pictures (derived word-pictures 40) #:scope here #:doc "The pictures of a Word document.")
+  (register! 'text-decorations 'word (lambda (record) (filter values (list (its 'word-look record) (its 'word-pictures record)))) #:scope here)
   (register! 'derived 'word-headings (derived headings 40) #:scope here #:doc "The headings of a Word document.")
-  (register! 'text-outline 'word (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here))
+  (register! 'text-outline 'word (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here)
+  (register! 'derived 'word-notes (derived notes 40) #:scope here #:doc "The comments and notes of a Word document.")
+  (register! 'text-notes 'word (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here))
 
 (define (its name record) (hash-ref (document-record-derived record) name #f))
 

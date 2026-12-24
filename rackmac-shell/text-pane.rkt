@@ -15,7 +15,7 @@
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
-          [text-pane (-> view-id? #:attach (-> element? any) #:link-at (-> exact-nonnegative-integer? (or/c #f text-link?))
+          [text-pane (-> view-id? #:attach (-> element? any) #:link-at (-> exact-nonnegative-integer? (or/c #f document-link?))
                          #:follow (-> exact-nonnegative-integer? any) element?)]))
 
 ;; It sees the text and has it changed without asking the documents service, so it must hold what that would ask for.

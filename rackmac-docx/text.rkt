@@ -20,7 +20,7 @@
 ;;   inserted deleted                 (list author time); on a paragraph's break, of the break itself; on a row's, of the row
 ;;   (comment . id)                   (list author time words)
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
-;;                                    description); a note's (list number words)
+;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
 ;;   word-break                       'page, on one U+000C
 ;; On a paragraph's break:
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
@@ -77,6 +77,7 @@
 
 (define (frozen v)
   (cond [(string? v) (string->immutable-string v)]
+        [(bytes? v) (bytes->immutable-bytes v)]
         [(pair? v) (cons (frozen (car v)) (frozen (cdr v)))]
         [(hash? v) (for/hasheq ([(k x) (in-hash v)]) (values k (frozen x)))]
         [else v]))
@@ -218,6 +219,7 @@
   (define comment-starts (make-hash))
   (define notes (hash 'footnote (note-words d "footnotes") 'endnote (note-words d "endnotes")))
   (define note-counts (make-hasheq))
+  (define pictures (make-hash))     ; part -> its bytes
 
   ;; What many paragraphs and runs have in common is worked out once.
   (define paragraph-memo (make-hash))
@@ -248,7 +250,9 @@
   (define (picture-detail e)
     (define found (picture-in e))
     (define part (and found (hash-ref targets (first found) #f)))
-    (and part (package-ref (docx-pkg d) part) (cons part (rest found))))
+    ;; one copy, however often the picture is shown
+    (define its-bytes (and part (hash-ref! pictures part (lambda () (let ([b (package-ref (docx-pkg d) part)]) (and b (bytes->immutable-bytes b)))))))
+    (and its-bytes (append (list part) (rest found) (list its-bytes))))
 
   ;; ---- a paragraph
 

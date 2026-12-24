@@ -40,8 +40,9 @@
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
+  [struct margin-note ([title string?] [words string?] [position exact-nonnegative-integer?])]
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
-  [struct text-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
+  [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
   [struct panel-request
@@ -169,7 +170,13 @@
   #:methods gen:presentable [(define (present-text e) (outline-entry-title e))])
 
 ;; A link in a text (links.rkt): where it stands, where it goes, written as in Markdown, and the words that show for it.
-(struct text-link (from to target words) #:transparent)
+(struct document-link (from to target words) #:transparent)
+
+;; Something said about a place of a document, beside its text: a comment, or a footnote's words. title: who said it and when, or which
+;; note it is. The value of its rows in the panel Comments: a command takes it, and as text it is all of it.
+(struct margin-note (title words position)
+  #:transparent
+  #:methods gen:presentable [(define (present-text n) (string-append (margin-note-title n) ": " (margin-note-words n)))])
 
 ;; A row that is not simply the value it stands for: what the services `outline` and `folders` answer with, and what the value of any
 ;; panel may have among its parts. cells: its words, the title first. value: what commands are given for it, or #f for the row itself.

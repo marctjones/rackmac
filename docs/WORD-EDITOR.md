@@ -84,9 +84,11 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 and 2 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+**Steps 1 to 3 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
+- Step 3: pictures (PNG, JPEG, GIF and BMP; others are named), shaded paragraphs, and the panel Comments (`rackmac-shell/comments.rkt`) with comments and footnotes. A part gives them as
+  `text-notes`, for any kind of document. Borders round paragraphs wait for Rally (rally#477). One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
-- Next: step 3.
+- Next: step 4.

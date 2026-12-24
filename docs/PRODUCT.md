@@ -155,7 +155,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (more in the table at the end, 8).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
-- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is.
+- **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first.
 
 ### In force: commands, menus, toolbar
 
@@ -181,6 +181,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - A Markdown note has two views of the same text: **Formatted**, with headings sized and the marks hidden, and **Markdown Source**, with every character there. ⌥⌘U changes between them. The file is the same in both.
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
+- **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
+- **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour
@@ -199,7 +201,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
 - **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
-- **Links between notes:** `[[note]]`, followed with ⌘-click, and a list of what links here. **Today** has the open tasks of all notes. Links are inserted with ⌘K.
+- **Links between notes:** names offered while `[[` is typed, and a list of what links here. **Today** has the open tasks of all notes. Links are inserted with ⌘K.
 - **The start screen**, when nothing is open: New Note, Add Folder…, Open…, and the last files. No setup and no questions.
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
