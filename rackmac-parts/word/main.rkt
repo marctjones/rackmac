@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Word documents (docs/WORD-EDITOR.md). A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed.
-(require racket/list rackmac/docx rackmac/shell rackmac/text "comment-commands.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "table-commands.rkt" "typing.rkt")
+(require racket/list rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "table-commands.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -17,13 +17,14 @@
   (add-link-commands! here)
   (add-table-commands! here)
   (add-comment-commands! here)
+  (add-change-commands! here)
   (register! 'derived 'word-look (derived word-look 40) #:scope here #:doc "How a Word document looks: fonts, sizes, colours, numbers.")
   (register! 'derived 'word-numbers (derived word-numbers 40) #:scope here #:doc "The numbers and bullets of a Word document.")
   (register! 'derived 'word-pictures (derived word-pictures 40) #:scope here #:doc "The pictures of a Word document.")
   (register! 'text-decorations 'word (lambda (record) (filter values (list (its 'word-look record) (its 'word-numbers record) (its 'word-pictures record)))) #:scope here)
   (register! 'derived 'word-headings (derived headings 40) #:scope here #:doc "The headings of a Word document.")
   (register! 'text-outline 'word (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here)
-  (register! 'derived 'word-notes (derived notes 40) #:scope here #:doc "The comments and notes of a Word document.")
+  (register! 'derived 'word-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a Word document.")
   (register! 'text-notes 'word (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here)
   (register! 'text-links 'word link-in #:scope here))
 

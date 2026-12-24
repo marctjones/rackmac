@@ -31,7 +31,8 @@
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
 (require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt")
 (provide resolve-revisions accept-all reject-all accept-by-author reject-by-author
-         resolve-docx (struct-out revision) list-revisions)
+         resolve-docx (struct-out revision) list-revisions
+         unwrap-deleted range-markers)       ; for revision-changes.rkt
 
 (struct revision (kind author date text) #:transparent)
 

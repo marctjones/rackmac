@@ -17,7 +17,7 @@
 ;; (password to open) is not a zip at all, and package.rkt refuses it with a plain message.
 (require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "content.rkt")
 (provide (struct-out protection) docx-protection protection-reasons protection-content-items
-         remove-protection-parts track-revisions-parts override-warning)
+         remove-protection-parts track-revisions-parts with-track-revisions override-warning)
 
 ;; edit: #f or "readOnly" "comments" "trackedChanges" "forms"; enforced?: whether Word enforces it.
 (struct protection (edit enforced? password? track-revisions? recommend-read-only? marked-final? signed?) #:transparent)
@@ -134,6 +134,21 @@
                          (let-values ([(head tail) (splitf-at without (lambda (k) (not (comes-after-track? k))))])
                            (append head (list (x 'w:trackRevisions '() '())) tail))
                          without)]))
+
+;; The document with Word's own "track changes" on or off, also when it has no settings yet.
+(define (with-track-revisions d on?)
+  (define d1
+    (if (settings-name d)
+        d
+        (struct-copy docx d
+                     [pkg (package-with-part (docx-pkg d) (docx-main d) (resolve-target (docx-main d) "settings.xml") empty-settings
+                                             "http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings"
+                                             "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml")])))
+  (for/fold ([d d1]) ([p (in-list (track-revisions-parts d1 on?))])
+    (struct-copy docx d [pkg (package-set (docx-pkg d) (car p) (cdr p))])))
+(define empty-settings
+  (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n"
+                                      "<w:settings xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>")))
 
 ;; Word's own "track changes on": an ordinary setting, no override.
 (define (track-revisions-parts d on?)

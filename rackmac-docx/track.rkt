@@ -28,7 +28,8 @@
 (require racket/list "xml.rkt" "model.rkt" (submod "ops.rkt" internals) "track-format.rkt"
          (only-in "comment-ops.rkt" plain-reply-to-comment plain-set-comment-done plain-edit-comment plain-delete-comment)
          (only-in "ops.rkt" edit-state edit-state-docx no-changes paragraph-length))
-(provide tracking-handlers)
+(provide tracking-handlers
+         deleted-run)       ; for revision-changes.rkt
 
 (define (tracking-handlers author)
   (define (who) (let ([a (if (procedure? author) (author) author)]) (if (and (string? a) (not (string=? a ""))) a "Author")))

@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; The Review menu of a Word document, for comments: put on words, answered, changed, resolved and deleted. They also work on a comment in the panel
+;; The Review menu of a Word document (change-commands.rkt has the rest of it), for comments: put on words, answered, changed, resolved and deleted. They also work on a comment in the panel
 ;; Comments, by a right click there. With none given it is the one that the caret is in.
 (require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "comment-data.rkt" "format.rkt" "typing.rkt")
 (provide add-comment-commands!)
@@ -28,7 +28,7 @@
 ;; The one that a command is about.
 (define (the-comment ctx note otherwise)
   (cond [note (or (and (margin-note-name note) (findf (lambda (c) (equal? (comment-id c) (margin-note-name note))) (comments-of (context-value ctx))))
-                  (error "This is a note of the text, and not a comment."))]
+                  (error "This is not a comment."))]
         [else (or (otherwise ctx) (error "There is no comment here."))]))
 
 ;; ---- what is said ------------------------------------------------------------------------------------------
@@ -46,10 +46,11 @@
 (define (ranges-of document id) (filter (lambda (p) (equal? (third p) (cons 'comment id))) (property-set->list (document-properties document))))
 ;; Only in a document that can be changed at all where the comment is.
 (define (check-place document c) (unless (changeable? document (paragraph-end document (comment-from c))) (error "That part of the document cannot be changed here.")))
+(define (say! ctx label set remove) (commit-always! ctx label (text-change (context-value ctx) '() #:set set #:remove remove)))
 (define (put-value! ctx label comments value)
   (define document (context-value ctx))
   (for ([c (in-list comments)]) (check-place document c))
-  (commit! ctx label (for*/list ([c (in-list comments)] [r (in-list (ranges-of document (comment-id c)))]) (list (first r) (second r) (third r) (value c))) '()))
+  (say! ctx label (for*/list ([c (in-list comments)] [r (in-list (ranges-of document (comment-id c)))]) (list (first r) (second r) (third r) (value c))) '()))
 
 (define (comment! ctx typed)
   (define document (context-value ctx))
@@ -59,7 +60,7 @@
   (define-values (start end) (values (car (first places)) (cdr (last places))))
   (for ([p (in-list (property-set-in (document-properties document) start end))])
     (when (and (eq? (third p) 'ends) (memq (fourth p) '(cell row table))) (error "Select words in one cell, or outside the table.")))
-  (commit! ctx "Comment" (list (list start end (cons 'comment (new-id document)) (comment-value (author ctx) (time-stamp) (said typed) #f #f))) '()))
+  (say! ctx "Comment" (list (list start end (cons 'comment (new-id document)) (comment-value (author ctx) (time-stamp) (said typed) #f #f))) '()))
 
 (define (reply! ctx note typed)
   (define document (context-value ctx))
@@ -67,7 +68,7 @@
   (define key (cons 'comment (new-id document)))
   (define value (comment-value (author ctx) (time-stamp) (said typed) (comment-id top) (comment-done? top)))
   (check-place document top)
-  (commit! ctx "Reply" (for/list ([r (in-list (ranges-of document (comment-id top)))]) (list (first r) (second r) key value)) '()))
+  (say! ctx "Reply" (for/list ([r (in-list (ranges-of document (comment-id top)))]) (list (first r) (second r) key value)) '()))
 
 (define (edit! ctx note typed)
   (define c (the-comment ctx note last-at-caret))
@@ -86,4 +87,4 @@
   (define c (the-comment ctx note at-caret))
   (define gone (if (comment-parent c) (list c) (thread-of (comments-of document) c)))
   (for ([c (in-list gone)]) (check-place document c))
-  (commit! ctx "Delete Comment" '() (for*/list ([c (in-list gone)] [r (in-list (ranges-of document (comment-id c)))]) (list (first r) (second r) (third r)))))
+  (say! ctx "Delete Comment" '() (for*/list ([c (in-list gone)] [r (in-list (ranges-of document (comment-id c)))]) (list (first r) (second r) (third r)))))

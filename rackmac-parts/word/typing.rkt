@@ -4,9 +4,9 @@
 ;;
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
 ;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
-;; is typed in a field, or in words that a tracked change has deleted.
-(require racket/list racket/string rackmac/documents rackmac/text "table-changes.rkt")
-(provide typed paragraph-end changeable?)
+;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
+(require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "table-changes.rkt" "tracked.rkt")
+(provide typed paragraph-end changeable? deletable whole-stretches)
 
 ;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
 (define (typed e document)
@@ -15,10 +15,13 @@
   (cond
     ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
     [(or (null? asked) (hash-ref (edit-note e) 'word-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
-    [(row-by-tab document asked) => values]
+    [(and (not (tracking? document)) (row-by-tab document asked)) => values]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
      (cond [(null? allowed) #f]
+           [(tracking? document)
+            (define-values (made sets) (tracked-edits document allowed (hash-ref (edit-note e) 'author "Author") (time-stamp)))
+            (and (or (pair? made) (pair? sets)) (dressed document made sets))]
            [(after-heading document allowed) => values]
            [else (dressed document allowed)])]))
 
@@ -33,7 +36,7 @@
        (> place (line-start (document-text document) place))
        (let-values ([(sets removals) (look-of document (document-properties document) (size document) place place "\n" place)])
          (define at (add1 place))
-         (define (kept? key) (or (pair? key) (eq? key 'word-file) (memq key of-its-own)))
+         (define (kept? key) (or (pair? key) (memq key '(word-file word-tracking)) (memq key of-its-own)))
          (text-change document edits
                       #:set (append sets (for/list ([p (in-list next)] #:unless (kept? (car p))) (list at (add1 at) (car p) (cdr p))))
                       #:remove (append removals (for/list ([key (in-hash-keys said)] #:unless (kept? key)) (list at (add1 at) key)))))))
@@ -90,8 +93,10 @@
 ;; Without what a Word file cannot have in it as a letter: the marks that stand for objects, and control characters.
 (define (plain s) (regexp-replace* #px"[\u0000-\u0008\u000b-\u001f\uFFFC\uFFFE\uFFFF]" (regexp-replace* #px"\r\n?" s "\n") ""))
 
-;; The stretches of from..to that can be taken away, as (from . to), none touching the next.
-(define (deletable document from to)
+;; The stretches of from..to that can be taken away, as (from . to), none touching the next; and those that something can be said of, with every break.
+(define (deletable document from to) (stretches-in document from to (lambda (end) (joins? document end))))
+(define (whole-stretches document from to) (stretches-in document from to (lambda (_end) #t)))
+(define (stretches-in document from to break-too?)
   (let loop ([at from] [stretches '()])
     (define end (and (< at to) (paragraph-end document at)))
     (cond
@@ -99,7 +104,7 @@
       [(not (changeable? document end)) (if end (loop (add1 end) stretches) (reverse stretches))]
       [else
        (define words (without-parts-of-fields document at (min end to)))
-       (define break (if (and (< end to) (joins? document end)) (list (cons end (add1 end))) '()))
+       (define break (if (and (< end to) (break-too? end)) (list (cons end (add1 end))) '()))
        (loop (add1 end) (for/fold ([all stretches]) ([s (in-list (append words break))]) (with-stretch all s)))])))
 (define (with-stretch stretches s)
   (cond [(= (car s) (cdr s)) stretches]
@@ -115,14 +120,15 @@
 
 (define letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden))
 
-(define (dressed document edits)
+;; more: other settings, in the text that the edits give.
+(define (dressed document edits [more '()])
   (define properties (document-properties document))
   (define n (size document))
   (define-values (sets removals _shift)
-    (for/fold ([sets '()] [removals '()] [shift 0]) ([e (in-list edits)])
+    (for/fold ([sets more] [removals '()] [shift 0]) ([e (in-list edits)])
       (define-values (from to string) (values (first e) (second e) (third e)))
-      (define-values (more less) (if (string=? string "") (values '() '()) (look-of document properties n from to string (+ from shift))))
-      (values (append more sets) (append less removals) (+ shift (- (string-length string) (- to from))))))
+      (define-values (added less) (if (string=? string "") (values '() '()) (look-of document properties n from to string (+ from shift))))
+      (values (append added sets) (append less removals) (+ shift (- (string-length string) (- to from))))))
   (text-change document edits #:set sets #:remove removals))
 
 ;; The settings and removals for a string that goes in at `at` of the new text. A property is the string's by itself only where a range
@@ -147,12 +153,12 @@
     (hash-set (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v)) 'word-paragraph 'new))
   (define of-this-break
     (if (memq (hash-ref of-paragraph 'ends #f) '(cell cell-paragraph)) (hash-set of-break 'ends 'cell-paragraph) of-break))
-  ;; Of letters only a link and the file go on by themselves: what is said of the breaks at both sides is not the letters'.
+  ;; Of letters only a link, the file and the tracking go on by themselves: what is said of the breaks at both sides is not the letters'.
   (define (differences a b wanted break?)
     (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
             (for/list ([k (in-hash-keys around)]
                        #:unless (hash-has-key? wanted k)
-                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file)))))
+                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-tracking)))))
               (list a b k))))
   (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
     (define after (+ at (string-length (first lines))))
