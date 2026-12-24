@@ -56,6 +56,10 @@
   (save! view)
   (check-equal? (file->bytes (file "typed.txt")) #"hello world\r\n")
   (check-false (unsaved? view))
+  (type! view "and more")
+  (check-true (unsaved? view))
+  (check-equal? (run! view 'undo) 'done)
+  (check-false (unsaved? view) "Undo came back to what was saved")
   (close-all!))
 
 ;; ---- new documents and other names ------------------------------------------------------------------

@@ -50,7 +50,7 @@
 
 ;; What is known of an open document. ref, kind, value and version are as the documents service has them. The rest is the
 ;; window's. source: its file, or #f. content-version: the version of the last change that was somebody's work: not made in the
-;; background, nor taken back by Stop. saved-version: the content version that needs no saving, or #f when its content is on no disk, as what is
+;; background, nor taken back by Stop; the saved one again when Undo or Redo comes to what was saved. saved-version: the content version that needs no saving, or #f when its content is on no disk, as what is
 ;; recovered after a crash is. modes: symbols, those turned on last first. derived: name -> what was computed from it. origin: what
 ;; it was read from, when its kind keeps the file, or #f; no change touches it.
 (struct document-record (ref kind value version source content-version saved-version modes derived origin)

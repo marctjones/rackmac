@@ -40,6 +40,33 @@
   (change-workspace! (saved-change d (document-record-content-version (record d))))
   (check-false (document-modified? (record d))))
 
+(test-case "Undo and Redo that come to what was saved leave nothing to save"
+  (define d (show! "one" 0))
+  (define (modified?) (document-modified? (record d)))
+  (insert! d 3 " two")
+  (check-true (modified?))
+  (undo! d)
+  (check-false (modified?) "back to what was opened")
+  (insert! d 3 " three")
+  (change-workspace! (saved-change d (document-record-content-version (record d))))
+  (insert! d 0 "zero ")
+  (undo! d)
+  (check-false (modified?) "back to what was saved")
+  (undo! d)
+  (check-true (modified?) "and past it")
+  (insert! d 0 "x" #:note (hasheq 'purpose 'background))
+  (check-true (modified?)))
+
+(test-case "a text of the same length as what was saved is not taken for it"
+  (define d (show! "one" 0))
+  (insert! d 3 "a")
+  (change-workspace! (saved-change d (document-record-content-version (record d))))
+  (undo! d)
+  (insert! d 3 "b")
+  (insert! d 0 "z")
+  (undo! d)
+  (check-true (document-modified? (record d))))
+
 (test-case "typing for an older version is moved past what came after"
   (define d (show! "hello" 5))
   (define old (document-record-version (record d)))

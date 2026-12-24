@@ -89,7 +89,7 @@
   (struct-copy workspace w
                [documents (hash-set (workspace-documents w) number
                                     (struct-copy document-record record [value (record-value its)] [version (record-version its)]
-                                                 [content-version (content-version-of its (and missed (document-record-content-version r)))]))]
+                                                 [content-version (content-version-of its (and missed (document-record-content-version r)) (document-record-saved-version r))]))]
                [views (for/hash ([(id v) (in-hash (workspace-views w))])
                         (values id (if (shows? v) (with-view v #:selection (move (view-state-selection v))) v)))]))
 
@@ -105,8 +105,8 @@
   (struct-copy document-record r
                [derived (for/hasheq ([(name v) (in-hash (document-record-derived r))]) (values name (moved-derived v c)))]))
 ;; The version of the newest commit that is somebody's work and still stands. When the log does not say, it is the one that was
-;; known, or without one the version of now.
-(define (content-version-of its known)
+;; known, or without one the version of now. Undo and Redo that come to what was saved give the version that was saved.
+(define (content-version-of its known saved)
   (let loop ([log (record-log its)] [taken '()])
     (cond
       [(null? log) (cond [(= (record-logged its) (record-version its)) 0] [else (or known (record-version its))])]
@@ -115,7 +115,14 @@
        (define takes (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)))   ; (cons run version), and nobody else's note counts
        (cond [takes (loop (rest log) (cons (cdr takes) taken))]
              [(or (eq? (purpose-of c) 'background) (memv (commit-version c) taken)) (loop (rest log) taken)]
+             [(and saved (memq (purpose-of c) '(undo redo)) (same-value? (commit-after c) (value-at its saved))) saved]
              [else (commit-version c)])])))
+;; What the document was at a version, or #f when the log does not say.
+(define (value-at its version)
+  (define since (- (record-version its) version))
+  (cond [(< -1 since (record-logged its)) (commit-after (list-ref (record-log its) since))]
+        [(and (< 0 since) (= since (record-logged its))) (commit-before (list-ref (record-log its) (sub1 since)))]
+        [else #f]))
 (define (moved-derived v c)
   (if (and (decoration-set? v) (document-change? (commit-change c)) (pair? (document-change-edits (commit-change c))))
       (decoration-set-map v (changes (rope-length (document-text (commit-before c))) (document-change-edits (commit-change c))))
