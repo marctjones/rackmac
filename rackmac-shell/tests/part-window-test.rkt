@@ -35,13 +35,15 @@
 (test-case "a panel of rows sees the document in front, and no other"
   (define p
     (load-approved!
-     (part-folder 'rows '() '(require rackmac/shell) '(provide start)
+     (part-folder 'rows '() '(require rackmac/shell rackmac/text) '(provide start)
                   '(define (start grants)
-                     (register! 'panel 'rows (panel "Rows" 'right (lambda (ctx) (list (format "Open: ~a" (hash-count (workspace-documents (context-workspace ctx))))))))))))
-  (define one (open-file! (put! "one.txt" "1")))
+                     (register! 'panel 'rows (panel "Rows" 'right (lambda (ctx) (list (rope->string (document-text (context-value ctx)))))))))))
+  (void (open-file! (put! "one.txt" "1")))
   (define two (open-file! (put! "two.txt" "2")))
   (show-panel! 'rows)
-  (check-equal? ((panel-content (panel-named 'rows)) (make-context (current-workspace) #:view two)) '("Open: 1"))
+  (check-equal? ((panel-content (panel-named 'rows)) (make-context (current-workspace) #:view two)) '("2"))
+  (check-exn #rx"workspace-documents: unbound"
+             (lambda () (load-approved! (part-folder 'peeks '() '(define (all ctx) (workspace-documents (context-workspace ctx)))))))
   (end-part! p)
   (turns)
   (close-all!))

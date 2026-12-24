@@ -53,6 +53,7 @@
                (define view (workspace-focus (workspace-now)))
                (when (and view the-dock) (dock-focus-pane! the-dock view)))))
 (void (signal-observe! (signal-map workspace-focus workspace-signal) (lambda (_) (focus-document!))))
+(on-panel-shown! (lambda (panel) (if panel (when the-dock (dock-focus-pane! the-dock panel)) (focus-document!))))
 
 ;; ---- the documents' actions -------------------------------------------------------------------------
 

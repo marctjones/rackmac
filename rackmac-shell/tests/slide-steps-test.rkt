@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Where a slide show goes, without a window (slide-steps.rkt).
-(require rackunit "../slide-steps.rkt")
+(require "isolated.rkt" rackunit "../slide-steps.rkt")
 
 (define (go at to hidden #:count [count 5]) (show-step at to #:count count #:hidden? (lambda (i) (memv i hidden))))
 

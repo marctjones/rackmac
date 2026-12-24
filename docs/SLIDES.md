@@ -5,14 +5,16 @@ The last section says what is done and what nobody has tried._
 
 ## 1. What it is
 
-A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides: small ones down the left, the chosen one as large as fits, and its notes below it. It is read only: a file is never written, and no macro in it runs.
+A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides: small ones down the left, the chosen one as large as fits, and its notes below it. Its words, its notes and the order of its slides can be changed. No macro in it runs.
 
 - The arrow keys, Page Up and Page Down, Space, Home and End, the wheel, the two buttons and a click on a small slide go through them.
 - **Find** goes to the next slide that has the words, on it or in its notes, and marks them on the slide. **Copy** takes the text of the slide.
 - **Start Slide Show** (⇧⌘Return) shows the slides full screen from the first, and **Start Slide Show from This Slide** (⌘Return, and the button Slide Show) from the one that shows. The keys are PowerPoint's on a Mac.
   A click and the keys above go on, hidden slides are left out, and after the last one the screen is black. Escape leaves, and the document is then at the slide the show came to.
 - **With a second display** the slides are on that one, and the main one has the speaker's window: the slide, the next one, the notes and the time since the start, with buttons to go on, to swap the displays and to end.
-- **A line above the slide says what it does not show**, such as a chart, and that a slide is hidden.
+- **A click on words opens them where they stand on the slide**, to type in; Escape or a click elsewhere is the end of it. The notes are typed below the slide. An empty title or text can be filled in the same way.
+- **The menu Slide** duplicates the slide that shows (⇧⌘D), deletes it, and moves it up or down. A small slide can be dragged to another place, and Delete takes it out. Undo takes back each of these, and typing in steps, one for each pause.
+- **A line above the slide says what it does not show**, such as a film, and that a slide is hidden.
 
 ## 2. The choices
 
@@ -24,7 +26,12 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 5. **One package reader for Office's files**, `rackmac-docx/office-file.rkt`, is shared with Excel's reader, with its limits.
 6. **The shell opens a slide show's windows**, since a part opens none: `start-slide-show!` of `rackmac/slides`. A part can so fill the screen, with slides only, and Escape always leaves.
 7. **A show goes on when its tab is left** or the file is read again, with the slides it began with. It ends when one of its two windows is closed.
-8. **A chart has its place kept.** Its frame names the chart's part in the file (`'chart`), and `paint-chart!` in `slide-paint.rkt` is where it is to be drawn.
+8. **Charts are read and drawn by the spreadsheets' code** ([CHARTS.md](CHARTS.md)); a frame of the slide holds the chart.
+9. **A changed file is the file as it was read, with other parts laid over it** (`rackmac-pptx/file.rkt`). Every part that no change touched is written as it was, Undo puts the parts of before back, and a file without changes is written byte for byte.
+10. **Typing changes one stretch of letters.** The pieces and paragraphs outside it stay as the file has them, and new letters look like those they replace or follow. What PowerPoint fills in itself, such as a date, can only be taken out whole.
+11. **A deleted slide leaves nothing of itself**: its notes, its charts and their workbooks go too, where no other slide has them, and so do the links to it, and the titles and the small picture that PowerPoint keeps in the file's summary.
+12. **A copy has notes and charts of its own**, and shares pictures and the layout. Comments stay with the slide they were made on.
+13. **The pane stays while the file is read again** after a change, so that the keyboard stays where the person types.
 
 | Shown | Not shown yet, or not as it is |
 |---|---|
@@ -33,7 +40,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | About 90 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients and pictures, lines, dashes, arrows | A gradient goes in one of eight directions; a picture fills the shape's box and not its outline |
 | Pictures, cropped (PNG, JPEG, GIF, BMP) | EMF, WMF, SVG and TIFF pictures: a box with their words |
-| Tables with their styles | Charts: a box that says so |
+| Tables with their styles; charts, as [CHARTS.md](CHARTS.md) says | The words in a table or a SmartArt cannot be changed |
 | SmartArt, as PowerPoint drew it last | SmartArt without that drawing: a box |
 
 ## 3. Limits for hostile files
@@ -43,7 +50,7 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 
 ## 4. Left for later
 
-Charts (#743), making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, and editing (#743). Turned text and pictures, outlines that clip a picture, and raised text
+Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, adding a slide from a layout, replacing a picture, words in tables, bold and the like (#742), and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Turned text and pictures, outlines that clip a picture, and raised text
 wait for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
@@ -53,4 +60,6 @@ The reader is in `develop` since 2026-12-24. Its tests pass since the same day, 
 and `rackmac-shell/tests/slide-steps-test.rkt` for the way through a show and the choice of displays. **No file that PowerPoint itself wrote has been opened, and nobody has looked
 at slides in the window.** **A slide show has been tried on no real display:** not full screen as macOS does it, nor two displays, nor swapping them, nor the system's own way out of full screen. The tests have one display that is made up. Copy from the menu, the wheel, right-to-left text, and large files have no test.
 
-Where it is: `rackmac-pptx/` reads and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-view.rkt`, `slide-show.rkt`, `slide-steps.rkt`, `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.
+Changing files has tests too: `rackmac-pptx/tests/edit-test.rkt` changes made-up files and looks whether the package of each still holds together, and `slides-test.rkt` types, copies, moves, deletes, undoes and saves in a window that is not on the screen. **No changed file has been opened in PowerPoint**, and nobody has typed on a slide in the real window.
+
+Where it is: `rackmac-pptx/` reads and changes files (`edit.rkt`) and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-view.rkt`, `slide-edit.rkt`, `slide-show.rkt`, `slide-steps.rkt`, `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.
