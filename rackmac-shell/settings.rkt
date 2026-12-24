@@ -1,5 +1,5 @@
 #lang racket/base
-;; The person's settings (rackmac #893): the kernel's settings document, kept with the session in Rally's settings file.
+;; The person's settings (rackmac #893): the text of the settings part, kept with the session in Rally's settings file.
 ;;
 ;; A setting is the kernel's `setting` entry, and setting-ref is what reads one. To have a line in the Settings window
 ;; (settings-window.rkt) it has an item of the same name too:
@@ -9,7 +9,7 @@
 ;;
 ;; What the window sets applies everywhere. A line for one kind of document or one folder is kept and obeyed, and the window
 ;; does not show it.
-(require racket/contract/base racket/port
+(require racket/contract/base
          (only-in "../rally/main.rkt" computed setting signal? signal-map signal-observe! signal-peek signal-ref signal-set! window?)
          "../rackmac-kernel/main.rkt" "registry-changes.rkt" "workspace.rkt")
 
@@ -37,31 +37,17 @@
               (signal-ref changes)
               (setting-ref name (scope-chain (signal-ref workspace-signal) (current-registry) #f)))
             #:equal? equal?))
-(define (set-setting! name value) (change-settings! (setting-change name value)))
-(define (reset-settings! names) (apply change-settings! (map setting-removal names)))
+(define (set-setting! name value) (call-service 'settings 'set name value #f))
+(define (reset-settings! names) (for ([name (in-list names)]) (call-service 'settings 'remove name #f)))
 
 ;; ---- keeping them -----------------------------------------------------------------------------------
 
-;; As the kernel writes the document, (rackmac-settings 1 (name value [scope]) ...), or #f before there was one.
-(define kept (setting 'preferences #f #:contract (or/c #f list?)))
-
-(define (settings->datum value) (call-with-input-bytes (document-encode value) read))
-(define (datum->settings datum)
-  ((document-kind-decode (entry-value (registry-lookup 'document-kind 'settings)))
-   (call-with-output-bytes (lambda (out) (write datum out)))))
+(define kept (setting 'settings-text #f #:contract (or/c #f string?)))   ; #f before there was one
 
 (define (load-settings!)
-  (define datum (signal-peek kept))
-  (when datum
-    (with-handlers ([exn:fail? (lambda (e)
-                                 (log-error "rackmac: the settings were not read: ~a" (exn-message e))
-                                 (change-workspace!
-                                  (message-change (make-message "Your settings could not be read, so the usual ones are in use."
-                                                                #:level 'warning))))])
-      (define lines (settings-lines (datum->settings datum)))
-      (unless (null? lines)
-        (apply change-settings!
-               (for/list ([l (in-list lines)])
-                 (setting-change (setting-line-name l) (setting-line-value l) #:scope (setting-line-scope l)))))))
-  (define value (signal-map (lambda (w) (workspace-ref w settings-docref)) workspace-signal #:equal? eq?))
-  (void (signal-observe! value (lambda (now) (signal-set! kept (settings->datum now))))))
+  (call-service 'settings 'open (signal-peek kept))
+  (define problems (call-service 'settings 'problems))
+  (unless (null? problems)
+    (change-workspace! (message-change (make-message (string-append "Some of your settings are not in use. " (car problems)) #:level 'warning))))
+  ;; The settings part tells the kernel each change, which is one of the registry.
+  (void (signal-observe! (registry-signal) (lambda (_) (signal-set! kept (call-service 'settings 'text))))))

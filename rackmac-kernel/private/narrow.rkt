@@ -2,7 +2,7 @@
 ;; What a part sees of the open documents (docs/REDESIGN.md §3.4, #919). Every argument on its way into a part passes here
 ;; (invoker.rkt), so a part that was not given (documents read) gets the one document its command was run on, whoever calls
 ;; it and with what.
-(require racket/treelist "ambient.rkt" "context.rkt" "grant.rkt" "kstate.rkt" "value.rkt")
+(require racket/treelist "ambient.rkt" "context.rkt" "grant.rkt" "run-log.rkt" "value.rkt")
 (provide narrow)
 
 (define (narrow v o)
@@ -19,14 +19,13 @@
 (define (narrow-context c)
   (struct-copy context c [workspace (only-document (context-workspace c) (context-document c))]))
 
-;; The workspace with this document and its views only, or with none. Its messages, layout and history speak of others.
+;; The workspace with this document and its views only, or with none. Its messages and layout speak of others.
 (define (only-document w ref)
   (define record (and ref (workspace-document w ref)))
   (define views (for/hash ([(id v) (in-hash (workspace-views w))] #:when (and record (equal? (view-state-ref v) ref))) (values id v)))
   (struct-copy workspace empty-workspace
-               [documents (if record (hash ref record) (hash))]
+               [documents (if record (hasheqv ref record) (hasheqv))]
                [order (if record (treelist ref) (treelist))]
                [views views]
                [focus (and (hash-has-key? views (workspace-focus w)) (workspace-focus w))]
-               [version (workspace-version w)]
-               [next (workspace-next w)]))
+               [version (workspace-version w)]))

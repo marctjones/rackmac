@@ -8,9 +8,9 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
-    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "narrow"
-    "invoker" "compartment" "register" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "store" "hook" "command" "step" "loop"
+  '("text" "errors" "cell" "log" "presentable" "ambient" "documents" "value" "scope" "registry"
+    "data-reader" "kernel-file" "settings" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "run-log" "narrow"
+    "invoker" "compartment" "register" "workspace" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "part-doors" "doors" "part" "question" "loader" "start"))
 (define libraries
   (list->set
@@ -68,13 +68,13 @@
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the three boxes (the store's, the registry's, the invoker's log) and the one in each kept cell, each
+;; (file name count): the three boxes (the run log's, the registry's, the invoker's log) and the one in each kept cell, each
 ;; with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
   '(("ambient" box 1) ("ambient" unbox 1) ("ambient" set-box! 2)
-    ("cell" box 1) ("cell" unbox 4) ("cell" box-cas! 1)
-    ("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
+    ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
+    ("run-log" box 1) ("run-log" unbox 3) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
 (define mutators
   '(set! box box-cas! set-box! unbox make-hash make-hasheq make-hasheqv make-weak-hash make-weak-hasheq hash-set! hash-ref! hash-remove! hash-update!

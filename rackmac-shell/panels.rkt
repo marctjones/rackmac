@@ -28,11 +28,9 @@
   #:title "Show or Hide Panel" #:help "Shows a panel beside the documents, or hides it."
   (let* ([w (context-workspace ctx)] [layout (shown-layout w)] [found (panel-named panel)])
     (unless found (raise-arguments-error 'show-panel "there is no such panel" "panel" panel))
-    (make-transaction 'workspace
-                      (layout-change (if (panel-in-front? layout panel)
-                                         (take-panel-away panel layout)
-                                         ((hash-ref (service-ref 'panels (context-scope ctx)) 'place) panel (panel-place found) layout)))
-                      #:base (workspace-version w) #:undoable? #f)))
+    (arrange! (layout-change (if (panel-in-front? layout panel)
+                                 (take-panel-away panel layout)
+                                 ((hash-ref (service-ref 'panels (context-scope ctx)) 'place) panel (panel-place found) layout))))))
 
 ;; ---- the rows ---------------------------------------------------------------------------------------
 

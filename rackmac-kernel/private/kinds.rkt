@@ -1,10 +1,10 @@
 #lang racket/base
 ;; The kinds of entry the kernel starts with (docs/KERNEL.md §6.4), its own settings and its three services (§7.6). The
-;; kinds `command`, `key-binding`, `hook`, `hook-entry`, `derived` and `presentation-type` are registered by the modules
+;; kinds `command`, `key-binding`, `hook`, `hook-entry` and `presentation-type` are registered by the modules
 ;; that define their values.
 (require racket/contract/base (only-in racket/contract/combinator contract-first-order-passes?)
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "kstate.rkt" "log.rkt" "part-kind.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt"
-         "settings.rkt" "text-kind.rkt" "transaction.rkt" "value.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "log.rkt" "part-kind.rkt" "register.rkt" "registry.rkt" "scope.rkt" "service.rkt"
+         "settings.rkt" "value.rkt")
 (provide (struct-out mode-spec) kernel-setting-names)
 
 (define-registry-kind document-kind
@@ -64,8 +64,6 @@
       (register! 'setting 'name (make-setting-spec 'name contract default #:doc doc #:scopes '(everywhere)) #:doc doc) ...
       '(name ...))))
 (define-settings kernel-setting-names
-  (kernel.typing-group-ms (integer-in 0 10000) 500 "The longest pause, in milliseconds, inside one Undo step of typing.")
-  (kernel.commit-log-size (integer-in 100 1000000) 10000 "How many recent changes the kernel keeps.")
   (kernel.folder-root (or/c #f string?) #f "The folder above which no folder's settings are looked for; none for the disk's root.")
   (kernel.budget.callback-ms (real-in 1 1000) 2 "How long, in milliseconds, an extension's callback may take before it is reported as slow.")
   (kernel.budget.command-ms (real-in 1 10000) 50 "How long, in milliseconds, a command may take before it is reported as slow.")
@@ -83,15 +81,6 @@
   #:key symbol? #:combine 'all #:access '(documents read)
   #:value (-> any/c exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))
   #:doc "Finds the region of this name that holds a position of a document's value.")
-
-;; ---- the stream (§4.6) ----------------------------------------------------------------------------
-
-(define-registry-kind commit-filter
-  #:key symbol? #:combine 'all #:access '(documents change) #:value (-> transaction? workspace? (or/c #f transaction?))
-  #:doc "Sees each transaction before it is applied: gives it back, another in its place, or #f to refuse it.")
-(define-registry-kind commit-listener
-  #:key symbol? #:combine 'all #:access '(documents read) #:value (-> commit? any)
-  #:doc "Told of each commit, after it.")
 
 ;; ---- services (§7.6.1) ----------------------------------------------------------------------------
 
@@ -135,8 +124,6 @@
   #:key symbol? #:combine 'all #:value (-> any)
   #:doc "Run when its owner is unloaded, for what is not an entry.")
 
-(register! 'document-kind 'text text-kind #:doc (document-kind-doc text-kind))
-(register! 'document-kind 'settings settings-kind #:doc (document-kind-doc settings-kind))
 (register! 'owner 'kernel kernel-owner)
 (register! 'owner 'person person-owner)
 

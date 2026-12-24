@@ -1,33 +1,83 @@
 #lang racket/base
-;; What the kernel's tests share: documents opened on the running store, and owners, which only the kernel makes.
-(require "../main.rkt" (only-in "../private/register.rkt" add-owner!)
+;; What the kernel's tests share: the shipped parts, a stand-in for the window that says what files, modes and views the open
+;; documents have, and owners, which only the kernel makes.
+(require racket/file racket/runtime-path racket/treelist "../main.rkt" "../part/documents.rkt" "../part/text.rkt"
+         (only-in "../private/register.rkt" add-owner!)
          (only-in "../private/ambient.rkt" kernel-owner kernel-custodian owner)
          (only-in "../private/compartment.rkt" make-compartment compartment-owner call-in-compartment)
          (only-in "../private/invoker.rkt" call-as-owner))
-(provide open! open-view! text-now insert commit-as-task! context-on with-owner with-part unload quiet-limits reports-about eventually
-         call-as-owner kernel-owner)
+(provide open! close! open-view! know! text-now version-now insert! edit! undo! redo! undo-steps set-setting! context-on
+         with-owner with-part unload quiet-limits reports-about eventually call-as-owner kernel-owner)
 
-;; The kernel's own setup: outside a command, a change goes to the loop as a task's does.
-(define (commit-as-task! tx) (task-commit! tx))
+;; ---- the shipped parts ----------------------------------------------------------------------------
 
-(define (open! string #:kind [kind 'text] #:source [source #f])
-  (define w (current-workspace))
-  (define ref (workspace-next-docref w))
-  (define value (if (eq? kind 'text) (make-text-value string) string))
-  (task-commit! (make-transaction 'workspace (open-change kind value source) #:base (workspace-version w)))
-  ref)
-(define (open-view! ref id #:selection [selection #f])
-  (task-commit! (make-transaction 'workspace (view-change id (make-view-state ref #:selection selection)) #:base (workspace-version (current-workspace))))
-  (task-commit! (make-transaction 'workspace (focus-change id) #:base (workspace-version (current-workspace)))))
-(define (text-now ref) (text-value-string (workspace-ref (current-workspace) ref)))
-(define (insert ref at s #:base [base (root-version (current-workspace) ref)] #:label [label #f] #:undoable? [undoable? #t])
-  (make-transaction ref (text-change (list (list at at s))) #:base base #:label label #:undoable? undoable?))
+(define-runtime-path shipped "../../rackmac-parts")
+(define home (make-temporary-directory))
+(void (plumber-add-flush! (current-plumber) (lambda (_) (delete-directory/files home #:must-exist? #f))))
+(set-kernel-home! #:file (build-path home "kernel.rktd") #:shipped shipped)
+(define-values (_parts _questions)
+  (load-parts! (for/list ([name (in-list '("documents" "history" "settings" "text"))]) (build-path shipped name))))
+
+(define (text s) (make-document (string->rope s)))
+(void (register! 'document-kind 'text
+                 (make-document-kind 'text #:value/c document? #:decode (lambda (bytes #:source [_source #f]) (make-document (bytes->rope bytes)))
+                                     #:encode (lambda (v) (rope->bytes (document-text v)))
+                                     #:empty (lambda () (text "")) #:examples (list (text "a\nb")) #:doc "Text.")))
+
+;; ---- a window -------------------------------------------------------------------------------------
+
+;; known: number -> (record -> record), what the window knows of the document. changes: how often anything here changed.
+(struct window (known views focus changes))
+(define the-window (box (window (hasheqv) (hash) #f 0)))
+(define (change-window! #:known [known (window-known (unbox the-window))] #:views [views (window-views (unbox the-window))]
+                        #:focus [focus (window-focus (unbox the-window))])
+  (set-box! the-window (window known views focus (add1 (window-changes (unbox the-window))))))
+(define (workspace-now)
+  (define w (unbox the-window))
+  (define documents
+    (for/hasheqv ([(number r) (in-hash (open-documents))] #:when (record? r))
+      (values number ((hash-ref (window-known w) number (lambda () values))
+                      (new-document-record number (record-kind r) (record-value r) #f #:version (record-version r))))))
+  (define views (for/hash ([(id v) (in-hash (window-views w))] #:when (hash-has-key? documents (view-state-ref v))) (values id v)))
+  (workspace documents (list->treelist (sort (hash-keys documents) <)) #f (and (hash-has-key? views (window-focus w)) (window-focus w)) views (treelist)
+             (+ (window-changes w) (for/sum ([r (in-hash-values documents)]) (add1 (document-record-version r))))))
+(void (register! 'workspace-source 'test workspace-now))
+
+(define (know! number change)
+  (define before (hash-ref (window-known (unbox the-window)) number (lambda () values)))
+  (change-window! #:known (hash-set (window-known (unbox the-window)) number (lambda (r) (change (before r))))))
+
+;; ---- documents ------------------------------------------------------------------------------------
+
+(define (open! value #:kind [kind 'text] #:source [source #f])
+  (define number (call-service 'documents 'open kind (if (string? value) (text value) value)))
+  (when source (know! number (lambda (r) (struct-copy document-record r [source source]))))
+  number)
+(define (close! number) (call-service 'documents 'close number))
+(define (open-view! number id #:selection [selection #f])
+  (change-window! #:views (hash-set (window-views (unbox the-window)) id (make-view-state number #:selection selection)) #:focus id))
+(define (value-now number) (snapshot-value (call-service 'documents 'read number)))
+(define (version-now number) (snapshot-version (call-service 'documents 'read number)))
+(define (text-now number) (rope->string (document-text (value-now number))))
+;; Each gives the document's version after it, or #f. base: the version the edits are for, whose text must be as long as now's.
+(define (edit! number edits #:base [base (version-now number)] #:note [note (hasheq)])
+  (call-service 'documents 'commit-one number base (text-change (value-now number) edits) note))
+(define (insert! number at s #:base [base (version-now number)] #:note [note (hasheq)]) (edit! number (list (list at at s)) #:base base #:note note))
+(define (undo! number) (call-service 'history 'undo number))
+(define (redo! number) (call-service 'history 'redo number))
+(define (undo-steps number) (call-service 'history 'steps number))
+
+(call-service 'settings 'open #f)
+;; scope: as in the file of settings, or #f for everywhere
+(define (set-setting! name value [scope #f]) (call-service 'settings 'set name value scope))
 
 ;; A context in a view of the document, made for the occasion.
-(define (context-on ref #:source [source 'script] #:subject [subject no-subject])
-  (define id (string->symbol (format "view-of-~a" ref)))
-  (unless (hash-has-key? (workspace-views (current-workspace)) id) (open-view! ref id))
+(define (context-on number #:source [source 'script] #:subject [subject no-subject])
+  (define id (string->symbol (format "view-of-~a" number)))
+  (open-view! number id)
   (make-context (current-workspace) #:view id #:source source #:subject subject))
+
+;; ---- owners ---------------------------------------------------------------------------------------
 
 (define quiet-limits (limits (* 64 1024 1024) 100 400 5000))
 ;; Each gives the owner, and 'loaded or (list 'failed message); a failure leaves nothing of it.

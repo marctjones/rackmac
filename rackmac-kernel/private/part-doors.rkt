@@ -4,7 +4,7 @@
 ;; anywhere: a door changes shared state only by one compare-and-set, and holds no lock.
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
-(require "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
+(require racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
@@ -30,14 +30,6 @@
                        [(and (null? whole) (pair? names))
                         (for/hasheq ([n (in-list names)] [p (in-list procedures)]) (values (string->symbol (keyword->string n)) p))]
                        [else (raise-arguments-error 'provide-service! "expected one procedure, or one for each operation by keyword" "service" service)])))))
-
-;; operation: a name, or the service's own for one that is a single procedure.
-(define (call-service service operation . arguments)
-  (define implementation (service-ref service (global-scope-chain (current-workspace) (current-registry))))
-  (define f (if (hash? implementation)
-                (hash-ref implementation operation (lambda () (raise-unknown "the service ~a has no operation ~a" service operation)))
-                implementation))
-  (apply f arguments))
 
 ;; ---- for a part that is called --------------------------------------------------------------------
 
@@ -67,7 +59,10 @@
 ;; Stop kills the loop's thread and then has the stopped run's changes taken back. A call it had made may run on for a
 ;; moment, and must not change the cell after that.
 (define (part-cell-swap! g old new) (cell-swap! g old new refuse-abandoned))
-(define (refuse-abandoned) (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped")))
+(define (refuse-abandoned)
+  (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped"))
+  ;; It would be asked again after its own change, without end.
+  (when (filtering?) (raise-refused "a filter may change nothing itself")))
 
 ;; For an entry that applies in one document only, by its number.
 (define (in-open-document number)
@@ -88,7 +83,7 @@
       [else #f]))
   (define idle (replaced-providers r))
   (for/fold ([values '()]) ([e (in-list (entries-of r kind))] #:when (and (applies? (entry-scope e)) (not (memq (entry-owner e) idle))))
-    (cons (cons (owner-id (entry-owner e)) (entry-value e)) values)))
+    (cons (list kind (owner-id (entry-owner e)) (entry-value e)) values)))
 ;; The parts that offer a service with a cell and are not the ones that provide it, such as a shipped one while another is in its
 ;; place. They have nothing to do with what the service tells.
 (define (replaced-providers r)
@@ -99,8 +94,11 @@
 ;; Calls one of them. One that fails is reported and gives `otherwise`, so that it stops neither the others nor the caller.
 (define (call-registered r otherwise . arguments)
   (with-handlers ([exn:fail:kernel:owner? (lambda (_) otherwise)]   ; reported
-                  [exn:fail? (lambda (e) (report! (report 'error (current-owner) (car r) (exn-message e) e)) otherwise)])
-    (apply (cdr r) arguments)))
+                  [exn:fail? (lambda (e) (report! (report 'error (current-owner) (second r) (exn-message e) e)) otherwise)])
+    (when (>= (commit-depth) depth-limit) (raise-refused "listeners kept making changes in answer to each other"))
+    (parameterize ([commit-depth (add1 (commit-depth))] [filtering? (or (filtering?) (eq? (first r) 'change-filter))])
+      (apply (third r) arguments))))
+(define depth-limit 20)
 
 ;; Who asked for the change that this call makes, the number of the command's run or #f, and the time in milliseconds. When a
 ;; trial's calls are played again it says what it said the first time.

@@ -9,7 +9,8 @@
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" action computed signal-map signal-peek signal-ref signal-view text toolbar)
          (only-in "../rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
-         "../rackmac-kernel/main.rkt" "keys.rkt" "registry-changes.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
+         "keys.rkt" "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now: what the service draws.
 (struct shown-segment (name text command) #:transparent)
@@ -73,8 +74,8 @@
   (define view (context-view ctx))
   (define value (context-value ctx))
   (define selection (and view (view-state-selection (hash-ref (workspace-views (context-workspace ctx)) view))))
-  (and selection (text-value? value)
-       (let* ([t (text-value-text value)]
+  (and selection (text? value)
+       (let* ([t (document-text value)]
               [head (sel-range-head (selection-main selection))]
               [line (rope-offset->line t head)])
          (format "Ln ~a, Col ~a" line (add1 (- head (rope-line->offset t line)))))))

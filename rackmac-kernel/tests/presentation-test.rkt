@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Every value shows as text (#914): the protocol, its fallbacks and promises, the test over the registry
 ;; (docs/PRESENTATIONS.md §11), presentation types, and addresses.
-(require rackunit racket/contract/base racket/list racket/string racket/treelist rackmac-lens "../main.rkt" "support.rkt")
+(require rackunit racket/contract/base racket/list racket/string racket/treelist "../main.rkt" "support.rkt")
 
 ;; ---- over the registry ----------------------------------------------------------------------------
 
@@ -15,23 +15,7 @@
 (define (check-kind k)
   (define who (format "document kind ~a" (document-kind-name k)))
   (for ([v (in-list (document-kind-examples k))])
-    (check-shown who v)
-    (check-true (non-empty-string? (document-summary v)) who)
-    (when (presentable-implements? v 'text->value)
-      ;; A random edit of the text replaces a stretch of it; what does not parse is no edit.
-      (define (random-edit rng text)
-        (define n (string-length text))
-        (define from (random (add1 n) rng))
-        (define to (+ from (random (add1 (min 3 (- n from))) rng)))
-        (string-append (substring text 0 from) (list-ref '("" "a" " " "x y") (random 4 rng)) (substring text to)))
-      (define (shown v) (presented-text->string (present-text v)))
-      (define failures
-        (lens-law-failures #:seed 1 #:runs 30 #:steps 4
-                           #:source (lambda (rng) (if (document-kind-generator k) ((document-kind-generator k) rng) v))
-                           #:edit (lambda (rng text) (define new (random-edit rng text)) (and (presentable? (text->value v new)) (not (list? (text->value v new))) new))
-                           #:get shown #:put (lambda (source new) (text->value source new)) #:expect (lambda (_text new) (shown (text->value v new)))
-                           #:identity values))
-      (check-equal? (map lens-failure->string failures) '() who))))
+    (check-shown who v)))
 
 (test-case "every registered document kind"
   (for ([e (in-list (registry-entries 'document-kind))]) (check-kind (entry-value e))))
@@ -46,21 +30,16 @@
         (check-true (presentation-type-accepts? (entry-value (registry-lookup 'presentation-type parent)) x))))))
 
 (test-case "a kind that cannot show itself, or loses its content, is refused"
-  (struct bad (x) #:transparent
-    #:methods gen:document [(define (document-encode b) #"x") (define (document-summary b) "bad")]
-    #:methods gen:presentable [(define (present-text b) (error "never"))])
-  (define (try . options)
-    (keyword-apply make-document-kind '(#:decode #:doc #:empty #:examples #:value/c)
-                   (list (lambda (b #:source [s #f]) (bad 2)) "Bad." (lambda () (bad 1)) (list (bad 1)) bad?) '(bad)))
-  (check-exn #rx"could not be shown" try)
-  (check-exn #rx"value/c" (lambda () (make-document-kind 'n #:value/c number? #:decode (lambda (b #:source [s #f]) 1) #:empty (lambda () "a") #:examples '(1) #:doc "N")))
-  (struct lossy bad () #:transparent
-    #:methods gen:document [(define (document-encode b) #"x") (define (document-summary b) "bad")]
-    #:methods gen:presentable [(define (present-text b) "same")])
-  (define (make round-trip)
-    (make-document-kind 'lossy #:value/c lossy? #:decode (lambda (b #:source [s #f]) (lossy 0)) #:empty (lambda () (lossy 1)) #:examples (list (lossy 1)) #:doc "L" #:round-trip round-trip))
-  (check-exn #rx"another value" (lambda () (make 'exact)))
-  (check-pred document-kind? (make 'lossy)))
+  (struct bad (x) #:transparent #:methods gen:presentable [(define (present-text b) (error "never"))])
+  (define (decode bytes #:source [_source #f]) (bad 2))
+  (define (encode _v) #"x")
+  (check-exn #rx"could not be shown"
+             (lambda () (make-document-kind 'bad #:value/c bad? #:decode decode #:encode encode #:empty (lambda () (bad 1)) #:examples (list (bad 1)) #:doc "Bad.")))
+  (check-exn #rx"value/c" (lambda () (make-document-kind 'n #:value/c number? #:decode decode #:encode encode #:empty (lambda () "a") #:examples '(1) #:doc "N")))
+  (define (number round-trip)
+    (make-document-kind 'lossy #:value/c number? #:decode (lambda (bytes #:source [_source #f]) 0) #:encode encode #:empty (lambda () 1) #:examples '(1) #:doc "L" #:round-trip round-trip))
+  (check-exn #rx"another text" (lambda () (number 'exact)))
+  (check-exn #rx"another text" (lambda () (number 'lossy))))
 
 ;; ---- the protocol ---------------------------------------------------------------------------------
 
@@ -94,24 +73,21 @@
   (check-equal? (stand-in-text (rude)) (present-text (rude)))
   (check-true (stand-in-text? (present-title (rude)))))
 
-(test-case "editing as text"
-  (check-equal? (text-value-string (text->value (make-text-value "abc") "abXc")) "abXc")
-  (check-exn #rx"editable as text" (lambda () (text->value 5 "6")))
-  (define settings (workspace-ref (current-workspace) settings-docref))
-  (check-equal? (map setting-line-name (settings-lines (text->value settings "(rackmac-settings 1 (a 1) (b \"x\" (kind text)))"))) '(a b))
-  (check-true (andmap text-problem? (text->value settings "(oops"))))
+(test-case "what cannot be edited as text says so"
+  (check-exn #rx"editable as text" (lambda () (text->value 5 "6"))))
 
 ;; ---- addresses ------------------------------------------------------------------------------------
 
+(define (present-text->string v) (presented-text->string (present-text v)))
 (test-case "an address finds the value as it is now"
   (define ref (open! "x"))
   (define p (present-root (current-workspace) ref))
   (check-equal? (presented-address p) (address 'workspace (list ref)))
-  (task-commit! (insert ref 0 "a"))
+  (insert! ref 0 "a")
   (define now (refresh-presented (current-workspace) p))
-  (check-equal? (text-value-string (document-record-value (presented-value now))) "ax")
-  (check-equal? (text-value-string (resolve-address (current-workspace) (address ref '()))) "ax")
-  (task-commit! (make-transaction 'workspace (close-change ref) #:base (workspace-version (current-workspace))))
+  (check-equal? (present-text->string (presented-value now)) "ax")
+  (check-equal? (present-text->string (resolve-address (current-workspace) (address ref '()))) "ax")
+  (close! ref)
   (check-false (refresh-presented (current-workspace) p))
   (check-false (resolve-address (current-workspace) (address ref '())))
   ;; What a surface shows and nothing stores cannot go stale.

@@ -7,13 +7,13 @@
 ;;   (extend-selection step)              the same with Shift held
 ;;
 ;; and, for a value that is not plain data or came from the screen:
-;;   #:subject   #:none                   read from the subject again; left out
+;;   #:subject   #:none   #:document       read from the subject again; left out; the document the step is run on
 ;;   (#:ref document (file "/a/b.txt"))   the reference form of the value's presentation type
 ;;   (#:at task (file "/a/b.md") 17)      where the thing was: a type, a document or `workspace`, and part keys
 ;;   (#:list arg ...)   (#:value datum)   several; a list that would read as one of these
 (require racket/match
          "command.rkt" "context.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt" "presentation-type.rkt" "presented.rkt"
-         "registry.rkt" "resolve.rkt" "transaction.rkt" "value.rkt")
+         "registry.rkt" "resolve.rkt" "value.rkt")
 (provide step-datum? invocation->step step->invocation)
 
 (define (step-datum? v)
@@ -41,7 +41,7 @@
 (define (value->datum v type name w)
   (define (again x) (value->datum x type name w))
   (match v
-    [(or '#:subject '#:none) v]
+    [(or '#:subject '#:none '#:document) v]
     [(presented value address _ presented-type) (or (address->datum address (or presented-type (presentation-type-name type)) w) (again value))]
     [_
      (define reference (and (presentation-type-accepts? type v) (presentation-type-reference type)))
@@ -55,7 +55,11 @@
 (define (address->datum a type w)
   (define (root->datum root) (if (eq? root 'workspace) root (and (workspace-document w root) (document-reference (workspace-document w root) w))))
   (define root (root->datum (address-root a)))
-  (define keys (for/list ([k (in-list (address-path a))]) (cond [(docref? k) (let ([d (root->datum k)]) (and d (list '#:document d)))] [(data? k) k] [else #f])))
+  ;; Under the workspace a number is a document's; further down it is a part's own key.
+  (define keys (for/list ([k (in-list (address-path a))] [i (in-naturals)])
+                 (cond [(and (eqv? i 0) (eq? root 'workspace) (document-number? k)) (let ([d (root->datum k)]) (and d (list '#:document d)))]
+                       [(data? k) k]
+                       [else #f])))
   (and root (andmap values keys) (list* '#:at type root keys)))
 
 ;; Values are found again in the context's workspace; one that is not there stops the replay with what was expected.
@@ -87,9 +91,9 @@
      (define t (type-of name))
      (or (and (presentation-type-dereference t) ((presentation-type-dereference t) datum w)) (expected t))]
     [(list '#:at name root keys ...)
-     (define (docref-at datum) (let ([record (document-dereference datum w)]) (if record (document-record-ref record) (expected (type-of name)))))
-     (define a (address (if (eq? root 'workspace) root (docref-at root))
-                        (for/list ([k (in-list keys)]) (match k [(list '#:document datum) (docref-at datum)] [_ k]))))
+     (define (number-at datum) (let ([record (document-dereference datum w)]) (if record (document-record-ref record) (expected (type-of name)))))
+     (define a (address (if (eq? root 'workspace) root (number-at root))
+                        (for/list ([k (in-list keys)]) (match k [(list '#:document datum) (number-at datum)] [_ k]))))
      (define v (resolve-address w a))
      (if v (presented v a (root-version w (address-root a)) name) (expected (type-of name)))]
     [_ d]))

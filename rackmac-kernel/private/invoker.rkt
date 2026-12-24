@@ -5,10 +5,10 @@
 ;;
 ;; Also here, because they need each other: telling the reporter, calling a service with its fallback, and unloading an
 ;; owner (which a part that keeps failing brings on itself).
-(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt" "kstate.rkt"
+(require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
-         failure ended-early report! now-ms service-ref call-operation unload! turned-off? turn-on!)
+         failure ended-early report! now-ms service-ref call-service call-operation unload! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
@@ -221,7 +221,7 @@
 ;; A setting of the kernel's own, read for everywhere: no extension's narrower value can move a limit.
 (define (kernel-setting name default)
   (define r (current-registry))
-  (if (newest-entry r 'setting name) (setting-ref name (global-scope-chain (current-workspace) r)) default))
+  (if (newest-entry r 'setting name) (setting-ref name (global-scope-chain r)) default))
 
 ;; ---- services (§7.6) ------------------------------------------------------------------------------
 
@@ -254,7 +254,7 @@
 (define (bring-provider! name)
   (define e (newest-entry (current-registry) 'shipped-provider name))
   (define (provided?)
-    (define-values (_slot chosen) (choose-provider name (global-scope-chain (current-workspace) (current-registry))))
+    (define-values (_slot chosen) (choose-provider name (global-scope-chain (current-registry))))
     (and chosen #t))
   (define (bring)
     (parameterize ([current-provenance (provenance 'kernel #f (current-inexact-milliseconds) #t)])
@@ -321,7 +321,14 @@
 (define (as-kernel thunk) (call-as-owner kernel-owner thunk #:subject 'kernel))
 
 (define (global-service name)
-  (service-ref name (global-scope-chain (current-workspace) (current-registry))))
+  (service-ref name (global-scope-chain (current-registry))))
+;; Asks a service for one of its operations, or for the only thing it does.
+(define (call-service service operation . arguments)
+  (define implementation (global-service service))
+  (define f (if (hash? implementation)
+                (hash-ref implementation operation (lambda () (raise-unknown "the service ~a has no operation ~a" service operation)))
+                implementation))
+  (apply f arguments))
 
 ;; Milliseconds, from the clock service. Before the slots are registered, and inside a failing clock, the machine's.
 (define (now-ms)

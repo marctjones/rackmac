@@ -6,13 +6,14 @@
          (only-in "../../rally/editor.rkt" rope-line-string rope-offset->line sel-range-from sel-range-to selection-cursor
                   selection-main selection-single)
          "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt")
-         (only-in "../commands.rkt" text-edits-type) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../../rackmac-kernel/part/text.rkt" document-text)
+         (only-in "../commands.rkt" edit-document! text-edits-type) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
   (and (context-view ctx) (context-record ctx) (eq? (document-record-kind (context-record ctx)) 'markdown)))
 
-;; ---- edits as transactions --------------------------------------------------------------------------
+;; ---- edits --------------------------------------------------------------------------
 
 (define (view-now ctx) (view-of (context-workspace ctx) (context-view ctx)))
 (define (selected ctx)
@@ -20,18 +21,11 @@
   (values (sel-range-from range) (sel-range-to range)))
 (define (plain e) (list (md:edit-start e) (md:edit-end e) (md:edit-text e)))
 
-;; The edits, and the view's selection after them; with #f the kernel moves the one there is.
+;; The edits, and the view's selection after them; with #f the one there is moves with the text.
 (define (changed ctx edits selection label)
-  (define w (context-workspace ctx))
-  (define text
-    (make-transaction (context-document ctx) (text-change (map plain edits))
-                      #:base (document-record-version (context-record ctx)) #:label label))
-  (cond
-    [(null? edits) '()]
-    [selection
-     (list text (make-transaction 'workspace (view-change (context-view ctx) (with-view (view-now ctx) #:selection selection))
-                                  #:base (workspace-version w) #:undoable? #f))]
-    [else text]))
+  (unless (null? edits)
+    (edit-document! ctx (map plain edits) #:label label)
+    (when selection (arrange! (view-change (context-view ctx) (with-view (view-now ctx) #:selection selection))))))
 
 (define (toggle-style ctx kind label)
   (define-values (from to) (selected ctx))
@@ -49,7 +43,7 @@
         found))
   (changed ctx edits (and (= from to) (selection-cursor (md:map-position edits from 'after))) label))
 (define (line-at value position)
-  (define text (text-value-text value))
+  (define text (document-text value))
   (rope-line-string text (rope-offset->line text position)))
 
 (define (set-heading ctx level label)
@@ -124,7 +118,7 @@
                      (values #f #f))])
     (if item-edits
         (changed ctx item-edits (selection-cursor caret) "New List Item")
-        (make-transaction (context-document ctx) (text-change edits) #:base (or version now) #:label "Typing"))))
+        (edit-document! ctx edits #:base (or version now) #:label "Typing" #:typing? #t))))
 ;; Where a single line break is put in, when that is all the edits do.
 (define (line-break-place edits)
   (and (= (length edits) 1) (equal? (rest (first edits)) (list (first (first edits)) "\n")) (first (first edits))))

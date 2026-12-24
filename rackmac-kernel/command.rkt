@@ -1,5 +1,5 @@
 #lang racket/base
-;; Command: what a person can do, with typed arguments, a context as a value, and transactions as its result
+;; Command: what a person can do, with typed arguments, and a context as a value
 ;; (docs/KERNEL.md §7).
 (require racket/contract/base
          "private/ambient.rkt" "private/command.rkt" "private/context.rkt" "private/key-chord.rkt" "private/presentation-type.rkt" "private/presented.rkt"
@@ -30,7 +30,7 @@
   [command-asks-for (-> command? string?)]
   [commands-for (-> context? (listof presented?) (listof command?))]
   [struct context
-    ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f docref?)] [subject subject?] [scope scope-chain?]
+    ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f document-number?)] [subject subject?] [scope scope-chain?]
      [source source/c] [extend? boolean?] [caller symbol?] [run (or/c #f run-id/c)] [addresses hash?])
     #:omit-constructor]
   [make-context

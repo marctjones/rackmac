@@ -3,12 +3,12 @@
 ;; queue, as the arguments of its loop; it never runs anyone's code, so it always answers. The loop thread runs one job
 ;; at a time and holds nothing the next one needs, so Stop may kill it and start another.
 (require racket/async-channel racket/match racket/treelist
-         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "kstate.rkt" "provide.rkt" "resolve.rkt" "service.rkt"
-         "store.rkt" "transaction.rkt" "value.rkt" "registry.rkt")
-(provide invoke run-command task-commit! stop! start-kernel! kernel-started-evt)
+         "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
+         "registry.rkt")
+(provide invoke run-command stop! start-kernel!)
 
 (define-hook before-command [invocation invocation?] #:doc "A command is about to run, with its arguments filled.")
-(define-hook after-command [run run?] #:doc "A command ran, and what it changed is committed.")
+(define-hook after-command [run run?] #:doc "A command ran.")
 (define-hook kernel-started #:doc "Rackmac's and the person's extensions are loaded, and no document is open yet.")
 
 ;; work: (job -> any), run on the loop thread with breaks off. answer: (outcome -> any), which does not wait, or #f.
@@ -23,7 +23,6 @@
 
 (define patience-ms 250)   ; how long a stopped job has to end by itself
 (define started (make-semaphore))
-(define kernel-started-evt (semaphore-peek-evt started))
 
 ;; first-run: the number the current job's run has, if it got as far as having one.
 (define (supervise)
@@ -31,9 +30,9 @@
     (cond
       [(and (not current) (not (treelist-empty? queue)))
        (define j (treelist-first queue))
-       (define next-run (kstate-next-run (current-kstate)))
+       (define its-run (next-run))
        (thread-send worker j)
-       (loop worker j next-run (treelist-rest queue) #f)]
+       (loop worker j its-run (treelist-rest queue) #f)]
       [else
        (define (replace-worker)
          (kill-thread worker)
@@ -86,13 +85,13 @@
 
 ;; ---- running an invocation (§10.1) ----------------------------------------------------------------
 
-;; What perform gives when the body ran and its changes are in.
+;; What perform gives when the body ran.
 (struct ended (run follow-ups) #:authentic)
 
 (define (invocation-job inv answers answer)
   (make-job (invocation-command inv)
             (lambda (j)
-              (define first-run (kstate-next-run (current-kstate)))
+              (define first-run (next-run))
               (define outcome
                 (with-handlers ([exn:break? (lambda (_) 'stopped)] [(lambda (_) #t) (lambda (e) (cons 'raise e))])
                   (parameterize ([current-answers answers]) (parameterize-break #t (perform j inv answers)))))
@@ -120,24 +119,19 @@
 (define (in-log? id)
   (define rs (recent-runs 1))
   (and (pair? rs) (>= (run-id (car rs)) id)))
-(define (undo-run! first-run)
-  (when (> (kstate-next-run (current-kstate)) first-run)
-    (roll-back-run! first-run)
-    (when (appointed-provider 'documents) (take-back! first-run))))
-
-;; Only the documents service knows what the run changed there. If its provider fails at this too, Rackmac's own takes the
-;; cell over and is asked again. Outside the run, which may be the one that was stopped.
-(define (take-back! run)
-  (define (ask) ((hash-ref (service-ref 'documents (global-scope-chain (current-workspace) (current-registry))) 'take-back) run))
+;; What the run changed in the documents is changed back. Only their service knows what that was; if its provider fails at this
+;; too, Rackmac's own takes the cell over and is asked again. Outside the run, which may be the one that was stopped.
+(define (undo-run! run)
+  (define (ask) (call-service 'documents 'take-back run))
   (define (ask-the-shipped e)
     (unless (newest-entry (current-registry) 'shipped-provider 'documents) (raise e))
     (unload! (appointed-provider 'documents))
     (ask))
-  (with-handlers ([exn:fail? (lambda (e) (report! (report 'error (current-owner) 'documents (format "what the command changed could not be put back: ~a" (exn-message e)) e)))])
-    (with-handlers ([exn:fail:kernel:owner? ask-the-shipped]) (ask))))
+  (when (and (> (next-run) run) (appointed-provider 'documents))
+    (with-handlers ([exn:fail? (lambda (e) (report! (report 'error (current-owner) 'documents (format "what the command changed could not be put back: ~a" (exn-message e)) e)))])
+      (with-handlers ([exn:fail:kernel:owner? ask-the-shipped]) (ask)))))
 
 (define (clean-up j first-run)
-  (kstate-fence!)
   (fence-cells!)
   (cond
     [(in-log? first-run) (answer! j 'done)]
@@ -211,19 +205,13 @@
      (parameterize ([current-run active])
        (run-hook 'before-command complete)
        (define results (call-command (command-name c) here arguments))
-       (define transactions (filter transaction? results))
-       (unless (null? transactions)
-         (define status (commit-on-loop! transactions active))
-         (unless (eq? status 'committed)
-           (raise-stale "~a: its change could not be made: ~a" (command-title c)
-                        (if (eq? status 'gone) "the document is closed" "the document has moved on"))))
        (define r (run id complete (entry-owner e) time (command-repeatable? c)))
        (run-hook 'after-command r)
-       (ended r (filter invocation? results)))]))
+       (ended r results))]))
 
 ;; What was only read from the subject, or left out, at the end of the list need not be said.
 (define (drop-trailing slots)
-  (let loop ([s (reverse slots)]) (if (and (pair? s) (memq (car s) '(#:subject #:none))) (loop (cdr s)) (reverse s))))
+  (let loop ([s (reverse slots)]) (if (and (pair? s) (memq (car s) '(#:subject #:none #:document))) (loop (cdr s)) (reverse s))))
 
 ;; ---- asking for a run -----------------------------------------------------------------------------
 
@@ -241,30 +229,6 @@
   (define inv (make-invocation name ctx #:arguments arguments #:key key))
   (define answers (current-answers))
   (post-and-wait 'run-command (lambda (answer) (list 'job (invocation-job inv answers answer)))))
-
-;; From a task, or any thread that is not the loop's: 'committed, 'stale or 'gone. A refusal is 'stale to a task (§4.4).
-(define (task-commit! txs)
-  (define run (current-run))
-  (define o (current-owner))   ; the loop's thread is the kernel's
-  (define (commit)
-    (parameterize ([current-run run])
-      (with-handlers ([exn:fail:kernel:refused? (lambda (e)
-                                                  (report! (report 'refused o #f (exn-message e) e))
-                                                  'stale)])
-        (commit-on-loop! (if (list? txs) txs (list txs)) run))))
-  (if (on-loop?)
-      (commit)
-      (post-and-wait
-       'task-commit!
-       (lambda (answer)
-         (list 'job
-               (make-job 'task-commit!
-                         (lambda (j)
-                           (answer! j (with-handlers ([exn:break? (lambda (_) (cons 'raise (stopped-error)))]
-                                                      [(lambda (_) #t) (lambda (e) (cons 'raise e))])
-                                        (parameterize-break #t (commit)))))
-                         answer))))))
-(define (stopped-error) (exn:fail:kernel:refused "task-commit!: stopped by the person" (current-continuation-marks)))
 
 (define (stop!) (post! 'stop))
 

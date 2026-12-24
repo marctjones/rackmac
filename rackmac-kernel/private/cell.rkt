@@ -6,7 +6,7 @@
 ;; All a cell holds is one immutable value in one box, so that each step below happens whole or not at all, also when the
 ;; thread that makes it is killed.
 (require racket/treelist "errors.rkt")
-(provide make-cell cell? cell-service cell-form?
+(provide make-cell cell? cell-value cell-service cell-form?
          make-cell-grant cell-grant? cell-provider cell-ref cell-swap! cell-fence!
          cell-appoint! cell-on-trial? cell-keep-call! cell-accept! cell-go-back! cell-take-back! (struct-out refused-call)
          cell-hold! cell-return!)
@@ -75,6 +75,8 @@
 
 ;; A provider's grant, which does nothing until it is appointed.
 (define (make-cell-grant c provider) (cell-grant c provider))
+;; What is kept, read by the kernel, which needs no grant.
+(define (cell-value c) (kept-value (unbox (cell-slot c))))
 ;; The owner that provides the service now, or #f before the first.
 (define (cell-provider c)
   (define g (kept-grant (unbox (cell-slot c))))

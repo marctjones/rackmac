@@ -1,11 +1,11 @@
 #lang racket/base
 ;; The outline: a document's headings in a panel beside it. Choosing one puts the caret there.
 ;;
-;; A kind of document has one when the registry says how to read it from a value; the shell knows nothing of headings:
+;; A kind of document has one when the registry says how to read it from a record; the shell knows nothing of headings:
 ;;
-;;   (register! 'text-outline 'markdown (lambda (value) (list (outline-entry 1 "Summary" 0) ...)) #:scope (in-kind 'markdown))
+;;   (register! 'text-outline 'markdown (lambda (record) (list (outline-entry 1 "Summary" 0) ...)) #:scope (in-kind 'markdown))
 ;;
-;; It is asked on every key while the outline shows, so it reads what a derived field has.
+;; It is asked on every key while the outline shows, so it reads what was computed in the background (derived.rkt).
 (require racket/contract/base racket/list racket/match (only-in racket/treelist list->treelist)
          (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
          "../rackmac-kernel/main.rkt" "panel.rkt" "workspace.rkt")
@@ -15,8 +15,8 @@
 
 (struct outline-entry (level title position) #:transparent)
 (define-registry-kind text-outline
-  #:key symbol? #:value (-> text-value? (listof outline-entry?))
-  #:doc "The headings of a document's value, in order, for its outline.")
+  #:key symbol? #:value (-> document-record? (listof outline-entry?))
+  #:doc "The headings of a document, in order, for its outline.")
 
 ;; A heading with those under it. Its key is its title, so that typing above it does not make it another.
 (struct heading (title position children)
@@ -35,9 +35,9 @@
      (cons (heading title position (nested under)) (nested after))]))
 
 (define (headings ctx)
-  (define value (context-value ctx))
-  (define readers (if (text-value? value) (resolve-every 'text-outline (context-scope ctx)) '()))
-  (if (pair? readers) (nested ((entry-value (first readers)) value)) '()))
+  (define record (context-record ctx))
+  (define readers (if record (resolve-every 'text-outline (context-scope ctx)) '()))
+  (if (pair? readers) (nested ((entry-value (first readers)) record)) '()))
 
 ;; The heading the caret is under, or #f above the first.
 (define (heading-at-caret ctx)
@@ -56,8 +56,7 @@
 (define-command (go-to-heading [heading heading-type #:from-subject])
   #:title "Go to Heading" #:help "Puts the caret at the heading." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
-    (make-transaction 'workspace (view-change view (with-view (view-of w view) #:selection (selection-cursor (heading-position heading))))
-                      #:base (workspace-version w) #:undoable? #f)))
+    (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (heading-position heading)))))))
 
 (void (register! 'panel 'outline
                  (panel "Outline" 'sidebar headings #:type 'heading #:current heading-at-caret #:activate-on 'click #:empty "No headings")))

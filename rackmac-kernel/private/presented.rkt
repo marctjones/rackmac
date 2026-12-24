@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Values on screen, and where they live (docs/PRESENTATIONS.md §5, §8.1).
-(require "presentable.rkt" "value.rkt" "transaction.rkt")
+(require "presentable.rkt" "value.rkt")
 (provide (struct-out presented) (struct-out address) (struct-out subject) no-subject (struct-out text-range)
-         present-root resolve-address refresh-presented)
+         present-root root-version resolve-address refresh-presented)
 
 ;; type: the presenter's declared presentation type, or #f. version: the root's when it was presented.
 (struct presented (value address version type)
@@ -33,6 +33,12 @@
   (define record (workspace-document w ref))
   (and record (presented record (address 'workspace (list ref)) (workspace-version w) type)))
 
+;; The number that tells whether what is under the root changed: a document's version or the workspace's; #f when it is closed.
+(define (root-version w root)
+  (cond [(eq? root 'workspace) (workspace-version w)]
+        [(workspace-document w root) => document-record-version]
+        [else #f]))
+
 ;; The value now at the address, or #f when something on the way is gone.
 (define (resolve-address w a)
   (define root (address-root a))
@@ -49,5 +55,5 @@
   (cond
     [(eqv? version (presented-version p)) p]
     [(resolve-address w a) => (lambda (v) (struct-copy presented p [value v] [version version]))]
-    [(and (eq? (address-root a) 'workspace) (or (null? (address-path a)) (not (docref? (car (address-path a)))))) p]
+    [(and (eq? (address-root a) 'workspace) (or (null? (address-path a)) (not (document-number? (car (address-path a)))))) p]
     [else #f]))

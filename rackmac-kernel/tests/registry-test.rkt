@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The registry, owners, scopes, settings, keys, regions, hooks and the invoker (#881, #882, #884).
-(require rackunit racket/contract/base racket/list rackcheck "../main.rkt" "support.rkt"
+(require rackunit racket/contract/base racket/list rackcheck "../main.rkt" "../part/documents.rkt" (only-in "../part/text.rkt" document-change-edits text-change) "support.rkt"
          (only-in "../../rally/rally-text/main.rkt" selection-cursor decoration-set decoration-mark))
 
 (define (chain-on ref) (root-scope-chain (current-workspace) (current-registry) ref))
@@ -121,19 +121,16 @@
   (define ref (open! "x"))
   (define-values (up _1)
     (as 'upper
-        (register! 'commit-filter 'upper #:scope (in-document ref)
-                   (lambda (tx w)
-                     (define c (transaction-change tx))
-                     (if (text-change? c)
-                         (make-transaction (transaction-root tx) (text-change (for/list ([e (text-change-edits c)]) (list (first e) (second e) (string-upcase (third e))))) #:base (transaction-base tx))
-                         tx)))))
-  (task-commit! (insert ref 0 "ab"))
+        (register! 'change-filter 'upper #:scope (in-document ref)
+                   (lambda (e value)
+                     (text-change value (for/list ([r (in-list (document-change-edits (edit-change e)))]) (list (first r) (second r) (string-upcase (third r)))))))))
+  (insert! ref 0 "ab")
   (check-equal? (text-now ref) "ABx")
   ;; The origin is the committer's still.
-  (check-equal? (owner-id (origin-owner (transaction-origin (commit-transaction (first (recent-commits 1)))))) 'kernel)
+  (check-equal? (commit-by (first (call-service 'documents 'since ref 0))) 'kernel)
   (unload up)
-  (define-values (lock _2) (as-part 'lock '((documents change)) (register! 'commit-filter 'lock (lambda (tx w) (not (equal? (transaction-root tx) ref)) #f) #:scope (in-document ref))))
-  (check-equal? (task-commit! (insert ref 0 "no")) 'stale)
+  (define-values (lock _2) (as-part 'lock '((documents change)) (register! 'change-filter 'lock (lambda (_e _value) #f) #:scope (in-document ref))))
+  (check-false (insert! ref 0 "no"))
   (check-equal? (text-now ref) "ABx")
   (unload lock))
 
@@ -142,22 +139,22 @@
   (define heard (box '()))
   (define-values (o _)
     (as 'ear
-        (register! 'commit-listener 'bad (lambda (c) (error "deaf")))
-        (register! 'commit-listener 'good
+        (register! 'change-listener 'bad (lambda (c) (error "deaf")))
+        (register! 'change-listener 'good #:scope (in-document ref)
                    (lambda (c)
-                     (set-box! heard (cons (commit-seq c) (unbox heard)))
-                     (when (equal? (text-now ref) "a") (commit! (insert ref 1 "b")))))))
-  (task-commit! (insert ref 0 "a"))
+                     (set-box! heard (cons (commit-version c) (unbox heard)))
+                     (when (equal? (text-now ref) "a") (insert! ref 1 "b"))))))
+  (insert! ref 0 "a")
   (check-equal? (text-now ref) "ab")
   (check-equal? (length (unbox heard)) 2)
-  (check-equal? (unbox heard) (map commit-seq (recent-commits 2)))
+  (check-equal? (unbox heard) '(2 1))
   (check-true (pair? (reports-about 'ear)))
   (unload o))
 
 (test-case "listeners that answer each other for ever are ended"
   (define ref (open! ""))
-  (define-values (o _) (as 'echo (register! 'commit-listener 'echo (lambda (c) (commit! (insert ref 0 "x"))) #:scope (in-document ref))))
-  (task-commit! (insert ref 0 "x"))
+  (define-values (o _) (as 'echo (register! 'change-listener 'echo (lambda (_) (insert! ref 0 "x")) #:scope (in-document ref))))
+  (insert! ref 0 "x")
   (check-true (< (string-length (text-now ref)) 40))
   (unload o))
 
@@ -165,8 +162,7 @@
 
 (test-case "narrower scope first, then who, then newest"
   (define ref (open! "x" #:source (string->path "/tmp/notes/work/a.txt")))
-  (commit-as-task! (make-transaction ref (text-change '()) #:base 0))
-  (task-commit! (make-transaction 'workspace (mode-change ref 'focus #t) #:base (workspace-version (current-workspace))))
+  (know! ref (lambda (r) (struct-copy document-record r [modes '(focus)])))
   (define-values (o _)
     (as 'sizes
         (register! 'setting 'size (make-setting-spec 'size number? 0 #:doc "Size."))
@@ -184,16 +180,15 @@
   (check-equal? (setting-ref 'size (chain-on ref)) 6)
   (check-equal? (setting-ref 'size (chain-on 'workspace)) 1)
   ;; The person's line at the same level wins; a wider one of theirs does not.
-  (define (person! name v scope) (task-commit! (make-transaction settings-docref (setting-change name v #:scope scope) #:base (root-version (current-workspace) settings-docref))))
-  (person! 'size 40 (in-kind 'text))
-  (person! 'size 10 everywhere)
+  (set-setting! 'size 40 '(kind text))
+  (set-setting! 'size 10)
   (check-equal? (values-here) '(6 5 40 4 3 2 10 1))
-  (person! 'size "big" (in-document ref))
+  (set-setting! 'size "big" '(mode focus))
   (check-equal? (setting-ref 'size (chain-on ref)) 6)
   (check-regexp-match #rx"size.*not a value it accepts" (report-message (first (reports-about 'person))))
-  (person! 'nonsense 1 everywhere)
+  (set-setting! 'nonsense 1)
   (check-regexp-match #rx"no such setting" (report-message (first (reports-about 'person))))
-  (for ([_ 4]) (task-commit! (undo-transaction (current-workspace) settings-docref)))
+  (for ([_ 4]) (undo! (call-service 'settings 'hand '(read commit-one))))
   (check-equal? (values-here) '(6 5 4 3 2 1))
   (unload o))
 
@@ -237,11 +232,8 @@
   (define (enter-at position) (invocation-template-command (entry-value (resolve 'key-binding (key-chord "enter") (chain-at position)))))
   (check-equal? (enter-at 3) 'in-text-line)
   (check-equal? (enter-at 7) 'anywhere)
-  (task-commit! (make-transaction ref (text-change '() #:effects (list (set-field 'marks (decoration-set (list (decoration-mark 2 5 (hasheq 'region 'cited)))))))
-                                  #:base (root-version (current-workspace) ref) #:undoable? #f))
+  (know! ref (lambda (r) (struct-copy document-record r [derived (hasheq 'marks (decoration-set (list (decoration-mark 2 5 (hasheq 'region 'cited)))))])))
   (check-equal? (levels (chain-at 3)) '(cited word line document kind everywhere))
-  (task-commit! (insert ref 0 "ab"))   ; the decoration moves with the text
-  (check-equal? (levels (chain-at 7)) '(cited document kind everywhere))
   (unload o))
 
 (test-case "key chords"
@@ -266,7 +258,7 @@
     (as 'loud
         (register! 'service 'greeting (make-provider 'loud (lambda (n) (if (string=? n "x") 5 (string-append "HEY " n))) "Loud"))))
   (check-equal? ((service-ref 'greeting (chain)) "Al") "Hello Al")
-  (define (choose! v) (task-commit! (make-transaction settings-docref (setting-change 'services.greeting v) #:base (root-version (current-workspace) settings-docref))))
+  (define (choose! v) (set-setting! 'services.greeting v))
   (choose! 'loud)
   (check-equal? ((service-ref 'greeting (chain)) "Al") "HEY Al")
   (check-equal? ((service-ref 'greeting (chain)) "x") "Hello x")

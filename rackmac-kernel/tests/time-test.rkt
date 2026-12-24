@@ -1,20 +1,17 @@
 #lang racket/base
-;; The loop, Stop with rollback, limits, tasks and derived values (#885, #886).
-(require rackunit racket/file racket/list "../main.rkt" "support.rkt")
+;; The loop, Stop with rollback, limits and tasks (#885, #886).
+(require rackunit racket/file racket/list "../main.rkt" (only-in "../part/text.rkt" text-change) "support.rkt")
 
-(define (add ctx s)
-  (define r (context-record ctx))
-  (make-transaction (context-document ctx) (text-change (list (list 0 0 s))) #:base (document-record-version r)))
+(define (add ctx s) (void (insert! (context-document ctx) 0 s)))
 
 (define-command (loop-politely) #:title "Loop" #:help "Commits, then never ends."
-  (commit! (add ctx "half"))
+  (add ctx "half")
   (let loop () (sleep 0.01) (loop)))
 (define-command (loop-stubbornly) #:title "Loop Hard" #:help "Commits, then never ends, and cannot be broken."
-  (commit! (add ctx "half"))
-  (commit! (make-transaction 'workspace (message-change (make-message "working")) #:base (workspace-version (current-workspace))))
+  (add ctx "half")
   (parameterize-break #f (let loop () (loop))))
 (define-command (swallow) #:title "Swallow" #:help "Catches a break and goes on."
-  (commit! (add ctx "half"))
+  (add ctx "half")
   (with-handlers ([exn:break? void]) (sleep 60))
   (add (context-refresh ctx) "more"))
 (define-command (type [s string-type]) #:title "Type" #:help "Types." (add ctx s))
@@ -33,21 +30,16 @@
   (test-case (format "Stop ends ~a, and the document is as it was" name)
     (define ref (open! "whole"))
     (context-on ref)
-    (define before (workspace-document (current-workspace) ref))
-    (define messages (workspace-messages (current-workspace)))
     (define runs (map run-id (recent-runs 3)))
     (check-equal? (stopped-result name ref) 'stopped)
     (check-equal? (text-now ref) "whole")
-    (define after (workspace-document (current-workspace) ref))
-    (check-false (document-modified? after))
-    (check-eq? (document-record-history after) (document-record-history before))
-    (check-equal? (workspace-messages (current-workspace)) messages)
+    (check-equal? (undo-steps ref) '())
     (check-equal? (map run-id (recent-runs 3)) runs)
     (check-equal? (report-level (first (recent-reports 1))) 'stopped)
     ;; The loop goes on, and undo with it.
     (check-equal? (run-command 'type (context-on ref) #:arguments '("a ")) 'done)
     (check-equal? (text-now ref) "a whole")
-    (commit-as-task! (undo-transaction (current-workspace) ref))
+    (undo! ref)
     (check-equal? (text-now ref) "whole")))
 
 (test-case "Stop keeps what was queued, and with nothing running does nothing"
@@ -75,9 +67,9 @@
 (test-case "a part's command that is stopped ends at once"
   (define ref (open! ""))
   (define-values (o _s)
-    (with-part 'spinner2 #:limits (limits (* 64 1024 1024) 100 60000 5000)
+    (with-part 'spinner2 #:given '((documents read) (documents change)) #:limits (limits (* 64 1024 1024) 100 60000 5000)
       (lambda ()
-        (register! 'command 'spin2 (make-command 'spin2 (lambda (ctx) (commit! (add ctx "half")) (parameterize-break #f (let loop () (loop)))) #:title "Spin" #:help "Spins.")))))
+        (register! 'command 'spin2 (make-command 'spin2 (lambda (ctx) (add ctx "half") (parameterize-break #f (let loop () (loop)))) #:title "Spin" #:help "Spins.")))))
   (define start (current-inexact-milliseconds))
   (check-equal? (stopped-result 'spin2 ref) 'stopped)
   (check-true (< (- (current-inexact-milliseconds) start) 1000))
@@ -87,12 +79,12 @@
 (test-case "a part that catches the break of Stop is ended all the same, and it counts as no failure of the part"
   (define ref (open! ""))
   (define-values (o _s)
-    (with-part 'catcher #:limits (limits (* 64 1024 1024) 100 60000 5000)
+    (with-part 'catcher #:given '((documents read) (documents change)) #:limits (limits (* 64 1024 1024) 100 60000 5000)
       (lambda ()
         (register! 'command 'catch
                    (make-command 'catch #:title "Catch" #:help "Goes on after a break."
                                  (lambda (ctx)
-                                   (commit! (add ctx "half"))
+                                   (add ctx "half")
                                    (let loop () (with-handlers ([(lambda (_) #t) void]) (sleep 60)) (loop))))))))
   (check-equal? (stopped-result 'catch ref) 'stopped)
   (check-equal? (text-now ref) "")
@@ -110,13 +102,14 @@
 
 (test-case "a task commits against a snapshot: moved past typing, dropped when it cannot be"
   (define ref (open! "hello"))
-  (define base (root-version (current-workspace) ref))
-  (commit-as-task! (insert ref 0 ">> "))
-  (check-equal? (task-commit! (insert ref 5 " world" #:base base)) 'committed)
+  (define-values (base before) (values (version-now ref) (document-record-value (workspace-document (current-workspace) ref))))
+  (define (commit! base) (call-service 'documents 'commit-one ref base (text-change before '((5 5 " world"))) (hasheq)))
+  (insert! ref 0 ">> ")
+  (check-not-false (commit! base))
   (check-equal? (text-now ref) ">> hello world")
-  (check-equal? (task-commit! (insert ref 0 "x" #:base 1000)) 'stale)
-  (commit-as-task! (make-transaction 'workspace (close-change ref) #:base (workspace-version (current-workspace))))
-  (check-equal? (task-commit! (insert ref 0 "x" #:base 0)) 'gone))
+  (check-false (commit! 1000))
+  (close! ref)
+  (check-exn #rx"not open" (lambda () (commit! 0))))
 
 (test-case "tasks: done, cancelled, ended with their owner, reported when they fail"
   (define seen (box #f))
@@ -135,7 +128,7 @@
 (define the-task (box #f))
 (define-command (start-and-hang) #:title "Hang" #:help "Starts a task and hangs."
   (set-box! the-task (spawn-task (lambda (w) (sleep 60))))
-  (commit! (add ctx "half"))
+  (add ctx "half")
   (sleep 60))
 (test-case "Stop ends the tasks of the run"
   (define ref (open! ""))
@@ -144,53 +137,15 @@
 
 (define hook-ran (box 0))
 (add-hook! 'kernel-started (lambda () (set-box! hook-ran (add1 (unbox hook-ran)))))
-
-(define-derived letters
-  #:compute (lambda (v) (sleep 0.03) (text-value-length v)) #:debounce 20)
-
-(test-case "a derived value follows the text, is no step of undo, and leaves the document unmodified"
-  (define ref (open! "abc"))
-  (define (letters-now) (text-value-field (workspace-ref (current-workspace) ref) 'letters))
-  (check-false (letters-now))
+(test-case "the kernel starts once"
   (start-kernel!)
   (start-kernel!)
-  (check-equal? (unbox hook-ran) 1)
-  (check-true (eventually (lambda () (eqv? (letters-now) 3))))
-  (check-false (document-modified? (workspace-document (current-workspace) ref)))
-  (commit-as-task! (insert ref 0 "12"))
-  (check-true (eventually (lambda () (eqv? (letters-now) 5))))
-  (define-values (undo _r) (history-labels (current-workspace) ref))
-  (check-equal? (length undo) 1)
-  (commit-as-task! (undo-transaction (current-workspace) ref))
-  (check-equal? (text-now ref) "abc")
-  (check-true (eventually (lambda () (eqv? (letters-now) 3))))
-  ;; Unloaded, the value goes from the documents too.
-  (unregister! (entry-id (registry-lookup 'derived 'letters)))
-  (check-true (eventually (lambda () (not (letters-now))))))
+  (check-equal? (unbox hook-ran) 1))
 
-(test-case "a part's derived value: computed under its limits, and gone with it"
-  (define ref (open! "one two"))
-  (define (field name) (text-value-field (workspace-ref (current-workspace) ref) name))
-  (define started (box #f))
-  (define-values (o status)
-    (with-part 'counter #:given '((documents read))
-      (lambda ()
-        (define-derived words #:compute (lambda (v) (length (regexp-match* #rx"[a-z]+" (text-value-string v)))) #:debounce 0)
-        (define-derived never #:compute (lambda (v) (set-box! started #t) (parameterize-break #f (let loop () (loop)))) #:debounce 0)
-        (define-derived reads #:compute (lambda (v) (call-with-input-file "/etc/hosts" read-line)) #:debounce 0)
-        (void))))
-  (check-equal? status 'loaded)
-  (check-true (eventually (lambda () (and (eqv? (field 'words) 2) (unbox started) (pair? (reports-about 'counter))))))
-  (check-false (field 'reads))
-  (unload o)
-  (check-true (eventually (lambda () (not (field 'words))))))
 
-(test-case "a derived value can be computed in a place"
+(test-case "work can be done in a place"
   (check-equal? (place-apply 'racket/string 'string-trim "  a ") "a")
   (check-exn #rx"string-trim" (lambda () (place-apply 'racket/string 'string-trim 5)))
-  (define ref (open! "  b  "))
-  (define-derived trimmed #:compute '(racket/string string-trim) #:debounce 0)
-  (check-true (eventually (lambda () (equal? (text-value-field (workspace-ref (current-workspace) ref) 'trimmed) "b"))))
   ;; An asker that goes away leaves the pool working (#866).
   (define asker (thread (lambda () (place-apply 'racket/base 'sleep 60))))
   (sleep 0.05)
@@ -199,7 +154,7 @@
 
 (define (told-of-loading) (filter (lambda (r) (regexp-match? #rx"in the background" (report-message r))) (recent-reports 200)))
 (test-case "a task that loads a module is reported by name, once; the kernel's own background work loads none (#923)"
-  (check-equal? (told-of-loading) '() "all the tasks, timers and derived values above")
+  (check-equal? (told-of-loading) '() "all the tasks and timers above")
   (define late (make-temporary-file "late-~a.rkt"))
   (define later (make-temporary-file "later-~a.rkt"))
   (with-output-to-file later #:exists 'truncate (lambda () (write '(module later '#%kernel))))

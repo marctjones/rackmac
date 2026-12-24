@@ -48,7 +48,8 @@
     ([level (or/c 'error 'refused 'slow 'stopped 'load-failed 'info)] [owner owner?] [subject any/c] [message string?] [detail any/c])
     #:omit-constructor]
   [recent-reports (-> exact-nonnegative-integer? (listof report?))]
-  [service-ref (-> symbol? scope-chain? any/c)]))
+  [service-ref (-> symbol? scope-chain? any/c)]
+  [call-service (->* (symbol? symbol?) #:rest list? any)]))
 
 (define (make-provider name implementation title) (provider name implementation title #f))
 

@@ -11,8 +11,7 @@
 
 ;; name -> why it has no contract. The only reason taken is a measured cost on a hot path.
 (define bare-allowed
-  (hasheq 'text-value-length "read on every keystroke; a contract cost 11 to 25 % there (docs/KERNEL.md §12.5)"
-          'text-value-ref "the same"))
+  (hasheq))
 
 (define public-modules
   (for/list ([f (in-list (directory-list package-dir))] #:when (regexp-match? #rx"[.]rkt$" (path->string f)) #:unless (member (path->string f) '("info.rkt" "main.rkt")))
@@ -43,7 +42,6 @@
 
 (test-case "the way contracted exports are told apart still works"
   (check-equal? (hash-ref (hash-ref exports "value.rkt") 'workspace-ref) 'contracted)
-  (check-equal? (hash-ref (hash-ref exports "value.rkt") 'text-value-ref) 'bare)
   (check-equal? (hash-ref (hash-ref exports "command.rkt") 'define-command) 'syntax))
 
 (test-case "every exported value has a contract"

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The files behind the open views, as Rally's document set: it asks, reads, saves, keeps copies of unsaved work and notices when
-;; another program changes a file. The kernel's record holds the content, and the workspace has the tabs. A view's id is its
+;; another program changes a file. The documents service has the content, and the workspace the tabs. A view's id is its
 ;; document's in the set.
 (require racket/contract/base racket/file racket/list file/glob
          (only-in "../rally/main.rkt" computed document document-path document-recover! document-set document-set-ids document-set-new!
@@ -8,7 +8,8 @@
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal-map
                   signal-observe! signal-peek signal-ref write-file!)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
-         "../rackmac-kernel/main.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
+         "kinds/text.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
@@ -27,11 +28,12 @@
   (define e (for/first ([e (in-list (registry-entries 'document-kind))]
                         #:when (ormap (lambda (pattern) (glob-match? pattern name)) (document-kind-files (entry-value e)))) e))
   (if e (entry-value e) text-kind))
+(define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 (define (read-content path)
   (define kind (kind-for path))
   (content (document-kind-name kind) ((document-kind-decode kind) (file->bytes path) #:source path)))
 (define (write-record! record path)
-  (write-file! path (lambda (out) (write-bytes (document-encode (document-record-value record)) out))))
+  (write-file! path (lambda (out) (write-bytes ((document-kind-encode (kind-named (document-record-kind record))) (document-record-value record)) out))))
 (define (same-content? a b)
   (or (eq? a b)
       (and a b (equal? (document-record-ref a) (document-record-ref b))
@@ -40,17 +42,19 @@
 ;; Where the caret is in what a view is about to show: where it was, when the content has that place, or else at the start.
 (define (selection-for value old)
   (define selection (and old (view-state-selection old)))
-  (if (and selection (text-value? value) (selection-length-ok? selection (text-value-length value))) selection (selection-cursor 0)))
+  (if (and selection (text? value) (selection-length-ok? selection (rope-length (document-text value)))) selection (selection-cursor 0)))
 
 ;; Puts the content in the view as a document of its own, with nothing to undo, in place of the one there.
 (define (show-content! view c)
   (define w (current-workspace))
   (define old (view-record w view))
+  (define number (call-service 'documents 'open (content-kind c) (content-value c)))
   (apply change-workspace!
-         (open-change (content-kind c) (content-value c) (and old (document-record-source old)))
-         (view-change view (make-view-state (workspace-next-docref w) #:selection (selection-for (content-value c) (view-of w view))
+         (open-change number (and old (document-record-source old)))
+         (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
                                             #:modes (let ([v (view-of w view)]) (if v (view-state-modes v) '()))))
-         (if old (list (close-change (document-record-ref old))) '())))
+         (if old (list (close-change (document-record-ref old))) '()))
+  (when old (call-service 'documents 'close (document-record-ref old))))
 
 ;; ---- the tabs ---------------------------------------------------------------------------------------
 
@@ -72,7 +76,9 @@
     (if (eqv? (workspace-focus w) view)
         (findf (lambda (v) (and (view-of w v) (dock-selected? layout v))) (dock-panes layout))
         (workspace-focus w)))
-  (change-workspace! (layout-change layout) (close-change (document-record-ref (view-record w view))) (focus-change next)))
+  (define number (document-record-ref (view-record w view)))
+  (change-workspace! (layout-change layout) (close-change number) (focus-change next))
+  (call-service 'documents 'close number))
 
 ;; ---- the documents ----------------------------------------------------------------------------------
 
@@ -93,7 +99,7 @@
   (document-set make-file #:front (signal-map active-view workspace-signal) #:show! show-view! #:remove! remove-view!))
 
 (define (new-file! [kind 'text])
-  (parameterize ([new-kind (entry-value (registry-lookup 'document-kind kind))]) (document-set-new! files)))
+  (parameterize ([new-kind (kind-named kind)]) (document-set-new! files)))
 (define (open-file! path) (document-set-open! files path))
 ;; A copy of unsaved work goes in the view its file has, unless there is unsaved work there too.
 (define (recover-file! recovery)
@@ -108,7 +114,7 @@
         [(document-recover! d recovery) (show-view! view) view]
         [else #f]))
 
-;; ---- what the kernel knows of them ------------------------------------------------------------------
+;; ---- what the workspace knows of them ------------------------------------------------------------------
 
 ;; Of each open document: its view, its file, and whether there is something to save.
 (define standings
@@ -117,9 +123,9 @@
                           [d (in-value (document-set-ref files view))] #:when d)
                 (list view (signal-ref (document-path d)) (signal-ref (document-unsaved d)))))
             #:equal? equal?))
-;; The kernel's records say the same, for commands to read. Recovered work is a record nobody has edited, so the kernel has to
-;; be told that no disk has it.
-(define (tell-kernel! now)
+;; The workspace's records say the same, for commands to read. Recovered work is a record nobody has edited, so it has to be
+;; said that no disk has it.
+(define (tell-workspace! now)
   (define changes
     (append*
      (for*/list ([standing (in-list now)]
@@ -130,4 +136,4 @@
                    '()
                    (list (saved-change ref (and (not unsaved?) (document-record-content-version record)))))))))
   (unless (null? changes) (apply change-workspace! changes)))
-(void (signal-observe! standings tell-kernel!))
+(void (signal-observe! standings tell-workspace!))

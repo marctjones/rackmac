@@ -62,11 +62,17 @@
     (step-labels p))
 
   (register! 'change-listener 'history hear)
+  ;; Asked for every menu, so it looks at what is recorded and calls nobody.
+  (define ((can? step-of) ctx)
+    (define p (hash-ref (cell-ref cell) (context-document ctx) #f))
+    (and p (step-of (past-history p)) #t))
   (register! 'command 'undo
              (make-command 'undo (lambda (_ctx d) (move d 'undo) (void))
+                           #:applies (can? history-can-undo?)
                            #:title "Undo" #:help "Takes back the last thing done to the document." #:arguments one-document))
   (register! 'command 'redo
              (make-command 'redo (lambda (_ctx d) (move d 'redo) (void))
+                           #:applies (can? history-can-redo?)
                            #:title "Redo" #:help "Does again what Undo took back last." #:arguments one-document))
   (void))
 

@@ -1,7 +1,6 @@
 #lang racket/base
-;; What documents and undo cost as parts (docs/REDESIGN.md §3.6): the same work on the same text, three ways in one run.
+;; What documents and undo cost as parts (docs/REDESIGN.md §3.6): the same work on the same text, two ways in one run.
 ;;   Rally's text alone   applying the change and recording it for undo, called directly: Rally's share
-;;   inside the core      the kernel's own store and history, through a command on the loop
 ;;   as parts             the text, documents and history parts, through a command on the loop
 ;; What the parts take above Rally's share is Rackmac's. No window: neither layout nor drawing is in it.
 ;; For each piece of work it gives the median, the 99th percentile and the slowest, and how many of the slow ones had a
@@ -11,8 +10,7 @@
          "../../rackmac-kernel/main.rkt" "shipped.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" string->rope make-document document-text rope-length [text-change rally-change] [change-apply rally-apply])
          (only-in "../../rackmac-kernel/part/undo.rkt" empty-history [history-record rally-record] [history-undo rally-undo])
-         (only-in "../../rackmac-kernel/part/documents.rkt" snapshot-value snapshot-version)
-         (only-in "../../rackmac-kernel/private/text.rkt" empty-property-set property-set-put))
+         (only-in "../../rackmac-kernel/part/documents.rkt" snapshot-value snapshot-version))
 
 (define-values (keys properties)
   (match (vector-map string->number (current-command-line-arguments)) [(vector) (values 3000 2000)] [(vector k) (values k 2000)] [(vector k p) (values k p)]))
@@ -31,7 +29,7 @@
 (define middle (quotient (string-length content) 2))
 (define ten-pages (make-string 30000 #\p))
 
-;; ---- the three ways -------------------------------------------------------------------------------
+;; ---- the two ways - -------------------------------------------------------------------------------
 
 ;; type, paste: (place string) -> void. undo: -> void. commit: one change by itself, without a command.
 (struct way (name type paste undo commit length))
@@ -58,46 +56,22 @@
        (lambda (at new) (change! at new #f))
        (lambda () (rope-length (document-text d)))))
 
-(define-command (kernel-replace [at number-type] [new string-type] [label string-type])
-  #:title "Replace" #:help "Puts a text in."
-  (make-transaction (context-document ctx) (text-change (list (list at at new)))
-                    #:base (document-record-version (context-record ctx)) #:label label))
-(define-command (kernel-undo) #:title "Undo" #:help "Takes the last step back."
-  (undo-transaction (current-workspace) (context-document ctx)))
-(define (inside)
-  (define ref (workspace-next-docref (current-workspace)))
-  (define (workspace! c) (void (task-commit! (make-transaction 'workspace c #:base (workspace-version (current-workspace))))))
-  (workspace! (open-change 'text (make-text-value content #:properties (for/fold ([ps empty-property-set]) ([s (in-list settings)]) (apply property-set-put ps s))) #f))
-  (workspace! (view-change 'main (make-view-state ref)))
-  (define (run name . arguments)
-    (define outcome (run-command name (make-context (current-workspace) #:view 'main #:source 'key) #:arguments arguments))
-    (unless (eq? outcome 'done) (error 'inside "~a: ~s" name outcome)))
-  (define (record) (workspace-ref* (current-workspace) ref))
-  (way "inside the core"
-       (lambda (at new) (run 'kernel-replace at new "Typing"))
-       (lambda (at new) (run 'kernel-replace at new "Paste"))
-       (lambda () (run 'kernel-undo))
-       (lambda (at new) (task-commit! (make-transaction ref (text-change (list (list at at new))) #:base (document-record-version (record)))))
-       (lambda () (text-value-length (document-record-value (record))))))
-(define (workspace-ref* w ref) (hash-ref (workspace-documents w) ref))
-
 (define (as-parts)
   (load-shipped-parts!)
-  (define (ask service operation . arguments)
-    (apply (hash-ref (service-ref service (root-scope-chain (current-workspace) (current-registry) 'workspace)) operation) arguments))
-  (define id (ask 'documents 'open 'text (make-document (string->rope content) settings)))
-  (define d (ask 'documents 'hand id '(read commit-one commit)))
+  (define id (call-service 'documents 'open 'text (make-document (string->rope content) settings)))
+  (show! id)
+  (define d (call-service 'documents 'hand id '(read commit-one commit)))
   (define (run name . arguments)
-    (define outcome (run-command name (make-context (current-workspace) #:source 'key) #:arguments (cons d arguments)))
+    (define outcome (run-command name (make-context (current-workspace) #:view 'main #:source 'key) #:arguments (cons d arguments)))
     (unless (eq? outcome 'done) (error 'as-parts "~a: ~s" name outcome)))
   (way "as parts"
        (lambda (at new) (run 'type-text at at new))
        (lambda (at new) (run 'paste-text at at new))
        (lambda () (run 'undo))
        (lambda (at new)
-         (define s (ask 'documents 'read id))
-         (ask 'documents 'commit-one id (snapshot-version s) (rally-change (snapshot-value s) (list (list at at new))) (hasheq)))
-       (lambda () (rope-length (document-text (snapshot-value (ask 'documents 'read id)))))))
+         (define s (call-service 'documents 'read id))
+         (call-service 'documents 'commit-one id (snapshot-version s) (rally-change (snapshot-value s) (list (list at at new))) (hasheq)))
+       (lambda () (rope-length (document-text (snapshot-value (call-service 'documents 'read id)))))))
 
 ;; ---- timing ---------------------------------------------------------------------------------------
 
@@ -152,7 +126,7 @@
 
 (module+ main
   (printf "Racket ~a, ~a characters (about 200 pages), ~a properties, ~a keys. Milliseconds.\n" (version) (string-length content) (length settings) keys)
-  (define ways (list (rally-alone) (inside) (as-parts)))
+  (define ways (list (rally-alone) (as-parts)))
   (start-kernel!)
   (for ([round (in-range 3)])
     (printf "--- round ~a\n" (add1 round))

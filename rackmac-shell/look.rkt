@@ -68,21 +68,19 @@
   (define asked (/ (round (* 10.0 by (size-now (current-workspace)))) 10))
   (set-setting! 'editor.text-size (max smallest (min largest asked))))
 
-(define (resize-to size ctx)
-  (define w (context-workspace ctx))
-  (make-transaction settings-docref (setting-change 'editor.text-size size) #:base (root-version w settings-docref) #:undoable? #f))
+(define (resize-to size) (set-setting! 'editor.text-size size))
 (define (next-bigger w) (let ([now (size-now w)]) (findf (lambda (s) (> s now)) sizes)))
 (define (next-smaller w) (let ([now (size-now w)]) (findf (lambda (s) (< s now)) (reverse sizes))))
 (define-command (bigger-text)
   #:title "&Bigger Text" #:help "Shows the text larger." #:applies (lambda (ctx) (and (next-bigger (context-workspace ctx)) #t))
-  (resize-to (next-bigger (context-workspace ctx)) ctx))
+  (resize-to (next-bigger (context-workspace ctx))))
 (define-command (smaller-text)
   #:title "&Smaller Text" #:help "Shows the text smaller." #:applies (lambda (ctx) (and (next-smaller (context-workspace ctx)) #t))
-  (resize-to (next-smaller (context-workspace ctx)) ctx))
+  (resize-to (next-smaller (context-workspace ctx))))
 (define-command (usual-text-size)
   #:title "&Usual Text Size" #:help "Shows the text in its usual size."
   #:applies (lambda (ctx) (not (= (size-now (context-workspace ctx)) 100)))
-  (resize-to 100 ctx))
+  (resize-to 100))
 
 (for ([command (in-list '(bigger-text smaller-text usual-text-size))]
       [chords (in-list '(("Mod+=" "Mod+Plus") ("Mod+-") ("Mod+0")))]

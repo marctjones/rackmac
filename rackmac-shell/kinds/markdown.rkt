@@ -2,41 +2,40 @@
 ;; Markdown as a kind of document (docs/KERNEL.md §3.3): text, with a look computed from its grammar. Requiring this module
 ;; registers it.
 ;;
-;; The look is a derived field, a decoration set. The kernel computes it off the typing path from a snapshot, and moves the one
-;; there is with each edit until the next arrives.
+;; The look is a decoration set that is computed in the background (derived.rkt), and the one there is moves with each edit until
+;; the next arrives.
 (require (only-in "../../rally/editor.rkt" decoration-set?)
-         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
+         "../derived.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
          "../outline.rkt" (only-in "markdown-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
   (make-document-kind 'markdown
-                      #:parent 'text #:type 'text
-                      #:value/c text-value?
+                      #:parent 'text
+                      #:value/c document?
                       #:decode (document-kind-decode text-kind)
+                      #:encode (document-kind-encode text-kind)
                       #:empty (document-kind-empty text-kind)
                       #:files '("*.md" "*.markdown")
-                      #:examples (list (make-text-value "") (make-text-value "# A heading\n\n- **bold** and *italic*\n- [a link](notes.md)\n"))
-                      #:place-message text-value-string
+                      #:examples (list (make-document empty-rope) (make-document (string->rope "# A heading\n\n- **bold** and *italic*\n- [a link](notes.md)\n")))
                       #:doc "Notes in Markdown: plain text whose marks say what is a heading, a list or a link."))
 (register! 'document-kind 'markdown markdown-kind)
 
-(define-derived markdown-look
-  #:kind 'markdown
-  #:compute (lambda (value) (formatted-look (parsed value)))
-  #:debounce 40
-  #:doc "How the note looks when formatted: styles, and what is shown in place of the marks.")
+(void (register! 'derived 'markdown-look (derived (lambda (value) (formatted-look (parsed value))) 40) #:scope (in-kind 'markdown)
+                 #:doc "How the note looks when formatted: styles, and what is shown in place of the marks."))
+(define (look-of record) (hash-ref (document-record-derived record) 'markdown-look #f))
 
 ;; Until the first look is there the text shows as it is.
-(define ((shown-by look->source) value)
-  (define look (text-value-field value 'markdown-look))
+(define ((shown-by look->source) record)
+  (define look (look-of record))
   (if (decoration-set? look) (list (look->source look)) '()))
 
 ;; The outline reads the look too, so it costs no parse and its places move with the text.
 (register! 'text-outline 'markdown
-           (lambda (value)
-             (define look (text-value-field value 'markdown-look))
-             (if (decoration-set? look) (map (lambda (h) (apply outline-entry h)) (look-headings look (text-value-text value))) '()))
+           (lambda (record)
+             (define look (look-of record))
+             (if (decoration-set? look) (map (lambda (h) (apply outline-entry h)) (look-headings look (document-text (document-record-value record)))) '()))
            #:scope (in-kind 'markdown))
 
 ;; One name in two scopes: where the mode is on its entry is the nearer, and stands in for the kind's.
@@ -49,7 +48,6 @@
   #:title "Show Markdown Source"
   #:help "Shows the note with every mark, or formatted again."
   #:applies (lambda (ctx) (and (context-view ctx) (context-record ctx) (eq? (document-record-kind (context-record ctx)) 'markdown)))
-  (let* ([w (context-workspace ctx)]
-         [view (context-view ctx)]
-         [on? (and (memq 'markdown-source (view-state-modes (hash-ref (workspace-views w) view))) #t)])
-    (make-transaction 'workspace (mode-change view 'markdown-source (not on?)) #:base (workspace-version w) #:undoable? #f)))
+  (let* ([view (context-view ctx)]
+         [on? (and (memq 'markdown-source (view-state-modes (view-of (context-workspace ctx) view))) #t)])
+    (arrange! (mode-change view 'markdown-source (not on?)))))

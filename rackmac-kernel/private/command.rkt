@@ -2,8 +2,8 @@
 ;; Commands (docs/KERNEL.md §7): declaring one, its context, filling its arguments and describing it. Running one is the
 ;; loop's (loop.rkt).
 (require (for-syntax racket/base racket/syntax syntax/parse) racket/async-channel racket/contract/base racket/list racket/match racket/string
-         "ambient.rkt" "context.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
-         "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "transaction.rkt" "value.rkt")
+         "ambient.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
+         "presentation-type.rkt" "presented.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "value.rkt" "workspace.rkt")
 (provide (struct-out command) make-command (struct-out argument) make-argument define-command call-command command-of
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
@@ -110,8 +110,8 @@
   (unless (or (same-owner? by (entry-owner e)) (command-open? c))
     (need! by (name-request 'call 'command (command-name c)) (format "run the command ~a" (command-name c)))))
 
-;; The command's body, with its wraps, inside whatever run is going on (§7.8): no hooks, nothing recorded, nothing
-;; committed. Gives what it returned, as a list.
+;; The command's body, with its wraps, inside whatever run is going on (§7.8): no hooks, nothing recorded. Gives the
+;; invocations it returned, which follow it.
 (define (call-command name ctx arguments)
   (define by (current-owner))
   (define e (command-of name (context-scope ctx)))
@@ -130,8 +130,8 @@
 
 (define (body-result name v)
   (define results (cond [(void? v) '()] [(list? v) v] [else (list v)]))
-  (for ([r (in-list results)] #:unless (or (transaction? r) (invocation? r)))
-    (raise-arguments-error name "a command returns transactions and invocations, or nothing" "returned" r))
+  (for ([r (in-list results)] #:unless (invocation? r))
+    (raise-arguments-error name "a command returns invocations, or nothing" "returned" r))
   results)
 
 (define (command-asks-for c)
@@ -223,7 +223,7 @@
                       #:when (accepts? a v))
             v)]))
 
-;; given: one per argument: a value, a `presented`, '#:subject, '#:none or '#:missing. missing: the arguments to ask for.
+;; given: one per argument: a value, a `presented`, '#:subject, '#:document, '#:none or '#:missing. missing: the arguments to ask for.
 (struct filled (given missing) #:transparent)
 
 ;; Without asking. '#:subject stays '#:subject here, so that a recording reads the subject again; one that the subject
@@ -235,10 +235,15 @@
     (for/list ([a (in-list declared)] [i (in-naturals)])
       (define v (if (< i (length given)) (list-ref given i) '#:missing))
       (cond
+        ;; A command that changes a document is handed the one it is run on.
+        [(and (memq v '(#:missing #:document)) (eq? (argument-type a) document-handle-type)) (if (context-document ctx) '#:document '#:missing)]
         [(and (memq v '(#:missing #:subject)) (or (argument-from-subject? a) (eq? v '#:subject)) (from-subject a (context-subject ctx))) '#:subject]
         [(memq v '(#:missing #:subject #:none)) (if (argument-optional? a) '#:none '#:missing)]
         [else (check-argument c a v)])))
   (filled slots (for/list ([a (in-list declared)] [v (in-list slots)] #:when (eq? v '#:missing)) a)))
+
+;; What a command may do with the document it is run on, and with no other.
+(define (hand-document number) (call-service 'documents 'hand number '(read commit-one)))
 
 ;; What the body gets: (values arguments addresses), or the name of an argument whose thing on screen no longer exists.
 (define (complete-arguments c slots ctx)
@@ -248,7 +253,7 @@
       [(null? as) (values (reverse values-so-far) addresses)]
       [else
        (define a (car as))
-       (define raw (match (car slots) ['#:none #f] ['#:subject (from-subject a (context-subject ctx))] [v v]))
+       (define raw (match (car slots) ['#:none #f] ['#:document (hand-document (context-document ctx))] ['#:subject (from-subject a (context-subject ctx))] [v v]))
        (define now (cond [(presented? raw) (refresh-presented w raw)]
                          [(and (argument-many? a) (list? raw)) (map (lambda (x) (if (presented? x) (refresh-presented w x) x)) raw)]
                          [else raw]))

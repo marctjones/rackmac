@@ -3,7 +3,7 @@
 (require racket/path)
 (provide (struct-out scope) scope-levels everywhere in-region in-document in-mode in-kind in-folder)
 
-;; level: one of scope-levels. value: what it names (a region, a docref, a mode, a kind, a folder), or #f for everywhere.
+;; level: one of scope-levels. value: what it names (a region, a document's number, a mode, a kind, a folder), or #f for everywhere.
 ;; kind: a document kind the scope is also limited to, or #f.
 (struct scope (level value kind) #:transparent)
 (define scope-levels '(region document mode kind folder everywhere))

@@ -10,7 +10,8 @@
                   with-transaction)
          (only-in "../rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
                   selection-ranges selection-single selection?)
-         "../rackmac-kernel/main.rkt" "files.rkt" "panel.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
+         "files.rkt" "panel.rkt" "workspace.rkt")
 (provide
  (contract-out
   [restore-session! (-> void?)]                      ; opens what the last run had open
@@ -117,5 +118,5 @@
   (define value (document-record-value (view-record (current-workspace) view)))
   (define ranges (for/list ([r (in-list (place-ranges p))]) (car (selection-ranges (selection-single (car r) (cdr r))))))
   (define selection (make-selection ranges (place-main p)))
-  (when (and (text-value? value) (selection-length-ok? selection (text-value-length value)))
+  (when (and (text? value) (selection-length-ok? selection (rope-length (document-text value))))
     (update-view! view #:selection selection #:scroll (place-scroll p))))
