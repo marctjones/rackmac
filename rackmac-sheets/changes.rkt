@@ -20,6 +20,10 @@
         ;; a workbook only: the look of all cells of some ranges, each its top left bottom right; and a new sheet at the end, whatever sheet the change is for
         (list/c 'look (non-empty-listof (list/c index/c index/c index/c index/c)) looks/c)
         (list/c 'add-sheet string?)
+        ;; a workbook only, too: a chart of some rows, the first and the last. The row of the headings or #f, the column of the words along the axis or #f,
+        ;; and the columns of the numbers; and a chart taken away, by its id
+        (list/c 'add-chart (or/c 'column 'bar 'line 'pie) (or/c #f index/c) range/c (or/c #f index/c) (non-empty-listof index/c))
+        (list/c 'delete-chart index/c)
         (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
 (provide
  change/c looks/c

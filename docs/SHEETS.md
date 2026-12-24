@@ -63,7 +63,7 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 
 **5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet, a part of an array formula, sorting over merged cells, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 
-**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written.
+**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In an Excel file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
 
 **7. A cell opens for typing with what it holds**, not with what it shows: its formula, 3.14159 where 3.14 shows, 12.5% where 13% does. A date opens as it shows, or as 2026-03-04 where its format leaves the day or the
 time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).

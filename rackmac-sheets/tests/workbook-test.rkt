@@ -256,3 +256,59 @@
   (check-false (regexp-match? #rx#"hyperlink" (part-of (after linked '(delete-rows ((1 . 1)))) "xl/worksheets/s0.xml")) "no empty list is left")
   (check-exn #rx"already a sheet" (lambda () (after w '(add-sheet "goods"))))
   (check-exn #rx"31 characters" (lambda () (after w '(add-sheet "a/b")))))
+
+(define (chart-of w name) (map placed-chart-chart (sheet-charts (sheet-named w name))))
+(define (series-in c) (map (lambda (s) (cons (series-name s) (vector->list (series-values s)))) (group-series (car (chart-groups c)))))
+(define (charted-from w name a active kind) (charted (sheet-named w name) a active kind))
+
+(test-case "a chart made of a table: what it takes, what is kept in it, and that it follows"
+  (define w (book (string-append "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>A &amp; B</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t>Cost</t></is></c></row>"
+                                 "<row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>Tea</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>1.5</v></c></row>"
+                                 "<row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Cup</t></is></c><c r=\"B3\"><v>4</v></c><c r=\"C3\"><v>2</v></c></row>"
+                                 "<row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>Sum</t></is></c><c r=\"B4\"><f>SUM(B2:B3)</f><v>7</v></c><c r=\"C4\"><f>SUM(C2:C3)</f><v>3.5</v></c></row></sheetData><pageMargins left=\"1\"/>"
+                                 "<extLst><ext uri=\"x\"/></extLst>")))
+  (define one (area 1 1 1 1))
+  (check-equal? (charted-from w "Goods" one '(1 . 1) 'column) '(add-chart column 0 (1 . 2) 0 (1 2)) "the row of sums is no part of it")
+  (check-equal? (charted-from w "Goods" (area 1 0 3 1) '(1 . 0) 'line) '(add-chart line #f (1 . 3) 0 (1)))
+  (check-equal? (charted-from w "Goods" one '(1 . 2) 'pie) '(add-chart pie 0 (1 . 2) 0 (2)))
+  (check-false (charted-from w "Goods" (area 0 0 0 2) '(0 . 0) 'pie))
+  (define with (for/fold ([w w]) ([kind '(column bar line pie)]) (after w (charted-from w "Goods" one '(1 . 2) kind))))
+  (define all (chart-of with "Goods"))
+  (check-equal? (map (lambda (c) (group-kind (car (chart-groups c)))) all) '(bar bar line pie))
+  (check-equal? (map (lambda (c) (group-sideways? (car (chart-groups c)))) all) '(#f #t #f #f))
+  (check-equal? (series-in (first all)) '(("A & B" 3 4) ("Cost" 1.5 2)))
+  (check-equal? (vector->list (chart-categories (first all))) '("Tea" "Cup"))
+  (check-equal? (chart-title (fourth all)) "Cost")
+  (check-regexp-match #rx#"<pageMargins left=\"1\"/><drawing [^>]*/><extLst>" (part-of with "xl/worksheets/s0.xml"))
+  (check-saved with)
+  ;; a changed number, and a row put in between
+  (define moved (after with '(cells ((1 1 "30"))) '(insert-rows 2 1) '(cells ((2 0 "Pot") (2 1 "9")))))
+  (check-equal? (series-in (first (chart-of moved "Goods"))) '(("A & B" 30 9 4) ("Cost" 1.5 #f 2)))
+  (check-regexp-match #rx#"<c:f>'Goods'![$]B[$]2:[$]B[$]4</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>30</c:v></c:pt><c:pt idx=\"1\"><c:v>9<"
+                      (part-of moved "xl/charts/chart1.xml") "the kept values are those of the cells")
+  (check-saved moved)
+  (define fewer (after with '(delete-chart 1)))
+  (check-equal? (map (lambda (c) (group-kind (car (chart-groups c)))) (chart-of fewer "Goods")) '(bar line pie))
+  (check-saved fewer)
+  (check-exn #rx"not in the file" (lambda () (after with '(delete-chart 9)))))
+
+(test-case "a chart of days, of years, and on a new sheet with a quote in its name"
+  (define w (after (book goods) '(add-sheet "It's new")))
+  (define filled
+    (workbook-changed w "It's new" '(cells ((0 0 "Year") (0 1 "Sales") (1 0 "2024") (1 1 "5") (2 0 "2025") (2 1 "6") (0 3 "Day") (0 4 "Visits") (1 3 "2026-03-04") (1 4 "7") (2 3 "2026-03-05") (2 4 "8")))))
+  (define (made w a active) (workbook-changed w "It's new" (charted-from w "It's new" a active 'line)))
+  (define both (let ([one (made filled (area 1 1 1 1) '(1 . 1))]) (made one (area 1 4 1 4) '(1 . 4))))
+  (define all (chart-of both "It's new"))
+  (check-equal? (map series-in all) '((("Sales" 5 6)) (("Visits" 7 8))))
+  (check-equal? (map (lambda (c) (vector->list (chart-categories c))) all) '(("2024" "2025") ("2026-03-04" "2026-03-05"))))
+
+(test-case "a column gets wider for a date or a number that does not fit, but not one that a person has set"
+  (define (wide w c) (hash-ref (sheet-widths (sheet-named w "Goods")) c #f))
+  (define w (after (book goods) '(cells ((0 5 "2026-03-04") (1 6 "a long text that runs over the next cells") (2 6 "5")))))
+  (check-equal? (list (wide w 5) (wide w 6)) '(96 #f))
+  (check-regexp-match #rx#"<cols><col min=\"6\" max=\"6\" width=\"12\" customWidth=\"1\"/></cols><sheetData>" (part-of w "xl/worksheets/s0.xml"))
+  (check-saved w)
+  (define cols "<cols><col min=\"1\" max=\"3\" width=\"5\" customWidth=\"1\"/><col min=\"4\" max=\"9\" width=\"5\" style=\"0\"/></cols>")
+  (define set (after (book (string-append cols goods)) '(cells ((6 1 "2026-03-04") (6 5 "2026-03-04")))))
+  (check-equal? (map (lambda (c) (wide set c)) '(1 4 5 6)) '(40 40 96 40))
+  (check-saved set))
