@@ -25,6 +25,7 @@
          set-alignment change-indent set-line-spacing toggle-space
          style-id-for paragraph-style-ids set-paragraph-style
          list-kind-of toggle-list change-list-level set-hyperlink hyperlink-at
+         add-list-definition find-num num-level-kind        ; for looks.rkt
          (struct-out para-state))
 
 ;; ---- reading the document ----------------------------------------------------------------------
@@ -307,36 +308,7 @@
         (struct-copy xdoc xd [root (struct-copy x root [kids new-kids])])
         (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '()
               (x 'w:numbering (list (cons 'xmlns:w w-ns)) new-kids) '())))
-  (define pk1 (package-set pk name new-doc))
-  (define pk2
-    (cond
-      [(package-xdoc pk1 "[Content_Types].xml")
-       => (lambda (ct)
-            (define r (xdoc-root ct))
-            (define declared? (for/or ([k (in-list (x-elements r))])
-                                (and (eq? (x-name k) 'Override) (string-ci=? (string-trim (or (x-attr k 'PartName) "") "/" #:right? #f) name))))
-            (if declared? pk1
-                (package-set pk1 "[Content_Types].xml"
-                             (struct-copy xdoc ct [root (struct-copy x r [kids (append (x-kids r)
-                                                                                      (list (x 'Override (list (cons 'PartName (string-append "/" name))
-                                                                                                               (cons 'ContentType numbering-content-type)) '())))])]))))]
-      [else pk1]))
-  (define pk3
-    (cond
-      [rel pk2]
-      [else
-       (define rels-part (rels-name main))
-       (define rx (package-xdoc pk2 rels-part))
-       (define next-n (add1 (for/fold ([m 0]) ([r (in-list (part-rels pk2 main))])
-                              (define n (let ([mt (regexp-match #px"^rId([0-9]+)$" (or (rel-id r) ""))]) (and mt (string->number (cadr mt)))))
-                              (if n (max m n) m))))
-       (define new-rel (x 'Relationship (list (cons 'Id (format "rId~a" next-n)) (cons 'Type numbering-type)
-                                              (cons 'Target (substring name (string-length dir)))) '()))
-       (package-set pk2 rels-part
-                    (if rx
-                        (struct-copy xdoc rx [root (struct-copy x (xdoc-root rx) [kids (append (x-kids (xdoc-root rx)) (list new-rel))])])
-                        (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '()
-                              (x 'Relationships (list (cons 'xmlns "http://schemas.openxmlformats.org/package/2006/relationships")) (list new-rel)) '())))]))
+  (define pk3 (package-with-part pk main name new-doc numbering-type numbering-content-type))
   (define-values (st2 ch) (commit-docx st (struct-copy docx d [pkg pk3])))
   (values st2 num-id))
 

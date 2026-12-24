@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Editing operations with an undo log (docs/RICH-DOCUMENTS-DESIGN.md §2.1, rd-ops). The view sends
-;; operations and the core applies them; the core's model is the document's one owner (DESIGN.md §1,
-;; item 1), so undo lives here and the view's text storage is only derived from it.
+;; operations and the core applies them; the core's model is the document's one owner,
+;; so undo lives here and the view's text storage is only derived from it.
 ;;
 ;; An `edit-state` is immutable: the document (`docx`), an anchor version counter, and two stacks of
 ;; earlier documents. Every operation is `state args -> (values state changes)`: the new state, and the
@@ -9,7 +9,7 @@
 ;; Undo is a snapshot: each operation pushes the previous docx (parts and body, so a comment added to
 ;; word/comments.xml is undone too), which costs a pointer because the model shares structure. An
 ;; operation that changes nothing returns the same state, bumps no version and logs nothing. Undo and
-;; redo bump the version too: anchors made before them are stale (DESIGN.md §1, item 4).
+;; redo bump the version too: anchors made before them are stale.
 ;;
 ;; Places are `(para-id . offset)` locators and ranges `(start-locator . end-locator)`, in the text the
 ;; view shows (projection.rkt: All Markup, a tab, break or object one character, field codes hidden,

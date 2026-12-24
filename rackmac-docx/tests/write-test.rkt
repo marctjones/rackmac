@@ -1,6 +1,6 @@
 #lang racket/base
 ;; A changed text back into its document (write.rkt): the words, their formatting, and what must stay.
-(require racket/list racket/string rackunit "../model.rkt" "../text.rkt" "../write.rkt" "../xml.rkt" "build.rkt")
+(require racket/list racket/string rackunit "../looks.rkt" "../model.rkt" "../text.rkt" "../write.rkt" "../xml.rkt" "build.rkt")
 
 (define (p . inside) (string-append "<w:p>" (string-append* inside) "</w:p>"))
 (define (r s [properties ""]) (string-append "<w:r><w:rPr>" properties "</w:rPr><w:t xml:space=\"preserve\">" s "</w:t></w:r>"))
@@ -69,3 +69,31 @@
   (define d (opened (p (r "One")) "<w:sdt><w:sdtContent><w:p><w:r><w:t>Two</w:t></w:r></w:p></w:sdtContent></w:sdt>" (p (r "Three"))))
   (check-equal? (length (ids (docx->text d))) 2)
   (check-exn exn:fail:user? (lambda () (typed d 5 5 "x"))))
+
+;; The paragraph whose break is at `at` with these properties in place of what is said of them there.
+(define (said-of d at . pairs)
+  (define t (docx->text d))
+  (define keys (map car pairs))
+  (docx-with-text d (word-text (word-text-string t)
+                               (append (for/list ([p (in-list pairs)] #:when (cdr p)) (list at (add1 at) (car p) (cdr p)))
+                                       (filter (lambda (s) (not (and (= (first s) at) (memq (third s) keys)))) (word-text-settings t))))))
+(define (its d at key) (for/first ([s (in-list (word-text-settings (docx->text d)))] #:when (and (<= (first s) at) (< at (second s)) (eq? (third s) key))) (fourth s)))
+
+(test-case "a style that the file has not is put in it, once"
+  (define d (opened (p (r "One")) (p (r "Two"))))
+  (define after (said-of d 3 '(word-style . "Heading1")))
+  (check-equal? (its after 3 'word-style) "Heading1")
+  (check-equal? (its after 3 'word-outline) 1)
+  (check-equal? (its (said-of after 7 '(word-style . "Heading1")) 7 'word-outline) 1)
+  (check-equal? (docx-style-looks after) (docx-style-looks d)))
+
+(test-case "a list that the file has not is put in it, and a paragraph taken out of it"
+  (define d (opened (p (r "One")) (p (r "Two"))))
+  (define after (said-of d 3 '(word-number "numbers-1" 0 "" tab)))
+  (check-equal? (third (its after 3 'word-number)) "1.")
+  (check-false (its after 7 'word-number))
+  (check-false (its (said-of after 3 '(word-number . #f)) 3 'word-number)))
+
+(test-case "labels are counted anew, each list by itself"
+  (define d (opened (p (r "One"))))
+  (check-equal? (docx-labels d '(("numbers-1" 0) ("numbers-1" 1) ("numbers-1" 0) ("numbers-2" 0))) '("1." "a." "2." "1.")))

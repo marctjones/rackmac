@@ -1,5 +1,5 @@
 #lang racket/base
-;; A new .docx from lines of text: the least that Word opens. Word's own defaults say how it looks.
+;; A new .docx from lines of text: the least that Word opens, and the look that a new document has in Word.
 (require racket/contract/base racket/list racket/string "package.rkt" "xml.rkt")
 (provide (contract-out [plain-docx-bytes (-> string? bytes?)]))
 
@@ -11,7 +11,22 @@
                  "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                  "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
                  "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>"
+                 "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>"
                  "</Types>"))
+(define document-relationships
+  (string-append declaration
+                 "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                 "<Relationship Id=\"rId1\" Type=\"" relationships "/styles\" Target=\"styles.xml\"/>"
+                 "</Relationships>"))
+;; Calibri of 11 points, 8 points after a paragraph. The headings come when they are used (looks.rkt).
+(define styles
+  (string-append declaration
+                 "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                 "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/>"
+                 "<w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr></w:rPrDefault>"
+                 "<w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"259\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>"
+                 "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/></w:style>"
+                 "</w:styles>"))
 (define package-relationships
   (string-append declaration
                  "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
@@ -31,4 +46,6 @@
   (package->bytes
    (pkg (list (part "[Content_Types].xml" (string->bytes/utf-8 content-types))
               (part "_rels/.rels" (string->bytes/utf-8 package-relationships))
+              (part "word/_rels/document.xml.rels" (string->bytes/utf-8 document-relationships))
+              (part "word/styles.xml" (string->bytes/utf-8 styles))
               (part "word/document.xml" (xdoc->bytes (struct-copy xdoc empty [root root])))))))

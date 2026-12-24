@@ -87,7 +87,7 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 to 3 and the first half of step 4 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
+**Steps 1 to 4 compile and are in `develop`; the part loads. Nobody has opened a document with it yet, and no test was run** (2026-12-24).
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
@@ -96,4 +96,9 @@ do not grow with the text's size when it is zoomed. The first three are left out
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
 - Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
   the thread that writes the copies of unsaved work too. For a long file that is to be measured.
-- Next: the second half of step 4: styles and headings, lists, and numbers that follow. Until then a new item shows the number of the one it was made from; the file has it right.
+- Step 4, second half: Normal Text, Title and three levels of headings, bulleted and numbered lists with their levels, and numbers counted anew after each change
+  (`rackmac-docx/looks.rkt`, `paragraphs.rkt` in the part). A style or list that the file lacks is put in it at the save. Enter after a heading gives the style that the heading asks for next.
+- Until Save is tested, the file as it was read is kept in the folder `originals` of Rackmac's own data before a changed one is written over it, once for each content
+  (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out after the tests. Nothing is saved when the copy cannot be made.
+- Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
+- Next: step 5.

@@ -12,9 +12,26 @@
   ;; The picture in these bytes, drawn anew at this size with so many pixels to a logical one, so that what is kept is no larger than what
   ;; shows. #f when it is in no format that Rally reads, is damaged or has more pixels than fit in memory.
   [picture-shown (-> bytes? (>/c 0) (>/c 0) (or/c 1 2) (or/c #f picture?))]
+  ;; Of the styles and lists that a file has, by its bytes (rackmac-docx/looks.rkt says what each gives).
+  [style-looks (-> bytes? list?)]
+  [list-look (-> bytes? string? (integer-in 0 8) list?)]
+  [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
+  [bullets-of (-> bytes? string?)]
+  [list-labels (-> bytes? list? (listof string?))]
   [new-docx (-> bytes?)]))                 ; an empty document
 
 (define (new-docx) (plain-docx-bytes ""))
+
+;; The definitions of a file are read once, for as long as somebody has its bytes.
+(define definitions (make-weak-hasheq))
+(define (definitions-of bytes)
+  (or (hash-ref definitions bytes #f)
+      (let ([d (docx-definitions (open-docx bytes))]) (hash-set! definitions bytes d) d)))
+(define (style-looks bytes) (docx-style-looks (definitions-of bytes)))
+(define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))
+(define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
+(define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
+(define (list-labels bytes items) (docx-labels (definitions-of bytes) items))
 (define (write-docx bytes text settings)
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
