@@ -4,8 +4,9 @@
 (require racket/list rackmac/documents rackmac/sheets rackmac/shell)
 (provide add-sheet-commands! add-workbook-commands!)
 
-;; commit!: (ctx name change label) makes a change of the sheet of that name in the document.
-(define (add-sheet-commands! here commit!)
+;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
+;; are, as in a CSV file, where nothing else says it.
+(define (add-sheet-commands! here commit! #:kinds? [kinds? #f])
   ;; what is typed, cleared or pasted in the table
   (register! 'command 'change-sheet
              (make-command 'change-sheet (lambda (ctx change label) (commit! ctx (car change) (cadr change) label)) #:title "Change Cells" #:help "Changes the table as it was typed or pasted."
@@ -52,6 +53,8 @@
   (register! 'menu-item 'sheet-save-shown (menu-item 'sheet-save-shown 'sheet-table 40 30) #:scope here)
   (add-of-pane! 'sheet-repeated-rows "Remove D&uplicate Rows" "Takes away the rows that are the same as one above them, and says how many." 'sheet-table 50 10)
   (add-of-pane! 'sheet-split "Spli&t Column\u2026" "Puts the pieces of each text in the chosen column into columns of their own." 'sheet-table 50 20)
+  (when kinds?
+    (add-of-pane! 'sheet-kind "&Kind of Column\u2026" "Says whether the chosen column has text, numbers or dates, for sorting and the filter." 'sheet-table 50 40))
   (add! 'sheet-merge "&Join Columns" "Puts the texts of the selected columns into the first of them, with a space between them." "Join Columns" (lambda (s a _) (columns-merged s a " ")) 'sheet-table 50 30)
 
   (for ([name (in-list '(sheet-row-above sheet-row-below sheet-column-left sheet-column-right sheet-delete-rows sheet-delete-columns sheet-clear sheet-sort-up sheet-sort-down))]

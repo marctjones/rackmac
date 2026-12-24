@@ -174,7 +174,7 @@ new in the list.
  @item{With any program, save an empty text file named @tt{work.tasks}, and open it in Rackmac.}
  @item{Type the lines @tt{Today:} and @tt{[ ] Call the printer}. Choose @menu{View > Outline}: the heading shows there, and a
        click on it takes you to it.}
- @item{With the caret in the second line, press @keys["Cmd+Shift+D" "Ctrl+Shift+D"]. The task is marked with an x. The same
+ @item{With the caret in the second line, press @keys["Cmd+Shift+K" "Ctrl+Shift+K"]. The task is marked with an x. The same
        key takes the mark off.}]
 
 @program["docs/guide/parts/task-list/main.rkt"]

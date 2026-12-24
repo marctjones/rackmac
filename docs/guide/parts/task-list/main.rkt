@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; A text format: files that end in .tasks. A line that ends with a colon is a heading, and a line that starts with
-;; "[ ] " or "[x] " is a task. The headings show in the Outline panel, and Cmd+Shift+D (Ctrl+Shift+D) marks a task as done.
+;; "[ ] " or "[x] " is a task. The headings show in the Outline panel, and Cmd+Shift+K (Ctrl+Shift+K) marks a task as done.
 (require rackmac/documents rackmac/text rackmac/shell racket/string)
 (provide start)
 
@@ -18,7 +18,7 @@
                            #:help "Marks the task at the caret as done, or as not done."
                            #:arguments (list (make-argument 'document document-handle-type)))
              #:scope here)
-  (register! 'key-binding (key-chord "Mod+Shift+D") (invocation-template 'mark-task '()) #:scope here))
+  (register! 'key-binding (key-chord "Mod+Shift+K") (invocation-template 'mark-task '()) #:scope here))
 
 ;; Each heading with the place in the text where it starts.
 (define (headings record)

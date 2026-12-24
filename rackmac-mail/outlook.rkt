@@ -7,6 +7,8 @@
           [outlook-attachment (-> bytes? exact-nonnegative-integer? (or/c 'stream 'message) bytes?)]))      ; from and how of an attachment
 
 (define most-people 2000)
+(define longest-line 2000)          ; bytes, of a name, an address or a subject
+(define most-inside 40000000)       ; bytes, of a message in a message
 (define most-attachments 1000)
 (define table-name "__properties_version1.0")
 
@@ -14,19 +16,20 @@
 (struct properties (file streams small charset) #:authentic)
 (define (properties-of c n skipped charset)
   (define streams (for/hash ([k (in-list (node-children n))]) (values (string-downcase (node-name k)) k)))
-  (define table (let ([t (hash-ref streams table-name #f)]) (if (and t (eq? (node-kind t) 'stream)) (read-stream c t) #"")))
+  (define table (let ([t (hash-ref streams table-name #f)]) (if (and t (eq? (node-kind t) 'stream)) (read-stream c t (min 100000 (node-size t))) #"")))
   (define small
     (for/hasheqv ([at (in-range skipped (- (bytes-length table) 15) 16)])
       (values (integer-bytes->integer table #f #f (+ at 2) (+ at 4)) (subbytes table (+ at 8) (+ at 16)))))
   (properties c streams small charset))
 (define (stream-of p id type) (hash-ref (properties-streams p) (format "__substg1.0_~a~a" (hex id) type) #f))
 (define (hex id) (let ([s (number->string id 16)]) (string-append (make-string (- 4 (string-length s)) #\0) s)))
-(define (bytes-of p id [type "0102"]) (let ([n (stream-of p id type)]) (and n (eq? (node-kind n) 'stream) (read-stream (properties-file p) n))))
-(define (text-of p id)
-  (define s (cond [(bytes-of p id "001f") => utf-16] [(bytes-of p id "001e") => (lambda (bs) (bytes->text bs (properties-charset p)))] [else #f]))
+(define (bytes-of p id [type "0102"] #:most [most most-text-bytes])
+  (let ([n (stream-of p id type)]) (and n (eq? (node-kind n) 'stream) (read-stream (properties-file p) n (min most (node-size n))))))
+(define (text-of p id #:most [most most-text-bytes])
+  (define s (cond [(bytes-of p id "001f" #:most most) => utf-16] [(bytes-of p id "001e" #:most most) => (lambda (bs) (bytes->text bs (properties-charset p)))] [else #f]))
   (and s (let ([its (regexp-replace #rx"\0+$" s "")]) (and (not (string=? its "")) its))))
 (define (utf-16 bs) (bytes->text bs "utf-16le"))
-(define (line-of p id) (let ([s (text-of p id)]) (and s (let ([its (clean s)]) (and (not (string=? its "")) its)))))
+(define (line-of p id) (let ([s (text-of p id #:most longest-line)]) (and s (let ([its (clean s)]) (and (not (string=? its "")) its)))))
 (define (number-of p id) (let ([v (hash-ref (properties-small p) id #f)]) (and v (integer-bytes->integer v #f #f 0 4))))
 
 ;; By the number that Windows has for one.
@@ -51,7 +54,7 @@
     (define its (for/list ([p (in-list people)] #:when (eqv? (number-of p #x0C15) kind)) (person (line-of p #x3001) (or (line-of p #x39FE) (address p #x3003 #x3002)))))
     (define s (if (null? its) (line-of top shown) (string-join its ", ")))
     (and s (not (string=? s "")) s))
-  (define on-the-way (let ([s (text-of top #x007D)]) (if s (headers-of s) '())))      ; as it came, when it came from outside
+  (define on-the-way (let ([s (text-of top #x007D #:most 400000)]) (if s (headers-of s) '())))      ; as it came, when it came from outside
   (define (came name) (let ([h (assoc name on-the-way)]) (and h (cdr h))))
   (define sender (person (line-of top #x0C1A) (or (line-of top #x5D01) (address top #x0C1F #x0C1E))))
   (define written-for (person (line-of top #x0042) (or (line-of top #x5D02) (address top #x0065 #x0064))))
@@ -68,6 +71,7 @@
   (cond [(string-prefix? kind "ipm.note.smime.multipartsigned") (miss! "This message is signed. Its words are in the attachment, which Rackmac cannot show yet.")]
         [(string-prefix? kind "ipm.note.smime") (miss! "This message is encrypted. Rackmac cannot read it.")]
         [(string-prefix? kind "ipm.note.rpmsg") (miss! "This message is protected by its sender's organization. Rackmac cannot read it.")])
+  (when (cut? top) (miss! too-long))
   (define its-attachments (named "__attach_version1.0_" (add1 most-attachments)))
   (when (> (length its-attachments) most-attachments) (miss! "The message has very many attachments. The last ones are not shown."))
   (define attachments
@@ -106,6 +110,8 @@
       [plain (cons 'plain plain)]
       [else rich]))
   (if body (list body) '()))
+;; Whether only the beginning of its text was read.
+(define (cut? p) (for*/or ([id '(#x1000 #x1013 #x1009)] [type '("001f" "001e" "0102")]) (let ([n (stream-of p id type)]) (and n (> (node-size n) most-text-bytes)))))
 
 (define (attached c n charset)
   (define p (properties-of c n 8 charset))
@@ -126,7 +132,9 @@
   (define c (open-compound bs))
   (define n (and (compound? c) (node-with-id c from)))
   (unless n (raise-user-error "This attachment is damaged."))
-  (if (eq? how 'stream) (read-stream c n) (write-message c n)))
+  (cond [(eq? how 'stream) (read-stream c n)]
+        [(> (whole-size n) most-inside) (raise-user-error "This message is too large to be taken out of the one that it is in.")]
+        [else (write-message c n)]))
 ;; A message in a message as a file of its own: its table of properties begins with eight bytes more there, and the names of properties are in the outer one.
 (define (write-message c n)
   (define (tree n top?)
