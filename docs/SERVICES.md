@@ -419,6 +419,26 @@ Side panels, the Library sidebar's sections, panel dialogs: views of presented v
 A confined extension's panel is always a view description (data), never a procedure: that is how it shows a surface
 without holding code that touches the window.
 
+**As built (2026-12-24, `rackmac-shell/panels.rkt`, `outline.rkt`, `folders.rkt`; `rackmac-parts/panels`, `outline`, `folders`).** Three services, each
+provided by a part that comes back when it is ended.
+
+- **`panels`**: `place` (a name, a place and the layout, to a layout) and `view` (a `panel-request` to a view). The provider is given the words of the rows
+  and never what they stand for, so it draws and no more. Find, Copy, Select All, the menu of a right click and the commands are the window's, in every
+  panel, whoever draws it. So a panel is always there as text, and each row is also the object behind it, which commands take.
+- **`outline`**: from (level . title) of each heading to rows. It is asked when one of those changes, and not at each key; the window knows where the
+  headings are and which one the caret is under.
+- **`folders`**: from grants to read the folders that the person added, to rows, which it gives from a thread of its own. Picking the folder in the
+  system's dialog is the approval. A row's value is a grant for that one file or folder, and ends when the folder is removed from the list.
+
+A `panel` has a type for its rows, or a procedure that gives one for each row; opening a row runs the type's default command, and a row whose type has none
+shows or hides what is below it. Not as above: which panels show is kept with the session but is not undoable; there is no place `dialog`; the panels of a
+side are tabs, not stacked sections; and the part `panels` draws with elements, with the grant `(view elements)`, not with a view as data. The kernel makes
+new grants for the folders at each start, from paths that the window keeps in Rally's settings. A folder is looked at when its panel first shows, when a file
+in it is opened or saved that is not listed, and on Refresh Notes Folders: nothing watches the disk.
+
+Timed without a window (`rackmac-shell/bench/panels.rkt`, 300 headings, 1,000 notes): the outline adds 3 to 5 ms to a key, of which 1.8 ms is reading the
+headings from the note's look; the folder panel adds under 1.5 ms; a part that is ended is back in 10 to 25 ms.
+
 ### 7.8 Settings pages
 
 | | |

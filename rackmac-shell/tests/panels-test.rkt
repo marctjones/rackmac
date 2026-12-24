@@ -1,15 +1,17 @@
 #lang racket/base
 ;; A panel that is only a title, a place and values: choosing, Copy, Find, and the command that opens a value of its type (#894).
 ;; Off screen, on Rally's headless host, with a clipboard in memory.
-(require rackunit racket/list
+(require rackunit racket/file racket/list
          (only-in "../../rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
                   request-clipboard signal-peek)
          (only-in "../../rally/element.rkt" element-descendants root-focus!)
          (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root make-headless)
          (only-in "../../rally/item-source.rkt" rows-count)
-         "../../rackmac-kernel/main.rkt" "../menus.rkt" "../panel.rkt" "../panels.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../menus.rkt" "../panel.rkt" "../panels.rkt" "../start.rkt" "../workspace.rkt")
 
-(start-kernel!)
+;; The rows are drawn by a part.
+(define home (make-temporary-directory))
+(void (start-parts! #:file (build-path home "kernel.rktd") #:kept-in (build-path home "parts")))
 
 (define-presentation-type test-fruit
   #:contract string? #:noun "fruit" #:default 'eat-fruit #:examples '("Apple") #:doc "A fruit.")
@@ -70,6 +72,6 @@
 
 (test-case "a panel goes to its side of the layout, and leaves it"
   (define documents (dock-layout (dock-tabs '(1 2))))
-  (define with (place-panel 'fruits 'right documents))
+  (define with (call-service 'panels 'place 'fruits 'right documents))
   (check-true (panel-in-front? with 'fruits))
   (check-false (panel-in-front? (take-panel-away 'fruits with) 'fruits)))

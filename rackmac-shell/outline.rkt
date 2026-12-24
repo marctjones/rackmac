@@ -6,57 +6,84 @@
 ;;   (register! 'text-outline 'markdown (lambda (record) (list (outline-entry 1 "Summary" 0) ...)) #:scope (in-kind 'markdown))
 ;;
 ;; It is asked on every key while the outline shows, so it reads what was computed in the background (derived.rkt).
-(require racket/contract/base racket/list racket/match (only-in racket/treelist list->treelist)
+;;
+;; Which headings show, and which are under which, says the service `outline`, whose provider is a part. It is given their levels and
+;; titles, and is asked again only when one of those changes.
+(require racket/contract/base racket/list
+         (only-in "../rally/main.rkt" signal-ref)
          (only-in "../rally/editor.rkt" sel-range-head selection-cursor selection-main)
-         "../rackmac-kernel/main.rkt" "panel.rkt" "workspace.rkt")
-(provide go-to-heading heading-type
-         (contract-out
-          [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]))
+         "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+(provide go-to-heading heading-type (struct-out outline-entry))
 
-(struct outline-entry (level title position) #:transparent)
 (define-registry-kind text-outline
   #:key symbol? #:value (-> document-record? (listof outline-entry?))
   #:doc "The headings of a document, in order, for its outline.")
 
-;; A heading with those under it. Its key is its title, so that typing above it does not make it another.
-(struct heading (title position children)
-  #:transparent
-  #:methods gen:presentable
-  [(define (present-text h) (heading-title h))
-   (define (present-title h) (heading-title h))
-   (define (present-key h) (heading-title h))
-   (define (present-parts h) (list->treelist (heading-children h)))])
+;; Given (level . title) of each heading in order, it answers with the rows. The value of a row is the number of its heading, from 0.
+(define slot-doc "Says how the headings of a document are shown in its outline.")
+(void
+ (register! 'service-slot 'outline
+            (make-service-slot 'outline (-> (listof (cons/c exact-positive-integer? string?)) (listof panel-item?)) #f #:deadline 200 #:doc slot-doc)
+            #:doc slot-doc)
+ (register! 'setting 'services.outline
+            (make-setting-spec 'services.outline symbol? 'default #:doc "Which provider the service outline uses.")))
 
-(define (nested entries)
-  (match entries
-    ['() '()]
-    [(cons (outline-entry level title position) more)
-     (define-values (under after) (splitf-at more (lambda (e) (> (outline-entry-level e) level))))
-     (cons (heading title position (nested under)) (nested after))]))
+;; ---- the rows ---------------------------------------------------------------------------------------
 
-(define (headings ctx)
+(define provider (following (lambda (chain) (provider-of 'outline chain)) active-view))
+
+;; The last answer, and what it was the answer to.
+(struct answer (question provider items))
+(define last-answer (answer #f #f '()))
+(define (items-for entries chain)
+  (define question (for/list ([e (in-list entries)]) (cons (outline-entry-level e) (outline-entry-title e))))
+  (define now (signal-ref provider))
+  (unless (and (equal? now (answer-provider last-answer)) (equal? question (answer-question last-answer)))
+    (set! last-answer (answer question now '()))   ; one that fails is not asked the same at every key
+    (unless (null? question) (set! last-answer (answer question now ((service-ref 'outline chain) question)))))
+  (answer-items last-answer))
+
+;; The same rows with the headings themselves as their values.
+(define (with-headings items headings)
+  (for*/list ([i (in-list items)]
+              [n (in-value (panel-item-value i))]
+              #:when (and (exact-nonnegative-integer? n) (< n (vector-length headings))))
+    (struct-copy panel-item i [value (vector-ref headings n)] [children (with-headings (panel-item-children i) headings)])))
+
+(define (rows ctx)
   (define record (context-record ctx))
   (define readers (if record (resolve-every 'text-outline (context-scope ctx)) '()))
-  (if (pair? readers) (nested ((entry-value (first readers)) record)) '()))
+  (define entries (if (pair? readers) ((entry-value (first readers)) record) '()))
+  (with-headings (items-for entries (context-scope ctx)) (list->vector entries)))
+;; Both what the panel shows and where the caret is in it are asked for one record, one after the other.
+(define last-rows (cons #f '()))
+(define (outline-rows ctx)
+  (define asked (list (context-record ctx) (signal-ref provider)))
+  (unless (and (car last-rows) (eq? (first asked) (first (car last-rows))) (equal? (second asked) (second (car last-rows))))
+    (set! last-rows (cons asked (rows ctx))))
+  (cdr last-rows))
 
-;; The heading the caret is under, or #f above the first.
+;; The heading the caret is under, of those that show, or #f above the first.
 (define (heading-at-caret ctx)
   (define view (and (context-view ctx) (view-of (context-workspace ctx) (context-view ctx))))
   (define selection (and view (view-state-selection view)))
   (define caret (if selection (sel-range-head (selection-main selection)) 0))
-  (define (last-before hs)
-    (for/fold ([found #f]) ([h (in-list hs)] #:when (<= (heading-position h) caret))
-      (or (last-before (heading-children h)) h)))
-  (last-before (headings ctx)))
+  (let last-before ([items (outline-rows ctx)] [found #f])
+    (for/fold ([found found]) ([i (in-list items)])
+      (define h (panel-item-value i))
+      (last-before (panel-item-children i)
+                   (if (and (<= (outline-entry-position h) caret) (or (not found) (>= (outline-entry-position h) (outline-entry-position found)))) h found)))))
+
+;; ---- the panel --------------------------------------------------------------------------------------
 
 (define-presentation-type heading
-  #:contract heading? #:noun "heading" #:default 'go-to-heading #:examples (list (heading "Summary" 0 '()))
+  #:contract outline-entry? #:noun "heading" #:default 'go-to-heading #:examples (list (outline-entry 1 "Summary" 0))
   #:doc "A heading of the document in front.")
 
 (define-command (go-to-heading [heading heading-type #:from-subject])
   #:title "Go to Heading" #:help "Puts the caret at the heading." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
-    (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (heading-position heading)))))))
+    (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (outline-entry-position heading)))))))
 
 (void (register! 'panel 'outline
-                 (panel "Outline" 'sidebar headings #:type 'heading #:current heading-at-caret #:activate-on 'click #:empty "No headings")))
+                 (panel "Outline" 'sidebar outline-rows #:type 'heading #:current heading-at-caret #:activate-on 'click #:empty "No headings")))

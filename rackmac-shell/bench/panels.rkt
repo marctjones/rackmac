@@ -1,0 +1,158 @@
+#lang racket/base
+;; What the side panels cost, without a window on the screen: showing one, and a key in a note while none, the outline, or the outline
+;; and the activity log show. The note has 300 headings. Then a folder of 1,000 notes: adding it, a key while it shows, opening a note
+;; from its row, and each of the three parts ended, which is to come back by itself. Run it a few times:
+;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/panels.rkt [KEPT-FOLDER]
+;; KEPT-FOLDER keeps the parts compiled from one run to the next. Whatever the kernel reported goes to the terminal. It stops with an
+;; error when something did not work.
+(require racket/file racket/list racket/set racket/treelist
+         (only-in "../../rally/main.rkt" focus! keep-settings! list-view? list-view-rows signal-peek window-root)
+         (only-in "../../rally/element.rkt" element-descendants root-element root-focused)
+         (only-in "../../rally/item-source.rkt" rows-count)
+         (only-in "../../rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)
+         (only-in "../../rally/host/native/driver.rkt" native-window-frame-times)
+         "../../rackmac-kernel/main.rkt" "../entries.rkt" "../files.rkt" "../panel.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt"
+         (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
+(unless (equal? (getenv "RALLY_HOST") "headless") (error 'panels "set RALLY_HOST=headless: this opens no window on the screen"))
+(void (current-host-loop 'stepped))
+
+(define (now) (current-inexact-milliseconds))
+(define (tidy ms) (/ (round (* 1000.0 ms)) 1000.0))
+(define (row name . ms) (printf "  ~a ~a\n" (string-append name (make-string (max 1 (- 40 (string-length name))) #\space)) (map tidy ms)))
+(define (step!) (run-host-step! #:timeout 0.02))
+(define (until what ok?)
+  (for/or ([_ (in-range 500)]) (or (ok?) (begin (step!) #f)))
+  (unless (ok?) (error 'panels "~a did not happen; reports: ~s" what (map report-message (recent-reports 9)))))
+
+(define home (find-system-path 'home-dir))
+(define arguments (current-command-line-arguments))
+(keep-settings! application-name)
+(void (start-parts! #:file (build-path home "k" "kernel.rktd") #:kept-in (if (positive? (vector-length arguments)) (vector-ref arguments 0) (build-path home "k" "parts"))))
+(load-settings!)
+(define window (open-shell!))
+(define note (build-path home "note.md"))
+;; The keys go before the first line, so every heading moves with each.
+(display-lines-to-file (cons "Notes\n" (for/list ([i 300]) (format "~a Heading ~a\n\nSome **bold** words and a [link](a.md).\n" (if (zero? (modulo i 5)) "#" "##") i))) note)
+(define view (open-file! note))
+(until "the first frame" (lambda () (positive? (length (native-window-frame-times window)))))
+
+;; The lists in the window that have this many rows.
+(define (lists-with count)
+  (filter (lambda (el) (and (list-view? el) (= count (rows-count (list-view-rows el))))) (element-descendants (root-element (window-root window)))))
+
+(define (keys label)
+  (define before (document-now))
+  (collect-garbage)
+  (for ([_ 20]) (step!))
+  (define times
+    (sort (for/list ([_ (in-range 400)])
+            (define start (now))
+            (headless-window-type! window "x")
+            (run-host-step! #:timeout 0)
+            (- (now) start))
+          <))
+  (when (= (document-record-version (document-now)) (document-record-version before)) (error 'panels "~a: the keys did not reach the note" label))
+  (row (string-append label ": 50%, 99%") (list-ref times 200) (list-ref times 395)))
+(define (document-now) (view-record (signal-peek workspace-signal) view))
+(define (show! panel ok?)
+  (define start (now))
+  (define outcome (run! view 'show-panel panel))
+  (unless (eq? outcome 'done) (error 'panels "showing ~a: ~s" panel outcome))
+  (until (format "showing ~a" panel) ok?)
+  (row (format "showing ~a" panel) (- (now) start)))
+
+(until "the look of the note" (lambda () (pair? (hash-keys (document-record-derived (view-record (signal-peek workspace-signal) view))))))
+(keys "a key, no panel")
+(show! 'outline (lambda () (pair? (lists-with 300))))
+(keys "a key, the outline shows")
+;; In the outline, and then back in the note: moving from row to row, opening one, and finding.
+(define (press! key . mods) (headless-window-key! window key #:mods mods) (run-host-step! #:timeout 0))
+(define (chosen-titles) (map (lambda (p) (present-title (presented-value p))) (subject-selection (signal-peek subject-signal))))
+(define (caret) (view-state-selection (view-of (signal-peek workspace-signal) view)))
+(define its-text (root-focused (window-root window)))
+(focus! (first (lists-with 300)))
+(for ([_ 5]) (step!))
+(press! 'home)
+(until "Home choosing the first row" (lambda () (equal? (chosen-titles) '("Heading 0"))))
+(define moves (sort (for/list ([_ 100]) (define start (now)) (press! 'down) (- (now) start)) <))
+(row "Down in the outline: 50%, 99%" (list-ref moves 50) (list-ref moves 98))
+(unless (equal? (chosen-titles) '("Heading 100")) (error 'panels "100 rows down is ~s" (chosen-titles)))
+(define caret-before (caret))
+(press! 'enter)
+(until "Return going to the heading" (lambda () (not (equal? (caret) caret-before))))
+(for ([_ 5]) (step!))   ; the focus goes to the document
+(focus! (first (lists-with 300)))
+(for ([_ 5]) (step!))
+(press! #\f (if (eq? (system-type) 'macosx) 'meta 'control))
+(define finding (now))
+(for ([c (in-string "ing 29")]) (headless-window-type! window (string c)))
+(until "finding the rows with the words" (lambda () (pair? (lists-with 16))))   ; 13, and 3 that some are below
+(row "finding in the outline" (- (now) finding))
+(press! 'escape)
+(until "all rows again" (lambda () (pair? (lists-with 300))))
+(focus! its-text)
+(update-view! view #:selection caret-before)
+(for ([_ 5]) (step!))
+
+(show! 'activity (lambda () (pair? (lists-with 0))))
+(keys "a key, outline and activity log")
+
+;; ---- a folder of notes --------------------------------------------------------------------------------
+
+(define folder (build-path home "My Notes"))
+(for* ([i 10] [j 100])
+  (define inner (if (zero? i) folder (build-path folder (format "Folder ~a" i))))
+  (make-directory* inner)
+  (display-to-file (format "# Note ~a\n" j) (build-path inner (format "note ~a.md" (+ 100 j)))))
+(make-directory* (build-path folder "Nothing here"))
+(display-to-file "not a note" (build-path folder "picture.png"))
+;; What shows: the folder, 9 closed ones in it and its own 100 notes.
+(define showing 110)
+(define added (now))
+(parameterize ([current-file-choice (lambda _ (list folder))])
+  (void (run! view 'add-notes-folder))
+  (until "the folder of notes" (lambda () (pair? (lists-with showing)))))
+(row "adding a folder of 1,000 notes" (- (now) added))
+(void (run! view 'show-panel 'activity))
+(keys "a key, the folder shows")
+
+;; A row's value, found by the text it has; and a command given it, as a click or a menu does.
+(define (note-value name)
+  (let find ([rows (present-parts ((panel-value (panel-named 'folders)) (make-context (signal-peek workspace-signal) #:source 'menu)))])
+    (for/or ([r (in-treelist rows)])
+      (if (equal? (present-title r) name) (panel-item-value r) (find (present-parts r))))))
+(define (on value type) (chosen-subject (list (presented value (address 'workspace '(folders)) 0 type))))
+(define note-row (note-value "note 150.md"))
+(unless (equal? (present-text note-row) "note 150.md") (error 'panels "as text the row is ~s" (present-text note-row)))
+(define opened (now))
+(unless (eq? 'done (run! view 'open-note #:subject (on note-row 'note-file))) (error 'panels "open-note was not done"))
+(define (front-file)
+  (define w (signal-peek workspace-signal))
+  (define r (and (active-view w) (view-record w (active-view w))))
+  (and r (document-record-source r)))
+(until "opening a note" (lambda () (let ([p (front-file)]) (and p (regexp-match? #rx"note 150.md$" (path->string p))))))
+(row "opening a note from its row" (- (now) opened))
+
+(define (end! part ok?)
+  (define its (findf (lambda (o) (eq? (owner-id o) part)) (loaded-owners)))
+  (define start (now))
+  (unload-owner! its)
+  (until (format "~a coming back" part)
+         (lambda () (and (for/or ([o (in-list (loaded-owners))]) (and (eq? (owner-id o) part) (not (eq? o its)))) (ok?))))
+  (row (format "the part ~a ended, and back" part) (- (now) start)))
+(end! 'panels (lambda () (pair? (lists-with showing))))
+(end! 'folders (lambda () (pair? (lists-with showing))))
+(void (open-file! note))
+(until "the note in front" (lambda () (equal? (front-file) note)))
+(unless (panel-in-front? (shown-layout (signal-peek workspace-signal)) 'outline) (void (run! view 'show-panel 'outline)))
+(until "the outline again" (lambda () (pair? (lists-with 300))))
+(end! 'outline (lambda () (pair? (lists-with 300))))
+
+(void (run! view 'show-panel 'folders))
+(until "the folder again" (lambda () (pair? (lists-with showing))))
+(void (run! view 'remove-notes-folder #:subject (on (note-value "My Notes") 'notes-folder)))
+(until "taking the folder away" (lambda () (null? (lists-with showing))))
+(when (grant-live? note-row) (error 'panels "a row of a folder that was taken away can still be read"))
+
+(for ([r (in-list (recent-reports 50))]) (eprintf "  ~a ~a: ~a\n" (report-level r) (report-subject r) (report-message r)))
+(exit 0)

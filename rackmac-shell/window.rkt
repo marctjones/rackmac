@@ -7,7 +7,7 @@
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
                   document-set-tab-title open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "files.rkt" (only-in "folders.rkt") "keys.rkt" "look.rkt" "menus.rkt" (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
@@ -21,9 +21,11 @@
 (define (focused! pane)
   (panel-focused! (and (panel-pane? pane) pane))
   (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))
+;; A panel's part may have ended while it shows.
+(define (panel-name id) (let ([p (panel-named id)]) (if p (panel-title p) (symbol->string id))))
 (define the-dock
   (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
-        #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-title (panel-named id)) (document-set-tab-title files id))))
+        #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (document-set-tab-title files id))))
         #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! the-dock view))) (pane id)))
         #:on-edit (lambda (edit) (dock-edited! edit))
         #:on-focus-pane (lambda (id) (focused! id))))
