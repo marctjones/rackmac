@@ -10,7 +10,8 @@
          "../private/part-doors.rkt"
          "../private/doors.rkt"
          ;; Required so that they are there to be attached to a part's namespace with this module.
-         (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt"))
+         (only-in racket/list) (only-in racket/math) (only-in racket/string) (only-in "match.rkt") (only-in "set.rkt")
+         (only-in "text.rkt") (only-in "undo.rkt") (only-in "documents.rkt"))
 (provide (rename-out [#%plain-module-begin #%module-begin] [part-require require])
          ;; What the kernel gives: names, services, commands, grants (REDESIGN.md §3.4).
          (all-from-out "../private/part-doors.rkt")
@@ -72,7 +73,8 @@
 (begin-for-syntax
   ;; The libraries a part may require: the name it writes, and where it is found.
   (define libraries '(racket/list racket/math racket/string))
-  (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"))
+  (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"
+                         'rackmac/text "text.rkt" 'rackmac/undo "undo.rkt" 'rackmac/documents "documents.rkt"))
   ;; Asked when a part is compiled, for while this module itself is compiled it has no path yet.
   (define (beside file)
     (define-values (folder _name _dir?)

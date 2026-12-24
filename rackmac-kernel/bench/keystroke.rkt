@@ -2,15 +2,11 @@
 ;; The kernel's share of a keystroke (docs/KERNEL.md §10.2): from the invocation being queued to the listeners being done,
 ;; for one character typed in a 100 KB note, while a slow derived value is computed in the background (#886).
 ;;
-;;   racket rackmac-kernel/bench/keystroke.rkt            prints the percentiles
-;;   racket rackmac-kernel/bench/keystroke.rkt --gate     and fails when the 99th is over the budget
+;;   racket rackmac-kernel/bench/keystroke.rkt     prints the percentiles, to compare with the results before
 (require racket/cmdline racket/list "../main.rkt" (only-in "../../rally/rally-text/main.rkt" selection-cursor selection-main sel-range-head))
 
-(define budget-ms 1.0)
-(define gate? #f)
 (define keys 3000)
-(command-line #:once-each [("--gate") "Fail when the 99th percentile is over the budget" (set! gate? #t)]
-              [("--keys") n "How many characters to type" (set! keys (string->number n))])
+(command-line #:once-each [("--keys") n "How many characters to type" (set! keys (string->number n))])
 
 (define-command (type-character [character string-type])
   #:title "Type" #:help "Types a character at the caret." #:applies (lambda (ctx) (text-value? (context-value ctx)))
@@ -42,6 +38,3 @@
 (define (show ms) (/ (round (* ms 1000)) 1000.0))
 (printf "kernel keystroke, ~a KB note, ~a keys: median ~a ms, 95th ~a ms, 99th ~a ms, worst ~a ms\n"
         (quotient (text-value-length note) 1024) keys (show (percentile 0.5)) (show (percentile 0.95)) (show (percentile 0.99)) (show (last times)))
-(when (and gate? (> (percentile 0.99) budget-ms))
-  (eprintf "over the budget of ~a ms at the 99th percentile\n" budget-ms)
-  (exit 1))

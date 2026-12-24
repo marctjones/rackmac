@@ -6,7 +6,7 @@
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
          (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
          make-clock clock-left clock-rest! clock-go-on!
-         commit-depth filtering? in-report? in-clock? carrying)
+         (struct-out provenance) current-provenance current-run-id commit-depth filtering? in-report? in-clock? carrying)
 
 ;; id: symbol; a part's is its manifest's. from: 'kernel, 'person, 'installed or 'shipped: where the code came from, which
 ;; orders entries and is no measure of power. source: a path or #f. custodian: owns every thread and port of the owner's
@@ -53,6 +53,12 @@
 (define current-run (make-parameter #f))
 (define (run-stopped-evt) (let ([r (current-run)]) (if r (active-run-stopped r) never-evt)))
 
+;; Where a call that changes a service's cell came from: who asked, in which run, and when, in milliseconds. replayed?: whether
+;; it is played again after a trial; then these are what they were the first time, so that the same calls give the same values.
+(struct provenance (caller run time replayed?) #:transparent)
+(define current-provenance (make-parameter #f))
+(define (current-run-id) (let ([r (current-run)]) (and r (active-run-id r))))
+
 ;; ---- one call into another owner's code -----------------------------------------------------------
 
 ;; caller: the owner that called. thread: the one the callee runs on. A thread the callee starts inherits the parameter and
@@ -96,8 +102,8 @@
 (define in-clock? (make-parameter #f))
 ;; Gives a procedure that calls a thunk with them as they are now.
 (define (carrying)
-  (define-values (run depth filter? report? clock?)
-    (values (current-run) (commit-depth) (filtering?) (in-report?) (in-clock?)))
+  (define-values (run from depth filter? report? clock?)
+    (values (current-run) (current-provenance) (commit-depth) (filtering?) (in-report?) (in-clock?)))
   (lambda (thunk)
-    (parameterize ([current-run run] [commit-depth depth] [filtering? filter?] [in-report? report?] [in-clock? clock?])
+    (parameterize ([current-run run] [current-provenance from] [commit-depth depth] [filtering? filter?] [in-report? report?] [in-clock? clock?])
       (thunk))))

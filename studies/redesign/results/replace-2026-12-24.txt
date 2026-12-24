@@ -1,0 +1,24 @@
+2026-12-24, with Stop and the take-over of this commit, Marc's Mac, Racket 9.3.
+
+Racket 9.3, 601000 characters, 1000 keys in a trial.
+  documents loaded from source at the first call             72.575 ms
+  history loaded from source at the first call               32.662 ms
+--- round 1
+  1000 keys                                                  126.957 ms
+  documents ended, loaded again and given its value          33.581 ms
+  1000 keys on trial, each call kept                         127.298 ms
+  the same, and 1000 calls played again                      86.667 ms
+  undo, which the history that heard them again works out    0.273 ms
+--- round 2
+  1000 keys                                                  126.842 ms
+  documents ended, loaded again and given its value          33.795 ms
+  1000 keys on trial, each call kept                         128.485 ms
+  the same, and 1000 calls played again                      86.413 ms
+  undo, which the history that heard them again works out    0.236 ms
+--- round 3
+  1000 keys                                                  127.370 ms
+  documents ended, loaded again and given its value          33.417 ms
+  1000 keys on trial, each call kept                         130.560 ms
+  the same, and 1000 calls played again                      86.622 ms
+  undo, which the history that heard them again works out    0.257 ms
+reports: ((info documents "Rackmac's own part provides this service now") (info history "Rackmac's own part provides this service now"))

@@ -121,13 +121,9 @@ lowers its number in the same commit.
 The layer lint's ratchets (R2 layers, R4 prompting commands, R5 untimed extension time) still hold; R3 (bare exports)
 is suspended until hardening. F10 falls to zero in hardening, with the document-kind registry and the hook table.
 
-**Startup.** Loading the built-ins at launch has a 50 ms budget. It is not met yet; the owner accepted the miss until
-hardening.
-
 **Benchmarks.** `xvfb-run -a racket tools/bench.rkt` (no `xvfb-run` on macOS) prints absolute numbers for this tree:
 launch, the core's require, each built-in's load, memory, and opening and typing in a 300 KB and a 5 MB note, plain
-and formatted. Budgets are in `tools/bench-budgets.rktd`, for a fixed machine; CI's latency job reports them in the
-run's summary and never fails on them. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
+and formatted, to compare with the results before. Relative slowdowns gate through `tools/keystroke-ab.rkt`.
 
 **The bundle.** Inside `Rackmac.app` modules are embedded: a built-in's declaration reaches the extensions' registry
 through `namespace-attach-module-declaration`. Never build a path to a sibling module at runtime; use

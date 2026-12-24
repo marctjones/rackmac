@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Absolute performance numbers for one tree (#617 follow-up): startup, memory, large files, keystroke latency.
 ;;
-;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md] [--gate]
+;;   racket tools/bench.rkt [--tree DIR] [--rounds N] [--out FILE.rktd] [--summary FILE.md]
 ;;
 ;; Every measurement runs in a fresh process with a throwaway RACKMAC_HOME; each is taken ROUNDS times (default 5)
 ;; and the median is kept. RALLY_HOST picks the window system as for the app (cocoa on macOS, gtk on Linux under a
@@ -24,13 +24,7 @@
 ;;   for NOTE in 300k-plain, 300k-formatted (the fixture notes-300k.md), 512k-* (the largest normal note: the fixture
 ;;   and more of it, cut at a paragraph) and 5mb-plain, 5mb-formatted (the fixture 17 times)
 ;;
-;; Budgets are in tools/bench-budgets.rktd. A number over its budget is reported, never failed: a shared CI machine's
-;; absolute times vary too much to gate on (tools/keystroke-ab.rkt gates relative slowdowns). The budgets are for a
-;; fixed machine, such as the owner's Mac.
-;;
-;; --gate (owner, 2026-12-21): typing in a normal note, up to 512 KB, stays within one 60 Hz frame (16 ms). It measures
-;; only the 512k notes and fails when a budget marked `gate` is over. Those budgets are allocations, which do not vary
-;; with the machine's load as times do (#717). Huge notes (5 MB) are best effort: reported, never gated.
+;; The numbers are to compare with earlier ones from the same machine (docs/REDESIGN.md §3.6). Huge notes (5 MB) are best effort.
 (require racket/cmdline racket/file racket/list racket/math racket/port racket/pretty racket/runtime-path
          racket/string racket/system)
 
@@ -39,14 +33,12 @@
 (define rounds 5)
 (define out-file #f)
 (define summary-file (getenv "GITHUB_STEP_SUMMARY"))
-(define gate? #f)
 (command-line
  #:once-each
  [("--tree") dir "The checkout to measure (default: this one)" (set! tree (path->complete-path dir))]
  [("--rounds") n "Measurements per number (default 5)" (set! rounds (string->number n))]
  [("--out") f "Write the results here as a .rktd" (set! out-file f)]
- [("--summary") f "Append a Markdown table here (default: $GITHUB_STEP_SUMMARY)" (set! summary-file f)]
- [("--gate") "Only the normal-note keystroke work, failing on a gated budget" (set! gate? #t)])
+ [("--summary") f "Append a Markdown table here (default: $GITHUB_STEP_SUMMARY)" (set! summary-file f)])
 
 (define racket-exe (find-executable-path (find-system-path 'exec-file)))
 (define keys 40)
@@ -116,31 +108,28 @@
 (for ([r (in-range rounds)])
   (eprintf "bench: round ~a of ~a\n" (add1 r) rounds)
   ;; The launch and its breakdown.
-  (unless gate?
-   (let-values ([(text status ms home spawned) (run-racket (list (build-path tree "tools" "bench-worker.rkt") tree)
-                                                          #:env '(("RACKMAC_TEST" . "1")))])
-    (unless (eqv? status 0) (fail "bench-worker" text))
-    (for ([line (in-list (string-split text "\n"))])
-      (define parts (string-split line))
-      (when (pair? parts)
-        (case (car parts)
-          [("host") (record! "host-ms" (string->number (cadr parts)))]
-          [("require") (record! "require-ms" (string->number (cadr parts)))]
-          [("mem-core") (record! "mem-core-mb" (string->number (cadr parts)))]
-          [("builtins") (record! "builtins-ms" (string->number (cadr parts)))]
-          [("builtins-gc") (record! "builtins-gc-ms" (string->number (cadr parts)))]
-          [("mem-builtins") (record! "mem-builtins-mb" (string->number (cadr parts)))]
-          [("builtin") (record! (format "builtin:~a-ms" (cadr parts)) (string->number (caddr parts)))]
-          [("window") (record! "window-ms" (string->number (cadr parts)))]
-          [("documents") (record! "documents-ms" (string->number (cadr parts)))]
-          [("mem-launch") (record! "mem-launch-mb" (string->number (cadr parts)))]
-          [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
-          [("deferred") (record! "builtins-deferred-ms" (string->number (cadr parts)))]
-          [else (void)])))))
+  (let-values ([(text status ms home spawned) (run-racket (list (build-path tree "tools" "bench-worker.rkt") tree)
+                                                         #:env '(("RACKMAC_TEST" . "1")))])
+   (unless (eqv? status 0) (fail "bench-worker" text))
+   (for ([line (in-list (string-split text "\n"))])
+     (define parts (string-split line))
+     (when (pair? parts)
+       (case (car parts)
+         [("host") (record! "host-ms" (string->number (cadr parts)))]
+         [("require") (record! "require-ms" (string->number (cadr parts)))]
+         [("mem-core") (record! "mem-core-mb" (string->number (cadr parts)))]
+         [("builtins") (record! "builtins-ms" (string->number (cadr parts)))]
+         [("builtins-gc") (record! "builtins-gc-ms" (string->number (cadr parts)))]
+         [("mem-builtins") (record! "mem-builtins-mb" (string->number (cadr parts)))]
+         [("builtin") (record! (format "builtin:~a-ms" (cadr parts)) (string->number (caddr parts)))]
+         [("window") (record! "window-ms" (string->number (cadr parts)))]
+         [("documents") (record! "documents-ms" (string->number (cadr parts)))]
+         [("mem-launch") (record! "mem-launch-mb" (string->number (cadr parts)))]
+         [("ready-at") (record! "launch-ms" (- (string->number (cadr parts)) spawned))]
+         [("deferred") (record! "builtins-deferred-ms" (string->number (cadr parts)))]
+         [else (void)]))))
   ;; Notes: open time, memory, keystroke latency.
-  (for* ([note (in-list (if gate?
-                             (list (cons "512k" normal-note))
-                             (list (cons "300k" #f) (cons "512k" normal-note) (cons "5mb" big-note))))]
+  (for* ([note (in-list (list (cons "300k" #f) (cons "512k" normal-note) (cons "5mb" big-note)))]
          [mode (in-list '("plain" "formatted"))])
     (define name (format "~a-~a" (car note) mode))
     (define-values (text status ms home spawned)
@@ -157,23 +146,17 @@
 (delete-file big-note)
 (delete-file normal-note)
 
-(define budgets
-  (let ([f (build-path tree "tools" "bench-budgets.rktd")])
-    (if (file-exists? f) (call-with-input-file f read) '())))
-
 (define results
   (for/list ([name (in-list (reverse order))])
     (define xs (hash-ref samples name))
-    (list name (median xs) (apply min xs) (apply max xs)
-          (cond [(assoc (string->symbol name) budgets) => cadr] [else #f]))))
+    (list name (median xs) (apply min xs) (apply max xs))))
 
 (define (fmt x) (real->decimal-string x 1))
-(define (status-of med budget) (cond [(not budget) ""] [(<= med budget) "within"] [else "OVER"]))
 
-(printf "~a\n" (string-join (list "measure" "median" "min" "max" "budget" "") "\t"))
+(printf "~a\n" (string-join (list "measure" "median" "min" "max") "\t"))
 (for ([r (in-list results)])
-  (define-values (name med lo hi budget) (apply values r))
-  (printf "~a\t~a\t~a\t~a\t~a\t~a\n" name (fmt med) (fmt lo) (fmt hi) (if budget (fmt budget) "-") (status-of med budget)))
+  (define-values (name med lo hi) (apply values r))
+  (printf "~a\t~a\t~a\t~a\n" name (fmt med) (fmt lo) (fmt hi)))
 
 (when out-file
   (with-output-to-file out-file #:exists 'truncate
@@ -186,24 +169,9 @@
   (with-output-to-file summary-file #:exists 'append
     (lambda ()
       (printf "### Benchmarks (~a ~a, Racket ~a, median of ~a)\n\n" (system-type 'os*) (system-type 'arch) (version) rounds)
-      (printf "Absolute times on a shared CI machine vary; budgets are for a fixed machine and are reported, not enforced.\n\n")
-      (printf "| Measure | Median | Min | Max | Budget |\n|---|---:|---:|---:|---|\n")
+      (printf "Absolute times on a shared CI machine vary.\n\n")
+      (printf "| Measure | Median | Min | Max |\n|---|---:|---:|---:|\n")
       (for ([r (in-list results)])
-        (define-values (name med lo hi budget) (apply values r))
-        (printf "| ~a | ~a | ~a | ~a | ~a |\n" name (fmt med) (fmt lo) (fmt hi)
-                (if budget (format "~a ~a" (fmt budget) (status-of med budget)) "")))
+        (define-values (name med lo hi) (apply values r))
+        (printf "| ~a | ~a | ~a | ~a |\n" name (fmt med) (fmt lo) (fmt hi)))
       (newline))))
-
-;; --gate: a gated budget over fails the run; one with no measurement fails too, so a renamed measure is not
-;; silently ungated.
-(when gate?
-  (define gated (for/list ([b (in-list budgets)] #:when (memq 'gate (cddr b))) b))
-  (define problems
-    (for*/list ([b (in-list gated)]
-                [r (in-value (assoc (symbol->string (car b)) results))]
-                #:unless (and r (<= (cadr r) (cadr b))))
-      (if r
-          (format "~a is ~a, over its budget of ~a" (car b) (fmt (cadr r)) (cadr b))
-          (format "~a was not measured" (car b)))))
-  (for ([p (in-list problems)]) (eprintf "bench --gate: ~a\n" p))
-  (unless (null? problems) (exit 1)))

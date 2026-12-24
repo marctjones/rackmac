@@ -116,6 +116,10 @@
               (struct-copy provider p [implementation (contract c (provider-implementation p) (owner-id (entry-owner e)) 'kernel)]))
   #:doc "A provider offered for a service. The setting services.<name> chooses one, or the kernel appoints one when the service has a cell.")
 
+(define-registry-kind shipped-provider
+  #:key symbol? #:value (-> any) #:role 'service #:access 'kernel
+  #:doc "For a service with a cell: loads Rackmac's own provider and gives it the service, when nothing provides it.")
+
 ;; ---- the rest -------------------------------------------------------------------------------------
 
 (define-registry-kind wrap

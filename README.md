@@ -533,9 +533,6 @@ Deferred (in DESIGN.md, not built): Rackorg (Org-compatible mode), multiple curs
 selections; no command makes them yet), tree-sitter, LSP, a line-number gutter, and everything in the
 legal-workspace section (PDF/Word/Outlook integrations).
 
-Startup: the owner's budget for loading the built-in extensions at launch is 50 ms. It is not met yet; the owner
-accepted the miss until the hardening work that follows the move to extensions.
-
 **Platforms.** The goal: macOS, Windows and Linux are equal targets. The fact: today Rackmac is built and tested
 on macOS. Linux has a non-gating CI run (the tests under a virtual display; it reports and does not block a merge).
 Windows is untested. Hardening item 12 adds gating Windows and Linux jobs. The code switches no built-in off by

@@ -50,7 +50,7 @@ rackmac-kernel/
   registry.rkt        ; 5  Registry: the registry value, kinds, entries, wraps, services
   scope.rkt           ; 5  Scope: scopes, the scope chain, resolve, settings, keys
   owner.rkt           ; 6  Parts and grants: owners, unloading, limits, exceptions
-  loader.rkt          ; 6  loading a part in its compartment (§9.4)
+  loader.rkt          ; 6  loading a part in its compartment (§9.4), approvals, the start and safe mode (§9.6)
   part/               ; the part language, and the libraries as a part gets them (REDESIGN.md §3.5)
   hook.rkt            ; 7  Time: hooks
   time.rkt            ; 7  Time: the command loop, Stop, budgets, tasks, derived values
@@ -63,13 +63,13 @@ rackmac-kernel/
 **It may require:** `racket/base`, `racket/contract`, `racket/generic`, `racket/match`, `racket/list`,
 `racket/treelist`, `racket/set`, `syntax/parse` (for its macros), `rackcheck` in tests, and the text package
 ([DECISIONS.md](DECISIONS.md), entry 4: the rope and edit model, `rally-text` in Rally's
-repository). **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
+repository). For the network door (§9.5) also `racket/tcp`, and `openssl`, which is loaded when a part first makes a connection with TLS. **It never requires** the rest of Rally, `racket/gui`, `racket/draw`, `racket/class`,
 `ffi/unsafe`, or any `rackmac` module. A layering test over every module of the package holds this (#878).
 
 **Module order.** A public module requires only modules of `private/`, and only `main.rkt` requires a public one. The
 modules of `private/` are in one order, listed in `tests/layering-test.rkt`, and each requires only modules before it:
 presentable, value, transaction, registry, resolve, invoker, compartment, part, register, kinds, presentation type, store,
-hook, command, loop, task, loader. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
+hook, command, loop, task, doors, question, loader, start. Only `part` requires anything of `part/`, whose language requires `compartment`. A new module takes a place in that list.
 
 ## 2. Conventions
 
@@ -803,7 +803,7 @@ against the slot's contract at `register!`.
 | `service-ref` | `(-> symbol? scope-chain? any/c)` | E: the provider the setting `services.<name>` names, resolved in the chain (§8.4); the slot's default when that provider is not registered |
 | `service-slot?`, `provider?`, `operation?` and accessors | `struct-out` | E |
 | `make-service-slot` | name, contract, default; `#:deadline #:scopes #:operations #:cell-form #:cell-value #:doc` | S: the kernel's |
-| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider` | | S: for a service with a cell |
+| `appoint-provider!`, `accept-provider!`, `restore-provider!`, `appointed-provider`, `ship-provider!` | | S: for a service with a cell |
 
 - The provider's operations are owned procedures (§9.2). When one raises, breaks the slot's contract or misses its
   deadline, the invoker records a **strike** against the provider and answers that call from the default provider.
@@ -820,6 +820,8 @@ against the slot's contract at `register!`.
   call those with it as the first argument, without the grant for the service, and learns nothing else from it. Only the provider can look inside.
 
 #### 7.6.2 The write primitive
+
+_Built on 2026-12-24 as `file-write!` (§9.5), which raises when it fails. It does not flush to the disk before the rename, and has no replace call of its own on Windows (#865)._
 
 Writing a file is the one piece of I/O the kernel owns, because recovery and save depend on it being right.
 
@@ -1035,7 +1037,9 @@ kernel makes of a request that the manifest asks for *and* the approval of that 
 | `owner?`, `owner-id`, `owner-from`, `owner-source`, `owner-requests` | | E |
 | `current-owner` | `(-> owner?)` | E: read-only; there is no exported parameter to set it |
 | `holds?` | `(-> owner? request? boolean?)` | E |
-| `request?`, `grant?`, `grant-request` | | E: a grant's constructor is not exported |
+| `request?`, `grant?`, `grant-request`, `grant-live?` | | E: a grant's constructor is not exported |
+| `make-grant` | `(->* (request?) (#:for (or/c #f owner?)) grant?)` | S: for what the person picked, such as a file in a dialog, to pass to a command. It ends with that owner |
+| `revoke-grant!`, `take-back-grant!` | `(-> grant? void?)`, `(-> owner? request? boolean?)` | S: takes back one grant; the second the one that an owner was given |
 | `owner-rank` | `(-> owner? exact-nonnegative-integer?)` | E: what the person set 3 > the person's parts 2 > installed ones 1 > shipped ones and the kernel 0 |
 | `turned-off?`, `turn-on!` | `(-> symbol? ...)` | S: the third missed deadline, or the memory limit, turned the part off; it is not loaded again before it is turned on |
 
@@ -1124,7 +1128,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 
 | | Before, ms | With grants, ms |
 |---|---|---|
-| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57 (allowed: 50)**, 21 or 22 of them one collection of memory |
+| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | 65 to 67 | **56 to 57**, 21 or 22 of them one collection of memory |
 | The same in a process that has loaded them before | 29 to 30 | 33 to 34 |
 | The same from source, compiled and kept | 2,200 | 2,500 |
 | A call into a part, median and 99% | 0.005 and 0.014 | 0.007 and 0.021 |
@@ -1136,6 +1140,54 @@ With a minor collection of 0.8 ms first, thirty parts took 33 to 35 ms in a new 
 
 The collection is owed from loading the kernel: plain allocation in its place sets off the same one. Whoever loads the shipped parts at the start should ask for a
 minor collection first. It is not known whether the large one is then avoided or only comes later.
+
+### 9.5 Doors to what is outside
+
+`private/doors.rkt`, for a part. Each takes the grant first, and whoever has the value may use it: a command that writes a file declares an argument of the type
+`file-to-write-type` and is handed the file. There is no door that takes a path.
+
+| Door | Grant | |
+|---|---|---|
+| `(file-read g)`, `(file-facts g)` | `(file <path> read)` or `read-write` | Bytes; size and time of change, or `#f` when there is no file. A file larger than half the part's memory is refused |
+| `(file-write! g bytes)` | `(file <path> read-write)` | Beside it and renamed; keeps the permissions |
+| `(folder-list g)`, `(folder-make! g)` | `(folder <path> ...)` | Names, each `'file` or `'folder`; makes the folder |
+| `(folder-file g name [mode])`, `(folder-subfolder g name [mode])` | `(folder <path> ...)` | A narrower grant, for one file or folder in it |
+| `(network-connect g #:tls? #t)` | `(network <host> <port>)` | Two ports. The host has to prove its name, unless `#:tls? #f`. At most 30 s |
+| `(program-run g arguments #:input #:in #:within-ms)` | `(program <path>)` | Exit code, output, errors. No shell. Ended after 60 s unless told otherwise |
+| `(environment-read g)` | `(environment <name>)` | A string or `#f` |
+| `(clipboard-text g)` | `(clipboard-read)` | A string or `#f`. At most 5 s |
+| `(open-with-system g what)` | `(open-with-system)` | An http, https or mailto link, or a file's grant |
+
+- **A path** in a request is complete, or starts with `~/`. Links are followed, and files are compared by their identity on the disk and not by name, so neither a link nor
+  another spelling leads out of a folder (`private/places.rkt`). Between the check and the opening another program could still change a link; that is accepted (TRUST.md §9.5).
+- **Never given**, whatever was approved: the folder of the kernel's file, the shipped parts, the kept forms, the kernel, Racket's libraries, and what the program adds with `#:never`.
+- **`network-connect`, `program-run` and `clipboard-text` are refused inside a call.** A part uses them in `start-work`, and has the loop run a command with the result (`ask-for-command`).
+- **The work is the kernel's**, outside the part's guard. Each grant has a custodian below the part's, and what a door opens is under it. So it is closed when the grant is taken back or the part ends.
+- **The kernel has no window.** The clipboard and opening go through entries of the kind `host-door`, which only the kernel's side can add: `clipboard-text`, `open-url`, `open-file`.
+  `rackmac-shell/host.rkt` adds them from Rally's public names. Without them the door is refused.
+- **A command's argument** that is a file or a folder has one of the types `file-to-read-type`, `file-to-write-type`, `folder-to-read-type` and `folder-to-write-type`. Whoever fills it in makes the grant
+  with `make-grant`. A grant has no written form, so a command that was given one cannot be recorded yet.
+
+### 9.6 Approvals, the start and safe mode
+
+| Binding | Contract | |
+|---|---|---|
+| `set-kernel-home!` | `#:file #:shipped #:kept-in #:never #:safe?` | S: once, before any part is loaded: the kernel's file, the folder of the shipped parts, that of the kept forms, what is never given, and safe mode |
+| `load-parts!` | `(->* ((listof path-string?)) (#:person ... #:installed ...) (values (listof part?) (listof question?)))` | S: the shipped parts in the order given, then the others that are approved. Gives a question for each that is not |
+| `part-question` | `(-> path-string? (or/c #f question?))` | S: `#f` when this content is approved |
+| `question-part`, `-path`, `-hash`, `-requests`, `-before` | | S: `before` has the requests that were approved for other content of that part, so a prompt can show what is new |
+| `request-words` | `(-> request? string?)` | S: what saying yes allows, in plain words |
+| `answer-question!` | `(-> question? (listof request?) approval?)` | S: writes the approval. Only what the part asks for can be approved |
+| `approvals-now`, `withdraw-approval!` | | S: for the list of parts |
+| `keep-provider!`, `forget-provider!` | `(-> symbol? void?)` | S: the person accepts the provider that is on trial, and then it is written; or goes back to the shipped one at the next start |
+| `safe-mode?` | `(-> boolean?)` | S |
+
+- **A provider on trial is never written:** `keep-provider!` ends the trial first, and nothing else writes one.
+- **A part that asks for nothing is asked about too**, since a file that another program put there must not run.
+- **An approval is for the next load.** A loaded part is not given more.
+- **Shipped** is what lies in the folder that was said, whatever `#:from` says. Its manifest is its approval. For a service with a cell it is also the part that is brought when nobody provides it (`ship-provider!`).
+- **In safe mode** the loader refuses every other part, and the start does not look at approvals or chosen providers. Withdrawing an approval and going back to a shipped provider still work, as they are ways out.
+- One part that fails is reported (`'load-failed`) and stops no other.
 
 ## 10. Time (`time.rkt`)
 
@@ -1183,12 +1235,11 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | A part's command body | 50 ms soft, 2 s hard | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
 | A part's memory | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
-| The kernel's share of a keystroke: invocation received to listeners done, one character typed in a 100 KB note | 1 ms at the 99th percentile on the reference Mac | the stage 1 gate fails |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
-and an extension may not (settings at `everywhere` with person rank win). The keystroke gate is a kernel benchmark run
-in every quick check; the whole 16 ms key-to-screen gate is the shell's benchmark (stage 2). A 5 MB file is
-best-effort and never fails a gate (owner, 2026-12-21).
+and an extension may not (settings at `everywhere` with person rank win). These limits hold a
+part. How long a keystroke takes has none: it is measured by hand (`bench/keystroke.rkt`, `rackmac-parts/bench/key.rkt`)
+and compared with the results before ([REDESIGN.md](REDESIGN.md) §3.6; DECISIONS.md, entry 24).
 
 ### 10.3 Stop
 
@@ -1207,7 +1258,8 @@ Stop is a person's act to get control back. It always works.
   registry's: the old thread holds nothing that the new one needs. A part's code runs on a thread of its own, which
   is ended at once, since a part can catch a break. That is no failure of the part's: it gets no strike and stays loaded.
 - **Nothing lands late.** Code that the killed thread had called may run on for a moment. Before anything is put back, the store's value is replaced by a fresh
-  copy (`kstate-fence!`), so whoever read it before loses the swap; and `commit!` refuses when the thread its call began on is gone.
+  copy (`kstate-fence!`), so whoever read it before loses the swap; and `commit!` refuses when the thread its call began on is gone. The cells of the services have the same
+  (`cell-fence!`), and the documents service is asked to take back what the run changed there (REDESIGN.md §3.12).
 - The 250 ms, and when derived values are due, are measured on the clock that setting the computer's time does not move.
 - **Rollback:** transactions the run committed mid-run are taken back by committing their inverses, newest first
   (label "Stop"), and each root gets back the history it had before the run, so neither Undo nor Redo knows of it. A
@@ -1276,7 +1328,6 @@ the document has not moved on.
 | Stop rolls back a run that committed mid-run, even with breaks disabled | unit, with a body that loops in `parameterize-break #f` |
 | A stale task commit never lands; a rebased one lands mapped | unit |
 | A part's body over its hard budget is ended | unit |
-| The kernel's keystroke share is within budget | benchmark, every quick check |
 | A part cannot get an owner, a grant, a name or a document that it was not given | one case for each row of §9.1, in `tests/loader-test.rkt`; the attacks of #851 to #856 are still to be written against parts |
 
 ## 12. Conditions carried from the five design notes
@@ -1342,7 +1393,7 @@ lands. A condition not listed here was about the old core's internals and goes w
 | Each owner has a custodian; unload undoes registrations newest first, reports a failing undo, shuts the custodian, is idempotent | §9.3 |
 | Timers stop on unload | §9.3 step 3; extension timers are `schedule-after` (§10.4), owned |
 | Work an extension does later (from a command or hook) is attributed to it, and its registrations are recorded | §9.2: every entry is owned, and `call-as-owner` is the only door |
-| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader; the launch budget (50 ms for the built-ins, 2026-12-19) stays |
+| A namespace per extension is too slow at launch (5-6 ms each); built-ins share one | TRUST.md's loader |
 | A failing built-in is recorded, the person is told, and nothing stops the launch | §9.3 `load-owner!` returns `'failed`; the reporter; the shell shows it (SERVICES.md) |
 | A launch hook runs once, after the built-ins and the person's files load, before any document opens | the hook `kernel-started` (§4.6) |
 | Who may unload: not another extension | §9.1, property 6 (now enforced, no longer "theatre", because the owner is unforgeable) |

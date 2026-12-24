@@ -745,13 +745,19 @@ A type, whether it takes a value, and the names of its parents, nearest first.
 @defthing[boolean-type presentation-type?]
 @defthing[document-type presentation-type?]
 @defthing[text-range-type presentation-type?]
+@defthing[file-to-read-type presentation-type?]
+@defthing[file-to-write-type presentation-type?]
+@defthing[folder-to-read-type presentation-type?]
+@defthing[folder-to-write-type presentation-type?]
 )]{
 The types the kernel has: anything that can be shown, a string or a rope, a string, a name, a number,
-yes or no, an open document (its @racket[document-record]) and a @racket[text-range].
+yes or no, an open document (its @racket[document-record]), a @racket[text-range], and a file or a folder, which is
+a @tech{grant} and never a path.
 
 @examples[#:eval ev
 (for/list ([t (list value-type text-type string-type symbol-type
-                    number-type boolean-type document-type text-range-type)])
+                    number-type boolean-type document-type text-range-type
+                    file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)])
   (cons (presentation-type-name t) (presentation-type-noun t)))
 ]}
 
@@ -970,6 +976,7 @@ An @racket[operation] says what a part must have been given to call it: @racket[
 @defproc[(appointed-provider [service symbol?]) (or/c #f owner?)]
 @defproc[(accept-provider! [service symbol?]) void?]
 @defproc[(restore-provider! [o owner?] [service symbol?]) (listof refused-call?)]
+@defproc[(ship-provider! [service symbol?] [part symbol?] [load (-> owner?)]) void?]
 @defstruct*[refused-call ([call any/c] [reason exn?]) #:omit-constructor]
 )]{
 A service with a @racket[_cell-form] keeps its value in the kernel, so the value stays while the part that
@@ -978,6 +985,10 @@ failure goes to the caller. The part must offer the service and hold the grant t
 value from before and the calls from then on are kept: @racket[accept-provider!] drops them, and
 @racket[restore-provider!] gives the service back to an earlier provider, which plays the calls again from the
 value of before. It gives the calls that no longer fit; the trial goes on until @racket[accept-provider!].
+
+@racket[ship-provider!] says how Rackmac's own provider is loaded: @racket[load] gives its owner, and @racket[part] is its name.
+When a service is called and nobody provides it, because the part was ended or none was loaded yet, that provider is loaded and
+given the value: after a trial the one from before, with the calls played again, and else the one that is there.
 
 @examples[#:eval ev
 (define shelf-home (make-temporary-directory))
@@ -1019,6 +1030,9 @@ value of before. It gives the calls that no longer fit; the trial goes on until 
 (accept-provider! 'shelf)
 (shelf 'all)
 (for-each end-part! (list old-shelf new-shelf))
+(ship-provider! 'shelf 'old-shelf (lambda () (delete-directory/files (build-path shelf-home "old-shelf")) (part-owner (load-shelf 'old-shelf))))
+(shelf 'all)
+(unload-owner! (appointed-provider 'shelf))
 (delete-directory/files shelf-home)
 ]}
 
@@ -1524,10 +1538,10 @@ Whether a procedure came out of the registry, and so runs as its owner whoever c
 )]{
 A request is plain data, as a manifest writes it: @racket[(documents titles)], @racket[(documents read)],
 @racket[(documents change)], @racket[(provide _service)], @racket[(call (_kind _name))],
-@racket[(wrap (_kind _name))], @racket[(replace (_kind _name))], @racket[(view data)] and some more that nothing
-uses yet: @racket[(file _path read)], @racket[(folder _path read)], @racket[(network _host _port)],
-@racket[(program _path)], @racket[(environment _name)], @racket[(clipboard-read)], @racket[(open-with-system)],
-@racket[(view elements)], @racket[(observe-input)] and @racket[(full)]. A part's @tt{start} is given a hash from each
+@racket[(wrap (_kind _name))], @racket[(replace (_kind _name))], @racket[(view data)] and, for what is
+outside, @racket[(file _path read)], @racket[(folder _path read-write)], @racket[(network _host _port)],
+@racket[(program _path)], @racket[(environment _name)], @racket[(clipboard-read)] and @racket[(open-with-system)].
+Nothing uses these yet: @racket[(view elements)], @racket[(observe-input)] and @racket[(full)]. A part's @tt{start} is given a hash from each
 request it was given to its grant. The kernel and the person hold everything and are given nothing.
 
 @examples[#:eval ev
@@ -1537,6 +1551,26 @@ request it was given to its grant. The kernel and the person hold everything and
 (owner-requests (current-owner))
 (grant? '(documents read))
 (eval:error (grant-request '(documents read)))
+]}
+
+@deftogether[(
+@defproc[(make-grant [request request?] [#:for owner (or/c #f owner?) #f]) grant?]
+@defproc[(grant-live? [g grant?]) boolean?]
+@defproc[(revoke-grant! [g grant?]) void?]
+@defproc[(take-back-grant! [o owner?] [request request?]) boolean?]
+)]{
+A grant for what the person picked, such as a file in a dialog, to hand to a command as its argument. It ends
+with the owner, or when it is revoked; what was opened with it is closed then. @racket[take-back-grant!] revokes
+the one that an owner was given, and says whether it had it. No part may call these.
+
+@examples[#:eval ev
+(define picked (make-grant '(file "~/notes.md" read)))
+(grant-live? picked)
+(presentation-type-accepts? file-to-read-type picked)
+(presentation-type-accepts? file-to-write-type picked)
+(revoke-grant! picked)
+(grant-live? picked)
+(take-back-grant! (current-owner) '(clipboard-read))
 ]}
 
 @deftogether[(
@@ -1821,7 +1855,65 @@ for that content and no other, so a part that has changed is asked about again.
 (define given (load-part! asking #:approval approved))
 (part-started given)
 (end-part! given)
+]}
+
+@deftogether[(
+@defproc[(set-kernel-home! [#:file file path-string?] [#:shipped shipped path-string?]
+                           [#:kept-in kept (or/c #f path-string?) #f]
+                           [#:never never (listof path-string?) '()]
+                           [#:safe? safe? boolean? #f]) void?]
+@defproc[(safe-mode?) boolean?]
+@defproc[(load-parts! [shipped (listof path-string?)] [#:person person (listof path-string?) '()]
+                      [#:installed installed (listof path-string?) '()])
+         (values (listof part?) (listof question?))]
+)]{
+Says once, before any part is loaded, where the kernel's own file is, in which folder the shipped parts are, where
+compiled parts are kept, and what no part is ever given. Then @racket[load-parts!] loads the shipped parts in the order
+given and the others that were approved, and gives a question for each that was not. In safe mode only shipped parts are
+loaded, whoever asks.
+
+@examples[#:eval ev
+(define home-folder (make-temporary-directory))
+(make-directory (build-path home-folder "shipped"))
+(set-kernel-home! #:file (build-path home-folder "kernel.rktd") #:shipped (build-path home-folder "shipped"))
+(safe-mode?)
+(define-values (loaded to-ask) (load-parts! '() #:person (list asking)))
+(map question-part to-ask)
+]}
+
+@deftogether[(
+@defproc[(part-question [path path-string?]) (or/c #f question?)]
+@defstruct*[question ([part symbol?] [path path?] [hash string?] [requests (listof request?)] [before (listof request?)])
+            #:omit-constructor]
+@defproc[(request-words [request request?]) string?]
+@defproc[(answer-question! [q question?] [approved (listof request?)]) approval?]
+@defproc[(approvals-now) (listof approval?)]
+@defproc[(withdraw-approval! [a approval?]) void?]
+)]{
+What a prompt asks about a part, or @racket[#f] when this content was approved; each request in plain words; and the
+person's answer, which is written to the kernel's file. @racket[question-before] has the requests that were approved
+for other content of that part.
+
+@examples[#:eval ev
+(define q (part-question asking))
+(map request-words (question-requests q))
+(void (answer-question! q (question-requests q)))
+(part-question asking)
+(for-each withdraw-approval! (approvals-now))
+(question? (part-question asking))
 (delete-directory/files asking)
+]}
+
+@deftogether[(
+@defproc[(keep-provider! [service symbol?]) void?]
+@defproc[(forget-provider! [service symbol?]) void?]
+)]{
+Accepts the provider that a service has, ends its trial and writes it down for the next start; and goes back to the
+shipped one at the next start.
+
+@examples[#:eval ev
+(forget-provider! 'shelf)
+(delete-directory/files home-folder)
 ]}
 
 @(close-eval ev)

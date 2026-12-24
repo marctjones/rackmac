@@ -105,7 +105,7 @@
   (for ([i 5]) (key!))
   (define times (for/list ([i keys]) (time-ms key!)))
   ;; "alloc KB": what one keystroke allocates, the median. Work counted, not time: the same on any machine of
-  ;; one system, so it can be gated where times cannot (tools/bench.rkt --gate, #717)
+  ;; one system, so it can be compared where times cannot (#717)
   (define allocs (for/list ([i keys]) (alloc-kb key!)))
   (printf "alloc ~a\n" (real->decimal-string (median allocs) 1))
   (delete-directory/files dir)

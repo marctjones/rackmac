@@ -25,8 +25,7 @@ text. Both were written when a text could hold only characters, and the Word vie
   properties. With a second model behind it, every edit is translated there, applied, and projected back.
 - *Rally's tables only work this way.* In 0.11 a table is lines of the one text, whose breaks say what they end. A tree of blocks as the
   owner would have to be kept equal to that at every key.
-- *Speed.* The old way took about 10 ms a key at 4,000 paragraphs for the projection alone (RICH-DOCUMENTS-DESIGN.md, #448). The whole
-  budget is 16.
+- *Speed.* The old way took about 10 ms a key at 4,000 paragraphs for the projection alone (RICH-DOCUMENTS-DESIGN.md, #448).
 - *Extensions.* An extension that works on text works in a Word document, with the same commands and changes.
 
 **What the text holds.**
@@ -213,4 +212,4 @@ Each step ends in something that can be judged.
 7. **For contracts and policies:** cross-references that update, defined terms, comparing versions, footnotes, table of contents.
 8. **Pages**, if and when Rally has them.
 
-The length to hold is Marc's: 16 ms a key up to 200 pages (about 100,000 words) with tables of up to 500 rows. Nothing has been measured.
+The length to measure is Marc's: up to 200 pages (about 100,000 words) with tables of up to 500 rows, compared with the results before (REDESIGN.md §3.6). Nothing with tables has been measured.
