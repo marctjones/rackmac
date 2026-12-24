@@ -47,11 +47,11 @@
        [(for/or ([d (in-list collects-dirs)]) (string-prefix? (path->string (simple-form-path file)) (path->string d))) "base"]
        [else (format "an unknown package (~a)" file)])]))
 
-;; The package a checkout file belongs to: its top directory, but rally/rally-text/, the text model, is told apart
+;; The package a checkout file belongs to: its top directory, but rally/rally-text/, the text model, and rally/text, its public module, are told apart
 ;; from the rest of Rally: a library may use it and no more of Rally.
 (define (checkout-package rel)
   (define parts (string-split rel "/"))
-  (if (string-prefix? rel "rally/rally-text/") (cadr parts) (car parts)))
+  (if (or (string-prefix? rel "rally/rally-text/") (equal? rel "rally/text.rkt")) "rally-text" (car parts)))
 
 ;; Why one require of the module `rel` (in package `pkg`) breaks the row, or #f.
 (define (require-problem pkg allowed exceptions rel r)

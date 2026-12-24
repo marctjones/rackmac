@@ -5,6 +5,7 @@
 
 (define-runtime-path package-dir "..")
 (define-runtime-path text-dir "../../rally/rally-text")
+(define-runtime-path text-door "../../rally/text.rkt")   ; rally/text, the text package's public module
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
@@ -41,6 +42,7 @@
        [(list 'lib one) (regexp-replace #rx"[.]rkt$" one "")]
        [(list 'submod inner _ ...) (if (string? inner) (if (member inner '("." "..")) "racket/base" (simple-form-path (build-path here inner))) (format "~s" inner))]
        [_ (format "~s" name)]))))
+(define (text-package? r) (or (inside? r text-dir) (equal? r (simple-form-path text-door))))
 (define (library-ok? r) (or (set-member? libraries r) (regexp-match? #rx"^(\\(quote )?#%" r)))
 
 (test-case "every private module has its place in the order"
@@ -51,7 +53,7 @@
     (define who (format "private/~a.rkt requires ~a" (name-of p) r))
     (cond
       [(string? r) (check-true (library-ok? r) who)]
-      [(inside? r text-dir) (void)]
+      [(text-package? r) (void)]
       ;; A part's text library requires only the text package, and the kinds of document that parts define are made of its values.
       [(and (inside? r (build-path package-dir "part")) (equal? (name-of r) "text")) (check-not-false (member (name-of p) '("part" "part-kind")) who)]
       ;; The language of a part is compiled into parts; only what reads them knows it. It requires compartment.rkt and part-doors.rkt.
@@ -66,7 +68,7 @@
     (cond
       [(string? r) (check-true (library-ok? r) who)]
       [(equal? (name-of p) "main") (check-not-false (member r doors) who)]
-      [else (check-true (or (inside? r (build-path package-dir "private")) (inside? r text-dir)) who)])))
+      [else (check-true (or (inside? r (build-path package-dir "private")) (text-package? r)) who)])))
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 

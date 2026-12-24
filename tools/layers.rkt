@@ -225,11 +225,14 @@
 ;; (SEAMS, wave 5).
 (define engine-chrome '("rackmac/theme.rkt" "rackmac/ui/icons.rkt"))
 
+;; The text package, and rally/text, its public module, with what that requires.
+(define (rally-text? rel) (regexp-match? #rx"^rally/(rally-text/|text[.]rkt$|text-lib[.]rkt$)" rel))
+
 ;; The layer a module belongs to, by its path relative to the checkout (a string). The first rule that
 ;; matches decides; a module nothing matches is a feature.
 (define (layer-of rel)
   (cond
-    [(regexp-match? #rx"^rally/rally-text/" rel) 'text]   ; before rally/ below
+    [(rally-text? rel) 'text]   ; before rally/ below
     [(equal? rel "rackmac/text-lib.rkt") 'text]
     [(regexp-match? #rx"^rackmac-(flow|slides)/" rel) 'models]
     [(regexp-match? #rx"^rackmac-(markdown|mdslides|docx|lens|kernel)/" rel) 'libs]
@@ -294,7 +297,7 @@
        [(extension-api? to) #f]                                                    ; rule 4: another extension's api.rkt
        [else "an extension may require another extension only through its api.rkt"])]
     [(eq? lt 'ext) "nothing requires a built-in extension"]
-    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^(rackmac-kernel|rally/rally-text)/" to)))
+    [(and (regexp-match? #rx"^rackmac-kernel/" from) (not (regexp-match? #rx"^rackmac-kernel/" to)) (not (rally-text? to)))
      "the kernel requires nothing but rally-text"]
     [(and (regexp-match? #rx"^rackmac-kernel/" to) (regexp-match? #rx"^rackmac/" from))
      "the old core does not use the new kernel: no adapter is written (docs/DEVELOPMENT.md)"]

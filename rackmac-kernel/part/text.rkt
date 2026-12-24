@@ -2,10 +2,16 @@
 ;; Rally's text for parts, `(require rackmac/text)`: ropes, properties, a document (a text with its properties), and
 ;; changes of one. No name here takes a procedure or makes a struct type: `gen:change` would let a value run its part's
 ;; code in whoever applies it (language.rkt). A string that can change is copied, and a property's value is plain data.
+;; What Rally calls a rich text is a document here.
 (require racket/contract/base racket/list
-         "../../rally/rally-text/rope.rkt" "../../rally/rally-text/changes.rkt" "../../rally/rally-text/properties.rkt"
-         "../../rally/rally-text/document-changes.rkt"
-         (only-in "../../rally/rally-text/change.rkt" change? change-apply change-rebase change-empty?))
+         (only-in "../../rally/text.rkt"
+                  change? change-apply change-rebase change-empty? change-places changes changes-replacements
+                  rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
+                  rope-offset->line rope-line->offset rope-line-end rope-line-string
+                  property-set? empty-property-set property-set-put property-set-at property-set-in property-set->list property-set-count
+                  property-step rich-text rich-text-change rich-text-change-text
+                  [rich-text? document?] [rich-text-rope document-text] [rich-text-properties document-properties]
+                  [rich-text-change? document-change?]))
 
 ;; What can be neither changed nor called.
 (define (plain-data? v)
@@ -35,12 +41,12 @@
   [change-places (-> document-change? (listof (cons/c position/c position/c)))]))
 
 (define (make-document text [settings '()])
-  (document text (for/fold ([ps empty-property-set]) ([s (in-list settings)]) (apply property-set-put ps s))))
+  (rich-text text (for/fold ([ps empty-property-set]) ([s (in-list settings)]) (apply property-set-put ps s))))
 
 ;; edits: in the positions of the document as it is, none overlapping. set and remove: in those of the text they give.
 (define (text-change d edits #:set [set '()] #:remove [remove '()])
-  (document-change (changes (rope-length (document-text d))
-                            (for/list ([e (in-list edits)]) (list (first e) (second e) (string->immutable-string (third e)))))
-                   (append (for/list ([r (in-list remove)]) (pstep (first r) (second r) (third r) #f #f))
-                           (for/list ([s (in-list set)]) (pstep (first s) (second s) (third s) (fourth s) #t)))))
-(define (document-change-edits c) (changes-replacements (document-change-text c)))
+  (rich-text-change (changes (rope-length (document-text d))
+                             (for/list ([e (in-list edits)]) (list (first e) (second e) (string->immutable-string (third e)))))
+                    (append (for/list ([r (in-list remove)]) (property-step (first r) (second r) (third r) #f #f))
+                            (for/list ([s (in-list set)]) (property-step (first s) (second s) (third s) (fourth s))))))
+(define (document-change-edits c) (changes-replacements (rich-text-change-text c)))

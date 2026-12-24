@@ -2,7 +2,10 @@
 ;; Rally's undo for parts, `(require rackmac/undo)`, and the form in which a document's history is kept. Left out are the
 ;; queues, which hold a procedure: a history that a part made would run that part's code in the part that takes its place
 ;; (docs/REDESIGN.md §3.12). A history has the one queue of Rally's own: the steps whose source is 'person.
-(require "../../rally/rally-text/history.rkt")
+(require (only-in "../../rally/text.rkt"
+                  history? empty-history history-record history-map history-undo history-redo
+                  history-can-undo? history-can-redo? history-undo-step history-redo-step
+                  history-current history-steps history-node-label history-node-time history-node-count))
 (provide history? empty-history history-record history-map history-undo history-redo
          history-can-undo? history-can-redo? history-undo-step history-redo-step
          history-current history-steps history-node-label history-node-time history-node-count
