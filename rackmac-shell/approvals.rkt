@@ -19,7 +19,7 @@
 
 (define (load! path approval)
   (turn-on-part! (approval-part approval))
-  (void (load-part-again! path #:from 'person #:approval approval)))
+  (void (call-with-copies-from-before (lambda () (load-part-again! path #:from 'person #:approval approval)))))
 
 (define (load-with-approval! path #:owner owner #:on-allowed [on-allowed void])
   (define (tell problem) (ask-choice owner "The part could not be turned on." '("OK") void #:detail problem #:default 0))
