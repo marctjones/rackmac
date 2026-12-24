@@ -10,6 +10,8 @@
   ;; The message as a document, or in words for the person why it cannot be shown. All of its text has the property 'mail-file, the bytes, and the name of each
   ;; attachment the property 'mail-attachment.
   [read-mail-document (-> bytes? (or/c string? text?))]
+  [empty-mail-document text?]
+  [mail-document-file (-> text? bytes?)]                              ; the bytes it was made from
   [struct attachment ([place exact-nonnegative-integer?] [name string?] [size exact-nonnegative-integer?])]   ; place: which one it is, from 0
   [attachment-type any/c]
   [attachments-in (-> any/c (listof attachment?))]                    ; of a document, whatever it is
@@ -21,7 +23,12 @@
 
 ;; ---- the text ---------------------------------------------------------------------------------------
 
+(define largest 100000000)      ; bytes: mail services take far less
 (define (read-mail-document bytes)
+  (if (> (bytes-length bytes) largest)
+      (format "This message has ~a. Rackmac shows messages of up to ~a." (size-in-words (bytes-length bytes)) (size-in-words largest))
+      (read-whole bytes)))
+(define (read-whole bytes)
   (define file (bytes->immutable-bytes bytes))
   (define read
     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a message was not read: ~a" (exn-message e)) "This message cannot be shown. It is damaged.")])
@@ -97,11 +104,27 @@
       [(eq? (car body) 'plain) (let ([s (plain (cdr body))]) (values s (web-links s)))]
       [(html->styled-text (cdr body))
        => (lambda (st) (values (styled-text-string st) (filter (lambda (p) (memq (third p) '(bold italic underline strike code link heading))) (styled-text-properties st))))]
-      [else (let ([s (plain (regexp-replace* #rx"<[^>]*>" (cdr body) " "))]) (values s '()))]))
+      [else (values (string-append "This message is too long to show with its formatting.\n\n" (plain (words-of-page (cdr body)))) '())]))
   (and (regexp-match? #px"\\S" words) (cons words properties)))
 (define (plain s)
   (define lines (regexp-replace* #rx"\r\n?" s "\n"))
-  (string-trim (list->string (for/list ([c (in-string lines)] #:unless (and (char-iso-control? c) (not (memv c '(#\newline #\tab))))) c)) #px"\\n+"))
+  (string-trim (list->string (for/list ([c (in-string lines)] #:unless (and (char-iso-control? c) (not (memv c '(#\newline #\tab))))) c)) #rx"\n+"))
+
+;; The words alone of a page that is past the limits of Rally's reader: gone through once, tag by tag.
+(define (words-of-page page)
+  (define out (open-output-string))
+  (define pieces (regexp-split #rx"<" page))
+  (write-string (car pieces) out)
+  (for/fold ([inside #f]) ([piece (in-list (cdr pieces))])      ; inside: the name of what is left out until it ends
+    (define tag (string-downcase (cadr (regexp-match #px"^(/?[a-zA-Z0-9]{0,20})" piece))))
+    (define now (cond [inside (and (not (string=? tag (string-append "/" inside))) inside)] [(member tag '("script" "style" "head" "title" "iframe")) tag] [else #f]))
+    (unless (or now inside)
+      (when (member tag '("br" "/p" "/div" "/tr" "/li" "/h1" "/h2" "/h3" "/table")) (newline out))
+      (when (member tag '("/td" "/th")) (write-string "\t" out)))
+    (unless now (write-string (cond [(regexp-match #rx"^[^>]*>(.*)$" piece) => cadr] [else ""]) out))
+    now)
+  (for/fold ([s (get-output-string out)]) ([e (in-list '(("&nbsp;" . " ") ("&lt;" . "<") ("&gt;" . ">") ("&quot;" . "\"") ("&#39;" . "'") ("&amp;" . "&")))])
+    (string-replace s (car e) (cdr e))))
 
 (define most-links 2000)
 (define (web-links s)
@@ -112,6 +135,11 @@
   (cond [(< n 1000) (if (= n 1) "1 byte" (format "~a bytes" n))]
         [(< n 1000000) (format "~a KB" (round (/ n 1000)))]
         [else (let ([tenths (round (/ n 100000))]) (format "~a.~a MB" (quotient tenths 10) (remainder tenths 10)))]))
+
+(define (mail-document-file document)
+  (or (for/first ([p (in-list (property-set->list (document-properties document)))] #:when (eq? (third p) 'mail-file)) (fourth p))
+      (raise-user-error "This text is not a saved message.")))
+(define empty-mail-document (read-mail-document #"Subject:\r\n\r\n"))
 
 ;; ---- attachments ------------------------------------------------------------------------------------
 
@@ -146,10 +174,9 @@
 (define (attachment-range document a) (let ([p (mark-of document a)]) (and p (cons (first p) (second p)))))
 (define (attachment-content document a)
   (define p (mark-of document a))
-  (define file (for/first ([q (in-list (property-set->list (document-properties document)))] #:when (eq? (third q) 'mail-file)) (fourth q)))
-  (unless (and p file) (raise-user-error "That attachment is not in this message."))
+  (unless p (raise-user-error "That attachment is not in this message."))
   (define v (third p))
-  (decode-bytes file (vector-ref v 3) (vector-ref v 4) (vector-ref v 5)))
+  (decode-bytes (mail-document-file document) (vector-ref v 3) (vector-ref v 4) (vector-ref v 5)))
 
 (define (name-for-copy name n)
   (define m (regexp-match #rx"^(.+)([.][^.]*)$" name))

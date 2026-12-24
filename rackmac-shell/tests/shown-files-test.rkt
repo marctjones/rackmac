@@ -9,7 +9,7 @@
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 
@@ -221,8 +221,14 @@
            ,@(attached "../../Prices.csv" "text/csv" #"Name,Price\nTea,3.50\n")
            ,@(attached "setup.exe" "application/octet-stream" #"MZ\0\1")
            ,@(attached "Notes.txt" "text/plain" #"some notes")
+           ,@(attached "run.command" "text/plain" #"echo hello")
            "--b" "Content-Type: message/rfc822" "" "From: c@example.com" "Subject: Inside" "" "deep words" "--b--")))
 (define (place-of view words) (caar (regexp-match-positions (regexp-quote words) (text-in view))))
+;; As a click with Command does: it puts the caret there first.
+(define (follow! view words)
+  (define place (add1 (place-of view words)))
+  (update-view! view #:selection (selection-cursor place))
+  (check-equal? (run! view 'open-link place) 'done words))
 (define (settle!) (turns 40))
 
 (test-case "a saved message shows who, when, its words and what is attached, and is not changed"
@@ -234,7 +240,7 @@
   (define properties (property-set->list (document-properties (document-record-value (view-record (current-workspace) view)))))
   (check-equal? (for/list ([p (in-list properties)] #:when (eq? (third p) 'link)) (fourth p)) '("https://example.com/a"))
   (check-false (unsaved? view))
-  (check-not-equal? (run! view 'edit-text (list (list 0 0 "x"))) 'done)
+  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
   (check-equal? (text-in view) shows)
   (check-equal? (file->string (file "letter.eml")) letter)
   (close-all!))
@@ -242,7 +248,7 @@
 (test-case "an attachment opens in a tab of its own with its name, by its own kind, and is in no file"
   (define view (opened "letter.eml" letter))
   (define before (sort (map path->string (directory-list folder)) string<?))
-  (void (run! view 'open-link (place-of view "Prices.csv")))
+  (void (follow! view "Prices.csv"))
   (settle!)
   (define table (last (open-views)))
   (check-not-equal? table view)
@@ -251,10 +257,10 @@
   (check-equal? (signal-peek (file-title table)) "Prices.csv")
   (check-false (signal-peek (document-path (file-of table))))
   (check-false (unsaved? table))
-  (void (run! view 'open-link (place-of view "Inside.eml")))
+  (void (follow! view "Inside.eml"))
   (settle!)
   (check-regexp-match #rx"deep words" (text-in (last (open-views))))
-  (void (run! view 'open-link (place-of view "Notes.txt")))
+  (void (follow! view "Notes.txt"))
   (settle!)
   (check-equal? (text-in (last (open-views))) "some notes")
   (check-equal? (sort (map path->string (directory-list folder)) string<?) before)
@@ -267,9 +273,15 @@
 (test-case "a program that is attached is not opened, by Rackmac or by the system"
   (define view (opened "letter.eml" letter))
   (define-values (open asked-before) (values (length (open-views)) (length (test-files-calls system))))
-  (void (run! view 'open-link (place-of view "setup.exe")))
+  (void (follow! view "setup.exe"))
   (settle!)
   (check-equal? (length (open-views)) open)
+  ;; one that is words is shown as text, once the person has said so
+  (answering "Cancel" (void (follow! view "run.command")) (settle!))
+  (check-regexp-match #rx"as text" (first asked))
+  (check-equal? (length (open-views)) open)
+  (answering "Open as Text" (void (follow! view "run.command")) (settle!))
+  (check-equal? (text-in (last (open-views))) "echo hello")
   (check-true (for/or ([m (in-list (messages))]) (regexp-match? #rx"setup.exe.*was not opened" m)))
   (check-equal? (length (test-files-calls system)) asked-before)
   (close-all!))
@@ -280,12 +292,24 @@
   (call-with-output-file (build-path at "Prices.csv") (lambda (out) (write-string "mine" out)))
   (define view (opened "letter.eml" letter))
   (choosing at (run! view 'save-attachments) (settle!))
-  (until "the files" (lambda () (= 5 (length (directory-list at)))))
-  (check-equal? (sort (map path->string (directory-list at)) string<?) '("Inside.eml" "Notes.txt" "Prices 2.csv" "Prices.csv" "setup.exe"))
+  (until "the files" (lambda () (= 6 (length (directory-list at)))))
+  (check-equal? (sort (map path->string (directory-list at)) string<?) '("Inside.eml" "Notes.txt" "Prices 2.csv" "Prices.csv" "run.command" "setup.exe"))
   (check-equal? (file->string (build-path at "Prices.csv")) "mine")
   (check-equal? (file->bytes (build-path at "Prices 2.csv")) #"Name,Price\nTea,3.50\n")
   (check-equal? (file->bytes (build-path at "setup.exe")) #"MZ\0\1")
   (close-all!))
+
+(test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"
+  (define view
+    (opened "long.eml" (string-append "From: a@example.com\r\nContent-Type: text/html\r\n\r\n<style>p{color:red}</style><script>if (1 < 2) alert('run')</script>"
+                                      (string-append* (for/list ([i (in-range 6000)]) (format "<p><b>word</b> &amp; ~a</p>" i))))))
+  (define shows (text-in view))
+  (check-true (and (string-contains? shows "too long to show with its formatting") (string-contains? shows "word & 5999")))
+  (for ([words '("alert" "color" "<p>")]) (check-false (string-contains? shows words) words))
+  (close-all!))
+
+(test-case "a message that is too large says so"
+  (check-regexp-match #rx"100.0 MB" (read-mail-document (make-bytes 100000001 32))))
 
 (test-case "names that somebody else chose"
   (check-equal? (map good-name '("../../a.pdf" "C:\\x\\b.doc" "a\u202Efdp.exe" ".hidden" "con.txt" "a:b?.txt" "x. ." "" "/" "..")) '("a.pdf" "b.doc" "afdp.exe" "hidden" "_con.txt" "a_b_.txt" "x" #f #f #f))
