@@ -21,6 +21,9 @@
   [cell-xml-with-formula (-> cell-xml? (-> string? string?) (-> string? string?) cell-xml?)]      ; its formula's text and the range that it fills, changed
   [cell-xml-unshared (-> cell-xml? string? cell-xml?)]        ; with a formula's text of its own
   [cell-xml-without-value (-> cell-xml? cell-xml?)]
+  [cell-xml-with-value (-> bytes? cell-xml? (or/c real? string? symbol?) cell-xml?)]      ; with the prefix; another result of its formula, which stays as it is written
+  [cell-xml-shares (-> cell-xml? (values (or/c #f bytes?) boolean?))]                     ; the number of the shared formula that it has, and whether it holds its text
+  [cell-xml-with-style (-> cell-xml? index/c cell-xml?)]
   [has-formula? (-> (or/c row-xml? cell-xml?) boolean?)]
   [escaped (-> string? string?)] [unescaped (-> string? string?)]))
 
@@ -72,11 +75,12 @@
 (define (number->bytes n) (string->bytes/latin-1 (number->string n)))
 
 ;; The first tag of bs with this attribute, in place of the one it had.
+(define patterns (make-hash))      ; one for each name, as it is asked of every cell
 (define (with-attribute bs name value)
   (define end (cdar (regexp-match-positions #rx#"^<[^>]*>" bs)))
   (define tag (subbytes bs 0 end))
   (define its (bytes-append name #"=\"" value #"\""))
-  (define has (byte-pregexp (bytes-append #"([[:space:]])" name #"=(?:\"[^\"]*\"|'[^']*')")))
+  (define has (hash-ref! patterns name (lambda () (byte-pregexp (bytes-append #"([[:space:]])" name #"=(?:\"[^\"]*\"|'[^']*')")))))
   (bytes-append (if (regexp-match? has tag)
                     (regexp-replace has tag (lambda (_all space) (bytes-append space its)))
                     (regexp-replace #rx#"^<[^ \t\r\n/>]+" tag (lambda (all) (bytes-append all #" " its))))
@@ -148,26 +152,44 @@
 (define (cell-xml-without-value c)
   (cell-xml (cell-xml-column c) (regexp-replace #px#"<(?:[^:<> /]+:)?v(?:\\s[^>]*)?(?:/>|>[^<]*</[^>]*>)" (cell-xml-bytes c) #"")))
 
+(define (cell-xml-with-style c style) (cell-xml (cell-xml-column c) (with-attribute (cell-xml-bytes c) #"s" (number->bytes style))))
+
+(define (cell-xml-shares c)
+  (define m (regexp-match formula-element (cell-xml-bytes c)))
+  (define its (and m (regexp-match? #px#"\\st=[\"']shared[\"']" (caddr m)) (regexp-match #px#"\\ssi=[\"']([0-9]+)[\"']" (caddr m))))
+  (values (and its (cadr its)) (and its (cadddr m) (not (equal? (cadddr m) #"")))))
+(define (cell-xml-with-value prefix c v)
+  (define-values (type value) (type-and-value (bytes->string/latin-1 prefix) v #t))
+  (define bs (cell-xml-bytes c))
+  (define tag (without-attribute (car (regexp-match #rx#"^<[^>]*>" bs)) #"t"))
+  (define name (cadr (regexp-match #px#"^<([^\\s/>]+)" tag)))
+  (define formula (car (regexp-match formula-element bs)))
+  (cell-xml (cell-xml-column c)
+            (bytes-append (regexp-replace #px#"\\s*/?>$" tag (lambda (_) (bytes-append (string->bytes/latin-1 type) #">"))) formula (string->bytes/utf-8 value) #"</" name #">")))
+
+;; What a cell's t attribute says, with the space before it, and the element of its value.
+(define (type-and-value p v formula?)
+  (define (e name inside) (string-append "<" p name ">" inside "</" p name ">"))
+  (values
+   (cond [(symbol? v) (case v [(TRUE FALSE) " t=\"b\""] [(?) ""] [else " t=\"e\""])]
+         [(string? v) (if formula? " t=\"str\"" " t=\"inlineStr\"")]
+         [else ""])
+   (cond [(or (not v) (eq? v '?)) ""]
+         [(real? v) (e "v" (number->xml v))]
+         [(symbol? v) (e "v" (case v [(TRUE) "1"] [(FALSE) "0"] [else (escaped (symbol->string v))]))]
+         [formula? (e "v" (escaped (coded v)))]
+         [else (string-append "<" p "is><" p "t xml:space=\"preserve\">" (escaped (coded v)) "</" p "t></" p "is>")])))
+
 (define (cell->xml prefix row c)
   (define-values (v f) (values (cell-value c) (cell-formula c)))
-  (define (e name . inside) (string-append "<" p name ">" (string-append* inside) "</" p name ">"))
   (define p (bytes->string/latin-1 prefix))
-  (define type
-    (cond [(symbol? v) (case v [(TRUE FALSE) " t=\"b\""] [(?) ""] [else " t=\"e\""])]
-          [(string? v) (if f " t=\"str\"" " t=\"inlineStr\"")]
-          [else ""]))
-  (define value
-    (cond [(or (not v) (eq? v '?)) ""]
-          [(real? v) (e "v" (number->xml v))]
-          [(symbol? v) (e "v" (case v [(TRUE) "1"] [(FALSE) "0"] [else (escaped (symbol->string v))]))]
-          [f (e "v" (escaped (coded v)))]
-          [else (string-append "<" p "is><" p "t xml:space=\"preserve\">" (escaped (coded v)) "</" p "t></" p "is>")]))
+  (define-values (type value) (type-and-value p v (and f #t)))
   (define style (cell-style c))
   (and (or v f (positive? style))
        (cell-xml (cell-column c)
                  (string->bytes/utf-8
                   (string-append "<" p "c r=\"" (column->letters (cell-column c)) (number->string (add1 row)) "\"" (if (zero? style) "" (format " s=\"~a\"" style)) type
-                                 (if (or f (not (string=? value ""))) (string-append ">" (if f (e "f" (escaped (formula->string f))) "") value "</" p "c>") "/>"))))))
+                                 (if (or f (not (string=? value ""))) (string-append ">" (if f (string-append "<" p "f>" (escaped (formula->string f)) "</" p "f>") "") value "</" p "c>") "/>"))))))
 (define (number->xml v)
   (cond [(exact-integer? v) (number->string v)]
         [else (define f (exact->inexact v))

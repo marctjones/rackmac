@@ -78,3 +78,62 @@
   (check-true (protection-track-revisions? (docx-protection (open-docx (docx->bytes on)))))
   (check-true (and (memf (lambda (s) (eq? (third s) 'word-tracking)) (word-text-settings (docx->text on))) #t))
   (check-false (protection-track-revisions? (docx-protection (docx-with-text on t)))))
+
+
+;; ---- formatting ------------------------------------------------------------------------------------------
+
+(define (said-at t place) (for/hash ([s (in-list (word-text-settings t))] #:when (<= (first s) place (sub1 (second s)))) (values (third s) (fourth s))))
+(define (formatted-by who properties old)
+  (string-append properties "<w:rPrChange w:id=\"4\" w:author=\"" who "\" w:date=\"2026-01-01T00:00:00Z\"><w:rPr>" old "</w:rPr></w:rPrChange>"))
+(define (reformatted-by who properties old)
+  (string-append "<w:pPr>" properties "<w:pPrChange w:id=\"4\" w:author=\"" who "\" w:date=\"2026-01-01T00:00:00Z\"><w:pPr>" old "</w:pPr></w:pPrChange></w:pPr>"))
+(define ann '("Ann" "2026-01-01T00:00:00Z"))
+(define (names e) (map x-name (filter x? (x-kids e))))
+(define (rpr-of d n) (run-rpr (findf run? (para-kids (list-ref (filter para? (docx-body d)) n)))))
+(define (ppr-of d n) (para-ppr (list-ref (filter para? (docx-body d)) n)))
+
+(test-case "changed formatting is read with what was there before"
+  (define d (opened (p (r "words" (formatted-by "Ann" "<w:b/>" "<w:i/>"))) (p (reformatted-by "Ann" "<w:jc w:val=\"center\"/>" "<w:spacing w:before=\"240\"/>") (r "Below"))))
+  (define t (docx->text d))
+  (check-equal? (hash-ref (said-at t 0) 'word-was) (append ann '(((bold . #f) (italic . #t)))))
+  (check-equal? (hash-ref (said-at t 11) 'word-paragraph-was) (append ann '(((align . #f) (space-before . 16))))))
+
+(test-case "accepted, the change is gone; rejected, the file's own old properties are there, also those that are not shown"
+  (define d (opened (p (r "words" (formatted-by "Ann" "<w:lang w:val=\"nl-NL\"/>" "<w:rStyle w:val=\"Quiet\"/>")))
+                    (p (reformatted-by "Ann" "<w:jc w:val=\"center\"/><w:rPr><w:b/></w:rPr>" "<w:keepNext/>") (r "Below"))))
+  (define t (docx->text d))
+  (define (without-changes . more) (apply with-states t (list 0 5 'word-was #f) (list 11 12 'word-paragraph-was #f) more))
+  (define accepted (docx-with-text d (without-changes)))
+  (check-equal? (names (rpr-of accepted 0)) '(w:lang))
+  (check-equal? (names (ppr-of accepted 1)) '(w:jc w:rPr))
+  (define rejected (docx-with-text d (without-changes (list 0 5 'word-restored #t) (list 11 12 'word-paragraph-restored #t) (list 11 12 'align #f))))
+  (check-equal? (names (rpr-of rejected 0)) '(w:rStyle))
+  (check-equal? (names (ppr-of rejected 1)) '(w:keepNext w:rPr)))
+
+;; The order is that of the schema: a w:rPrChange and a w:pPrChange stand last, and hold one w:rPr or w:pPr without a break's properties.
+(test-case "a change of letters and of a paragraph is written, with what was done untracked before it"
+  (define d (opened (p (r "one two") ) (p "<w:pPr><w:rPr><w:i/></w:rPr></w:pPr>" (r "Below"))))
+  (define t (docx->text d))
+  (define written
+    (docx-with-text d (with-states t (list 4 7 'bold #t) (list 4 7 'italic #t) (list 4 7 'word-was (append me '(((italic . #f)))))
+                                   (list 13 14 'align 'center) (list 13 14 'word-paragraph-was (append me '(((align . #f))))))))
+  (define its (last (filter run? (para-kids (first (docx-body written))))))
+  (check-equal? (names (run-rpr its)) '(w:b w:i w:rPrChange))
+  (check-equal? (names (x-kid (x-kid (run-rpr its) 'w:rPrChange) 'w:rPr)) '(w:b))
+  (check-equal? (names (ppr-of written 1)) '(w:jc w:rPr w:pPrChange))
+  (check-equal? (names (x-kid (x-kid (ppr-of written 1) 'w:pPrChange) 'w:pPr)) '())
+  ;; read again it says the same, and formatting it further leaves the first state in the change
+  (define again (docx->text written))
+  (check-equal? (hash-ref (said-at again 5) 'word-was) (append me '(((italic . #f)))))
+  (define more (docx-with-text written (with-states again (list 4 7 'underline #t) (list 4 7 'word-was (append me '(((italic . #f) (underline . #f))))))))
+  (define rpr (run-rpr (last (filter run? (para-kids (first (docx-body more)))))))
+  (check-equal? (names rpr) '(w:b w:i w:u w:rPrChange))
+  (check-equal? (names (x-kid (x-kid rpr 'w:rPrChange) 'w:rPr)) '(w:b)))
+
+(test-case "a row is marked as inserted or deleted, after its own properties"
+  (define d (opened (p (r "Above")) "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"3000\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc>" (p (r "One")) "</w:tc></w:tr><w:tr><w:tc>" (p (r "Two")) "</w:tc></w:tr></w:tbl>" (p (r "Below"))))
+  (define t (docx->text d))
+  (check-equal? (word-text-string t) "Above\nOne\n\nTwo\n\n\nBelow\n")
+  (define written (check-written d (with-states t (list 10 11 'deleted me) (list 15 16 'inserted me))))
+  (define rows (filter row? (tbl-kids (findf tbl? (docx-body written)))))
+  (check-equal? (for/list ([r rows]) (names (findf (lambda (k) (and (x? k) (eq? (x-name k) 'w:trPr))) (row-kids r)))) '((w:cantSplit w:del) (w:ins))))

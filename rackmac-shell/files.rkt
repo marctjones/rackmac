@@ -8,14 +8,14 @@
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob (only-in file/sha1 bytes->hex-string)
-         (only-in "../rally/main.rkt" computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
-                  document-set-close! document-set-open! document-set-recover! document-set-ref document-set? document-unsaved dock-apply dock-close-edit
+         (only-in "../rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
+                  document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
-                  signal-observe! signal-peek signal-ref signal-set!)
+                  signal-observe! signal-peek signal-ref signal-set! signal?)
          (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         "kinds/text.rkt" "workspace.rkt")
+         "file-names.rkt" "kinds/text.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
@@ -23,6 +23,10 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
+  ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
+  ;; which they are told.
+  [open-copy! (-> string? bytes? (or/c #f view-id?))]
+  [file-title (-> view-id? signal?)]                          ; for its tab
   [recover-file! (-> recovery? (or/c #f view-id?))]
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
@@ -102,17 +106,17 @@
 ;; What reading a file gives, before it is a document in the workspace. origin: see document-record.
 (struct content (kind value origin) #:transparent)
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
-(define (kind-for path)
+(define (kind-for path) (or (kind-that-names path) text-kind))
+(define (kind-that-names path)
   (define-values (_directory file _dir?) (split-path path))
   (define name (string-foldcase (path->string file)))
   (define e (for/first ([e (in-list (registry-entries 'document-kind))]
                         #:when (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) (document-kind-files (entry-value e)))) e))
-  (if e (entry-value e) text-kind))
+  (and e (entry-value e)))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
-(define (read-content path)
-  (define kind (kind-for path))
-  (define bytes (read-file path))
+(define (read-content path) (content-of (kind-for path) (read-file path) path))
+(define (content-of kind bytes path)
   (define-values (value origin) (read-document kind bytes path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value origin) bytes))
     (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))
@@ -177,6 +181,7 @@
         (findf (lambda (v) (and (view-of w v) (dock-selected? layout v))) (dock-panes layout))
         (workspace-focus w)))
   (define number (document-record-ref (view-record w view)))
+  (hash-remove! copy-names view)
   (change-workspace! (layout-change layout) (close-change number) (focus-change next))
   (call-service 'documents 'close number))
 
@@ -184,6 +189,8 @@
 
 ;; The kind of the document that is being made: the set's New does not say one.
 (define new-kind (make-parameter text-kind))
+;; The name and the content of one that is a copy of something, instead of an empty one.
+(define new-copy (make-parameter #f))
 (define (make-file view)
   (define kind (new-kind))
   (define (stood-in?) (let ([s (signal-peek stand-in)]) (and s (eqv? (car s) view))))
@@ -194,9 +201,9 @@
                       #:equal? eq?)
             #:read (lambda (path) (and (not (stood-in?)) (read-content path)))
             #:write write-record! #:same? same-content?
-            #:new (lambda () (content (document-kind-name kind) ((document-kind-empty kind)) #f))
+            #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
-            #:file-name (string-append "Untitled" (extension-of kind)) #:recovery application-name))
+            #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
 ;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open
 ;; the file while nothing is read or shown, and the content it sees is the state that was saved: (cons view (list number version)).
 (define stand-in (signal #f #:equal? eq?))
@@ -217,6 +224,44 @@
 (define (new-file! [kind 'text])
   (parameterize ([new-kind (kind-named kind)]) (document-set-new! files)))
 (define (open-file! path) (document-set-open! files path))
+
+(define copy-names (make-hasheqv))      ; view -> the name of what it is a copy of
+(define (open-copy! name bytes)
+  (with-handlers ([exn:fail? (lambda (e)
+                               (change-workspace! (message-change (make-message (format "\u201C~a\u201D was not opened. ~a" name (exn-message e)) #:level 'warning)))
+                               #f)])
+    (define kind (or (kind-that-names name) (and (words? bytes) text-kind)
+                     (raise-user-error "Rackmac cannot show this kind of file. Save it, and open it in the program that it is for.")))
+    (define its (content-of kind bytes (string->path name)))
+    (define view (parameterize ([new-kind kind] [new-copy (cons name its)]) (document-set-new! files)))
+    (hash-set! copy-names view name)
+    (signal-set! copies-named (add1 (signal-peek copies-named)))
+    view))
+(define (words? bytes) (and (bytes-utf-8-length bytes) (not (regexp-match? #rx#"[\0-\b\16-\32\34-\37]" bytes))))
+;; Rally calls every document without a file Untitled.
+(define copies-named (signal 0))
+(define (file-title view)
+  (define d (document-set-ref files view))
+  (define title (document-set-tab-title files view))
+  (if d
+      (computed (lambda ()
+                  (signal-ref copies-named)
+                  (define name (hash-ref copy-names view #f))
+                  (define its (signal-ref title))
+                  (if (and name (not (signal-ref (document-path d)))) (string-append name (if (signal-ref (document-unsaved d)) " \u2022" "")) its)))
+      title))
+(define-presentation-type file-content
+  #:contract bytes? #:noun "content of a file" #:parent #f #:examples (list #"a") #:doc "The bytes of a file.")
+;; For a part that has a file inside another one. The kind of file decides what shows it, and one that Rackmac has nothing for is not opened by anything else.
+(define-command (open-copy [name string-type] [content file-content-type])
+  #:title "Open a Copy" #:help "Shows a file that is inside another one." #:repeatable? #f
+  (define its-name (or (good-name name) (raise-user-error "This file has no name that can be used.")))
+  (define (open!) (void (open-copy! its-name content)))
+  (call-soon (lambda ()
+               (if (or (kind-that-names its-name) (not (words? content)))
+                   (open!)
+                   (ask-choice #f (format "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?" its-name) '("Open as Text" "Cancel")
+                               (lambda (answer) (when (eqv? answer 0) (open!))) #:detail "It is only shown. Nothing in it runs." #:default 1)))))
 
 ;; Found by the file itself where there is one, since a path can be spelled in several ways.
 (define (view-of-file path)

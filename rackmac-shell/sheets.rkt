@@ -3,9 +3,9 @@
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base racket/list
          (only-in "../rally/main.rkt" canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
-                  grid-view-active-cell grid-view-begin-edit! grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
+                  grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-peek signal-ref signal-set! signal-update! signal?)
-         (only-in "../rally/element.rkt" key-event-key key-event-mods shortcut?) (only-in "../rally/editor.rkt" text-style)
+         (only-in "../rally/element.rkt" key-event-key shortcut?) (only-in "../rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
@@ -19,18 +19,22 @@
   [read-workbook-sheets (-> workbook? (or/c string? (listof sheet?)))]
   [workbook-sheets-now (-> workbook? (or/c #f (listof sheet?)))]      ; when they were read
   [bytes->workbook (-> bytes? (or/c string? workbook?))]      ; quick; or why it cannot be opened
-  [workbook->bytes (-> workbook? bytes?)]
+  [workbook->bytes (-> workbook? (or/c string? bytes?))]      ; or why it cannot be saved
+  ;; The workbook after a change of the sheet with this name, or a string that says why it cannot be made. Its sheets are read then.
+  [change-workbook (-> workbook? string? change/c (or/c string? workbook?))]
   [empty-workbook (-> workbook?)]
   [sheet-grid-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
   [sheet-empty? (-> sheet? boolean?)]                         ; no cell has anything in it
   [placed-chart-missing (-> placed-chart? (or/c #f string?))] ; why it is not shown, or #f
   [placed-chart-place (-> sheet? placed-chart? string?)]      ; the cell that it begins in
   [sheet-place-name (-> sheet? index/c index/c string?)]      ; "B3", as the file counts
+  [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-content (-> sheet? index/c index/c string?)]    ; the formula, or the whole value
   [sheet-selection (-> sheet? grid-view? any/c)]              ; what is selected, as a value whose text is the cells'; #f for nothing
   [selection-text (-> selected-cells? string?)]
   [selection-html (-> selected-cells? string?)]
   [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
+  [sheet->csv-bytes (-> sheet? bytes?)]                       ; the cells that show, for a new file
   [selection-sheet (-> selected-cells? sheet?)]
   [selection-area (-> selected-cells? area?)]
   [selection-active (-> selected-cells? (cons/c index/c index/c))]     ; the cell that has the ring
@@ -44,7 +48,7 @@
 
 ;; ---- reading ----------------------------------------------------------------------------------------
 
-;; The tables of the texts and the workbooks that were read, for as long as somebody has the text or the workbook.
+;; The tables of the texts that were read, for as long as somebody has the text. The sheets of a workbook are kept in rackmac-sheets/workbook.rkt.
 (define tables (make-weak-hasheq))
 (define (keep-table! text s) (hash-set! tables text (make-ephemeron text s)) s)
 (define (kept-table text) (let ([e (hash-ref tables text #f)]) (and e (ephemeron-value e))))
@@ -58,8 +62,18 @@
                  (define before (and (> (rope-length new) read-at-once) (kept-table old)))
                  (define after (and before (eq? (car change) 'cells) (typed-in-csv before (cadr change))))
                  (when after (keep-table! new after)))))
-(define read-workbook-sheets (kernels-own (lambda (w) (elsewhere 'read-workbook (lambda () (or (kept-table w) (keep-table! w (read-sheets w))))))))
-(define (workbook-sheets-now w) (kept-table w))
+(define read-workbook-sheets (kernels-own (lambda (w) (elsewhere 'read-workbook (lambda () (read-sheets w))))))
+(define workbook-sheets-now (kernels-own (lambda (w) (and (workbook-ready? w) (read-sheets w)))))
+(define change-workbook
+  (kernels-own
+   (lambda (w name change)
+     (elsewhere 'change-workbook
+                (lambda ()
+                  (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e))))
+                                   (lambda (e) (log-warning "rackmac: a workbook was not changed: ~a" (exn-message e)) "Rackmac cannot make this change. The file is as it was.")])
+                    (define now (workbook-changed w name change))
+                    (void (read-sheets now))
+                    now))))))
 
 (define (bytes->workbook bytes)
   (with-handlers ([exn:fail:user? exn-message]
@@ -67,7 +81,10 @@
                                (log-warning "rackmac: a workbook was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not an Excel file.")])
     (open-workbook bytes)))
-(define workbook->bytes workbook-bytes)
+(define workbook->bytes
+  (kernels-own (lambda (w)
+                 (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this Excel file. The one on the disk is as it was.")])
+                   (workbook-bytes w)))))
 (define (empty-workbook) (open-workbook (empty-workbook-bytes)))
 
 ;; ---- the grid ---------------------------------------------------------------------------------------
@@ -76,26 +93,13 @@
 ;; something can be changed. typed!, cleared! and moved! are given places that show; menu gives a column's actions.
 (define (sheet-grid now #:name name #:on-select on-select #:changes? changes? #:on-type typed! #:on-clear cleared! #:on-add added! #:on-move moved! #:column-menu menu)
   (define first-one (signal-peek now))
-  (define opened #f)                  ; the cell being typed in whose text is not what shows, such as a formula's
   (define widths (signal (hasheqv)))  ; those that the person made, by the column's number in the file
   (define (area-of range) (area (grid-range-top range) (grid-range-left range) (grid-range-bottom range) (grid-range-right range)))
-  ;; A key that would begin typing in a cell comes here when the cell shows something else than it has.
   (define (pressed e)
-    (define at (grid-view-active-cell grid))
-    (define key (key-event-key e))
-    (define (open! text)
-      (cond [(and at (signal-peek changes?))
-             (set! opened at)
-             (unless (grid-view-begin-edit! grid text) (set! opened #f))
-             #t]
-            [else #f]))
-    (cond [(grid-view-editing? grid) #f]
-          [(shortcut? e) (case key [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f])]
-          [(eq? key 'enter) (open! #f)]
-          [(and (char? key) (not (char-iso-control? key)) (null? (remq 'shift (remq 'alt (key-event-mods e))))) (open! (string key))]
-          [else #f]))
+    (and (shortcut? e) (not (grid-view-editing? grid))
+         (case (key-event-key e) [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f])))
   (define grid
-    (grid-view #:source (source-of now changes? (lambda () opened)) #:name name #:grow 1 #:empty "Nothing in it"
+    (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
                #:frozen-rows (signal-map sheet-frozen-rows now)
                #:column-width (sheet-width first-one)
                #:column-widths (computed (lambda ()
@@ -108,7 +112,6 @@
                                           (if (hash-empty? heights) usual (lambda (r) (hash-ref heights r usual))))
                                         now)
                #:on-key pressed
-               #:on-draft (lambda (draft) (unless draft (set! opened #f)))
                #:on-edit (lambda (e) (typed! (area-of (cell-edit-range e)) (cell-edit-text e)))
                #:on-clear (lambda (range) (when (signal-peek changes?) (cleared! (area-of range))))
                #:on-row-add (and added! (lambda (c text) (added! c text)))
@@ -134,19 +137,19 @@
 
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
-(define (source-of now changes? opened)
+(define (source-of now changes?)
   (define-syntax-rule (with s body ...) (let ([s (signal-peek now)]) body ...))
-  (define (opened? r c) (equal? (opened) (cons r c)))
   (define styles (make-hash))         ; (cons look colour) -> its cell-style or #f
   (grid-source #:revision now
                #:rows (lambda () (with s (max (sheet-rows s) (min (max least-rows (+ (sheet-rows s) more-rows)) (sheet-most-rows s)))))
                ;; an empty file has a column to type in
                #:columns (lambda () (with s (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
-               #:cell (lambda (r c) (with s (if (opened? r c) (cell-content s r c) (cell-text s r c))))
+               #:cell (lambda (r c) (with s (cell-text s r c)))
                #:column-label (lambda (c) (with s (column->letters (column-number s c))))
                #:row-label (lambda (r) (with s (number->string (add1 (row-number s r)))))
                #:align (lambda (r c) (with s (cell-align s (cell-at s r c))))
-               #:editable? (lambda (r c) (and (signal-peek changes?) (or (opened? r c) (with s (string=? (cell-text s r c) (cell-content s r c))))))
+               ;; A cell opens with what it shows, so one with a formula does not open: its result would take the formula's place (rally #481).
+               #:editable? (lambda (r c) (and (signal-peek changes?) (with s (let ([its (cell-at s r c)]) (not (and its (cell-formula its)))))))
                #:cell-style (and (not (plain? (signal-peek now)))
                                  (lambda (r c)
                                    (define s (signal-peek now))
@@ -189,6 +192,7 @@
 
 (define (sheet-place-name s r c) (string-append (column->letters (column-number s c)) (number->string (add1 (row-number s r)))))
 (define (sheet-cell-content s r c) (cell-content s r c))
+(define (sheet-cell-bold? s r c) (look-bold? (look-at s r c (cell-at s r c))))
 
 ;; Its text is made only when somebody wants it, such as Copy.
 (struct selected-cells (sheet area active)
@@ -209,6 +213,8 @@
   (kernels-own (lambda (x)
                  (define a (selected-cells-area x))
                  (range-html (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))))
+;; With the mark that tells Excel that it is UTF-8.
+(define sheet->csv-bytes (kernels-own (lambda (s) (string->bytes/utf-8 (string-append "\uFEFF" (sheet->csv s))))))
 (define selection-sheet selected-cells-sheet)
 (define selection-area selected-cells-area)
 (define selection-active selected-cells-active)
@@ -225,7 +231,7 @@
 (define-syntax-rule (provide-as-kernels (its name) ...)
   (begin (define its (kernels-own name)) ... (provide (rename-out [its name] ...))))
 (provide area area? area-top area-left area-bottom area-right condition condition? condition-column condition-test condition-words change/c)
-(provide-as-kernels (its-typed typed) (its-cleared cleared) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
+(provide-as-kernels (its-typed typed) (its-cleared cleared) (its-with-look with-look) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
                     (its-columns-deleted columns-deleted) (its-columns-put columns-put) (its-filled filled) (its-table-at table-at) (its-rows-to-order rows-to-order) (its-has-headings? has-headings?)
                     (its-sorted sorted) (its-repeated-rows repeated-rows) (its-rows-gone rows-gone) (its-pasted pasted) (its-clipboard-cells clipboard-cells)
                     (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered))

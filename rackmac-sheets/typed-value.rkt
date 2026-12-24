@@ -27,8 +27,8 @@
     [(regexp-match? #px"^[-+]?0[0-9]" t) (text)]                              ; 00123 is a number of something, and no quantity
     [(> (string-length (regexp-replace* #px"^[-+]?0*|[^0-9]" (regexp-replace #px"[eE].*$" t "") "")) 15) (text)]
     ;; 47 1234 5678 is a telephone number, and 1 234 567 is not
-    [(and (regexp-match? #px"[0-9][ '\u00A0\u202F]+[0-9]" t) (not (regexp-match? #px"^[^0-9]*[0-9]{1,3}(?:[ '\u00A0\u202F][0-9]{3})+(?:[.,][0-9]+)?[^0-9]*$" t)) (not (time-in t)) (not (day-in t date1904?))) (text)]
-    [(day-in t date1904?) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
+    [(and (regexp-match? #px"[0-9][ '\u00A0\u202F]+[0-9]" t) (not (regexp-match? #px"^[^0-9]*[0-9]{1,3}(?:[ '\u00A0\u202F][0-9]{3})+(?:[.,][0-9]+)?[^0-9]*$" t)) (not (time-in t)) (not (day-in t format date1904?))) (text)]
+    [(day-in t format date1904?) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
     [(time-in t) => (lambda (found) (values (car found) #f (if (date-format? format) #f (cdr found))))]
     [(written-number t)
      => (lambda (n)
@@ -51,10 +51,24 @@
     [else (text)]))
 
 (define day #px"^([0-9]{1,4})([-/.])([0-9]{1,2})[-/.]([0-9]{1,4})(?:[T ]+(.*))?$")
-;; (cons number format), or #f
-(define (day-in s date1904?)
+;; 24 Dec 2026, 24-Dec-26 and December 24, 2026, as formats show them
+(define named-day #px"^(?i:([0-9]{1,2})[- ]+([a-z]{3,9})[-, ]+([0-9]{4}|[0-9]{2})|([a-z]{3,9}) +([0-9]{1,2}),? +([0-9]{4}))$")
+(define months '("january" "february" "march" "april" "may" "june" "july" "august" "september" "october" "november" "december"))
+(define (month-named s)
+  (define small (string-downcase s))
+  (for/first ([m (in-list months)] [n (in-naturals 1)] #:when (or (string=? m small) (string=? (substring m 0 3) small))) n))
+;; (cons number format), or #f. A day like 3/4/2026 is read in the order in which the cell shows days.
+(define (day-in s format date1904?)
+  (define named (regexp-match named-day s))
+  (define month (and named (month-named (or (third named) (fifth named)))))
+  (if month
+      (let ([found (numbered-day (string-join (list (or (fourth named) (seventh named)) (number->string month) (or (second named) (sixth named))) "-") format date1904? (and (fourth named) (= (string-length (fourth named)) 2)))])
+        (and found (cons (car found) (if (second named) "d mmm yyyy" "mmm d, yyyy"))))
+      (numbered-day s format date1904? #f)))
+(define (numbered-day s format date1904? short-year?)
   (define m (regexp-match day s))
-  (define order (and m (day-order (list s))))
+  (define guessed (and m (if short-year? 'ymd (day-order (list s)))))
+  (define order (if (and (eq? guessed 'mdy) (<= (string->number (fourth m)) 12) (day-first? format)) 'dmy guessed))
   (define its (and order (map string->number (list (second m) (fourth m) (fifth m)))))
   (define-values (year month d)
     (case order [(ymd) (apply values its)] [(dmy) (values (third its) (second its) (first its))] [(mdy) (values (third its) (first its) (second its))] [else (values 0 0 0)]))
