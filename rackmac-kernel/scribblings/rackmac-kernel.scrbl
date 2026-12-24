@@ -3,22 +3,47 @@
           (for-label racket/base racket/contract/base racket/treelist rackmac-kernel rackmac-kernel/window))
 
 @(define ev (make-base-eval))
-@(ev '(require rackmac-kernel racket/contract/base racket/treelist racket/list
-               racket/file (only-in rackmac-text/main selection-cursor)))
+@; What a program with a window does before anything here: loads the shipped parts, opens a document, and says what is on screen.
+@(ev '(begin
+        (require rackmac-kernel rackmac-kernel/part/documents rackmac-kernel/part/text
+                 racket/contract/base racket/treelist racket/list racket/file)
+        (define home-folder (make-temporary-directory))
+        (define shipped (build-path (collection-path "rackmac-kernel") 'up "rackmac-parts"))
+        (set-kernel-home! #:file (build-path home-folder "kernel.rktd") #:shipped shipped)
+        (define-values (shipped-parts _questions)
+          (load-parts! (for/list ([name '("documents" "history" "settings" "text")]) (build-path shipped name))))
+        (define (text string) (make-document (string->rope string)))
+        (void (register! 'document-kind 'text
+                         (make-document-kind 'text #:value/c document?
+                                             #:decode (lambda (bytes #:source [source #f]) (make-document (bytes->rope bytes)))
+                                             #:encode (lambda (v) (rope->bytes (document-text v)))
+                                             #:empty (lambda () (text "")) #:examples (list (text "a")) #:doc "Text.")))
+        (call-service 'settings 'open #f)
+        (define note (call-service 'documents 'open 'text (text "hello")))
+        (define (on-screen)
+          (define documents
+            (for/hasheqv ([(number r) (in-hash (open-documents))] #:when (record? r))
+              (values number (new-document-record number (record-kind r) (record-value r) #f #:version (record-version r)))))
+          (workspace documents (list->treelist (sort (hash-keys documents) <)) #f 'main (hash 'main (make-view-state note)) (treelist)
+                     (for/sum ([r (in-hash-values documents)]) (add1 (document-record-version r)))))
+        (void (register! 'workspace-source 'manual on-screen))))
 
 @title{rackmac-kernel: the kernel of Rackmac}
 @author["marctjones"]
 
 @defmodule[rackmac-kernel]
 
-The kernel is what every part of Rackmac is built on: documents as immutable
-values, one stream of @tech{transactions} that changes them, a @tech{registry} that holds everything
-parts add, @tech{commands} with typed arguments, one rule that says which entry applies where,
-owners that do no more than they were given, and a loop that keeps typing fast. It has no GUI and needs only
+The kernel is what every part of Rackmac is built on: a @tech{registry} that holds everything
+parts add, @tech{services} that can be replaced while their values stay, @tech{commands} with typed arguments,
+one rule that says which entry applies where, owners that do no more than they were given, and a loop that keeps
+typing fast. Documents, undo, text and settings are not in it: they are shipped parts, which provide the services
+@racketidfont{documents}, @racketidfont{history} and @racketidfont{settings}. The kernel has no GUI and needs only
 @racketmodname[racket/base] and the text package.
 
 Everything below but the last section is provided by @racketmodname[rackmac-kernel], and each section names a smaller
-module that provides its part.
+module that provides its part. The examples have the shipped parts loaded, and a document @racketidfont{note} on
+screen, in a view named @racketidfont{main}. @racketidfont{text-change}, @racketidfont{snapshot-value} and the like are
+what parts have as @tt{rackmac/text} and @tt{rackmac/documents}.
 
 A first look: a command that puts a sign at the start of a note, run as a menu would run it, and
 undone.
@@ -27,21 +52,16 @@ undone.
 (define-command (shout [sign string-type])
   #:title "Shout"
   #:help "Puts a sign at the start of the note."
-  (make-transaction (context-document ctx)
-                    (text-change (list (list 0 0 sign)))
-                    #:base (document-record-version (context-record ctx))
-                    #:label "Shouting"))
-(define (change-workspace! change)
-  (task-commit! (make-transaction 'workspace change
-                                  #:base (workspace-version (current-workspace)))))
-(define note (workspace-next-docref (current-workspace)))
-(change-workspace! (open-change 'text (make-text-value "hello") #f))
-(change-workspace! (view-change 'main (make-view-state note)))
+  (define now (call-service 'documents 'read (context-document ctx)))
+  (call-service 'documents 'commit-one (context-document ctx) (snapshot-version now)
+                (text-change (snapshot-value now) (list (list 0 0 sign)))
+                (hasheq 'label "Shouting"))
+  (void))
 (define (here) (make-context (current-workspace) #:view 'main))
 (run-command 'shout (here) #:arguments '("! "))
-(define (words) (text-value-string (workspace-ref (current-workspace) note)))
+(define (words) (presented-text->string (present-text (workspace-ref (current-workspace) note))))
 (words)
-(task-commit! (undo-transaction (current-workspace) note))
+(call-service 'history 'undo note)
 (words)
 ]
 
@@ -52,177 +72,171 @@ undone.
 
 @defmodule[rackmac-kernel/value]
 
-A @deftech{document} is any value whose struct implements @racket[gen:document] and
-@racket[gen:presentable]. A @deftech{document kind} says how such values are read from a file and what
-they look like. The @deftech{workspace} is the one value that holds every open document, the views on
-them and the messages shown to the person.
-
-@defidform[gen:document]{
-The generic interface of document values: @racket[document-encode] and
-@racket[document-summary].
-
-@examples[#:eval ev
-(struct tally (count)
-  #:transparent
-  #:methods gen:document
-  [(define (document-encode t) (string->bytes/utf-8 (number->string (tally-count t))))
-   (define (document-summary t) (format "~a counted" (tally-count t)))]
-  #:methods gen:presentable
-  [(define (present-text t) (number->string (tally-count t)))])
-(document? (tally 3))
-]}
-
-@deftogether[(
-@defproc[(document? [v any/c]) boolean?]
-@defproc[(document-encode [d document?]) bytes?]
-@defproc[(document-summary [d document?]) string?]
-)]{
-Whether a value is a document; the bytes its file holds; and one line about it for a person.
-
-@examples[#:eval ev
-(document-encode (make-text-value "one\ntwo"))
-(document-summary (tally 3))
-]}
+A @deftech{document} is any value of a @deftech{document kind}, which says how such values are read from a file and
+written to one. The open documents are kept by the service @racketidfont{documents}, and each is named by its number. The
+@deftech{workspace} is one value that says what is open and how it is arranged at one moment: every document, the
+views on them and the messages shown to the person.
 
 @defproc[(make-document-kind [name symbol?]
                              [#:value/c value/c flat-contract?]
                              [#:decode decode (->* (bytes?) (#:source (or/c #f path?)) any/c)]
+                             [#:encode encode (-> any/c bytes?)]
                              [#:empty empty (-> any/c)]
                              [#:examples samples (non-empty-listof any/c)]
                              [#:doc doc string?]
                              [#:parent parent (or/c #f symbol?) #f]
                              [#:files files (listof string?) '()]
-                             [#:round-trip round-trip (or/c 'exact 'lossy) 'exact]
-                             [#:type type (or/c #f symbol?) #f]
-                             [#:generator generator any/c #f]
-                             [#:place-message place-message (or/c #f (-> any/c any/c)) #f])
+                             [#:round-trip round-trip (or/c 'exact 'lossy) 'exact])
          document-kind?]{
-A kind of document. Every example is shown and, unless @racket[round-trip] is @racket['lossy], encoded
-and decoded again here, so a kind that cannot show or keep its own examples is refused at once.
-@racket[files] are file name endings. @racket[parent] is the kind this one is a special case of: what
-is registered for the parent applies to the child. @racket[type] is the presentation type of its
-values. @racket[generator] makes a random value from a @racket[pseudo-random-generator], for tests.
-@racket[place-message] turns a value into what @racket[place-apply] can send.
+A kind of document. The empty value and every example are shown, encoded and decoded again here, so a kind that cannot
+show or keep its own examples is refused at once: what is decoded must show the same text and, unless
+@racket[round-trip] is @racket['lossy], encode to the same bytes.
+@racket[files] are the names of its files, as patterns. @racket[parent] is the kind this one is a special case of: what
+is registered for the parent applies to the child.
 
 @examples[#:eval ev
+(struct tally (count)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-text t) (number->string (tally-count t)))])
+(define (tally->bytes t) (string->bytes/utf-8 (number->string (tally-count t))))
 (define tally-kind
   (make-document-kind 'tally
     #:value/c tally?
     #:decode (lambda (bytes #:source [source #f])
                (tally (string->number (bytes->string/utf-8 bytes))))
+    #:encode tally->bytes
     #:empty (lambda () (tally 0))
-    #:examples (list (tally 0) (tally 12))
-    #:files '(".tally")
+    #:examples (list (tally 12))
+    #:files '("*.tally")
     #:doc "A number that is counted up."))
 (register! 'document-kind 'tally tally-kind)
 (eval:error
  (make-document-kind 'forgetful
    #:value/c tally?
    #:decode (lambda (bytes #:source [source #f]) (tally 0))
+   #:encode tally->bytes
    #:empty (lambda () (tally 0))
    #:examples (list (tally 12))
    #:doc "Forgets."))
 ]}
 
 @defstruct*[document-kind ([name symbol?] [parent (or/c #f symbol?)] [value/c flat-contract?]
-                           [decode procedure?] [empty (-> any/c)] [files (listof string?)]
+                           [decode procedure?] [encode procedure?] [empty (-> any/c)] [files (listof string?)]
                            [examples (non-empty-listof any/c)] [doc string?]
-                           [round-trip (or/c 'exact 'lossy)] [type (or/c #f symbol?)]
-                           [generator any/c] [place-message (or/c #f procedure?)]
-                           [methods (or/c #f hash?)])
+                           [round-trip (or/c 'exact 'lossy)] [methods (or/c #f hash?)])
             #:omit-constructor]{
-What @racket[make-document-kind] makes.
+What @racket[make-document-kind] makes. @racket[methods] is for the kinds that parts define.
 
 @examples[#:eval ev
 (document-kind-files tally-kind)
 ((document-kind-decode tally-kind) #"7")
-]}
-
-@defthing[text-kind document-kind?]{
-The one kind of document the kernel ships besides settings: text, whose values are
-@racket[text-value]s.
-
-@examples[#:eval ev
-(document-kind-name text-kind)
-((document-kind-empty text-kind))
+((document-kind-encode tally-kind) (tally 8))
 ]}
 
 @deftogether[(
-@defproc[(docref? [v any/c]) boolean?]
+@defproc[(document-number? [v any/c]) boolean?]
 @defproc[(root? [v any/c]) boolean?]
-@defthing[settings-docref docref?]
 )]{
-A @deftech{docref} names an open document for as long as the session lasts, and is never used twice.
-A @deftech{root} is what a transaction changes: a docref, or @racket['workspace].
-@racket[settings-docref] names the person's settings, a document that is always open.
+Whether a value can name an open document: the number that the service @racketidfont{documents} gave when it was opened,
+which no other gets while Rackmac runs. A @deftech{root} is what an @racket[address] starts from: a document's number, or
+@racket['workspace].
 
 @examples[#:eval ev
-(docref? note)
+(document-number? note)
 (root? 'workspace)
-(document-record-kind (workspace-document (current-workspace) settings-docref))
 ]}
 
-@defstruct*[document-record ([ref docref?] [kind symbol?] [value any/c] [source (or/c #f path?)]
-                             [version exact-nonnegative-integer?]
+@deftogether[(
+@defstruct*[document-record ([ref document-number?] [kind symbol?] [value any/c]
+                             [version exact-nonnegative-integer?] [source (or/c #f path?)]
                              [content-version exact-nonnegative-integer?]
                              [saved-version (or/c #f exact-nonnegative-integer?)]
-                             [modes (listof symbol?)] [history history?])
-            #:omit-constructor]{
-An open document as the workspace holds it. @racket[version] counts its transactions;
-@racket[content-version] is the version of the last one that changed more than derived data.
+                             [modes (listof symbol?)] [derived (and/c hash? immutable?)])]
+@defproc[(new-document-record [ref document-number?] [kind symbol?] [value any/c] [source (or/c #f path?)]
+                              [#:version version exact-nonnegative-integer? 0])
+         document-record?]
+)]{
+What is known of an open document. @racket[kind], @racket[value] and @racket[version], which counts its changes, are as the
+service @racketidfont{documents} has them. The rest is known by whoever has the window: the file; the
+version of the last change that was somebody's work, not made in the background; the content version that needs no saving,
+or @racket[#f] when the content is on no disk; the modes that are on; and what was computed from the document, by name.
+@racket[new-document-record] makes one that is saved, with no modes.
 
 @examples[#:eval ev
 (define record (workspace-document (current-workspace) note))
 (document-record-kind record)
 (document-record-version record)
+(document-record-derived (new-document-record 7 'tally (tally 1) #f))
 ]}
 
 @defproc[(document-modified? [record document-record?]) boolean?]{
-Whether there is something to save: the content has changed since it was opened or saved, or a
-@racket[saved-change] with @racket[#f] said that it is on no disk.
+Whether there is something to save: the content version is not the saved one.
 
 @examples[#:eval ev
 (document-modified? record)
+(document-modified? (struct-copy document-record record [saved-version #f]))
 ]}
 
-@defstruct*[workspace ([documents hash?] [order treelist?] [layout any/c] [focus (or/c #f view-id?)]
-                       [views hash?] [messages treelist?] [version exact-nonnegative-integer?]
-                       [history history?] [next exact-nonnegative-integer?])
-            #:omit-constructor]{
-Everything that is open. @racket[documents] maps docrefs to records, @racket[order] is their order,
-@racket[views] maps view ids to @racket[view-state]s, and @racket[layout] is the shell's own data.
+@deftogether[(
+@defstruct*[workspace ([documents (and/c hash? immutable?)] [order treelist?] [layout any/c]
+                       [focus (or/c #f view-id?)] [views (and/c hash? immutable?)] [messages treelist?]
+                       [version exact-nonnegative-integer?])]
+@defthing[empty-workspace workspace?]
+)]{
+What is open. @racket[documents] maps numbers to records, @racket[order] has the numbers of those with a tab,
+@racket[views] maps view ids to @racket[view-state]s, and @racket[layout] is the window's own data. Two workspaces that
+differ have different versions. Nothing is open in the empty one.
 
 @examples[#:eval ev
 (define w (current-workspace))
 (treelist-length (workspace-order w))
 (hash-keys (workspace-views w))
+(workspace-focus empty-workspace)
 ]}
 
 @deftogether[(
-@defproc[(workspace-document [w workspace?] [ref docref?]) (or/c #f document-record?)]
-@defproc[(workspace-ref [w workspace?] [root root?]) any/c]
-@defproc[(workspace-next-docref [w workspace?]) docref?]
+@defproc[(current-workspace) workspace?]
+@defproc[(open-documents) (and/c hash? immutable?)]
 )]{
-A document's record, or @racket[#f] when it is not open; the value of a root; and the docref that the
-next document to be opened will have.
+The workspace as it is now: what the newest entry of the kind @racket['workspace-source] answers, a procedure that only
+the program with the window may register, or without one the documents alone. It is a value: what is read from it stays as
+it was. @racket[open-documents] is what the provider of the service @racketidfont{documents} keeps, read without calling
+it: a hash from each number to its record, with the next number at @racket['next]. While it is @racket[eq?] to what it was,
+no document has changed.
 
 @examples[#:eval ev
-(workspace-ref w note)
-(workspace-document w (workspace-next-docref w))
+(workspace? (current-workspace))
+(define before-that (open-documents))
+(run-command 'shout (here) #:arguments '("? "))
+(eq? (open-documents) before-that)
+(document-record-version (workspace-document w note))
 ]}
 
 @deftogether[(
-@defstruct*[view-state ([ref docref?] [presentation symbol?] [selection any/c] [scroll any/c]
+@defproc[(workspace-document [w workspace?] [ref document-number?]) (or/c #f document-record?)]
+@defproc[(workspace-ref [w workspace?] [root root?]) any/c]
+)]{
+A document's record, or @racket[#f] when it is not open; and the value of a root, which must be open.
+
+@examples[#:eval ev
+(workspace-document w 1000)
+(presented-text->string (present-text (workspace-ref w note)))
+(eq? (workspace-ref w 'workspace) w)
+]}
+
+@deftogether[(
+@defstruct*[view-state ([ref document-number?] [presentation symbol?] [selection any/c] [scroll any/c]
                         [modes (listof symbol?)])
             #:omit-constructor]
-@defproc[(make-view-state [ref docref?] [#:presentation presentation symbol? 'text]
+@defproc[(make-view-state [ref document-number?] [#:presentation presentation symbol? 'text]
                           [#:selection selection any/c #f] [#:scroll scroll any/c #f]
                           [#:modes modes (listof symbol?) '()])
          view-state?]
 @defproc[(view-id? [v any/c]) boolean?]
 )]{
 One view of a document: how it is shown, what is selected and which modes are on in it. A view id is a
-symbol or a number. A selection moves with every change to its document.
+symbol or a number.
 
 @examples[#:eval ev
 (view-state-presentation (make-view-state note))
@@ -234,309 +248,16 @@ symbol or a number. A selection moves with every change to its document.
 @defstruct*[message ([text string?] [level (or/c 'info 'warning 'error)] [owner owner?])
             #:omit-constructor]
 @defproc[(make-message [text string?] [#:level level (or/c 'info 'warning 'error) 'info]) message?]
+@defthing[message-limit exact-nonnegative-integer?]
 )]{
-Words for the person. The owner is whoever's code makes the message; it cannot be given.
+Words for the person. The owner is whoever's code makes the message; it cannot be given. A workspace keeps the newest
+@racket[message-limit] of them.
 
 @examples[#:eval ev
 (define m (make-message "Saved." #:level 'info))
 (message-text m)
 (message-owner m)
-]}
-
-@subsection{Text}
-
-@deftogether[(
-@defstruct*[text-value ([text any/c] [properties any/c] [fields (and/c hash? immutable?)])
-            #:omit-constructor]
-@defproc[(make-text-value [text (or/c string? bytes? any/c)] [#:properties properties any/c empty]
-                          [#:fields fields (and/c hash? immutable?) (hasheq)])
-         text-value?]
-@defproc[(text-value-string [v text-value?]) string?]
-@defproc[(text-value-field [v text-value?] [name symbol?]) any/c]
-)]{
-A text document's value: a rope and its property set, both from the text package, and named fields of
-data derived from the text. A field that is a decoration set moves with every edit. Two values with
-the same text are equal, whatever edits made them.
-
-@examples[#:eval ev
-(define v (make-text-value "one two" #:fields (hasheq 'word-count 2)))
-(text-value-string v)
-(text-value-field v 'word-count)
-(text-value-field v 'nothing)
-]}
-
-@deftogether[(
-@defproc[(text-value-length [v text-value?]) exact-nonnegative-integer?]
-@defproc[(text-value-ref [v text-value?] [from exact-nonnegative-integer?]
-                         [to exact-nonnegative-integer?])
-         string?]
-)]{
-The number of characters, and those of a stretch. These two are read on every keystroke, and are the only
-functions of the kernel without a contract: a wrong argument fails inside the text package.
-
-@examples[#:eval ev
-(text-value-length v)
-(text-value-ref v 4 7)
-]}
-
-@deftogether[(
-@defproc[(text-change [edits (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
-                      [#:effects effects list? '()])
-         text-change?]
-@defproc[(text-change? [v any/c]) boolean?]
-@defproc[(text-change-edits [c text-change?]) list?]
-@defproc[(text-change-effects [c text-change?]) list?]
-)]{
-A change to a text: each edit replaces the characters from the first position up to the second with a
-string. All positions are those of the text before the change. An effect sets or removes a field.
-
-@examples[#:eval ev
-(define c (text-change '((0 3 "ONE") (7 7 " three"))))
-(define-values (after inverse) (change-apply c v))
-(text-value-string after)
-(define-values (before _again) (change-apply inverse after))
-(equal? before v)
-(text-change-edits c)
-(text-change-effects c)
-]}
-
-@deftogether[(
-@defproc[(set-field [name symbol?] [value any/c]) any/c]
-@defproc[(remove-field [name symbol?]) any/c]
-)]{
-Effects of a @racket[text-change]: give a field a value, or take it out.
-
-@examples[#:eval ev
-(define-values (counted _c)
-  (change-apply (text-change '() #:effects (list (set-field 'letters 6) (remove-field 'word-count))) v))
-(text-value-fields counted)
-]}
-
-@; ===================================================================================================
-@section[#:tag "transactions"]{Changes and transactions}
-
-@defmodule[rackmac-kernel/transaction]
-
-A @deftech{change} says what is different, as data. A @deftech{transaction} is a change to one
-@tech{root}, made for one version of it, with who made it. Everything in this section is a pure
-function; @secref["store"] is where the running editor changes.
-
-@defidform[gen:change]{
-The generic interface of changes. @racket[change-apply] is required. The others have defaults, which
-are right for a change that replaces a whole value.
-
-@examples[#:eval ev
-(struct count-up (by)
-  #:transparent
-  #:methods gen:change
-  [(define (change-apply c t)
-     (values (tally (+ (tally-count t) (count-up-by c))) (count-up (- (count-up-by c)))))
-   (code:comment "adding means the same whatever was added in between")
-   (define (change-rebase c over) c)])
-(change-apply (count-up 2) (tally 1))
-]}
-
-@deftogether[(
-@defproc[(change? [v any/c]) boolean?]
-@defproc[(change-apply [c change?] [value any/c]) (values any/c change?)]
-@defproc[(change-rebase [c change?] [over change?]) (or/c #f change?)]
-@defproc[(change-merge [first change?] [then change?]) (or/c #f change?)]
-@defproc[(change-neutral? [c change?]) boolean?]
-@defproc[(change-map-selection [c change?] [selection any/c]) any/c]
-)]{
-@racket[change-apply] gives the new value and the change that undoes it. @racket[change-rebase] gives
-the same intention for a value that @racket[over] has changed, or @racket[#f] when there is none.
-@racket[change-merge] gives one change that does both. A neutral change moves nothing that another
-change refers to. @racket[change-map-selection] moves a selection past the change.
-
-@examples[#:eval ev
-(define typed (text-change '((4 4 "more "))))
-(define earlier (text-change '((0 0 ">> "))))
-(text-change-edits (change-rebase typed earlier))
-(change-rebase (count-up 1) (count-up 5))
-(change-neutral? typed)
-(define both (change-merge earlier (text-change '((3 3 "!")))))
-(define-values (merged _m) (change-apply both v))
-(text-value-string merged)
-(change-map-selection earlier (selection-cursor 2))
-(change? 5)
-]}
-
-@defproc[(change-sequence [changes (listof change?)]) change?]{
-One change that does each in turn; each is made for the value that those before it leave.
-
-@examples[#:eval ev
-(change-apply (change-sequence (list (count-up 1) (count-up 2))) (tally 0))
-]}
-
-@subsection{Changes to the workspace}
-
-@deftogether[(
-@defproc[(open-change [kind symbol?] [value any/c] [source (or/c #f complete-path?)]) change?]
-@defproc[(close-change [ref docref?]) change?]
-@defproc[(source-change [ref docref?] [source (or/c #f complete-path?)]) change?]
-@defproc[(saved-change [ref docref?] [version (or/c #f exact-nonnegative-integer?)]) change?]
-@defproc[(mode-change [target (or/c docref? view-id?)] [mode symbol?] [on? boolean?]) change?]
-)]{
-Opens a document, which gets the docref @racket[workspace-next-docref] says; closes one, with its
-views; names its file; marks a version of it as the saved one, or with @racket[#f] its content as work
-that is on no disk, as what is recovered after a crash is; and turns a mode on or off in a
-document or a view.
-
-@examples[#:eval ev
-(define (try w change)
-  (define-values (after _inverse)
-    (apply-transaction w (make-transaction 'workspace change #:base (workspace-version w))))
-  after)
-(define w1 (try (current-workspace) (open-change 'tally (tally 1) #f)))
-(define ref (last (treelist->list (workspace-order w1))))
-(workspace-ref w1 ref)
-(define w2 (try w1 (saved-change ref 0)))
-(document-modified? (workspace-document w2 ref))
-(define w3 (try w2 (source-change ref (string->path "/tmp/a.tally"))))
-(document-record-source (workspace-document w3 ref))
-(define w4 (try w3 (mode-change ref 'focus #t)))
-(document-record-modes (workspace-document w4 ref))
-(workspace-document (try w4 (close-change ref)) ref)
-]}
-
-@deftogether[(
-@defproc[(view-change [id view-id?] [state (or/c #f view-state?)]) change?]
-@defproc[(focus-change [id (or/c #f view-id?)]) change?]
-@defproc[(layout-change [layout any/c]) change?]
-@defproc[(message-change [m message?]) change?]
-)]{
-Sets or, with @racket[#f], removes a view; says which view has the focus; replaces the shell's layout;
-and adds a message for the person.
-
-@examples[#:eval ev
-(define w5 (try (try w1 (view-change 'side (make-view-state ref))) (focus-change 'side)))
-(workspace-focus w5)
-(workspace-layout (try w5 (layout-change '(columns main side))))
-(message-text (treelist-last (workspace-messages (try w5 (message-change (make-message "Done."))))))
-]}
-
-@subsection{Transactions}
-
-@deftogether[(
-@defproc[(make-transaction [root root?] [change change?] [#:base base exact-nonnegative-integer?]
-                           [#:label label (or/c #f string?) #f] [#:undoable? undoable? boolean? #t])
-         transaction?]
-@defstruct*[transaction ([root root?] [change change?] [base exact-nonnegative-integer?]
-                         [label (or/c #f string?)] [undoable? boolean?] [origin origin?])
-            #:omit-constructor]
-@defstruct*[origin ([owner owner?] [event (or/c #f 'person)] [command (or/c #f symbol?)]
-                    [run (or/c #f exact-nonnegative-integer?)])
-            #:omit-constructor]
-)]{
-@racket[base] is the version of the root that the change was made for. @racket[label] is what Undo
-calls the step. The origin says whose code made the transaction, in which command and run, and whether
-a person's key or click started it. It is read from the running program and cannot be given, and both
-structs are sealed, so no code can sign another's name.
-
-@examples[#:eval ev
-(define tx (make-transaction ref (count-up 1) #:base 0 #:label "Counting"))
-(transaction-label tx)
-(origin-owner (transaction-origin tx))
-]}
-
-@deftogether[(
-@defproc[(apply-transaction [w workspace?] [tx transaction?]) (values workspace? transaction?)]
-@defproc[(root-version [w workspace?] [root root?]) (or/c #f exact-nonnegative-integer?)]
-)]{
-Applies a transaction to a workspace that is a value, giving the new workspace and the inverse
-transaction. One made for another version raises @racket[exn:fail:kernel:stale?]. The version of a
-document that is not open is @racket[#f].
-
-@examples[#:eval ev
-(define-values (w6 back) (apply-transaction w1 tx))
-(workspace-ref w6 ref)
-(root-version w6 ref)
-(define-values (w7 _b) (apply-transaction w6 back))
-(workspace-ref w7 ref)
-(eval:error (apply-transaction w6 tx))
-]}
-
-@deftogether[(
-@defproc[(undo-transaction [w workspace?] [root root?]) (or/c #f transaction?)]
-@defproc[(redo-transaction [w workspace?] [root root?]) (or/c #f transaction?)]
-@defproc[(history-labels [w workspace?] [root root?]) (values (listof string?) (listof string?))]
-@defproc[(history? [v any/c]) boolean?]
-)]{
-The transaction that takes back the last undoable run of a root, or does it again; @racket[#f] when
-there is none. What a command does in one run is one step, and typing without a pause is joined.
-Changes made since by derived data are kept. @racket[history-labels] gives the steps that can be
-undone and redone, the next one first.
-
-@examples[#:eval ev
-(run-command 'shout (here) #:arguments '("? "))
-(history-labels (current-workspace) note)
-(task-commit! (undo-transaction (current-workspace) note))
-(history-labels (current-workspace) note)
-(task-commit! (redo-transaction (current-workspace) note))
-(words)
-(history? (document-record-history (workspace-document (current-workspace) note)))
-]}
-
-@; ===================================================================================================
-@section[#:tag "store"]{The store}
-
-@defmodule[rackmac-kernel/store]
-
-The @deftech{store} holds the running editor's one workspace. It changes only through one stream of
-commits, on the loop's thread, that anyone may read and listen to.
-
-@defproc[(current-workspace) workspace?]{
-The workspace as it is now. It is a value: what is read from it stays as it was.
-
-@examples[#:eval ev
-(workspace? (current-workspace))
-]}
-
-@defproc[(commit! [transactions (or/c transaction? (listof transaction?))])
-         (or/c 'committed 'stale 'gone)]{
-Commits from inside a running command, or from a listener. Most commands return their transactions
-instead, which commits them together at the end. A list is committed whole or not at all. A
-transaction made for an older version is rebased over what came between, when that is possible, and is
-@racket['stale] when it is not; @racket['gone] says that the document is closed. Background work uses
-@racket[task-commit!].
-
-@examples[#:eval ev
-(define-command (count-to-three)
-  #:title "Count to three" #:help "Writes three numbers, showing each."
-  (for ([n '("1 " "2 " "3 ")])
-    (commit! (make-transaction (context-document ctx) (text-change (list (list 0 0 n)))
-                               #:base (root-version (current-workspace) (context-document ctx))))))
-(run-command 'count-to-three (here))
-(words)
-(code:comment "one run is one step of Undo")
-(task-commit! (undo-transaction (current-workspace) note))
-(words)
-]}
-
-@defproc[(store-evt [version exact-nonnegative-integer?]) evt?]{
-An event that is ready when the workspace's version is past @racket[version], and gives the workspace.
-
-@examples[#:eval ev
-(define old (workspace-version (current-workspace)))
-(sync/timeout 0 (store-evt old))
-(task-commit! (redo-transaction (current-workspace) note))
-(workspace? (sync/timeout 0 (store-evt old)))
-]}
-
-@deftogether[(
-@defstruct*[commit ([seq exact-nonnegative-integer?] [transaction transaction?] [inverse transaction?]
-                    [before workspace?] [after workspace?] [time real?])
-            #:omit-constructor]
-@defproc[(recent-commits [n exact-nonnegative-integer?]) (listof commit?)]
-)]{
-One change of the workspace, as listeners are told of it, and the latest ones, newest first. The
-setting @racketvalfont{kernel.commit-log-size} says how many are kept.
-
-@examples[#:eval ev
-(define latest (first (recent-commits 1)))
-(transaction-root (commit-transaction latest))
-(- (workspace-version (commit-after latest)) (workspace-version (commit-before latest)))
+message-limit
 ]}
 
 @; ===================================================================================================
@@ -596,7 +317,7 @@ raise: a value whose method fails is shown as a stand-in (see @racket[stand-in-t
 What @racket[present-text] gives: a string, or a rope for a value that is long; and either as a string.
 
 @examples[#:eval ev
-(presented-text->string (present-text (make-text-value "a rope")))
+(presented-text->string (present-text (text "a rope")))
 ((flat-contract-predicate presented-text/c) "a string")
 ]}
 
@@ -617,9 +338,15 @@ For a value that can be edited as text: the value that @racket[text], an edited 
 for, or what is wrong with it and where.
 
 @examples[#:eval ev
-(define settings (workspace-ref (current-workspace) settings-docref))
-(map setting-line-name (settings-lines (text->value settings "(rackmac-settings 1 (wrap #t))")))
-(map text-problem-message (text->value settings "(rackmac-settings 1 (wrap #t)"))
+(struct age (years)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-text a) (number->string (age-years a)))
+   (define (text->value a text)
+     (define n (string->number text))
+     (if n (age n) (list (text-problem 0 (string-length text) "not a number"))))])
+(text->value (age 3) "4")
+(map text-problem-message (text->value (age 3) "four"))
 (text-problem 0 4 "not a number")
 ]}
 
@@ -655,29 +382,32 @@ way down from it, as @racket[present-key] gives them.
 ]}
 
 @deftogether[(
-@defproc[(present-root [w workspace?] [ref docref?] [#:type type (or/c #f symbol?) 'document])
+@defproc[(present-root [w workspace?] [ref document-number?] [#:type type (or/c #f symbol?) 'document])
          (or/c #f presented?)]
 @defproc[(resolve-address [w workspace?] [a address?]) any/c]
 @defproc[(refresh-presented [w workspace?] [p presented?]) (or/c #f presented?)]
+@defproc[(root-version [w workspace?] [root root?]) (or/c #f exact-nonnegative-integer?)]
 )]{
 An open document as something on screen; the value that is at an address now, or @racket[#f]; and a
 presented value brought up to date, or @racket[#f] when it is gone. A value whose address no document
-holds, such as a search result, stays as it is.
+holds, such as a search result, stays as it is. The version of a document that is not open is @racket[#f].
 
 @examples[#:eval ev
 (define shown (present-root (current-workspace) note))
 (presented-type shown)
 (run-command 'shout (here) #:arguments '("# "))
 (define now (refresh-presented (current-workspace) shown))
-(text-value-string (document-record-value (presented-value now)))
-(text-value? (resolve-address (current-workspace) (address note '())))
+(present-text (document-record-value (presented-value now)))
+(document-record? (resolve-address (current-workspace) (address note '())))
+(root-version (current-workspace) note)
+(root-version (current-workspace) 1000)
 ]}
 
 @deftogether[(
 @defstruct*[subject ([focus (or/c #f presented?)] [selection (listof presented?)]
                      [range (or/c #f text-range?)])]
 @defthing[no-subject subject?]
-@defstruct*[text-range ([ref docref?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])]
+@defstruct*[text-range ([ref document-number?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])]
 )]{
 What a command is about: the thing in focus, the things selected, and the text selected, any of which
 may be missing.
@@ -930,20 +660,23 @@ of another entry, which its key names; its value is given the procedure and give
 @deftogether[(
 @defstruct*[service-slot ([name symbol?] [contract contract?] [default any/c]
                           [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
-                          [operations (hash/c symbol? operation?)] [cell any/c])
+                          [operations (hash/c symbol? operation?)] [cell any/c]
+                          [follows (or/c #f symbol?)])
             #:omit-constructor]
 @defproc[(make-service-slot [name symbol?] [contract contract?] [default any/c] [#:doc doc string?]
                             [#:deadline deadline (and/c real? positive?) 20]
                             [#:scopes scopes (listof symbol?) '(everywhere)]
                             [#:operations operations (hash/c symbol? operation?) (hasheq)]
                             [#:cell-form form (or/c #f 'any 'list 'vector 'treelist 'hash 'string 'symbol 'number 'boolean) #f]
-                            [#:cell-value value any/c #f])
+                            [#:cell-value value any/c #f]
+                            [#:follows follows (or/c #f symbol?) #f])
          service-slot?]
 @defstruct*[operation ([needs (or/c #f 'anyone request?)] [kept? boolean?])]
 @defstruct*[provider ([name symbol?] [implementation any/c] [title string?] [cell-grant any/c])
             #:omit-constructor]
 @defproc[(make-provider [name symbol?] [implementation any/c] [title string?]) provider?]
 @defproc[(service-ref [name symbol?] [chain scope-chain?]) any/c]
+@defproc[(call-service [name symbol?] [operation symbol?] [argument any/c] ...) any]
 )]{
 A @deftech{service} is one procedure, or a hash of them by operation, that can be replaced as a whole. A slot declares it, with a
 contract and the provider that is always there; others are offered as entries of the kind
@@ -955,6 +688,9 @@ default, and after three failures it is set aside. A part offers a provider only
 An @racket[operation] says what a part must have been given to call it: @racket[(call (service _name))] when
 @racket[needs] is @racket[#f]. @racket[kept?] is false for an operation that only reads.
 
+@racket[service-ref] gives the implementation that applies in a chain. @racket[call-service] asks a service that is the same
+everywhere for one of its operations.
+
 @examples[#:eval ev
 (register! 'service-slot 'spell
            (make-service-slot 'spell (-> string? boolean?) (lambda (word) #t) #:deadline 100
@@ -964,11 +700,11 @@ An @racket[operation] says what a part must have been given to call it: @racket[
 (register! 'service 'spell
            (make-provider 'strict (lambda (word) (equal? word "word")) "Strict"))
 ((service-ref 'spell (context-scope (here))) "wrod")
-(task-commit! (make-transaction settings-docref (setting-change 'services.spell 'strict)
-                                #:base (root-version (current-workspace) settings-docref)))
+(call-service 'settings 'set 'services.spell 'strict #f)
 ((service-ref 'spell (context-scope (here))) "wrod")
 (service-slot-doc (entry-value (registry-lookup 'service-slot 'clock)))
 (operation-kept? (operation 'anyone #f))
+(snapshot-kind (call-service 'documents 'read note))
 ]}
 
 @deftogether[(
@@ -982,9 +718,12 @@ An @racket[operation] says what a part must have been given to call it: @racket[
 A service with a @racket[_cell-form] keeps its value in the kernel, so the value stays while the part that
 provides the service is replaced. It has one provider, which the kernel appoints; there is no default, and a
 failure goes to the caller. The part must offer the service and hold the grant to provide it. On trial, the
-value from before and the calls from then on are kept: @racket[accept-provider!] drops them, and
+value from before and the calls from then on, those of operations that are @racket[kept?], are kept: @racket[accept-provider!] drops them, and
 @racket[restore-provider!] gives the service back to an earlier provider, which plays the calls again from the
 value of before. It gives the calls that no longer fit; the trial goes on until @racket[accept-provider!].
+
+A service that @racket[follows] another was made from the other's value, as the undo steps were from the documents: when the
+other goes back to an earlier value, this one does too.
 
 @racket[ship-provider!] says how Rackmac's own provider is loaded: @racket[load] gives its owner, and @racket[part] is its name.
 When a service is called and nobody provides it, because the part was ended or none was loaded yet, that provider is loaded and
@@ -1045,7 +784,7 @@ given the value: after a trial the one from before, with the calls played again,
 What went wrong, and in whose code, newest first. The service @racketidfont{reporter} is told of each.
 
 @examples[#:eval ev
-(define failing (register! 'commit-listener 'failing (lambda (c) (error "no idea"))))
+(define failing (register! 'change-listener 'failing (lambda (commit) (error "no idea"))))
 (run-command 'shout (here) #:arguments '("+"))
 (define latest-report (first (recent-reports 1)))
 (report-level latest-report)
@@ -1070,7 +809,7 @@ shipped ones and the kernel; and then the newest.
 @defproc[(in-folder [folder path-string?] [#:kind kind (or/c #f symbol?) #f]) scope?]
 @defproc[(in-kind [kind symbol?]) scope?]
 @defproc[(in-mode [mode symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]
-@defproc[(in-document [ref docref?]) scope?]
+@defproc[(in-document [ref document-number?]) scope?]
 @defproc[(in-region [region symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]
 )]{
 The scopes, widest first. With @racket[#:kind] a scope is limited to documents of that kind, and wins
@@ -1110,7 +849,7 @@ The entry that applies; every entry of the key that applies, best first; and eve
 that applies, whatever its key.
 
 @examples[#:eval ev
-(register! 'key-binding (key-chord "F5") (invocation-template 'count-to-three '()))
+(register! 'key-binding (key-chord "F5") (invocation-template 'shout '("?")))
 (register! 'key-binding (key-chord "F5") (invocation-template 'shout '("!")) #:scope (in-kind 'text))
 (code:comment "made before these were registered, the chain does not know them")
 (resolve 'key-binding (key-chord "F5") chain)
@@ -1152,8 +891,9 @@ entries the scope @racket[(in-mode name)].
 @defproc[(setting-ref [name symbol?] [chain scope-chain?]) any/c]
 )]{
 Something a person can set, registered as a @racket['setting], and its value in a chain. Values come
-from the person's settings, from entries of the kind @racket['setting-value], and last the default. A
-line of the person's that the contract refuses is reported and passed over.
+from the lines of the service @racketidfont{settings}, which keeps what the person has set; then from entries of the kind
+@racket['setting-value]; and last the default. A line of the person's that the contract refuses is reported and passed
+over.
 
 @examples[#:eval ev
 (define width (make-setting-spec 'width exact-positive-integer? 80 #:doc "Characters in a line."))
@@ -1162,40 +902,10 @@ line of the person's that the contract refuses is reported and passed over.
 (setting-ref 'width (context-scope (here)))
 (setting-ref 'width (root-scope-chain (current-workspace) (current-registry) 'workspace))
 (setting-spec-default width)
-]}
-
-@deftogether[(
-@defproc[(setting-change [name symbol?] [value any/c] [#:scope scope scope? everywhere]) change?]
-@defproc[(setting-removal [name symbol?] [#:scope scope scope? everywhere]) change?]
-)]{
-Changes to the document @racket[settings-docref]: set a line of the person's settings, or remove it.
-
-@examples[#:eval ev
-(define (change-settings! change)
-  (task-commit! (make-transaction settings-docref change
-                                  #:base (root-version (current-workspace) settings-docref))))
-(change-settings! (setting-change 'width 60 #:scope (in-kind 'text)))
+(call-service 'settings 'set 'width 60 '(in-kind text))
 (setting-ref 'width (context-scope (here)))
-(change-settings! (setting-removal 'width #:scope (in-kind 'text)))
+(call-service 'settings 'remove 'width '(in-kind text))
 (setting-ref 'width (context-scope (here)))
-]}
-
-@deftogether[(
-@defidform[gen:settings]
-@defproc[(settings? [v any/c]) boolean?]
-@defproc[(settings-lines [s settings?]) (listof setting-line?)]
-@defstruct*[setting-line ([name symbol?] [value any/c] [scope scope?]
-                          [line (or/c #f exact-positive-integer?)])]
-)]{
-What the kernel needs of a value that holds a person's settings, whatever its file looks like: its
-lines. A later line wins over an earlier one for the same scope.
-
-@examples[#:eval ev
-(struct my-settings (lines)
-  #:methods gen:settings [(define (settings-lines s) (my-settings-lines s))])
-(define mine (my-settings (list (setting-line 'width 60 everywhere 1))))
-(settings? mine)
-(map setting-line-value (settings-lines mine))
 ]}
 
 @subsection{Keys}
@@ -1227,7 +937,7 @@ a Mac and Control elsewhere. Two spellings of one chord are equal.
 
 A @deftech{command} is something a person can do. It declares what it needs, by
 @tech{presentation type}, so that a menu, a palette, a key and a script all run it in the same way, and
-it returns the changes it wants made.
+it changes documents through the service @racketidfont{documents}.
 
 @defform[(define-command (name argument ...) #:title title #:help help option ... body ...+)
          #:grammar [(argument [arg-id type argument-option ...])
@@ -1239,8 +949,8 @@ it returns the changes it wants made.
                       [default (-> context? any/c)] [applies (-> context? any/c)]
                       [repeatable? boolean?] [scope scope?])]{
 Registers a command and binds @racket[name] to a procedure that runs its body inside a running command:
-@racket[(name ctx arg ...)]. In the body, @racketidfont{ctx} is the @racket[context]. The body gives a
-transaction, an invocation to run next, a list of them, or nothing.
+@racket[(name ctx arg ...)]. In the body, @racketidfont{ctx} is the @racket[context]. The body gives an
+invocation to run next, a list of them, or nothing.
 
 An argument marked @racket[#:from-subject] is taken from what is selected or in focus, when that fits.
 @racket[#:many] takes a list. An argument that is not given, not optional and not in the subject is
@@ -1250,10 +960,11 @@ greyed out.
 @examples[#:eval ev
 (define-command (cut-range [range text-range-type #:from-subject])
   #:title "Cut out" #:help "Removes the selected text."
-  #:applies (lambda (ctx) (text-value? (context-value ctx)))
-  (make-transaction (text-range-ref range)
-                    (text-change (list (list (text-range-from range) (text-range-to range) "")))
-                    #:base (document-record-version (context-record ctx))))
+  #:applies (lambda (ctx) (document? (context-value ctx)))
+  (call-service 'documents 'commit-one (text-range-ref range) (document-record-version (context-record ctx))
+                (text-change (context-value ctx) (list (list (text-range-from range) (text-range-to range) "")))
+                (hasheq 'label "Cut out"))
+  (void))
 (words)
 (run-command 'cut-range
              (make-context (current-workspace) #:view 'main
@@ -1320,7 +1031,7 @@ comes first.
                        [#:subject subject subject? no-subject] [#:source source symbol? 'script]
                        [#:extend? extend? boolean? #f])
          context?]
-@defstruct*[context ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f docref?)]
+@defstruct*[context ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f document-number?)]
                      [subject subject?] [scope scope-chain?]
                      [source (or/c 'key 'menu 'palette 'toolbar 'context-menu 'script 'replay 'follow-up)]
                      [extend? boolean?] [caller symbol?]
@@ -1349,23 +1060,24 @@ Everything a command is told, as a value: there is no current document or curren
 @defproc[(context-refresh [ctx context?]) context?]
 )]{
 The document's record and value; a setting where the caret is; where an argument that came from the
-screen lives; and the same context over the workspace as it is now, for a command that has committed
+screen lives; and the same context over the workspace as it is now, for a command that has changed something
 and goes on.
 
 @examples[#:eval ev
 (document-record? (context-record ctx))
-(text-value? (context-value ctx))
+(document? (context-value ctx))
 (context-setting ctx 'width)
+(define shown-at #f)
 (define-command (duplicate [d document-type #:from-subject])
   #:title "Duplicate" #:help "Opens another document with the same text."
-  (make-transaction 'workspace (open-change (document-record-kind d) (document-record-value d) #f)
-                    #:base (workspace-version (context-workspace ctx)) 
-                    #:label (if (context-argument-address ctx 'd) "Duplicate the one shown" "Duplicate")))
+  (set! shown-at (context-argument-address ctx 'd))
+  (call-service 'documents 'open (document-record-kind d) (document-record-value d))
+  (void))
 (run-command 'duplicate
              (make-context (current-workspace) #:view 'main
                            #:subject (subject (present-root (current-workspace) note) '() #f)))
-(transaction-label (commit-transaction (first (recent-commits 1))))
-(eq? (context-workspace (context-refresh ctx)) (current-workspace))
+(equal? (address-root shown-at) note)
+(= (workspace-version (context-workspace (context-refresh ctx))) (workspace-version (current-workspace)))
 ]}
 
 @deftogether[(
@@ -1431,7 +1143,7 @@ step
 @defmodule[rackmac-kernel/hook]
 
 A @deftech{hook} is a named moment that is not a change to a document. (To hear of changes, register a
-@racket['commit-listener].) The kernel has @racketidfont{before-command}, given an
+@racket['change-listener]; to change or refuse them before they are made, a @racket['change-filter].) The kernel has @racketidfont{before-command}, given an
 @racket[invocation]; @racketidfont{after-command}, given a @racket[run]; and
 @racketidfont{kernel-started}.
 
@@ -1496,8 +1208,8 @@ do. Code cannot choose whom it runs as.
 @defproc[(turned-off? [id symbol?]) boolean?]
 @defproc[(turn-on! [id symbol?]) void?]
 )]{
-The owners that are loaded; what one has registered; taking one away, with its entries, its threads and
-its fields in documents; and whether a part was turned off because it failed too often, which lasts until it
+The owners that are loaded; what one has registered; taking one away, with its entries and
+its threads; and whether a part was turned off because it failed too often, which lasts until it
 is turned on again.
 
 @examples[#:eval ev
@@ -1575,21 +1287,19 @@ the one that an owner was given, and says whether it had it. No part may call th
 
 @deftogether[(
 @defproc[(exn:fail:kernel? [v any/c]) boolean?]
-@defproc[(exn:fail:kernel:stale? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:unknown? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:refused? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:owner? [v any/c]) boolean?]
 @defproc[(exn:fail:kernel:owner-owner [e exn:fail:kernel:owner?]) owner?]
 @defproc[(exn:fail:kernel:owner-cause [e exn:fail:kernel:owner?]) any/c]
 )]{
-The kernel's exceptions, all kinds of the first: a change made for another version; no such entry; not
+The kernel's exceptions, all kinds of the first: no such entry; not
 allowed; and a part's code that failed, with whose it was and what it raised.
 
 @examples[#:eval ev
 (define (caught thunk) (with-handlers ([exn:fail? values]) (thunk)))
 (exn:fail:kernel:unknown? (caught (lambda () (run-command 'no-such-command (here)))))
 (exn:fail:kernel:refused? (caught (lambda () (unload-owner! (current-owner)))))
-(exn:fail:kernel:stale? (caught (lambda () (apply-transaction w6 tx))))
 (exn:fail:kernel? (caught (lambda () (car '()))))
 (define plain (caught (lambda () (car '()))))
 (exn:fail:kernel:owner? plain)
@@ -1613,15 +1323,14 @@ its own, from a snapshot of the workspace.
                  [#:key key (or/c #f key-chord?) #f])
          void?]
 )]{
-Runs a command and waits until it and those it asked for next have ended, or only queues it. A command
-that raises, or is stopped, leaves nothing of what it did. @racket[run-command] raises what the command
+Runs a command and waits until it and those it asked for next have ended, or only queues it. What a command that
+raises, or is stopped, did to documents is taken back. @racket[run-command] raises what the command
 raised; it cannot be used inside a command, which calls the other command's procedure or returns an
 invocation.
 
 @examples[#:eval ev
 (define-command (half-way) #:title "Half way" #:help "Fails after a change."
-  (commit! (make-transaction (context-document ctx) (text-change '((0 0 "lost")))
-                             #:base (document-record-version (context-record ctx))))
+  (shout ctx "lost")
   (error "something broke"))
 (define before-it (words))
 (eval:error (run-command 'half-way (here)))
@@ -1632,8 +1341,8 @@ invocation.
 ]}
 
 @defproc[(stop!) void?]{
-Stops the command that is running, whatever it is doing, with its background work, and puts back what it
-changed. What is queued behind it still runs. It does nothing when no command runs.
+Stops the command that is running, whatever it is doing, with its background work, and takes back what it
+changed in documents. What is queued behind it still runs. It does nothing when no command runs.
 
 @examples[#:eval ev
 (define-command (for-ever) #:title "For ever" #:help "Never ends." (let loop () (loop)))
@@ -1659,8 +1368,7 @@ that the calling code is in.
 ]}
 
 @defproc[(start-kernel!) void?]{
-Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-started}, once, and
-starts computing @tech{derived values}.
+Says that everything to be loaded is loaded: runs the hook @racketidfont{kernel-started}.
 
 @examples[#:eval ev
 (start-kernel!)
@@ -1673,8 +1381,6 @@ starts computing @tech{derived values}.
 @defproc[(schedule-after [milliseconds exact-nonnegative-integer?] [work (-> any)]
                          [#:name name symbol? _inferred])
          task?]
-@defproc[(task-commit! [transactions (or/c transaction? (listof transaction?))])
-         (or/c 'committed 'stale 'gone)]
 @defproc[(task-done-evt [t task?]) evt?]
 @defproc[(task-cancel! [t task?]) void?]
 @defproc[(task? [v any/c]) boolean?]
@@ -1682,54 +1388,24 @@ starts computing @tech{derived values}.
 )]{
 Runs a procedure in the background, on a snapshot of the workspace or after a time. It belongs to who
 started it, and ends with them, with the command it was started from if that is stopped, or when it is
-cancelled. It commits with @racket[task-commit!], which waits for the loop; the answer
-@racket['stale] means that the document moved on in a way the change cannot follow.
+cancelled. To change a document it asks the service @racketidfont{documents}, as a command does, with the version it read:
+the change is moved past what came between, and the answer is @racket[#f] when that is not possible.
 
 A task loads no module: require what it uses in a module of its owner's, not lazily in the task. Racket
 does not guard loading between threads, so a module first needed in the background can be seen half made. One
 that is loaded there anyway is reported by name.
 
 @examples[#:eval ev
+(define size #f)
 (define t
   (spawn-task #:name 'measure
-              (lambda (w)
-                (define n (text-value-length (workspace-ref w note)))
-                (task-commit! (make-transaction note (text-change '() #:effects (list (set-field 'size n)))
-                                                #:base (root-version w note) #:undoable? #f)))))
+              (lambda (w) (set! size (string-length (presented-text->string (present-text (workspace-ref w note))))))))
 (task-name t)
 (task? (sync (task-done-evt t)))
-(text-value-field (workspace-ref (current-workspace) note) 'size)
+(= size (string-length (words)))
 (define later (schedule-after 60000 void))
 (task-cancel! later)
 (task? (sync/timeout 1 (task-done-evt later)))
-]}
-
-@deftogether[(
-@defform[(define-derived name #:compute compute option ...)
-         #:grammar [(option (code:line #:kind kind) (code:line #:field field)
-                            (code:line #:debounce milliseconds) (code:line #:doc doc))]
-         #:contracts ([compute (or/c (-> any/c any/c) (list/c module-path? symbol?))]
-                      [kind symbol?] [field symbol?] [milliseconds exact-nonnegative-integer?]
-                      [doc string?])]
-@defstruct*[derived-spec ([name symbol?] [kind symbol?] [compute any/c] [field symbol?]
-                          [debounce exact-nonnegative-integer?])
-            #:omit-constructor]
-)]{
-A @deftech{derived value}: computed from each text document of a kind in the background, whenever its
-content changes, and kept in a field of its value. It is not a step of Undo, and does not make the
-document unsaved. With a module and the name of its function, it is computed in a place.
-
-@examples[#:eval ev
-(define-derived lines
-  #:compute (lambda (v) (length (regexp-match* #rx"\n" (text-value-string v))))
-  #:debounce 0)
-(derived-spec-field lines)
-(define (wait-for name)
-  (let loop ()
-    (define w (current-workspace))
-    (or (text-value-field (workspace-ref w note) name)
-        (begin (sync (store-evt (workspace-version w))) (loop)))))
-(wait-for 'lines)
 ]}
 
 @defproc[(place-apply [module (or/c module-path? path?)] [function symbol?] [message place-message-allowed?])
@@ -1873,9 +1549,7 @@ given and the others that were approved, and gives a question for each that was 
 loaded, whoever asks.
 
 @examples[#:eval ev
-(define home-folder (make-temporary-directory))
-(make-directory (build-path home-folder "shipped"))
-(set-kernel-home! #:file (build-path home-folder "kernel.rktd") #:shipped (build-path home-folder "shipped"))
+(eval:alts (set-kernel-home! #:file (build-path home-folder "kernel.rktd") #:shipped shipped) (void))
 (safe-mode?)
 (define-values (loaded to-ask) (load-parts! '() #:person (list asking)))
 (map question-part to-ask)

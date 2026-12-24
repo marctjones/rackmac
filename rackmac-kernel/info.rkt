@@ -9,6 +9,6 @@
 ;; The benchmarks are run by hand.
 (define compile-omit-paths '("bench"))
 (define test-omit-paths '("bench" "scribblings"))
-(define pkg-desc "Rackmac's kernel: values, transactions, presentations, commands, the registry, scope, layers of trust and time, with no GUI")
+(define pkg-desc "Rackmac's kernel: values, presentations, services, commands, the registry, scope, layers of trust and time, with no GUI")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

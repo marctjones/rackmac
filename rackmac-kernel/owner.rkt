@@ -32,7 +32,6 @@
   [rename take-back-now! take-back-grant! (-> owner? known-request? boolean?)]
   [rename known-request? request? (-> any/c boolean?)]
   [exn:fail:kernel? (-> any/c boolean?)]
-  [exn:fail:kernel:stale? (-> any/c boolean?)]
   [exn:fail:kernel:unknown? (-> any/c boolean?)]
   [exn:fail:kernel:refused? (-> any/c boolean?)]
   [exn:fail:kernel:owner? (-> any/c boolean?)]
