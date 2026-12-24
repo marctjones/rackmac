@@ -181,7 +181,7 @@
 
 (test-case "a picture opens to fit, and the commands zoom it"
   (define view (opened "IMG_1.PNG" wide))
-  (check-true (shown-picture? (computed view 'picture-shown)))
+  (check-true (shown-picture? (second (computed view 'picture-shown))))
   (define el (shown picture-view?))
   (check-room el)
   (check-eq? (focused) el)
@@ -201,7 +201,7 @@
 
 (test-case "a damaged picture gets a sentence"
   (define view (opened "damaged.png" (subbytes wide 0 40)))
-  (check-true (string? (computed view 'picture-shown)))
+  (check-true (string? (second (computed view 'picture-shown))))
   (check-true (says? #rx"damaged"))
   (close-all!))
 

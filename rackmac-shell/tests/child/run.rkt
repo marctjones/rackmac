@@ -6,7 +6,10 @@
   (require "../support.rkt" racket/file racket/list racket/port
            (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek)
            (only-in "../../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
-           "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../launch.rkt" "../../parts.rkt" "../../window.rkt")
+           "../../../rackmac-kernel/main.rkt"
+           (only-in "../../../rally/test.rkt" click! find)
+           "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../entries.rkt" panel-item-cells panel-item-children)
+           "../../panel.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])
@@ -14,9 +17,9 @@
     (flush-output out)
     (sync (read-line-evt in))
     (exit 0))
-  (define (edit! path)
+  (define (edit! path [change! (lambda (view) (type! view "new and "))])
     (define view (open-file! path))
-    (type! view "new and ")
+    (change! view)
     (until "a recovery copy" (lambda () (signal-peek (document-kept (file-of view)))))
     view)
   ;; Saves until the disk is asked to keep what the predicate is true of: the content, or the folder once the file is in its place.
@@ -28,6 +31,7 @@
 
   (case (first arguments)
     [("edit") (start-shell!) (for-each edit! (rest arguments)) (ready!)]
+    [("turn") (start-shell!) (edit! (second arguments) (lambda (view) (run! view 'turn-picture-right))) (ready!)]     ; a picture
     [("save-content") (start-shell!) (save-until! output-port? (second arguments))]
     [("save-folder") (start-shell!) (save-until! path? (second arguments))]
     ;; the folder of a part that provides the documents, and a file
@@ -51,6 +55,40 @@
                    (let ([kept (file->string settings)])
                      ;; the session is the only setting with places in it; the recent files are bytes
                      (for/and ([name (in-list (rest arguments))]) (regexp-match? (regexp-quote (format "~s" name)) (regexp-replace* #rx"#\"[^\"]*\"" kept "")))))))
+     (ready!)]
+    ;; adds a folder of notes, or says what is listed of those that a run before added
+    [("add-notes")
+     (void (start! #:safe? #f))
+     (choosing (string->path (second arguments)) (run! #f 'add-notes-folder))
+     (define settings (build-path (app-dirs-config (folders)) "settings.rktd"))
+     (until "the folder on the disk"
+            (lambda () (and (file-exists? settings) (regexp-match? (regexp-quote (second arguments)) (file->string settings)))))
+     (ready!)]
+    [("notes")
+     (void (start! #:safe? #f))
+     (define (rows)
+       (let titles ([items ((panel-content (panel-named 'folders)) (make-context (current-workspace) #:source 'menu))])
+         (append* (for/list ([i (in-list items)]) (append (panel-item-cells i) (titles (panel-item-children i)))))))
+     (until "the notes" (lambda () (pair? (rows))))
+     (ready! (rows))]
+    ;; starts in safe mode, or not, and says how the person's parts stand, and what was reported
+    [("parts")
+     (void (start! #:safe? (equal? (second arguments) "safe")))
+     (ready! (list (safe-mode?)
+                   (map own-part-state (own-parts))
+                   (map report-message (filter (lambda (r) (memq (report-level r) '(error load-failed))) (recent-reports 200)))))]
+    ;; puts the part in the folder with the person's, and allows it
+    [("allow-part")
+     (void (start! #:safe? #f))
+     (define its (build-path (parts-folder) "theirs"))
+     (make-directory* (parts-folder))
+     (copy-directory/files (second arguments) its)
+     (started! (open-shell!))
+     (load-with-approval! its #:owner (open-shell!))
+     (until "the question" asking-window)
+     (click! (find (asking-window) #:role 'button #:name "Allow and Turn On"))
+     (until "it to be on" (lambda () (pair? (approvals-now))))
+     (until "the start to be done" (lambda () (not (file-exists? (build-path (app-dirs-data (folders)) "starting")))))
      (ready!)]
     ;; starts again, and says whether in safe mode, which files are open, and what is recovered
     [("again")

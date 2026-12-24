@@ -42,7 +42,7 @@
     (close-all!)))
 
 (test-case "a file that is not UTF-8 is refused, opens no tab and stays as it is"
-  (for ([(name content) (in-hash (hash "latin.txt" #"caf\351\n" "utf-16.txt" #"\377\376h\0i\0" "photo.png" #"\211PNG\r\n\32\n\0\0\0\rIHDR\377"))])
+  (for ([(name content) (in-hash (hash "latin.txt" #"caf\351\n" "utf-16.txt" #"\377\376h\0i\0" "photo.data" #"\211PNG\r\n\32\n\0\0\0\rIHDR\377"))])
     (define path (put! name content))
     (check-false (answering "OK" (open-file! path)) name)
     (check-equal? asked (cannot-open name))

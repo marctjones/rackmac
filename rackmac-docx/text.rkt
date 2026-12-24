@@ -22,13 +22,14 @@
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
 ;;   word-break                       'page, on one U+000C
+;; On all of a document whose changes are to be tracked: word-tracking, #t.
 ;; On a paragraph's break:
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
 ;;   list-level                       from 1, on one that has a number or a bullet
 ;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
 ;;   word-paragraph                   which one of the file's it is, or 'new for one made since. A break without it ends what write.rkt cannot
 ;;                                    change: what is in a content control or in a table in a cell, has a content control in it, or part of a field; and all of a
-;;                                    document that is signed or restricted, or whose changes are to be tracked
+;;                                    document that is signed or restricted
 ;;   word-style                       the style's id
 ;;   word-spacing                     (list before after), twips or #f: the space round it that was chosen by hand since the file was read. The reader never says it
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
@@ -249,7 +250,11 @@
 
 ;; ---- the document ------------------------------------------------------------------------------------
 
-(define (docx->text d) (read-text (with-a-paragraph d) #t))
+(define (docx->text d)
+  (define t (read-text (with-a-paragraph d) #t))
+  (if (protection-track-revisions? (docx-protection d))
+      (struct-copy word-text t [settings (cons (list 0 (string-length (word-text-string t)) 'word-tracking #t) (word-text-settings t))])
+      t))
 ;; Some programs write a body with nothing in it. It is read, and written to (write.rkt), as one with an empty paragraph, or there would be
 ;; nowhere to type.
 (define (with-a-paragraph d)
@@ -266,7 +271,7 @@
 (define (read-text d next?)
   (define f (docx-formatting d))
   (define guarded (docx-protection d))
-  (define guarded? (or (protection-signed? guarded) (protection-enforced? guarded) (protection-track-revisions? guarded)))
+  (define guarded? (or (protection-signed? guarded) (protection-enforced? guarded)))
   (define table-numbers (if guarded? (hasheq) (numbered-tables (docx-body d))))
   (define own
     (if guarded?
@@ -412,7 +417,7 @@
             (set! fields (cons (field 'code "") fields))]
            [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
            [("end") (if (pair? fields) (set! fields (rest fields)) (set! whole? #f))])]
-        [(w:instrText)
+        [(w:instrText w:delInstrText)
          (when (and (pair? fields) (eq? (field-phase (first fields)) 'code))
            (set-field-code! (first fields) (string-append (field-code (first fields)) (x-text e))))]
         [(w:commentReference)
