@@ -2,7 +2,7 @@
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
 (require racket/list rackmac/documents rackmac/sheets rackmac/shell)
-(provide add-sheet-commands! add-workbook-commands!)
+(provide add-sheet-commands! add-workbook-commands! add-reading-commands!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
 ;; are, as in a CSV file, where nothing else says it.
@@ -12,7 +12,7 @@
              (make-command 'change-sheet (lambda (ctx change label) (commit! ctx (car change) (cadr change) label)) #:title "Change Cells" #:help "Changes the table as it was typed or pasted."
                            #:arguments (list (make-argument 'change value-type) (make-argument 'label string-type)))
              #:scope here)
-  (register! 'menu 'sheet-table (menu-title "T&able" 27) #:scope here)
+  (add-reading-commands! here)
 
   ;; change: (sheet area) -> a change, or #f for nothing to do
   (define (add! name title help label change menu group order #:keys [keys #f])
@@ -43,14 +43,6 @@
   (add! 'sheet-sort-up "&Sort A to Z" "Puts the rows in order by the chosen column, the smallest first." "Sort" (sort-by #f) 'sheet-table 30 10)
   (add! 'sheet-sort-down "Sort &Z to A" "Puts the rows in order by the chosen column, the largest first." "Sort" (sort-by #t) 'sheet-table 30 20)
   (add-of-pane! 'sheet-sort "Sort by Se&veral Columns\u2026" "Puts the rows in order by one column, and then by others." 'sheet-table 30 30)
-  (add-of-pane! 'sheet-filter "&Filter\u2026" "Shows only the rows that meet conditions." 'sheet-table 40 10)
-  (add-of-pane! 'sheet-clear-filter "Clear F&ilter" "Shows all rows again." 'sheet-table 40 20)
-  (register! 'command 'sheet-save-shown
-             (make-command 'sheet-save-shown (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx))))))
-                           #:title "Save S&hown Rows As\u2026" #:help "Saves the rows that the filter shows as a new CSV file."
-                           #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
-             #:scope here)
-  (register! 'menu-item 'sheet-save-shown (menu-item 'sheet-save-shown 'sheet-table 40 30) #:scope here)
   (add-of-pane! 'sheet-repeated-rows "Remove D&uplicate Rows" "Takes away the rows that are the same as one above them, and says how many." 'sheet-table 50 10)
   (add-of-pane! 'sheet-split "Spli&t Column\u2026" "Puts the pieces of each text in the chosen column into columns of their own." 'sheet-table 50 20)
   (when kinds?
@@ -60,7 +52,21 @@
   (for ([name (in-list '(sheet-row-above sheet-row-below sheet-column-left sheet-column-right sheet-delete-rows sheet-delete-columns sheet-clear sheet-sort-up sheet-sort-down))]
         [place (in-naturals)])
     (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context (+ 30 (quotient place 2)) place) #:scope here))
-  (register! 'toolbar-item 'sheet-sort-up (toolbar-item 'sheet-sort-up 'arrow-sort 30 10) #:scope here)
+  (register! 'toolbar-item 'sheet-sort-up (toolbar-item 'sheet-sort-up 'arrow-sort 30 10) #:scope here))
+
+;; What changes nothing, so a table that can only be read has it too: the filter, and saving the rows that it shows.
+(define (add-reading-commands! here)
+  (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
+  (define (add! name title help run order #:arguments [arguments '()])
+    (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies chosen?) #:scope here)
+    (register! 'menu-item name (menu-item name 'sheet-table 40 order) #:scope here))
+  (define (of-pane _ctx) (error "Click in the table first."))      ; the pane has its own way of doing these
+  (register! 'menu 'sheet-table (menu-title "T&able" 27) #:scope here)
+  (add! 'sheet-filter "&Filter\u2026" "Shows only the rows that meet conditions." of-pane 10)
+  (add! 'sheet-clear-filter "Clear F&ilter" "Shows all rows again." of-pane 20)
+  (add! 'sheet-save-shown "Save S&hown Rows As\u2026" "Saves the rows that the filter shows as a new CSV file."
+        (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx)))))) 30
+        #:arguments (list (make-argument 'file file-to-write-type)))
   (register! 'toolbar-item 'sheet-filter (toolbar-item 'sheet-filter 'filter 30 20) #:scope here))
 
 ;; What only a workbook has: looks, and more sheets.
@@ -90,7 +96,21 @@
   (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
-        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet"))))
+        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
+
+  (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
+  (define (add-chart! name title kind help order)
+    (define (run ctx)
+      (define chosen (selection-in (context-subject ctx)))
+      (define s (selection-sheet chosen))
+      (define change (charted s (selection-area chosen) (selection-active chosen) kind))
+      (unless change (error "There are no numbers here to draw. Click in a table that has some, or select its cells."))
+      (commit! ctx (sheet-name s) change "Insert Chart"))
+    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-chart 10 order))
+  (add-chart! 'sheet-chart-columns "Insert &Column Chart" 'column "Draws the numbers of the table, or of the selected cells, as columns." 10)
+  (add-chart! 'sheet-chart-bars "Insert &Bar Chart" 'bar "Draws the numbers as bars from left to right, which leaves room for long names." 20)
+  (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)
+  (add-chart! 'sheet-chart-pie "Insert &Pie Chart" 'pie "Draws the chosen column as parts of a whole." 40))
 
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))

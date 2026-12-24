@@ -60,7 +60,8 @@
   #:authentic)
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
-(struct placed-chart (chart row column width height) #:transparent)
+;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.
+(struct placed-chart (chart row column width height id) #:transparent)
 
 ;; ---- merged ranges -----------------------------------------------------------------------------------
 

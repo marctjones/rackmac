@@ -12,7 +12,7 @@
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "workspace.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
- bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts placed-chart? workbook? workbook-names
+ bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts placed-chart? placed-chart-id workbook? workbook-names
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> rope? (or/c string? sheet?))]
@@ -145,11 +145,11 @@
                ;; an empty file has a column to type in
                #:columns (lambda () (with s (max 1 (sheet-columns s) (min (max least-columns (add1 (sheet-columns s))) (sheet-most-columns s)))))
                #:cell (lambda (r c) (with s (cell-text s r c)))
+               #:cell-edit-text (lambda (r c) (with s (text-to-edit s r c)))
                #:column-label (lambda (c) (with s (column->letters (column-number s c))))
                #:row-label (lambda (r) (with s (number->string (add1 (row-number s r)))))
                #:align (lambda (r c) (with s (cell-align s (cell-at s r c))))
-               ;; A cell opens with what it shows, so one with a formula does not open: its result would take the formula's place (rally #481).
-               #:editable? (lambda (r c) (and (signal-peek changes?) (with s (let ([its (cell-at s r c)]) (not (and its (cell-formula its)))))))
+               #:editable? (lambda (_r _c) (signal-peek changes?))
                #:cell-style (and (not (plain? (signal-peek now)))
                                  (lambda (r c)
                                    (define s (signal-peek now))
@@ -234,7 +234,7 @@
 (provide-as-kernels (its-typed typed) (its-cleared cleared) (its-with-look with-look) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
                     (its-columns-deleted columns-deleted) (its-columns-put columns-put) (its-filled filled) (its-table-at table-at) (its-rows-to-order rows-to-order) (its-has-headings? has-headings?)
                     (its-sorted sorted) (its-repeated-rows repeated-rows) (its-rows-gone rows-gone) (its-pasted pasted) (its-clipboard-cells clipboard-cells)
-                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds))
+                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted))
 (provide row-number column-number sheet-rows sheet-columns cell-text)
 
 ;; (sheet-grid signal #:name string #:on-select (lambda () any) ...) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.

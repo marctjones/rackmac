@@ -63,17 +63,17 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 
 **5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet, a part of an array formula, sorting over merged cells, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 
-**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written.
+**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In an Excel file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
 
-**7. A cell opens for typing with what it shows**, and a cell with a formula does not open, since its result would take the formula's place. To replace one, clear it first. Rally 0.12 lets a cell open with another
-text than it shows (rally #481); then both open with what they hold.
+**7. A cell opens for typing with what it holds**, not with what it shows: its formula, 3.14159 where 3.14 shows, 12.5% where 13% does. A date opens as it shows, or as 2026-03-04 where its format leaves the day or the
+time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
 
 **8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills and five number formats, and a new sheet; not every choice that Excel has.
 
 ## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
-says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file and an old `.xls` are refused with a sentence.
+says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file is refused with a sentence. An old `.xls` is read by `rackmac-old-office` ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
 ## 6. What Rally 0.11 does not draw
 

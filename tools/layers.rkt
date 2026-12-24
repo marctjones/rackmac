@@ -16,7 +16,7 @@
 ;;   text      rally/rally-text/ and rackmac/text-lib.rkt. No racket/gui, racket/draw, nothing of the app.
 ;;   models    rackmac-flow/, rackmac-slides/: the shared document models (rackmac#726). Nothing of the app, no GUI, no draw;
 ;;             tests/format-layering-test.rkt holds each model's and format library's own package rule.
-;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-compound/, rackmac-mail/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
+;;   libs      rackmac-markdown/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-odf/, rackmac-compound/, rackmac-old-office/, rackmac-mail/, rackmac-lens/ and the shim docx-lib.rkt. Libraries a person
 ;;             could use without Rackmac: the same GUI rule as `text`. A format library may use its model.
 ;;             rackmac-kernel/, the new core (docs/KERNEL.md), sits here too: it may use rally-text only, and
 ;;             the old core, rackmac/, may not use it (no adapter is written, docs/DEVELOPMENT.md).
@@ -62,7 +62,7 @@
 ;; The walker
 
 ;; The trees the lint reads, and the directories under them it skips.
-(define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-sheets" "rackmac-pptx" "rackmac-compound" "rackmac-mail" "rackmac-lens" "rackmac-kernel" "rally"))
+(define lib-roots '("rackmac-flow" "rackmac-slides" "rackmac-markdown" "rackmac-mdslides" "rackmac-docx" "rackmac-sheets" "rackmac-pptx" "rackmac-odf" "rackmac-compound" "rackmac-old-office" "rackmac-mail" "rackmac-lens" "rackmac-kernel" "rally"))
 (define app-roots '("rackmac"))
 (define skipped-dirs '("compiled" "tests" "bench"))
 
@@ -181,7 +181,7 @@
 (define layers
   (list (layer 'text     0 "rally/rally-text/ and text-lib.rkt: no GUI, no draw, nothing of the app")
         (layer 'models   1 "rackmac-flow/, rackmac-slides/: the shared document models; the same rule as text")
-        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-compound/, rackmac-mail/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
+        (layer 'libs     2 "rackmac-markdown/, rackmac-mdslides/, rackmac-docx/, rackmac-sheets/, rackmac-pptx/, rackmac-odf/, rackmac-compound/, rackmac-old-office/, rackmac-mail/, rackmac-lens/, rackmac-kernel/ and their shims: same rule, may use text and models")
         (layer 'pure     3 "the modules headed \"Pure (no GUI)\", and the GUI-free ones they require")
         (layer 'engine   4 "text-engine/ without its formats, ui/gfx.rkt, ui/tokens.rkt, theme.rkt, ui/icons.rkt, ui/controls/, rally/, host.rkt")
         (layer 'shell    5 "editor, buffer, registries (menus, toolbar), Comments, headings, the picker, input: what formats and features register into or use")

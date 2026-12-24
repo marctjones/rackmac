@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and an Excel file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
-(require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/string
+(require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
@@ -11,6 +11,7 @@
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
+(define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (start-shell!)
 
 ;; Asked before anything else, and nothing is opened to find out.
@@ -314,6 +315,26 @@
   (settle!)
   (check-equal? (cell-text (computed (last (open-views)) 'csv-sheet) 1 0) "Tea")
   (check-equal? (file->bytes (file "Plans.msg")) bytes)
+  (close-all!))
+
+(test-case "an old Word file is shown to be read, is never written in another format, and a copy of it can be changed"
+  (define bytes (file->bytes old-word-file))
+  (define view (opened "Old plan.doc" bytes))
+  (define shows (text-in view))
+  (check-true (string-contains? shows "First note"))
+  (check-false (string-contains? shows "HYPERLINK"))
+  (check-exn #rx"can be read here, and not changed" (lambda () (run! view 'edit-text (list (list 0 1 "X")))))
+  (check-equal? (text-in view) shows)
+  (with-handlers ([exn:fail? void]) (run! view 'save))
+  (settle!)
+  (check-equal? (file->bytes (file "Old plan.doc")) bytes)
+  (check-equal? (run! view 'edit-word-copy) 'done)
+  (settle!)
+  (define copy (last (open-views)))
+  (check-equal? (text-in copy) shows)
+  (check-equal? (run! copy 'edit-text (list (list 0 1 "X"))) 'done)
+  (check-equal? (string-ref (text-in copy) 0) #\X)
+  (check-equal? (file->bytes (file "Old plan.doc")) bytes)
   (close-all!))
 
 (test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"

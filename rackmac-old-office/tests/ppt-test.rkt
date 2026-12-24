@@ -1,0 +1,169 @@
+#lang racket/base
+;; Old PowerPoint files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" (only-in "../../rackmac-compound/main.rkt" write-compound) "../../rackmac-flow/main.rkt"
+         "../../rackmac-slides/main.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
+
+(define-runtime-path here "files")
+(define (sample name) (file->bytes (build-path here name)))
+(define (slides-of v) (deck-slides (slides-view-deck v)))
+(define (words f) (if (text-frame? f) (flow-text (frame-content f)) ""))
+(define (its v key) (hash-ref v key #f))
+(define (paragraphs f) (flow-doc-blocks (frame-content f)))
+
+;; What of a frame has to be the same: its place to half a point, and each paragraph's look and each piece's.
+(define (near n) (/ (round (* 2 n)) 2.0))
+(define (look f)
+  (define b (frame-box f))
+  (list (if (eq? 'image (frame-kind f)) 'image 'other) (map near (list (rect-x b) (rect-y b) (rect-w b) (rect-h b)))
+        (its (frame-attrs f) 'fill) (let ([l (its (frame-attrs f) 'line)]) (and l (list (round (vector-ref l 0)) (vector-ref l 1))))
+        (if (text-frame? f)
+            (for/list ([p (in-list (paragraphs f))] #:when (pair? (text-block-content p)))
+              (define a (node-attrs p))
+              (list (its a 'align) (near (its a 'margin)) (near (its a 'indent)) (let ([b (its a 'bullet)]) (and b (vector-ref b 0)))
+                    (for/list ([i (in-list (text-block-content p))])
+                      (define m (inline-marks i))
+                      (list (inlines-plain (list i)) (its m 'size) (its m 'font) (its m 'bold) (its m 'underline) (its m 'link) (if (its m 'link) 'its-own (its m 'color))))))
+            '())))
+(define (same-looks? old new) (for ([a (in-list (slide-frames old))] [b (in-list (slide-frames new))]) (check-equal? (look a) (look b))) (check-equal? (length (slide-frames old)) (length (slide-frames new))))
+
+(test-case "a file of LibreOffice has what the presentation it was made from has"
+  (define old (read-ppt (sample "deck.ppt")))
+  (define new (read-presentation (open-presentation (sample "deck.pptx"))))
+  (check-equal? (slides-view-losses old) '())
+  (check-equal? (length (slides-of old)) 5)
+  (for ([a (in-list (slides-of old))] [b (in-list (slides-of new))])
+    (same-looks? a b)
+    (for ([key '(background number)]) (check-equal? (its (slide-attrs a) key) (its (slide-attrs b) key)))
+    (check-equal? (and (its (slide-attrs a) 'hidden?) #t) (and (its (slide-attrs b) 'hidden?) #t))
+    (check-equal? (map look (its (slide-attrs a) 'under)) (map look (its (slide-attrs b) 'under)) "the master's logo"))
+  (define pictures (hash-ref (deck-meta (slides-view-deck old)) 'pictures))
+  (define shown (for*/list ([s (in-list (slides-of old))] [f (in-list (slide-frames s))] #:when (eq? 'image (frame-kind f))) (hash-ref pictures (frame-content f))))
+  (check-equal? (map (lambda (b) (subbytes b 0 2)) shown) '(#"\211P" #"\377\330")))
+
+(test-case "text, levels, notes and a table as boxes"
+  (define old (slides-of (read-ppt (sample "slides.ppt"))))
+  (define new (slides-of (read-presentation (open-presentation (sample "slides.pptx")))))
+  (check-equal? (map slide-title old) '("Old slides é 日本語" "Points" "Table"))
+  (check-equal? (map (lambda (s) (flow-text (slide-notes s))) old) (map (lambda (s) (flow-text (slide-notes s))) new))
+  (check-equal? (look (second (slide-frames (second old)))) (look (second (slide-frames (second new)))))
+  (check-equal? (filter (lambda (w) (not (string=? w ""))) (map words (slide-frames (third old)))) '("Table" "1.1" "1.2" "1.3" "2.1" "2.2" "2.3")))
+
+;; ---- by hand ----------------------------------------------------------------------------------------
+
+(define (n1 . ns) (apply bytes ns))
+(define (n2 . ns) (apply bytes-append (for/list ([n (in-list ns)]) (integer->integer-bytes (bitwise-and n #xFFFF) 2 #f #f))))
+(define (n4 . ns) (apply bytes-append (for/list ([n (in-list ns)]) (integer->integer-bytes (bitwise-and n #xFFFFFFFF) 4 #f #f))))
+(define (record instance type . said) (let ([b (apply bytes-append said)]) (bytes-append (n2 (* 16 instance)) (n2 type) (n4 (bytes-length b)) b)))
+(define (holds instance type . said) (let ([b (apply record instance type said)]) (bytes-append (n2 (+ 15 (* 16 instance))) (subbytes b 2))))
+(define (wide s)
+  (apply bytes-append (for/list ([c (in-string s)]) (define n (char->integer c)) (if (< n #x10000) (n2 n) (n2 (+ #xD800 (quotient (- n #x10000) 1024)) (+ #xDC00 (remainder n 1024)))))))
+(define (narrow s) (string->bytes/latin-1 s))
+(define scheme (record 1 #x7F0 (n4 #xFFFFFF #x000000 #x808080 #x112233 #x00FF00 #x0000FF #xFF0000 #x123456)))
+
+;; A shape: what is drawn, its place as left top right bottom in 576ths, settings (number value), and what else is in it.
+(define (shape type place #:settings [settings '()] #:placeholder [ph #f] #:box [box #f] #:flags [flags #xA00] #:data [data #""])
+  (holds 0 #xF004 (record type #xF00A (n4 1024 flags)) (record (length settings) #xF00B (apply bytes-append (for/list ([s (in-list settings)]) (bytes-append (n2 (first s)) (n4 (second s))))))
+         (record 0 #xF010 (n2 (second place) (first place) (third place) (fourth place)))
+         (if ph (holds 0 #xF011 (record 0 #xBC3 (n4 0) (n1 ph 0 0 0)) data) #"")
+         (if box (record 0 #xF00D box) #"")))
+(define (drawn . shapes) (holds 0 #x40C (holds 0 #xF002 (apply holds 0 #xF003 (holds 0 #xF004 (record 0 #xF00A (n4 1 5))) shapes))))
+(define (sheet type master flags notes . rest) (apply holds 0 type (record 2 #x3EF (n4 0 0 0 master notes) (n2 flags 0)) (append rest (list scheme))))
+
+;; saves: each a list of (number . part), number 'document for the document; a later one is over an earlier. Its bytes, and with cipher? as one with a password says.
+(define (file saves #:pictures [pictures #""] #:cipher? [cipher? #f] #:user? [user? #t])
+  (define-values (stream edit)
+    (for/fold ([out #""] [before 0]) ([parts (in-list saves)])
+      (define-values (with places)
+        (for/fold ([out out] [places '()]) ([p (in-list parts)]) (values (bytes-append out (cdr p)) (cons (cons (if (eq? 'document (car p)) 1 (car p)) (bytes-length out)) places))))
+      (define all (apply record 0 #x1772 (for/list ([p (in-list places)]) (n4 (+ #x100000 (car p)) (cdr p)))))
+      (define at (+ (bytes-length with) (bytes-length all)))
+      (values (bytes-append with all (record 0 #xFF5 (n4 0 0 before (bytes-length with) 1 9 0) (if cipher? (n4 9) #""))) at)))
+  (write-compound (append (if user? (list (cons "Current User" (record 0 #xFF6 (n4 20 (if cipher? #xF3D1C4DF #xE391C05F) edit 0 0)))) '())
+                          (list (cons "PowerPoint Document" stream)) (if (equal? pictures #"") '() (list (cons "Pictures" pictures))))))
+(define (persist number id) (record 0 #x3F3 (n4 number 0 0 id 0)))
+(define (document #:outline [outline #""] #:rest [rest #""] #:fonts [fonts #""] #:notes [notes #""])
+  (holds 0 #x3E8 (record 0 #x3E9 (n4 5760 4320) (make-bytes 32 0)) (holds 0 #x3F2 fonts) rest (holds 1 #xFF0 (persist 2 #x80000000)) (holds 0 #xFF0 (persist 3 256) outline) notes))
+(define plain-master (sheet #x3F8 0 0 0 (drawn)))
+(define title-place '(288 288 5472 1008))
+(define (only-frames bs) (slide-frames (first (slides-of (read-ppt bs)))))
+
+(test-case "text that stands in the outline, as PowerPoint keeps it, with one byte for a letter"
+  (define outline (bytes-append (record 0 #xF9F (n4 0)) (record 0 #xFA8 (narrow "Plan\vfor caf\351")) (record 0 #xF9F (n4 1)) (record 0 #xFA0 (wide "One\rTwo \U1F600 on"))
+                                (record 0 #xFA1 (n4 4) (n2 0) (n4 0) (n4 10) (n2 1) (n4 0) (n4 8) (n4 0) (n4 4) (n4 #x20001) (n2 1 20) (n4 2) (n4 0))))
+  (define a-slide
+    (sheet #x3EE #x80000000 7 0 (drawn (shape 1 title-place #:placeholder 13 #:box (record 0 #xF9E (n4 0))) (shape 1 '(288 1200 5472 3000) #:placeholder 14 #:box (record 0 #xF9E (n4 1))))))
+  (define frames (only-frames (file (list (list (cons 'document (document #:outline outline)) (cons 2 plain-master) (cons 3 a-slide))))))
+  (check-equal? (map frame-kind frames) '(title body))
+  (check-equal? (map words frames) '("Plan\nfor café" "One\nTwo 😀 on"))
+  (define two (second (paragraphs (second frames))))
+  (check-equal? (its (node-attrs two) 'level) 1)
+  (check-equal? (for/list ([i (in-list (text-block-content two))]) (list (inlines-plain (list i)) (its (inline-marks i) 'bold) (its (inline-marks i) 'size)))
+                '(("Two " #f 18.0) ("😀 o" #t 20.0) ("n" #f 18.0))))
+
+(define (text-of s) (bytes-append (record 0 #xF9F (n4 4)) (record 0 #xFA0 (wide s))))
+(define (saying s) (sheet #x3EE #x80000000 7 0 (drawn (shape 202 title-place #:box (text-of s)))))
+(test-case "the last save holds, with or without the stream that says where it is"
+  (define saves (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "Before"))) (list (cons 3 (saying "After")))))
+  (check-equal? (map words (only-frames (file saves))) '("After"))
+  (check-equal? (map words (only-frames (file saves #:user? #f))) '("After")))
+
+(test-case "the number and the foot of a slide have their places on the master, and show where the slide says so"
+  (define (foot field ph x) (shape 202 (list x 3900 (+ x 800) 4200) #:placeholder ph #:box (bytes-append (record 0 #xF9F (n4 4)) (record 0 #xFA0 (wide "*")) (record 0 field (n4 0)))))
+  (define master (sheet #x3F8 0 0 0 (drawn (foot #xFF8 7 200) (foot #xFD8 8 1200) (foot #xFFA 9 2200) (shape 1 title-place #:placeholder 1 #:box (text-of "Click here")))))
+  (define (shown flags)
+    (define a-slide (sheet #x3EE #x80000000 7 0 (drawn) (holds 0 #xFD9 (record 0 #xFDA (n2 0 flags)) (record 0 #xFBA (wide "24 December")) (record 2 #xFBA (wide "Budget")))))
+    (define v (read-ppt (file (list (list (cons 'document (document)) (cons 2 master) (cons 3 a-slide))))))
+    (cons (map flow-loss-what (slides-view-losses v)) (map words (hash-ref (slide-attrs (first (slides-of v))) 'under))))
+  (check-equal? (shown 0) '(()))
+  (check-equal? (shown (+ 1 4 8 32)) '(() "24 December" "1" "Budget"))
+  (check-equal? (shown (+ 1 2)) '((date))))
+
+(test-case "colours of the scheme, a turned shape, a gradient, a deleted shape and a picture that cannot be shown"
+  (define emf (record 0 #xF01A (make-bytes 60 0)))
+  (define doc (document #:rest (holds 0 #x40B (holds 0 #xF000 (holds 1 #xF001 (record 0 #xF007 (make-bytes 28 0) (n4 0) (make-bytes 4 0)))))))
+
+  (define a-slide
+    (sheet #x3EE #x80000000 7 0
+           (drawn (shape 1 '(0 0 800 400) #:settings '((#x181 #x08000004) (#x1C0 #x0000FF)))
+                  (shape 1 '(800 0 1000 800) #:settings (list (list 4 (* 90 65536))))
+                  (shape 1 '(0 800 800 1200) #:settings '((#x180 7) (#x181 #x0000FF) (#x183 #xFF0000)))
+                  (shape 1 '(0 0 800 400) #:flags #xA08)
+                  (shape 75 '(0 1600 800 2400) #:settings '((#x4104 1))))))
+  (define v (read-ppt (file (list (list (cons 'document doc) (cons 2 plain-master) (cons 3 a-slide))) #:pictures emf)))
+  (define frames (slide-frames (first (slides-of v))))
+  (check-equal? (length frames) 4)
+  (check-equal? (its (frame-attrs (first frames)) 'fill) "#00ff00")
+  (check-equal? (vector-ref (its (frame-attrs (first frames)) 'line) 1) "#ff0000")
+  (check-equal? (let ([b (frame-box (second frames))]) (map near (list (rect-x b) (rect-y b) (rect-w b) (rect-h b)))) '(62.5 37.5 100.0 25.0) "it stands on its side")
+  (check-equal? (its (frame-attrs (third frames)) 'fill) '(linear 90.0 ((0.0 . "#ff0000") (1.0 . "#0000ff"))))
+  (check-equal? (its (frame-attrs (fourth frames)) 'instead) "Picture")
+  (check-equal? (map flow-loss-what (slides-view-losses v)) '(picture)))
+
+;; ---- what cannot be opened --------------------------------------------------------------------------
+
+(test-case "a file that cannot be read says why"
+  (define simple (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "Hidden")))))
+  (check-exn #rx"password" (lambda () (check-ppt (file simple #:cipher? #t))))
+  (check-exn #rx"password" (lambda () (read-ppt (file simple #:cipher? #t #:user? #f))))
+  (check-exn #rx"not a PowerPoint file" (lambda () (check-ppt #"nothing of the kind")))
+  (check-exn #rx"another Office file" (lambda () (check-ppt (sample "formulas.xls"))))
+  (check-exn #rx"before PowerPoint 97" (lambda () (check-ppt (write-compound (list (cons "PP40" #"abc")))))))
+(test-case "one of today's with an old name opens, and one with nothing in it"
+  (check-not-exn (lambda () (check-ppt (sample "deck.pptx"))))
+  (check-equal? (length (slides-of (read-ppt (sample "deck.pptx")))) 5)
+  (check-not-exn (lambda () (check-ppt (empty-ppt-bytes))))
+  (check-equal? (slides-of (read-ppt (empty-ppt-bytes))) '()))
+
+(test-case "a damaged file gives slides or a sentence, and soon"
+  (random-seed 610)
+  (define worst
+    (for*/fold ([worst 0]) ([name '("slides.ppt" "deck.ppt")] [_ 400])
+      (define bs (bytes-copy (sample name)))
+      (for ([_ (add1 (random 12))]) (bytes-set! bs (+ 512 (random (- (bytes-length bs) 512))) (random 256)))
+      (define broken (if (zero? (random 5)) (subbytes bs 0 (random (bytes-length bs))) bs))
+      (define from (current-inexact-milliseconds))
+      (define v (with-handlers ([exn:fail:user? exn-message]) (check-ppt broken) (read-ppt broken)))
+      (check-true (or (slides-view? v) (string? v)))
+      (max worst (- (current-inexact-milliseconds) from))))
+  (check-true (< worst 5000) (format "~a ms" worst))
+  (printf "the slowest damaged file took ~a ms\n" (round worst)))

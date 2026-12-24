@@ -1,17 +1,29 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
-(provide slides-in-pane start-show!)
+(provide slides-in-pane add-show-commands!)
 
-;; name: under which the slides are in what was computed from the document; a string says why there are none.
-(define (slides-in-pane p name)
-  (element-view "Slides" (lambda () (slides p name))))
+;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
+(define (slides-in-pane p name #:to-read? [to-read? #f])
+  (element-view "Slides" (lambda () (slides p name to-read?))))
+
+(define (add-show-commands! here)
+  ;; A command runs on the kernel's loop, and what it does here on the window's thread, after it.
+  (define (add! name title help from order chord)
+    (define (run ctx)
+      (define view (context-view ctx))
+      (call-soon (lambda () (start-show! view from))))
+    (register! 'command name (make-command name run #:title title #:help help) #:scope here)
+    (register! 'menu-item name (menu-item name 'view 6 order) #:scope here)
+    (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here))
+  (add! 'start-slide-show "Start S&lide Show" "Shows the slides full screen from the first, with the notes on a second display where there is one." 'first 10 "Mod+Shift+Enter")
+  (add! 'start-slide-show-here "Start Slide Show from &This Slide" "Shows the slides full screen from the one that shows now." 'here 20 "Mod+Enter"))
 
 ;; view -> what starts a slide show of what it shows, from the slide it is at or from the first. Only the window's thread uses it.
 (define starters (hash))
 (define (start-show! view from) (let ([start (hash-ref starters view #f)]) (when start (start from))))
 
-(define (slides p name)
+(define (slides p name to-read?)
   ;; While the file is read again after a change, the slides of before stay.
   (define last-read #f)
   (define read
@@ -27,14 +39,16 @@
                (lambda (now)
                  (case now
                    [(reading) (said-instead "Reading the slides\u2026")]
-                   [(empty) (column #:grow 1 #:padding 24 #:gap 12 (text "This presentation has no slides." #:wrap? #t #:live 'polite)
-                                  (row (button "New Slide" #:action (lambda () ((document-pane-run! p) 'slide-new)))))]
-                   [(slides) (slides-pane p read at)]
+                   [(empty) (if to-read?
+                                (said-instead "This presentation has no slides.")
+                                (column #:grow 1 #:padding 24 #:gap 12 (text "This presentation has no slides." #:wrap? #t #:live 'polite)
+                                        (row (button "New Slide" #:action (lambda () ((document-pane-run! p) 'slide-new))))))]
+                   [(slides) (slides-pane p read at to-read?)]
                    [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
 (define thumb-width 144)
-(define (slides-pane p read at)
+(define (slides-pane p read at to-read?)
   (define shown (signal (signal-peek read)))         ; with a slide at least
   (define (now) (signal-peek shown))
   (define (count) (shown-slides-count (now)))
@@ -85,7 +99,7 @@
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
   (define large
-    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose choose-frame! #:on-box put-in-box!))
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)))
   ((document-pane-attach! p) large)
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
@@ -106,11 +120,11 @@
                        (row #:gap 6 #:padding 7
                             (text (number->string (add1 (car r))) #:width 28 #:align 'end)
                             (slide-thumb (cdr r) #:index (car r) #:width thumb-width #:height thumb-height)))
-               #:keys (hash 'delete delete! 'backspace delete! 'enter add!)
-               #:drag-row (lambda (r) (drag (drag-data #:value (cons 'slide (shown-slide-name (cdr r) (car r))) #:text (shown-slide-text (cdr r) (car r)))
-                                            #:actions '(move) #:within-window? #t))
-               #:drop-row (row-drop #:over (lambda (e _r place) (and (dragged e) (not (eq? place 'on)) 'move))
-                                    #:on-drop (lambda (e _action r place) (when r (move-to! (dragged e) (+ (car r) (if (eq? place 'after) 1 0))))))
+               #:keys (if to-read? (hash) (hash 'delete delete! 'backspace delete! 'enter add!))
+               #:drag-row (and (not to-read?) (lambda (r) (drag (drag-data #:value (cons 'slide (shown-slide-name (cdr r) (car r))) #:text (shown-slide-text (cdr r) (car r)))
+                                            #:actions '(move) #:within-window? #t)))
+               #:drop-row (and (not to-read?) (row-drop #:over (lambda (e _r place) (and (dragged e) (not (eq? place 'on)) 'move))
+                                    #:on-drop (lambda (e _action r place) (when r (move-to! (dragged e) (+ (car r) (if (eq? place 'after) 1 0)))))))
                #:on-select (lambda (r) (go! (car r)))))
   (define (dragged e) (let ([v (drag-data-value (drop-event-data e))]) (and (pair? v) (eq? (car v) 'slide) (index-of-name (now) (cdr v)) (cdr v))))
   (define (move-to! name before)
@@ -138,14 +152,16 @@
                              (button "Previous Slide" #:enabled? (signal-map positive? at) #:action (lambda () (go 'previous)))
                              (button "Next Slide" #:enabled? (of-slide (lambda (v i) (< (add1 i) (shown-slides-count v)))) #:action (lambda () (go 'next)))
                              (text (of-slide place) #:live 'polite)
-                             (button "New Slide" #:action add!)
+                             (column #:visible? (not to-read?) (button "New Slide" #:action add!))
                              (button "Slide Show" #:action (lambda () (start 'here))))
                         (column #:visible? (signal-map (lambda (words) (not (string=? words ""))) remarks) #:padding 6 (text remarks #:wrap? #t #:foreground 'text-2))
                         editor
                         (column #:height 110 #:align 'stretch #:padding 6 #:gap 4
                                 (text "Notes" #:foreground 'text-2)
-                                (leaving (text-area (writer-words notes-writer) #:name "Notes" #:grow 1 #:on-change (lambda (s) (writer-typed! notes-writer s)))
-                                         (lambda () (writer-flush! notes-writer)) #:on-enter (lambda () (choose-frame! #f)) #:grow 1)))))
+                                (if to-read?
+                                    (text-area (of-slide shown-slide-notes) #:name "Notes" #:grow 1 #:read-only? #t)
+                                    (leaving (text-area (writer-words notes-writer) #:name "Notes" #:grow 1 #:on-change (lambda (s) (writer-typed! notes-writer s)))
+                                             (lambda () (writer-flush! notes-writer)) #:on-enter (lambda () (choose-frame! #f)) #:grow 1))))))
   (define (tell! i)
     (close-shape!)
     (slide-view-show! large i)

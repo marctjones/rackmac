@@ -16,7 +16,10 @@
   [looks-with (-> looks? hash? looks?)]
   ;; The blocks of a txBody. next!: gives a number for a block. links: id -> (cons type target). slide-number: for a field, or #f.
   [body-blocks (-> (or/c #f x?) looks? palette? (-> exact-nonnegative-integer?) hash? (or/c #f exact-integer?) (listof block?))]
-  [font-named (-> (or/c #f string?) theme? (or/c #f string?))]))
+  [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
+  ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod"; and a bullet as this computer can show it, with its font.
+  [numbered (-> string? exact-integer? string?)]
+  [plain-bullet (-> string? (or/c #f string?) (values string? (or/c #f string?)))]))
 
 ;; levels: nine pairs of what paragraphs and what pieces look like, each a hash.
 (struct looks (levels))

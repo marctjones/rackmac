@@ -10,7 +10,7 @@
 ;; ignored unless `xml:space="preserve"` is in scope, comments and PIs kept.
 (require racket/list racket/port racket/string xml)
 (provide (struct-out x) (struct-out xcomment) (struct-out xpi) (struct-out xdoc)
-         bytes->xdoc xdoc->bytes x->string
+         bytes->xdoc xdoc->bytes x->string with-usual-prefixes with-root-declarations
          x-attr x-set-attr x-remove-attr x-kids-named x-kid x-elements x-text
          canonical canonical=? canonical-difference)
 
@@ -124,6 +124,105 @@
         (convert-item (document-element d))
         (convert-misc (document-misc d))))
 
+;; ---- prefixes ------------------------------------------------------------------------------
+;; The parser does nothing with namespaces, and the code here names elements and attributes by the prefix that Office itself uses. So a part that is read has its
+;; prefixes changed to those where it has others, and one that is written declares every prefix that is in it: without that nothing but this library opens the file.
+
+(define usual-prefixes
+  (hash "w" "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        "r" "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        "a" "http://schemas.openxmlformats.org/drawingml/2006/main"
+        "pic" "http://schemas.openxmlformats.org/drawingml/2006/picture"
+        "wp" "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+        "p" "http://schemas.openxmlformats.org/presentationml/2006/main"
+        "m" "http://schemas.openxmlformats.org/officeDocument/2006/math"
+        "v" "urn:schemas-microsoft-com:vml"
+        "o" "urn:schemas-microsoft-com:office:office"
+        "w10" "urn:schemas-microsoft-com:office:word"
+        "mc" "http://schemas.openxmlformats.org/markup-compatibility/2006"
+        "w14" "http://schemas.microsoft.com/office/word/2010/wordml"
+        "w15" "http://schemas.microsoft.com/office/word/2012/wordml"
+        "w16cid" "http://schemas.microsoft.com/office/word/2016/wordml/cid"
+        "w16se" "http://schemas.microsoft.com/office/word/2015/wordml/symex"
+        "wp14" "http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing"
+        "wps" "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
+        "wpg" "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
+        "wpc" "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"))
+(define usual-of (for/hash ([(prefix namespace) (in-hash usual-prefixes)]) (values namespace prefix)))
+;; What Word of 2007 does not know, and may leave out.
+(define newer '("w14" "w15" "w16cid" "w16se" "wp14"))
+
+;; "" is the default namespace.
+(define (declared-prefix name)
+  (define s (symbol->string name))
+  (cond [(string=? s "xmlns") ""] [(string-prefix? s "xmlns:") (substring s 6)] [else #f]))
+(define (declaration prefix) (string->symbol (if (string=? prefix "") "xmlns" (string-append "xmlns:" prefix))))
+(define (split-name name)              ; -> prefix, local name
+  (define m (regexp-match #rx"^([^:]*):(.*)$" (symbol->string name)))
+  (if m (values (second m) (third m)) (values "" (symbol->string name))))
+(define (join-name prefix local) (string->symbol (if (string=? prefix "") local (string-append prefix ":" local))))
+(define (declarations e) (for*/list ([a (in-list (x-attrs e))] [prefix (in-value (declared-prefix (car a)))] #:when prefix) (cons prefix (cdr a))))
+;; The attributes whose value is a list of prefixes.
+(define (lists-prefixes? e name) (or (memq name '(mc:Ignorable mc:MustUnderstand)) (and (eq? name 'Requires) (eq? (x-name e) 'mc:Choice))))
+
+;; The tree with the usual prefix for each namespace that has one; another namespace that has such a prefix gets one of its own.
+(define (with-usual-prefixes root)
+  (define (new-prefix prefix namespace)
+    (cond [(hash-ref usual-of namespace #f)] [(hash-ref usual-prefixes prefix #f) (string-append "other-" prefix)] [else prefix]))
+  (define usual?
+    (let all-usual? ([e root])
+      (or (not (x? e)) (and (for/and ([d (in-list (declarations e))]) (string=? (car d) (new-prefix (car d) (cdr d)))) (andmap all-usual? (x-kids e))))))
+  (if usual?
+      root
+      (let loop ([e root] [now (hash)])
+        (cond
+          [(x? e)
+           (define here (for/fold ([now now]) ([d (in-list (declarations e))]) (hash-set now (car d) (new-prefix (car d) (cdr d)))))
+           (define (renamed name attribute?)
+             (define-values (prefix local) (split-name name))
+             (if (and attribute? (string=? prefix "")) name (join-name (hash-ref here prefix prefix) local)))
+           (define name (renamed (x-name e) #f))
+           (define attrs
+             (for/list ([a (in-list (x-attrs e))])
+               (define prefix (declared-prefix (car a)))
+               (define its (if prefix (declaration (hash-ref here prefix)) (renamed (car a) #t)))
+               (cons its (if (lists-prefixes? (x name '() '()) its) (string-join (for/list ([p (in-list (string-split (cdr a)))]) (hash-ref here p p))) (cdr a)))))
+           (x name (remove-duplicates attrs #:key car) (for/list ([k (in-list (x-kids e))]) (loop k here)))]
+          [else e]))))
+
+;; The prefixes that are used where nothing declares them.
+(define (undeclared root)
+  (define missing (make-hash))
+  (let loop ([e root] [known '("xml" "")])
+    (when (x? e)
+      (define here (append (map car (declarations e)) known))
+      (define (use! prefix) (unless (member prefix here) (hash-set! missing prefix #t)))
+      (define (use-name! name) (let-values ([(prefix _local) (split-name name)]) (use! prefix)))
+      (use-name! (x-name e))
+      (for ([a (in-list (x-attrs e))] #:unless (declared-prefix (car a)))
+        (use-name! (car a))
+        (when (lists-prefixes? e (car a)) (for-each use! (string-split (cdr a)))))
+      (for ([k (in-list (x-kids e))]) (loop k here))))
+  (sort (hash-keys missing) string<?))
+;; A prefix that is not known here and that the file did not declare stays as it came.
+(define (with-declarations root)
+  (define missing (filter (lambda (p) (hash-has-key? usual-prefixes p)) (undeclared root)))
+  (define ignorable (filter (lambda (p) (member p newer)) missing))
+  (define already (x-attr root 'mc:Ignorable))
+  (define declared (map car (declarations root)))
+  (cond
+    [(null? missing) root]
+    [else
+     (define all (if (or (null? ignorable) (member "mc" missing) (member "mc" declared)) missing (append missing '("mc"))))
+     (define its (struct-copy x root [attrs (append (x-attrs root) (for/list ([p (in-list all)]) (cons (declaration p) (hash-ref usual-prefixes p))))]))
+     (define all-ignorable (remove-duplicates (append (string-split (or already "")) ignorable)))
+     (if (null? ignorable) its (x-set-attr its 'mc:Ignorable (string-join all-ignorable)))]))
+;; With what the root of another tree declares and this one does not, for what is taken over from there.
+(define (with-root-declarations root other)
+  (define have (map car (declarations root)))
+  (define more (filter (lambda (d) (not (or (string=? (car d) "") (member (car d) have)))) (declarations other)))
+  (if (null? more) root (struct-copy x root [attrs (append (x-attrs root) (for/list ([d (in-list more)]) (cons (declaration (car d)) (cdr d))))])))
+
 ;; ---- writing -------------------------------------------------------------------------------
 
 (define (write-escaped s out attr?)
@@ -177,7 +276,7 @@
     (write-string "<?xml " out) (write-string (xdoc-decl d) out) (write-string "?>" out)
     (write-string (xdoc-gap d) out))
   (for ([m (in-list (xdoc-before d))]) (write-node m out))
-  (write-node (xdoc-root d) out)
+  (write-node (with-declarations (xdoc-root d)) out)
   (for ([m (in-list (xdoc-after d))]) (write-node m out))
   (define s (get-output-string out))
   (case (xdoc-encoding d)

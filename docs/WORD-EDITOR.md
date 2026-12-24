@@ -124,4 +124,20 @@ the app without a window and compares each saved file with the screen. Nobody ha
   file has no change of a link, so the old words are deleted and stand once more with the link. Columns cannot be put in or taken away while tracking.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
-- Next, for contracts and policies: cross-references that update (#439), footnotes (#450), a table of contents and defined terms (#956). And the timing of a long file.
+- **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
+  from it anew (`remake!` in `file.rkt` of the part). It is one step of undo, which brings the old file back too, since the text says which file it is from. So `write.rkt` needs to know
+  nothing of it.
+- Cross-references (#439): the References menu puts in the number of a numbered paragraph, with those of the levels above it (`REF … \w \h`), or a heading's words, and brings all of them up
+  to date, as tracked changes while tracking is on (`reference-commands.rkt` in the part, `rackmac-docx/references.rkt` and `fields.rkt`). A reference whose paragraph is deleted is never
+  taken for one to the paragraph after it. They are updated by the command alone, and one that is out of date is not marked. A tracked change inside a field can be accepted and rejected.
+- Footnotes (#450): put in at the caret, and changed, also those that a file came with and endnotes, whose formatting stays (`rackmac-docx/footnotes.rkt`). Deleting the mark deletes one. Their
+  words are in the panel Comments; under the page they come with Rally's pages. A note of several paragraphs is changed in Word.
+- Table of contents (#956): headings of levels 1 to 3 with their numbers, each a link to its heading (`rackmac-docx/contents.rkt`). Update References brings it up to date, and it can be
+  taken out. It has no page numbers, as nothing here knows the pages: the field is marked so that Word fills them in when it opens the file, and a number that Word wrote for a heading is
+  kept. One that Word made from its gallery is in a content control and is only shown. While tracking is on it cannot be put in or taken out, and updating it is no tracked change.
+- Defined terms (#956): found from the words alone each time they are asked for, in English: what stands in quotation marks and is said to mean something, or is named in brackets
+  (`rackmac-docx/terms.rkt`). Defined Terms lists them with how often each is used, those not used and those defined twice too, and goes to the definition; Go to Definition does so from a
+  use. Nothing is marked in the text, and a word with a capital that is defined nowhere is not told.
+- A saved file has to be read by others, and this library's reader is not strict. So `package-xdoc` gives every part with Office's usual prefixes, `xdoc->bytes` declares each that is used,
+  and the tests read each file that they save with a reader of their own that refuses what others refuse (`file-faults` in `rackmac-docx/tests/build.rkt`).
+- Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).

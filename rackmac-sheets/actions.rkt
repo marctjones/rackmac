@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The actions of a person on a sheet as it shows, as changes of the file (changes.rkt): places here are those that show, and the changes have the file's.
 ;; With rows hidden, as by a filter, an action is on those that show.
-(require racket/contract/base racket/list racket/string "changes.rkt" "kinds.rkt" "sheet.rkt")
+(require racket/contract/base racket/list racket/string "changes.rkt" "formula.rkt" "kinds.rkt" "number-format.rkt" "sheet.rkt")
 (define index/c exact-nonnegative-integer?)
 (define maybe/c (or/c #f change/c))      ; #f: there is nothing to do
 (provide
@@ -21,6 +21,9 @@
   [rows-to-order (-> sheet? area? (cons/c index/c index/c) (values area? boolean?))]    ; what a sort is about, given what is selected and the chosen cell; whether headings were left out
   [has-headings? (-> sheet? area? boolean?)]                        ; whether its first row looks like the names of its columns
   [sorted (-> sheet? area? (non-empty-listof (cons/c index/c boolean?)) maybe/c)]      ; by these columns, #t from the largest
+  ;; A chart of what is selected, or of the whole table round a single cell: its numbers, with the headings as names and the first other column along the
+  ;; axis. #f when there are none. A pie takes the chosen column.
+  [charted (-> sheet? area? (cons/c index/c index/c) (or/c 'column 'bar 'line 'pie) maybe/c)]
   [repeated-rows (-> sheet? area? (listof index/c))]                ; those with the same as one above them, as the file counts
   [rows-gone (-> (non-empty-listof index/c) change/c)]
   [pasted (-> sheet? area? (listof (listof string?)) maybe/c)]
@@ -234,6 +237,37 @@
               #:when (pair? its)
               #:when (begin0 (hash-ref seen its #f) (hash-set! seen its #t)))
     (row-number s (line-row l))))
+
+(define most-drawn 50)      ; columns of numbers
+(define (charted s a active kind)
+  (define one? (and (= (area-top a) (area-bottom a)) (= (area-left a) (area-right a))))
+  (define all (within s (if one? (table-at s (car active) (cdr active)) a)))
+  (define (value r c) (let ([found (cell-at s r c)]) (and found (cell-value found))))
+  (define (number? r c) (let ([found (cell-at s r c)]) (and found (real? (cell-value found)) (not (date-format? (look-format (look-of s found)))))))
+  (define columns (range (area-left all) (add1 (area-right all))))
+  (define (count-in c from ok?) (for/sum ([r (in-inclusive-range from (area-bottom all))]) (if (ok? r c) 1 0)))
+  (define headings?
+    (and (< (area-top all) (area-bottom all))
+         (for/or ([c (in-list columns)]) (and (string? (value (area-top all) c)) (positive? (count-in c (add1 (area-top all)) number?))))))
+  (define first-row (if headings? (add1 (area-top all)) (area-top all)))
+  (define numbers (filter (lambda (c) (> (count-in c first-row number?) (count-in c first-row (lambda (r c) (string? (value r c)))))) columns))
+  ;; years are no amounts when something stands beside them
+  (define (years? c)
+    (for/and ([r (in-inclusive-range first-row (area-bottom all))]) (let ([v (value r c)]) (or (not v) (and (real? v) (integer? v) (<= 1900 v 2100))))))
+  (define words
+    (or (for/first ([c (in-list columns)] #:when (and (not (memv c numbers)) (positive? (count-in c first-row value)))) c)
+        (and (pair? numbers) (pair? (cdr numbers)) (years? (car numbers)) (car numbers))))
+  (define drawn (remv words numbers))
+  ;; the last row is no part of it when it adds up the ones above
+  (define (sum? c) (let ([found (cell-at s (area-bottom all) c)]) (or (not found) (and (cell-formula found) (regexp-match? #px"^(?i:sum|subtotal)[(]" (formula->string (cell-formula found)))))))
+  (define last-row
+    (if (and one? (pair? drawn) (< (add1 first-row) (area-bottom all)) (andmap sum? drawn) (ormap (lambda (c) (value (area-bottom all) c)) drawn))
+        (sub1 (area-bottom all))
+        (area-bottom all)))
+  (define its (cond [(and (eq? kind 'pie) (memv (cdr active) drawn)) (list (cdr active))] [(> (length drawn) most-drawn) (take drawn most-drawn)] [else drawn]))
+  (and (pair? its)
+       (list 'add-chart kind (and headings? (row-number s (area-top all))) (cons (row-number s first-row) (row-number s last-row))
+             (and words (column-number s words)) (map (lambda (c) (column-number s c)) its))))
 
 ;; ---- columns made of others -------------------------------------------------------------------------
 
