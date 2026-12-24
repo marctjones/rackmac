@@ -698,7 +698,7 @@ From the documents and the list of files. The code was not read line by line.
 
 ## 10. What it needs from Rally
 
-**Nothing new is needed until PDF, other people's parts and Word's pages.** The releases are Rally's order of 2026-12-24, without dates (its `docs/ROADMAP.md`).
+**Nothing new is needed until PDF, other people's parts and Word's pages.** The releases are Rally's order of 2026-12-24, without dates (its `ROADMAP.md`).
 Section 11 says which of them Rackmac takes, and when.
 
 | | What | Why | When |
@@ -743,7 +743,7 @@ parts from other people. Both start when 0.15 is out, whatever step is under way
 
 ### Which Rally each step needs
 
-_Worked out on 2026-12-24 by reading Rally 0.11's code and manual, its `docs/ROADMAP.md` and its issues; nothing was tried. Rackmac is on 0.11. The numbers of the steps are those above;
+_Worked out on 2026-12-24 by reading Rally 0.11's code and manual, its `ROADMAP.md` and its issues; nothing was tried. Rackmac is on 0.11. The numbers of the steps are those above;
 the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 
 | Step | On Rally 0.11 | What waits |
