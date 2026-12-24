@@ -1,14 +1,14 @@
 #lang racket/base
 ;; What the shell's tests share: Rackmac started without a window, on Rally's headless host; a person who answers what is asked; and
 ;; parts that provide a service badly. isolated.rkt comes first.
-(require "isolated.rkt" rackunit racket/file racket/list racket/treelist
+(require "isolated.rkt" rackunit compiler/find-exe racket/file racket/list racket/path racket/port racket/runtime-path racket/treelist
          (only-in "../../rally/main.rkt" document-set-close! document-set-ids document-set-ref document-unsaved keep-settings! signal-peek)
          (only-in "../../rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt" (only-in "../commands.rkt") (only-in "../kinds/markdown.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
-         type! text-in unsaved? file-of close-all! open-views messages
-         part-folder load-approved! with-provider start-shell!)
+         type! text-in unsaved? file-of close-all! open-views messages copies
+         part-folder load-approved! with-provider start-shell! run-until-ready)
 
 ;; ---- Rackmac ----------------------------------------------------------------------------------------
 
@@ -60,6 +60,31 @@
 (define (type! view s [at 0]) (check-equal? (run! view 'edit-text (list (list at at s))) 'done))
 (define (close-all!) (for ([view (in-list (open-views))]) (answering "Don\u2019t Save" (document-set-close! files view))))
 (define (messages) (for/list ([m (in-treelist (workspace-messages (current-workspace)))]) (message-text m)))
+
+;; What the recovery copies on the disk hold.
+(define (copies)
+  (if (directory-exists? person)
+      (for/list ([p (in-list (find-files (lambda (p) (regexp-match? #rx"^copy[.]" (path->string (file-name-from-path p)))) person))]) (file->string p))
+      '()))
+
+;; ---- another run of Rackmac ---------------------------------------------------------------------------
+
+;; Starts child/run.rkt for the person whose folder this is, waits until it says it is ready, kills it, and gives what it said.
+;; The two minutes are for a machine that hangs, not a limit on speed.
+(define-runtime-path run.rkt "child/run.rkt")
+(define (run-until-ready whose . arguments)
+  (define variables (environment-variables-copy (current-environment-variables)))
+  (environment-variables-set! variables #"RACKMAC_TEST_PERSON" (path->bytes whose))
+  (define-values (child out in _errors)
+    (parameterize ([current-environment-variables variables] [current-subprocess-custodian-mode 'kill])
+      (apply subprocess #f #f (current-error-port) (find-exe) run.rkt arguments)))
+  (define said (sync/timeout 120 (read-line-evt out)))
+  (subprocess-kill child #t)
+  (sync child)
+  (close-input-port out)
+  (close-output-port in)
+  (unless (string? said) (error 'run-until-ready "~a: ~a" arguments (if said "it ended before it was ready" "it was not ready in two minutes")))
+  (read (open-input-string said)))
 
 ;; ---- parts ------------------------------------------------------------------------------------------
 

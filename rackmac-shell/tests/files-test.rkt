@@ -15,9 +15,6 @@
 (define (told? rx) (ormap (lambda (m) (regexp-match? rx m)) (messages)))
 (define (cannot-open name) (list (format "\u201C~a\u201D cannot be opened." name)))
 (define (changed-outside name) (list (format "\u201C~a\u201D was changed by another program." name)))
-;; What the recovery copies on the disk hold.
-(define (copies)
-  (for/list ([p (in-list (find-files (lambda (p) (regexp-match? #rx"/copy[.][a-z]+$" (path->string p))) person))]) (file->string p)))
 
 ;; ---- the bytes --------------------------------------------------------------------------------------
 
