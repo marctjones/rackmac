@@ -84,7 +84,7 @@ Take the first line that fits.
        (list "change how something works that a part does" @elem{that part in @tt{rackmac-parts}})
        (list "change Markdown: its look, its commands" @elem{@tt{rackmac-shell/kinds}})
        (list "read or write a file format" @elem{its library, such as @tt{rackmac-docx}})
-       (list "add a panel, a menu item or a line in Settings" @elem{@tt{rackmac-shell}: @tt{panel.rkt}, @tt{menus.rkt}, @tt{settings.rkt}})
+       (list "add a panel, a menu item, a button or a line in Settings" @elem{a part, or for the window's own @tt{panel.rkt}, @tt{menus.rkt} and @tt{settings.rkt} in @tt{rackmac-shell}})
        (list "let parts draw with something new" @elem{@tt{rackmac-elements}, and the list in @tt{docs/ELEMENTS.md}})
        (list "let parts add a new kind of thing" @elem{@tt{rackmac-shell/entries.rkt}, with its struct})
        (list "make a control, or change how one looks" "Rally, in its own repository")

@@ -34,7 +34,7 @@ different things the same name, since the part language has no `only-in`. Nor do
 - The view is described when it is first shown, after each event, and after `(view-changed! counter)`. Changes that come quickly are taken together, about a frame's worth at a time.
 - When `describe` fails, the view stays as it was, and the kernel reports the failure with the part's name.
 - One described view is shown in one place at a time.
-- **A view that a part registers is shown nowhere yet** (#975). The window shows the views that a provider gives, such as the picker's, and the panels of the shell's own.
+- **A view is shown** in a panel that the part registers (§6), or where a service asked for one.
 - **New with Rally 0.11:** an editor and a grid as data, `editor/data` and `grid/data`. The words of an editor are a `shared-text`, so that the person and the part can both change them: an event brings
   `text-edited`, and `shared-text-take` puts it in. `text-selected` tells what is selected, `cells-edited` what was typed into a grid, and `cell-data` says how one cell is shown. All of `rally/describe.rkt`
   is passed on but `plain-data?`, so these need nothing from Rackmac. They ask for no grant. Rackmac's own parts do not use them yet.
