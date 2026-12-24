@@ -1600,6 +1600,32 @@ shipped one at the next start.
 ]}
 
 @; ===================================================================================================
+@section[#:tag "files"]{Writing a file whole}
+
+@defmodule[rackmac-kernel/files]
+
+For the program that has the person's documents. A part writes with a grant instead.
+
+@defproc[(write-whole-file! [path path-string?] [content bytes?]) void?]{
+Writes the content to a file beside it, has the disk keep that, and puts it in the place of the old one. So the file always has the
+old content or the new one. Raises when it could not, and for a file that is only for reading. The disk is asked through the entry
+@racket['flush-to-disk] of the kind @racket['host-door], which the program adds; without it nothing is flushed.
+
+@examples[#:eval ev
+(define note (build-path (find-system-path 'temp-dir) "rackmac-note.txt"))
+(write-whole-file! note #"One line")
+(call-with-input-file note read-line)
+(delete-file note)
+]}
+
+@defproc[(may-be-granted? [path path?]) boolean?]{
+Whether a part may be handed the file at all. What is Rackmac's own, such as the approvals, is given to none.
+
+@examples[#:eval ev
+(may-be-granted? (build-path (find-system-path 'temp-dir) "rackmac-note.txt"))
+]}
+
+@; ===================================================================================================
 @section[#:tag "window"]{A part and the window}
 
 @defmodule[rackmac-kernel/window]

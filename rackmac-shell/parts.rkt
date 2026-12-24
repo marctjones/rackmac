@@ -3,7 +3,7 @@
 ;; the parts and providers there are to choose from. No window; everything here is asked and done on the interface thread.
 (require racket/contract/base racket/file racket/list racket/path
          (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-dirs? app-paths)
-         "../rackmac-kernel/main.rkt" "files.rkt" "settings.rkt" "start.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "recovery.rkt" "settings.rkt" "start.rkt")
 
 (define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'failed 'safe-mode))
 (provide
@@ -118,21 +118,29 @@
             [else (let ([wanted (setting-now (choice-setting service))]) (and (memq wanted offers) wanted))]))
     (replaceable service (service-slot-doc (entry-value e)) offers chosen (and cell? (provider-on-trial? service)))))
 
-;; A service whose value the kernel keeps, such as the documents, has its new provider on trial until keep-choice! or go-back!.
+;; A service whose value the kernel keeps, such as the documents, has its new provider on trial until keep-choice! or go-back!. So long
+;; the disk has the unsaved work as it was before (recovery.rkt).
 (define (choose-provider! service id)
   (cond
     [(not (has-cell? (slot-named service)))
      (if id (set-setting! (choice-setting service) id) (reset-settings! (list (choice-setting service))))]
     [id (define o (findf (lambda (o) (and (eq? (owner-id o) id) (persons? o))) (loaded-owners)))
-        (appoint-provider! o service)]
+        (keep-copies-from-before!)
+        (dynamic-wind void (lambda () (appoint-provider! o service)) drop-copies-after-trials!)]
     [(provider-on-trial? service) (void (go-back! service))]
     [else (appoint-provider! (shipped-provider service) service #:on-trial? #f)
           (forget-provider! service)]))
-(define (keep-choice! service) (keep-provider! service))
+(define (drop-copies-after-trials!)
+  (unless (for/or ([e (in-list (registry-entries 'service-slot))]) (and (has-cell? (entry-value e)) (provider-on-trial? (entry-key e))))
+    (drop-copies-from-before!)))
+(define (keep-choice! service)
+  (keep-provider! service)
+  (drop-copies-after-trials!))
 (define (go-back! service)
   (begin0 (restore-provider! (shipped-provider service) service)
           (accept-provider! service)
-          (forget-provider! service)))
+          (forget-provider! service)
+          (drop-copies-after-trials!)))
 (define (shipped-provider service)
   (define e (findf (lambda (e) (eq? (owner-from (entry-owner e)) 'shipped)) (registry-entries 'service service)))
   (if e (entry-owner e) (raise-arguments-error 'parts "Rackmac's own part for this is not loaded" "service" service)))

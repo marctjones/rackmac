@@ -105,7 +105,7 @@ also a rich text with tables. It never holds Rally's editor state, which carries
 - **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
 - **A text that is not UTF-8 is not opened.** It used to open with the unreadable bytes replaced, and saving destroyed them.
 - **A provider of `session` sees places** (a file, the selection, the scroll) and gives back those that stay. It can add no file. The program keeps the layout and writes the session.
-- **The copy from before a replacement** (3.12) is `keep-copies-from-before!`, for whoever appoints a provider of documents or undo to call first. Nothing calls it yet.
+- **The copy from before a replacement** (3.12) is a hidden document of Rally's for each document with unsaved work, so its copy has a folder of its own. The Parts window makes them before it appoints a provider that is on trial and drops them when no trial is left.
 
 **Which entry wins** stays as entry 13 has it: the narrower scope first. At the same scope the order was by layer, and there are none now. It becomes
 an order by where a part came from, which is no measure of its power: the person's own parts, then parts the person installed, then shipped parts, then

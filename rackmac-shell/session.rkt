@@ -56,8 +56,8 @@
 
 ;; ---- the service ------------------------------------------------------------------------------------
 
-(define session-doc
-  "Which open files the next start brings back. (keep places) is asked as they change and (bring-back places) at the start; each gives those that stay.")
+;; (keep places) is asked as they change, and (bring-back places) at the start; each gives those that stay.
+(define session-doc "Chooses which open files come back at the next start.")
 (register! 'service-slot 'session
            (make-service-slot 'session
                               (flat-named-contract "the operations keep and bring-back"

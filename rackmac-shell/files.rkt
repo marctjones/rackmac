@@ -29,11 +29,11 @@
   [copy-aside! (-> view-id? document?)]))
 
 (define application-name "Rackmac")
-(define files-doc
-  "Reads and writes the person's files, each through a grant for that file. (open file) gives its bytes; (save file bytes) returns when the file has exactly those.")
+(define files-doc "Opens and saves your files.")
 
 ;; ---- reading and writing ------------------------------------------------------------------------------
 
+;; (open file) gives the bytes of the file, which is a grant; (save file bytes) returns when it has exactly those.
 ;; Saving waits for the disk, so there is no useful deadline for the whole; the part's own code has a callback's time.
 (register! 'service-slot 'files
            (make-service-slot 'files
