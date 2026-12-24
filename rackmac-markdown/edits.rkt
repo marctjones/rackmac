@@ -1102,7 +1102,7 @@
 ;; ============================================================================================
 ;; Front matter: one field, read and written on text
 ;; ============================================================================================
-;; Moved here from rackmac/ext/matters.rkt (PLATFORM-DESIGN §9.2, M2). These work on a STRING, not a
+;; Moved here from rackmac/ext/matters.rkt. These work on a STRING, not a
 ;; parsed document: a Library scan reads the first 8 KB of a note that is not open, and a note
 ;; whose YAML has a line the tiny reader of blocks.rkt cannot take (it answers #f for the whole
 ;; block) still names its field. So they look only at the leading `---` block, line by line, and at

@@ -456,6 +456,18 @@ plan: a release of its own, with a security review, after 0.12.
 
 **Where.** A decision card in the project chat, 2026-12-24, 15:45 UTC: the owner chose "PDF waits for the sandbox". Recorded here from the coordinator's report, not from a card in this thread.
 
+## 27. The system's look by default, and the theme later (2026-12-24)
+
+**Decision.** Rackmac has the system's look by default. The Skeptical Engineering theme may come later.
+
+**Reason.** None was given.
+
+**Replaces or amends.** The older design rule that made the theme (warm paper, one moss accent, IBM Plex, notes in a serif font) Rackmac's own look.
+
+**Not decided by it.** When the theme comes, and whether its fonts ship with the app (#330).
+
+**Where.** A decision card in the project chat, 2026-12-24, 20:25 UTC: the owner chose "System look, theme later". Recorded here from the coordinator's report, not from a card in this thread.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

@@ -133,11 +133,12 @@ How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (�
 ## The interface
 
 These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading; nothing was looked at on a screen.
-They have three parts: what holds now, what is planned and not in the app, and where an older rule and the app differ: one that Marc has to choose, and eight where the app stays as it is.
+They have three parts: what holds now, what is planned and not in the app, and eight places where an older rule and the app differ and the app stays as it is.
 A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ⌘ is Ctrl and ⌥ is Alt on Windows and Linux.
 
 ### In force: look
 
+- **The look is the system's** (owner, 2026-12-24, [DECISIONS.md](DECISIONS.md), entry 27), with the accent chosen in the system.
 - **Colours have names and no values.** Rally's theme for the system has the colours, in light, dark and high contrast, with the accent the person chose in the system.
   Code writes a name (`'accent`, `'dim`, `'window`) or a style (`'strong`, `'link`). A picture made in code has no theme, so its grey has to be seen on light and dark.
 - **Light and dark for the whole app** (owner, 2026-10-20): Settings > Appearance, as the system or one of the two.
@@ -203,6 +204,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. **Today** has the open tasks of all notes. Links are inserted with ⌘K.
 - **The start screen**, when nothing is open: New Note, Add Folder…, Open…, and the last files. No setup and no questions.
+- **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.
 - **The "+" at the end of the tabs** (owner, 2026-09-25).
@@ -218,11 +220,6 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
   Each change is made at once, is one step of Undo, and can also be made with a command.
 - **Folding:** the triangle beside a heading shows when the pointer is there, and a folded part keeps a "…" (owner, 2026-12-16).
-
-### For Marc to decide
-
-**The look.** The older rule is the Skeptical Engineering theme: warm paper, one moss accent, IBM Plex, notes in a serif font (#330 has the fonts). The app has the system's look and font, with the
-accent chosen in the system. Until he chooses, leave the app as it is.
 
 ### Where the app stays as it is
 
