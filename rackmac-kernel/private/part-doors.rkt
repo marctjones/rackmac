@@ -9,7 +9,7 @@
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
-         (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref cell-swap!
+         (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref (rename-out [part-cell-swap! cell-swap!])
          registered call-registered current-run-number
          everywhere in-region in-mode in-kind
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
@@ -63,6 +63,12 @@
 (define (document-handle-allows? h operation)
   (unless (handle? h) (raise-argument-error 'document-handle-allows? "document-handle?" h))
   (handle-opens? h (handle-service h) operation))
+
+;; Stop kills the loop's thread and then has the stopped run's changes taken back. A call it had made may run on for a
+;; moment, and must not change the cell after that.
+(define (part-cell-swap! g old new)
+  (when (call-abandoned?) (raise-refused "cell-swap!: the command was stopped"))
+  (cell-swap! g old new))
 
 ;; What others registered for the provider of a service to call, such as the listeners to changes, oldest first.
 (define (registered kind)

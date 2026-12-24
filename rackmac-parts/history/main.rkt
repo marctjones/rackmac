@@ -50,7 +50,7 @@
                                       [else p])))))
 
   (define (move d purpose)
-    (check-caller d 'commit)
+    (check-caller d 'commit-one)
     (define-values (s p) (now-and-past d))
     (define-values (change label) (change-for p purpose (snapshot-value s)))
     (and change
@@ -62,7 +62,15 @@
     (step-labels p))
 
   (register! 'change-listener 'history hear)
+  (register! 'command 'undo
+             (make-command 'undo (lambda (_ctx d) (move d 'undo) (void))
+                           #:title "Undo" #:help "Takes back the last thing done to the document." #:arguments one-document))
+  (register! 'command 'redo
+             (make-command 'redo (lambda (_ctx d) (move d 'redo) (void))
+                           #:title "Redo" #:help "Does again what Undo took back last." #:arguments one-document))
   (void))
+
+(define one-document (list (make-argument 'document document-handle-type)))
 
 ;; This part may change every document, so it asks whether its caller may.
 (define (check-caller d operation)

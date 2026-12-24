@@ -259,7 +259,9 @@
      (define late? (> (- (current-inexact-monotonic-milliseconds) start) (service-slot-deadline slot)))
      ;; A refusal is an answer, such as that there is no such document, and no failure of the provider's.
      (define failed? (and (exn? outcome) (not (exn:fail:kernel:refused? outcome))))
-     (when (or late? failed?) (provider-strike! name e op (if (exn? outcome) (exn-message outcome) "it was late")))
+     (cond
+       [cell (when late? (report! (report 'slow (entry-owner e) name (format "~a was late at ~a" (provider-name (entry-value e)) op) #f)))]
+       [(or late? failed?) (provider-strike! name e op (if (exn? outcome) (exn-message outcome) "it was late"))])
      (cond [(not (exn? outcome)) (apply values outcome)]
            [(and failed? fallback) (apply fallback args)]
            [else (raise outcome)])]))
