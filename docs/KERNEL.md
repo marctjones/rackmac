@@ -625,7 +625,7 @@ make one.
 |---|---|---|
 | `make-invocation` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) invocation?)` | E: a follow-up (§7.3) |
 | `invoke` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) void?)` | E: queues it; returns at once |
-| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped))` | S: runs it on the loop and waits until its last follow-up has ended; raises what the command raised; for scripts and tests |
+| `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped 'asking))` | S: runs it on the loop and waits until its last follow-up has ended, or gives `'asking` when the person is asked for an argument; raises what the command raised; for scripts and tests |
 | `make-context` | `(->* (workspace?) (#:view (or/c #f view-id?) #:subject subject? #:source symbol?) context?)` | S: the shell makes contexts; tests too |
 
 ### 7.8 One command calling another

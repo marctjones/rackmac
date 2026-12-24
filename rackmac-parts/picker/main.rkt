@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Rackmac's picker: a field and a list under it that what is typed makes shorter. The arrows move in the list while the field is
-;; typed in, Return or a click picks. The window closes it.
+;; typed in, Return or a click picks. Below the list stands what the chosen one does. The window closes it.
 (require rackmac/elements rackmac/shell racket/list racket/string)
 (provide start)
 
@@ -15,10 +15,13 @@
   (define at-first (if (pick-request-typed? request) #f 0))
   (define chosen (signal at-first))
   (define shown (computed (lambda () (ranked (signal-ref typed) candidates))))
+  (define at (signal-map (lambda (i found) (and i (< i (length found)) i)) chosen shown))
+  (define help
+    (signal-map (lambda (i found) (or (and i (< i (length found)) (candidate-help (list-ref found i))) "")) at shown))
   (define rows
     (list-view #:source (signal-map rows-of shown) #:role 'list-box #:style 'popup-list #:name (pick-request-title request)
                #:grow 1 #:empty "Nothing with these words"
-               #:selected (signal-map (lambda (i found) (and i (< i (length found)) i)) chosen shown)
+               #:selected at
                #:on-select (lambda (i) (signal-set! chosen i))
                #:on-activate (lambda (i) (answer (list-ref (signal-peek shown) i)))))
   (define field
@@ -29,7 +32,8 @@
   (column #:grow 1 #:gap 6 #:align 'stretch
           field
           (and problem (text problem #:wrap? #t))
-          (if (null? candidates) (text "Type an answer and press Return." #:foreground 'text-2) rows)))
+          (if (null? candidates) (text "Type an answer and press Return." #:foreground 'text-2) rows)
+          (and (ormap candidate-help candidates) (text help #:wrap? #t #:foreground 'text-2 #:live 'polite))))
 
 (define (rows-of found)
   (list-source (range (length found))

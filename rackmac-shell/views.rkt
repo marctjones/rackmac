@@ -98,16 +98,19 @@
         (when (and (memq type '(key-down key-up)) (pair? (registry-entries 'input-observer)) (not (hidden-field? (root-focused root))))
           (sync/timeout 0 (async-channel-put-evt presses (key-press type key mods))))
         #f)   ; the key goes on
-      (define teller
+      (define gone (make-semaphore))
+      (void
         (thread (lambda ()
                   (let loop ()
-                    (define press (async-channel-get presses))
-                    (for ([e (in-list (registry-entries 'input-observer))])
-                      (with-handlers ([exn:fail? void]) ((entry-value e) press)))   ; reported by the kernel
-                    (loop)))))
+                    (define press (sync presses (wrap-evt gone (lambda (_) #f))))
+                    (when press
+                      (for ([e (in-list (registry-entries 'input-observer))])
+                        (with-handlers ([exn:fail? void]) ((entry-value e) press)))   ; reported by the kernel
+                      (loop))))))
       (root-add-key-hook! root hear)
       (lambda ()
         (root-remove-key-hook! root hear)
-        (kill-thread teller)))))
+        ;; not kill-thread: the window may be closed by a command, whose custodian is not the one this began in
+        (semaphore-post gone)))))
 (define most-waiting 200)
 (define (hidden-field? el) (and el (memq 'protected (semantics-states (element-semantics el))) #t))

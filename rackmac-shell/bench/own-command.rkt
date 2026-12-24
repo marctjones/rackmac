@@ -63,7 +63,7 @@
 (define picked 'none)
 (define (focus-moved?) (not (eq? (root-focused (window-root window)) field)))
 (timed "the other picker opens" (focus-moved?)
-       (pick! (pick-request "Commands" "Find" #f (for/list ([i 5]) (candidate i (format "Number ~a" i) #f)) #f) (lambda (a) (set! picked a))))
+       (pick! (pick-request "Commands" "Find" #f (for/list ([i 5]) (candidate i (format "Number ~a" i) #f #f)) #f) (lambda (a) (set! picked a))))
 (headless-window-key! window 'escape)
 (until "Escape" (lambda () (not picked)))
 
@@ -124,7 +124,7 @@
 (steps! 5)
 (set! field (root-focused (window-root window)))
 (timed "Rackmac's own picker opens instead" (focus-moved?)
-       (pick! (pick-request "Commands" "Find" #f (list (candidate 0 "One" #f)) #f) (lambda (a) (set! picked a))))
+       (pick! (pick-request "Commands" "Find" #f (list (candidate 0 "One" #f #f)) #f) (lambda (a) (set! picked a))))
 (headless-window-key! window 'escape)
 (until "Escape" (lambda () (not picked)))
 (printf "  problems reported so far: ~s\n" (map report-message (recent-reports 9)))

@@ -1330,14 +1330,14 @@ its own, from a snapshot of the workspace.
 @deftogether[(
 @defproc[(run-command [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                       [#:key key (or/c #f key-chord?) #f])
-         (or/c 'done cancelled? 'not-applicable 'stopped)]
+         (or/c 'done cancelled? 'not-applicable 'stopped 'asking)]
 @defproc[(invoke [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                  [#:key key (or/c #f key-chord?) #f])
          void?]
 )]{
 Runs a command and waits until it and those it asked for next have ended, or only queues it. What a command that
 raises, or is stopped, did to documents is taken back. @racket[run-command] raises what the command
-raised; it cannot be used inside a command, which calls the other command's procedure or returns an
+raised, and gives @racket['asking] without waiting when the person is asked for an argument; it cannot be used inside a command, which calls the other command's procedure or returns an
 invocation.
 
 @examples[#:eval ev

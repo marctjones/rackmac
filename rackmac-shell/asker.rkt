@@ -38,7 +38,7 @@
        (define request
          (pick-request (menu-label-text (command-title command)) (argument-prompt a) problem
                        (for/list ([v (in-list choices)] [i (in-naturals)])
-                         (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f))
+                         (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f #f))
                        (and (null? choices) (presentation-type-read type) #t)))
        (pick! request
               (lambda (answer)

@@ -16,13 +16,13 @@
 (void (register! 'menu-item 'find-command (menu-item 'find-command 'view 1 10))
       (register! 'key-binding (key-chord "Mod+Shift+P") (invocation-template 'find-command '())))
 
-;; title: what a person reads. run: a thunk.
-(struct choice (title keys run) #:authentic)
+;; title: what a person reads. help: what it does, or #f. run: a thunk.
+(struct choice (title keys help run) #:authentic)
 
 (define (offer-commands view)
   (define choices (sort (append (command-choices view) (action-choices)) string-ci<? #:key choice-title))
   (pick! (pick-request "Commands" "Find a command" #f
-                       (for/list ([c (in-list choices)] [i (in-naturals)]) (candidate i (choice-title c) (choice-keys c)))
+                       (for/list ([c (in-list choices)] [i (in-naturals)]) (candidate i (choice-title c) (choice-keys c) (choice-help c)))
                        #f)
          (lambda (answer) (when answer ((choice-run (list-ref choices (candidate-key answer))))))))
 
@@ -38,6 +38,7 @@
               #:when (and (runs-from-here? c ctx) (applies? c ctx)))
     (define keys (hash-ref chords (command-name c) '()))
     (choice (menu-label-text (command-title c)) (and (pair? keys) (shortcut->string (chord->shortcut (first keys))))
+            (command-help c)
             (lambda () (run-from-window! view (command-name c) #:source 'palette #:subject subject)))))
 ;; A condition that fails has been reported by the kernel.
 (define (applies? c ctx) (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
@@ -55,4 +56,4 @@
 
 (define (action-choices)
   (for/list ([a (in-list (more-actions))] #:when (and (action? a) (action-offered? a)))
-    (choice (menu-label-text (action-title a)) (let ([keys (action-keys a)]) (and (pair? keys) (shortcut->string (first keys)))) a)))
+    (choice (menu-label-text (action-title a)) (let ([keys (action-keys a)]) (and (pair? keys) (shortcut->string (first keys)))) #f a)))

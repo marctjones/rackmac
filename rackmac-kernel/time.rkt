@@ -11,7 +11,7 @@
   [start-kernel! (-> void?)]
   [invoke (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) void?)]
   [run-command
-   (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) (or/c 'done cancelled? 'not-applicable 'stopped))]
+   (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) (or/c 'done cancelled? 'not-applicable 'stopped 'asking))]
   [stop! (-> void?)]
   [struct run ([id count/c] [invocation invocation?] [owner owner?] [started real?] [repeatable? boolean?]) #:omit-constructor]
   [current-run-id (-> (or/c #f count/c))]

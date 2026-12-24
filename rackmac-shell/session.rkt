@@ -7,7 +7,7 @@
 ;; (entries.rkt) and no layout, and can add no file. Where it fails every file is kept.
 (require racket/contract/base racket/list racket/match
          (only-in "../rally/main.rkt" call-after datum->placement dock-apply dock-close-edit dock-layout dock-layout-center
-                  dock-layout-sides dock-layout? dock-panes dock-side dock-side-content dock-side-open? dock-side-side dock-side-size
+                  dock-layout-sides dock-layout? dock-panes dock-selected? dock-side dock-side-content dock-side-open? dock-side-side dock-side-size
                   dock-split dock-split-axis dock-split-children dock-split-weights dock-tabs dock-tabs-panes dock-tabs-selected
                   dock-tabs? placement->datum placement? setting signal-observe! signal-peek signal-set! window-placement window?
                   with-transaction)
@@ -139,7 +139,10 @@
   (define old (datum->layout (session-layout s) values))
   (define gone (filter-not (lambda (pane) (if (panel-pane? pane) (panel-named pane) (hash-has-key? views pane))) (dock-panes old)))
   (define layout (datum->layout (layout->datum (without old gone)) (lambda (pane) (if (panel-pane? pane) pane (hash-ref views pane)))))
-  (define focus (or (hash-ref views (session-focus s) #f) (active-view (current-workspace))))
+  ;; Nothing had the focus when the one that did is not kept, such as a new document that was not saved: then a tab in front has it.
+  (define focus
+    (or (hash-ref views (session-focus s) #f)
+        (findf (lambda (pane) (and (not (panel-pane? pane)) (dock-selected? layout pane))) (dock-panes layout))))
   (change-workspace! (layout-change layout) (focus-change focus)))
 
 (define (restore-place! view)

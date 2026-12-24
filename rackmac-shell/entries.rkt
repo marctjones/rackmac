@@ -6,7 +6,7 @@
 (provide
  document-record-kind document-record-value document-record-derived
  (contract-out
-  [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)])]
+  [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]
   [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?])]
   [struct key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]
   [struct key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]
@@ -29,8 +29,9 @@
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
      [rows any/c] [source any/c] [at any/c] [chosen any/c] [finding? any/c] [open (-> any/c any)])]))
 
-;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f.
-(struct candidate (key title detail) #:transparent)
+;; Something to pick. key: tells it from the others of the same request, and nothing more. detail: a few words beside it, or #f. help:
+;; a sentence that says what it is or does, shown while it is chosen, or #f.
+(struct candidate (key title detail help) #:transparent)
 
 ;; What the service `picker` is asked. title: what is picked, for a heading. prompt: for the field that is typed in. problem: what was
 ;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate.
