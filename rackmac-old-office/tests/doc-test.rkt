@@ -29,7 +29,7 @@
   (check-equal? (map (lambda (c) (list (car c) (cadr c) (cadddr c))) (having t 'comment))
                 '(("t" "Alex Example" "Comment at a point.") ("one on several words" "Robin Sample" "Comment on several words.")))
   (check-equal? (map car (having t 'inserted)) '("inserted words "))
-  (check-equal? (map car (having t 'deleted)) '("removed words"))
+  (check-equal? (map car (having t 'deleted)) '("removed words "))
   (check-true (string-contains? s "Symbol: \u263A."))
   (check-false (string-contains? s "Footnote one")))
 
