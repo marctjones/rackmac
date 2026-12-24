@@ -23,10 +23,11 @@
   (define times
     (sort (for/list ([i (in-range n)])
             (when (zero? (modulo i 50)) (sleep 0.06))
-            (call-now (lambda () (define start (now)) (work i) (- (now) start))))
-          <))
-  (define (at p) (real->decimal-string (list-ref times (min (sub1 n) (inexact->exact (floor (* p n))))) 3))
-  (printf "  ~a median ~a  99% ~a  slowest ~a\n" (string-append label (make-string (- 24 (string-length label)) #\space)) (at 0.5) (at 0.99) (at 1)))
+            (call-now (lambda () (define collected (current-gc-milliseconds)) (define start (now)) (work i) (list (- (now) start) (- (current-gc-milliseconds) collected) i))))
+          < #:key first))
+  (define (at p) (real->decimal-string (first (list-ref times (min (sub1 n) (inexact->exact (floor (* p n)))))) 3))
+  (define slowest (last times))
+  (printf "  ~a median ~a  99% ~a  slowest ~a, number ~a, collecting ~a\n" (string-append label (make-string (- 24 (string-length label)) #\space)) (at 0.5) (at 0.99) (at 1) (third slowest) (second slowest)))
 
 ;; A file of so many of these lines, open in a tab.
 (define (measure title name line lines)

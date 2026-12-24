@@ -204,7 +204,7 @@
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
     (report! (report 'error o subject (format "~a was turned off: its views took too long too often" (owner-id o)) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
-    (void (call-in-kernel (lambda () (thread (lambda () (unload! o))))))))
+    (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-providers!))))))))
 
 ;; For the part that runs: does Rally's own work, with the kernel's settings and not the part's, on the same thread. What it
 ;; opens or starts belongs to the part's views.

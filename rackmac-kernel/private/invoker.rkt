@@ -8,7 +8,7 @@
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
-         failure ended-early report! now-ms service-ref call-service call-operation unload! turned-off? turn-on!)
+         failure ended-early report! now-ms service-ref call-service call-operation unload! bring-providers! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 

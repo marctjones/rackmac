@@ -1,5 +1,5 @@
-2026-12-24, documents, undo, text and settings taken out of the core (develop 829280d with this commit's bench/key.rkt), Marc's Mac, Racket 9.3, Rally 98e5b31.
-Load average 6 to 10 throughout. The whole app without a window: rackmac-shell/bench/key.rkt.
+2026-12-24, documents, undo, text and settings taken out of the core, Marc's Mac, Racket 9.3, Rally 98e5b31. The whole app without a window: rackmac-shell/bench/key.rkt.
+Load average 6 to 10 throughout. 'number' and 'collecting': which key was the slowest, and the milliseconds of memory collection in it.
 
 === before: develop 390edc3, documents and undo in the core
 Racket 9.3. Milliseconds.
@@ -24,6 +24,31 @@ a note of 100 KB, in Markdown, beside it
   a key at a random place  median 1.155  99% 2.596  slowest 7.800
   undo of one step         median 2.247  99% 4.415  slowest 6.807
 
+=== before, again
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.091  99% 0.346  slowest 1.401, number 811, collecting 1
+  a key at a random place  median 0.087  99% 0.335  slowest 1.606, number 864, collecting 1
+  undo of one step         median 0.074  99% 0.352  slowest 0.871, number 51, collecting 1
+  a key                    median 0.088  99% 0.329  slowest 4.416, number 250, collecting 2
+  a key at a random place  median 0.078  99% 0.300  slowest 1.467, number 862, collecting 2
+  undo of one step         median 0.073  99% 0.303  slowest 0.353, number 52, collecting 0
+  a key                    median 0.078  99% 0.289  slowest 1.543, number 825, collecting 2
+  a key at a random place  median 0.077  99% 0.308  slowest 1.431, number 861, collecting 1
+  undo of one step         median 0.076  99% 0.387  slowest 0.556, number 53, collecting 0
+  computed in the background: in the document
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.900  99% 2.858  slowest 119.468, number 1223, collecting 118
+  a key at a random place  median 1.141  99% 2.554  slowest 6.795, number 813, collecting 6
+  undo of one step         median 2.170  99% 4.063  slowest 4.546, number 176, collecting 3
+  a key                    median 0.767  99% 1.818  slowest 2.187, number 188, collecting 1
+  a key at a random place  median 1.059  99% 2.447  slowest 7.213, number 809, collecting 6
+  undo of one step         median 2.154  99% 3.734  slowest 3.812, number 175, collecting 2
+  a key                    median 0.763  99% 1.780  slowest 1.979, number 453, collecting 1
+  a key at a random place  median 1.024  99% 2.422  slowest 6.329, number 1316, collecting 5
+  undo of one step         median 2.159  99% 4.217  slowest 4.275, number 179, collecting 2
+  computed in the background: in the document
+
 === after: as parts
 Racket 9.3. Milliseconds.
 a text of 200 pages
@@ -47,3 +72,29 @@ a note of 100 KB, in Markdown, beside it
   a key at a random place  median 0.154  99% 0.504  slowest 4.032
   undo of one step         median 0.199  99% 1.565  slowest 3.817
 reports: ((slow hear "took 4 ms") (slow hear "took 18 ms") (slow hear "took 3 ms") (slow documents "documents was late at commit-one") (error hear "stopped after 100 ms") (slow hear "took 13 ms"))
+
+=== after, again, with collections left out of a part's time
+Racket 9.3. Milliseconds.
+a text of 200 pages
+  a key                    median 0.346  99% 2.328  slowest 13.452, number 1185, collecting 0
+  a key at a random place  median 0.309  99% 3.707  slowest 32.359, number 406, collecting 0
+  undo of one step         median 0.401  99% 1.695  slowest 2.020, number 114, collecting 1
+  a key                    median 0.346  99% 1.552  slowest 10.317, number 347, collecting 0
+  a key at a random place  median 0.240  99% 0.928  slowest 3.178, number 540, collecting 3
+  undo of one step         median 0.239  99% 0.824  slowest 0.897, number 160, collecting 0
+  a key                    median 0.275  99% 1.006  slowest 1.948, number 874, collecting 2
+  a key at a random place  median 0.249  99% 1.058  slowest 2.495, number 550, collecting 2
+  undo of one step         median 0.260  99% 0.927  slowest 0.929, number 160, collecting 1
+  computed in the background: ()
+a note of 100 KB, in Markdown, beside it
+  a key                    median 0.220  99% 1.531  slowest 133.811, number 1253, collecting 132
+  a key at a random place  median 0.168  99% 0.701  slowest 5.086, number 954, collecting 5
+  undo of one step         median 0.199  99% 1.768  slowest 3.174, number 137, collecting 3
+  a key                    median 0.201  99% 1.257  slowest 3.766, number 1346, collecting 3
+  a key at a random place  median 0.166  99% 0.506  slowest 5.340, number 1467, collecting 5
+  undo of one step         median 0.208  99% 1.634  slowest 3.538, number 137, collecting 3
+  a key                    median 0.200  99% 0.553  slowest 3.629, number 1479, collecting 4
+  a key at a random place  median 0.168  99% 0.644  slowest 4.834, number 493, collecting 5
+  undo of one step         median 0.228  99% 1.825  slowest 3.792, number 137, collecting 4
+  computed in the background: (markdown-look)
+reports: ((slow hear "took 3 ms") (slow hear "took 5 ms") (slow documents "documents was late at commit-one") (slow hear "took 133 ms") (slow hear "took 4 ms") (slow hear "took 10 ms") (slow hear "too

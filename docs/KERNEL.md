@@ -414,7 +414,7 @@ removes exactly that wrap.
   #:title "Go to Line"
   #:help "Moves the caret to the start of a line."
   #:applies (lambda (ctx) (context-view ctx))
-  (arrange! (caret-change ctx n)))
+  (put-caret! ctx (line-start ctx n)))   ; the window's business (§3.5)
 ```
 
 - The form registers an entry of kind `command` keyed by the name, owned by the module's owner, with the site of the
@@ -836,7 +836,7 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
 3. **What goes in is cut down to what the part may see** (`narrow`, `private/narrow.rkt`). Without `(documents read)` a context, an invocation, a run or a workspace holds the one document of the
    run and its views, and nothing of the others or their messages.
 4. **The caller's clock rests** while another owner's code runs. So nobody pays for another's slowness, and no deadline ends another's work half-way.
-   Collections of memory are left out of a part's time too, up to half of what passes: one of 114 ms was seen, and a listener has 100.
+   Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
 5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
    half-way; Stop does end it.
 6. A chain of parts calling each other may be 50 deep.

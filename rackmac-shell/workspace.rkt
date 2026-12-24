@@ -109,7 +109,7 @@
       [(null? log) (cond [(= (record-logged its) (record-version its)) 0] [else (or known (record-version its))])]
       [else
        (define c (first log))
-       (define takes (hash-ref (commit-note c) 'takes-back #f))   ; (cons run version)
+       (define takes (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)))   ; (cons run version), and nobody else's note counts
        (cond [takes (loop (rest log) (cons (cdr takes) taken))]
              [(or (eq? (purpose-of c) 'background) (memv (commit-version c) taken)) (loop (rest log) taken)]
              [else (commit-version c)])])))

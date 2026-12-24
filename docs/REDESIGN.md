@@ -320,15 +320,15 @@ The whole output is in `studies/redesign/results/key-2026-12-24.txt`.
 - **The whole app, before and after the switch** (`rackmac-shell/bench/key.rkt`: from the text view's command to the workspace's signal, no layout or drawing; `app-key-2026-12-24.txt`).
   The same program on both versions, minutes apart, on a Mac busy with other work:
 
-  | Milliseconds, medians of three rounds | Plain, 200 pages: core | parts | Markdown, 100 KB: core | parts |
+  | Milliseconds, medians of six rounds | Plain, 200 pages: core | parts | Markdown, 100 KB: core | parts |
   |---|---|---|---|---|
-  | A key, typing on | 0.10 | 0.19 to 0.21 | 0.89 to 0.97 | 0.18 to 0.20 |
-  | A key at a random place | 0.10 to 0.11 | 0.14 to 0.15 | 1.16 to 1.24 | 0.15 to 0.16 |
-  | Undo of one step | 0.10 | 0.18 to 0.23 | 2.2 to 2.6 | 0.20 |
-  | 99% of the keys, typing on, under | 0.37 to 0.39 | 0.63 to 0.64 | 2.5 to 2.8 | 0.55 to 1.35 |
+  | A key, typing on | 0.08 to 0.10 | 0.17 to 0.21 | 0.76 to 0.97 | 0.18 to 0.22 |
+  | A key at a random place | 0.08 to 0.11 | 0.13 to 0.18 | 1.02 to 1.24 | 0.15 to 0.17 |
+  | Undo of one step | 0.07 to 0.10 | 0.18 to 0.23 | 2.2 to 2.6 | 0.20 to 0.23 |
+  | 99% of the keys, typing on, under | 0.29 to 0.39 | 0.56 to 0.64 | 1.8 to 2.9 | 0.55 to 1.7 |
 
-  So a key in plain text got about 0.1 ms slower, and one in a note about 0.75 ms faster, probably because the note's look is no longer a part of the document that each change has to carry; that was not traced. Rally is the same
-  in both, so the difference is Rackmac's. The slowest key of all, 114 to 121 ms, is the note's, before as after.
+  In a quieter hour the core took 0.06 in plain text and the parts 0.21 to 0.25. So a key in plain text got 0.1 to 0.15 ms slower, and one in a note about 0.75 ms faster, probably because the note's look is no longer a part of the document that each change has to carry; that was not traced. Rally is the same
+  in both, so the difference is Rackmac's. The slowest key of all, 110 to 134 ms, is the note's, before as after, and is one large collection of memory: 118 of 119 ms before, 132 of 134 after.
 - **The parts after the switch** (`key-after-2026-12-24.txt`, `replace-settings-after-2026-12-24.txt`) take what they took: a key 0.17 to 0.18 ms, settings 0.9 ms to change one. Going back after a trial of 1,000 keys takes 54 ms (57 to 59 just before the switch).
 - **Later the same day**, with the kept calls saying where they came from and the fence for Stop, the times of a key had not changed (0.157 to 0.171 ms).
 
