@@ -4,16 +4,17 @@
 ;; anywhere: a door changes shared state only by one compare-and-set, and holds no lock.
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
-(require "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
-         "loop.rkt" "part-kind.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "settings.rkt")
+(require "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt" "kstate.rkt"
+         "loop.rkt" "part-kind.rkt" "presentation-type.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          provide-service! call-service current-caller caller-holds? make-document-handle document-handle-value
-         (rename-out [handle? document-handle?]) grant? grant-request grant-live? cell-ref cell-swap!
+         (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref cell-swap!
+         registered call-registered current-run-number
          everywhere in-region in-mode in-kind
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value
-         text-type string-type number-type boolean-type symbol-type value-type
+         text-type string-type number-type boolean-type symbol-type value-type document-handle-type
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
 
 (define (part-register! kind key value #:scope [scope everywhere] #:doc [doc #f])
@@ -57,6 +58,25 @@
   (unless (handle? h) (raise-argument-error 'document-handle-value "document-handle?" h))
   (check-provider 'document-handle-value (handle-service h))
   (handle-value h))
+
+;; Whether whoever holds the handle may have this operation done with it: for a part that passes it on in its own name.
+(define (document-handle-allows? h operation)
+  (unless (handle? h) (raise-argument-error 'document-handle-allows? "document-handle?" h))
+  (handle-opens? h (handle-service h) operation))
+
+;; What others registered for the provider of a service to call, such as the listeners to changes, oldest first.
+(define (registered kind)
+  (define service (hash-ref service-kinds kind (lambda () (raise-argument-error 'registered "a kind of entry that a service calls" kind))))
+  (check-provider 'registered service)
+  (for/fold ([values '()]) ([e (in-list (entries-of (current-registry) kind))]) (cons (cons (owner-id (entry-owner e)) (entry-value e)) values)))
+;; Calls one of them. One that fails is reported and gives `otherwise`, so that it stops neither the others nor the caller.
+(define (call-registered r otherwise . arguments)
+  (with-handlers ([exn:fail:kernel:owner? (lambda (_) otherwise)]   ; reported
+                  [exn:fail? (lambda (e) (report! (report 'error (current-owner) (car r) (exn-message e) e)) otherwise)])
+    (apply (cdr r) arguments)))
+
+;; The number of the command's run that this call is made in, or #f.
+(define (current-run-number) (let ([r (current-run)]) (and r (active-run-id r))))
 
 ;; ---- commands and settings ------------------------------------------------------------------------
 

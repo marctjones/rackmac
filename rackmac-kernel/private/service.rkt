@@ -8,7 +8,8 @@
 ;; default: an implementation that is always there, or #f for a service with a cell, whose value only its provider
 ;; understands. deadline: milliseconds one operation may take. operations: name -> operation, for those that are not as
 ;; operation-of says. cell: where the provider's value is kept, or #f.
-(struct service-slot (name contract default deadline scopes doc operations cell) #:transparent)
+;; follows: the service whose value this one's was made from, so that the two go back together, or #f.
+(struct service-slot (name contract default deadline scopes doc operations cell follows) #:transparent)
 
 ;; needs: the request that a part must have been given to call it, or 'anyone, or #f for (call (service <name>)).
 ;; kept?: whether a call is kept while a provider is on trial, to be played again: not for one that only reads.
@@ -18,10 +19,10 @@
 
 ;; cell-form: the outer shape of the kept value, as data (cell.rkt); with it the service has a cell.
 (define (make-service-slot name contract default #:doc doc #:deadline [deadline 20] #:scopes [scopes '(everywhere)]
-                           #:operations [operations (hasheq)] #:cell-form [form #f] #:cell-value [value #f])
+                           #:operations [operations (hasheq)] #:cell-form [form #f] #:cell-value [value #f] #:follows [follows #f])
   (unless (or default form)
     (raise-arguments-error 'make-service-slot "a service without a cell needs a default" "service" name))
-  (service-slot name contract default deadline scopes doc operations (and form (make-cell name value #:form form))))
+  (service-slot name contract default deadline scopes doc operations (and form (make-cell name value #:form form)) follows))
 
 ;; cell-grant: what opens the service's cell once this provider is appointed, or #f.
 (struct provider (name implementation title cell-grant) #:transparent)

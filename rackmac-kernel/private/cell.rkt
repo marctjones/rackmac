@@ -8,7 +8,8 @@
 (require racket/treelist "errors.rkt")
 (provide make-cell cell? cell-service cell-form?
          make-cell-grant cell-grant? cell-provider cell-ref cell-swap!
-         cell-appoint! cell-on-trial? cell-keep-call! cell-accept! cell-go-back! cell-take-back! (struct-out refused-call))
+         cell-appoint! cell-on-trial? cell-keep-call! cell-accept! cell-go-back! cell-take-back! (struct-out refused-call)
+         cell-hold! cell-return!)
 
 ;; service: symbol. form: the outer form of the value, from the service's declaration. ask-at: after how many kept calls of a
 ;; trial the person is asked. slot: the box, holding a kept.
@@ -114,6 +115,19 @@
                  (define t (or (kept-trial k) (raise-refused "the ~a service is not on trial" (cell-service c))))
                  (kept (trial-before t) g t))))
   (reverse (trial-calls (kept-trial k))))
+
+;; A service that follows another (service.rkt) goes back with it. While the other is on trial this cell keeps its value from
+;; before too, for the same provider; going back puts that value there, and playing the other's calls brings it up to date.
+(define (cell-hold! c)
+  (update! c (lambda (k)
+               (when (kept-trial k) (raise-refused "the ~a service is on trial: accept it or go back first" (cell-service c)))
+               (kept (kept-value k) (kept-grant k) (trial (kept-value k) '() 0))))
+  (void))
+(define (cell-return! c)
+  (update! c (lambda (k)
+               (define t (kept-trial k))
+               (and t (kept (trial-before t) (kept-grant k) t))))
+  (void))
 
 ;; call: as it was kept. reason: the exception that refused it.
 (struct refused-call (call reason) #:transparent)

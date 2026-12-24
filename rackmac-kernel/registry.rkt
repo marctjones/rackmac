@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Registry: every extension point is an entry in one value (docs/KERNEL.md §6), and replaceable services (§7.6.1).
 (require racket/contract/base
-         "private/ambient.rkt" "private/cell.rkt" "private/grant.rkt" "private/invoker.rkt" "private/kinds.rkt" "private/register.rkt" (except-in "private/registry.rkt" registry-entries) "private/resolve.rkt" "private/strikes.rkt"
+         "private/ambient.rkt" "private/cell.rkt" (only-in "private/document-services.rkt") "private/grant.rkt" "private/invoker.rkt" "private/kinds.rkt" "private/register.rkt" (except-in "private/registry.rkt" registry-entries) "private/resolve.rkt" "private/strikes.rkt"
          "private/provide.rkt" "private/scope.rkt" "private/service.rkt")
 
 (define entry-id? eid?)
@@ -28,12 +28,12 @@
   [entry-wraps (-> entry? (listof entry?))]
   [struct service-slot
     ([name symbol?] [contract contract?] [default any/c] [deadline (and/c real? positive?)] [scopes (listof symbol?)] [doc string?]
-     [operations (hash/c symbol? operation? #:immutable #t)] [cell (or/c #f cell?)])
+     [operations (hash/c symbol? operation? #:immutable #t)] [cell (or/c #f cell?)] [follows (or/c #f symbol?)])
     #:omit-constructor]
   [make-service-slot
    (->* (symbol? contract? any/c #:doc string?)
         (#:deadline (and/c real? positive?) #:scopes (listof symbol?) #:operations (hash/c symbol? operation? #:immutable #t)
-         #:cell-form (or/c #f cell-form?) #:cell-value any/c)
+         #:cell-form (or/c #f cell-form?) #:cell-value any/c #:follows (or/c #f symbol?))
         service-slot?)]
   [struct operation ([needs (or/c #f 'anyone known-request?)] [kept? boolean?])]
   [struct provider ([name symbol?] [implementation any/c] [title string?] [cell-grant (or/c #f cell-grant?)]) #:omit-constructor]
