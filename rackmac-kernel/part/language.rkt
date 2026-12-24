@@ -75,7 +75,9 @@
     (define name (syntax-e spec))
     (cond [(memq name libraries) name]
           [(and (symbol? name) (hash-ref sifted name #f)) => beside]
-          [(string? name) (list #'quote (string->symbol name))]
+          ;; Only what can be the name of a part's file: a quoted name can also be a primitive module of Racket's, such as
+          ;; #%kernel, and a macro can make a require that the loader has not seen.
+          [(and (string? name) (regexp-match? #px"^[A-Za-z0-9][A-Za-z0-9_-]*[.]rkt$" name)) (list #'quote (string->symbol name))]
           [else #f])))
 
 (define-syntax (part-require stx)

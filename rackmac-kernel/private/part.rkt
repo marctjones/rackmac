@@ -52,11 +52,12 @@
 (struct part-source (manifest modules hash))
 
 (define largest-module (* 1024 1024))
+;; The size is asked first: read-bytes makes room for all it is allowed, and a megabyte for each small file costs collections.
 (define (read-file path)
-  (define content (call-with-input-file path (lambda (in) (read-bytes (add1 largest-module) in))))
-  (cond [(eof-object? content) #""]
-        [(> (bytes-length content) largest-module) (bad 'file "~a is larger than ~a bytes" path largest-module)]
-        [else content]))
+  (define size (file-size path))
+  (when (> size largest-module) (bad 'file "~a is larger than ~a bytes" path largest-module))
+  (define content (call-with-input-file path (lambda (in) (read-bytes size in))))
+  (if (eof-object? content) #"" content))
 
 ;; path: a part's folder, or one module, which needs no manifest: it is a part named after its file that asks for nothing.
 ;; A part's modules are the .rkt files in its folder itself, not in folders below it.

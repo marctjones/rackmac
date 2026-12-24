@@ -1143,13 +1143,18 @@ replacing are not, so a part is given an empty hash of grants and nothing of the
 
 | | ms |
 |---|---|
-| Thirty parts of 200 lines from kept forms, files read and hashed | 34 to 36 (allowed: 50) |
-| The same from source, compiled and kept | 2,300 to 2,500 |
-| A call into a part, median and 99% | 0.005 and 0.011 |
-| The same beside one thread that never rests | 0.005 and 0.085 |
-| The same beside 17 such threads of five parts | 0.083 and 0.098 |
-| A deadline of 100 ms on an endless call | ended after 100.2 |
+| Thirty parts of 200 lines from kept forms, files read and hashed, **in a new process, as at a start** | **65 to 67 (allowed: 50)**, 34 or 35 of them one collection of memory |
+| The same after a minor collection of 0.8 ms, which is counted | 33 to 35 (by a scratch program, three runs) |
+| The same in a process that has loaded them before | 29 to 30 |
+| The same from source, compiled and kept | 2,200 |
+| A call into a part, median and 99% | 0.005 and 0.014 |
+| The same beside one thread that never rests | 0.005 and 0.081 |
+| The same beside 17 such threads of five parts | 0.079 and 0.098 |
+| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 |
 | What this adds to loading the kernel | 6, on 108 |
+
+The collection is owed from loading the kernel: plain allocation in its place sets off the same one. Whoever loads the shipped parts at the start should ask for a
+minor collection first. It is not known whether the large one is then avoided or only comes later.
 
 ## 10. Time (`time.rkt`)
 

@@ -225,7 +225,9 @@ is a setting for most parts and not for all.
 - Reading and compiling a part have its deadline and memory limit as well: a macro can expand for ever, which the studies did not try.
 - `racket/set` and `racket/match` reach a part without the exports that would bring its code along in a value or need phase-1 code. `rally-text` is not on the list
   yet; it is added with the documents part, once it has been read for the same thing.
-- A part's threads are at most four, in one thread group for all parts, each held to a quarter of the processor. 17 that never rest slow a call to 0.083 ms; in the study nine did to 0.65 ms.
+- A part's threads are at most four, in one thread group for all parts, each held to a quarter of the processor. 17 that never rest slow a call to 0.08 ms; in the study nine did to 0.65 ms.
+- **Loading thirty parts takes 65 ms in a new process, against the 50 allowed.** Half of it is a collection of memory owed from loading the kernel; the study's 34 ms was
+  measured in a process that had loaded them before. With a minor collection first it is 33 to 35.
 - A part's modules are files in its folder itself, not in folders below it.
 - `place` and `process` in a manifest are read, and refused when the part is loaded.
 - A manifest is not proposed yet from what a module requires: a module without one asks for nothing.
