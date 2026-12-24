@@ -5,13 +5,13 @@
 (define point/c (cons/c real? real?))
 (provide
  (contract-out
-  ;; Its parts as corners, curves too: (cons closed? points).
+  ;; Its parts as corners, curves too: (cons closed? points). A curve becomes so many pieces, or as many as its length needs to look round.
   [flatten-steps (->* (list?) (exact-positive-integer?) (listof (cons/c boolean? (listof point/c))))]
   ;; The line along an outline. dashes: lengths in widths of the line, drawn and left out in turn, or '() for all of it. head?, tail?: an arrow
   ;; at the start of its first part, and at the end of its last one.
   [line-steps (->* (list? (>/c 0)) (#:dashes (listof (>/c 0)) #:head? any/c #:tail? any/c) list?)]))
 
-(define (flatten-steps steps [pieces 12])
+(define (flatten-steps steps [asked #f])
   (define (done points closed? out) (if (or (null? points) (null? (cdr points))) out (cons (cons closed? (reverse points)) out)))
   (define-values (points out)
     (for/fold ([points '()] [out '()]) ([s (in-list steps)])
@@ -21,6 +21,8 @@
         [(curve)
          (define-values (x0 y0) (values (car (car points)) (cdr (car points))))
          (define-values (x1 y1 x2 y2 x y) (apply values (cdr s)))
+         (define long (+ (distance (cons x0 y0) (cons x1 y1)) (distance (cons x1 y1) (cons x2 y2)) (distance (cons x2 y2) (cons x y))))
+         (define pieces (or asked (max 12 (min 96 (exact-ceiling (* 2 (sqrt long)))))))
          (values (for/fold ([points points]) ([i (in-range 1 (add1 pieces))])
                    (define t (/ i pieces))
                    (define u (- 1 t))

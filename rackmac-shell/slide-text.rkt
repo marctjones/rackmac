@@ -75,7 +75,9 @@
   (define sign-at (max 0 (+ margin indent)))
   ;; the first line begins at the margin, or after the bullet where that takes more
   (define first-indent
-    (cond [sign (max 0 (- (+ sign-at (text-layout-width sign) (if (negative? indent) 0 (* 1/4 size))) margin))] [else (max (- margin) indent)]))
+    (cond [sign (define end (+ sign-at (text-layout-width sign)))
+                (if (<= (+ end (* 1/10 size)) margin) 0 (- (+ end (* 1/4 size)) margin))]
+          [else (max (- margin) indent)]))
   (define wide (and room (max 1 (- room margin))))
   (define-values (left right) (if rtl? (values 0 margin) (values margin 0)))
   (for/fold ([lines '()] [y start]) ([segment (in-list (segments (flow:text-block-content b)))] [n (in-naturals)])

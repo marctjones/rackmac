@@ -4,9 +4,11 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/string
          (only-in "../../rally/main.rkt" signal-peek window-root)
          (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/element.rkt" element-children element-type element-type-name property root-element root-focused)
+         (only-in "../../rally/element.rkt" element-children element-data element-type element-type-name property root-element root-focused)
+         (only-in "../../rally/host/window.rkt" window-run-frame!)
          (only-in "../../rally/test.rkt" headless-window-key! headless-window-type!)
          (only-in "../../rackmac-pptx/tests/build.rkt" box deck-file rect-form relations shape sheet solid words)
+         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../slides.rkt" "../slide-paint.rkt" "../window.rkt" "../workspace.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation)
          (only-in "../../rackmac-slides/main.rkt" deck-slides slides-view-deck))
@@ -50,6 +52,14 @@
 ;; ---- in the window ----------------------------------------------------------------------------------
 
 (start-shell!)
+
+;; Asked before anything else, and nothing is opened to find out.
+(define seen #f)
+(define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
+(void (run! (new-file!) 'which-system))
+(unless (and seen (eq? seen (current-files-backend))) (error "a command would reach the real system: see isolated.rkt"))
+(close-all!)
+
 (define shell (open-shell!))
 (turns)
 (define mod (if (eq? (system-type) 'macosx) '(meta) '(control)))
@@ -87,7 +97,7 @@
   (until "the first slide" (lambda () (= (at) 0))))
 
 (test-case "Find goes to the slide with the words, and on from the last to the first"
-  (check-equal? (run! view 'find-in-text) 'done)
+  (headless-window-key! shell #\f #:mods mod)
   (until "the field" (lambda () (not (eq? (root-focused (window-root shell)) (large)))))
   (headless-window-type! shell "budget")
   (until "the slide with it" (lambda () (= (at) 1)))
@@ -96,14 +106,22 @@
   (until "the slides to have the keyboard again" (lambda () (eq? (root-focused (window-root shell)) (large))))
   (check-equal? (property (large) 'find) ""))
 
+;; The second slide, which shows now, has a picture, decoded in the background: the slide is drawn again when it has come.
+(test-case "a picture on a slide shows once it is there"
+  (until "the slide with all of its pictures"
+         (lambda () (window-run-frame! shell) (let ([kept (hash-ref (element-data (large)) 'kept #f)]) (and kept (vector-ref kept 2)))))
+  (define-values (w h pixels) (picture-pixels (vector-ref (hash-ref (element-data (large)) 'kept) 1)))
+  (define at (* 4 (+ (quotient (* w 450) 960) (* w (quotient (* h 300) 540)))))
+  (check-equal? (for/list ([i 3]) (bytes-ref pixels (+ at i))) '(0 255 0)))
+
 (test-case "nothing in it can be changed, and it is as it was"
   (check-false (unsaved? view))
   (check-equal? (document-record-kind (record view)) 'powerpoint))
 
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
-  (open-file! (put! "wrong.pptx" "hello"))
-  (turns)
-  (check-true (for/or ([m (in-list (append (messages) asked))]) (regexp-match? #rx"not a PowerPoint file" m)) (format "~s ~s" (messages) asked))
+  (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))
+  (check-true (pair? asked))
+  (check-regexp-match #rx"not a PowerPoint file" (bytes->slide-file #"hello"))
   (check-equal? (faults) '())
   (close-all!))
 

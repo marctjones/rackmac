@@ -138,6 +138,9 @@ one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel'
 `rackmac/pictures` (`rackmac-shell/pictures.rkt`) is a seventh, with the same grant: `read-shown-picture` makes a picture of a file's bytes, or a sentence that says why it cannot, and `picture-view` is the element that shows it
 and zooms ([PICTURES.md](PICTURES.md)).
 
+`rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a PowerPoint file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
+`slide-selection` and `shown-slides-search` are for Copy and Find ([SLIDES.md](SLIDES.md)).
+
 ### What a part adds to the window (#975)
 
 Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.
