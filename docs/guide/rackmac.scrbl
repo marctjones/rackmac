@@ -134,11 +134,9 @@ The rest of the working rules are in @tt{docs/DEVELOPMENT.md}.
 To build these pages, and the kernel's manual:
 
 @verbatim{
-raco scribble --dest @italic{folder} docs/guide/parts.scrbl docs/guide/rackmac.scrbl
-racket -S . -l- raco scribble --dest @italic{folder} rackmac-kernel/scribblings/rackmac-kernel.scrbl
+raco scribble ++main-xref-in --dest @italic{folder} docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl
+racket -S . -l- raco scribble ++main-xref-in --dest @italic{folder} rackmac-kernel/scribblings/rackmac-kernel.scrbl
 }
-
-The kernel's manual has not been gone through since documents, undo and settings left the kernel (issue 949).
 
 @section{Where to read on}
 

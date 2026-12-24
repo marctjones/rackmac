@@ -1302,7 +1302,8 @@ request it was given to its grant. The kernel and the person hold everything and
 (holds? (current-owner) '(documents read))
 (owner-requests (current-owner))
 (grant? '(documents read))
-(eval:error (grant-request '(documents read)))
+(with-handlers ([exn:fail:contract? (lambda (_) "a request is not a grant")])
+  (grant-request '(documents read)))
 ]}
 
 @deftogether[(
@@ -1343,8 +1344,8 @@ allowed; and a part's code that failed, with whose it was and what it raised.
 (exn:fail:kernel? (caught (lambda () (car '()))))
 (define plain (caught (lambda () (car '()))))
 (exn:fail:kernel:owner? plain)
-(eval:error (exn:fail:kernel:owner-owner plain))
-(eval:error (exn:fail:kernel:owner-cause plain))
+(exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-owner plain))))
+(exn:fail:contract? (caught (lambda () (exn:fail:kernel:owner-cause plain))))
 ]}
 
 @; ===================================================================================================

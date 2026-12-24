@@ -29,7 +29,7 @@ turns the part off. Stop (Cmd+. on a Mac) ends a command that does not end.
 **Tools > New Command…** writes a small program that works at once and opens it in a tab; **Tools > Load This Part** puts your change in place while Rackmac runs. The guide goes from that first command to
 kinds of file, work that takes a while, and replacing one of Rackmac's own parts:
 
-    raco scribble --dest ../rackmac-guide docs/guide/parts.scrbl docs/guide/rackmac.scrbl
+    raco scribble ++main-xref-in --dest ../rackmac-guide docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl
 
 Then open `../rackmac-guide/parts.html`. `rackmac.html` beside it is the guide to working on Rackmac itself, with the rules in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
