@@ -25,8 +25,9 @@ does not compile on the pinned Rally (docs/DEVELOPMENT.md, "The old core is froz
 ## Build. Don't test.
 
 - `nice raco make -j 2 <the files you changed>`
-- Don't run tests or checks of any kind: no test files, suites, manual test, window checks, benchmarks or timings,
-  not even one quick one. This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
+- Don't run tests or checks of any kind: no test files, suites, manual test or window checks, not even one quick one.
+  This overrides the idiomatic-racket skill where it asks for `raco test` to pass.
+- Speed measurements are allowed, and comparing them with earlier results, as long as they open no window.
 - When it compiles, merge into `develop` and push at once, and say that it wasn't tested.
 - Tests run only when Marc asks for them in words, or as part of a merge to `main` or a release on his word.
 - A test run uses `raco test tests/<file>.rkt`; `racket tests/<file>.rkt` exits 0 on failure.
