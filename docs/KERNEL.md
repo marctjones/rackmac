@@ -88,7 +88,8 @@ These follow the idiomatic-racket rules and `DATA-IDIOMS.md`, and each has a che
    the store's value, so one update changes them with the workspace. Owners hold no mutable state: what an owner
    registered is found in the registry by its owner field (§9.3). `tests/layering-test.rkt` reads the modules and fails
    on any other `set!`, `box`, mutable hash or mutable struct field. (The loop's queue is the argument of a thread's
-   loop, §10.1.)
+   loop, §10.1.) Since 2026-12-24 there is also one box in each kept cell (`private/cell.rkt`, [REDESIGN.md](REDESIGN.md)
+   §3.12). The store's box goes when documents become a part.
 4. **Ambient context is a parameter**: the owner, the run, the answers a test supplies. The parameters are private; what
    is public reads them (`current-owner`, `current-run-id`) or binds one for a call (`call-with-answers`). Never a
    module-level variable.

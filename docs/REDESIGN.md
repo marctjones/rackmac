@@ -418,6 +418,28 @@ is refused when played again, and the person is shown which. **A trial ends** wh
 person is asked; the kept calls are dropped then. While it runs, the list is bounded by a count, and at the bound the person is asked to accept or go back. Safe mode always starts with the shipped documents and history parts. A changed part of the
 person's own that is loaded again (3.10) is on trial the same way.
 
+**As built (2026-12-24, `rackmac-kernel/private/cell.rkt` and `kernel-file.rkt`).** Compiled and timed, not tested. Nothing uses them yet. Where building
+it settled something this section left open:
+
+- **A grant for a cell ends when the next provider is appointed.** After that, reading or swapping with it is refused. A swap gives `#f` only when another
+  swap came first. The value, the grant and the trial are one immutable value in one box, so none of these steps can be half done.
+- **The trial goes on while the calls are played again**, until the person has seen the result and accepts. If the shipped part itself fails while they
+  are played, going back can be done again. Calls the person makes meanwhile are kept too.
+- **A second replacement during a trial joins it.** The value from before stays the one the person last accepted, never one that a part on trial made.
+- **At the bound (100,000 calls) no call is dropped.** Each is still kept, and the kernel is told to ask. One left out would make the later ones not fit. So
+  the list is bounded by the asking, not by a cut.
+- **A provider on trial must not be written in the kernel's file before it is accepted.** Then a start after a crash has the provider from before. The
+  loader has to keep to this; the file cannot tell.
+- **The kernel's file** approves by the hash of a part's content. One that is damaged, or from a newer Rackmac, approves nothing and chooses the shipped
+  parts, with a message, and is moved aside at the next write and not written over.
+- **Open: going back with documents while history goes on.** The history part has already recorded the calls that are then played again, so they would be
+  recorded twice, or against values that are gone. The cells of the two have to go back together. Study (d) did not try this. It is to be settled when
+  the two parts are moved.
+
+Measured (`rackmac-kernel/bench/cell.rkt`, this Mac, medians of two runs): reading and swapping takes 0.00002 to 0.00004 ms, with the call kept 0.00004 to
+0.00005 ms. Going back with 100,000 kept calls takes 0.13 ms before any is played. Reading the kernel's file with thirty approvals takes 0.6 to 1.0 ms, once at the start;
+writing it about 1 ms.
+
 **Rejected: the shipped part running beside every replacement, checking it at each key.** It doubles the work on the typing path for something the kept
 calls give when it is needed. **Rejected: recovery copies written by the kernel.** It would need the kernel to know what a document is.
 

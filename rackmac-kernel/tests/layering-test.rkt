@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
-;; text package; its modules are in one order; and its state is in three boxes, with no other mutation.
+;; text package; its modules are in one order; and its state is in three boxes and the kept cells, with no other mutation.
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
@@ -8,13 +8,13 @@
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order
-  '("text" "errors" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
-    "data-reader" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "register" "kinds" "key-chord"
+  '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
+    "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "invoker" "register" "kinds" "key-chord"
     "capability" "presented" "context" "presentation-type" "presentation" "store" "hook" "command" "step" "loop"
     "place-worker" "pool" "task" "loader"))
 (define libraries
   (list->set
-   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/future" "racket/generic" "racket/list"
+   '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/list"
      "racket/match" "racket/path" "racket/place" "racket/port" "racket/runtime-config" "racket/runtime-path" "racket/sequence" "racket/string" "racket/syntax" "racket/treelist"
      "setup/dirs" "syntax/parse")))
 
@@ -65,9 +65,11 @@
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the three boxes (the store's, the registry's, the invoker's log), each with its one update.
+;; (file name count): the three boxes (the store's, the registry's, the invoker's log) and the one in each kept cell, each
+;; with its one update.
 (define mutation-allowed
-  '(("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
+  '(("cell" box 1) ("cell" unbox 3) ("cell" box-cas! 1)
+    ("kstate" box 1) ("kstate" unbox 4) ("kstate" box-cas! 1)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
 (define mutators
@@ -79,7 +81,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in three boxes, and nothing else is mutated"
+(test-case "state is in three boxes and the kept cells, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]
