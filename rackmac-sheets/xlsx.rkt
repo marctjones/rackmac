@@ -85,7 +85,7 @@
            (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
            (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '()))
+  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv)))
 
 (define (read-tables b)
   (define p (book-file-file b))
@@ -381,7 +381,7 @@
   (values
    (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
           (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '())
+          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv))
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 

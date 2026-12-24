@@ -48,6 +48,7 @@
   (define count (length (signal-peek sheets)))
   (when (>= (signal-peek shown) count) (signal-set! shown 0))
   (define filters (signal (hasheqv)))       ; the number of a sheet -> its filtering
+  (define kinds (signal (hasheqv)))         ; the number of a sheet -> the kinds that were given to its columns, by heading or, without headings, by number
   (define said (signal ""))
   (define place (signal ""))
   (define content (signal ""))
@@ -57,7 +58,7 @@
   (define whole
     (for/list ([i (in-range count)])
       (signal-map (lambda (all) (when (< i (length all)) (hash-set! last-ones i (list-ref all i))) (hash-ref last-ones i)) sheets)))
-  (define showing (for/list ([s (in-list whole)] [i (in-naturals)]) (signal-map (lambda (s all) (without-filtered s (hash-ref all i #f))) s filters)))
+  (define showing (for/list ([s (in-list whole)] [i (in-naturals)]) (signal-map (lambda (s all kinds) (without-filtered (with-given-kinds s (hash-ref kinds i #f)) (hash-ref all i #f))) s filters kinds)))
   (define (number) (signal-peek shown))
   (define (whole-now) (signal-peek (list-ref whole (number))))
   (define (sheet-now) (signal-peek (list-ref showing (number))))
@@ -152,6 +153,17 @@
                                   (define heading (and (has-headings? s where) (cell-text s 0 (cdr cell))))
                                   (change! (column-split s (cdr cell) separator heading) "Split Column"))
                                 close-bar!)))))
+  (define (ask-kind!)
+    (define cell (sheet-grid-cell (grid-now)))
+    (when cell
+      (define i (number))
+      (define key (kind-key (whole-now) (cdr cell)))
+      (define its (hash-ref (signal-peek kinds) i (hash)))
+      (signal-set! asking
+                   (lambda ()
+                     (kind-bar (string-append "column " (column-letters (cdr cell))) (kind-in its (whole-now) (cdr cell))
+                               (lambda (kind) (signal-update! kinds (lambda (all) (hash-update all i (lambda (its) (if kind (hash-set its key kind) (hash-remove (hash-remove its (cell-text (whole-now) 0 (cdr cell))) (cdr cell)))) (hash)))))
+                               close-bar!)))))
   (define (remove-repeated!)
     (define s (sheet-now))
     (define chosen (sheet-selection s (grid-now)))
@@ -228,12 +240,19 @@
     (lambda ()
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
-               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-repeated-rows remove-repeated!))
+               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))
       (lambda () (for ([stop (in-list stops)]) (stop)))))
   pane)
 
+;; Under its heading a kind stays with a column that moves; without headings it stays with the place.
+(define (kind-key s column) (if (has-headings? s (table-at s 0 0)) (cell-text s 0 column) column))
+(define (kind-in its s column) (or (hash-ref its (cell-text s 0 column) #f) (hash-ref its column #f)))
+(define (with-given-kinds s its)
+  (if (and its (positive? (hash-count its)))
+      (with-kinds s (for/fold ([kinds (hasheqv)]) ([c (in-range (sheet-columns s))]) (let ([kind (kind-in its s c)]) (if kind (hash-set kinds c kind) kinds))))
+      s))
 (define (without-filtered s f)
   (if f
       (filtered s (filtering-first f) (for/list ([p (in-list (filtering-pickeds f))]) (condition (picked-column p) (picked-test p) (picked-words p))))

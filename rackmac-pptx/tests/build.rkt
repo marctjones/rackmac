@@ -63,7 +63,7 @@
           (cons "ppt/_rels/presentation.xml.rels" (apply relations '("m" "slideMaster" "slideMasters/slideMaster1.xml") (for/list ([_ (in-list slides)] [i (in-naturals 1)]) (list (format "s~a" i) "slide" (format "slides/slide~a.xml" i)))))
           (cons "ppt/theme/theme1.xml" theme)
           (cons "ppt/slideMasters/slideMaster1.xml" master)
-          (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml")))
+          (cons "ppt/slideMasters/_rels/slideMaster1.xml.rels" (relations '("rId1" "theme" "../theme/theme1.xml") '("rId2" "slideLayout" "../slideLayouts/slideLayout1.xml")))
           (cons "ppt/slideLayouts/slideLayout1.xml" layout)
           (cons "ppt/slideLayouts/_rels/slideLayout1.xml.rels" (relations '("rId1" "slideMaster" "../slideMasters/slideMaster1.xml"))))
     (append* (for/list ([s (in-list slides)] [i (in-naturals 1)])
