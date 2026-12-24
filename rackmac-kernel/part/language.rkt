@@ -75,6 +75,9 @@
   (define libraries '(racket/list racket/math racket/string))
   (define sifted (hasheq 'racket/match "match.rkt" 'racket/set "set.rkt"
                          'rackmac/text "text.rkt" 'rackmac/undo "undo.rkt" 'rackmac/documents "documents.rkt" 'rackmac/data "data.rkt"))
+  ;; What the program with the window offers (private/libraries.rkt). The loader has declared one under its name when the part may have it.
+  (define offered '(rackmac/elements rackmac/editor rackmac/views))
+  (define (declared? name) (module-declared? (list 'quote name) #f))
   ;; Asked when a part is compiled, for while this module itself is compiled it has no path yet.
   (define (beside file)
     (define-values (folder _name _dir?)
@@ -85,6 +88,7 @@
     (define name (syntax-e spec))
     (cond [(memq name libraries) name]
           [(and (symbol? name) (hash-ref sifted name #f)) => beside]
+          [(and (memq name offered) (declared? name)) (list #'quote name)]
           ;; Only what can be the name of a part's file: a quoted name can also be a primitive module of Racket's, such as
           ;; #%kernel, and a macro can make a require that the loader has not seen.
           [(and (string? name) (regexp-match? #px"^[A-Za-z0-9][A-Za-z0-9_-]*[.]rkt$" name)) (list #'quote (string->symbol name))]
@@ -97,6 +101,10 @@
                     (for/list ([s (in-list (syntax->list #'(spec ...)))])
                       (datum->syntax s
                                      (or (found s)
-                                         (raise-syntax-error 'require "a part may require only a library on its list, or a file of its own" stx s))
+                                         (raise-syntax-error 'require
+                                                             (if (memq (syntax-e s) offered)
+                                                                 "a part has this library only in a program with a window, and when it was given what the library needs"
+                                                                 "a part may require only a library on its list, or a file of its own")
+                                                             stx s))
                                      s))])
        #'(require module-path ...))]))

@@ -4,9 +4,10 @@
 ;; handed out here, counted and with a budget. The first line of defence is not here but in the part language, which
 ;; names only what is harmless (part/language.rkt). This stops mistakes and ordinary bad behaviour, not an attacker.
 (require (only-in racket/port open-output-nowhere) (only-in racket/string string-prefix?)
-         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt")
+         "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt" "strikes.rkt")
 (provide make-compartment compartment? compartment-owner compartment-namespace
-         call-in-compartment call-on-account start-work)
+         call-in-compartment call-on-account start-work
+         in-place? hand-over call-window call-view)
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
@@ -18,29 +19,50 @@
   (custodian-limit-memory custodian (limits-memory limits) custodian)
   (define (enter thunk ms subject) (call-in-compartment c thunk #:deadline-ms ms #:subject subject))
   (define o (owner id from source custodian limits (make-grants asked approved id custodian) enter (make-semaphore)))
-  (define crew (make-crew o))
-  (define c (compartment o namespace (call-in-kernel (lambda () (part-parameterization o namespace crew)))))
+  (define settings (call-in-kernel (lambda () (if (holds? o '(full)) (open-settings o namespace) (part-settings o namespace)))))
+  (define c (compartment o namespace (call-in-kernel (lambda () (call-with-settings settings current-parameterization)))))
   c)
 
-(define (part-parameterization o namespace crew)
+;; What holds while an owner's code runs: made once, and put on whole. crew: what its threads are taken from, or #f.
+(struct settings (owner crew namespace inspector guard environment in out errors exit) #:authentic)
+(define current-settings (make-parameter #f))   ; not exported
+(define (call-with-settings s thunk)
+  (parameterize ([current-settings s]
+                 [current-owner (settings-owner s)]
+                 [current-namespace (settings-namespace s)]
+                 [current-code-inspector (settings-inspector s)]
+                 [current-security-guard (settings-guard s)]
+                 [current-environment-variables (settings-environment s)]
+                 [current-input-port (settings-in s)]
+                 [current-output-port (settings-out s)]
+                 [current-error-port (settings-errors s)]
+                 [exit-handler (settings-exit s)])
+    (thunk)))
+
+(define (part-settings o namespace)
   (define (refuse what) (raise-refused "~a was not given access to ~a" (owner-id o) what))
-  (parameterize ([current-owner o]
-                 [current-crew crew]
-                 [current-namespace namespace]
-                 [current-code-inspector (make-inspector (current-code-inspector))]
-                 [current-security-guard
-                  (make-security-guard (current-security-guard)
-                                       (lambda (who path modes)
-                                         (unless (and (equal? modes '(exists)) (or (not path) (about-libraries? path)))
-                                           (refuse (or path "the file system"))))
-                                       (lambda (who host port mode) (refuse (or host "the network")))
-                                       (lambda (who from to) (refuse from)))]
-                 [current-environment-variables (make-environment-variables)]
-                 [current-input-port (open-input-bytes #"")]
-                 [current-output-port (open-output-nowhere)]
-                 [current-error-port (open-output-nowhere)]
-                 [exit-handler (lambda (_) (refuse "ending Rackmac"))])
-    (current-parameterization)))
+  (settings o (make-crew o) namespace
+            (make-inspector (current-code-inspector))
+            (make-security-guard (current-security-guard)
+                                 (lambda (who path modes)
+                                   (unless (and (equal? modes '(exists)) (or (not path) (about-libraries? path)))
+                                     (refuse (or path "the file system"))))
+                                 (lambda (who host port mode) (refuse (or host "the network")))
+                                 (lambda (who from to) (refuse from)))
+            (make-environment-variables)
+            (open-input-bytes #"") (open-output-nowhere) (open-output-nowhere)
+            (lambda (_) (refuse "ending Rackmac"))))
+
+;; For a part with the grant (full): what Rackmac itself has. It is still a part, with an owner, a custodian and deadlines, but
+;; nothing here keeps it from what is not on its list.
+(define (open-settings o namespace)
+  (settings o (make-crew o) namespace (current-code-inspector) (current-security-guard) (current-environment-variables)
+            (current-input-port) (current-output-port) (current-error-port) (exit-handler)))
+(define kernel-settings
+  (call-in-kernel
+   (lambda ()
+     (settings kernel-owner #f (current-namespace) (current-code-inspector) (current-security-guard) (current-environment-variables)
+               (current-input-port) (current-output-port) (current-error-port) (exit-handler)))))
 
 ;; Starting a part's modules, Racket asks where its own libraries are, though they are loaded. It may ask whether something
 ;; exists in the libraries' folders, and nothing more.
@@ -94,11 +116,117 @@
 ;; A value that is no exception is not printed: printing a value with much sharing in it can take for ever.
 (define (message-of e) (if (exn? e) (exn-message e) "it raised something that is not an exception"))
 
+;; ---- on the window's thread -------------------------------------------------------------------------
+
+;; A part with the grant (view elements) gives Rally procedures, and Rally takes changes on the window's thread alone. So these
+;; are not run as `bounded` runs a call: they run on the thread that calls them, with the part's settings put over the ones that
+;; hold there, so that what Rally keeps in parameters, such as which signals a computed one has read, goes on. Nothing can end
+;; such a call. One that was late is reported when it has returned, and after three in a minute the part is turned off. What it
+;; allocates is not charged to the part.
+
+(define view-request '(view elements))
+;; What a view starts, such as a thread or a timer, belongs to the grant's custodian: it ends when the grant is taken back.
+(define (view-custodian o)
+  (define g (hash-ref (owner-grants o) view-request #f))
+  (unless (and g (grant-live? g)) (raise-refused "~a has no views of its own, or is not loaded" (owner-id o)))
+  (grant-custodian g))
+
+;; A procedure of a part's that runs in place. enter: what calling it does, which takes as many arguments as proc. Two for one
+;; procedure are equal, so that giving an element the same one again is no change.
+(struct in-place (settings proc enter)
+  #:property prop:procedure (struct-field-index enter)
+  #:property prop:object-name (lambda (p) (object-name (in-place-proc p)))
+  #:property prop:equal+hash
+  (list (lambda (a b _) (and (eq? (in-place-settings a) (in-place-settings b)) (eq? (in-place-proc a) (in-place-proc b))))
+        (lambda (a _) (eq-hash-code (in-place-proc a)))
+        (lambda (a _) (eq-hash-code (in-place-settings a)))))
+
+;; What it gives is handed over in its turn, as a computed signal's value or a menu made when it is opened.
+(define (make-in-place s proc as-it-is?)
+  (define (give thunk)
+    (call-with-values thunk (lambda results (apply values (for/list ([v (in-list results)]) (hand-over-as s v as-it-is?))))))
+  (define enter
+    (make-keyword-procedure
+     (lambda (ks vs . args) (run-in-place s proc (lambda () (give (lambda () (keyword-apply proc ks vs args))))))
+     (lambda args (run-in-place s proc (lambda () (give (lambda () (apply proc args))))))))
+  (define-values (required allowed) (procedure-keywords proc))
+  (define mask (procedure-arity-mask proc))
+  (in-place s proc (if (null? allowed)
+                       (procedure-reduce-arity-mask enter mask)   ; allowed is #f when it takes any
+                       (procedure-reduce-keyword-arity-mask enter mask required allowed))))
+
+;; v as the running part hands it to Rally: every procedure in it, itself or in a list, a vector or an immutable hash, runs in
+;; place. as-it-is?: tells the values that are procedures too and are Rally's own, such as an action. v itself when it has none.
+(define (hand-over v as-it-is?)
+  (define s (current-settings))
+  (if (and s (held? (settings-owner s))) (hand-over-as s v as-it-is?) v))
+(define (hand-over-as s v as-it-is?)
+  (let walk ([v v])
+    (cond
+      [(pair? v)
+       (define a (walk (car v)))
+       (define d (walk (cdr v)))
+       (if (and (eq? a (car v)) (eq? d (cdr v))) v (cons a d))]
+      [(procedure? v) (if (or (in-place? v) (owned? v) (as-it-is? v)) v (make-in-place s v as-it-is?))]
+      [(and (vector? v) (immutable? v))
+       (define new (for/list ([x (in-vector v)]) (walk x)))
+       (if (for/and ([x (in-vector v)] [y (in-list new)]) (eq? x y)) v (apply vector-immutable new))]
+      [(and (hash? v) (immutable? v))
+       (for/fold ([h v]) ([(k x) (in-hash v)])
+         (define x* (walk x))
+         (if (eq? x x*) h (hash-set h k x*)))]
+      [else v])))
+
+(define (run-in-place s proc thunk)
+  (if (eq? (settings-owner s) (current-owner))
+      (thunk)
+      (enter-in-place s (object-name proc) (limits-callback-ms (owner-limits (settings-owner s))) thunk)))
+
+(define (enter-in-place s subject ms thunk)
+  (define o (settings-owner s))
+  (define custodian (view-custodian o))
+  (define caller (current-owner))
+  (define v (visit-now))
+  (define here (visit caller (current-thread) (and v (visit-clock v)) (on-loop?) (if v (visit-root v) (current-thread))
+                      (if v (add1 (visit-depth v)) 1)))
+  (define start (current-inexact-monotonic-milliseconds))
+  (define (failed e) (raise (if (exn:fail:kernel? e) e (failure o subject (message-of e) e))))
+  (begin0
+    (with-handlers ([(lambda (e) (not (exn:break? e))) failed])
+      (call-with-settings s (lambda () (parameterize ([current-custodian custodian] [current-visit here]) (thunk)))))
+    (let ([took (- (current-inexact-monotonic-milliseconds) start)])
+      (when (> took ms) (late-in-place! o subject took)))))
+
+(define (late-in-place! o subject took)
+  (define count (strike! (list 'late-view (owner-id o)) (now-ms)))
+  (report! (report 'slow o subject (format "held the window for ~a ms" (inexact->exact (round took))) #f))
+  (when (>= count 3)
+    (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
+    (report! (report 'error o subject (format "~a was turned off: it held the window too often" (owner-id o)) 'turned-off))
+    ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
+    (void (call-in-kernel (lambda () (thread (lambda () (unload! o))))))))
+
+;; For the part that runs: does Rally's own work, with the kernel's settings and not the part's, on the same thread. What it
+;; opens or starts belongs to the part's views.
+(define (call-window thunk)
+  (define o (current-owner))
+  (cond
+    [(held? o)
+     (define custodian (view-custodian o))
+     (call-with-settings kernel-settings (lambda () (parameterize ([current-custodian custodian]) (thunk))))]
+    [else (thunk)]))
+
+;; For the window's program: makes a part's view, which may take as long as loading does. make: a procedure that was handed over.
+(define (call-view make)
+  (unless (in-place? make) (raise-argument-error 'call-view "a view's procedure, which was handed over" make))
+  (define s (in-place-settings make))
+  (enter-in-place s 'view (limits-load-ms (owner-limits (settings-owner s))) (in-place-proc make)))
+
 ;; ---- threads --------------------------------------------------------------------------------------
 
 ;; What a part's threads are taken from. seats: how many more it may have. group: its share among all parts' threads.
 (struct crew (owner seats group) #:authentic)
-(define current-crew (make-parameter #f))   ; not exported, so only the language's start-work sees it
+(define (current-crew) (let ([s (current-settings)]) (and s (settings-crew s))))
 (define most-threads 4)
 (define (make-crew o) (crew o (make-semaphore most-threads) (make-thread-group background)))
 

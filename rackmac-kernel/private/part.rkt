@@ -2,10 +2,11 @@
 ;; A part as it is written (docs/REDESIGN.md §3.3): its manifest and its modules, read as data, compiled, and kept compiled.
 ;; Nothing of the part runs here. A part has no phase-1 code, so compiling it runs only its language's macros.
 (require racket/list racket/match racket/path
-         "data-reader.rkt" "grant.rkt" "../part/identity.rkt" (only-in "../part/language.rkt"))
+         "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-         part-namespace compile-part declare-part! start-of kept-part keep-part!)
+         part-libraries part-namespace compile-part declare-part! start-of kept-part keep-part!
+         ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
 
@@ -97,18 +98,21 @@
 
 ;; ---- compiling ------------------------------------------------------------------------------------
 
-(define language-name
+(define (own-module file)
   (resolved-module-path-name
-   (module-path-index-resolve
-    (module-path-index-join "../part/language.rkt" (variable-reference->module-path-index (#%variable-reference))))))
+   (module-path-index-resolve (module-path-index-join file (variable-reference->module-path-index (#%variable-reference))))))
+(define language-name (own-module "../part/language.rkt"))
 (define ours (variable-reference->empty-namespace (#%variable-reference)))
 
 ;; An empty namespace that has the part language, and the libraries it lists, from the running kernel: no part loads a
-;; copy of its own.
-(define (part-namespace)
+;; copy of its own. libraries: those the window's program offers it (part-libraries).
+(define (part-namespace libraries)
   (define fresh (parameterize ([current-namespace ours]) (make-empty-namespace)))
   (namespace-attach-module ours language-name fresh)
+  (attach-libraries! libraries fresh)
   fresh)
+;; What this part may require of what the window's program offers, given these requests.
+(define (part-libraries source requests) (offered-for (hash-values (part-source-modules source)) requests))
 
 ;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs
 ;; while it is read (#851).
@@ -166,37 +170,85 @@
 ;; Runs the part's modules: only for a thunk that runs as the part.
 (define (start-of source)
   (define main (string->symbol (part-manifest-main (part-source-manifest source))))
-  (define start (dynamic-require `(quote ,main) 'start (lambda () #f)))
+  (check-start main (dynamic-require `(quote ,main) 'start (lambda () #f))))
+(define (check-start main start)
   (unless (and (procedure? start) (procedure-arity-includes? start 1))
     (error 'part "~a must provide start, a function of one argument, its grants" main))
   start)
 
+;; ---- a part in ordinary Racket -------------------------------------------------------------------
+
+;; With the grant (full) a part may be written in any language, and require any module. It is read, expanded and run as itself,
+;; and is not kept compiled.
+(define (ordinary-part? source)
+  (define main (hash-ref (part-source-modules source) (part-manifest-main (part-source-manifest source))))
+  (not (regexp-match? #rx#"^#lang rackmac/part[ \t\r]*(\n|$)" main)))
+
+;; It has the running kernel's racket/base, and what a part can name of the kernel as 'rackmac/kernel. Another library is loaded
+;; for this part alone, unless it came with one of these.
+(define (ordinary-namespace libraries)
+  (define fresh (part-namespace libraries))
+  (namespace-attach-module ours kernel-name fresh)
+  (parameterize ([current-namespace fresh]) (eval (kernel-alias)))
+  fresh)
+(define kernel-name (own-module "../part/kernel.rkt"))
+(define (kernel-alias) (parameterize ([current-namespace ours]) (alias-module 'rackmac/kernel kernel-name)))
+
+;; Runs the part's modules, which go by their files' names so that they find each other and others as any module does: only for a
+;; thunk that runs as the part. What is run is what was read and approved, and not what the files, or compiled ones beside them,
+;; say by now. path: the part's, as for read-part-source.
+(define (start-of-ordinary source path)
+  (define modules (part-source-modules source))
+  (define main (part-manifest-main (part-source-manifest source)))
+  (define folder (if (directory-exists? path) (path->directory-path path) (path-only path)))
+  (define load (current-load/use-compiled))
+  (define (load-module file expected)
+    (define-values (base name _dir?) (split-path file))
+    (define in-part? (and (path? base) (equal? (path->directory-path base) folder)))
+    (cond
+      [(not in-part?) (load file expected)]
+      [(and (pair? expected) (not (car expected))) (void)]   ; asks only for a submodule that is compiled already
+      [else
+       (define content (hash-ref modules (path->string name) (lambda () (error 'part "~a is not a module of the part" file))))
+       (define in (open-input-bytes content))
+       (port-count-lines! in)
+       (define form
+         (parameterize ([read-accept-reader #t] [read-accept-lang #t] [read-accept-compiled #f] [current-load-relative-directory folder])
+           (read-syntax file in)))
+       (define pieces (and (syntax? form) (syntax->list form)))
+       (unless (and pieces (> (length pieces) 2) (eq? (syntax-e (car pieces)) 'module)) (error 'part "~a is not a module" file))
+       (parameterize ([current-load-relative-directory folder])
+         (eval (datum->syntax #f (cons #'module (cdr pieces)) form)))]))
+  (parameterize ([current-load/use-compiled load-module])
+    (check-start main (dynamic-require (build-path folder main) 'start (lambda () #f)))))
+
 ;; ---- keeping compiled parts -----------------------------------------------------------------------
 
 ;; One file for each part, with the key on its first line. A kept form is trusted as the kernel's own code is, so the folder
-;; must be one that no part can write. The language's path is in the key because it is in the compiled form.
-(define (key-of source)
+;; must be one that no part can write. The language's path is in the key because it is in the compiled form, and so
+;; are the libraries the part was given: without one of them the form would load a copy of it.
+(define (key-of source libraries)
   (string->bytes/utf-8
-   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) language-identity (path->string language-name)
+   (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) language-identity (path->string language-name) (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
 (define (kept-file folder source) (build-path folder (format "~a.zo" (part-manifest-id (part-source-manifest source)))))
 
 ;; The compiled forms kept for this very source, or #f.
-(define (kept-part folder source)
+(define (kept-part folder source libraries)
   (define file (kept-file folder source))
   (with-handlers ([exn:fail? (lambda (_) #f)])   ; missing, or damaged: it is compiled again
     (call-with-input-file file
       (lambda (in)
-        (and (equal? (read-bytes-line in) (key-of source))
+        (and (equal? (read-bytes-line in) (key-of source libraries))
              (parameterize ([read-accept-compiled #t]) (for/list ([form (in-port read in)]) form)))))))
 
 ;; Written beside its place and moved there, so that nobody reads half of one.
-(define (keep-part! folder source forms)
+(define (keep-part! folder source libraries forms)
   (define file (kept-file folder source))
   (define fresh (path-add-extension file (string->bytes/utf-8 (format ".~a" (current-inexact-milliseconds))) #"."))
   (call-with-output-file fresh
     (lambda (out)
-      (write-bytes (key-of source) out)
+      (write-bytes (key-of source libraries) out)
       (newline out)
       (for ([form (in-list forms)]) (write form out))))
   (rename-file-or-directory fresh file #t))

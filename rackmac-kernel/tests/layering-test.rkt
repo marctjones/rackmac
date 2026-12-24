@@ -11,7 +11,7 @@
   '("text" "errors" "cell" "log" "change" "presentable" "ambient" "history" "value" "text-kind" "transaction" "scope" "registry"
     "data-reader" "kernel-file" "settings" "kstate" "service" "resolve" "strikes" "library-roots" "key-chord" "grant" "context" "narrow"
     "invoker" "compartment" "register" "home" "places" "part-kind" "provide" "person-settings" "kinds" "presented" "presentation-type" "document-services" "presentation" "store" "hook" "command" "step" "loop"
-    "place-worker" "pool" "task" "part-doors" "doors" "part" "question" "loader" "start"))
+    "place-worker" "pool" "task" "part-doors" "doors" "libraries" "part" "question" "loader" "start"))
 (define libraries
   (list->set
    '("racket/base" "racket/async-channel" "racket/contract/base" "racket/contract/combinator" "racket/file" "racket/future" "racket/generic" "racket/lazy-require" "racket/list"
