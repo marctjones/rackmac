@@ -2,7 +2,7 @@
 ;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text)
-(provide word-look word-pictures headings)
+(provide word-look word-pictures headings notes)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -156,3 +156,22 @@
               [shown (in-value (string-trim (string-replace title "\uFFFC" "")))]
               #:unless (string=? shown ""))
     (list (fourth p) shown (first p))))
+
+;; ---- beside the text --------------------------------------------------------------------------------
+
+;; (list title words place) for each comment, footnote and endnote, in the order of their places.
+(define (notes document)
+  (for*/list ([p (in-list (property-set->list (document-properties document)))]
+              [said (in-value (note-of (third p) (fourth p)))]
+              #:when said)
+    (append said (list (first p)))))
+(define (note-of key value)
+  (cond
+    [(pair? key)       ; (comment . id): who, when and the words
+     (define when (second value))
+     (define who (or (first value) "Comment"))
+     (list (if (and (string? when) (>= (string-length when) 10)) (string-append who ", " (substring when 0 10)) who) (third value))]
+    [(and (eq? key 'word-object) (memq (first value) '(footnote endnote)))
+     (define detail (third value))
+     (list (string-append (if (eq? (first value) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail))]
+    [else #f]))
