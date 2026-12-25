@@ -249,7 +249,3 @@
 ;; at the loop's next turn, since what shows them hears of the same change
 (void (signal-observe! (registry-signal) (lambda (_) (call-soon forget-lost-panels!))))
 
-;; the shell's own panel: what the kernel and the extensions told the person
-(void
- (register! 'panel 'activity
-            (panel "Activity Log" 'bottom (lambda (ctx) (workspace-messages (context-workspace ctx))) #:empty "Nothing to report")))
