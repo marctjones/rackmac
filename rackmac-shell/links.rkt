@@ -25,6 +25,8 @@
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))
                            (or/c (list/c 'web string?) (list/c 'heading string?) (list/c 'path path? (or/c #f string?)) (list/c 'refused string?)))]
+          ;; Who knows where a note is that is not at the path of a link: proc is given the path, and a procedure to call with where it is, or #f.
+          [find-notes-with! (-> (-> path? (-> (or/c #f path?) any) any) void?)]
           [slug (-> string? string?)]                        ; a heading as a link names it
           [says-another-address? (-> string? string? boolean?)]))      ; the words that show, and the target
 
@@ -128,6 +130,9 @@
 (define documents
   #px"(?i:[.](?:pdf|docx|xlsx|pptx|odt|ods|odp|rtf|csv|tsv|png|jpe?g|gif|webp|heic|tiff?|bmp|mp3|m4a|wav|mp4|m4v|mov))$")
 
+(define find-note (lambda (_path answer) (answer #f)))
+(define (find-notes-with! proc) (set! find-note proc))
+
 (define (open-place! path heading)
   (define name (name-of path))
   (define (show-in-folder! _e)
@@ -141,7 +146,11 @@
            [(and (regexp-match? documents name) (not (link-exists? path))) (with-handlers ([exn:fail? show-in-folder!]) (open-file path))]
            [else (show-in-folder! #f)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
-     (ask (format "There is no note \u201C~a\u201D. Make it?" name) (format "It goes in ~a" (path->string (path-only path))) "Make Note" (lambda () (make-note! path)))]
+     (find-note path
+                (lambda (found)
+                  (if (and found (file-exists? found))
+                      (open-place! found heading)
+                      (ask (format "There is no note \u201C~a\u201D. Make it?" name) (format "It goes in ~a" (path->string (path-only path))) "Make Note" (lambda () (make-note! path))))))]
     [else (tell! (format "\u201C~a\u201D is not there." name))]))
 
 ;; By the door, which refuses what is Rackmac's own.

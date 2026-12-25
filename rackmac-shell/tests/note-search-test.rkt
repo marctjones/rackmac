@@ -1,17 +1,19 @@
 #lang racket/base
 ;; Search in all notes (rackmac #898), what links to a note, and renaming one with the links to it (#767).
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-cursor selection-main)
+         (only-in "../../rally/rally/test.rkt" current-choice-answer)
          "../../rackmac-kernel/main.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
 
 (define here (build-path folder "Notes" "a.md"))
 (define (renamed text name) (for/list ([l (in-list (links-in text here))]) (let ([e (renamed-link text l name)]) (string-append (substring text 0 (first e)) (third e) (substring text (second e))))))
-(define (leads text) (map (lambda (l) (path->string (file-name-from-path (note-link-path l)))) (links-in text here)))
+(define (leads text) (map (lambda (l) (path->string (file-name-from-path (note-link-path l)))) (filter note-link-path (links-in text here))))
 
 (test-case "the links of a note that lead to files"
   (check-equal? (leads "[[Plan]] [x](Plan.md#a) [y](https://a.b) <https://a.b> [z](#here) ![p](p.png)") '("Plan.md" "Plan.md"))
   (check-equal? (leads "[a][b]\n\n[b]: <My%20Plan.md>\n") '("My Plan.md"))
   (check-equal? (leads "> [b]: Plan.md\n") '("Plan.md"))
+  (check-equal? (map note-link-heading (links-in "[[#Here now]] [x](#here-now) [[Plan#a]]" #f)) '("Here now" "here-now"))
   (check-equal? (leads "`[[Plan]]`\n\n    [x](Plan.md)\n") '()))
 
 (test-case "a link with another name keeps everything else"
@@ -24,6 +26,23 @@
   (check-equal? (renamed "[x](<My Plan.md>)" "N.md") '("[x](<N.md>)"))
   (check-equal? (renamed "[x][y]\n\n[y]: Plan.md 'T'\n" "New.md") '("[x][y]\n\n[y]: New.md 'T'\n"))
   (check-equal? (renamed "[[Plan#Costs now]]" "C# notes.md") '("[C# notes](C%23%20notes.md#costs-now)")))
+
+(define (made text e) (string-append (substring text 0 (first e)) (third e) (substring text (second e))))
+(test-case "a link to another heading"
+  (define (to text words) (for/list ([l (in-list (links-in text here))]) (made text (link-to-heading text l words))))
+  (check-equal? (to "[[Plan#Costs|c]]" "All costs") '("[[Plan#All costs|c]]"))
+  (check-equal? (to "[[#Costs]]" "A [b]") '("[[#a-b]]"))
+  (check-equal? (to "[x](Plan.md#costs 't')" "All costs") '("[x](Plan.md#all-costs 't')"))
+  (check-equal? (to "[x](<My Plan.md#costs>)" "All costs") '("[x](<My Plan.md#all-costs>)")))
+
+(test-case "the names a note had are in its front matter, and nothing else there changes"
+  (define (renamed-from old new text) (define e (alias-edit text old new)) (and e (made text e)))
+  (check-equal? (renamed-from "Plan" "New" "Hi\n") "---\naliases:\n  - Plan\n---\nHi\n")
+  (check-equal? (renamed-from "B" "C" "---\r\ntitle: x\r\naliases: [A]\r\ndue: 1\r\n---\r\n") "---\r\ntitle: x\r\naliases:\r\n  - A\r\n  - B\r\ndue: 1\r\n---\r\n")
+  (check-equal? (aliases-in "---\naliases:\n  - \"a: b, c\"\n---\n") '("a: b, c"))
+  (check-equal? (aliases-in (renamed-from "a: b, c" "x" "")) '("a: b, c"))
+  (check-equal? (renamed-from "C" "A" "---\naliases: [A]\n---\n") "---\naliases:\n  - C\n---\n" "back to an old name")
+  (check-false (renamed-from "B" "C" "---\naliases: {a: 1}\n---\n") "what cannot be read is left"))
 
 (test-case "where words are: all of them, in any capitals, and not as a pattern"
   (check-equal? (places-of "Red and red" '("RED")) '((0 . 3) (8 . 11)))
@@ -85,24 +104,105 @@
   (check-equal? w '("Jo" "The plan: [[Plan]] and [again](Plan.md#plan)." "Far" "From [far](../Plan.md), no money."))
   (close-all!))
 
-(define (rename! name) 
-  (define row (let find ([rows (rows 'folders)]) (for/or ([r (in-list rows)]) (if (equal? (panel-item-cells r) '("Plan.md")) r (find (panel-item-children r))))))
-  (run! #f 'rename-note #:subject (chosen-subject (list (presented (panel-item-value row) (address 'workspace '(folders)) 0 #f))) '#:subject name))
+(define (file-row name) (let find ([rows (rows 'folders)]) (for/or ([r (in-list rows)]) (if (equal? (panel-item-cells r) (list name)) r (find (panel-item-children r))))))
+(define (rename! old name)
+  (until "its row" (lambda () (file-row old)))
+  (run! #f 'rename-note #:subject (chosen-subject (list (presented (panel-item-value (file-row old)) (address 'workspace '(folders)) 0 #f))) '#:subject name))
+(define (now . steps) (file->string (apply note steps)))
+(define (there? . steps) (file-exists? (apply note steps)))
+(define plan "# Plan\n\nThe budget is 200.\n\nSee [[Plan#Plan]].\n")
+(define jo (now "Jo.md"))
+(define far (now "Old" "Far.md"))
+(define (undo!) (answering "Undo Rename" (check-equal? (run! #f 'undo-rename) 'done) (turns)))
+
+(define (at! view words)
+  (define at (caar (regexp-match-positions (regexp-quote words) (text-in view))))
+  (update-view! view #:selection (selection-cursor at))
+  (turns))
 
 (test-case "renaming asks about the links to the note; Cancel renames nothing"
-  (answering "Cancel" (rename! "Budget") (until "the question" (lambda () (pair? asked))))
-  (check-true (file-exists? (note "Plan.md")))
-  (check-regexp-match #rx"\\[\\[Plan\\]\\]" (file->string (note "Jo.md"))))
+  (answering "Cancel" (rename! "Plan.md" "Budget") (until "the question" (lambda () (pair? asked))))
+  (check-true (there? "Plan.md"))
+  (check-equal? (now "Jo.md") jo))
 
-(test-case "renaming changes the links: those in closed notes in their files, those in an open one as a step of Undo"
-  (define jo (open-file! (note "Jo.md")))
-  (answering "Change Links" (rename! "Budget 2027")
-             (until "the new name" (lambda () (and (file-exists? (note "Budget 2027.md")) (regexp-match? #rx"Budget" (file->string (note "Old" "Far.md")))))))
-  (check-equal? (file->string (note "Old" "Far.md")) "From [far](../Budget%202027.md), no money.\n")
-  (check-equal? (file->string (note "Budget 2027.md")) "# Plan\n\nThe budget is 200.\n\nSee [[Budget 2027#Plan]].\n")
-  (check-equal? (file->string (note "Other.md")) "[[Plans]] and `[[Plan]]`\n")
-  (void (until "the open one" (lambda () (regexp-match? #rx"\\[\\[Budget 2027\\]\\] and \\[again\\]\\(Budget%202027.md#plan\\)" (text-in jo)))))
-  (check-true (unsaved? jo))
-  (check-equal? (run! jo 'undo) 'done)
-  (check-regexp-match #rx"\\[\\[Plan\\]\\]" (text-in jo))
+(define new-far "From [far](../Budget%202027.md), no money.\n")
+(define new-jo "Talked about a zebra, for long.\nThe plan: [[Budget 2027]] and [again](Budget%202027.md#plan).\n")
+(define (rename-plan! answer) (answering answer (rename! "Plan.md" "Budget 2027") (until "the new name" (lambda () (there? "Budget 2027.md")))))
+
+(test-case "renaming changes the links, the note keeps its old name, and what is open and saved is saved again"
+  (define view (open-file! (note "Jo.md")))
+  (rename-plan! "Change Links")
+  (check-equal? (now "Old" "Far.md") new-far)
+  (check-equal? (now "Budget 2027.md") "---\naliases:\n  - Plan\n---\n# Plan\n\nThe budget is 200.\n\nSee [[Budget 2027#Plan]].\n")
+  (check-equal? (now "Other.md") "[[Plans]] and `[[Plan]]`\n")
+  (check-equal? (text-in view) new-jo)
+  (void (until "it to be saved" (lambda () (equal? (now "Jo.md") new-jo)))))
+
+(test-case "Undo Rename gives all of them what they had, open or not"
+  (undo!)
+  (void (until "the old name" (lambda () (and (there? "Plan.md") (not (there? "Budget 2027.md")) (equal? (now "Jo.md") jo)))))
+  (check-equal? (now "Plan.md") plan)
+  (check-equal? (now "Old" "Far.md") far)
+  (check-equal? (run! #f 'undo-rename) 'not-applicable)
+  (close-all!))
+
+(test-case "Undo Rename leaves a note that was changed since, and says so"
+  (rename-plan! "Change Links")
+  (write! (note "Old" "Far.md") "Mine now\n")
+  (undo!)
+  (check-equal? (now "Old" "Far.md") "Mine now\n")
+  (check-equal? (now "Jo.md") jo)
+  (check-true (there? "Plan.md"))
+  (check-true (ormap (lambda (m) (regexp-match? #rx"Far.md.* was not changed: it was changed since" m)) (messages))))
+
+(test-case "a note that another program changed while the question stood is not written over"
+  (write! (note "Old" "Far.md") far)
+  (parameterize ([current-choice-answer (lambda (_message buttons) (write! (note "Old" "Far.md") "Newer [far](../Plan.md)\n") (index-of buttons "Change Links"))])
+    (rename! "Plan.md" "Budget 2027")
+    (until "the new name" (lambda () (there? "Budget 2027.md")))
+    (turns))
+  (check-equal? (now "Old" "Far.md") "Newer [far](../Plan.md)\n")
+  (check-true (ormap (lambda (m) (regexp-match? #rx"Far.md.* was not changed: it was changed meanwhile" m)) (messages)))
+  (check-equal? (now "Jo.md") new-jo)
+  (undo!))
+
+(test-case "a link that was left opens the note by the name it had, and it is listed as one that links to it"
+  (rename-plan! "Leave Links")
+  (check-equal? (now "Jo.md") jo)
+  (define view (open-file! (note "Jo.md")))
+  (at! view "[[Plan")
+  (check-equal? (run! view 'open-link) 'done)
+  (define its-view (until "the note" (lambda () (view-of-file (note "Budget 2027.md")))))
+  (void (until "the links" (lambda () (member "Jo" (words (rows 'links-here its-view))))))
+  (undo!)
+  (close-all!))
+
+(test-case "renaming a heading changes the links to it, in the note in one step of Undo with it, and in others"
+  (write! (note "Plan.md") "# Plan\n\n## TODO *What* it costs\n\n[a](#what-it-costs) [[#What it costs]] [b](Plan.md#other)\n\n## Other\n")
+  (write! (note "Jo.md") "[[Plan#What it costs|x]] [y](Plan.md#what-it-costs) [z](Plan.md)\n")
+  (define view (open-file! (note "Plan.md")))
+  (at! view "it costs")
+  (answering "Change Links" (check-equal? (run! view 'rename-heading "The *price*") 'done)
+             (until "the other note" (lambda () (regexp-match? #rx"price" (now "Jo.md")))))
+  (check-equal? (now "Jo.md") "[[Plan#The price|x]] [y](Plan.md#the-price) [z](Plan.md)\n")
+  (define new "# Plan\n\n## TODO The *price*\n\n[a](#the-price) [[#The price]] [b](Plan.md#other)\n\n## Other\n")
+  (check-equal? (text-in view) new)
+  (void (until "it to be saved" (lambda () (equal? (now "Plan.md") new))))
+  (undo!)
+  (check-equal? (now "Jo.md") "[[Plan#What it costs|x]] [y](Plan.md#what-it-costs) [z](Plan.md)\n")
+  (check-regexp-match #rx"TODO [*]What[*] it costs" (text-in view)))
+
+(test-case "a heading that nobody links to is renamed without a question, as typing would"
+  (define view (view-of-file (note "Plan.md")))
+  (until "it to be saved" (lambda () (not (unsaved? view))))
+  (at! view "Other\n")
+  (answering "Change Links" (run! view 'rename-heading "Last") (until "it" (lambda () (regexp-match? #rx"## Last" (text-in view)))))
+  (check-equal? asked '())
+  (check-regexp-match #rx"\\[b\\]\\(Plan.md#last\\)" (text-in view))
+  (check-true (unsaved? view))
+  (check-equal? (run! view 'undo) 'done)
+  (check-regexp-match #rx"## Other" (text-in view))
+  (at! view "it costs")
+  (check-exn #rx"another heading" (lambda () (run! view 'rename-heading "Other")))
+  (check-exn #rx"needs words" (lambda () (run! view 'rename-heading "  ")))
   (close-all!))

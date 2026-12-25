@@ -308,7 +308,7 @@
                        [target (string-trim (substring s from (or hash target-end)))]
                        [heading (and hash (string-trim (substring s (add1 hash) target-end)))]
                        [alias (and pipe (string-trim (substring s (add1 pipe) stop)))])
-                  (and (> (string-length target) 0)
+                  (and (or (> (string-length target) 0) (and heading (> (string-length heading) 0)))     ; [[#Heading]] is one of this note
                        (let ([end (+ stop 2)])
                          (add! (mk 'wiki pos end #f
                                    (append (list (token 'wiki-open pos from))

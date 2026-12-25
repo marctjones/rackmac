@@ -142,9 +142,11 @@
                  (when (path? path) (find-links! path question)))))
   (signal-ref linking))
 (define (find-links! path question)
+  (define text (or (open-text path) ""))
   (define (rows-for notes _left-out)
+    (define names (names-of-note path text notes))
     (for*/list ([n (in-list notes)] #:unless (same-file? (note-text-path n) path)
-                [places (in-value (for/list ([l (in-list (note-text-links n))] #:when (same-file? (note-link-path l) path)) (cons (note-link-from l) (note-link-to l))))]
+                [places (in-value (for/list ([l (in-list (links-to names (note-text-links n)))]) (cons (note-link-from l) (note-link-to l))))]
                 #:when (pair? places))
       (note-row n (sort places < #:key car))))
   (call-with-notes!
