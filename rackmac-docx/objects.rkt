@@ -8,7 +8,7 @@
 ;; An element this module does not know is 'placeholder with its own name as the detail, never
 ;; dropped. The file keeps all of them byte for byte whatever their status.
 (require racket/list racket/string "xml.rkt")
-(provide picture-in classify-run-item classify-inline classify-block what-label what-status snippet text-in)
+(provide local-name find-desc named? picture-in classify-run-item classify-inline classify-block what-label what-status snippet text-in)
 
 (define (local-name e) (let* ([s (symbol->string (x-name e))] [i (let loop ([k (sub1 (string-length s))]) (cond [(< k 0) #f] [(char=? (string-ref s k) #\:) k] [else (loop (sub1 k))]))])
                          (if i (substring s (add1 i)) s)))

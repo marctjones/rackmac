@@ -45,7 +45,7 @@
                              "arguments" (map argument-name (command-arguments c))))
     ;; A predicate is asked for every menu, so it has a callback's limits, not a body's.
     (define applies (command-applies c))
-    (struct-copy command c [applies (if (owned? applies) (owned (owned-owner applies) 'callback (owned-proc applies)) applies)]))
+    (struct-copy command c [applies (if (owned? applies) (owned-as applies 'callback) applies)]))
   #:doc "Something a person can do.")
 
 (define-registry-kind key-binding
@@ -333,10 +333,10 @@
   (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
 (provide applies?)
 ;; What a command's condition is known by: the same for those that have the same procedure for it, whose answers in one context are the same.
-(struct condition (owner procedure) #:transparent)
-(define (command-condition c)
-  (define asks (command-applies c))
-  (if (owned? asks) (condition (owned-owner asks) (owned-proc asks)) (condition #f asks)))
+(struct condition (asks)
+  #:property prop:equal+hash (list (lambda (a b _) (equal? (asked a) (asked b))) (lambda (a _) (equal-hash-code (asked a))) (lambda (a _) 1)))
+(define (asked c) (let ([asks (condition-asks c)]) (if (owned? asks) (owned-proc asks) asks)))
+(define (command-condition c) (condition (command-applies c)))
 
 ;; ---- the asker (§7.6) -----------------------------------------------------------------------------
 

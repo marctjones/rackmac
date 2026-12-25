@@ -152,3 +152,23 @@
   (check-equal? (words (edited logo (typed 0 0 "x"))) "xDear all\n")
   (define linked (file (layout "L1") (master "Standard" "<style:header><text:p><text:a xlink:type=\"simple\" xlink:href=\"https://example.org\">Us</text:a> here</text:p></style:header>")))
   (has? (commanded linked (lambda (d) (with-story d 0 'header 'default "Us there"))) "xlink:href=\"https://example.org\">Us</text:a> there"))
+
+(test-case "a picture gets another size and other words"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define (picture-of bytes) (take (rest (third (third (first (settings-of bytes 'word-object))))) 3))
+  (define new (commanded both (lambda (d) (with-picture d 5 png '(40 . 20) "" #f))))
+  (define changed (commanded new (lambda (d) (with-picture-width d 5 100)) (lambda (d) (with-picture-description d 5 "Blue & white"))))
+  (check-equal? (picture-of changed) '(100 50 "Blue & white"))
+  (check-true (string-contains? (content changed) "svg:width=\"75pt\" svg:height=\"37.50pt\""))
+  (check-true (string-contains? (content changed) "<svg:desc>Blue &amp; white</svg:desc></draw:frame>"))
+  (check-equal? (words changed) (words new))
+  (check-equal? (picture-of (commanded changed (lambda (d) (with-picture-description d 5 "")))) '(100 50 #f))
+  ;; what LibreOffice wrote round it stays, and a size as a part of the page's goes
+  (define theirs
+    (odf 'text (string-append "<text:p>Dear <draw:frame draw:name=\"P\" text:anchor-type=\"as-char\" svg:width=\"72pt\" style:rel-width=\"50%\" svg:height=\"36pt\" style:rel-height=\"scale\">"
+                              "<draw:image xlink:href=\"Pictures/a.png\"/><svg:title>Old</svg:title><svg:desc>Longer</svg:desc></draw:frame></text:p>")
+         #:more (list (cons "Pictures/a.png" png))))
+  (check-equal? (picture-of theirs) '(96 48 "Old"))
+  (check-true (string-contains? (content (commanded theirs (lambda (d) (with-picture-description d 5 "New")))) "<svg:title>New</svg:title><svg:desc>Longer</svg:desc>"))
+  (check-false (string-contains? (content (commanded theirs (lambda (d) (with-picture-description d 5 "")))) "Longer"))
+  (check-true (string-contains? (content (commanded theirs (lambda (d) (with-picture-width d 5 48)))) "draw:name=\"P\" text:anchor-type=\"as-char\" svg:width=\"36pt\" svg:height=\"18pt\"><")))

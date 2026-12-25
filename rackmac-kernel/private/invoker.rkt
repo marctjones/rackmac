@@ -7,19 +7,25 @@
 ;; owner (which a part that keeps failing brings on itself).
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
-(provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
-         failure ended-early report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
+(provide kernel-setting call-as-owner owned? owned-owner owned-proc owned-as own crossing takes? watch-call
+         failure ended-early at-memory-limit! report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
 ;; role: which limits apply. 'callback (a listener, filter, hook, predicate), 'command (a command's body or wrap), 'service
 ;; (its slot's deadline is checked by service-ref), 'data (decoding, presenting), 'task (off the loop: no limit).
-(struct owned (owner role proc)
+;; kept: the procedure as the kernel holds it (ambient.rkt).
+(struct owned (owner role kept)
   #:property prop:object-name (lambda (o) (object-name (owned-proc o)))
   #:property prop:procedure
   (make-keyword-procedure
    (lambda (ks vs self . args) (call-owned self ks vs args))
    (lambda (self . args) (call-owned self '() '() args))))
+
+(define (owned-proc self) (kept-value (owned-kept self)))
+(define (make-owned owner role proc) (owned owner role (keep-for owner proc)))
+;; The same procedure in another role.
+(define (owned-as self role) (owned (owned-owner self) role (owned-kept self)))
 
 ;; What a part passes is made fit to cross while its own code is still what runs; what goes into a part is cut down to what
 ;; that part may see.
@@ -38,18 +44,18 @@
                     #:role (owned-role self) #:subject (object-name (owned-proc self)))]))
 
 ;; An owned procedure takes whatever it is given and passes it on, so what it accepts is asked of the one inside.
-(define (takes? p n) (procedure-arity-includes? (if (owned? p) (owned-proc p) p) n))
+(define (takes? p n) (let ([proc (if (owned? p) (owned-proc p) p)]) (and proc (procedure-arity-includes? proc n))))
 
 ;; v with every procedure in it owned: v itself, or one inside a list, an immutable hash or a transparent struct. So the
 ;; registry holds no bare procedure, whatever shape a kind's values have. An owned one keeps its owner. Taking a struct
 ;; apart and making it again runs its guard, so a part's value is walked while that part's code is what runs.
-(define (own v owner role) (walk v (lambda (p) (owned owner role p)) values))
+(define (own v owner role) (walk v (lambda (p) (make-owned owner role p)) values))
 
 ;; A part's value as it goes to someone else: owned, and with nothing in it that can still change. A text or a vector that
 ;; can is copied. A hash or a box is refused: two parts would share it, and a thread that is ended while it uses such a hash
 ;; can lock it for good.
 (define (crossing v owner)
-  (walk v (lambda (p) (owned owner 'callback p))
+  (walk v (lambda (p) (make-owned owner 'callback p))
         (lambda (x)
           (cond
             [(string? x) (string->immutable-string x)]
@@ -175,7 +181,8 @@
 (define (own-failure? e) (and (exn:fail? e) (not (exn:fail:kernel? e))))
 (define (failure o subject message cause)
   (report! (report 'error o subject message cause))
-  (exn:fail:kernel:owner (format "~a: ~a" (owner-id o) message) (current-continuation-marks) o cause))
+  (its-exception o message cause))
+(define (its-exception o message cause) (exn:fail:kernel:owner (format "~a: ~a" (owner-id o) message) (current-continuation-marks) o cause))
 
 (define (role-deadline o role)
   (define l (owner-limits o))
@@ -185,19 +192,31 @@
     [(data load) (limits-load-ms l)]
     [else #f]))
 
+;; why: 'late or 'memory.
 (define (ended-early o subject why deadline)
-  (define message
-    (case why
-      [(late) (format "stopped after ~a ms" deadline)]
-      [(memory) (format "stopped at its memory limit of ~a MiB" (quotient (limits-memory (owner-limits o)) (* 1024 1024)))]
-      [else "its thread ended before it answered"]))
-  (define e (failure o subject message #f))
-  (when (or (eq? why 'memory) (>= (strike! (list 'ended (owner-id o)) (now-ms) #:within #f) 3))
-    (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
-    (unload! o)
-    (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off))
-    (unless (replaying?) (bring-in-place-of! o)))   ; one that fails while it is brought is not brought again and again
-  (raise e))
+  (raise
+   (cond
+     [(eq? why 'memory)
+      (unless (at-memory-limit! o subject) (sync (semaphore-peek-evt (owner-ended o))))
+      (its-exception o (memory-message o) #f)]
+     [else
+      (define e (failure o subject (format "stopped after ~a ms" deadline) #f))
+      (when (>= (strike! (list 'ended (owner-id o)) (now-ms) #:within #f) 3) (turn-off! o subject))
+      e])))
+(define (memory-message o) (format "stopped at its memory limit of ~a MiB" (quotient (limits-memory (owner-limits o)) (* 1024 1024))))
+;; For a part whose custodian was shut down by the limit: tells of it and turns the part off, for the first that finds out, which may be a call into it
+;; or the thread that watches over it (compartment.rkt). Gives whether this was the first.
+(define (at-memory-limit! o subject)
+  (define first? (= 1 (strike! (list 'memory o) (now-ms) #:within #f)))
+  (when first?
+    (report! (report 'error o subject (memory-message o) #f))
+    (turn-off! o subject))
+  first?)
+(define (turn-off! o subject)
+  (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
+  (unload! o)
+  (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off))
+  (unless (replaying?) (bring-in-place-of! o)))   ; one that fails while it is brought is not brought again and again
 ;; Whether the kernel turned the part off in this session. It stays off until the person turns it on again.
 (define (turned-off? id) (pair? (strikes-of (list 'off id))))
 (define (turn-on! id)

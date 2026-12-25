@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The Layout menu of a .docx document: paper, margins, breaks, headers and footers, and a signature block. All of it is done to the file (file.rkt), as nothing here
 ;; shows pages. What is said of pages is for the sections that are selected, or the one that the caret is in.
-(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "typing.rkt")
 (provide add-layout-commands!)
 
 (define (add-layout-commands! here)
@@ -17,6 +17,10 @@
         remove-section-break! 10 40 #:applies several?)
   (add! 'wordprocessor-insert-picture "Insert Pict&ure…" "Puts a picture from a file at the caret. One that is larger than the page has room for is made smaller." insert-picture! 15 10
         #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
+  (add! 'wordprocessor-picture-width "Picture &Width…" "Makes the picture here larger or smaller. It keeps its shape." picture-width! 15 20 #:applies picture-here
+        #:arguments (list (make-argument 'width string-type #:prompt "How wide" #:default (lambda (ctx) (let ([p (picture-here ctx)]) (if (and p (second (third p))) (width-said ctx p) ""))))))
+  (add! 'wordprocessor-picture-description "Picture Des&cription…" "Says what the picture here shows, for people who do not see it." picture-description! 15 30 #:applies picture-here
+        #:arguments (list (make-argument 'words string-type #:prompt "What the picture shows" #:default (lambda (ctx) (let ([p (picture-here ctx)]) (or (and p (fourth (third p))) ""))))))
   (add! 'wordprocessor-paper "Paper Si&ze…" "Sets the paper that the document is for." paper! 20 10 #:arguments (list (make-argument 'paper paper-type #:prompt "Paper size")))
   (add! 'wordprocessor-margins "Mar&gins…" "Sets how much room there is round the text." margins! 20 20
         #:arguments (list (make-argument 'margins string-type #:prompt "Margins: top, bottom, left, right" #:default (lambda (ctx) (margins-said (page-here ctx))))))
@@ -108,16 +112,17 @@
   (string-append (number->string whole) digits " " unit))
 (define (sides p) (list (page-top p) (page-bottom p) (page-left p) (page-right p)))
 (define (margins-said p) (string-join (for/list ([side (in-list (sides p))]) (length-said side (unit-of p))) ", "))
+;; In twips, or #f. A number alone is in this unit.
+(define (length-of s unit)
+  (define m (regexp-match #px"^([0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)\\s*([a-z\"]*)$" (string-downcase s)))
+  (define scale (and m (hash-ref units (if (string=? (third m) "") unit (third m)) #f)))
+  (and scale (* scale (string->number (string-append "0" (string-replace (second m) "," "."))))))
 ;; One length for all sides, or four. A number alone is in the unit that the prompt has. A comma with a space after it is between two of them, and one without is
 ;; in a number, but for four whole numbers with nothing else.
 (define (lengths-of typed unit)
   (define words (string-trim typed))
   (define pieces (map string-trim (regexp-split (if (regexp-match? #px"^[0-9.]+(,[0-9.]+){3}$" words) #rx"," #px";|,\\s+") words)))
-  (define (length-of s)
-    (define m (regexp-match #px"^([0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)\\s*([a-z\"]*)$" (string-downcase s)))
-    (define scale (and m (hash-ref units (if (string=? (third m) "") unit (third m)) #f)))
-    (and scale (* scale (string->number (string-append "0" (string-replace (second m) "," "."))))))
-  (define its (map length-of pieces))
+  (define its (map (lambda (s) (length-of s unit)) pieces))
   (unless (and (memv (length its) '(1 4)) (andmap values its))
     (error (format "Give one length for all sides, or four, such as ~a." (if (string=? unit "cm") "2.5 cm, 2.5 cm, 2 cm, 2 cm" "1 in, 1 in, 1.25 in, 1.25 in"))))
   (if (= (length its) 1) (make-list 4 (first its)) its))
@@ -145,6 +150,30 @@
   (define at (place-for ctx))
   (define picture (file-read file))
   (remake! ctx "Picture" (lambda (bytes) (picture-added bytes at picture "" (tracked ctx)))))
+;; The picture that is selected or beside the caret: (list from to (list part width height description bytes)), or #f.
+(define (picture-here ctx)
+  (define-values (document at) (values (context-value ctx) (and (context-selection ctx) (first (context-selection ctx)))))
+  (for*/first ([i (in-list (if at (list at (sub1 at)) '()))] #:when (< -1 i (rope-length (document-text document)))
+               [v (in-value (hash-ref (property-set-at (document-properties document) i) 'word-object #f))] #:when (and v (shows-picture? v)))
+    (list i (add1 i) (third v))))
+(define (its-picture ctx) (untracked! ctx) (or (picture-here ctx) (error "There is no picture here.")))
+(define (width-said ctx p) (length-said (* 15 (second (third p))) (unit-of (page-here ctx))))
+(define (picture-width! ctx typed)
+  (define its (its-picture ctx))
+  (define here (page-here ctx))
+  (define unit (unit-of here))
+  (define wide (or (length-of (string-trim typed) unit) (error (format "Give a width, such as ~a." (if (string=? unit "cm") "8 cm" "3 in")))))
+  (define-values (now high) (values (second (third its)) (third (third its))))
+  (unless (and now high) (error "The document does not say how large this picture is, so its size cannot be changed here."))
+  (unless (and (<= 15 wide (page-width here)) (<= (* wide (/ high now)) (page-height here)))
+    (error (format "The picture would not go on the page, which is ~a wide and ~a high." (length-said (page-width here) unit) (length-said (page-height here) unit))))
+  ;; what is as the prompt had it changes nothing
+  (unless (string=? (length-said wide unit) (width-said ctx its))
+    (remake! ctx "Picture Width" (lambda (bytes) (picture-width-changed bytes (first its) (/ wide 15))))))
+(define (picture-description! ctx typed)
+  (define its (its-picture ctx))
+  (define words (string->immutable-string (string-trim (regexp-replace* #px"[\u0000-\u001f\uFFFC]+" typed " "))))
+  (remake! ctx "Picture Description" (lambda (bytes) (picture-description-changed bytes (first its) words))))
 (define (picture! ctx file)
   (untracked! ctx)
   (define n (number-here ctx))

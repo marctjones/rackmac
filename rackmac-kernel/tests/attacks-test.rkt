@@ -136,8 +136,9 @@
 
 ;; ---- the guard and the code inspector alone ---------------------------------------------------------
 
-;; The same compartment with all of Racket as the part's language.
-(define (try-hole forms)
+;; The same compartment with all of Racket as the part's language. kept?: from the compiled form as it is kept on disk, which is declared without being
+;; compiled again, as at the next start.
+(define (try-hole forms #:kept? [kept? #f])
   (define c (make-compartment 'hole #f (part-namespace (hasheq)) (limits (* 256 1024 1024) 60000 60000 60000)))
   (define o (compartment-owner c))
   (define namespace (compartment-namespace c))
@@ -145,9 +146,14 @@
   (dynamic-wind
    void
    (lambda ()
-     (declare-part! (list (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) namespace #:language 'racket/base)) namespace)
+     (define form (compile-module "hole" (map (lambda (f) (datum->syntax #f f)) forms) namespace #:language 'racket/base))
+     (declare-part! (list (if kept? (written-and-read form) form)) namespace)
      (call-in-compartment c (lambda () ((dynamic-require ''hole 'start)) 'got-out) #:deadline-ms 60000))
    (lambda () (unload-owner! o))))
+(define (written-and-read form)
+  (define out (open-output-bytes))
+  (write form out)
+  (parameterize ([read-accept-compiled #t]) (read (open-input-bytes (get-output-bytes out)))))
 (define (hole name rx body . requires) (list name rx `(,@requires (provide start) (define (start) ,body))))
 (define guarded #rx"was not given access to")
 (define inspected #rx"code inspector|protected")
@@ -169,7 +175,8 @@
          `(parameterize ([current-security-guard (make-security-guard (current-security-guard) void void)]) ,write-it))
    (hole "a place" inspected '(dynamic-place 'racket/base 'void) '(require racket/place))))
 (test-case "a harmless part in full Racket runs there, so what follows is refused for what it does"
-  (check-equal? (try-hole '((provide start) (define (start) (string-append "a" "b")))) 'got-out))
+  (for ([kept? '(#f #t)])
+    (check-equal? (try-hole '((provide start) (define (start) (string-append "a" "b"))) #:kept? kept?) 'got-out)))
 ;; Racket reads the lists of installed libraries when it looks for one. The guard refuses that, which Racket says in its log for each name (#959).
 (test-case "a part's code finds Racket's own libraries, and is not sent to the lists of installed ones"
   (check-equal? (try-hole '((provide start)
@@ -177,9 +184,9 @@
                               (path->string (collection-path "racket"))
                               (unless (equal? (current-library-collection-links) '(#f)) (error "it reads" (current-library-collection-links))))))
                 'got-out))
-(for ([h (in-list holes)])
-  (test-case (format "stopped below the part language: ~a" (car h))
-    (check-exn (cadr h) (lambda () (try-hole (caddr h))))
+(for* ([h (in-list holes)] [kept? '(#f #t)])
+  (test-case (format "stopped below the part language~a: ~a" (if kept? ", from its kept form" "") (car h))
+    (check-exn (cadr h) (lambda () (try-hole (caddr h) #:kept? kept?)))
     (check-all-is-well)))
 
 ;; ---- what (full) allows -----------------------------------------------------------------------------
