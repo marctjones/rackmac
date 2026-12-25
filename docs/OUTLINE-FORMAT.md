@@ -463,6 +463,9 @@ every line (decision 11).
   `DONE` and the line keeps its open state with its dates advanced.
 - **Time log** (`Time Log.md`): Time Tracking's lines, each with a `[[Note]]` link to the task's note.
 
+When a sync program leaves a conflict copy of a log, Rackmac makes one of the two by itself, with each line of both, by their
+time. Of any other note the person chooses what stays where the two differ.
+
 A task ticked in another tool shows up as a changed box with no `done` date and no log line. Rackmac
 leaves it so: it does not add a `done` date or advance a repeat it did not see completed; Fix Task Line
 offers both.
