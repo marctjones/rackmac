@@ -1,0 +1,4 @@
+x_1 x^2 x_{a b} x^{*b*} x^* x_* x_-1 x^+2
+a_b_c H_{2}O 10^-5, x_i,j. x_. _x ^y
+x^(1+2) x_(a_b) x^{y^{z}} x_{open
+snake_case_word file_name.txt a^b^c

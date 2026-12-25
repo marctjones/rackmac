@@ -1,0 +1,7 @@
+[[https://example.com][A *page*]] [[https://example.com]] [[file:a.org::*Heading][x]]
+[[./rel.org]] [[/abs/x.org]] [[~/x.org]] [[#custom]] [[*Heading]] [[(ref)]] [[some target]]
+[[id:abc-def][by id]] [[mailto:a@example.com]] [[unknown:thing]] [[doi:10.1000/1]]
+[[a][b]c]] [[a\]b][c]] [[]] [[ ]] [[x][]] [[over
+lines][two
+lines]] [[file+sys:x]] [[elisp:(+ 1 2)]] [[shell:ls]] [[attachment:x.png]]
+[[https://example.com][https://example.com/pic.png]] [[a][[b]]]

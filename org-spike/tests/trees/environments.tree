@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 131 0 131 0 nil (section 0 131 0 131 0 nil (latex-environment 0 35 nil nil 0 nil) (latex-environment 35 53 nil nil 0 nil) (paragraph 53 71 53 71 0 nil (latex-fragment 53 65 nil nil 0 nil)) (latex-environment 71 113 nil nil 0 nil) (paragraph 113 131 113 131 0 nil (latex-fragment 113 122 nil nil 0 nil) (latex-fragment 123 130 nil nil 0 nil))))
