@@ -216,7 +216,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
 
 - **Office words.** Document, tab, note, folder, cut, paste. Nothing named after Emacs, and no "buffer", "mode", "kill" or "yank" in a title, help or message. What a person adds is a *part*.
 - **Say what happened and what to do**, in a sentence, with the name of the file. No codes, no blame, no exclamation marks.
-- **Messages** go to the status line and stay in the Activity Log. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
+- **Messages** go to the status line and stay in the Activity Log until Rackmac ends, newest first, each with its part, kind and time. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
 - **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. Every command is one step of Undo.
 - **Typing never waits.** What takes long is done beside it, and Stop ends it.
 - **Everything works from the keyboard**, with the focus seen by its shape and not only its colour.

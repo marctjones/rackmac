@@ -12,7 +12,7 @@
 (define (says) (for/list ([r (in-list (rows))]) (take (present-cells r) 3)))
 (define (tell! words level) (change-workspace! (message-change (make-message words #:level level))) (turns))
 (define (details-of row answer)
-  (answering answer (lambda () (check-equal? (run! #f 'activity-details row) 'done) (until "the question" (lambda () (pair? asked))))))
+  (answering answer (check-equal? (run! #f 'activity-details row) 'done) (until "the question" (lambda () (pair? asked)))))
 
 (define broken
   (load-approved!
