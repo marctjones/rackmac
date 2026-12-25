@@ -6,7 +6,7 @@
 ;; As in Word, what is deleted stays and is struck through, but for what the same person had put in, which goes. What is typed in the place of other
 ;; words comes after them.
 (require racket/list rackmac/text)
-(provide tracking? tracking-forced? open-text? need-record! tracked-edits moved-place outside letters letters-marked paragraph-properties of-first-line paragraph-says next-record)
+(provide tracking? tracking-forced? other-format need-record! tracked-edits moved-place outside letters letters-marked paragraph-properties of-first-line paragraph-says next-record)
 
 (define (size document) (rope-length (document-text document)))
 ;; The last break is always there.
@@ -16,9 +16,12 @@
 (define (said-of-all document key)
   (define n (size document))
   (and (> n 0) (hash-ref (property-set-at (document-properties document) (sub1 n)) key #f)))
-;; An OpenDocument text has records of what was inserted and deleted, but none of how something looked before, or of rows and columns.
-(define (open-text? document) (said-of-all document 'word-open-text))
-(define (need-record! document) (when (open-text? document) (error "This cannot be tracked in an OpenDocument text. Turn off Track Changes to do it.")))
+;; 'odt, 'rtf, or #f for a .docx document. A file in another format has records of what was inserted and deleted, but none of how something looked before, or of rows and columns.
+(define (other-format document) (said-of-all document 'word-other-format))
+(define (need-record! document) (case (other-format document)
+    [(odt) (error "This cannot be tracked in an OpenDocument text. Turn off Track Changes to do it.")]
+    [(rtf) (error "This cannot be tracked in an .rtf file. Turn off Track Changes to do it.")]
+    [else (void)]))
 
 ;; Where a place comes to be: what begins there goes after what is put in there.
 (define (moved-place edits place)

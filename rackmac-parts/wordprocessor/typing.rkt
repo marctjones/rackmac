@@ -15,10 +15,10 @@
   (cond
     ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
     [(or (null? asked) (hash-ref (edit-note e) 'wordprocessor-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
-    [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (open-text? document))) row))]
+    [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (other-format document))) row))]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
-     (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (open-text? document)) (author-of e))))
+     (define-values (its-next others) (after-heading document allowed (and (tracking? document) (not (other-format document)) (author-of e))))
      (cond [(null? allowed) #f]
            [(tracking? document)
             (define-values (made sets) (tracked-edits document allowed (author-of e) (time-stamp)))
@@ -36,7 +36,7 @@
   (cond
     [(and next (> place (line-start (document-text document) place)))
      (define at (add1 place))
-     (define (kept? key) (or (pair? key) (memq key '(word-file word-open-text word-tracking only-to-read)) (memq key of-its-own)))
+     (define (kept? key) (or (pair? key) (memq key '(word-file word-other-format word-tracking only-to-read)) (memq key of-its-own)))
      (define its (filter (lambda (p) (not (kept? (car p)))) next))
      (define old (hash-ref said 'word-paragraph-was #f))
      (define record
@@ -167,7 +167,7 @@
     (values (for/list ([(k v) (in-hash wanted)] #:unless (equal? (hash-ref around k #f) v)) (list a b k v))
             (for/list ([k (in-hash-keys around)]
                        #:unless (hash-has-key? wanted k)
-                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-open-text word-tracking only-to-read)))))
+                       #:unless (or (pair? k) (and (not break?) (memq k '(link word-file word-other-format word-tracking only-to-read)))))
               (list a b k))))
   (let loop ([lines (regexp-split #rx"\n" string)] [at at] [sets '()] [removals '()])
     (define after (+ at (string-length (first lines))))

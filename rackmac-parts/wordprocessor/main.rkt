@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; .docx documents (docs/WORD-PROCESSOR.md), and OpenDocument texts. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
+;; .docx documents (docs/WORD-PROCESSOR.md), OpenDocument texts and .rtf files. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
 (require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "prose.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
@@ -11,14 +11,20 @@
                              #:decode decode #:encode (lambda (document _file) (encode document))))
   ;; An OpenDocument text is a .docx document in memory (rackmac-shell/docx.rkt), so its kind is a child of this one and has all that is registered below.
   (register! 'document-kind 'open-text
-             (make-text-kind 'open-text #:parent 'docx #:files '("*.odt" "*.ott") #:empty (decode-open-text (new-open-text))
+             (make-text-kind 'open-text #:parent 'docx #:files '("*.odt" "*.ott") #:empty ((decode-other 'odt) (new-in-format 'odt))
                              #:doc "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, formatted."
-                             #:decode decode-open-text #:encode (lambda (document _file) (encode-open-text document))))
-  (register! 'command 'wordprocessor-copy-as-docx
-             (make-command 'wordprocessor-copy-as-docx open-docx-copy! #:title "Open a Copy as .&docx" #:repeatable? #f
-                           #:help "Opens a copy of this document as a .docx file. The document itself stays as it is.")
-             #:scope (in-kind 'open-text))
-  (register! 'menu-item 'wordprocessor-copy-as-docx (menu-item 'wordprocessor-copy-as-docx 'file 20 20) #:scope (in-kind 'open-text))
+                             #:decode (decode-other 'odt) #:encode (lambda (document _file) (encode-other document))))
+  ;; And so is an .rtf file.
+  (register! 'document-kind 'rtf
+             (make-text-kind 'rtf #:parent 'docx #:files '("*.rtf") #:empty ((decode-other 'rtf) (new-in-format 'rtf))
+                             #:doc "An .rtf file, as WordPad and TextEdit write it: paragraphs, tables and what is in them, formatted."
+                             #:decode (decode-other 'rtf) #:encode (lambda (document _file) (encode-other document))))
+  (for ([kind (in-list '(open-text rtf))])
+    (register! 'command 'wordprocessor-copy-as-docx
+               (make-command 'wordprocessor-copy-as-docx open-docx-copy! #:title "Open a Copy as .&docx" #:repeatable? #f
+                             #:help "Opens a copy of this document as a .docx file. The document itself stays as it is.")
+               #:scope (in-kind kind))
+    (register! 'menu-item 'wordprocessor-copy-as-docx (menu-item 'wordprocessor-copy-as-docx 'file 20 20) #:scope (in-kind kind)))
   (define here (in-kind 'docx))
   (register! 'command 'wordprocessor-prepare-to-send
              (make-command 'wordprocessor-prepare-to-send prepare-to-send! #:title "Prepare to &Send\u2026" #:repeatable? #f
@@ -46,7 +52,7 @@
   (register! 'derived 'wordprocessor-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a .docx document.")
   (register! 'text-notes 'wordprocessor (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
   (register! 'text-links 'wordprocessor link-in #:scope here)
-  (for ([kind (in-list '(docx open-text))]) (register! 'prose kind (lambda (record from to) (prose (document-record-value record) from to))))
+  (for ([kind (in-list '(docx open-text rtf))]) (register! 'prose kind (lambda (record from to) (prose (document-record-value record) from to))))
   (add-docling!)
   (add-texts-to-read!))
 

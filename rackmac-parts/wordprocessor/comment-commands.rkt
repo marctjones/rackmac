@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The Review menu of a .docx document (change-commands.rkt has the rest of it), for comments: put on words, answered, changed, resolved and deleted. They also work on a comment in the panel
 ;; Comments, by a right click there. With none given it is the one that the caret is in.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "comment-data.rkt" "format.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "comment-data.rkt" "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-comment-commands!)
 
 (define (add-comment-commands! here)
@@ -66,6 +66,7 @@
   (say! ctx "Comment" (list (list start end (cons 'comment (new-id document)) (comment-value (author ctx) (time-stamp) (said typed) #f #f))) '()))
 
 (define (reply! ctx note typed)
+  (when (eq? (other-format (context-value ctx)) 'rtf) (error "An .rtf file cannot keep an answer to a comment. Add a comment of its own, or choose Open a Copy as .docx."))
   (define document (context-value ctx))
   (define top (first (thread-of (comments-of document) (the-comment ctx note at-caret))))
   (define key (cons 'comment (new-id document)))
@@ -79,6 +80,7 @@
   (put-value! ctx "Edit Comment" (list c) (lambda (c) (comment-value (comment-author c) (comment-time c) words (comment-parent c) (comment-done? c)))))
 
 (define (resolve! ctx note)
+  (when (eq? (other-format (context-value ctx)) 'rtf) (error "An .rtf file cannot keep that a comment is dealt with. Delete the comment, or choose Open a Copy as .docx."))
   (define c (the-comment ctx note at-caret))
   (define thread (thread-of (comments-of (context-value ctx)) c))
   (define done? (not (comment-done? (first thread))))
