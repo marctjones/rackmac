@@ -1,0 +1,30 @@
+# What was learned by watching Emacs
+
+This extension was written from Org's public [syntax description](https://orgmode.org/worg/org-syntax.html) and [manual](https://orgmode.org/manual/). Where they leave something open, Emacs was asked. This is the record of that, so that anybody can judge how it was done.
+
+**How.** We wrote small texts of our own (`extensions/tests/org/files/`), gave them to Emacs 31.1 with Org 9.8.7 (`emacs -Q --batch`), and looked at the tree that its documented function `org-element-parse-buffer` gives, or at the text
+after a documented command ran on it. `extensions/tests/org/dump.el` and `commands.el` do that, and `trees/` has the answers. Random texts, made by `random-files.py`, were compared in the same way.
+
+**What was not done.** Nobody opened the source of Org or of its tests, and nothing was copied from them or from the examples in its documents.
+
+**How much it was.** Written from the description alone, the parser agreed with Emacs on 43 of our 61 files. The other 18 needed the rules below. Now it agrees on 60; the last, `entities`, agrees when it is given Org's list of named characters (`\alpha` and so on), which is not in the extension until its owner has decided about it. With that list it also agrees on 14 real files and on 9,977 of 10,000 random and damaged ones.
+
+| What Emacs does that the description does not say, or says otherwise | Seen in (`files/`) |
+|---|---|
+| Letters are no bullets unless a setting says so | `letters-as-items` |
+| `[x]` counts as a box, but has no value | `lists-parts` |
+| Text on the line of a bullet or a footnote is always a paragraph; an empty item counts its own line as blank | `lists-parts`, `footnotes` |
+| Where a list ends, blocks and drawers are skipped and LaTeX environments are not; `:end:` opens nothing there | `lists-with-blocks`, `lists-ends` |
+| A priority may be in small letters and in the middle of a title; what stands before it is not in the title | `heading-parts` |
+| Blank lines may stand between the planning line and the property drawer, and planning words are read in any case | `planning`, random files |
+| `+--+`, a lone `*` and `#+begin: x` end a paragraph; a keyword with brackets in its name does not | `paragraphs-and-others`, random files |
+| A table drawn with `+--+` needs a closing rule | `tables-grid` |
+| Cells, titles and tags hold no line breaks | `line-breaks` |
+| Sub- and superscripts take brackets up to three deep | `scripts`, random files |
+| `'`, `$` and `%` count as letters of a word; between Chinese or Japanese and Latin letters is the edge of one; white space without width counts as white space | `markup-unicode`, random files |
+| No plain or angle link inside the words of a link; a plain link takes balanced brackets two deep and ends in a letter, `-` or `/`; types are read in any case | `links`, `links-plain` |
+| A range of dates may mix `<…>` and `[…]` | `timestamps` |
+| `src_…` and `call_…` may go over several lines | `babel-inline`, random files |
+| A radio target counts only where it is read as one | `radio` |
+
+**What commands do** (`org-toggle-checkbox`, `org-move-subtree-down` and the others in `commands.el`) was compared in the same way. Where ours differ on purpose, `edits.rkt` says so.

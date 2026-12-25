@@ -1,0 +1,3 @@
+[cite:@key] [cite/t:@a;@b] [cite/text/c:see @a p. 7;also @b;after] [cite:pre;@a;post] [cite:nothing]
+[cite: @spaced ] [cite:@a:b.c/d-e] [cite:@a [p. 3]] text @key text
+[cite:see /it/ @a *b*]

@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 74 0 74 0 nil (section 0 74 0 74 0 nil (comment 0 27 nil nil 1 nil) (property-drawer 27 59 40 53 0 nil (node-property 40 53 nil nil 0 ("ID" "file-id"))) (keyword 59 74 nil nil 0 ("TITLE" "Notes"))))

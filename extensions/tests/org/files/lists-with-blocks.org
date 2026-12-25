@@ -1,0 +1,18 @@
+- item
+  #+begin_src racket
+(define x 1)
+  #+end_src
+  after the block
+- next
+  | a | b |
+  | c | d |
+- drawer
+  :note:
+unindented
+  :end:
+- quote
+  #+begin_quote
+  - inner item
+
+  more
+  #+end_quote
