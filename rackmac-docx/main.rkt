@@ -12,7 +12,7 @@
 (define range/c (cons/c loc/c loc/c))
 (define target/c (or/c string? (listof string?) range/c))
 
-(provide selection-format paragraph-state toggle-run-format set-alignment change-indent set-line-spacing toggle-space
+(provide docx-to-send selection-format paragraph-state toggle-run-format set-alignment change-indent set-line-spacing toggle-space
          style-id-for paragraph-style-ids set-paragraph-style list-kind-of toggle-list change-list-level set-hyperlink hyperlink-at (struct-out para-state)
          (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
@@ -102,7 +102,4 @@
           [tracking-handlers (-> (or/c string? (-> any/c)) hash?)]
           [merge-last-undo (-> edit-state? edit-state?)]
           [commit-docx (-> edit-state? docx? (values edit-state? changes?))]
-          [call-with-id-source (-> docx? (-> any) any)]
-          [scrub-package (->* (docx?) (#:revisions (or/c 'keep 'accept 'reject) #:comments? boolean? #:authors? boolean?
-                                      #:properties? boolean? #:custom-properties? boolean? #:rsids? boolean?)
-                              (values pkg? (listof string?)))]))
+          [call-with-id-source (-> docx? (-> any) any)]))

@@ -786,15 +786,13 @@ not-checked meanwhile.
 
 ### 3.5 Before sending
 
-`rackmac-docx/scrub.rkt` (built) makes the copy that leaves the firm, and each removal is chosen and reported:
-- **Tracked changes:** kept, accepted or rejected; kept is the default, because nothing changes the text unless asked.
-- **Comments:** removed, with their ranges, references and reply parts.
-- **Author names:** replaced with "Author" on whatever revisions and comments remain.
-- **Personal properties:** author, last-modified-by, company and manager cleared.
-- **Editing-session identifiers (rsids):** removed.
-- **Custom properties:** kept unless asked, because a firm's document-management ID lives there.
-
-Hidden text is reported, not removed: the person decides.
+`rackmac-docx/scrub.rkt` (built, #440) makes the copy that goes to somebody else, and File > Prepare to Send opens it. The document itself is never changed.
+- **Tracked changes and comments** are what the person chooses: the finished text without either, the tracked changes, or both. There is no choice made
+  beforehand, because accepting changes the text. Whoever wants the changes rejected does that first.
+- **What only concerns the writers always goes:** their names (what stays says "Author"), the author, company and like properties, editing-session
+  identifiers (rsids), the path of the template, the source of a mail merge, a digital signature, and parts that nothing in the file uses.
+- **What stays and may matter is said, not removed:** hidden text, the title and subject, other programs' properties (a firm's document-management ID lives
+  there) and data, files inside the document, photos that say where they were taken, links to files on a computer.
 
 ## 4. The view
 
@@ -1174,7 +1172,7 @@ rows: only `rd-compare-ui` needs the view.
 | `rd-banner` | The content report as the view's banner, with Show Details (each item and where it is) and Open in Word; placeholders drawn with their labels | M | a document with each kind of unsupported content opens with the banner listing it; clicking an item selects its place | `rd-view-read` |
 | `rd-protection-ui` | Restrictions honoured (read-only with the reason; track mode forced for "tracked changes only"); Edit Anyway for the session; Remove Protection… with the override warning, an Activity log entry and a lasting banner; Word's track-changes setting opens in track mode | M | each restriction kind behaves as §0 says; the warning is shown before tracked-changes protection is removed; signed documents refuse | `rd-view-read`, `rd-surface` |
 | `rd-fields-ui` | Stale and broken cross-references in the banner; Update Cross-References (tracked in track mode); page fields and TOCs labelled as Word's | S | the corpus and test documents update as `fields-test` expects, through the command | `rd-banner` |
-| `rd-scrub-ui` | File > Prepare to Send…: the scrub's choices in a dialog, a copy written beside the original, the report shown | S | the dialog's choices map one to one to `scrub-package`'s; the original is never changed | `rd-open` |
+| `rd-scrub-ui` | File > Prepare to Send… (built, §3.5): a choice of what the copy has, the copy opened, and a message with what went and what is still in it | S | the original is never changed | `rd-open` |
 | `rd-stories-view` | Headers and footers in a pane per section, notes in a pane below, read-only; then their text editable | M | the stories project as `projection-test` expects; editing a header saves into its own part | `rd-view-read`, `rd-ops` for editing |
 | `rd-tabs-view` | Tab stops with leaders, borders and shading, merged cells drawn (NSTextTab, NSTextTableBlock spans) | M | goldens of a signature block, a pleading caption and a schedule with merged cells | `rd-view-read` |
 | `rd-page-estimate` | Page breaks drawn and an approximate page count; page-exact output through Word or its PDF | S | the estimate is labelled approximate; nothing claims Word's pagination | `rd-view-read` |

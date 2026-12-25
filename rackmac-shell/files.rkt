@@ -377,10 +377,15 @@
 (define-presentation-type file-content
   #:contract bytes? #:noun "content of a file" #:parent #f #:examples (list #"a") #:doc "The bytes of a file.")
 ;; For a part that has a file inside another one. The kind of file decides what shows it, and one that Rackmac has nothing for is not opened by anything else.
-(define-command (open-copy [name string-type] [content file-content-type] [to-read? boolean-type #:optional])
+(define-command (open-copy [name string-type] [content file-content-type] [to-read? boolean-type #:optional] [words string-type #:optional])
   #:title "Open a Copy" #:help "Shows a file that is inside another one." #:repeatable? #f
   (define its-name (or (good-name name) (raise-user-error "This file has no name that can be used.")))
-  (define (open!) (void (open-copy! its-name content #:to-read? (and to-read? #t))))
+  ;; what is to be said of the copy stands in the status line and in the Activity Log, with the name of the part when it is not one of Rackmac's own
+  (define by (context-caller ctx))
+  (define said (if (or (memq by '(person kernel)) (memq by (map entry-key (registry-entries 'shipped-part)))) words (format "The part \u201C~a\u201D says: ~a" by words)))
+  (define (open!)
+    (when (and (open-copy! its-name content #:to-read? (and to-read? #t)) (string? words))
+      (change-workspace! (message-change (make-message said)))))
   (call-soon (lambda ()
                (if (or (kind-that-names its-name) (not (words? content)))
                    (open!)

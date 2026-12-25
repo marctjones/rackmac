@@ -129,7 +129,7 @@
   (define d (open-docx f))
   (check-equal? (remove-duplicates (filter values (map revision-author (list-revisions (docx-body d)))))
                 '("J. Roe" "A. Doe"))
-  (define-values (accepted parts n) (resolve-docx d (lambda (k a) 'accept)))
+  (define-values (accepted n) (resolve-docx d (lambda (k a) 'accept)))
   (check-equal? (list-revisions (docx-body accepted)) '())
   (when pandoc
     (check-equal? (words (document-text accepted)) (pandoc-words f "accept"))
@@ -137,7 +137,7 @@
     ;; And the accepted document, written and read back by pandoc, says the same.
     (define tmp (make-temporary-file "rackmac-accepted-~a.docx"))
     (call-with-output-file tmp #:exists 'truncate
-      (lambda (o) (write-bytes (package->bytes (docx->package accepted #:parts parts)) o)))
+      (lambda (o) (write-bytes (docx->bytes accepted) o)))
     (check-equal? (pandoc-words (path->string tmp) "accept") (pandoc-words f "accept"))
     (delete-file tmp)))
 

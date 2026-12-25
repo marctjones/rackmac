@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A .docx document as a file and back, and what is done to the file itself.
 (require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
+(provide prepare-to-send! sending-choices decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. 'word-open-text says that this file was made of an OpenDocument text. Typing never takes away the last break of a text, so it is always found.
@@ -25,6 +25,23 @@
   (define file (encode (context-value ctx)))
   (when (string? file) (error file))
   (void (run-named-command 'open-copy ctx (copy-name ctx ".docx") (docx-alone file))))
+
+;; A copy for somebody else.
+
+(define for-sending '(("The finished text, without changes and comments" . neither) ("The tracked changes, without comments" . changes) ("The tracked changes and the comments" . changes-and-comments)))
+(define sending-choices (map car for-sending))
+(define (prepare-to-send! ctx which)
+  (define file (encode (context-value ctx)))
+  (when (string? file) (error file))
+  (define made (docx-for-sending (docx-alone file) (cdr (assoc which for-sending))))
+  (when (string? made) (error made))
+  (define-values (gone left) (values (second made) (third made)))
+  (define words
+    (string-append (if (null? gone) "There was nothing to take out." (format "This copy is without ~a." (listed gone)))
+                   (if (null? left) "" (format " Still in it: ~a." (string-join left "; ")))
+                   " Save it, and send that file."))
+  (void (run-named-command 'open-copy ctx (copy-name ctx " to send.docx") (first made) #f (string->immutable-string words))))
+(define (listed all) (if (null? (rest all)) (first all) (format "~a; and ~a" (string-join (drop-right all 1) "; ") (last all))))
 
 ;; For what the text cannot say by itself, such as a field or a footnote: it is done to the file, and the text is read from that anew. One step of undo, which
 ;; also brings back the file as it was. change: the bytes -> new ones, or in words for the person why not.

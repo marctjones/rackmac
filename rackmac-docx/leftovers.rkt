@@ -3,7 +3,10 @@
 ;; must not be in one that nothing shows. These are the words of notes whose mark is gone, relationships that nothing names, such as the address of a link, and the
 ;; parts that nothing leads to then, such as a picture. What a tracked change deleted is in use, and stays.
 (require racket/contract/base racket/list racket/string "model.rkt" "package.rkt" "xml.rkt")
-(provide (contract-out [without-leftovers (-> docx? docx?)]))
+(provide (contract-out
+          [without-leftovers (-> docx? docx?)]
+          ;; for scrub.rkt. name: of the part whose relationships they are, "" for the package. goes?: whether one of them does.
+          [without-relationships (-> pkg? string? (-> x? any/c) pkg?)]))
 
 (define (without-leftovers d)
   (define main (docx-main d))
@@ -52,8 +55,11 @@
 (define (without-relationships p name goes?)
   (define rels (if (string=? name "") "_rels/.rels" (rels-name name)))
   (define xd (package-xdoc p rels))
-  (define root (xdoc-root xd))
-  (with-root p rels xd (struct-copy x root [kids (filter (lambda (e) (not (and (x? e) (goes? e)))) (x-kids root))])))
+  (define root (and xd (xdoc-root xd)))
+  (define (goes-here? e) (and (x? e) (goes? e) #t))
+  (if (and root (ormap goes-here? (x-kids root)))
+      (with-root p rels xd (struct-copy x root [kids (filter (lambda (e) (not (goes-here? e))) (x-kids root))]))
+      p))
 
 ;; ---- what other programs wrote of the document as it was ---------------------------------------------------
 

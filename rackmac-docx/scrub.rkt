@@ -1,97 +1,159 @@
 #lang racket/base
-;; Scrub before sending: a copy of the document without what
-;; should not leave the firm, each removal chosen and reported.
-;;   #:revisions   'keep (default: no change to the text), 'accept or 'reject every tracked change
-;;   #:comments?   remove comments, their ranges and references, and the reply and identity parts
-;;   #:authors?    replace the author of whatever revisions and comments remain with "Author"
-;;   #:properties? clear the author, last-modified-by, company and manager properties
-;;   #:custom-properties?  remove custom properties too -- off by default, because a firm's document
-;;                 management system keeps the document's ID there
-;;   #:rsids?      remove rsid attributes and the settings' rsid table (identifiers of editing sessions)
-;; -> (values package report), report a list of plain sentences. Hidden text is not removed: the
-;; content report lists it, and the person decides.
-(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt")
-(provide scrub-package)
+;; The copy of a document that goes to somebody else (#440): without what is only for the people who wrote it, and with words for the person on what went and what
+;; is still in it. The document itself is never changed.
+(require racket/contract/base racket/list racket/string
+         "leftovers.rkt" "model.rkt" "package.rkt" "revisions.rkt" "xml.rkt")
+(provide (contract-out
+          ;; changes: what becomes of the tracked ones, in headers and notes too. -> the document, what is no longer in it, and what still is and may matter
+          ;; to somebody else. Each is a part of a sentence.
+          [docx-to-send (->* (docx?) (#:changes (or/c 'accept 'reject 'keep) #:comments? boolean?) (values docx? (listof string?) (listof string?)))]))
 
-;; Bottom-up; f gets the element as read and with its kids already mapped, and returns an element,
-;; or #f to drop it.
-(define (map-xml f e)
-  (cond [(x? e) (f e (struct-copy x e [kids (filter values (map (lambda (k) (map-xml f k)) (x-kids e)))]))]
-        [else e]))
+(define (count-of n one many) (format "~a ~a" n (if (= n 1) one many)))
+(define (local-name e) (last (string-split (symbol->string (x-name e)) ":" #:trim? #f)))
+(define (relationship? r . kinds) (and (member (last (string-split (or (rel-type r) "") "/" #:trim? #f)) kinds) #t))
+;; Of an XML part its outermost element, or #f: another program may have put one in that cannot be read.
+(define (root-of p name)
+  (define xd (and (regexp-match? #rx"[.]xml$" name) (with-handlers ([exn:fail:user? (lambda (_e) #f)]) (package-xdoc p name))))
+  (and xd (xdoc-root xd)))
+;; The part of a kind that a part refers to, when the file has it.
+(define (part-of p from kind)
+  (for*/first ([r (in-list (part-rels p from))] #:when (relationship? r kind) [name (in-value (resolve-target from (rel-target r)))] #:when (package-ref p name)) name))
+(define (any? tree good?) (let look ([e tree]) (and (x? e) (or (good? e) (ormap look (x-kids e))))))
+(define (with-root p name change)
+  (define xd (package-xdoc p name))
+  (define new (change (xdoc-root xd)))
+  (if (eq? new (xdoc-root xd)) p (package-set p name (struct-copy xdoc xd [root new]))))
+;; The same element when nothing in it changed. change: an element whose kids are done -> an element, or #f for none.
+(define (mapped e change)
+  (define kids (filter values (map (lambda (k) (if (x? k) (mapped k change) k)) (x-kids e))))
+  (change (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids]))))
 
-(define comment-markers '(w:commentRangeStart w:commentRangeEnd w:commentReference))
-(define comment-parts #rx"^word/(comments|commentsExtended|commentsIds|commentsExtensible|people)[.]xml$")
-(define story-parts #rx"^word/(document|footnotes|endnotes|comments|header[0-9]*|footer[0-9]*)[.]xml$")
+(define (docx-to-send d0 #:changes [changes 'accept] #:comments? [comments? #f])
+  (define d (if (eq? changes 'keep) d0 (with-all-answered d0 changes)))
+  (define main (docx-main d))
+  (define p0 (docx->package d))
+  ;; what Word wrote: the body, notes, headers, styles, settings and the like
+  (define (written-in p) (for*/list ([name (in-list (package-names p0))] [root (in-value (root-of p0 name))] #:when (and root (string-prefix? (symbol->string (x-name root)) "w:"))) name))
+  (define written (written-in p0))
+  (define comments (let ([name (part-of p0 main "comments")]) (if name (length (x-kids-named (xdoc-root (package-xdoc p0 name)) 'w:comment)) 0)))
+  (define names (let ([p (docx->package d0)]) (names-in p (written-in p))))   ; with those of the changes that were just answered
+  (define template? (and (settings-relationship p0 main "attachedTemplate") #t))
+  (define p1 (for/fold ([p p0]) ([name (in-list written)]) (with-root p name (lambda (root) (mapped root (private-gone comments?))))))
+  (define p2 (without-relationships p1 main (lambda (e) (apply gone-kind? e (if comments? '("people") '("comments" "commentsExtended" "commentsIds" "commentsExtensible" "people"))))))
+  (define settings (part-of p2 main "settings"))
+  (define p3 (if (and settings (pair? (part-rels p2 settings))) (without-relationships p2 settings (lambda (e) (gone-kind? e "attachedTemplate" "mailMergeSource" "mailMergeHeaderSource"))) p2))
+  (define signed? (ormap (lambda (r) (relationship? r "origin")) (part-rels p3 "")))
+  (define p4 (if signed? (without-relationships p3 "" (lambda (e) (gone-kind? e "origin"))) p3))
+  (define-values (p5 properties?) (without-properties p4))
+  (define new (without-leftovers (open-docx p5)))
+  (values new
+          (filter values
+                  (list (and (not (eq? changes 'keep)) (changes-in? d0) (not (changes-in? new)) (if (eq? changes 'accept) "the tracked changes, which are accepted" "the tracked changes, which are rejected"))
+                        (and (not comments?) (positive? comments) (count-of comments "comment" "comments"))
+                        (and (pair? names) (format "the ~a of ~a" (if (null? (rest names)) "name" "names") (string-join names ", ")))
+                        (and properties? "the author, the company and other properties")
+                        (and template? "where its template is kept")
+                        (and signed? "the digital signature, which is only good for the document itself")))
+          (still-in new changes comments?)))
 
-(define (scrub-package d #:revisions [revisions 'keep] #:comments? [comments? #t] #:authors? [authors? #t]
-                       #:properties? [properties? #t] #:custom-properties? [custom? #f] #:rsids? [rsids? #t])
-  (define report '())
-  (define (said! fmt . args) (set! report (cons (apply format fmt args) report)))
-  ;; 1. Tracked changes, through the model, in every story.
-  (define before (length (list-revisions (docx-body d))))
-  (define pk0
-    (case revisions
-      [(accept reject)
-       (define-values (d2 parts n) (resolve-docx d (lambda (kind attrs) (if (eq? kind 'cell) #f revisions))))
-       (when (> before 0) (said! "~a ~a tracked change~a in the body" (if (eq? revisions 'accept) "Accepted" "Rejected") before (if (= before 1) "" "s")))
-       (when (> n 0) (said! "~a change~a Rackmac cannot resolve remain" n (if (= n 1) "" "s")))
-       (docx->package d2 #:force? #t #:parts parts)]
-      [else (when (> before 0) (said! "Kept ~a tracked change~a" before (if (= before 1) "" "s"))) (docx-pkg d)]))
-  ;; 2-4. Comments, authors, rsids: XML transforms on every story part.
-  (define n-comments
-    (let ([c (package-xdoc pk0 "word/comments.xml")]) (if c (length (x-kids-named (xdoc-root c) 'w:comment)) 0)))
-  (define (transform e)
-    (map-xml
-     (lambda (orig e)
-       (cond
-         [(and comments? (memq (x-name e) comment-markers)) #f]
-         ;; A run that held a comment reference and is left with nothing but its properties goes.
-         [(and comments? (eq? (x-name e) 'w:r)
-               (ormap (lambda (k) (and (x? k) (eq? (x-name k) 'w:commentReference))) (x-kids orig))
-               (andmap (lambda (k) (and (x? k) (eq? (x-name k) 'w:rPr))) (x-kids e)))
-          #f]
-         [else
-          (define attrs (for/list ([a (in-list (x-attrs e))]
-                                   #:unless (and rsids? (regexp-match? #rx"^w:rsid" (symbol->string (car a)))))
-                          (cond [(and authors? (eq? (car a) 'w:author)) (cons 'w:author "Author")]
-                                [(and authors? (eq? (car a) 'w:initials)) (cons 'w:initials "A")]
-                                [else a])))
-          (struct-copy x e [attrs attrs])]))
-     e))
-  (define pk1
-    (for/fold ([pk pk0]) ([name (in-list (package-names pk0))])
-      (define xd (and (regexp-match? #rx"[.]xml$" name) (package-xdoc pk name)))
-      (cond
-        [(not xd) pk]
-        [(and comments? (regexp-match? comment-parts name))
-         (package-set pk name (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids '()])]))]
-        [(regexp-match? story-parts name) (package-set pk name (struct-copy xdoc xd [root (transform (xdoc-root xd))]))]
-        [(and rsids? (string=? name "word/settings.xml"))
-         (package-set pk name (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd)
-                                                                      [kids (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:rsids)))) (x-kids (xdoc-root xd)))])]))]
-        [else pk])))
-  (when (and comments? (> n-comments 0)) (said! "Removed ~a comment~a" n-comments (if (= n-comments 1) "" "s")))
-  (when authors? (said! "Replaced the author names on remaining changes and comments with \"Author\""))
-  (when rsids? (said! "Removed the editing-session identifiers (rsids)"))
-  ;; 5-6. Document properties.
-  (define (clear-elements pk name locals)
-    (define xd (package-xdoc pk name))
-    (if xd
-        (package-set pk name (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd)
-                                                                     [kids (for/list ([k (in-list (x-kids (xdoc-root xd)))])
-                                                                             (if (and (x? k) (member (cadr (regexp-match #rx"([^:]*)$" (symbol->string (x-name k)))) locals))
-                                                                                 (struct-copy x k [kids '()])
-                                                                                 k))])]))
-        pk))
-  (define pk2 (if properties?
-                  (let ([pk (clear-elements (clear-elements pk1 "docProps/core.xml" '("creator" "lastModifiedBy"))
-                                            "docProps/app.xml" '("Company" "Manager"))])
-                    (said! "Cleared the author, last-modified-by, company and manager properties")
-                    pk)
-                  pk1))
-  (define pk3 (if (and custom? (package-ref pk2 "docProps/custom.xml"))
-                  (let ([xd (package-xdoc pk2 "docProps/custom.xml")])
-                    (said! "Removed the custom properties")
-                    (package-set pk2 "docProps/custom.xml" (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids '()])])))
-                  pk2))
-  (values pk3 (reverse report)))
+;; ---- what goes ---------------------------------------------------------------------------------------
+
+(define (with-all-answered d answer)
+  (define columns (docx-with-body d (with-columns-answered (docx-body d) (eq? answer 'accept))))
+  (define-values (resolved _left) (resolve-docx columns (lambda (kind _attributes) (if (eq? kind 'cell) #f answer))))
+  (open-docx (docx->package resolved #:force? #t)))
+
+(define change-names '(w:ins w:del w:moveFrom w:moveTo w:cellIns w:cellDel w:cellMerge w:numberingChange))
+(define (change? e) (and (or (memq (x-name e) change-names) (regexp-match? #rx"^w:.*PrChange$" (symbol->string (x-name e)))) #t))
+
+(define (changes-in? d)
+  (define p (docx->package d))
+  (for*/or ([name (in-list (package-names p))] [root (in-value (root-of p name))]) (and root (any? root change?))))
+
+(define (names-in p written)
+  (define found
+    (for/fold ([found '()]) ([name (in-list written)])
+      (let look ([e (xdoc-root (package-xdoc p name))] [found found])
+        (cond [(not (x? e)) found]
+              [else (define its (x-attr e 'w:author))
+                    (for/fold ([found (if its (cons its found) found)]) ([k (in-list (x-kids e))]) (look k found))]))))
+  (sort (filter (lambda (n) (not (member n '("" "Author")))) (remove-duplicates (map string-trim found))) string<?))
+
+(define comment-marks '(w:commentRangeStart w:commentRangeEnd w:commentReference))
+;; Session numbers say which parts were written at one sitting, and ids which files come from one.
+(define only-for-the-writers '(w:rsid w:rsids w14:docId w15:docId w:attachedTemplate w:mailMerge))
+(define ((private-gone comments?) e)
+  (define (mark? k) (and (x? k) (memq (x-name k) comment-marks) #t))
+  (define attributes
+    (for/list ([a (in-list (x-attrs e))] #:unless (regexp-match? #rx"^w:rsid" (symbol->string (car a))))
+      (case (car a) [(w:author) '(w:author . "Author")] [(w:initials) '(w:initials . "A")] [else a])))
+  (cond
+    [(memq (x-name e) only-for-the-writers) #f]
+    [(and (not comments?) (memq (x-name e) '(w:commentRangeStart w:commentRangeEnd))) #f]
+    ;; the run of a comment's mark has nothing else in it but how the mark looks
+    [(and (not comments?) (ormap mark? (x-kids e)))
+     (define left (filter (lambda (k) (not (mark? k))) (x-kids e)))
+     (and (not (andmap (lambda (k) (and (x? k) (eq? (x-name k) 'w:rPr))) left)) (struct-copy x e [attrs attributes] [kids left]))]
+    [(equal? attributes (x-attrs e)) e]
+    [else (struct-copy x e [attrs attributes])]))
+
+(define (gone-kind? e . kinds) (and (member (last (string-split (or (x-attr e 'Type) "") "/" #:trim? #f)) kinds) #t))
+(define (settings-relationship p main kind)
+  (define settings (part-of p main "settings"))
+  (and settings (findf (lambda (r) (relationship? r kind)) (part-rels p settings))))
+
+;; The title and the subject stay: they are of the document, and not of who wrote it.
+(define private-properties
+  '("creator" "lastModifiedBy" "lastPrinted" "revision" "keywords" "description" "category" "contentStatus" "Company" "Manager" "Template" "TotalTime" "HyperlinkBase"))
+(define (without-properties p)
+  (define any-gone? #f)
+  (define (goes? k)
+    (define its? (and (x? k) (member (local-name k) private-properties) #t))
+    (when (and its? (not (string=? (string-trim (x-text k)) ""))) (set! any-gone? #t))
+    its?)
+  (define new
+    (for/fold ([p p]) ([kind (in-list '("core-properties" "extended-properties"))])
+      (define name (part-of p "" kind))
+      (if name
+          (with-root p name (lambda (root) (let ([kids (filter (lambda (k) (not (goes? k))) (x-kids root))]) (if (= (length kids) (length (x-kids root))) root (struct-copy x root [kids kids])))))
+          p)))
+  (values new any-gone?))
+
+;; ---- what stays --------------------------------------------------------------------------------------
+
+(define (still-in d changes comments?)
+  (define p (docx-pkg d))
+  (define names (package-names p))
+  (define roots (filter values (map (lambda (name) (root-of p name)) names)))
+  (define (in-any? good?) (ormap (lambda (root) (any? root good?)) roots))
+  (define (property kind local)
+    (define name (part-of p "" kind))
+    (define its (and name (findf (lambda (k) (string=? (local-name k) local)) (x-elements (xdoc-root (package-xdoc p name))))))
+    (define words (and its (string-trim (x-text its))))
+    (and words (not (string=? words "")) words))
+  (define custom (let ([name (part-of p "" "custom-properties")]) (if name (filter values (map (lambda (e) (x-attr e 'name)) (x-elements (xdoc-root (package-xdoc p name))))) '())))
+  (define embedded (length (filter (lambda (n) (regexp-match? #rx"/embeddings/[^/]+$" n)) names)))
+  (define photos (for/sum ([n (in-list names)] #:when (regexp-match? #rx"(?i:[.]jpe?g)$" n)) (if (regexp-match? #rx#"^\377\330.*Exif\0\0" (let ([b (package-ref p n)]) (subbytes b 0 (min 4096 (bytes-length b))))) 1 0)))
+  (define files
+    (for*/sum ([n (in-list names)] #:when (regexp-match? #rx"[.]rels$" n) [r (in-list (x-elements (xdoc-root (package-xdoc p n))))])
+      (if (and (equal? (x-attr r 'TargetMode) "External") (regexp-match? #rx"^(?i:file:)|^[\\][\\]|^[A-Za-z]:[\\/]" (x-attr r 'Target ""))) 1 0)))
+  (filter values
+          (list (and (in-any? change?)
+                     (case changes
+                       [(keep) "the tracked changes, with the words that they delete"]
+                       [(accept) "tracked changes that Rackmac cannot accept, such as of single cells in a table; it accepted the others"]
+                       [else "tracked changes that Rackmac cannot reject, such as of single cells in a table; it rejected the others"]))
+                (and comments? (in-any? (lambda (e) (eq? (x-name e) 'w:comment))) "the comments")
+                (and (in-any? (lambda (e) (and (memq (x-name e) '(w:vanish w:webHidden)) (not (member (x-attr e 'w:val) '("0" "false" "off")))))) "hidden text")
+                (let ([title (property "core-properties" "title")]) (and title (format "the title \u201C~a\u201D" title)))
+                (let ([subject (property "core-properties" "subject")]) (and subject (format "the subject \u201C~a\u201D" subject)))
+                (and (pair? custom) (format "~a, such as ~a" (count-of (length custom) "property that another program put in" "properties that other programs put in") (first custom)))
+                ;; fields of a document store, or a cover page's address; the list of sources is the document's own
+                (and (for/or ([n (in-list names)] #:when (regexp-match? #rx"^customXml/item[0-9]+[.]xml$" n))
+                       (define root (root-of p n))
+                       (and root (not (string=? (local-name root) "Sources")) (not (string=? (string-trim (x-text root)) ""))))
+                     "data that other programs keep in it")
+                (and (in-any? (lambda (e) (eq? (x-name e) 'w:docVar))) "values that a macro or a form keeps in it")
+                (and (positive? embedded) (count-of embedded "file inside it, with all that is in that" "files inside it, with all that is in them"))
+                (and (positive? photos) (count-of photos "photo that says how and maybe where it was taken" "photos that say how and maybe where they were taken"))
+                (and (positive? files) (count-of files "link to a file on a computer, with the path" "links to files on a computer, with their paths")))))

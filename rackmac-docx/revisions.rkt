@@ -30,7 +30,7 @@
 ;; Selection is by author, never by w:id: ids need not be unique across kinds (pandoc writes
 ;; w:id="1" on an insertion and a deletion alike), so an id names nothing reliably.
 (require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt")
-(provide resolve-revisions accept-all reject-all accept-by-author reject-by-author
+(provide with-columns-answered resolve-revisions accept-all reject-all accept-by-author reject-by-author
          resolve-docx (struct-out revision) list-revisions
          unwrap-deleted range-markers)       ; for revision-changes.rkt
 
@@ -290,32 +290,41 @@
 (define (accept-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'accept))]) r))
 (define (reject-by-author bs who) (let-values ([(r n) (resolve-revisions bs (by-author who 'reject))]) r))
 
-;; The whole document: the body, and the paragraphs of footnotes, endnotes, comments, headers
-;; and footers. -> (values docx parts skipped), parts being (name . xdoc) to pass to
-;; docx->package #:parts.
-(define story-parts #rx"^word/(footnotes|endnotes|comments|header[0-9]*|footer[0-9]*)[.]xml$")
-(define story-containers '(w:footnote w:endnote w:comment))
-
+;; The whole document: the body, and every other place that holds paragraphs, by what it is and not by the name of its part: headers, footers, notes, comments,
+;; text boxes, which are deep in a drawing, and content controls. -> (values docx skipped)
+(define story-containers '(w:hdr w:ftr w:footnote w:endnote w:comment w:txbxContent w:docPartBody))
 (define (resolve-docx d decide)
-  (define-values (body skipped) (resolve-revisions (docx-body d) decide))
-  (define total skipped)
-  (define (resolve-kids kids)
+  (define skipped 0)
+  (define (resolved kids)
     (define-values (r n) (resolve-revisions (x->blocks kids) decide))
-    (set! total (+ total n))
+    (set! skipped (+ skipped n))
     (blocks->x r))
-  (define parts
-    (for/list ([name (in-list (package-names (docx-pkg d)))] #:when (regexp-match? story-parts name))
-      (define xd (package-xdoc (docx-pkg d) name))
-      (define root (xdoc-root xd))
-      (define new-root
-        (if (memq (x-name root) '(w:hdr w:ftr))
-            (struct-copy x root [kids (resolve-kids (x-kids root))])
-            (struct-copy x root [kids (for/list ([k (in-list (x-kids root))])
-                                        (if (and (x? k) (memq (x-name k) story-containers))
-                                            (struct-copy x k [kids (resolve-kids (x-kids k))])
-                                            k))])))
-      (cons name (struct-copy xdoc xd [root new-root]))))
-  (values (docx-with-body d body) parts total))
+  ;; A content control has what stands where it does: paragraphs, or a part of one, or rows or cells of a table.
+  (define (resolved-content kids)
+    (define first-one (findf x? kids))
+    (define (inside outer) (append-map x-kids (filter x? (resolved (list (outer kids))))))
+    (define (element name) (lambda (kids) (x name '() kids)))
+    (case (and first-one (x-name first-one))
+      [(w:p w:tbl w:sdt) (if (ormap (lambda (k) (and (x? k) (memq (x-name k) '(w:p w:tbl)))) kids) (resolved kids) (inside (element 'w:p)))]
+      [(w:tr) (inside (element 'w:tbl))]
+      [(w:tc) (append-map x-kids (inside (lambda (kids) (x 'w:tbl '() (list (x 'w:tr '() kids))))))]
+      [else (inside (element 'w:p))]))
+  ;; the same element when nothing in it changed
+  (define (with-stories e)
+    (define kids (map (lambda (k) (if (x? k) (with-stories k) k)) (x-kids e)))
+    (cond [(or (memq (x-name e) story-containers) (eq? (x-name e) 'w:sdtContent))
+           (let ([new (if (eq? (x-name e) 'w:sdtContent) (resolved-content kids) (resolved kids))]) (if (equal? new (x-kids e)) e (struct-copy x e [kids new])))]
+          [(andmap eq? kids (x-kids e)) e]
+          [else (struct-copy x e [kids kids])]))
+  (define p (docx->package d))
+  (define with-all
+    (for*/fold ([to p]) ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.]xml$" name)
+                         [xd (in-value (with-handlers ([exn:fail:user? (lambda (_e) #f)]) (package-xdoc p name)))] #:when xd)   ; another program's may not be readable
+      (define root (with-stories (xdoc-root xd)))
+      (if (eq? root (xdoc-root xd)) to (package-set to name (struct-copy xdoc xd [root root])))))
+  (define new (if (eq? with-all p) d (open-docx with-all)))
+  (define-values (body n) (resolve-revisions (docx-body new) decide))
+  (values (docx-with-body new body) (+ skipped n)))
 
 ;; ---- listing -------------------------------------------------------------------------------
 

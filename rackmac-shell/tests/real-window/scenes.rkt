@@ -275,7 +275,7 @@
   (click! shell x y #:mods '(command))
   (until "the note that the link names" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "The plan"))))))
 
-;; From another program (peer.rkt), at the foot of the window, where the other's window is not.
+;; From another program (peer.rkt), at the right of the window and half way down, where neither the other's window nor a taskbar is.
 (define-runtime-path peer.rkt "peer.rkt")
 (scene dropped
   (define path (build-path person "documents" "Dropped.md"))
@@ -286,7 +286,7 @@
   (sleep 5)                                    ; the other program says nothing when its window shows
   (look! "drag")
   (define-values (w h) (call-now (lambda () (values (root-width (window-root shell)) (root-height (window-root shell))))))
-  (carry! "Files to drag" shell (- w 80) (- h 120))
+  (carry! "Files to drag" shell (- w 80) (/ h 2))
   (until "the file to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "It was dropped")))))
   (close-output-port in)
   (sync/timeout 10 peer)

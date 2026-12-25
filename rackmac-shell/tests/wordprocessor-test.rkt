@@ -1279,3 +1279,21 @@
     (when (string=? name "pandoc-contract.docx") (check-true (pair? (hash-ref (its) 'wordprocessor-headings))))
     (close-all!))
   (check-equal? (length (recent-reports 100)) before (format "~a" (map report-message (recent-reports 100)))))
+
+(test-case "a copy to send has no name, comment or tracked change in it, and the document keeps them"
+  (define its-comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"0\" w:author=\"Ann Doe\" w:initials=\"AD\"><w:p>" (r "Too early") "</w:p></w:comment></w:comments>"))
+  (define body (string-append "<w:p><w:commentRangeStart w:id=\"0\"/>" (r "We close at noon") "<w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r>"
+                              "<w:del w:id=\"3\" w:author=\"Bo Roe\"><w:r><w:delText> or so</w:delText></w:r></w:del>" (r ".") "</w:p>"))
+  (define its (package->bytes (make-package (doc-xml body) #:parts (list (cons "word/comments.xml" its-comments)))))
+  (define view (opened "private.docx" its))
+  (define before (open-views))
+  (command! view 0 0 'wordprocessor-prepare-to-send "The finished text, without changes and comments")
+  (until "the copy" (lambda () (> (length (open-views)) (length before))))
+  (define copy (first (remove* before (open-views))))
+  (check-equal? (text-in copy) "We close at noon.\n")
+  (check-not-false (member "This copy is without the tracked changes, which are accepted; 1 comment; and the names of Ann Doe, Bo Roe. Save it, and send that file." (messages)))
+  (choosing (file "sent.docx") (save! copy))
+  (define p (read-package (file->bytes (file "sent.docx"))))
+  (for ([n (in-list (package-names p))]) (check-false (regexp-match? #rx"Doe|Roe|Too early|or so|omment" (package-ref p n)) n))
+  (check-equal? (file->bytes (file "private.docx")) its)
+  (close-all!))

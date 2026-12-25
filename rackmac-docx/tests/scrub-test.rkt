@@ -1,7 +1,7 @@
 #lang racket/base
-;; Scrub before sending: each removal does what it says and nothing else.
-(require racket/list racket/port racket/runtime-path racket/string racket/system racket/file rackunit
-         "../xml.rkt" "../package.rkt" "../model.rkt" "../revisions.rkt" "../comments.rkt" "../scrub.rkt" "build.rkt")
+;; A copy for somebody else: what is only for the writers goes, the rest stays, and it is said what is still in it.
+(require racket/port racket/runtime-path racket/string racket/system racket/file rackunit
+         "../package.rkt" "../model.rkt" "../revisions.rkt" "../comments.rkt" "../scrub.rkt" "build.rkt")
 
 (define-runtime-path corpus-dir "corpus")
 
@@ -11,7 +11,7 @@
    "<w:ins w:id=\"5\" w:author=\"J. Roe\" w:date=\"2026-10-01T00:00:00Z\"><w:r><w:t xml:space=\"preserve\">promptly </w:t></w:r></w:ins>"
    "<w:commentRangeStart w:id=\"0\"/><w:r><w:t>the fee</w:t></w:r><w:commentRangeEnd w:id=\"0\"/>"
    "<w:r><w:rPr><w:rStyle w:val=\"CommentReference\"/></w:rPr><w:commentReference w:id=\"0\"/></w:r>"
-   "<w:r><w:rPr><w:b/></w:rPr></w:r></w:p>"))
+   "<w:r><w:rPr><w:b/></w:rPr></w:r></w:p><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId14\"/></w:sectPr>"))
 (define comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces ">"
                                 "<w:comment w:id=\"0\" w:author=\"A. Doe\" w:initials=\"AD\"><w:p><w:r><w:t>Too vague</w:t></w:r></w:p></w:comment></w:comments>"))
 (define core (string-append "<?xml version=\"1.0\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" "
@@ -20,55 +20,114 @@
 (define custom (string-append "<?xml version=\"1.0\"?><Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\">"
                               "<property name=\"DocID\">NY-123456</property></Properties>"))
 (define settings (string-append "<?xml version=\"1.0\"?><w:settings " wml-namespaces "><w:zoom/><w:rsids><w:rsidRoot w:val=\"00A1B2C3\"/></w:rsids></w:settings>"))
-(define (fresh) (open-docx (package-set (package-set (make-package (doc-xml body) #:parts (list (cons "word/comments.xml" comments) (cons "word/settings.xml" settings)))
-                                                     "docProps/core.xml" (string->bytes/utf-8 core))
-                                        "docProps/custom.xml" (string->bytes/utf-8 custom))))
-(define (part pk name) (bytes->string/utf-8 (package-ref pk name)))
+(define people (string-append "<?xml version=\"1.0\"?><w15:people xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"><w15:person w15:author=\"A. Doe\"/></w15:people>"))
+(define header (string-append "<?xml version=\"1.0\"?><w:hdr " wml-namespaces "><w:p><w:ins w:id=\"9\" w:author=\"B. Poe\"><w:r><w:t>Draft</w:t></w:r></w:ins></w:p></w:hdr>"))
+(define app (string-append "<?xml version=\"1.0\"?><Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Company>Roe LLP</Company><Pages>2</Pages></Properties>"))
+(define types "http://schemas.openxmlformats.org/officeDocument/2006/relationships/")
+(define (rel id type target [more ""]) (format "<Relationship Id=\"~a\" Type=\"~a~a\" Target=\"~a\"~a/>" id types type target more))
+(define (rels . all) (string->bytes/utf-8 (string-append "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" (string-append* all) "</Relationships>")))
+(define (with p . names-and-data)
+  (let loop ([p p] [l names-and-data])
+    (if (null? l) p (loop (package-set p (car l) (if (string? (cadr l)) (string->bytes/utf-8 (cadr l)) (cadr l))) (cddr l)))))
+(define (with-more-rels p name . all) (package-set p name (regexp-replace #rx#"</Relationships>" (package-ref p name) (lambda (_) (string->bytes/utf-8 (string-append (string-append* all) "</Relationships>"))))))
+(define (fresh [body body])
+  (define p
+    (with (make-package (doc-xml body) #:parts (list (cons "word/comments.xml" comments) (cons "word/settings.xml" settings) (cons "word/header1.xml" header)))
+          "word/people.xml" people "docProps/core.xml" core "docProps/app.xml" app "docProps/custom.xml" custom
+          "word/_rels/settings.xml.rels" (rels (rel "rId1" "attachedTemplate" "file:///C:/Users/jroe/Memo.dotx" " TargetMode=\"External\""))))
+  (open-docx
+   (with-more-rels
+    (with-more-rels p "word/_rels/document.xml.rels" "<Relationship Id=\"rIdPeople\" Type=\"http://schemas.microsoft.com/office/2011/relationships/people\" Target=\"people.xml\"/>")
+    "_rels/.rels" "<Relationship Id=\"rIdCore\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>"
+    (rel "rIdApp" "extended-properties" "docProps/app.xml") (rel "rIdCustom" "custom-properties" "docProps/custom.xml"))))
+(define (part d name) (bytes->string/utf-8 (package-ref (docx-pkg d) name)))
+(define (all-of d) (apply string-append (for/list ([n (in-list (package-names (docx-pkg d)))]) (string-append n (part d n)))))
+(define (sent d #:changes [changes 'accept] #:comments? [comments? #f])
+  (define-values (new gone left) (docx-to-send d #:changes changes #:comments? comments?))
+  (values (open-docx (docx->bytes new)) gone left))
 
-(test-case "the default scrub: comments, author names, properties and rsids go; the text and custom properties stay"
-  (define-values (pk report) (scrub-package (fresh)))
-  (define doc (part pk "word/document.xml"))
-  (check-false (regexp-match? #rx"comment(RangeStart|RangeEnd|Reference)" doc))
-  (check-false (regexp-match? #rx"w:rsid" doc))
-  (check-false (regexp-match? #rx"J[.] Roe" doc))
-  (check-true (string-contains? doc "w:author=\"Author\"") "the kept insertion's author is replaced")
-  (check-true (string-contains? doc "<w:b/>") "a run that never held a comment reference is kept")
-  (check-false (regexp-match? #rx"CommentReference" doc) "the comment reference's run is gone with it")
-  (check-equal? (docx-comments (open-docx pk)) '())
-  (check-equal? (document-text (open-docx pk)) "Pay promptly the fee\n" "the text is unchanged")
-  (check-equal? (length (list-revisions (docx-body (open-docx pk)))) 1 "tracked changes are kept unless asked")
-  (define props (part pk "docProps/core.xml"))
-  (check-false (regexp-match? #rx"J[.] Roe|A[.] Doe" props))
-  (check-true (string-contains? props "<dc:title>Settlement</dc:title>") "the title is not personal information")
-  (check-true (string-contains? (part pk "docProps/custom.xml") "NY-123456") "the DMS ID is kept by default")
-  (check-false (regexp-match? #rx"rsids" (part pk "word/settings.xml")))
-  (check-equal? report '("Kept 1 tracked change" "Removed 1 comment" "Replaced the author names on remaining changes and comments with \"Author\""
-                         "Removed the editing-session identifiers (rsids)" "Cleared the author, last-modified-by, company and manager properties")))
+(test-case "the finished text: changes are accepted, and nothing says who wrote it"
+  (define-values (d gone left) (sent (fresh)))
+  (define all (all-of d))
+  (for ([private '("Roe" "Doe" "Poe" "Too vague" "rsid" "jroe" "comment" "people" "w:ins")]) (check-false (regexp-match? private all) private))
+  (check-equal? (document-text d) "Pay promptly the fee\n")
+  (check-true (string-contains? (part d "word/document.xml") "<w:b/>") "a run that never had a comment's mark stays")
+  (check-true (string-contains? (part d "word/header1.xml") "Draft"))
+  (check-true (string-contains? (part d "docProps/app.xml") "<Pages>2</Pages>"))
+  (check-equal? gone '("the tracked changes, which are accepted" "1 comment" "the names of A. Doe, B. Poe, J. Roe" "the author, the company and other properties" "where its template is kept"))
+  (check-equal? left '("the title \u201CSettlement\u201D" "1 property that another program put in, such as DocID")))
 
-(test-case "accepting or rejecting the changes, and removing custom properties, on request"
-  (define-values (pa ra) (scrub-package (fresh) #:revisions 'accept #:custom-properties? #t))
-  (check-equal? (document-text (open-docx pa)) "Pay promptly the fee\n")
-  (check-equal? (list-revisions (docx-body (open-docx pa))) '())
-  (check-false (string-contains? (part pa "docProps/custom.xml") "NY-123456"))
-  (check-not-false (member "Accepted 1 tracked change in the body" ra))
-  (define-values (pr rr) (scrub-package (fresh) #:revisions 'reject))
-  (check-equal? (document-text (open-docx pr)) "Pay the fee\n"))
+(test-case "changes that are kept have no names, and comments only stay when they are asked for"
+  (define-values (d _gone left) (sent (fresh) #:changes 'keep))
+  (check-equal? (length (list-revisions (docx-body d))) 1)
+  (check-equal? (docx-comments d) '())
+  (check-true (string-contains? (part d "word/document.xml") "w:author=\"Author\""))
+  (check-false (regexp-match? "Roe|Doe|Poe" (all-of d)))
+  (check-equal? (car left) "the tracked changes, with the words that they delete")
+  (define-values (e gone left-too) (sent (fresh) #:changes 'keep #:comments? #t))
+  (check-equal? (map comment-author (docx-comments e)) '("Author"))
+  (check-true (string-contains? (all-of e) "Too vague"))
+  (check-false (regexp-match? "Roe|Doe|Poe" (all-of e)))
+  (check-not-false (member "the comments" left-too))
+  (check-false (member "1 comment" gone))
+  (define-values (r _g _l) (sent (fresh) #:changes 'reject))
+  (check-equal? (document-text r) "Pay the fee\n"))
 
-(test-case "nothing asked, nothing changed"
-  (define d (fresh))
-  (define-values (pk report) (scrub-package d #:comments? #f #:authors? #f #:properties? #f #:rsids? #f))
-  (for ([n (in-list (package-names (docx-pkg d)))])
-    (check-false (canonical-difference (bytes->xdoc (package-ref (docx-pkg d) n)) (bytes->xdoc (package-ref pk n))) n))
-  (check-equal? report '("Kept 1 tracked change")))
+(test-case "what may matter and stays is said"
+  (define hidden (fresh "<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>secret</w:t></w:r><w:r><w:t>seen</w:t></w:r></w:p>"))
+  (define-values (_d _gone left) (sent hidden))
+  (check-not-false (member "hidden text" left))
+  (define shown (fresh "<w:p><w:r><w:rPr><w:vanish w:val=\"0\"/></w:rPr><w:t>seen</w:t></w:r></w:p>"))
+  (define-values (_e _gone2 left2) (sent shown))
+  (check-false (member "hidden text" left2)))
+
+(test-case "changes are answered wherever they are, and one that cannot be is said"
+  (define (change text) (format "<w:del w:id=\"7\" w:author=\"C. Moe\"><w:r><w:delText>~a</w:delText></w:r></w:del>" text))
+  (define box (string-append "<w:p><w:r><w:pict><v:shape xmlns:v=\"urn:schemas-microsoft-com:vml\"><v:textbox><w:txbxContent><w:p>" (change "boxed") "<w:r><w:t>kept</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"))
+  (define with-box (docx-pkg (fresh (string-append box "<w:sectPr><w:headerReference w:type=\"first\" r:id=\"rIdOdd\"/></w:sectPr>"))))
+  (define odd (with (with-more-rels with-box "word/_rels/document.xml.rels" (rel "rIdOdd" "header" "top.xml"))
+                    "word/top.xml" (string-append "<?xml version=\"1.0\"?><w:hdr " wml-namespaces "><w:p>" (change "overhead") "</w:p></w:hdr>")))
+  (define-values (d gone _left) (sent (open-docx odd)))
+  (check-false (regexp-match? "boxed|overhead|Moe" (all-of d)))
+  (check-true (string-contains? (all-of d) "kept"))
+  (check-equal? (car gone) "the tracked changes, which are accepted")
+  ;; in content controls: in a paragraph, around paragraphs, around a row and around a cell
+  (define (control inside) (format "<w:sdt><w:sdtPr/><w:sdtContent>~a</w:sdtContent></w:sdt>" inside))
+  (define (cell-of inside) (format "<w:tc><w:p>~a</w:p></w:tc>" inside))
+  (define kept "<w:r><w:t>kept</w:t></w:r>")
+  (define-values (c gone-of-controls _left3)
+    (sent (fresh (string-append "<w:p>" (control (string-append (change "first") kept)) "</w:p>" (control (string-append "<w:p>" (change "second") kept "</w:p>"))
+                                "<w:tbl><w:tr>" (cell-of kept) (control (cell-of (string-append (change "third") kept))) "</w:tr>" (control (string-append "<w:tr>" (cell-of (change "fourth")) (cell-of kept) "</w:tr>")) "</w:tbl><w:p/>"))))
+  (check-false (regexp-match? "first|second|third|fourth|w:del|Moe" (part c "word/document.xml")))
+  (check-equal? (length (regexp-match* "kept" (part c "word/document.xml"))) 5)
+  (check-equal? (length (regexp-match* "<w:sdtContent>" (part c "word/document.xml"))) 4)
+  (check-equal? (car gone-of-controls) "the tracked changes, which are accepted")
+  (define cell "<w:tc><w:tcPr><w:cellIns w:id=\"8\" w:author=\"C. Moe\"/></w:tcPr><w:p><w:r><w:t>new</w:t></w:r></w:p></w:tc>")
+  (define-values (_e gone-too left) (sent (fresh (string-append "<w:tbl><w:tr>" cell "<w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"))))
+  (check-regexp-match "^tracked changes that Rackmac cannot accept" (car left))
+  (check-false (for/or ([g (in-list gone-too)]) (regexp-match? "tracked changes" g))))
+
+(test-case "data that another program keeps in the file is said, but not a list of sources"
+  (define (left-with item)
+    (define p (with-more-rels (docx-pkg (fresh)) "word/_rels/document.xml.rels" (rel "rIdData" "customXml" "../customXml/item1.xml")))
+    (define-values (_d _gone left) (sent (open-docx (with p "customXml/item1.xml" item))))
+    (member "data that other programs keep in it" left))
+  (check-not-false (left-with "<p:properties xmlns:p=\"urn:p\"><Matter>12-345</Matter></p:properties>"))
+  (check-false (left-with "<b:Sources xmlns:b=\"urn:b\"><b:Source>Doe</b:Source></b:Sources>")))
+
+(test-case "a document that has nothing private stays as it is"
+  (define d (open-docx (docx-bytes "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>")))
+  (define-values (new gone left) (docx-to-send d))
+  (check-equal? (list gone left) '(() ()))
+  (check-equal? (document-text new) "Hello\n"))
 
 (define pandoc (find-executable-path "pandoc"))
-(test-case "the corpus redline, scrubbed and accepted, reads in pandoc as the accepted text without comments"
-  (define d (open-docx (path->string (build-path corpus-dir "pandoc-redline.docx"))))
-  (define-values (pk report) (scrub-package d #:revisions 'accept))
-  (check-false (regexp-match? #rx"J[.] Roe|A[.] Doe" (part pk "word/document.xml")))
+(test-case "a redline of pandoc's, ready to send, reads in pandoc without its comments"
+  (define-values (d _gone _left) (sent (open-docx (path->string (build-path corpus-dir "pandoc-redline.docx")))))
+  (check-false (regexp-match? #rx"J[.] Roe|A[.] Doe" (all-of d)))
   (when pandoc
     (define tmp (make-temporary-file "rackmac-scrub-~a.docx"))
-    (call-with-output-file tmp #:exists 'truncate (lambda (o) (write-bytes (package->bytes pk) o)))
+    (call-with-output-file tmp #:exists 'truncate (lambda (o) (write-bytes (docx->bytes d) o)))
     (define all (with-output-to-string (lambda () (system* pandoc "-f" "docx" "-t" "plain" "--track-changes=all" (path->string tmp)))))
     (delete-file tmp)
     (define flat (regexp-replace* #rx"\n" all " "))

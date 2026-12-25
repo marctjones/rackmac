@@ -23,7 +23,8 @@
 
 ;; The newest message stands in the line for a while; the Activity Log keeps them all.
 (define message-shown (signal #f #:equal? eq?))
-(define (stays-for m) (if (eq? (message-level m) 'info) 8000 30000))   ; ms
+(define (stays-for m)     ; ms: a long one takes longer to read
+  (if (eq? (message-level m) 'info) (min 30000 (max 8000 (* 60 (string-length (message-text m))))) 30000))
 (define stop-waiting void)
 (define (show-message! m)
   (stop-waiting)

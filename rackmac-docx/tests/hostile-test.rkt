@@ -1,6 +1,7 @@
 #lang racket/base
 ;; Files made to do harm are refused with words for the person, and without the room or the time they ask for (#861).
-(require racket/string rackunit "../model.rkt" "../package.rkt" "build.rkt")
+(require racket/file racket/list racket/runtime-path racket/string rackunit "../model.rkt" "../package.rkt" "../text.rkt" "build.rkt")
+(define-runtime-path corpus "corpus")
 
 (define refused #rx"^This file cannot be opened: ")
 (define (check-refused what bytes) (check-exn refused (lambda () (open-docx bytes)) what))
@@ -40,3 +41,43 @@
 
 (test-case "an ordinary document is not refused"
   (check-true (docx? (open-docx (docx-bytes "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>")))))
+
+;; ---- files that are damaged at random, the same ones each time -----------------------------------------
+
+(define (one-of l) (list-ref l (random (length l))))
+(define (put b place new) (bytes-append (subbytes b 0 (car place)) new (subbytes b (cdr place))))
+(define (some-bytes b) (let ([from (random (bytes-length b))]) (cons from (min (bytes-length b) (+ from 1 (random 300))))))
+(define (damaged-bytes b)
+  (define-values (this other) (values (some-bytes b) (some-bytes b)))
+  (case (random 4)
+    [(0) (put b this #"")]
+    [(1) (put b this (subbytes b (car other) (cdr other)))]
+    [(2) (subbytes b 0 (car this))]
+    [else (define new (bytes-copy b)) (for ([_ (in-range 6)]) (bytes-set! new (random (bytes-length new)) (random 256))) new]))
+;; Values that no program writes, and elements that are gone or stand elsewhere.
+(define (damaged-xml b)
+  (define values (regexp-match-positions* #rx#"=\"[^\"]*\"" b))
+  (define elements (regexp-match-positions* #rx#"<[^/?!][^>]*/>|<[^/?!][^>]*>[^<]*</[^>]+>" b))
+  (cond [(null? elements) (damaged-bytes b)]
+        [(and (pair? values) (zero? (random 2))) (put b (one-of values) (one-of '(#"=\"\"" #"=\"-1\"" #"=\"99999999999\"" #"=\"1e400\"" #"=\"1/0\"" #"=\"abc\"")))]
+        [else (define other (one-of elements)) (put b (one-of elements) (one-of (list #"" (subbytes b (car other) (cdr other)))))]))
+(define (damaged b)
+  (define p (read-package b))
+  (define (one p) (define name (one-of (package-names p))) (package-set p name ((if (zero? (random 8)) damaged-bytes damaged-xml) (package-ref p name))))
+  (if (zero? (random 4)) (damaged-bytes b) (package->bytes (for/fold ([p p]) ([_ (in-range (add1 (random 3)))]) (one p)))))
+
+(test-case "a damaged file is a document or is refused in words, soon and in little room"
+  (random-seed 861)
+  (for* ([path (in-list (sort (directory-list corpus #:build? #t) path<?))] #:when (regexp-match? #rx"[.]docx$" path) [n (in-range 40)])
+    (define bytes (damaged (file->bytes path)))
+    (define what #f)
+    (define owner (make-custodian))
+    (custodian-limit-memory owner (* 1024 1024 1024) owner)
+    (define reading
+      (parameterize ([current-custodian owner])
+        (thread (lambda () (set! what (with-handlers ([exn:fail:user? (lambda (e) (if (regexp-match? refused (exn-message e)) 'refused (exn-message e)))] [exn:fail? exn-message])
+                                        (docx->text (open-docx bytes))
+                                        'read))))))
+    (define ended? (sync/timeout 60 reading))
+    (custodian-shutdown-all owner)
+    (check-true (and ended? (memq what '(read refused)) #t) (format "~a, number ~a: ~a" path n (if ended? what "no end")))))

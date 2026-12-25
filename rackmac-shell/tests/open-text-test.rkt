@@ -286,6 +286,22 @@
   (check-equal? (length (said (property-set->list (document-properties (document-of compared))) 'inserted)) 1)
   (close-all!))
 
+(test-case "a copy to send is a .docx document of its own, and it is said what went and what is still in it"
+  (define view (opened "to send.odt" memo))
+  (type! view "Typed " 0)
+  (define before (open-views))
+  (define text (text-in view))
+  (command! view 0 0 'wordprocessor-prepare-to-send "The finished text, without changes and comments")
+  (until "the copy" (lambda () (> (length (open-views)) (length before))))
+  (define copy (first (remove* before (open-views))))
+  (check-equal? (text-in copy) text)
+  (check-equal? (text-in view) text)
+  (check-true (for/or ([m (in-list (messages))]) (regexp-match? #rx"Save it, and send that file[.]" m)) (format "~a" (messages)))
+  (check-false (for/or ([m (in-list (messages))]) (regexp-match? #rx"file inside it" m)) "the .odt document is not in the copy")
+  (choosing (file "ready.docx") (save! copy))
+  (check-equal? (file-faults (file->bytes (file "ready.docx"))) '())
+  (close-all!))
+
 (test-case "a change that cannot be saved is said soon after it was made, with why, and Undo in that message takes it back"
   (define view (opened "dated.odt" (odf 'text (string-append (p "On <text:date>1 May</text:date> we meet.") (p "Regards")))))
   (define (told) (find-all shell #:name #rx"dated.odt.* cannot be saved as it is now[.] .*one look"))
