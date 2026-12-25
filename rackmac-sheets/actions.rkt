@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The actions of a person on a sheet as it shows, as changes of the file (changes.rkt): places here are those that show, and the changes have the file's.
 ;; With rows hidden, as by a filter, an action is on those that show.
-(require racket/contract/base racket/list racket/string "changes.rkt" "file-filter.rkt" "formula.rkt" "kinds.rkt" "number-format.rkt" "sheet.rkt")
+(require racket/contract/base racket/list racket/string "calculate.rkt" "changes.rkt" "file-filter.rkt" "formula.rkt" "kinds.rkt" "number-format.rkt" (only-in "references.rkt" formula-shifted) "sheet.rkt")
 (define index/c exact-nonnegative-integer?)
 (define maybe/c (or/c #f change/c))      ; #f: there is nothing to do
 (provide
@@ -231,19 +231,58 @@
 (define (table-at s row column)
   (if (= (sheet-most-rows s) (sheet-rows s))
       (area 0 0 (max 0 (sub1 (sheet-rows s))) (max 0 (sub1 (sheet-columns s))))
-      (table-around s row column)))
-;; Several selected rows are sorted as they are; else the whole table, whose headings stay.
+      (or (excel-table-at s row column) (below-filter-headings s (table-around s row column) row column))))
+(define (visible-row s r) (visible-index (sheet-hidden-rows s) r))
+(define (visible-column s c) (visible-index (sheet-hidden-columns s) c))
+(define (excel-table-at s row column)
+  (define-values (r c) (values (row-number s row) (column-number s column)))
+  (for/first ([t (in-list (sheet-tables s))] #:when (and (<= (table-top t) r (table-bottom t)) (<= (table-left t) c (table-right t))))
+    (area (visible-row s (table-top t)) (visible-column s (table-left t)) (sub1 (visible-row s (add1 (table-bottom t)))) (sub1 (visible-column s (add1 (table-right t)))))))
+;; A title may stand right above the headings of a filter, and is not of the table.
+(define (below-filter-headings s a row column)
+  (define-values (r c) (values (row-number s row) (column-number s column)))
+  (define f (for/first ([f (in-list (sheet-filters s))] #:when (and (not (file-filter-table f)) (<= (file-filter-top f) r) (<= (file-filter-left f) c (file-filter-right f)))) f))
+  (define top (and f (visible-row s (file-filter-top f))))
+  (if (and top (<= (area-top a) top (area-bottom a))) (struct-copy area a [top top]) a))
+;; Whether the file itself says that this row has headings, for an Excel table or a filter.
+(define (said-headings? s a)
+  (define r (row-number s (area-top a)))
+  (define-values (left right) (values (column-number s (area-left a)) (column-number s (area-right a))))
+  (or (for/or ([t (in-list (sheet-tables s))]) (and (= r (table-top t)) (<= (table-left t) left) (<= right (table-right t))))
+      (for/or ([f (in-list (sheet-filters s))]) (and (= r (file-filter-top f)) (<= left (file-filter-right f)) (<= (file-filter-left f) right)))))
+
+;; Whether the last row adds up the ones above it: a formula there uses two or more rows above it and none from its own down, and is not just the one above
+;; it filled down, as a running total is.
+(define (totals-last? s a)
+  (define r (area-bottom a))
+  (define (formula-at row column) (let ([c (cell-at s row column)]) (and c (cell-formula c) (formula->string (cell-formula c)))))
+  (define-values (first-row its-row) (values (row-number s (area-top a)) (row-number s r)))
+  (define (sums-up? f)
+    (define used (for/list ([m (in-list (regexp-match* #px"(?<![!A-Za-z0-9_.$'])[$]?[A-Z]{1,3}[$]?([0-9]{1,7})(?![A-Za-z0-9_.(!])" f #:match-select cadr))]) (sub1 (string->number m))))
+    (and (pair? used) (null? (filter (lambda (n) (not (< -1 n its-row))) used)) (pair? (cdr (remove-duplicates used))) (for/or ([n (in-list used)]) (>= n first-row))))
+  (and (> r (add1 (area-top a)))
+       (for/or ([c (in-inclusive-range (area-left a) (area-right a))])
+         (define f (formula-at r c))
+         (define above (and f (formula-at (sub1 r) c)))
+         (and f (sums-up? f) (not (and above (string=? f (formula-shifted above (- its-row (row-number s (sub1 r))) 0))))))))
+(define (without-totals s a)
+  (define said? (let ([r (row-number s (area-bottom a))] [c (column-number s (area-left a))])
+                  (for/or ([t (in-list (sheet-tables s))]) (and (table-totals? t) (= r (table-bottom t)) (<= (table-left t) c (table-right t))))))
+  (if (and (< (area-top a) (area-bottom a)) (or said? (totals-last? s a))) (struct-copy area a [bottom (sub1 (area-bottom a))]) a))
+
+;; Several selected rows are sorted as they are; else the whole table, whose headings stay, and so does a last row with totals.
 (define (rows-to-order s a active)
   (define all (table-at s (car active) (cdr active)))
   (cond
     [(and (< (area-top a) (area-bottom a)) (not (and (<= (area-top a) (area-top all)) (>= (area-bottom a) (area-bottom all)))))
      (values (area (area-top a) (area-left all) (min (area-bottom a) (max (area-top a) (area-bottom all))) (area-right all)) #f)]
-    [(has-headings? s all) (values (struct-copy area all [top (add1 (area-top all))]) #t)]
-    [else (values all #f)]))
+    [(has-headings? s all) (values (without-totals s (struct-copy area all [top (add1 (area-top all))])) #t)]
+    [else (values (without-totals s all) #f)]))
 
 (define (text-of s r c) (cell-text s r c))
 ;; Whether the first row names the columns. One with nothing in it needs no name, as when it was just put in.
-(define (has-headings? s a)
+(define (has-headings? s a) (and (< (area-top a) (area-bottom a)) (or (said-headings? s a) (looks-like-headings? s a))))
+(define (looks-like-headings? s a)
   (define (filled? c) (and c (cell-value c) #t))
   (define-values (named unnamed)
     (partition (lambda (c) (filled? (cell-at s (area-top a) c))) (range (area-left a) (add1 (min (area-right a) (max (area-left a) (sub1 (sheet-columns s))))))))

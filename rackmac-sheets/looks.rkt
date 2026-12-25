@@ -75,6 +75,10 @@
     [("gray0625") (mixed (or front "#000000") back 1/16)]
     [("lightGray") (mixed (or front "#000000") back 1/4)]
     [("darkGray") (mixed (or front "#000000") back 3/4)]
+    [("lightDown" "lightUp" "lightHorizontal" "lightVertical") (mixed (or front "#000000") back 1/4)]
+    [("lightTrellis") (mixed (or front "#000000") back 3/8)]
+    [("lightGrid") (mixed (or front "#000000") back 7/16)]
+    [("darkTrellis") (mixed (or front "#000000") back 3/4)]
     [else (mixed (or front "#000000") back 1/2)]))
 
 ;; ---- colours ----------------------------------------------------------------------------------------

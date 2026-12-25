@@ -62,9 +62,9 @@
          (let* ([copies (and (pair? (workbook-steps w)) (copies-that-stay (workbook-file w)))]
                 [b (book-of w st)]
                 [whole (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets (state-contents st)))] [i (in-naturals)] #:when (tab-shown? t))
-                         (struct-copy sheet s [filters (filters-of b st i)]))]
+                         (struct-copy sheet s [filters (filters-of b st i)] [tables (tables-on st i)]))]
                 [shown (for/list ([s (in-list (shown-sheets b (state-contents st) (workbook-file w)))] [(t i) (in-parallel (filter tab-shown? (book-file-tabs b)) (indexes-where (book-file-tabs b) tab-shown?))] [all (in-list whole)])
-                         (struct-copy sheet s [filters (sheet-filters all)] [whole all] [rulebook (rulebook-of b st i)]
+                         (struct-copy sheet s [filters (sheet-filters all)] [tables (sheet-tables all)] [whole all] [rulebook (rulebook-of b st i)]
                                       [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
                                       [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))
 
@@ -515,6 +515,7 @@
 
 ;; ---- the filter -------------------------------------------------------------------------------------
 
+(define (tables-on st i) (filter (lambda (t) (= (table-sheet t) i)) (contents-tables (state-contents st))))
 (define (filters-of b st i) (all-filters b (state-contents (with-own-filter st i)) i))
 ;; The sheet's own as its bytes have it now, since it goes along with rows and columns there.
 (define (with-own-filter st i)
@@ -651,7 +652,7 @@
 
 ;; Excel holds a file for damaged when a table's column is not named as the cell above it says.
 (define (headings-typed w st i cells)
-  (define tables (filter (lambda (t) (= (table-sheet t) i)) (contents-tables (state-contents st))))
+  (define tables (tables-on st i))
   (define changes
     (for*/list ([t (in-list tables)] [c (in-list cells)] #:when (and (= (first c) (table-top t)) (<= (table-left t) (second c) (table-right t))))
       (list t (- (second c) (table-left t)) (cell-value (third c)))))
@@ -703,6 +704,7 @@
   (define-values (last-one end) (values (+ first-row (vector-length order) -1) (or right (sub1 last-column))))
   (unless (null? (merges-in (sheet-merges s) first-row left last-one end)) (refuse "These rows have merged cells, so they cannot be sorted."))
   (when ((spreads-in s) first-row left last-one end) (refuse "These rows have an array formula, so they cannot be sorted."))
+  (check-headings-stay st i (for/list ([(from k) (in-indexed order)] #:unless (= from (+ first-row k))) from) left end)
   (define sx (hash-ref (state-xml st) i))
   (define rows (for/hasheqv ([r (in-vector (sheet-xml-rows sx))] #:when (<= first-row (row-xml-number r) last-one)) (values (row-xml-number r) (for/hasheqv ([c (in-list (row-cells r))]) (values (cell-xml-column c) c)))))
   (define cells
@@ -722,6 +724,17 @@
   (define places (for/hasheqv ([(from k) (in-indexed order)]) (values from (+ first-row k))))
   (define (to row column) (if (<= left column end) (hash-ref places row row) row))
   (with-new-cells w (with-traded w st i to) i cells))
+;; Which rows trade places, and between which columns. The headings of an Excel table or a filter are not among its rows, nor are a table's totals.
+(define (check-headings-stay st i rows left right)
+  (define (across? its-left its-right) (and (<= its-left right) (<= left its-right)))
+  (for ([t (in-list (tables-on st i))] #:when (across? (table-left t) (table-right t)))
+    (define body-end (- (table-bottom t) (if (table-totals? t) 1 0)))
+    (define-values (inside outside) (partition (lambda (r) (<= (table-top t) r (table-bottom t))) rows))
+    (when (memv (table-top t) inside) (refuse "The headings of an Excel table stay above its rows. Select only rows below them, or one cell in the table."))
+    (when (for/or ([r (in-list inside)]) (> r body-end)) (refuse "The totals of an Excel table stay below its rows. Select only rows above them, or one cell in the table."))
+    (when (and (pair? inside) (pair? outside)) (refuse "Rows of an Excel table cannot be sorted with rows outside it. Select only rows of the table, or one cell in it.")))
+  (for ([f (in-list (sheet-filters (sheet-of (with-own-filter st i) i)))] #:when (across? (file-filter-left f) (file-filter-right f)))
+    (when (memv (file-filter-top f) rows) (refuse "The headings of a filter stay above its rows. Select only rows below them, or one cell in the table."))))
 ;; What is said at cells, and their links, go along with them.
 (define (with-traded w st i to)
   (define file (book-file-file (book-of w st)))
@@ -781,7 +794,7 @@
   (define s (sheet-of st i))
   (define its-relations (office-relations file (tab-path its)))
   (define (parts-of type) (for/list ([r (in-hash-values its-relations)] #:when (string=? (car r) type)) (cdr r)))
-  (check-movable s change axis limit its-relations (filter (lambda (t) (= (table-sheet t) i)) (contents-tables (state-contents st))) moved)
+  (check-movable s change axis limit its-relations (tables-on st i) moved)
 
   ;; formulas on every sheet, and which of them may give something else now
   (define changed-names

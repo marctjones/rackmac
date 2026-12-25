@@ -178,7 +178,7 @@
              (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? date1904?)))
              (define its (and (string=? (local-name e) "pic") (< (length pictures) max-pictures) (picture-in e relations picture-at)))
              (cond [c (values (cons (place-chart s anchor c (and (null? (cdr all)) i)) charts) pictures others?)]
-                   [its (values charts (cons (place-picture s anchor e (car its) (cdr its)) pictures) others?)]
+                   [its (define placed (place-picture s anchor e (car its) (cdr its))) (values charts (if placed (cons placed pictures) pictures) others?)]
                    [else (values charts pictures #t)])))
          (struct-copy sheet s
                       [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
@@ -201,12 +201,14 @@
   (define-values (row column width height) (place-of-anchor s anchor))
   (define (held v usual) (if (and v (> v 40)) (whole-pixels v) usual))
   (placed-chart c row column (held width 480) (held height 288) id))
-;; A picture says its own size, which is not Rackmac's cells'.
+;; A picture says its own size, which is not Rackmac's cells'. #f for one without width or height, as is left where columns were deleted: nobody sees it.
 (define (place-picture s anchor e picture words)
   (define-values (row column width height) (place-of-anchor s anchor))
   (define own (first-named (first-named (first-named e "spPr") "xfrm") "ext"))
   (define (size name otherwise) (let ([v (and own (emu own name))]) (if (and v (positive? v)) (whole-pixels (* 4/3 v)) (if (and otherwise (positive? otherwise)) (whole-pixels otherwise) 100))))
-  (placed-picture picture words row column (size 'cx width) (size 'cy height)))
+  (define (nothing? name otherwise) (and own (eqv? (emu own name) 0) (or (not otherwise) (zero? otherwise))))
+  (and (not (nothing? 'cx width)) (not (nothing? 'cy height))
+       (placed-picture picture words row column (size 'cx width) (size 'cy height))))
 (define (whole-pixels v) (inexact->exact (round (max 8 (min v 4000)))))
 ;; The row and column that it begins in, and its width and height in pixels, each #f when they are not said.
 (define (place-of-anchor s anchor)
