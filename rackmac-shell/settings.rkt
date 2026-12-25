@@ -17,7 +17,7 @@
  (struct-out settings-item)      ; entries.rkt has it, for parts
  (contract-out
   [load-settings! (-> void?)]                            ; as the last run left them; from then on they are kept
-  [setting-signal (-> symbol? signal?)]                  ; of the value that applies everywhere
+  [setting-signal (-> symbol? signal?)]                  ; of the value that applies everywhere; the last one, when its part is gone
   [setting-now (-> symbol? any/c)]
   [set-setting! (-> symbol? any/c void?)]
   [reset-settings! (-> (listof symbol?) void?)]))        ; to what they are when nobody has set them
@@ -34,9 +34,13 @@
 
 (define (setting-signal name)
   (define changes (registry-signal))
+  (define last #f)       ; a box of the value: what shows a setting can be told that it is gone before it leaves the window
   (computed (lambda ()
               (signal-ref changes)
-              (setting-ref name (scope-chain (signal-ref workspace-signal) (current-registry) #f)))
+              (define w (signal-ref workspace-signal))
+              (when (or (not last) (registry-lookup 'setting name))
+                (set! last (box (setting-ref name (scope-chain w (current-registry) #f)))))
+              (unbox last))
             #:equal? equal?))
 (define (setting-now name) (setting-ref name (scope-chain (current-workspace) (current-registry) #f)))
 (define (set-setting! name value) (call-service 'settings 'set name value #f))
