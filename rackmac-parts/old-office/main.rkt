@@ -19,7 +19,8 @@
 
 ;; All of the text has both files: 'word-file, where Word's part looks up its styles and lists, and 'old-file.
 (define (decode bytes)
-  (define file (old-word->docx bytes))
+  (define made (old-word->docx bytes))
+  (define file (if (string? made) made (bytes->immutable-bytes made)))      ; the same that read-docx has, and Word's part asks about
   (define read (if (string? file) file (read-docx file)))
   (cond [(string? read) read]
         [else (define whole (lambda (key value) (list 0 (string-length (car read)) key (bytes->immutable-bytes value))))
