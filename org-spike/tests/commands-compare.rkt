@@ -1,0 +1,15 @@
+#lang racket/base
+;; Our commands beside what Emacs did (commands.el): racket commands-compare.rkt OUT
+(require racket/list racket/match racket/port racket/string "../parser.rkt" "../edits.rkt")
+(define tally (make-hash))
+(for ([x (in-list (call-with-input-file (vector-ref (current-command-line-arguments) 0) read))])
+  (match-define (list file command line theirs) x)
+  (define s (string-replace (call-with-input-file file port->string) "\r\n" "\n"))
+  (define d (read-document s))
+  (define place (for/sum ([l (in-list (take (regexp-split #rx"(?<=\n)" s) line))]) (string-length l)))
+  (define changes ((if (eq? command 'org-toggle-checkbox) toggle-checkbox move-heading-down) d place))
+  (define ours (if changes (apply-changes s changes) 'refused))
+  (define same? (equal? ours theirs))
+  (hash-update! tally (list command (cond [same? 'same] [(eq? ours 'refused) 'only-emacs] [(eq? theirs 'refused) 'only-ours] [else 'different])) add1 0)
+  (unless same? (when (< (hash-ref tally 'shown 0) 14) (hash-update! tally 'shown add1 0) (printf "~a ~a line ~a\n  was    ~s\n  ours   ~s\n  emacs  ~s\n" file command line s ours theirs))))
+(writeln tally)
