@@ -12,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "typing-keys.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -100,6 +100,16 @@
                     (list (cons 'numbers (max 3 (string-length (number->string (rope-line-count (document-text (signal-ref value))))))))
                     '()))
               #:equal? equal?))
+  (define read-only? (computed (lambda () (read-only-document? (signal-ref record)))))
+  (define typing-keys
+    (computed (lambda ()
+                (signal-ref changes)
+                (signal-ref modes)
+                (define r (signal-ref record))
+                (if (and r (not (signal-ref read-only?))) (typing-keys-for (signal-peek shown-signal) view) '()))
+              #:equal? equal?))
+  (define keys
+    (signal-map (lambda (its) (for/hash ([k (in-list its)]) (values (car k) (handed (lambda (context) ((cdr k) (signal-peek record) context)))))) typing-keys))
   (define element #f)
   (define (page-moved!) (when element (note-page! view element (signal-peek paper))))
   (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
@@ -126,8 +136,7 @@
                       its-own)
                     shown-signal)
         (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks))))
-        font (signal-map text-look-wrap? look) spacing pages gutter
-        (computed (lambda () (read-only-document? (signal-ref record))))
+        font (signal-map text-look-wrap? look) spacing pages gutter keys read-only?
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
