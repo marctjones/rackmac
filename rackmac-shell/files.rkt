@@ -148,9 +148,17 @@
   (define kind (and path (kind-for path)))
   (and kind (source-of kind) (if (eq? (document-kind-name kind) (document-record-kind record)) 'page 'source)))
 
+;; An ending can belong to files of quite another sort: .key is Keynote's, and that of private keys, which are text.
+(define-registry-kind text-instead
+  #:key symbol? #:value symbol?
+  #:doc "For a kind of document whose files' ending is also that of text files: the kind that shows and edits a file with that ending when it is text, such as text.")
+(define (kind-of-content kind bytes)
+  (or (and (words? bytes) (for/first ([e (in-list (registry-entries 'text-instead))] #:when (eq? (entry-key e) (document-kind-name kind))) (kind-named (entry-value e)))) kind))
+
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
 (define (read-content view path) (content-of (kind-in view path) (read-file path) path))
-(define (content-of kind bytes path)
+(define (content-of named bytes path)
+  (define kind (kind-of-content named bytes))
   (define-values (value origin) (read-document kind bytes path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value origin) bytes))
     (raise-user-error "Saving it from here would damage it. It is not text in UTF-8, or it has something in it that would be lost."))

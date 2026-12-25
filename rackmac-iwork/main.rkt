@@ -113,7 +113,7 @@
 (define package-type 11006)      ; the object that says which parts there are
 (define (data-names f objects)
   (define about (for/first ([o (in-hash-values objects)] #:when (= package-type (vector-ref o 0))) (message-of o)))
-  (for*/hasheqv ([d (in-list (if about (messages-in about 4) '()))] [n (in-value (number-in d 1))] [name (in-value (string-in d 4 (string-in d 3)))] #:when (and n name))
+  (for*/hasheqv ([d (in-list (if about (messages-in about 4) '()))] [n (in-value (number-in d 1))] [name (in-value (string-in d 4 (string-in d 3)))] #:when (and n name (not (string=? name ""))))       ; one without a name is in the program that wrote the file
     (values n (string-append "Data/" name))))
 (define (data-name k n) (hash-ref (iwork-data k) n #f))
 (define (data-bytes k n most) (office-part (iwork-file k) (data-name k n) most))

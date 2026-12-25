@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Files of Numbers, Pages and Keynote for the tests, made here: none is from Apple's programs.
 (require racket/list "../main.rkt")
-(provide ref some-damage package cell table numbers-file runs numbers date geometry pages-file)
+(provide ref some-damage package cell table numbers-file runs numbers date geometry pages-file keynote-file placeholder text-shape)
 
 (define (ref . numbers) (for/list ([n (in-list numbers)]) `((1 ,n))))      ; the values of a field that names objects
 ;; data: (list number name bytes). damage: done to the objects before they are put in the package.
@@ -54,3 +54,15 @@
 (define (pages-file objects #:text [text '()] #:floating [floating '()] #:data [data '()] #:damage [damage values])
   (package #:data data #:damage damage
            (append `((1 10000 ((4 ((1 2))) (3 ((1 3))))) (2 2001 ,text) (3 10012 ((1 ,@(for/list ([p floating] [i (in-naturals)]) `((1 ,i) (4 ,@(for/list ([n p]) `((1 ((1 ,n)))))))))))) objects)))
+
+;; Slides have the numbers 100, 200 and so on, and their nodes one more. slides: (list hidden? field ...), with the fields of each slide.
+(define (keynote-file slides objects #:data [data '()] #:damage [damage values])
+  (define nodes (for/list ([_ slides] [i (in-naturals 1)]) (+ 1 (* 100 i))))
+  (package #:data data #:damage damage
+           (append `((1 1 ((2 ((1 2))) (3 ()))) (2 2 ((3 ((2 ,@(apply ref nodes)))) (4 ((1 800.0) (2 600.0))))))
+                   (append* (for/list ([s slides] [n nodes]) (list `(,n 4 ((2 ((1 ,(sub1 n)))) (4 ,(car s)))) `(,(sub1 n) 5 ,(cdr s)))))
+                   objects)))
+;; The fields of a shape with text; path: those of its form. more: fields of what is drawn.
+(define (text-shape place text #:style [style #f] #:path [path '()] #:more [more '()])
+  `((1 ((1 ((1 ,place) ,@more)) ,@(if style `((2 ((1 ,style)))) '()) (3 ,path))) ,@(if text `((4 ((1 ,text)))) '())))
+(define (placeholder kind place text #:style [style #f]) `((1 ,(text-shape place text #:style style)) (2 ,kind)))
