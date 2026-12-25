@@ -74,7 +74,7 @@ saved as Word (from the simple word processor on); it can also be imported as a 
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
-coloring; the Format group gives way to Run (Racket) or Run in Terminal (Python); "Review (read-only)" locks the
+coloring; the Format group gives way to Run (Racket) and Run in Terminal (Racket and Python); "Review (read-only)" locks the
 text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## Principles
@@ -113,7 +113,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   attributed revisions and comments.
 - **Not an IDE by default; the IDE is an extension** (owner, 2026-12-20). The default product has coloring, a gutter,
   read-only review, compare and a Run for Racket scripts, and nothing more for programmers. A block of Racket or Python in a
-  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. Developer Tools is an
+  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. Run has the same
+  walls; a program that needs files or the network runs in the system's terminal, after a question of its own. Developer Tools is an
   extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
   editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
   documents never loads it or sees it, and it costs no start-up time when off. Plan:

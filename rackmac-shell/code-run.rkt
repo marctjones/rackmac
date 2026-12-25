@@ -1,0 +1,85 @@
+#lang racket/base
+;; What runs a program that is open (rackmac #904). Run is for Racket: the text in the window runs as a block of a note does, apart from Rackmac and without reach to
+;; files or the network, and what it prints shows in a window. Run in Terminal is for Racket and Python: the saved file runs in the system's terminal, with the person's
+;; own rights. Both ask before they run a text for the first time, and a yes to one is no yes to the other.
+(require racket/contract/base racket/file racket/path racket/string
+         (only-in "../rally/rally/main.rkt" button call-soon column computed open-window row signal signal-map signal-peek signal-ref signal-set! text while-attached! window-close!
+                  window-closed? window?)
+         (only-in "../rally/rally/editor.rkt" rope->string text-document text-style text-view)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text)
+         (only-in "code-question.rkt" ask-to-run) (only-in "code-runner.rkt" clean-output code-runner language-name program-in-terminal) (only-in "entries.rkt" menu-item) (only-in "files.rkt" bytes-to-save)
+         (only-in "folders.rkt" all-notes-folders) (only-in "kinds/code.rkt" language-of) "look.rkt" (only-in "menus.rkt") "stop.rkt" (only-in "terminal.rkt" run-in-terminal!) "window.rkt" "workspace.rkt")
+(provide run-program run-program-in-terminal (contract-out [output-window (-> (or/c #f window?))]))
+
+(define here (in-kind 'code))
+;; "racket" or "python", as the runner calls them, or #f.
+(define (language-here ctx)
+  (define record (context-record ctx))
+  (define language (and (context-view ctx) record (eq? (document-record-kind record) 'code) (language-of record)))
+  (and (memq language '(racket python)) (symbol->string language)))
+(define (tell! words) (change-workspace! (message-change (make-message words #:level 'warning))))
+(define (name-in record) (let ([source (document-record-source record)]) (if (path? source) (path->string (file-name-from-path source)) "This program")))
+
+(define-command (run-program)
+  #:title "&Run" #:repeatable? #f #:applies (lambda (ctx) (equal? (language-here ctx) "racket")) #:scope here
+  #:help "Runs this Racket program and shows what it prints. Rackmac asks before it runs a program for the first time. The program cannot reach your files or the network; for one that has to, choose Run in Terminal."
+  (let ([code (string->immutable-string (rope->string (document-text (context-value ctx))))] [name (name-in (context-record ctx))])
+    (when (string=? "" (string-trim code)) (raise-user-error "There is nothing to run."))
+    (call-soon
+     (lambda ()
+       (ask-to-run 'apart "racket" code #:where "its tab"
+                   #:means (string-append "It runs apart from Rackmac. It cannot read or change your files, not even those beside it, use the network or start other programs. "
+                                          "What it prints is shown in a window.")
+                   (lambda () (show-run! name code)))))))
+
+(define-command (run-program-in-terminal)
+  #:title "Run in &Terminal" #:repeatable? #f #:applies (lambda (ctx) (and (language-here ctx) #t)) #:scope here
+  #:help "Runs this program in your computer\u2019s terminal, as it was last saved. Rackmac asks before it runs a program for the first time. The program can do whatever you can: read and change your files and use the network."
+  (let* ([record (context-record ctx)] [language (language-here ctx)] [path (document-record-source record)])
+    (define its (bytes-to-save record))
+    (define (as-shown?) (and (path? path) (file-exists? path) (equal? (file->bytes path) its)))
+    (unless (as-shown?) (raise-user-error "Save the program first. The terminal runs the saved file."))
+    (call-soon
+     (lambda ()
+       (ask-to-run 'terminal language (bytes->string/utf-8 its #\uFFFD) #:where "its tab"
+                   #:means "It runs with all your rights: it can read, change and delete your files and use the network. Run it only if you know what it does or trust who wrote it."
+                   (lambda ()
+                     (define-values (program arguments) (program-in-terminal language))
+                     (cond
+                       ;; what was allowed is what runs, also when the answer took a while
+                       [(not (as-shown?)) (tell! "The program was not run, since its file was changed meanwhile.")]
+                       [(not program) (tell! (format "~a was not found on this computer." (language-name language)))]
+                       [else
+                        (with-handlers ([exn:fail? (lambda (e) (tell! (format "The program was not run: ~a" (exn-message e))))])
+                          (run-in-terminal! program (append arguments (list path)) (path-only path)))])))))))
+
+(void (register! 'menu-item 'run-program (menu-item 'run-program 'format 5 10) #:scope here)
+      (register! 'menu-item 'run-program-in-terminal (menu-item 'run-program-in-terminal 'format 5 20) #:scope here)
+      (register! 'key-binding (key-chord "Mod+Enter") (invocation-template 'run-program '()) #:scope here))
+
+;; ---- what it prints ---------------------------------------------------------------------------------
+
+(define shown #f)
+(define (output-window) (and shown (not (window-closed? shown)) shown))
+;; One at a time: running again closes the window of the run before, which ends that.
+(define (show-run! name code)
+  (when (output-window) (window-close! shown))
+  (define ended (signal #f))                      ; #f while it runs, then in words how it ended
+  (define printed (signal (text-document "")))
+  (define stop
+    ((code-runner) "racket" code #:private (all-notes-folders)
+                   #:on-end (lambda (words why)
+                              (call-soon (lambda ()
+                                           (define its (clean-output words #:lines 20000 #:characters 1000000))
+                                           (signal-set! printed (text-document its))
+                                           (signal-set! ended (or why (if (string=? its "") "Ended. Nothing was printed." "Ended."))))))))
+  (define page
+    (column #:align 'stretch
+            (text-view printed #:grow 1 #:name "What it printed" #:read-only? #t #:font (text-style #:family 'code))
+            (row #:padding 12 #:gap 8 #:align 'center
+                 (text (computed (lambda () (or (signal-ref ended) "Running\u2026"))) #:live 'polite #:grow 1)
+                 (button "Stop" #:enabled? (signal-map not ended) #:action (lambda () (stop)))
+                 (button "Close" #:action (lambda () (window-close! shown))))))
+  (while-attached! page (lambda () (lambda () (stop))))       ; with the window the program ends too
+  (set! shown (open-window (hear-stop! page) #:title (string-append "Output of " name) #:width 680 #:height 420 #:min-width 360 #:min-height 200
+                           #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
