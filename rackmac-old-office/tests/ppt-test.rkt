@@ -1,5 +1,5 @@
 #lang racket/base
-;; Old PowerPoint files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
+;; .ppt files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
 (require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
          "../../rackmac-slides/main.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
 
@@ -152,7 +152,7 @@
   (define simple (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "Hidden")))))
   (check-exn #rx"password" (lambda () (check-ppt (file simple #:cipher? #t))))
   (check-exn #rx"password" (lambda () (read-ppt (file simple #:cipher? #t #:user? #f))))
-  (check-exn #rx"not a PowerPoint file" (lambda () (check-ppt #"nothing of the kind")))
+  (check-exn #rx"not a [.]ppt file" (lambda () (check-ppt #"nothing of the kind")))
   (check-exn #rx"another Office file" (lambda () (check-ppt (sample "formulas.xls"))))
   (check-exn #rx"before PowerPoint 97" (lambda () (check-ppt (write-compound (list (cons "PP40" #"abc")))))))
 (test-case "one of today's with an old name opens, and one with nothing in it"

@@ -1,11 +1,11 @@
-# CSV and Excel files: how they are shown and changed, and in which steps
+# CSV and .xlsx files: how they are shown and changed, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `ff3bd3f`). What is decided is in [FORMATS.md](FORMATS.md) and [DECISIONS.md](DECISIONS.md): readers first, good
 and not perfect, only what offices use, in Racket, without another program. The choices below are Claude's; Marc can overrule any of them. Section 7 says what is done and what nobody has tried._
 
 ## 1. What it is
 
-A `.csv`, `.tsv` or `.xlsx` opens as a table: letters across the top, numbers down the side, a line above it with the whole content of the chosen cell. An Excel file has its sheets
+A `.csv`, `.tsv` or `.xlsx` opens as a table: letters across the top, numbers down the side, a line above it with the whole content of the chosen cell. A .xlsx file has its sheets
 as tabs below. The person can select, copy and find, type in cells, add, delete and move rows and columns, sort, filter, fill, paste and replace. Every action is one step of Undo. A file that was not
 changed is never rewritten, and in one that was, what was not touched stays as it is written.
 
@@ -15,7 +15,7 @@ changed is never rewritten, and in one that was, what was not touched stays as i
 programs are those of every text, and **Show as Text** gives the ordinary editor, where the file can be edited today. The table is computed from the text in the background.
 A file in UTF-8 with a byte order mark, UTF-16 or the old Windows encoding opens too, and is saved in the encoding it had.
 
-**2. An Excel file is a kind of document of its own.** Its value is the file as read: the bytes and the names of the sheets. Opening checks only that much, since it happens on the
+**2. A .xlsx file is a kind of document of its own.** Its value is the file as read: the bytes and the names of the sheets. Opening checks only that much, since it happens on the
 window's thread. The sheets are read in the background on another processor, and the table appears when they are there.
 
 - *Rejected:* a text with tabs between the cells, as a .docx document is a rich text. Everything that works on texts would then offer to edit it.
@@ -33,7 +33,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 **7. Widths are a little larger than in Excel**, since Rackmac's font is wider than Calibri and a number that does not fit would be cut.
 
-## 3. What of an Excel file is shown
+## 3. What of a .xlsx file is shown
 
 | Shown | Not shown, and said above the table when a sheet has it |
 |---|---|
@@ -54,7 +54,7 @@ Left out in silence, since they change no value: print settings, macros (which a
 
 **2. In a CSV file it becomes the smallest edits of the text** (`csv-edit.rkt`), so the quotes, separators and line ends of all else stay, and Undo is that of every text.
 
-**3. An Excel document is the bytes of its file and its changes since.** Each change is written into the XML of the rows it is about and into what else names cells: formulas on every sheet, names, merged cells, tables, conditions, lists,
+**3. A .xlsx document is the bytes of its file and its changes since.** Each change is written into the XML of the rows it is about and into what else names cells: formulas on every sheet, names, merged cells, tables, conditions, lists,
 comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.rkt`, `moved-parts.rkt`). Saving puts those parts in place of the old ones and leaves every other part byte for byte. Undo is the document of before.
 
 - *Rejected:* writing a new workbook from what Rackmac understands. It would lose what Rackmac does not know.
@@ -63,7 +63,7 @@ comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.r
 
 **5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet, a part of an array formula, sorting over merged cells, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 
-**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In an Excel file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
+**6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In a .xlsx file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
 
 **7. A cell opens for typing with what it holds**, not with what it shows: its formula, 3.14159 where 3.14 shows, 12.5% where 13% does. A date opens as it shows, or as 2026-03-04 where its format leaves the day or the
 time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
@@ -86,9 +86,9 @@ These stay, on purpose:
 - A name with a text or a number of its own, and what an Excel add-in or a macro has put in a part of its own.
 
 **10. Several selected cells show their sum, average and count** in the line above the table, in the number format of the first. Insert Sum adds up the numbers above the chosen empty cell, or left of it, or the selected ones.
-A column whose edge is dragged keeps its width in an Excel file, as one step of Undo; a CSV file has no place for it.
+A column whose edge is dragged keeps its width in a .xlsx file, as one step of Undo; a CSV file has no place for it.
 
-**11. The comments of an Excel sheet show above the table** when their cell is chosen (`comments.rkt`), and a button says how many cells have some and goes to the next. Excel 365's threads are read too; the notes that stand in for them in older
+**11. The comments of a .xlsx sheet show above the table** when their cell is chosen (`comments.rkt`), and a button says how many cells have some and goes to the next. Excel 365's threads are read too; the notes that stand in for them in older
 programs are not shown. The cells themselves have no mark yet, as Rally's table has no place for one. Those of `.ods` and `.xls` files are not read.
 New Comment or Answer (`new-comment.rkt`) writes a note, which every version of Excel shows. An answer to a note is written below it in the same note, and an answer in a thread becomes one of the thread, and stands in its note for older programs.
 
@@ -117,9 +117,9 @@ protected.
 file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and
 Rackmac cannot work out is allowed. Rules cannot be made or changed here, and are kept.
 
-**20. Tables go in and out of Excel files** (`new-workbook.rkt` writes one from sheets of any reader; `typed-columns.rkt`). New Excel File is in the File menu. **Make an Excel File**, in the Table menu of a CSV file, opens a new one beside it. Each
+**20. Tables go in and out of .xlsx files** (`new-workbook.rkt` writes one from sheets of any reader; `typed-columns.rkt`). New .xlsx File is in the File menu. **Make a .xlsx File**, in the Table menu of a CSV file, opens a new one beside it. Each
 column is one kind as a whole, the one that a person gave it or what its cells are: one 007 keeps the column as text, dates are dates in the order that they are written in, and a number keeps its decimals and its currency. Dates that could have the
-day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens an Excel file
+day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens a .xlsx file
 with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
 
 ## 5. Limits for hostile files (#861)
@@ -140,12 +140,12 @@ sheet looks to Excel, and are reported to Rally's project. The reader has the bo
 | 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results | In `develop`, not tried |
 | 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel | |
 | 4 | Changing a CSV file in its table (#960) | **Corrects a colleague's list**: types, sorts, filters, fills, pastes, saves | In `develop`, tests pass, not tried |
-| 5 | The same in an Excel file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | In `develop`, tests pass, not tried |
+| 5 | The same in a .xlsx file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | In `develop`, tests pass, not tried |
 
 On 2026-12-24 steps 1 and 2 were written. They compile, and the part loads with its two kinds of document. The reader's tests, in `rackmac-sheets/tests/`, pass since the same day, on
 files made up for them and none from Excel. **Nobody has opened a file in the window**, and no time or memory was measured, so how a large
 file behaves is not known. `rackmac-shell/tests/shown-files-test.rkt` opens a CSV file and
-an Excel file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
+a .xlsx file through the app, without a window on the screen, and tries the table, the tabs, Find and Show as Text.
 
 Where it is: `rackmac-sheets/` reads and has no window; `rackmac-shell/sheets.rkt` is the library `rackmac/sheets`, with the grid; `rackmac-shell/document-pane.rkt` is the door; `rackmac-parts/sheets/` is the part.
 

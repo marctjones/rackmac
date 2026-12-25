@@ -3,6 +3,6 @@
 (define collection "rackmac-sheets")
 (define deps '("base" "rackmac-docx"))
 (define build-deps '("rackunit-lib"))
-(define pkg-desc "Reads CSV and Excel (.xlsx) files as sheets: cells, number formats, looks, widths and merged ranges")
+(define pkg-desc "Reads CSV and .xlsx files as sheets: cells, number formats, looks, widths and merged ranges")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

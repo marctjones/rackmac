@@ -1,5 +1,5 @@
 #lang racket/base
-;; Excel files from 97 to 2003 ([MS-XLS]) as the sheets of rackmac-sheets. A file is one run of records: first those of the whole workbook, with its texts and
+;; .xls files, of Excel 97 to 2003 ([MS-XLS]) as the sheets of rackmac-sheets. A file is one run of records: first those of the whole workbook, with its texts and
 ;; looks, then those of each sheet. Nothing is worked out: a formula shows what the program that wrote the file had for it.
 ;;
 ;; Every number is somebody else's. A place outside the file raises exn:fail:user, and a sheet ends where there are too many cells.
@@ -20,9 +20,9 @@
 (define (check-xls bs)
   (cond
     [(newer? bs) (void (open-workbook bs))]                    ; one of today's with an old name
-    [(regexp-match? #px"^(?:\357\273\277)?\\s*(?i:<(?:!doctype|html|table|meta|[?]xml))" bs) (refuse "This is a web page with the name of an Excel file. Give it a name that ends in .html, and it opens.")]
+    [(regexp-match? #px"^(?:\357\273\277)?\\s*(?i:<(?:!doctype|html|table|meta|[?]xml))" bs) (refuse "This is a web page with the name of a .xls file. Give it a name that ends in .html, and it opens.")]
     [(not (compound-file? bs))
-     (refuse (if (regexp-match? #rx#"^\t[\0\2\4\b]" bs) old-one "This is not an Excel file. If it is a list as text, give it a name that ends in .csv, and it opens."))]
+     (refuse (if (regexp-match? #rx#"^\t[\0\2\4\b]" bs) old-one "This is not a .xls file. If it is a list as text, give it a name that ends in .csv, and it opens."))]
     [else
      (define book (book-of bs))
      (define-values (id at long) (record-at book 0))
@@ -41,7 +41,7 @@
   (define node (node-at c '("Workbook")))
   (cond [node (read-stream c node)]
         [(node-at c '("Book")) (refuse old-one)]
-        [else (refuse "This is not an Excel file, though it may be another Office file.")]))
+        [else (refuse "This is not a .xls file, though it may be another Office file.")]))
 
 ;; Its number, where what it says begins, and how long that is.
 (define (record-at bs i)
@@ -204,7 +204,7 @@
 
 ;; ---- a sheet --------------------------------------------------------------------------------------------
 
-;; As for an Excel file of today (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
+;; As for a .xlsx file of today (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
 (define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
 (define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
@@ -255,7 +255,7 @@
         (define (text i count) (let-values ([(s _next) (text-at bs i count)]) (and (not (string=? s "")) (string->immutable-string s))))
         (unless (memv id '(6 #x207 #x4BC #x221 #x236 #x3C)) (end-waiting!))
         (define new-depth
-          (cond [(= id #x809) (when (= depth 1) (when (and (more? 4) (= (u16 bs (+ at 2)) #x20)) (note! "Charts of an old Excel file are not shown."))) (add1 depth)]
+          (cond [(= id #x809) (when (= depth 1) (when (and (more? 4) (= (u16 bs (+ at 2)) #x20)) (note! "Charts of a .xls file are not shown."))) (add1 depth)]
                 [(= id 10) (sub1 depth)]
                 [else depth]))
         (when (= depth 1)

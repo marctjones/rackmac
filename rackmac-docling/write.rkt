@@ -134,9 +134,9 @@
   (define (new-group! label like)
     (new-item! "groups" (jobj (list (cons "self_ref" "") (cons "parent" (to "#/body")) (cons "children" '()) (cons "content_layer" (layer like)) (cons "name" (if (string=? label "list") "list" "group")) (cons "label" label)))))
   (define (layer r) (let ([l (and r (jstring (jref (hash-ref items r #f) "content_layer")))]) (or l "body")))
-  (define (new-text! label words marks like prov)
+  (define (new-text! label words marks like prov #:orig [orig words])
     (define r (new-item! "texts" (jobj (append (list (cons "self_ref" "") (cons "parent" (to "#/body")) (cons "children" '()) (cons "content_layer" (layer like)) (cons "label" label) (cons "prov" prov)
-                                                     (cons "orig" words) (cons "text" words))
+                                                     (cons "orig" orig) (cons "text" words))
                                                (if (string=? label "code") (list (cons "captions" '()) (cons "references" '()) (cons "footnotes" '()) (cons "code_language" "unknown")) '())))))
     (set-marks! r marks)
     r)
@@ -168,32 +168,22 @@
 
   ;; ---- words
 
-  ;; shown: what the text showed of its words before.
+  ;; shown: what the text showed of its words before. "orig" stays: it has the words as Docling found them, and the letters that "prov" counts are those.
   (define (set-text! r shown now)
     (define o (item r))
     (define text (item-text o))
     (define-values (a b) (common shown now))
     (define raw? (= (string-length text) (string-length shown)))
     (define new (if raw? (string-append (substring text 0 a) (substring now a (- (string-length now) b)) (substring text (- (string-length text) b))) now))
-    (define same-origin? (equal? (jstring (jref o "orig")) text))
     (define n (string-length text))
     (define (moved at) (cond [(not at) at] [(<= at a) at] [(>= at (- n b)) (+ at (- (string-length new) n))] [else (min at (string-length new))]))
     (define with-text (jset-after o "text" '("orig" "label") new))
-    (define with-origin (if same-origin? (jset with-text "orig" new) with-text))
-    (define with-places
-      (match-prov with-origin
-                  (lambda (span) (if (and (= (length span) 2) (eqv? (jinteger (first span)) 0) (eqv? (jinteger (second span)) n)) (list (first span) (string-length new)) span))))
     (put! r (if (pair? (jarray (jref o "comments")))
-                (jset with-places "comments"
+                (jset with-text "comments"
                       (for/list ([c (in-list (jarray (jref o "comments")))])
                         (define range (jarray (jref c "range")))
                         (if (= (length range) 2) (jset c "range" (for/list ([v (in-list range)]) (or (moved (jinteger v)) v))) c)))
-                with-places)))
-  (define (match-prov o change)
-    (define places (jarray (jref o "prov")))
-    (if (and (= (length places) 1) (jobj? (first places)) (jref (first places) "charspan"))
-        (jset o "prov" (list (jset (first places) "charspan" (change (jarray (jref (first places) "charspan"))))))
-        o))
+                with-text)))
   ;; The places on the page of an item, for one with some of its words.
   (define (its-places r n)
     (for/list ([p (in-list (jarray (jref (item r) "prov")))]) (if (jref p "charspan") (jset p "charspan" (list 0 n)) p)))
@@ -224,13 +214,18 @@
       [group (set-runs! group pieces r)]
       [(or (null? pieces) (and (null? (rest pieces)) (not (piece-fixed (first pieces)))))
        (set-text! r (text-of was) (line-text now))
-       (set-marks! r (if (null? pieces) '() (piece-marks (first pieces))))]
+       (set-marks! r (if (null? pieces) '() (piece-marks (first pieces))))
+       ;; Without words an item that has others in it is only there for them, and is no paragraph. An empty group of runs says that it is one.
+       (when (and (string=? (line-text now) "") (pair? (children r)))
+         (define g (new-group! "inline" r))
+         (set-children! r (cons g (children r)))
+         (adopt! r g))]
       [else
        ;; several looks in one paragraph are a group of runs in it, and it has no words of its own
        (define g (new-group! "inline" r))
        (define words (line-text now))
        (define host (item r))
-       (define first-run (new-text! "text" (item-text host) (marks-of host) r (its-places r (string-length (item-text host)))))
+       (define first-run (new-text! "text" (item-text host) (marks-of host) r (jarray (jref host "prov")) #:orig (or (jstring (jref host "orig")) (item-text host))))
        (set-children! g (list first-run))
        (adopt! g first-run)
        (put! r (jset (jset-after (jdrop (jdrop host "formatting") "hyperlink") "text" '("orig" "label") "") "orig" ""))

@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/text.rkt" html->styled-text styled-text-properties styled-text-string)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
-         (prefix-in m: "../rackmac-mail/main.rkt") "file-names.rkt" "page-words.rkt")
+         (prefix-in m: "../rackmac-mail/main.rkt") "file-names.rkt" "page-words.rkt" "time-words.rkt")
 (provide
  (contract-out
   ;; The message as a document, or in words for the person why it cannot be shown. All of its text has the property 'mail-file, the bytes, and the name of each
@@ -87,15 +87,6 @@
 
 (define (address-in s) (let ([m (regexp-match #rx"([^<> ,]+@[^<> ,]+)>?[^@]*$" s)]) (if m (string-foldcase (cadr m)) s)))
 (define (same-address? a b) (and b (string=? (address-in a) (address-in b))))
-
-;; Where the person is, whatever the sender's clock said.
-(define month-names '("January" "February" "March" "April" "May" "June" "July" "August" "September" "October" "November" "December"))
-(define day-names '("Sunday" "Monday" "Tuesday" "Wednesday" "Thursday" "Friday" "Saturday"))
-(define (date-in-words seconds)
-  (with-handlers ([exn:fail? (lambda (_) #f)])      ; a year that the system has no date for
-    (define d (seconds->date seconds))
-    (define (two n) (if (< n 10) (format "0~a" n) n))
-    (format "~a, ~a ~a ~a, ~a:~a" (list-ref day-names (date-week-day d)) (date-day d) (list-ref month-names (sub1 (date-month d))) (date-year d) (date-hour d) (two (date-minute d)))))
 
 ;; (cons string properties), or #f for an empty one.
 (define (body-text body)

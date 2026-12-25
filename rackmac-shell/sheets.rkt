@@ -1,5 +1,5 @@
 #lang racket/base
-;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
+;; `(require rackmac/sheets)` in a part with (view elements): CSV and .xlsx files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
          (only-in "../rally/rally/main.rkt" call-after call-soon canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
@@ -51,8 +51,8 @@
   [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
   [sheet->csv-bytes (-> sheet? bytes?)]                       ; the cells that show, for a new file
   ;; To another kind of file: (list its-bytes what-to-say), the second in words for the person or ""; or a string that says why not. They take their time.
-  [csv->excel (-> rope? (or/c #f sheet?) string? converted/c)]        ; given a sheet with the kinds of its columns, and a name for the new one
-  [sheets->excel (-> bytes? (listof sheet?) converted/c)]             ; given the file that they are from
+  [csv->xlsx (-> rope? (or/c #f sheet?) string? converted/c)]        ; given a sheet with the kinds of its columns, and a name for the new one
+  [sheets->xlsx (-> bytes? (listof sheet?) converted/c)]             ; given the file that they are from
   [sheet->csv (-> (listof sheet?) string? converted/c)]               ; the one with this name, with what is hidden or filtered out
   [say-what-is-left! (-> string? any)]                                ; in the line of messages, unless there is nothing to say
   [selection-sheet (-> selected-cells? sheet?)]
@@ -99,11 +99,11 @@
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a workbook was not read: ~a" (exn-message e))
-                               "This file cannot be read. It is damaged, or it is not an Excel file.")])
+                               "This file cannot be read. It is damaged, or it is not a .xlsx file.")])
     (open-workbook bytes)))
 (define workbook->bytes
   (kernels-own (lambda (w)
-                 (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this Excel file. The one on the disk is as it was.")])
+                 (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a workbook was not written: ~a" (exn-message e)) "Rackmac cannot write this .xlsx file. The one on the disk is as it was.")])
                    (workbook-bytes w)))))
 (define (empty-workbook) (open-workbook (empty-workbook-bytes)))
 
@@ -274,7 +274,7 @@
 (define-presentation-type allowed-value
   #:contract allowed-value? #:noun "value" #:examples (list (allowed-value "Tea" "Tea"))
   #:candidates (lambda (ctx) (allowed-values ctx))
-  #:doc "One of the values that an Excel file allows in the chosen cell.")
+  #:doc "One of the values that a .xlsx file allows in the chosen cell.")
 (define (comment-said s r c author words)
   (define d (seconds->date (current-seconds) #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
@@ -310,20 +310,20 @@
 (define (csv-bytes s) (string->bytes/utf-8 (string-append "\uFEFF" (csv:sheet->csv s))))
 (define sheet->csv-bytes (kernels-own csv-bytes))
 (define (new-file sheets) (let-values ([(file words) (new-workbook sheets)]) (list file words)))
-(define csv->excel
+(define csv->xlsx
   (kernels-own (lambda (text about name)
                  (define read (or (csv-sheet-now text) (read-csv-sheet text)))
                  (if (string? read)
                      read
-                     (elsewhere 'csv->excel
+                     (elsewhere 'csv->xlsx
                                 (lambda ()
                                   (define-values (typed words) (with-typed-columns (struct-copy sheet read [name name] [kinds (if about (sheet-kinds about) (hasheqv))])))
                                   (define made (new-file (list typed)))
                                   (list (first made) (string-join (filter non-empty-string? (list (second made) words)) " "))))))))
 ;; An .xls that is one of today's files under the old name is the copy itself.
-(define sheets->excel
+(define sheets->xlsx
   (kernels-own (lambda (bytes sheets)
-                 (elsewhere 'sheets->excel
+                 (elsewhere 'sheets->xlsx
                             (lambda () (if (with-handlers ([exn:fail? (lambda (_e) #f)]) (open-workbook bytes)) (list bytes "") (new-file sheets)))))))
 (define sheet->csv
   (kernels-own (lambda (sheets name)

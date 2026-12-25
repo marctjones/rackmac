@@ -134,7 +134,7 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
 `rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a .docx file's text and its properties, or a sentence that says why it cannot be shown, and
-`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. `open-text->docx` makes the bytes of a .docx document of an OpenDocument text, and `docx->open-text` the text again with what was changed, each or a sentence that says why it cannot ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 5); `new-open-text` is an empty one, `of-open-text?` says whether a .docx document was made of one, and `docx-alone` gives it as a .docx file by itself. It takes and gives bytes, and never a path.
+`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one and `(text->docx text)` one with a paragraph for each line. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. `open-text->docx` makes the bytes of a .docx document of an OpenDocument text, and `docx->open-text` the text again with what was changed, each or a sentence that says why it cannot ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 5); `new-open-text` is an empty one, `of-open-text?` says whether a .docx document was made of one, and `docx-alone` gives it as a .docx file by itself. It takes and gives bytes, and never a path.
 
 `rackmac/docling` (`rackmac-shell/docling.rkt`) has no grant either: `(read-docling bytes)` gives a Docling document's text and its properties, `(write-docling bytes text settings)` the same document with its text changed, each or a sentence that says why it cannot,
 and `(new-docling)` an empty one. `docling-mark` finds what every such file has in it ([DOCLING.md](DOCLING.md)).
@@ -145,9 +145,9 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` and `read-rtf` make a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
 
-`rackmac/to-read` (`rackmac-shell/to-read.rkt`) needs none too: the formats of other programs that show in the views of Word, Excel and PowerPoint files, to read only, each a `format-to-read` in a list ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)).
+`rackmac/to-read` (`rackmac-shell/to-read.rkt`) needs none too: the formats of other programs that show in the views of .docx, .xlsx and .pptx files, to read only, each a `format-to-read` in a list ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)).
 
-`rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of an Excel file, `sheet-grid` is the element that shows
+`rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of a .xlsx file, `sheet-grid` is the element that shows
 one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
 
 `rackmac/sheets` also has `sheet-charts`, the charts that lie on a sheet, and `chart-picture`, the element that draws one ([CHARTS.md](CHARTS.md)).
@@ -155,7 +155,7 @@ one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel'
 `rackmac/pictures` (`rackmac-shell/pictures.rkt`) is a seventh, with the same grant: `read-shown-picture` makes a picture of a file's bytes, or a sentence that says why it cannot, `shown-picture-missing` says what
 of an SVG drawing does not show, `drawing-things` and what is beside it change what is in one, and `picture-view` is the element that shows it and zooms ([PICTURES.md](PICTURES.md)).
 
-`rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a PowerPoint file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
+`rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a .pptx file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
 `slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens. `slide-file-with-words`, `slide-file-with-moved`, `slide-file-with-copied` and `slide-file-without` give the file after a change, or say why not, and `slide-editor` puts a box to type in over a shape ([SLIDES.md](SLIDES.md)).
 
 ### What a part adds to the window (#975)

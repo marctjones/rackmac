@@ -138,6 +138,7 @@
     [(list 'replace (list 'part name)) (format "Take the place of Rackmac's own part \u201c~a\u201d. All that Rackmac's own is trusted with, it is trusted with" name)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
     [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
+    ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
     [(list 'call n) (format "Use the ~a" (named n))]
     ['(view data) "Show a panel of its own"]
     ['(view elements) "Draw its own controls. If it hangs, the window hangs, and Stop cannot end it"]

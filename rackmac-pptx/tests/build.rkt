@@ -1,5 +1,5 @@
 #lang racket/base
-;; Makes PowerPoint files part by part, for the tests.
+;; Makes .pptx files part by part, for the tests.
 (require racket/list racket/string file/zip)
 (provide (all-defined-out))
 

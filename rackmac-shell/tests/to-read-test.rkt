@@ -1,5 +1,5 @@
 #lang racket/base
-;; Files of other programs in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
+;; Files of other programs in the window: shown in the views of .xlsx, .docx and .pptx files, to read only. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? text-area-text)
          (only-in "../../rally/rally/editor.rkt" text-view?)
@@ -11,8 +11,8 @@
          (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
-(define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
-(define-runtime-path old-powerpoint-file "../../rackmac-old-office/tests/files/deck.ppt")
+(define-runtime-path xls-file "../../rackmac-old-office/tests/files/formulas.xls")
+(define-runtime-path ppt-file "../../rackmac-old-office/tests/files/deck.ppt")
 (define-runtime-path with-notes-file "../../rackmac-old-office/tests/files/slides.ppt")
 (define-runtime-path secret-file "../../rackmac-old-office/tests/files/secret.xls")
 (start-shell!)
@@ -59,10 +59,10 @@
   (check-equal? (file->bytes (file "budget.ods")) bytes)
   (close-all!))
 
-(test-case "an old Excel file shows in the same way, and its bytes stay as they are"
-  (define bytes (file->bytes old-excel-file))
+(test-case "a .xls file shows in the same way, and its bytes stay as they are"
+  (define bytes (file->bytes xls-file))
   (define view (opened "Old.xls" bytes))
-  (check-equal? (map sheet-name (computed view 'old-excel)) '("Functions" "Syntax" "Data" "It's here" "Looks"))
+  (check-equal? (map sheet-name (computed view 'xls)) '("Functions" "Syntax" "Data" "It's here" "Looks"))
   (void (shown grid-view?))
   (check-says #rx"^ABS$")
   (type-text! shell "9")
@@ -95,10 +95,10 @@
   (check-regexp-match #rx"false.numbers" (format "~a" asked))
   (close-all!))
 
-(test-case "an old PowerPoint file shows as slides, and its bytes stay as they are"
-  (define bytes (file->bytes old-powerpoint-file))
+(test-case "a .ppt file shows as slides, and its bytes stay as they are"
+  (define bytes (file->bytes ppt-file))
   (define view (opened "Old.ppt" bytes))
-  (define slides (computed view 'old-powerpoint))
+  (define slides (computed view 'ppt))
   (check-equal? (for/list ([i (in-range (shown-slides-count slides))]) (shown-slide-title slides i)) '("Pictures" "Shapes and a group" "Link and numbered list" "Hidden slide" "Last slide"))
   (void (until "the slide" (lambda () (says? #rx"Slide 1 of 5"))))
   (click! (find shell #:role 'button #:name "Next Slide"))
@@ -111,7 +111,7 @@
   (check-says #rx"This slide is hidden")
   (save! (file-of view))
   (check-equal? (file->bytes (file "Old.ppt")) bytes)
-  (void (computed (opened "Notes.ppt" (file->bytes with-notes-file)) 'old-powerpoint))
+  (void (computed (opened "Notes.ppt" (file->bytes with-notes-file)) 'ppt))
   (void (until "the slide" (lambda () (says? #rx"Slide 1 of 3"))))
   (frame!)
   (check-equal? (text-area-text (shown text-view?)) "Notes for slide one")

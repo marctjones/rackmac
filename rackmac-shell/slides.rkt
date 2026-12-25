@@ -1,5 +1,5 @@
 #lang racket/base
-;; `(require rackmac/slides)` in a part with (view elements): PowerPoint files as slides, the elements that show one, large and small, what changes them, and a
+;; `(require rackmac/slides)` in a part with (view elements): .pptx files as slides, the elements that show one, large and small, what changes them, and a
 ;; slide show full screen (docs/SLIDES.md). slide-view.rkt and slide-edit.rkt say what each name is; #:ground is a slide show's own.
 ;; (start-slide-show! shown #:index i #:on-slide (lambda (i) any)) shows the slides full screen, with the notes on a second display where there is one. A
 ;; part opens no windows, so this does; the person leaves it with Escape.

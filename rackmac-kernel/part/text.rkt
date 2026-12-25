@@ -47,6 +47,7 @@
   [plain-data? (-> any/c boolean?)]
   [make-document (->* (rope?) ((listof setting/c)) document?)]
   [text-change (->* (document? (listof edit/c)) (#:set (listof setting/c) #:remove (listof removal/c)) document-change?)]
+  [document-difference (-> document? document? document-change?)]
   [document-change-edits (-> document-change? (listof edit/c))]
   [change-places (-> document-change? (listof (cons/c position/c position/c)))]))
 
@@ -59,4 +60,16 @@
                              (for/list ([e (in-list edits)]) (list (first e) (second e) (string->immutable-string (third e)))))
                     (append (for/list ([r (in-list remove)]) (property-step (first r) (second r) (third r) #f #f))
                             (for/list ([s (in-list set)]) (property-step (first s) (second s) (third s) (fourth s))))))
+;; What makes the second document of the first. Only the text between the same beginning and the same end is put in anew, so that carets and scrolled places stay.
+(define (document-difference from to)
+  (define-values (a b) (values (rope->string (document-text from)) (rope->string (document-text to))))
+  (define shorter (min (string-length a) (string-length b)))
+  (define start (or (for/first ([i (in-range shorter)] #:unless (char=? (string-ref a i) (string-ref b i))) i) shorter))
+  (define end (or (for/first ([i (in-range (- shorter start))]
+                              #:unless (char=? (string-ref a (- (string-length a) i 1)) (string-ref b (- (string-length b) i 1)))) i)
+                  (- shorter start)))
+  (define keys (remove-duplicates (map third (property-set->list (document-properties from)))))
+  (text-change from
+               (if (string=? a b) '() (list (list start (- (string-length a) end) (substring b start (- (string-length b) end)))))
+               #:set (property-set->list (document-properties to)) #:remove (for/list ([key (in-list keys)]) (list 0 (string-length b) key))))
 (define (document-change-edits c) (changes-replacements (rich-text-change-text c)))

@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
          (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
-         (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
+         (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
 
 (start-shell!)
@@ -1254,8 +1254,9 @@
   (define view (opened "kept.docx" memo))
   (type! view "x" 0)
   (save! view)
-  (define kept (find-files (lambda (p) (regexp-match? #rx"originals.* kept.docx$" (path->string p))) person))
-  (check-equal? (map file->bytes kept) (list memo))
+  (finish-keeping!)
+  (define kept (filter version-original? (versions-of kept-versions (file "kept.docx"))))
+  (check-equal? (for/list ([v (in-list kept)]) (version-bytes kept-versions (file "kept.docx") (version-id v))) (list memo))
   (close-all!))
 
 (test-case "a new document is written, and has a heading"

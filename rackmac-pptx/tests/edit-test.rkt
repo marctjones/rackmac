@@ -1,5 +1,5 @@
 #lang racket/base
-;; Changing PowerPoint files: what is changed, what stays, and that the package of a changed file holds together as the standard asks. The files are made here.
+;; Changing .pptx files: what is changed, what stays, and that the package of a changed file holds together as the standard asks. The files are made here.
 (require rackunit racket/list racket/string
          "../main.rkt" "../edit.rkt" "../file.rkt" "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/xml.rkt" "../../rackmac-flow/main.rkt" "../../rackmac-slides/main.rkt"
          "../../rackmac-docx/tests/other-prefixes.rkt" "build.rkt" "deck.rkt")

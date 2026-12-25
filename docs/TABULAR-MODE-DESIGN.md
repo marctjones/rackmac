@@ -40,7 +40,7 @@ their effect, as `docx-view.rkt` does.
 
 **The refusals of §3.3**: a NUL byte opens as read-only text (Track 0's rule); a quote that never closes opens as editable
 text with the sentence of §3.3 in the tab's `file-note` and the message line; a `PK` zip named `.csv` opens read-only with
-"This file is an Excel workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. An empty file opens as editable text (a grid needs one row). Not done: the
+"This file is a .xlsx workbook named .csv…"; larger than `table-edit-limit` (256 MB for now) opens read-only. An empty file opens as editable text (a grid needs one row). Not done: the
 Excel owner-file note, the Import button, View ▸ Show as Table (the unclosed-quote sentence therefore says to close and open the file again; the
 older `formats.rkt` sentence still says Show as Table).
 
@@ -673,7 +673,7 @@ New cells follow the file's quoting style. A line break inside a cell is written
 file already use, or else the table's majority ending.
 
 **Detection.** `#:sniff` (the first 4 KB, Track 0) is used only to refuse a bad case. A `.csv` that starts with
-`PK\x03\x04` is a workbook renamed, and it opens read-only with the reason "This file is an Excel workbook named
+`PK\x03\x04` is a workbook renamed, and it opens read-only with the reason "This file is a .xlsx workbook named
 .csv" and an Import button. Nothing else is opened as a table by content alone. A `.txt` of tab-separated columns
 opens as text, and View > Open as Table re-reads any text file with this reader.
 

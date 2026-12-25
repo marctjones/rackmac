@@ -1,5 +1,5 @@
 #lang racket/base
-;; The parts of a new chart in an Excel file (DrawingML, ECMA-376 part 1, 21.2 and 20.5): the chart itself, and its place on the sheet. Pure: bytes in, bytes out.
+;; The parts of a new chart in a .xlsx file (DrawingML, ECMA-376 part 1, 21.2 and 20.5): the chart itself, and its place on the sheet. Pure: bytes in, bytes out.
 ;;
 ;; Each series and each slice says its colour. Without one it has the theme's, and a file need not have a theme: LibreOffice then draws nothing.
 (require racket/contract/base racket/list racket/string "formula.rkt" (only-in "tail.rkt" at-depth) (only-in "part-xml.rkt" relationships-type))

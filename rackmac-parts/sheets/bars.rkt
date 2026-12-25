@@ -67,7 +67,7 @@
        (text counted #:live 'polite)
        (button "Clear Filter" #:action clear!)))
 
-;; Which values of a column show: the filter that an Excel file keeps. all: (list key words count shows?), as of filter-choices-keys. choose!: is given the keys.
+;; Which values of a column show: the filter that a .xlsx file keeps. all: (list key words count shows?), as of filter-choices-keys. choose!: is given the keys.
 (define most-listed 200)
 (define (values-bar name all choose! close!)
   (define chosen (signal (for/hash ([k (in-list all)] #:when (fourth k)) (values (first k) #t))))
