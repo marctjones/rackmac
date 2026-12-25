@@ -75,6 +75,13 @@
   (press-button! "Dismiss")
   (check-equal? (bar #rx"did not start") '()))
 
+(test-case "a copy of one of Rackmac's own that did not start is told of also when Rackmac's own is there in its place"
+  (check-true (on? 'editor))
+  (needs-answer! (make-report 'load-failed kernel-owner (build-path (parts-folder) "editor") "Its file is broken." #f) "The part editor did not start.")
+  (turns)
+  (check-true (pair? (bar #rx"editor did not start")))
+  (press-button! "Dismiss"))
+
 (test-case "news and what is wrong with something other than a part never use the row"
   (change-workspace! (message-change (make-message "It was not saved." #:level 'warning)))
   (needs-answer! (make-report 'error kernel-owner 'x "Oh." #f) "Oh.")

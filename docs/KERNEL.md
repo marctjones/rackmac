@@ -130,7 +130,7 @@ A document kind is a registry entry of the built-in kind `document-kind` (§6.4)
 | `value/c` | a flat contract: what a value of this kind is |
 | `decode`, `encode` | from bytes, with the file's path when there is one, and to bytes. Pure: they do no reading or writing. `decode` may give a string instead: why the file cannot be shown; so may the `encode` of a kind with `keeps-file?`: why it cannot be written |
 | `keeps-file?` | whether a value does not say all that is in its file. Then the bytes and what they were read as stay in the document's record, as its `origin`; `encode` also gets the bytes; and a document that is as it was read is saved as those bytes |
-| `read-only?` | whether it can only be shown |
+| `read-only?` | whether it can only be shown. The kernel then refuses every change but one with the purpose `background` |
 | `empty` | makes a new, empty document |
 | `files` | the names of its files, as patterns: `'("*.md" "*.markdown")` |
 | `examples` | values, for the check below and the one test over every kind |
@@ -762,9 +762,8 @@ the limits an extension runs under and the services it talks to.
 ### 8.5 Keys
 
 A key binding is an entry of kind `key-binding`, keyed by a `key-chord` (`(key-chord "Mod+S")`, spelled as `Mod`
-for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences, the Stop key, and how a person's
-shortcuts file becomes entries are the key service's (`SERVICES.md`). The person's shortcuts are entries owned by the
-person's owner, so they win at equal scope.
+for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences and the Stop key are the shell's (`SERVICES.md`). What the person gave to a command is
+in the setting `keys.own`, which the shell puts over the entries wherever that command resolves (`rackmac-shell/own-keys.rkt`).
 
 | Binding | Contract | Tier |
 |---|---|---|

@@ -4,7 +4,7 @@
 ;; anywhere: a door changes shared state only by one compare-and-set, and holds no lock.
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
-(require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
+(require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" (only-in "documents.rkt" edit-change edit-note) "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "strikes.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
@@ -97,8 +97,12 @@
       [(kind) (memq (scope-value s) (kind-ancestors document-kind r))]
       [else #f]))
   (define idle (replaced-providers r))
-  (for/fold ([values '()]) ([e (in-list (entries-of r kind))] #:when (and (applies? (entry-scope e)) (not (memq (entry-owner e) idle))))
+  (define kind-entry (newest-entry r 'document-kind document-kind))
+  (define only-shown? (and (eq? kind 'change-filter) kind-entry (document-kind-read-only? (entry-value kind-entry))))
+  (for/fold ([values (if only-shown? (list (list kind 'kernel refuse-to-change)) '())]) ([e (in-list (entries-of r kind))] #:when (and (applies? (entry-scope e)) (not (memq (entry-owner e) idle))))
     (cons (list kind (owner-id (entry-owner e)) (entry-value e)) values)))
+;; For a document of a kind that can only be shown: what a person or a part would change in it. What its file has become since is no such change.
+(define (refuse-to-change e _value) (and (eq? (hash-ref (edit-note e) 'purpose 'edit) 'background) (edit-change e)))
 ;; The parts that offer a service with a cell and are not the ones that provide it, such as a shipped one while another is in its
 ;; place. They have nothing to do with what the service tells.
 (define (replaced-providers r)

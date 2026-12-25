@@ -25,11 +25,13 @@
   (check-false (shows? 'button "Back to Usual: Wrap long lines"))
   (set-setting! 'editor.wrap #f)
   (set-setting! 'editor.fixed-width #t)
+  (find! "long lines")     ; in a window that is not scrolled it is out of view
   (until "the button" (lambda () (shows? 'button "Back to Usual: Wrap long lines")))
   (click! (find window #:role 'button #:name "Back to Usual: Wrap long lines"))
   (turns)
   (until "it to be usual" (lambda () (setting-now 'editor.wrap)))
   (until "the button to go" (lambda () (not (shows? 'button "Back to Usual: Wrap long lines"))))
+  (find! "")
   (check-true (setting-now 'editor.fixed-width))
   (reset-settings! '(editor.fixed-width)))
 

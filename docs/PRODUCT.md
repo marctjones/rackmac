@@ -179,6 +179,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
 - **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
 - **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
+- **A person can have other shortcuts.** The panel **Keyboard Shortcuts** (View menu, and a button in Settings) lists every command with its keys and where it can be used. A double-click on one, or **Change Shortcut…** in Find a Command, waits for the new keys to be pressed. It says which command has them now, and that one goes without. Keys that type or move the caret are refused, and so are those of Save, Copy, Settings and the like. Usual Keys takes one change back, and Usual Keyboard Shortcuts all of them.
 
 | Command | Key | | Command | Key |
 |---|---|---|---|---|
@@ -208,6 +209,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Move Note** in the Notes panel puts a note in another folder of notes. The links in it, also to pictures and other files, are kept right, and it asks about those to it. A link that finds the note anyway is left as it is.
 - **Find Links That Lead Nowhere (Edit)** lists the links in all notes to notes, pictures and other files that are not there. Web addresses and headings are not looked at.
 - **Rename Heading (Format)** gives the heading that the caret is under other words, and changes the links to it: in this note at once, in others after asking.
+- **Change Case… and Sort Lines… (Edit)** work on what is selected in a note or a plain text: capitals, small letters, Title Case or Sentence case for its words, or for the word at the caret, and A to Z or Z to A for its lines. Break Lines at a Width…, Remove Spaces at Line Ends, Swap Words and Swap Lines are in Find a Command only. In a note, headings, lists, tables and code are not broken, and the two spaces that make a line break stay.
 - **Replace in All Notes (Edit)** asks for the words and the new ones, and lists every place first, with the same capitals. The row above them replaces all, after a question. Nothing is written before that.
 - **Undo Rename, Move or Replace (File)** takes the last rename, move or replace back, with all links it changed, also after Rackmac was closed. The words that it changed in each note are kept until the next such change, in a file of Rackmac's own, and no whole note. A note that something else changed meanwhile is never written over: it is left as it is, and named. A note that was open with nothing unsaved is saved with its changed links, and in one with unsaved changes they are a step of Undo.
 - **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
@@ -266,7 +268,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Import, Print, Word Count, Keyboard Shortcuts, About.
+- **More of the usual menus:** Import, Print, Word Count, About.
 - **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.

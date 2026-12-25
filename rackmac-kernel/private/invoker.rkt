@@ -210,13 +210,15 @@
       (format "stopped after ~a ms, of which it worked ~a" (clock-longest clock) (inexact->exact (round worked)))))
 (define (memory-message o) (format "stopped at its memory limit of ~a MiB" (quotient (limits-memory (owner-limits o)) (* 1024 1024))))
 ;; For a part whose custodian was shut down by the limit: tells of it and turns the part off, for the first that finds out, which may be a call into it
-;; or the thread that watches over it (compartment.rkt). Gives whether this was the first.
+;; or the thread that watches over it (compartment.rkt). Gives #f when another did, who is turning it off. When the kernel's own custodian was shut down, all parts end with
+;; it and there is nothing to tell (#1010).
 (define (at-memory-limit! o subject)
-  (define first? (= 1 (strike! (list 'memory o) (now-ms) #:within #f)))
-  (when first?
-    (report! (report 'error o subject (memory-message o) #f))
-    (turn-off! o subject))
-  first?)
+  (cond [(custodian-shut-down? kernel-custodian) #t]
+        [(= 1 (strike! (list 'memory o) (now-ms) #:within #f))
+         (report! (report 'error o subject (memory-message o) #f))
+         (turn-off! o subject)
+         #t]
+        [else #f]))
 (define (turn-off! o subject)
   (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
   (unload! o)

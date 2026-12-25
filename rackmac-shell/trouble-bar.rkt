@@ -11,22 +11,23 @@
   ;; on-gone: called when a button of it had the keyboard, and it goes.
   [trouble-bar (-> (-> window?) (-> any) element?)]))
 
-;; part: its id. owner: the copy of it that was turned off, or #f when it did not start. words: a sentence or two.
-(struct trouble (part owner words))
+;; part: its id. source: where it was loaded from. owner: what was loaded and turned off, or #f when it did not start. words: a sentence or two.
+(struct trouble (part source owner words))
 (define (trouble-stopped? t) (and (trouble-owner t) #t))
 (define troubles (signal '()))    ; only the interface thread changes it
 
-;; Whether another copy of the part is loaded, whoever did that. The one that was turned off can still be on its way out.
+;; Whether it was loaded again, whoever did that. The one that was turned off can still be on its way out; and when the person's copy of one of Rackmac's
+;; own is off, Rackmac's comes in its place under the same id.
 (define (over? t)
-  (for/or ([o (in-list (loaded-owners))]) (and (eq? (owner-id o) (trouble-part t)) (not (eq? o (trouble-owner t))))))
+  (for/or ([o (in-list (loaded-owners))]) (and (equal? (owner-source o) (trouble-source t)) (not (eq? o (trouble-owner t))))))
 
 (define (needs-answer! r words)
   (define o (report-owner r))
   (define subject (report-subject r))
   (define new
     (cond [(not words) #f]
-          [(eq? (report-detail r) 'turned-off) (trouble (owner-id o) o words)]
-          [(and (eq? (report-level r) 'load-failed) (path-string? subject)) (trouble (string->symbol (path->string (file-name-from-path subject))) #f words)]
+          [(eq? (report-detail r) 'turned-off) (trouble (owner-id o) (owner-source o) o words)]
+          [(and (eq? (report-level r) 'load-failed) (path-string? subject)) (trouble (string->symbol (path->string (file-name-from-path subject))) subject #f words)]
           [else #f]))
   (when new
     (call-soon (lambda () (unless (over? new) (signal-set! troubles (append (without (trouble-part new)) (list new)))))))

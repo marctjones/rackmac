@@ -3,7 +3,7 @@
 ;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to the Activity Log and to Racket's log. What
 ;; a part writes to the log itself comes the same way.
 (require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "part-name.rkt" "trouble-bar.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "own-keys.rkt" "part-name.rkt" "trouble-bar.rkt" "workspace.rkt")
 
 (define (told r)
   (define logged (logged-level r))
@@ -43,11 +43,12 @@
     (define c (registry-lookup 'command name))
     (if c (menu-label-text (command-title (entry-value c))) (symbol->string name)))
   (and chords
-       (format "\u201C~a\u201D has no key: \u201C~a\u201D has ~a already. ~a"
+       (not (assq (invocation-template-command (entry-value e)) (own-keys-now)))     ; the person has seen to it
+       (format "\u201C~a\u201D has no key: \u201C~a\u201D has ~a already. View > Keyboard Shortcuts gives it others. ~a"
                (title e) (title has-it) (string-join (for/list ([c (in-list chords)]) (shortcut->string (chord->shortcut c))) " ")
                (if (null? (cdr chords))
-                   (format "Give it another in the part \u201C~a\u201D, or put (replace (key-binding ~s)) into the needs of its part.rktd."
+                   (format "To have it come with others, change the part \u201C~a\u201D, or put (replace (key-binding ~s)) into the needs of its part.rktd."
                            (owner-id (entry-owner e)) (key-chord->string (car chords)))
-                   (format "Give it others in the part \u201C~a\u201D." (owner-id (entry-owner e)))))))
+                   (format "To have it come with others, change the part \u201C~a\u201D." (owner-id (entry-owner e)))))))
 
 (void (register! 'service 'reporter (make-provider 'window told "Rackmac's window")))

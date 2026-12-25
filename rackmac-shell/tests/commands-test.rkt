@@ -186,7 +186,7 @@
   (define in-the-bar (menu-items))
   (find-a-command! "pear")
   (press 'shift 'f10)
-  (check-equal? (remove* in-the-bar (menu-items)) '("Add to Toolbar…" "Copy") "Peel takes a text, and a command is none")
+  (check-equal? (remove* in-the-bar (menu-items)) '("Change Shortcut…" "Add to Toolbar…" "Copy") "Peel takes a text, and a command is none")
   (press 'escape)
   (check-true (picking?))
   (press 'escape)
