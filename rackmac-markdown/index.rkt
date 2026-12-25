@@ -26,16 +26,17 @@
           [index-document (-> document? document-index?)]
           [document-headings (-> document? (listof heading?))]
           [document-links (-> document? (listof (or/c link? wiki-link?)))]
+          [document-images (-> document? (listof image?))]
           [document-tags (-> document? (listof tag?))]
           [document-tasks (-> document? (listof list-item?))]
           [document-dates (-> document? (listof date-ref?))]
           [document-front-matter (-> document? (or/c #f (listof (cons/c string? any/c))))]))
 
-(struct document-index (front-matter headings links tags tasks dates) #:transparent)
+(struct document-index (front-matter headings links images tags tasks dates) #:transparent)
 
 (define (index-document doc)
   (define front #f)
-  (define headings '()) (define links '()) (define tags '()) (define tasks '()) (define dates '())
+  (define headings '()) (define links '()) (define images '()) (define tags '()) (define tasks '()) (define dates '())
   (define (inlines! xs)
     (for ([x (in-list xs)])
       (cond
@@ -43,7 +44,7 @@
         [(date-ref? x) (set! dates (cons x dates))]
         [(wiki-link? x) (set! links (cons x links))]
         [(link? x) (set! links (cons x links)) (inlines! (link-children x))]
-        [(image? x) (inlines! (image-children x))]
+        [(image? x) (set! images (cons x images)) (inlines! (image-children x))]
         [(emph? x) (inlines! (emph-children x))]
         [(strong? x) (inlines! (strong-children x))]
         [(strike? x) (inlines! (strike-children x))]
@@ -65,10 +66,11 @@
         [else (void)])))
   (blocks! (document-children doc))
   (document-index (and front (front-matter-fields front))
-                  (reverse headings) (reverse links) (reverse tags) (reverse tasks) (reverse dates)))
+                  (reverse headings) (reverse links) (reverse images) (reverse tags) (reverse tasks) (reverse dates)))
 
 (define (document-headings doc) (document-index-headings (index-document doc)))
 (define (document-links doc) (document-index-links (index-document doc)))
+(define (document-images doc) (document-index-images (index-document doc)))
 (define (document-tags doc) (document-index-tags (index-document doc)))
 (define (document-tasks doc) (document-index-tasks (index-document doc)))
 (define (document-dates doc) (document-index-dates (index-document doc)))

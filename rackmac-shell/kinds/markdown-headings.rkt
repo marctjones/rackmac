@@ -60,7 +60,7 @@
     (define file (and (path? path) path))
     (define view (context-view ctx))
     (define links (links-in text file))
-    (define its-own (to-it (append (filter (lambda (l) (not (note-link-path l))) links) (if file (links-to (list file) links) '()))))
+    (define its-own (to-it (append (filter (lambda (l) (not (note-link-path l))) links) (if file (filter (lambda (l) (and (note-link-path l) (same-file? (note-link-path l) file))) links) '()))))
     (define here-edits (without-overlaps (sort (cons change (edits text its-own)) < #:key first)))
     (define (check-clear n)
       (when (and (positive? n) (has? others title)) (raise-user-error (format "There is another heading \u201C~a\u201D here, and the links to this one would lead to that." title))))
@@ -70,10 +70,11 @@
       [(not (and file leads-here? (any-notes-folder?))) (only-here!)]
       [else
        (define (changes-in notes left-out)
-         (define names (names-of-note file text notes))
-         (cons left-out
+         (define index (notes-index notes left-out))
+         (define (to-this? l) (let ([to (link-note index l)]) (and to (same-file? to file))))
+         (cons (length left-out)
                (for*/list ([n (in-list notes)] #:unless (same-file? (note-text-path n) file)
-                           [found (in-value (to-it (links-to names (note-text-links n))))] #:when (pair? found))
+                           [found (in-value (to-it (filter to-this? (note-text-links n))))] #:when (pair? found))
                  (note-change (note-text-path n) (note-text-text n) (sort (edits (note-text-text n) found) < #:key first)))))
        (define (go! answer)
          (define changes (cdr answer))
