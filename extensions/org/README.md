@@ -3,7 +3,7 @@
 An extension that opens and edits `.org` files. It is a part from outside: it uses only what any part can use, and Rackmac does not load it by itself. The design is in [docs/ORG-EXTENSION-DESIGN.md](../../docs/ORG-EXTENSION-DESIGN.md), what is
 done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issues/1023). It is under the MIT licence, as Rackmac is.
 
-**To use it**, copy this folder into your folder of own parts, start Rackmac again and allow it in the Parts window.
+**To use it**, copy this folder into your folder of own parts and turn it on in the Parts window. On a Mac that folder is `~/Library/Application Support/Rackmac/parts`.
 
 **What it does now:** headings, lists, tables, blocks and marks show as in a note; the outline; links to the web, to files and to places in the file. The marks of a word or a link show while the caret is at it. Opening a file, clicking in it and editing it run and fetch nothing.
 
