@@ -6,7 +6,7 @@
          (only-in "../rally/rally/main.rkt" action ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") "window.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -31,6 +31,7 @@
                   #:safe? (or asked? unfinished?)))
   (load-settings!)
   (discard-old-copies!)
+  (thin-out-versions!)
   (restore-session!)
   questions)
 
@@ -59,6 +60,7 @@
 
 (define (ended!)
   (finished!)
+  (finish-keeping!)      ; what was saved as it closed
   (drop-copies-from-before!)
   (when next-run
     (define (given port) (and (file-stream-port? port) port))

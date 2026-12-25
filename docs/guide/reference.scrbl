@@ -433,7 +433,13 @@ An @deftech{entry} of a menu or the toolbar is the key of something that was off
        (list @tt{(settings set name value scope)} "nothing" "the same")
        (list @tt{(settings remove name scope)} "nothing" "the same")
        (list @tt{(settings lines)} "a list of the name, value, scope and line of each setting" "the same")
-       (list @tt{(settings problems)} "what is wrong with them, as strings" "the same"))]
+       (list @tt{(settings problems)} "what is wrong with them, as strings" "the same")
+       (list @tt{(versions list number)} @elem{the earlier versions of the open document with this number, each a @racket[kept-version], the newest first} @tt{(call (service versions))})
+       (list @tt{(versions file number id)} "the file as it was, in bytes" "the same")
+       (list @tt{(versions document number id)} "the same as a value of the document's kind" "the same")
+       (list @tt{(versions now number)} "the file that the document would be if it were saved" "the same")
+       (list @tt{(versions file-name number)} "what the document's file is called, without its folder" "the same")
+       (list @tt{(versions name number id name)} @elem{nothing; the version has this name, or with @tt{#f} none} "the same"))]
 
 A document is named by its number or by a handle. A handle that opens the operation is enough, and no grant is needed: a command gets one as an argument of @tt{document-handle-type}, as the program above does.
 @tt{documents take-back}, and @tt{settings open}, @tt{hand} and @tt{resume}, need @tt{(full)}: they are for Rackmac itself.
@@ -550,6 +556,8 @@ A change to @tt{d}. Each edit is a list of from, to and the new text, with the p
 @tt{set} is a list of from, to, key and value, and @tt{remove} one of from, to and key, both with the positions of the text after the edits. Values are plain data.}
 @defproc[(document-change? [v any/c]) boolean?]{Whether @tt{v} is a change to such a document.}
 @defproc[(document-change-edits [c document-change?]) (listof list?)]{Its edits, as @racket[text-change] takes them.}
+@defproc[(document-difference [from document?] [to document?]) document-change?]{
+The change that makes the second document of the first. Only the text between the beginning and the end that both have is put in anew.}
 @defproc[(change-places [c document-change?]) (listof pair?)]{Where it changes something, each as from and to.}
 @defproc[(plain-data? [v any/c]) boolean?]{
 Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, booleans, keywords, and strings, bytes, lists, vectors and hashes that cannot be changed.}
@@ -566,6 +574,7 @@ Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, 
 (define-values (new back) (change-apply change letter))
 (rope->string (document-text new))
 (rope-line-string (document-text new) 2)
+(document-change-edits (document-difference letter new))
 (plain-data? '(1 "two" three))
 }|
 
@@ -797,6 +806,11 @@ Something said about a place in a document, such as a comment. @tt{title} is who
 A command with an argument of the type @tt{margin-note-type} that comes from the subject is offered for a row of the panel Comments.}
 
 @defthing[margin-note-type presentation-type?]{The type of a @racket[margin-note], for an argument.}
+@defstruct*[kept-version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [name (or/c string? #f)] [original? boolean?])]{
+An earlier version of a document, as the service @tt{versions} lists it. @tt{time} is when it was saved, in seconds, @tt{name} what the person called it, and
+@tt{original?} whether it is what the file was before Rackmac first wrote it. The rows of the panel Version History are such values.}
+@defthing[kept-version-type presentation-type?]{The type of a @racket[kept-version], for an argument.}
+@defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
                            [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]{
 What an entry of @tt{document-view} is given, for the window's thread. @tt{value} and @tt{derived} are signals of the document's value and of what was worked out from it.
@@ -831,6 +845,8 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (map document-link-words (list opens-it box))
 (define remark (margin-note "A. Doe" "Is this so?" 12 "comment 1"))
 (margin-note-words remark)
+(define sent (kept-version 3 1790000000 5120 "Sent to the client" #f))
+(list (kept-version-name sent) (string? (time-in-words (kept-version-time sent))))
 }|
 
 @bold{For the services}

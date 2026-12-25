@@ -28,6 +28,7 @@
   [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
   [bullets-of (-> bytes? string?)]
   [new-docx (-> bytes?)]                   ; an empty document
+  [text->docx (-> string? bytes?)]         ; one with a paragraph for each line
   ;; An OpenDocument text as a .docx document, and that one back in the text: only what is different is written anew. Or, in words for the person, why not.
   [open-text->docx (-> bytes? (or/c string? bytes?))]
   [docx->open-text (-> bytes? (or/c string? bytes?))]
@@ -63,6 +64,7 @@
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
+(define text->docx plain-docx-bytes)
 (define (new-open-text) (empty-odf-bytes 'text))
 (define docx-alone word-alone)
 (define (of-open-text? bytes) (and (word-original bytes) #t))

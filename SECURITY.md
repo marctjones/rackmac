@@ -23,7 +23,7 @@ There is no release yet. Only `develop` is supported, and fixes land there.
 ## What Rackmac protects
 
 **Assets.** The person's documents and folders; unsaved work (recovery copies and session state in the config
-folder); credentials the person stores through the platform keychain; the person's own code and the trust store
+folder); earlier versions of documents (in the data folder, readable by the person alone); credentials the person stores through the platform keychain; the person's own code and the trust store
 that records what they approved; the integrity of the app as shipped.
 
 **Adversaries considered.**
