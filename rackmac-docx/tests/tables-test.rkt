@@ -115,3 +115,24 @@
   (define after (saved merged (append (take ls 3) (list (cell "cell-1") (cell "cell-2") (the-row '(0 1 new))) (drop ls 3))))
   (check-equal? (words after) "Both\n\n\n\n\n\nC\nD\n\n\n\n")
   (check-equal? (first (rows-of after)) (first (rows-of merged))))
+
+(test-case "a mark between two cells stays where it is, and a bookmark that loses one end to a deleted column keeps it beside the other"
+  (define marked
+    (opened (table (tr (tc "A") "<w:permStart w:id=\"1\" w:edGrp=\"everyone\"/><w:bookmarkStart w:id=\"2\" w:name=\"m\"/>"
+                       "<w:tc><w:tcPr/><w:p><w:r><w:t>B</w:t></w:r><w:permEnd w:id=\"1\"/><w:bookmarkEnd w:id=\"2\"/></w:p></w:tc>")
+                   (tr (tc "C") (tc "D")))
+            (p (r "Below"))))
+  ;; the first row as its marks and the first letter of each cell
+  (define (said d)
+    (let in ([k (first (rows-of d))])
+      (cond [(row? k) (append* (map in (row-kids k)))] [(cell? k) (append '(cell) (append* (map in (cell-kids k))))] [(para? k) (append* (map in (para-kids k)))]
+            [(and (x? k) (memq (x-name k) '(w:permStart w:permEnd w:bookmarkStart w:bookmarkEnd))) (list (x-name k))] [else '()])))
+  (define its (lines (docx->text marked)))
+  ;; the breaks of these columns, and the table with them alone
+  (define (with-columns columns)
+    (define cells (filter (lambda (l) (member (car l) '("A" "B" "C" "D"))) its))
+    (define kept (if (equal? columns '(0)) '("A" "C") '("B" "D")))
+    (with-table-said (with-table-said (filter (lambda (l) (or (not (memq l cells)) (member (car l) kept))) its) 'word-columns columns) 'column-widths '(200)))
+  (check-equal? (said marked) '(cell w:permStart w:bookmarkStart cell w:permEnd w:bookmarkEnd))
+  (check-equal? (said (saved marked (with-columns '(1)))) '(w:permStart w:bookmarkStart cell w:permEnd w:bookmarkEnd))
+  (check-equal? (said (saved marked (with-columns '(0)))) '(cell w:permStart w:permEnd w:bookmarkStart w:bookmarkEnd)))

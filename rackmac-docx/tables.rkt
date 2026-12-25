@@ -10,7 +10,7 @@
 ;;
 ;; A new table goes in the body before the paragraph that follows it, or after the one before it. Lines that are new and stand beside it are made here
 ;; too, as write.rkt puts a new line in the paragraph that comes after it, which would be the table's first cell.
-(require racket/contract/base racket/list racket/set "grid.rkt" "model.rkt" "ops.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+(require racket/contract/base racket/list racket/set "grid.rkt" "model.rkt" "ops.rkt" "ranges.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; The document with the tables of the text, and the text with the ids of the paragraphs that were made.
           [with-tables (-> docx? word-text? (values docx? word-text?))]))
@@ -88,7 +88,7 @@
                (cond [(not number) (list b)]
                      [(hash-ref by-id number #f) => (lambda (w) (list (changed b w fresh)))]
                      [else '()]))))
-  (define d1 (if (and (= (length body) (length (docx-body d))) (andmap eq? body (docx-body d))) d (docx-with-body d body)))
+  (define d1 (if (and (= (length body) (length (docx-body d))) (andmap eq? body (docx-body d))) d (docx-with-body d (with-whole-ranges (docx-body d) body))))
   (if (null? new) (values d1 t) (with-new-tables d1 t new fresh)))
 
 ;; ---- a table of the document --------------------------------------------------------------------------
@@ -205,9 +205,17 @@
 (define (in-indexed l) (in-parallel l (in-naturals)))
 (define (properties? k) (and (x? k) (eq? (x-name k) 'w:tcPr)))
 
+;; The row with these cells. What stands between two of its own, such as the beginning of a bookmark, stays in front of the first cell after it that is left.
 (define (with-cells r cells)
   (define-values (before from) (splitf-at (row-kids r) (lambda (k) (not (cell? k)))))
-  (struct-copy row r [kids (append before cells (filter (lambda (k) (not (cell? k))) from))]))
+  (define (paragraphs c) (for/list ([k (in-list (cell-kids c))] #:when (para? k)) (para-id k)))
+  (define (place-of c) (let ([ids (paragraphs c)]) (index-where cells (lambda (new) (for/or ([id (in-list (paragraphs new))]) (member id ids))))))
+  ;; the last first: which new cell each mark stands in front of
+  (define-values (marks _at)
+    (for/fold ([marks '()] [at (length cells)]) ([k (in-list (reverse from))])
+      (if (cell? k) (values marks (min at (or (place-of k) at))) (values (cons (cons at k) marks) at))))
+  (define (marks-at i) (for/list ([m (in-list marks)] #:when (= (car m) i)) (cdr m)))
+  (struct-copy row r [kids (append before (append* (for/list ([c (in-list cells)] [i (in-naturals)]) (append (marks-at i) (list c)))) (marks-at (length cells)))]))
 
 ;; The row with no cells in so many columns at its start and its end. One that says nothing of its end goes on saying nothing.
 (define (with-gaps r before after)
