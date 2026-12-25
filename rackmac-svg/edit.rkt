@@ -18,6 +18,7 @@
   [thing-at (->* (things? real? real?) (#:within (or/c #f place/c) #:reach (>=/c 0)) (or/c #f place/c))]
   [thing-box (-> things? place/c (or/c #f bounds/c))]
   [thing-ends (-> things? place/c (or/c #f (list/c point/c point/c)))]        ; of a line or an arrow, which has no box to take hold of
+  [same-things? (-> things? things? boolean?)]                                ; whether each place is still that of the same thing, however it looks now
   [thing-kind (-> things? place/c (or/c #f string?))]                         ; its element's name, or "arrow"
   [thing-form? (-> things? place/c boolean?)]                                 ; whether it keeps its form when it is made larger
   [thing-movable? (-> things? place/c boolean?)]
@@ -75,6 +76,10 @@
     (append* (for/list ([p (in-list its)])
                (if (and (group? p) (hash-ref kids (part-place p) #f) (or (null? (cdr its)) (layer? p) (equal? (part-name p) "svg"))) (open (part-place p)) (list (part-place p)))))))
 (define (things-places v) (things-outer v))
+(define (same-things? a b)
+  (define-values (its others) (values (things-by-place a) (things-by-place b)))
+  (and (= (hash-count its) (hash-count others))
+       (for/and ([(place p) (in-hash its)]) (let ([q (hash-ref others place #f)]) (and q (equal? (part-name p) (part-name q)))))))
 
 (define (thing-at v x y #:within [within #f] #:reach [reach 0])
   (define leaves (sort (filter (lambda (p) (not (group? p))) (things-parts v)) (lambda (a b) (before? b a)) #:key part-place))

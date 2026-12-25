@@ -87,14 +87,15 @@
     (set! added? (and (memq name adding) #t))
     (tell!)
     (define outcome (run! name))
+    (unless (memq outcome '(done running asking)) (set! added? #f))
     ;; what stands there next is not to go with a second press
     (when (and (eq? name 'drawing-delete) (memq outcome '(done running))) (thing-choose! (view) #f) (tell!)))
   (define (read-again! old shown things)      ; when the things now are these
     (picture-view-show! (view) shown things)
     (define places (things-places things))
-    ;; one that was just made is on top, and is the chosen one
-    (when (and added? (pair? places) (> (length places) (length (things-places old)))) (thing-choose! (view) (last places)))
-    (when (< (length places) (length (things-places old))) (thing-choose! (view) #f))
+    ;; one that was just made is on top, and is the chosen one; else, when one has come or gone, another may stand at the place of the chosen one
+    (unless (same-things? old things)
+      (thing-choose! (view) (and added? (pair? places) (> (length places) (length (things-places old))) (last places))))
     (set! added? #f)
     (tell!))
   (values (lambda (_place) (tell!)) put! (does 'drawing-words) (does 'drawing-delete) said

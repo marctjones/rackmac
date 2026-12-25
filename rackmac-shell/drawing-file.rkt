@@ -3,7 +3,7 @@
 (require racket/contract/base "../rackmac-svg/edit.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt")
 (provide
- things? things-places thing-words things-with-color things-with-words things-without things-with-added bytes-difference bytes-with-difference
+ things? same-things? things-places thing-words things-with-color things-with-words things-without things-with-added bytes-difference bytes-with-difference
  (contract-out
   ;; Of a file's bytes, or #f where it can only be looked at. It takes its time once, and then is kept for as long as somebody has the bytes.
   [drawing-things (-> bytes? (or/c #f things?))]
@@ -29,8 +29,7 @@
 
 (define (things-with-put v place from to)
   (define now (if (pair? (car from)) (thing-ends v place) (thing-box v place)))
-  (define (numbers all) (if (pair? (car all)) (append* all) all))
-  (define (append* all) (list (car (car all)) (cdr (car all)) (car (cadr all)) (cdr (cadr all))))
+  (define (numbers all) (if (pair? (car all)) (list (car (car all)) (cdr (car all)) (car (cadr all)) (cdr (cadr all))) all))
   (define (near? a b) (let ([size (apply max 1e-6 (map abs a))]) (andmap (lambda (x y) (< (abs (- x y)) (* 0.01 size))) a b)))
   (cond [(not (and now (near? (numbers now) (numbers from)))) "The drawing has changed since. Try it again."]
         [(pair? (car from)) (things-with-ends v place (car to) (cadr to))]
@@ -52,9 +51,6 @@
 (define (drawing-selection-place c) (and (chosen-thing? c) (chosen-thing-place c)))
 (define (drawing-selection-place-in c v)
   (define place (drawing-selection-place c))
-  (and place
-       (= (length (things-places (chosen-thing-things c))) (length (things-places v)))
-       (equal? (thing-kind (chosen-thing-things c) place) (thing-kind v place))
-       place))
+  (and place (same-things? (chosen-thing-things c) v) place))
 (define (drawing-selection-in s)
   (and (subject? s) (for/first ([p (in-list (subject-selection s))] #:when (and (presented? p) (chosen-thing? (presented-value p)))) (presented-value p))))

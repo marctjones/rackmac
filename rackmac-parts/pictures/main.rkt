@@ -14,7 +14,7 @@
                                  #:keeps-file? #t
                                  #:empty (list one-pixel no-change)
                                  #:present (lambda (_data) "Picture")
-                                 #:apply (lambda (new data) (if (drawing-change? new) (apply-drawing-change new data) (values (list (first data) new) (second data))))
+                                 #:apply change-applied
                                  #:decode (lambda (bytes)
                                             (if (picture-format bytes)
                                                 (list (bytes->immutable-bytes bytes) no-change)
@@ -61,6 +61,11 @@
 
 ;; ---- changing ---------------------------------------------------------------------------------------
 
+(define (change-applied new data)
+  (unless (eq? (drawing-change? new) (eq? (picture-format (first data)) 'svg)) (error "A drawing is not changed as a photo is."))
+  (if (drawing-change? new)
+      (apply-drawing-change new data)
+      (values (list (first data) new) (second data))))
 (define (writable? value) (and (kind-value? value) (picture-writable? (first (kind-value-data value)))))
 (define (add-change! name title help run group order . arguments)
   (register! 'command name

@@ -136,11 +136,50 @@
   (check-equal? (bytes-now view) bs)
   (close-all!))
 
+;; Two of its units are a pixel, and its corner is not where they begin.
+(test-case "a drawing with units of its own"
+  (define view (opened "units.svg" #"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='100' viewBox='-50 -50 400 200'><rect x='0' y='0' width='100' height='50' fill='red'/><rect x='250' y='100' width='50' height='30'/></svg>"))
+  (define el (ready view))
+  (drag! el 50 40 80 60)
+  (define now (words-now view))
+  (check-true (near? (number-after #px"translate\\(([0-9.]+) " now) 60 1.5))
+  (check-true (near? (number-after #px"translate\\([0-9.]+ ([0-9.]+)\\)" now) 40 1.5))
+  (void (ready view))
+  (press-at! el 160 85)
+  (check-equal? (thing-chosen el) '(1))
+  (close-all!))
+
+(test-case "what is chosen is not another thing after Undo"
+  (define view (opened "undone.svg" bs))
+  (define el (ready view))
+  (press-at! el 30 20)
+  (press! shell 'delete)
+  (void (ready view))
+  (press-at! el 150 20)
+  (check-equal? (thing-chosen el) '(1))
+  (void (run! view 'undo))
+  (void (ready view))
+  (check-false (thing-chosen el))
+  (press! shell 'delete)
+  (check-equal? (bytes-now view) bs)
+  (close-all!))
+
+(test-case "a drawing is not turned or resized as a photo is"
+  (define view (opened "not-a-photo.svg" bs))
+  (void (ready view))
+  (define before (failures))
+  (check-not-equal? (run! view 'turn-picture-right) 'done)
+  (check-not-equal? (run! view 'resize-picture 40) 'done)
+  (set! refusals (append (remove* before (failures)) refusals))
+  (check-equal? (bytes-now view) bs)
+  (check-false (unsaved? view))
+  (close-all!))
+
 (test-case "colors and words, and what is not chosen is not changed"
   (define view (opened "color.svg" bs))
   (define el (ready view))
   (check-equal? (run! view 'drawing-delete) 'not-applicable "nothing is chosen")
-  (set! refusals (remove* failures-before (failures)))
+  (set! refusals (append (remove* failures-before (failures)) refusals))
   (check-equal? (bytes-now view) bs)
   (define blue (for/first ([c (in-list ((presentation-type-candidates paint-type) (make-context (current-workspace) #:view view #:source 'menu)))] #:when (equal? (paint-code c) "#0070c0")) c))
   (press-at! el 30 20)
