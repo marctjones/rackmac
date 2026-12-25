@@ -1,5 +1,5 @@
 #lang racket/base
-;; Changing the slides of a PowerPoint file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
+;; Changing the slides of a .pptx file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
 ;; person types words where they stand on the slide.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-soon focus! menu? set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/rally/editor.rkt" style-range text-style text-view-select! text-view-selection)

@@ -13,9 +13,10 @@
   [parts-folder (-> path?)]
   ;; state: 'changed is on, with files that are other than when it was allowed; 'off was turned off by the person, 'stopped by the kernel because it
   ;; failed too often; 'failed did not load. requests: what it may do, or asks to. problem: the last thing that went wrong, or #f.
-  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)])]
+  ;; copy: for a copy of a part of Rackmac's own, whether that one is still as it was then: 'current or 'older. Else #f.
+  [struct own-part ([id symbol?] [path path?] [state state/c] [requests (listof known/c)] [problem (or/c #f string?)] [copy (or/c #f 'current 'older)])]
   [own-parts (-> (listof own-part?))]
-  [shipped-parts (-> (listof symbol?))]
+  [shipped-parts (-> (listof symbol?))]                            ; Rackmac's own, also those that a copy is used for
   [part-of-file (-> path-string? (or/c #f path?))]                 ; the folder of the person's part that the file is in
   [approval-for (-> path-string? (or/c #f approval?))]             ; of what the part's files say now
   [stray-approvals (-> (listof approval?))]                        ; of parts that are in the folder no more
@@ -30,7 +31,7 @@
   [go-back! (-> symbol? (listof refused-call?))]))                 ; to Rackmac's own; gives the changes that no longer fit
 
 (define known/c request?)
-(struct own-part (id path state requests problem) #:transparent)
+(struct own-part (id path state requests problem copy) #:transparent)
 (struct replaceable (service doc offers chosen trial?) #:transparent)
 
 (define every-part
@@ -42,7 +43,9 @@
 ;; ---- the parts --------------------------------------------------------------------------------------
 
 (define (loaded-from path) (findf (lambda (o) (equal? (owner-source o) path)) (loaded-owners)))
-(define (shipped-parts) (sort (for/list ([o (in-list (loaded-owners))] #:when (eq? (owner-from o) 'shipped)) (owner-id o)) symbol<?))
+(define (shipped-parts) (sort (map entry-key (registry-entries 'shipped-part)) symbol<?))
+;; Whether it is a copy of one of these, which has its name.
+(define (copy? o) (and (persons? o) (memq (owner-id o) (shipped-parts)) #t))
 
 (define (own-parts)
   (define approvals (approvals-now))
@@ -55,7 +58,7 @@
   (cond
     [(string? manifest)
      (define id (if owner (owner-id owner) (string->symbol (path->string (file-name-from-path path)))))
-     (own-part id path (if owner 'changed 'failed) (if owner (owner-requests owner) '()) manifest)]
+     (own-part id path (if owner 'changed 'failed) (if owner (owner-requests owner) '()) manifest #f)]
     [else
      (define id (part-manifest-id manifest))
      (define approval (findf (lambda (a) (equal? (approval-hash a) hash)) approvals))
@@ -63,26 +66,33 @@
        (cond [owner (if approval 'on 'changed)]
              [(safe-mode?) 'safe-mode]
              [(part-off? id) 'off]
-             [(turned-off? id) 'stopped]
+             [(or (turned-off? id) (let ([r (last-problem owner id path)]) (and r (eq? (report-detail r) 'turned-off)))) 'stopped]
              [approval 'failed]
              [else 'not-allowed]))
      (own-part id path state
                (cond [owner (filter (lambda (q) (not (equal? q '(view data)))) (owner-requests owner))]
                      [approval (approval-grants approval)]
                      [else (asked-by manifest)])
-               (problem-of owner id path))]))
+               (let ([r (last-problem owner id path)]) (and r (report-message r)))
+               (copy-standing manifest))]))
+
+(define (copy-standing manifest)
+  (define copied (part-manifest-copy-of manifest))
+  (define original (build-path shipped-folder (symbol->string (part-manifest-id manifest))))
+  (and copied
+       (let-values ([(_manifest now) (if (directory-exists? original) (read-part-manifest original) (values #f #f))])
+         (if (equal? copied now) 'current 'older))))
 
 (define (asked-by manifest)
   (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))
 
 ;; Of the copy that is loaded, or of the last try when none is.
-(define (problem-of owner id path)
-  (define r
-    (findf (lambda (r)
+(define (last-problem owner id path)
+  (findf (lambda (r)
              (and (memq (report-level r) '(error load-failed))
-                  (if owner (eq? (report-owner r) owner) (or (eq? (owner-id (report-owner r)) id) (equal? (report-subject r) path)))))
+                  (if owner (eq? (report-owner r) owner)
+                      (or (and (eq? (owner-id (report-owner r)) id) (not (eq? (owner-from (report-owner r)) 'shipped))) (equal? (report-subject r) path)))))
            (recent-reports 200)))
-  (and r (report-message r)))
 
 (define (part-of-file file)
   (define steps (explode-path (find-relative-path (parts-folder) (simple-form-path file))))
@@ -103,7 +113,10 @@
 ;; The part is ended, and asks again before it is loaded the next time.
 (define (withdraw! id)
   (for ([a (in-list (approvals-now))] #:when (eq? (approval-part a) id)) (withdraw-approval! a))
-  (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (eq? (owner-from o) 'person))) (unload-owner! o)))
+  (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (eq? (owner-from o) 'person)))
+    (cond [(copy? o) (void (turn-off-part! id))   ; which has Rackmac's own back first
+                     (turn-on-part! id)]
+          [else (unload-owner! o)])))
 
 ;; ---- who provides a service --------------------------------------------------------------------------
 
@@ -115,7 +128,8 @@
 (define (replaceables)
   (for*/list ([e (in-list (sort (registry-entries 'service-slot) symbol<? #:key entry-key))]
               [service (in-value (entry-key e))]
-              [offers (in-value (remove-duplicates (for/list ([o (in-list (registry-entries 'service service))] #:when (persons? (entry-owner o)))
+              [offers (in-value (remove-duplicates (for/list ([o (in-list (registry-entries 'service service))]
+                                                                #:when (and (persons? (entry-owner o)) (or (has-cell? (entry-value e)) (not (copy? (entry-owner o))))))
                                                      (owner-id (entry-owner o)))))]
               #:unless (null? offers))
     (define cell? (has-cell? (entry-value e)))
@@ -132,7 +146,7 @@
      (if id (set-setting! (choice-setting service) id) (reset-settings! (list (choice-setting service))))]
     [id (define o (findf (lambda (o) (and (eq? (owner-id o) id) (persons? o))) (loaded-owners)))
         (call-with-copies-from-before (lambda () (appoint-provider! o service)))]
-    [(provider-on-trial? service) (void (go-back! service))]
+    [(or (provider-on-trial? service) (copy? (appointed-provider service))) (void (go-back! service))]
     [else (appoint-provider! (shipped-provider service) service #:on-trial? #f)
           (forget-provider! service)]))
 (define (call-with-copies-from-before thunk)
@@ -145,9 +159,11 @@
   (keep-provider! service)
   (drop-copies-after-trials!))
 (define (go-back! service)
-  (begin0 (restore-provider! (shipped-provider service) service)
-          (accept-provider! service)
-          (forget-provider! service)
+  (define now (appointed-provider service))
+  (begin0 (cond [(copy? now) (turn-off-part! (owner-id now))]
+                [else (begin0 (restore-provider! (shipped-provider service) service)
+                              (accept-provider! service)
+                              (forget-provider! service))])
           (drop-copies-after-trials!)))
 (define (shipped-provider service)
   (define e (findf (lambda (e) (eq? (owner-from (entry-owner e)) 'shipped)) (registry-entries 'service service)))

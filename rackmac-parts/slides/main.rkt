@@ -1,20 +1,20 @@
 #lang rackmac/part
-;; PowerPoint files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
+;; .pptx files (docs/SLIDES.md): shown, given as a talk, and changed in their words, their notes and the order of their slides.
 (require racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "show.rkt" "to-read.rkt")
 (provide start)
 
-(define here (in-kind 'powerpoint))
+(define here (in-kind 'pptx))
 (define (start _grants)
-  (register! 'document-kind 'powerpoint
-             (make-document-kind 'powerpoint #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A PowerPoint presentation: slides."
+  (register! 'document-kind 'pptx
+             (make-document-kind 'pptx #:files '("*.pptx" "*.pptm" "*.ppsx" "*.ppsm" "*.potx" "*.potm") #:doc "A .pptx presentation: slides."
                                  #:keeps-file? #t #:round-trip 'lossy
                                  #:empty (empty-slide-file)
                                  #:present (lambda (p) (let ([n (slide-file-count p)]) (format "~a slide~a" n (if (= n 1) "" "s"))))
                                  #:apply slide-file-apply
                                  #:decode bytes->slide-file
                                  #:encode (lambda (p _file) (slide-file->bytes p))))
-  (register! 'derived 'powerpoint-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a PowerPoint file.")
-  (register! 'document-view 'powerpoint (lambda (p) (slides-in-pane p 'powerpoint-slides)) #:scope here #:doc "Shows a PowerPoint file as slides.")
+  (register! 'derived 'pptx-slides (derived (lambda (value) (read-shown-slides (kind-value-data value))) 0) #:scope here #:doc "The slides of a .pptx file.")
+  (register! 'document-view 'pptx (lambda (p) (slides-in-pane p 'pptx-slides)) #:scope here #:doc "Shows a .pptx file as slides.")
   (add-show-commands! here)
   (add-changes!)
   (add-slides-to-read!))
@@ -29,7 +29,7 @@
   (cond
     [(string? new) (error new)]
     [(equal? new old) (void)]
-    [else (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version s) (kind-change 'powerpoint (slide-file-difference old new)) (hasheq 'label label))
+    [else (unless (call-service 'documents 'commit-one (context-document ctx) (snapshot-version s) (kind-change 'pptx (slide-file-difference old new)) (hasheq 'label label))
             (error "The slides have changed since. Try it again."))]))
 
 ;; A slide is the one that shows, which is what is chosen in the pane, or the one whose name the pane gives.

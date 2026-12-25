@@ -45,7 +45,7 @@
   (check-equal? (resolve-target "word/document.xml" "/word/media/a.png") "word/media/a.png")
   (check-equal? (content-type p "word/numbering.xml") "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml")
   (check-equal? (content-type p "word/other.xml") "application/xml" "falls back to the extension default")
-  (check-exn #rx"^This file cannot be opened: it is damaged, or it is not a file of Word" (lambda () (read-package (package->bytes (pkg (list (part "a.txt" #"x"))))))))
+  (check-exn #rx"^This file cannot be opened: it is damaged, or it is not a [.]docx, [.]xlsx" (lambda () (read-package (package->bytes (pkg (list (part "a.txt" #"x"))))))))
 
 ;; ---- files as other programs write them ----
 (define plain (package->bytes (make-package (doc-xml "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"))))

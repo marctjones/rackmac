@@ -3,13 +3,14 @@
 ;; says to the files that follow, writes a line of data to its output when it has come so far, and then waits to be killed; it ends by
 ;; itself when its input is closed.
 (module+ main
-  (require "../support.rkt" racket/file racket/list racket/port
+  (require "../support.rkt" (only-in rackunit current-check-handler) racket/file racket/list racket/port
            (only-in "../../../rally/rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek window-closed?)
            (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/rally/test.rkt" click! find)
-           "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../entries.rkt" panel-item-cells panel-item-children)
+           "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../own-command.rkt" copy-of-shipped!) (only-in "../../entries.rkt" panel-item-cells panel-item-children)
            "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
+  (current-check-handler raise)   ; waiting in vain ends the run, which the test then sees
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
   (define (ready! [what 'ready])
@@ -27,6 +28,7 @@
     (define view (edit! path))
     (void (register! 'host-door 'flush-to-disk (lambda (what) (when (at? what) (ready!)))))
     (document-save! (file-of view)))
+  (define (used id) (for/list ([o (in-list (loaded-owners))] #:when (eq? (owner-id o) id)) (owner-from o)))
   (define (file-names) (sort (for/list ([view (in-list (open-views))]) (path->string (signal-peek (document-path (file-of view))))) string<?))
 
   (case (first arguments)
@@ -106,6 +108,27 @@
      (until "it to be on" (lambda () (pair? (approvals-now))))
      (until "the start to be done" (lambda () (not (file-exists? (build-path (app-dirs-data (folders)) "starting")))))
      (ready!)]
+    ;; has a copy of each of Rackmac's own parts named take its place; after "keep", keeps the one before it, which was on trial
+    [("customize")
+     (void (start! #:safe? #f))
+     (define window (open-shell!))
+     (started! window)
+     (for/fold ([before #f]) ([name (in-list (rest arguments))])
+       (define id (string->symbol name))
+       (cond
+         [(eq? id 'keep) (keep-choice! before)]
+         [else
+          (load-with-approval! (copy-of-shipped! id) #:owner window)
+          (until "the question" asking-window)
+          (click! (find (asking-window) #:role 'button #:name "Allow and Turn On"))
+          (until (format "~a to be on" id) (lambda () (equal? (used id) '(person))))])
+       id)
+     (until "the start to be done" (lambda () (not (file-exists? (build-path (app-dirs-data (folders)) "starting")))))
+     (ready!)]
+    ;; starts in safe mode, or not, and says from whom the parts named are
+    [("used")
+     (void (start! #:safe? (equal? (second arguments) "safe")))
+     (ready! (map used (map string->symbol (cddr arguments))))]
     ;; starts again, and says whether in safe mode, which files are open, and what is recovered
     [("again")
      (void (start! #:safe? #f))

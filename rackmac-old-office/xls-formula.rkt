@@ -1,5 +1,5 @@
 #lang racket/base
-;; The formulas of old Excel files as text ([MS-XLS] 2.5.198). A formula is kept as a program for a stack: what it works on first, then what is done with it.
+;; The formulas of .xls files as text ([MS-XLS] 2.5.198). A formula is kept as a program for a stack: what it works on first, then what is done with it.
 ;; Brackets are a step of their own, so the text is what the steps say, one after another, and nothing is worked out here.
 (require racket/list racket/string "../rackmac-compound/numbers.rkt" "../rackmac-sheets/formula.rkt")
 (provide formula-text (struct-out book-names) errors)

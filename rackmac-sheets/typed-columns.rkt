@@ -58,7 +58,7 @@
                        [column-looks (for/hasheqv ([(c kind) (in-hash found)] #:when (eq? kind 'text)) (values c 1))])
           (if (null? unsure)
               ""
-              (format "The dates in column~a ~a are read with the month first. If the day comes first, say so with Kind of Column in the CSV file, and make the Excel file again."
+              (format "The dates in column~a ~a are read with the month first. If the day comes first, say so with Kind of Column in the CSV file, and make the .xlsx file again."
                       (if (null? (cdr unsure)) "" "s") (string-join (map column->letters unsure) ", ")))))
 
 ;; below: the texts without the first row's, which may be the column's name. #f for words.

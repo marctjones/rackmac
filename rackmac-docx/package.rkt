@@ -24,7 +24,7 @@
 (define max-parts 10000)
 (define max-part-bytes (* 256 1024 1024))
 (define max-total-bytes (* 512 1024 1024))
-(define not-one "it is damaged, or it is not a file of Word, Excel or PowerPoint.")
+(define not-one "it is damaged, or it is not a .docx, .xlsx or .pptx file.")
 (define locked "This file needs a password or is in the format from before 2007. Rackmac opens neither here: open it in the program that made it and save it in today's format without a password.")
 
 ;; src: bytes, or the path of a file.

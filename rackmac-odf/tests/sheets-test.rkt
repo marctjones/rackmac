@@ -1,6 +1,6 @@
 #lang racket/base
 ;; OpenDocument spreadsheets as sheets.
-(require (only-in "../../rackmac-sheets/tests/same-sheets.rkt" check-same-in-excel) rackunit racket/list racket/string "build.rkt" "../data-style.rkt" "../package.rkt" "../sheets.rkt" "../words.rkt" "../../rackmac-sheets/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part))
+(require (only-in "../../rackmac-sheets/tests/same-sheets.rkt" check-same-in-xlsx) rackunit racket/list racket/string "build.rkt" "../data-style.rkt" "../package.rkt" "../sheets.rkt" "../words.rkt" "../../rackmac-sheets/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part))
 
 (define (book body #:automatic [automatic ""] #:settings [settings #f] #:more [more '()]) (read-odf-sheets (odf 'sheets body #:automatic automatic #:settings settings #:more more)))
 (define (table name . rows) (format "<table:table table:name=\"~a\">~a</table:table>" name (string-append* rows)))
@@ -102,8 +102,8 @@
   (check-equal? (look-bold? (look-of s (cell-at s 0 0))) #t)
   (check-equal? (cell-text s 0 1) "2"))
 
-(test-case "a copy as an Excel file has the same cells, formulas and looks"
-  (check-equal? (check-same-in-excel (read-odf-sheets (sample "budget.ods"))) "1 chart is not in it. The file has a hidden sheet, which is not shown."))
+(test-case "a copy as a .xlsx file has the same cells, formulas and looks"
+  (check-equal? (check-same-in-xlsx (read-odf-sheets (sample "budget.ods"))) "1 chart is not in it. The file has a hidden sheet, which is not shown."))
 
 (test-case "a file that has other prefixes for the standard's namespaces (#1002)"
   (define (read bytes) (format "~s" (read-odf-sheets bytes)))

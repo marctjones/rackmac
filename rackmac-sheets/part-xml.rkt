@@ -1,5 +1,5 @@
 #lang racket/base
-;; What the parts of an Excel file list, one more or another: the sheets of the workbook, the relationships of a part, and the types of all. In bytes, so that all else stays.
+;; What the parts of a .xlsx file list, one more or another: the sheets of the workbook, the relationships of a part, and the types of all. In bytes, so that all else stays.
 (require racket/contract/base)
 (provide
  relationships-type

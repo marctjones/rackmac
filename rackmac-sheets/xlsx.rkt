@@ -36,7 +36,7 @@
 (define max-large (* 512 1024 1024))     ; a sheet, or the texts
 (define max-characters (* 48 1024 1024)) ; of all texts, four bytes each
 (define max-tabs 1000)
-(define not-one "it is damaged, or it is not an Excel file.")
+(define not-one "it is damaged, or it is not a .xlsx file.")
 (define locked "This file needs a password or is in the old .xls format. Rackmac opens neither: open it in Excel and save it as .xlsx without a password.")
 
 ;; ---- the workbook -----------------------------------------------------------------------------------

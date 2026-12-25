@@ -25,7 +25,7 @@
     (file-type "Markdown document" "text/markdown" "md" "markdown")
     (file-type "Plain text" "text/plain" "txt")
     (file-type ".docx document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
-    (file-type "Excel workbook" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx")
+    (file-type ".xlsx workbook" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx")
     (file-type "Table" "text/csv" "csv")))
 
 ;; ---- what goes in ---------------------------------------------------------------------------------

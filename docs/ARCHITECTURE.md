@@ -170,5 +170,5 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `menus.rkt`, `keys.rkt`, `status.rkt`, `picker.rkt`, `asker.rkt`, `panels.rkt`, `outline.rkt` | The services for what is round the text. The parts give most of them |
 | `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |
 | `kinds/` | The kinds of document of the shell's own: text and Markdown |
-| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt` | Settings, the question before a part is turned on, the Parts window, New Command |
+| `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
 | `entries.rkt`, `views.rkt` | What parts and the window exchange, and the libraries that parts may require |

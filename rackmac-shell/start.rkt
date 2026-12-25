@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
-(require racket/contract/base racket/list racket/runtime-path
+(require racket/contract/base racket/list racket/path racket/runtime-path
          "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
@@ -9,9 +9,11 @@
   [start-parts! (->* (#:file path-string? #:kept-in (or/c #f path-string?))
                      (#:person (listof path-string?) #:never (listof path-string?) #:safe? boolean?)
                      (listof question?))]
+  [shipped-folder path?]
   [parts-in (-> path-string? (listof path?))]))
 
 (define-runtime-path shipped "../rackmac-parts")
+(define shipped-folder (simple-form-path shipped))
 ;; Documents first: the others ask it as they start. There is nothing to edit or to save without the first four.
 (define needed '(documents history settings text))
 (define others '(picker files session keys menus panels outline folders editor wordprocessor sheets pictures slides mail old-office pages))
