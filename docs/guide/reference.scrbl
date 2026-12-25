@@ -1,5 +1,9 @@
 #lang scribble/manual
-@(require "program.rkt")
+@(require "example.rkt" "passed-on.rkt" "program.rkt"
+          (for-label (except-in rackmac-kernel/part/language #%module-begin require) rackmac-kernel/part/text rackmac-kernel/part/undo
+                     rackmac-kernel/part/documents rackmac-kernel/part/data rackmac-elements/views
+                     (only-in rackmac-elements/elements element-view element-view? read-picture drag-data request-drag-data)
+                     rackmac-shell/entries))
 @(define (bold-row . cells) (map (lambda (c) (bold c)) cells))
 
 @title{What a part can use: reference}
@@ -15,6 +19,10 @@ Everything a part registers is taken away when the part is turned off or loaded 
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "language"]{The language}
+@declare-exporting[rackmac-kernel/part/language]
+
+The examples on this page are run each time it is built, as parts like yours. What stands in one is in the part's @tt{start}, whose argument is
+@tt{grants}, and an arrow shows the value.
 
 @tt{rackmac/part} has most of what @racketmodname[racket/base] has for values: definitions, loops, numbers, text, lists, vectors,
 hashes, boxes, bytes, regular expressions, ports made of strings, channels and semaphores. Those names mean what they mean in Racket.
@@ -25,7 +33,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
  @item{@tt{require} takes only a library from the table below, or a file of the part's own as a string, such as @tt{"words.rkt"}. It has no
        @tt{only-in} and no @tt{prefix-in}.}
  @item{Macros are made with @tt{define-syntax-rule}. There is no other kind.}
- @item{There is @tt{start-work} and no @tt{thread}.}
+ @item{There is @racket[start-work] and no @tt{thread}.}
  @item{A @tt{struct} takes no properties and no generic interfaces.}
  @item{Files, the network, programs, the environment and the clipboard are reached with the procedures of @secref["outside"], and with nothing else.}]
 
@@ -42,14 +50,23 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take" "nothing")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window.
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing,
+and @tt{rackmac/sheets}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
-@defproc[#:link-target? #f (start-work [work (-> any)]) evt?]{
+@defproc[(start-work [work (-> any)]) evt?]{
 Runs @tt{work} on a thread of the part's own, which goes on after the procedure that started it has returned. The result is an event that is
 ready when the work has ended. Stop ends the work while the command that started it is still running. It is refused when the part has four threads already.}
 
+@example|{
+(define sum (box 0))
+(define work (start-work (lambda () (set-box! sum (+ 1 2 3)))))
+(void (sync work))
+(unbox sum)
+}|
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "grants"]{Grants}
+@declare-exporting[rackmac-kernel/part/language]
 
 A @italic{grant} is a value that opens one thing. A part writes what it asks for in @tt{part.rktd}, the person allows it, and @tt{start}
 is called with a hash from each request to its grant. A command that needs less is best handed only the grant it uses.
@@ -76,26 +93,34 @@ is called with a hash from each request to its grant. A command that needs less 
 
 A path is a whole one, or begins with @tt{~/}. Every part has @tt{(view data)} without asking.
 
-@defproc[#:link-target? #f (grant? [v any/c]) boolean?]{Whether @tt{v} is a grant.}
-@defproc[#:link-target? #f (grant-request [g grant?]) list?]{The request it was given for.}
-@defproc[#:link-target? #f (grant-live? [g grant?]) boolean?]{Whether it still opens anything: no longer once it was taken back or its part has ended.}
+@defproc[(grant? [v any/c]) boolean?]{Whether @tt{v} is a grant.}
+@defproc[(grant-request [g grant?]) list?]{The request it was given for.}
+@defproc[(grant-live? [g grant?]) boolean?]{Whether it still opens anything: no longer once it was taken back or its part has ended.}
+
+@example[#:needs '((folder "~/" read))]|{
+(define notes (hash-ref grants '(folder "~/" read)))
+(grant? notes)
+(grant-request notes)
+(grant-live? notes)
+}|
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "registering"]{Registering}
+@declare-exporting[rackmac-kernel/part/language]
 
-@defproc[#:link-target? #f (register! [kind symbol?] [name any/c] [value any/c] [#:scope scope scope? everywhere] [#:doc doc (or/c #f string?) #f]) void?]{
+@defproc[(register! [kind symbol?] [name any/c] [value any/c] [#:scope scope scope? everywhere] [#:doc doc (or/c #f string?) #f]) void?]{
 Adds an entry. It is refused when the value does not fit the kind, when the part lacks what the kind needs, and when somebody else has an entry
 with that name and the part was not given @tt{(replace (kind name))}. A key alone is left out then, with a message, and the part goes on. For @tt{text-decorations}, @tt{change-listener} and @tt{change-filter} there is no name to take: every entry applies.}
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Kind" "Name" "Value" "Needs")
-       (list @tt{command} "a symbol, the command's own" @tt{make-command} "nothing")
-       (list @tt{key-binding} @tt{key-chord} @tt{invocation-template} "for a command of somebody else's, the grant to call it")
-       (list @tt{key-sequence} @elem{a list of @tt{key-chord}s} @tt{invocation-template} "the same")
-       (list @tt{setting} "a symbol, the setting's own" @tt{make-setting-spec} "nothing")
-       (list @tt{document-kind} "a symbol, the kind's own" @elem{@tt{make-text-kind} or @tt{make-document-kind}} "nothing")
-       (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @tt{outline-entry}} "nothing")
-       (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @tt{document-link} or @tt{#f}} "nothing")
+       (list @tt{command} "a symbol, the command's own" @racket[make-command] "nothing")
+       (list @tt{key-binding} @racket[key-chord] @racket[invocation-template] "for a command of somebody else's, the grant to call it")
+       (list @tt{key-sequence} @elem{a list of @racket[key-chord]s} @racket[invocation-template] "the same")
+       (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
+       (list @tt{document-kind} "a symbol, the kind's own" @elem{@racket[make-text-kind] or @racket[make-document-kind]} "nothing")
+       (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[outline-entry]} "nothing")
+       (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{text-completions} "a symbol" @elem{a procedure of the view and the text before the caret that gives what could be typed there: @tt{#f}, or a pair of where in that text the typed words start and
@@ -103,10 +128,10 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-source} "the kind of document" @elem{the name of the kind that shows what is written in its files, for Show as Text} "nothing")
        (list @tt{text-instead} "the kind of document" @elem{the name of the kind that opens a file with the same ending when it is text, such as a private key named @tt{.key}} "nothing")
        (list @tt{panel} "a symbol" @tt{panel} @elem{for a view of elements, @tt{(view elements)}})
-       (list @tt{menu} "a symbol" @tt{menu-title} "nothing")
-       (list @elem{@tt{menu-item}, @tt{toolbar-item}} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
-       (list @tt{status-segment} "a symbol" @tt{status-segment} "the same, for the command that a click runs")
-       (list @tt{settings-item} "the setting's own name" @tt{settings-item} "that the setting is the part's own")
+       (list @tt{menu} "a symbol" @racket[menu-title] "nothing")
+       (list @elem{@racket[menu-item], @racket[toolbar-item]} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
+       (list @racket[status-segment] "a symbol" @racket[status-segment] "the same, for the command that a click runs")
+       (list @racket[settings-item] "the setting's own name" @racket[settings-item] "that the setting is the part's own")
        (list @tt{matcher} "a symbol, the value of the setting picker.matcher" @tt{matcher} "nothing")
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
@@ -121,19 +146,35 @@ A command has to be registered before the key, menu item or button that runs it.
 
 @bold{Scopes.} Where an entry applies. When several of one name do, the narrowest is used.
 
-@defthing[#:link-target? #f everywhere scope?]{In every place.}
-@defproc[#:link-target? #f (in-kind [name symbol?]) scope?]{In documents of that kind, and of the kinds that have it for a parent.}
-@defproc[#:link-target? #f (in-mode [name symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]{While that mode is on; with @tt{kind}, only in documents of that kind.}
-@defproc[#:link-target? #f (in-region [name symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]{In a region of a document, such as a code block.}
-@defproc[#:link-target? #f (in-document [number exact-positive-integer?]) scope?]{In one open document, by its number.}
+@defthing[everywhere scope?]{In every place.}
+@defproc[(in-kind [name symbol?]) scope?]{In documents of that kind, and of the kinds that have it for a parent.}
+@defproc[(in-mode [name symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]{While that mode is on; with @tt{kind}, only in documents of that kind.}
+@defproc[(in-region [name symbol?] [#:kind kind (or/c #f symbol?) #f]) scope?]{In a region of a document, such as a code block.}
+@defproc[(in-document [number exact-positive-integer?]) scope?]{In one open document, by its number.}
+
+@example|{
+(register! 'command 'shout
+           (make-command 'shout (lambda (context) (void)) #:title "Shout" #:help "Does nothing yet."))
+(define shout (invocation-template 'shout '()))
+(register! 'key-binding (key-chord "Mod+Alt+Shift+1") shout #:scope everywhere)
+(register! 'key-binding (key-chord "Mod+Alt+Shift+2") shout #:scope (in-kind 'markdown) #:doc "In notes.")
+(register! 'key-binding (key-chord "Mod+Alt+Shift+3") shout #:scope (in-mode 'drafting #:kind 'markdown))
+(register! 'key-binding (key-chord "Mod+Alt+Shift+4") shout #:scope (in-region 'code-block))
+(register! 'key-binding (key-chord "Mod+Alt+Shift+5") shout #:scope (in-document 1))
+}|
 
 @bold{Settings and kinds of document}
 
-@defproc[#:link-target? #f (make-setting-spec [name symbol?] [contract flat-contract?] [default any/c] [#:doc doc string?] [#:scopes scopes (listof symbol?)]) any/c]{
-A setting, for @tt{register!}. @tt{contract} says which values it may have, and @tt{doc} is what a person reads about it.
-@tt{scopes} are the levels it may be set at: @tt{region}, @tt{document}, @tt{mode}, @tt{kind}, @tt{folder} and @tt{everywhere}. Without it, all of them.}
+@defproc[(make-setting-spec [name symbol?] [contract flat-contract?] [default any/c] [#:doc doc string?] [#:scopes scopes (listof symbol?)]) any/c]{
+A setting, for @racket[register!]. @tt{contract} says which values it may have, and @tt{doc} is what a person reads about it.
+@tt{scopes} are the levels it may be set at: @tt{region}, @tt{document}, @tt{mode}, @tt{kind}, @tt{folder} and @racket[everywhere]. Without it, all of them.}
 
-@defproc[#:link-target? #f (make-text-kind [name symbol?] [#:doc doc string?] [#:parent parent symbol? 'text] [#:files files (listof string?) '()]
+
+@example|{
+(register! 'setting 'example.loud
+           (make-setting-spec 'example.loud boolean? #f #:doc "Whether Shout uses capitals."))
+}|
+@defproc[(make-text-kind [name symbol?] [#:doc doc string?] [#:parent parent symbol? 'text] [#:files files (listof string?) '()]
                                            [#:examples examples (listof string?) '()] [#:empty empty (or/c string? document?) ""]
                                            [#:decode decode (or/c #f (-> bytes? (or/c document? string?))) #f]
                                            [#:encode encode (or/c #f (-> document? (or/c #f bytes?) bytes?)) #f]
@@ -145,7 +186,11 @@ With @tt{decode} and @tt{encode}, which go together, the file is something else 
 file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.
 With @tt{read-only?} the document can be looked at and not changed.}
 
-@defproc[#:link-target? #f (make-document-kind [name symbol?]
+
+@example|{
+(register! 'document-kind 'log (make-text-kind 'log #:doc "What a program wrote down." #:files '("*.log") #:read-only? #t))
+}|
+@defproc[(make-document-kind [name symbol?]
            [#:empty empty any/c]
            [#:apply apply (-> any/c any/c (values any/c any/c))]
            [#:present present (-> any/c string?)]
@@ -169,95 +214,205 @@ A kind of document whose value is the part's own plain data. It has other argume
        both procedures may give a string that says why it cannot be done.}
  @item{With @tt{read-only?} the document can be looked at and not changed.}]}
 
-@defproc[#:link-target? #f (kind-value? [v any/c]) boolean?]{Whether @tt{v} is a value of a kind made with @tt{make-document-kind}.}
-@defproc[#:link-target? #f (kind-value-data [v kind-value?]) any/c]{The part's data in it.}
-@defproc[#:link-target? #f (kind-change [kind symbol?] [data any/c]) change?]{A change to such a document, to commit.}
+@defproc[(kind-value? [v any/c]) boolean?]{Whether @tt{v} is a value of a kind made with @racket[make-document-kind].}
+@defproc[(kind-value-data [v kind-value?]) any/c]{The part's data in it.}
+@defproc[(kind-change [kind symbol?] [data any/c]) change?]{A change to such a document, to commit.}
+
+@example[#:libraries '(rackmac/documents) #:runs 'count-more #:in "21" #:file "count"]|{
+(register! 'document-kind 'counter
+           (make-document-kind 'counter
+                               #:empty 0
+                               #:apply (lambda (change value) (values (+ value change) (- change)))
+                               #:present number->string
+                               #:encode (lambda (value) (string->bytes/utf-8 (number->string value)))
+                               #:decode (lambda (bytes) (string->number (bytes->string/utf-8 bytes)))
+                               #:doc "A number that goes up and down."
+                               #:files '("*.count")))
+(register! 'command 'count-more
+           (make-command 'count-more
+                         (lambda (context document)
+                           (define value (context-value context))
+                           (define now (call-service 'documents 'read document))
+                           (void (call-service 'documents 'commit-one document (snapshot-version now)
+                                               (kind-change 'counter (kind-value-data value)) (hasheq 'label "Double"))))
+                         #:title "Count More" #:help "Doubles the number."
+                         #:applies (lambda (context) (kind-value? (context-value context)))
+                         #:arguments (list (make-argument 'document document-handle-type)))
+           #:scope (in-kind 'counter))
+}|
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "commands"]{Commands}
+@declare-exporting[rackmac-kernel/part/language]
 
-@defproc[#:link-target? #f (make-command [name symbol?] [procedure procedure?] [#:title title string?] [#:help help string?]
+@defproc[(make-command [name symbol?] [procedure procedure?] [#:title title string?] [#:help help string?]
            [#:arguments arguments (listof argument?) '()] [#:applies applies (-> context? any/c) always]
            [#:repeatable? repeatable? boolean? #t] [#:open? open? boolean? #f]) command?]{
 A command. @tt{procedure} takes the context and then one value for each argument. @tt{title} is what menus and Find a Command show, and
 @tt{help} is a sentence about it. The command can be chosen only where @tt{applies} gives a true value. Another part may run it without asking when it is @tt{open?}.}
 
-@defproc[#:link-target? #f (make-argument [name symbol?] [type presentation-type?] [#:prompt prompt (or/c #f string?) #f] [#:default default (or/c #f (-> context? any/c)) #f]
+@defproc[(make-argument [name symbol?] [type presentation-type?] [#:prompt prompt (or/c #f string?) #f] [#:default default (or/c #f (-> context? any/c)) #f]
            [#:optional? optional? boolean? #f] [#:from-subject? from-subject? boolean? #f] [#:many? many? boolean? #f]) argument?]{
 Something the command needs. The person is asked with @tt{prompt} when it is not given. @tt{default} proposes an answer. With @tt{from-subject?} it is
 taken from what the person chose, when that fits. With @tt{many?} the value is a list.}
 
-@bold{Types for arguments:} @tt{text-type}, @tt{string-type}, @tt{number-type}, @tt{boolean-type}, @tt{symbol-type}, @tt{value-type}, @tt{document-handle-type},
-@tt{file-to-read-type}, @tt{file-to-write-type}, @tt{folder-to-read-type} and @tt{folder-to-write-type}. An argument of
-@tt{document-handle-type} is a handle that opens the document the command was run in, and nobody is asked for it. The value for one of the last four is a grant.
-The person chooses it in the system's dialog.
+@deftogether[(@defthing[text-type presentation-type?]
+              @defthing[string-type presentation-type?]
+              @defthing[number-type presentation-type?]
+              @defthing[boolean-type presentation-type?]
+              @defthing[symbol-type presentation-type?]
+              @defthing[value-type presentation-type?]
+              @defthing[document-handle-type presentation-type?]
+              @defthing[file-to-read-type presentation-type?]
+              @defthing[file-to-write-type presentation-type?]
+              @defthing[folder-to-read-type presentation-type?]
+              @defthing[folder-to-write-type presentation-type?])]{
+What an argument may be. One of @racket[document-handle-type] is a handle that opens the document the command was run in, and nobody is asked for it. The value for one of the last four is a grant.
+The person chooses it in the system's dialog.}
 
-@defproc[#:link-target? #f (invocation-template [command symbol?] [arguments list?]) any/c]{A command with its arguments, for a key.}
-@defproc[#:link-target? #f (key-chord [text string?]) any/c]{A key, such as @tt{"Mod+Shift+K"}. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere.}
+@example|{
+(define wants
+  (list (make-argument 'note text-type #:optional? #t) (make-argument 'names string-type #:many? #t)
+        (make-argument 'copies number-type #:default (lambda (context) 1)) (make-argument 'bold? boolean-type)
+        (make-argument 'style symbol-type) (make-argument 'thing value-type #:from-subject? #t)
+        (make-argument 'document document-handle-type)
+        (make-argument 'from file-to-read-type) (make-argument 'to file-to-write-type)
+        (make-argument 'source folder-to-read-type) (make-argument 'target folder-to-write-type)))
+(length wants)
+}|
+
+@defproc[(invocation-template [command symbol?] [arguments list?]) any/c]{A command with its arguments, for a key.}
+@defproc[(key-chord [text string?]) any/c]{A key, such as @tt{"Mod+Shift+K"}. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere.}
 
 @bold{What a command is told.} Its context answers these.
 
-@defproc[#:link-target? #f (context? [v any/c]) boolean?]{Whether @tt{v} is a context.}
-@defproc[#:link-target? #f (context-value [ctx context?]) any/c]{The value of the document it was run in. For a text this is a document of @tt{rackmac/text}.}
-@defproc[#:link-target? #f (context-selection [ctx context?]) (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
+@defproc[(context? [v any/c]) boolean?]{Whether @tt{v} is a context.}
+@defproc[(context-value [ctx context?]) any/c]{The value of the document it was run in. For a text this is a document of @tt{rackmac/text}.}
+@defproc[(context-selection [ctx context?]) (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer?))]{
 Where what is chosen begins and ends, the same twice when there is only a caret, and @tt{#f} without a text.}
-@defproc[#:link-target? #f (context-document [ctx context?]) (or/c #f exact-positive-integer?)]{
+@defproc[(context-document [ctx context?]) (or/c #f exact-positive-integer?)]{
 The number of the document it was run in, or @tt{#f}. With a number, the services need the part's own grant. To change the document without one, give the command an argument of @tt{document-handle-type}.}
-@defproc[#:link-target? #f (context-view [ctx context?]) any/c]{The view it was run in, or @tt{#f}.}
-@defproc[#:link-target? #f (context-subject [ctx context?]) any/c]{What the person had chosen for it to work on.}
-@defproc[#:link-target? #f (context-focus [ctx context?]) any/c]{
+@defproc[(context-view [ctx context?]) any/c]{The view it was run in, or @tt{#f}.}
+@defproc[(context-subject [ctx context?]) any/c]{What the person had chosen for it to work on.}
+@defproc[(context-focus [ctx context?]) any/c]{
 The value of the one thing in it that the person was at, such as the row of a panel that they clicked, or @tt{#f}.}
-@defproc[#:link-target? #f (context-source [ctx context?]) symbol?]{How it was started: @tt{key}, @tt{menu}, @tt{palette}, @tt{toolbar}, @tt{context-menu}, @tt{script}, @tt{replay} or @tt{follow-up}.}
-@defproc[#:link-target? #f (context-extend? [ctx context?]) boolean?]{Whether Shift was held.}
-@defproc[#:link-target? #f (context-caller [ctx context?]) symbol?]{Who had it run: @tt{person}, @tt{kernel} or the id of a part.}
-@defproc[#:link-target? #f (context-setting [ctx context?] [name symbol?]) any/c]{
+@defproc[(context-source [ctx context?]) symbol?]{How it was started: @tt{key}, @tt{menu}, @tt{palette}, @tt{toolbar}, @tt{context-menu}, @tt{script}, @tt{replay} or @tt{follow-up}.}
+@defproc[(context-extend? [ctx context?]) boolean?]{Whether Shift was held.}
+@defproc[(context-caller [ctx context?]) symbol?]{Who had it run: @tt{person}, @tt{kernel} or the id of a part.}
+@defproc[(context-setting [ctx context?] [name symbol?]) any/c]{
 A setting as it is there. For a setting that is not the part's own it needs @tt{(call (setting name))}.}
 
 @bold{Running other commands.} One of somebody else's has to be open, or the part needs @tt{(call (command name))}.
 
-@defproc[#:link-target? #f (run-named-command [name symbol?] [ctx context?] [argument any/c] ...) any]{Runs it inside the command that is running, and gives its result.}
-@defproc[#:link-target? #f (ask-for-command [name symbol?] [ctx context?] [argument any/c] ...) any]{
-Has it run after what is running now. This is how work that was started with @tt{start-work} brings its result into a document.}
-@defproc[#:link-target? #f (make-invocation [name symbol?] [ctx context?] [#:arguments arguments list? '()]) any/c]{A command to run next: what a command gives as its result to have another follow it.}
-@defthing[#:link-target? #f cancelled any/c]{Stands for an answer that the person did not give.}
-@defproc[#:link-target? #f (cancelled? [v any/c]) boolean?]{Whether @tt{v} is that.}
+@defproc[(run-named-command [name symbol?] [ctx context?] [argument any/c] ...) any]{Runs it inside the command that is running, and gives its result.}
+@defproc[(ask-for-command [name symbol?] [ctx context?] [argument any/c] ...) any]{
+Has it run after what is running now. This is how work that was started with @racket[start-work] brings its result into a document.}
+@defproc[(make-invocation [name symbol?] [ctx context?] [#:arguments arguments list? '()]) any/c]{A command to run next: what a command gives as its result to have another follow it.}
+@defthing[cancelled any/c]{Stands for an answer that the person did not give.}
+@defproc[(cancelled? [v any/c]) boolean?]{Whether @tt{v} is that.}
+
+@example[#:libraries '(rackmac/documents rackmac/text) #:runs 'say-where #:in "Here: "]|{
+(define (append-words document words)
+  (define now (call-service 'documents 'read document))
+  (define end (rope-length (document-text (snapshot-value now))))
+  (void (call-service 'documents 'commit-one document (snapshot-version now)
+                      (text-change (snapshot-value now) (list (list end end words)))
+                      (hasheq 'label "Append"))))
+(register! 'command 'append-words
+           (make-command 'append-words (lambda (context document words) (append-words document words))
+                         #:title "Append Words" #:help "Puts words at the end." #:open? #t
+                         #:arguments (list (make-argument 'document document-handle-type)
+                                           (make-argument 'words string-type #:prompt "Which words" #:default (lambda (context) "again")))))
+(register! 'command 'say-where
+           (make-command 'say-where
+                         (lambda (context document)
+                           (define told
+                             (list (context-selection context) (context-extend? context) (context-source context) (context-caller context)))
+                           (append-words document (format "~s" told))
+                           ;; the next command, when this one is done
+                           (make-invocation 'append-words context #:arguments (list document ".")))
+                         #:title "Say Where" #:help "Writes what a command is told."
+                         #:applies (lambda (context) (document? (context-value context)))
+                         #:arguments (list (make-argument 'document document-handle-type))))
+}|
+
+
+@example[#:libraries '(rackmac/documents rackmac/text) #:runs 'sign-as-set #:in "Done"]|{
+(register! 'setting 'example.sign (make-setting-spec 'example.sign string? "!" #:doc "What Sign puts at the end."))
+(register! 'command 'sign
+           (make-command 'sign
+                         (lambda (context document sign)
+                           (define now (call-service 'documents 'read document))
+                           (define end (rope-length (document-text (snapshot-value now))))
+                           (void (call-service 'documents 'commit-one document (snapshot-version now)
+                                               (text-change (snapshot-value now) (list (list end end sign))) (hasheq 'label "Sign"))))
+                         #:title "Sign" #:help "Ends the text with a sign."
+                         #:arguments (list (make-argument 'document document-handle-type) (make-argument 'sign string-type))))
+(register! 'command 'sign-as-set
+           (make-command 'sign-as-set
+                         (lambda (context document)
+                           (define sign (context-setting context 'example.sign))
+                           ;; what the person chose or was at, when that is a string
+                           (define chosen (or (context-focus context) (context-subject context)))
+                           (define given (if (string? chosen) chosen sign))
+                           ;; inside this command, so one Undo takes both back
+                           (if (string=? given "") cancelled (run-named-command 'sign context document given)))
+                         #:title "Sign as Set" #:help "Ends the text with the sign from Settings."
+                         #:applies context?
+                         #:arguments (list (make-argument 'document document-handle-type))))
+(cancelled? cancelled)
+;; nobody calls a part that is only starting
+(current-caller)
+}|
 
 @program["docs/guide/parts/brackets/main.rkt"]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "services"]{Services}
+@declare-exporting[rackmac-kernel/part/language]
 
 A @deftech{service} is a job that one part does for all of Rackmac and another part can take over.
 
-@defproc[#:link-target? #f (call-service [service symbol?] [operation symbol?] [argument any/c] ...) any]{
+@defproc[(call-service [service symbol?] [operation symbol?] [argument any/c] ...) any]{
 Asks a service. One that does only one thing is given that operation's name all the same, and does not look at it.
 It needs @tt{(call (service name))}, but for @tt{documents} and @tt{history}, whose table is below.}
 
-@defproc*[#:link-target? #f ([(provide-service! [service symbol?] [procedure procedure?]) any]
+@defproc*[([(provide-service! [service symbol?] [procedure procedure?]) any]
                              [(provide-service! [service symbol?] [#:operation procedure procedure?] ...) any])]{
 Offers to do the job: with one procedure, or with one for each operation, whose name is the keyword. The manifest has to say @tt{(provides (service name))}.
 The result is a grant for the value that the service keeps, or @tt{#f} for a service that keeps none.}
+
+
+@example[#:provides '(history)]|{
+(define (undo document) #f)
+(provide-service! 'history #:undo undo #:redo undo #:steps (lambda (document) '()))
+}|
+
+This is a part that provides a service in earnest, the one with Undo that comes with Rackmac. The parts for @tt{documents} and @tt{settings} are
+@tt{rackmac-parts/documents/main.rkt} and @tt{rackmac-parts/settings/main.rkt}.
+
+@program["rackmac-parts/history/main.rkt"]
 
 @bold{Services a part can provide.} An operation that takes longer than its time, in milliseconds, has failed.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Service" "What it is given, and what it gives" "Time")
-       (list @tt{picker} @elem{A @tt{picking} and a procedure to call with the answer: a @tt{candidate}, a string, or @tt{#f} for none. Gives a view} "200")
-       (list @tt{keys} @elem{A state and a list of @tt{key-row}. Gives a hash from a key's name, or @racket['other], to a @tt{key-step}} "100")
-       (list @tt{menus} @elem{@tt{menu-bar}: the @tt{menu-heading}s and everything @tt{offered}; gives a list of @tt{menu-section}. @tt{context-menu}: what is offered; gives a list of entries} "100")
-       (list @tt{toolbar} @elem{What is @tt{offered}. Gives a list of entries} "100")
-       (list @tt{status} @elem{A list of @tt{offered-segment}. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
-       (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @tt{panel-item}, each with the number of its heading, from 0, for a value} "200")
-       (list @tt{folders} @elem{A list of grants for folders and a procedure to call, from any thread, with a list of @tt{panel-item}} "200")
-       (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @tt{panel-request}; gives a view} "200")
-       (list @tt{editor} @elem{A @tt{pane}. Gives an @tt{element-view}. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
+       (list @tt{picker} @elem{A @racket[picking] and a procedure to call with the answer: a @racket[candidate], a string, or @tt{#f} for none. Gives a view} "200")
+       (list @tt{keys} @elem{A state and a list of @racket[key-row]. Gives a hash from a key's name, or @racket['other], to a @racket[key-step]} "100")
+       (list @tt{menus} @elem{@tt{menu-bar}: the @racket[menu-heading]s and everything @racket[offered]; gives a list of @racket[menu-section]. @tt{context-menu}: what is offered; gives a list of entries} "100")
+       (list @tt{toolbar} @elem{What is @racket[offered]. Gives a list of entries} "100")
+       (list @tt{status} @elem{A list of @racket[offered-segment]. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
+       (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @racket[panel-item], each with the number of its heading, from 0, for a value} "200")
+       (list @tt{folders} @elem{A list of grants for folders and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
+       (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @racket[panel-request]; gives a view} "200")
+       (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
        (list @tt{files} @elem{@tt{open}: a grant for a file; gives its bytes. @tt{save}: the grant and the bytes; returns when the file has them} "60000")
        (list @tt{documents} @elem{@tt{open}, @tt{close}, @tt{read}, @tt{commit}, @tt{commit-one}, @tt{since}, @tt{hand} and @tt{take-back}} "20")
        (list @tt{history} @elem{@tt{undo}, @tt{redo} and @tt{steps}} "20")
        (list @tt{settings} @elem{@tt{open}, @tt{text}, @tt{set}, @tt{remove}, @tt{lines}, @tt{problems}, @tt{hand} and @tt{resume}} "20"))]
 
-An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @racket['separator], or for menus also a @tt{menu-section}.
+An @deftech{entry} of a menu or the toolbar is the key of something that was offered, @racket['separator], or for menus also a @racket[menu-section].
 
 @bold{The operations of} @tt{documents}@bold{,} @tt{history} @bold{and} @tt{settings}
 
@@ -284,135 +439,246 @@ A document is named by its number or by a handle. A handle that opens the operat
 
 @bold{For a part that provides a service}
 
-@defproc[#:link-target? #f (current-caller) (or/c #f symbol?)]{Who is calling, by the id of its part, or @tt{#f} on a thread of the part's own.}
-@defproc[#:link-target? #f (caller-holds? [request list?]) boolean?]{Whether the caller was given that.}
-@defproc[#:link-target? #f (cell-ref [cell any/c]) any/c]{The value that the service keeps. It outlives the part, so another one can go on with it.}
-@defproc[#:link-target? #f (cell-swap! [cell any/c] [old any/c] [new any/c]) boolean?]{
+@defproc[(current-caller) (or/c #f symbol?)]{Who is calling, by the id of its part, or @tt{#f} on a thread of the part's own.}
+@defproc[(caller-holds? [request list?]) boolean?]{Whether the caller was given that.}
+@defproc[(cell-ref [cell any/c]) any/c]{The value that the service keeps. It outlives the part, so another one can go on with it.}
+@defproc[(cell-swap! [cell any/c] [old any/c] [new any/c]) boolean?]{
 Puts @tt{new} in its place when it is still @tt{old}, and otherwise gives @tt{#f}: then read it and try again.}
-@defproc[#:link-target? #f (make-document-handle [service symbol?] [value any/c] [operations (listof symbol?)]) document-handle?]{
+@defproc[(make-document-handle [service symbol?] [value any/c] [operations (listof symbol?)]) document-handle?]{
 A handle for one thing of a service that the part provides. Whoever has it may use these operations on it and learns nothing from it.}
-@defproc[#:link-target? #f (document-handle? [v any/c]) boolean?]{Whether @tt{v} is a handle.}
-@defproc[#:link-target? #f (document-handle-value [handle document-handle?]) any/c]{What it stands for. Only the provider of its service may ask.}
-@defproc[#:link-target? #f (document-handle-allows? [handle document-handle?] [operation symbol?]) boolean?]{Whether it opens that operation.}
-@defproc[#:link-target? #f (registered [kind symbol?] [number exact-positive-integer?] [document-kind symbol?]) list?]{
+@defproc[(document-handle? [v any/c]) boolean?]{Whether @tt{v} is a handle.}
+@defproc[(document-handle-value [handle document-handle?]) any/c]{What it stands for. Only the provider of its service may ask.}
+@defproc[(document-handle-allows? [handle document-handle?] [operation symbol?]) boolean?]{Whether it opens that operation.}
+@defproc[(registered [kind symbol?] [number exact-positive-integer?] [document-kind symbol?]) list?]{
 For the provider of @tt{documents}: the entries of @tt{change-filter} or @tt{change-listener} that apply to a document, oldest first.}
-@defproc[#:link-target? #f (call-registered [entry any/c] [otherwise any/c] [argument any/c] ...) any]{Calls one of those. When it fails, that is reported and the result is @tt{otherwise}.}
-@defproc[#:link-target? #f (call-origin) list?]{Who asked for the change that this call makes, the number of the command's run or @tt{#f}, and the time in milliseconds.}
-@defproc[#:link-target? #f (tell-settings! [lines list?]) list?]{
+@defproc[(call-registered [entry any/c] [otherwise any/c] [argument any/c] ...) any]{Calls one of those. When it fails, that is reported and the result is @tt{otherwise}.}
+@defproc[(call-origin) list?]{Who asked for the change that this call makes, the number of the command's run or @tt{#f}, and the time in milliseconds.}
+@defproc[(tell-settings! [lines list?]) list?]{
 For the provider of @tt{settings}: puts these lines in force, each a list of name, value, scope and line, and gives what is wrong with them.}
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "outside"]{Files, the network and other programs}
+@declare-exporting[rackmac-kernel/part/language]
 
 Each of these takes the grant for it first. It is refused when the grant is of another kind, was taken back, or belongs to a part that has ended.
 
-@defproc[#:link-target? #f (file-read [file grant?]) bytes?]{What is in the file. One that is larger than half the memory the part may use is refused.}
-@defproc[#:link-target? #f (file-write! [file grant?] [content bytes?]) any]{Writes the whole file. It always is the old one or the new one, never half of each. It needs a grant with @tt{read-write}.}
-@defproc[#:link-target? #f (file-facts [file grant?]) (or/c #f hash?)]{Its size in bytes, as @racket['size], and when it was changed, in seconds, as @racket['modified]. @tt{#f} when there is no such file.}
-@defproc[#:link-target? #f (file-trash! [file grant?]) void?]{Moves the file to the system's trash. It needs @tt{read-write}, and fails when there is no such file or the system has no trash for it.}
-@defproc[#:link-target? #f (file-delete! [file grant?]) any]{Deletes the file for good. It needs @tt{read-write}.}
-@defproc[#:link-target? #f (folder-list [folder grant?]) (listof (cons/c string? (or/c 'file 'folder)))]{What is in the folder.}
-@defproc[#:link-target? #f (folder-file [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{
+@defproc[(file-read [file grant?]) bytes?]{What is in the file. One that is larger than half the memory the part may use is refused.}
+@defproc[(file-write! [file grant?] [content bytes?]) any]{Writes the whole file. It always is the old one or the new one, never half of each. It needs a grant with @tt{read-write}.}
+@defproc[(file-facts [file grant?]) (or/c #f hash?)]{Its size in bytes, as @racket['size], and when it was changed, in seconds, as @racket['modified]. @tt{#f} when there is no such file.}
+@defproc[(file-trash! [file grant?]) void?]{Moves the file to the system's trash. It needs @tt{read-write}, and fails when there is no such file or the system has no trash for it.}
+@defproc[(file-delete! [file grant?]) any]{Deletes the file for good. It needs @tt{read-write}.}
+@defproc[(folder-list [folder grant?]) (listof (cons/c string? (or/c 'file 'folder)))]{What is in the folder.}
+@defproc[(folder-file [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{
 A grant for one file in the folder, which need not exist yet. It gives no more than the folder's own, and ends with it.}
-@defproc[#:link-target? #f (folder-subfolder [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{The same for a folder in it.}
-@defproc[#:link-target? #f (folder-make! [folder grant?]) any]{Makes the folder, and those above it, when it is not there. It needs @tt{read-write}.}
-@defproc[#:link-target? #f (folder-rename! [folder grant?] [from string?] [to string?]) any]{
+@defproc[(folder-subfolder [folder grant?] [path string?] [mode (or/c #f 'read 'read-write) #f]) grant?]{The same for a folder in it.}
+@defproc[(folder-make! [folder grant?]) any]{Makes the folder, and those above it, when it is not there. It needs @tt{read-write}.}
+@defproc[(folder-rename! [folder grant?] [from string?] [to string?]) any]{
 Gives a file in the folder another name, or another place in it. It needs @tt{read-write}, and is refused when the name is taken.}
-@defproc[#:link-target? #f (environment-read [variable grant?]) (or/c #f string?)]{The variable's value, or @tt{#f}.}
-@defproc[#:link-target? #f (open-with-system [g grant?] [what (or/c string? grant?)]) void?]{
+@defproc[(environment-read [variable grant?]) (or/c #f string?)]{The variable's value, or @tt{#f}.}
+@defproc[(open-with-system [g grant?] [what (or/c string? grant?)]) void?]{
 Opens an @tt{http}, @tt{https} or @tt{mailto} link, or a file for which the part has a grant, in the program that the system uses for it. It refuses a file that would run.}
 
-The next three may take long. They are refused in a command itself: use them in @tt{start-work}, and @tt{ask-for-command} when they are done.
+@example[#:needs '((folder "~/" read-write) (environment "HOME") (open-with-system))]|{
+(define notes (hash-ref grants '(folder "~/" read-write)))
+(folder-list notes)
+(define todo (folder-file notes "todo.md" 'read))
+(file-read todo)
+(define draft (folder-file notes "drafts/letter.txt"))
+(folder-make! (folder-subfolder notes "drafts"))
+(void (file-write! draft #"Dear Jo,"))
+(hash-ref (file-facts draft) 'size)
+(void (folder-rename! notes "drafts/letter.txt" "letter.txt"))
+(folder-list notes)
+(void (file-delete! (folder-file notes "letter.txt")))
+(file-facts draft)
+(void (file-write! draft #"Dear Jo,"))
+(file-trash! draft)
+(string? (environment-read (hash-ref grants '(environment "HOME"))))
+(open-with-system (hash-ref grants '(open-with-system)) "https://www.example.org/")
+}|
 
-@defproc[#:link-target? #f (network-connect [g grant?] [#:tls? tls? boolean? #t]) (values input-port? output-port?)]{
+The next three may take long. They are refused in a command itself: use them in @racket[start-work], and @racket[ask-for-command] when they are done.
+
+@defproc[(network-connect [g grant?] [#:tls? tls? boolean? #t]) (values input-port? output-port?)]{
 Connects, and gives a port to read from and one to write to. With @tt{tls?} the host has to prove its name. After 30 seconds without an answer it fails.}
-@defproc[#:link-target? #f (program-run [g grant?] [arguments (listof string?)] [#:input input bytes? #""] [#:in folder (or/c #f grant?) #f]
+@defproc[(program-run [g grant?] [arguments (listof string?)] [#:input input bytes? #""] [#:in folder (or/c #f grant?) #f]
            [#:within-ms ms (and/c real? positive?) 60000]) (values exact-integer? bytes? bytes?)]{
 Runs the program, and gives its exit code, what it wrote, and what it wrote as errors. No shell reads the arguments. @tt{folder} is a grant for the folder it starts in.
 It is ended when its time is over, and fails when it writes more than 16 MB.}
-@defproc[#:link-target? #f (clipboard-text [g grant?]) (or/c #f string?)]{The clipboard's text, or @tt{#f} when it has none. It fails after 5 seconds without an answer.}
+@defproc[(clipboard-text [g grant?]) (or/c #f string?)]{The clipboard's text, or @tt{#f} when it has none. It fails after 5 seconds without an answer.}
 
+@program["docs/guide/parts/quotation/main.rkt"]
+
+
+@example[#:needs '((program "/bin/cat") (network "localhost" 1))]|{
+(define said (box #f))
+(define work
+  (start-work
+   (lambda ()
+     (define-values (code out errors) (program-run (hash-ref grants '(program "/bin/cat")) '() #:input #"hello"))
+     (set-box! said (list code out errors)))))
+(void (sync work))
+(unbox said)
+
+;; nothing answers there
+(define (page)
+  (define-values (in out) (network-connect (hash-ref grants '(network "localhost" 1)) #:tls? #f))
+  (write-string "GET / HTTP/1.0\r\n\r\n" out)
+  (close-output-port out)
+  (read-line in))
+(void (sync (start-work (lambda () (set-box! said (with-handlers ([exn:fail? (lambda (e) "no answer")]) (page)))))))
+(unbox said)
+}|
 @program["docs/guide/parts/signature/main.rkt"]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "text"]{rackmac/text}
+@declare-exporting[rackmac-kernel/part/text]
 
 A document that is a text has the text itself, a @deftech{rope}, and properties of places in it. Positions are counted in characters from 0, and lines from 1.
 
-@defproc[#:link-target? #f (document? [v any/c]) boolean?]{Whether @tt{v} is such a document.}
-@defproc[#:link-target? #f (document-text [d document?]) rope?]{Its text.}
-@defproc[#:link-target? #f (document-properties [d document?]) property-set?]{Its properties.}
-@defproc[#:link-target? #f (make-document [text rope?] [settings (listof list?) '()]) document?]{A document. Each of @tt{settings} is a list of from, to, key and value.}
-@defproc[#:link-target? #f (text-change [d document?] [edits (listof list?)] [#:set set (listof list?) '()] [#:remove remove (listof list?) '()]) document-change?]{
+@defproc[(document? [v any/c]) boolean?]{Whether @tt{v} is such a document.}
+@defproc[(document-text [d document?]) rope?]{Its text.}
+@defproc[(rope? [v any/c]) boolean?]{Whether @tt{v} is a rope.}
+@defproc[(property-set? [v any/c]) boolean?]{Whether @tt{v} is a set of properties.}
+@defproc[(change? [v any/c]) boolean?]{Whether @tt{v} is a change of any kind of document.}
+@defproc[(document-properties [d document?]) property-set?]{Its properties.}
+@defproc[(make-document [text rope?] [settings (listof list?) '()]) document?]{A document. Each of @tt{settings} is a list of from, to, key and value.}
+@defproc[(text-change [d document?] [edits (listof list?)] [#:set set (listof list?) '()] [#:remove remove (listof list?) '()]) document-change?]{
 A change to @tt{d}. Each edit is a list of from, to and the new text, with the positions of @tt{d} as it is, and no two overlap.
 @tt{set} is a list of from, to, key and value, and @tt{remove} one of from, to and key, both with the positions of the text after the edits. Values are plain data.}
-@defproc[#:link-target? #f (document-change? [v any/c]) boolean?]{Whether @tt{v} is a change to such a document.}
-@defproc[#:link-target? #f (document-change-edits [c document-change?]) (listof list?)]{Its edits, as @tt{text-change} takes them.}
-@defproc[#:link-target? #f (change-places [c document-change?]) (listof pair?)]{Where it changes something, each as from and to.}
-@defproc[#:link-target? #f (plain-data? [v any/c]) boolean?]{
+@defproc[(document-change? [v any/c]) boolean?]{Whether @tt{v} is a change to such a document.}
+@defproc[(document-change-edits [c document-change?]) (listof list?)]{Its edits, as @racket[text-change] takes them.}
+@defproc[(change-places [c document-change?]) (listof pair?)]{Where it changes something, each as from and to.}
+@defproc[(plain-data? [v any/c]) boolean?]{
 Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, booleans, keywords, and strings, bytes, lists, vectors and hashes that cannot be changed.}
+
+@example[#:libraries '(rackmac/text)]|{
+(define letter (make-document (string->rope "Dear Jo,\nhello") '((0 4 bold #t))))
+(document? letter)
+(rope->string (document-text letter))
+(property-set->list (document-properties letter))
+(define change (text-change letter '((5 7 "Sam")) #:set '((9 14 italic #t)) #:remove '((0 4 bold))))
+(document-change? change)
+(document-change-edits change)
+(change-places change)
+(define-values (new back) (change-apply change letter))
+(rope->string (document-text new))
+(rope-line-string (document-text new) 2)
+(plain-data? '(1 "two" three))
+}|
 
 These are Rally's, unchanged. Its manual for text, @tt{rally/rally-text/scribblings}, says what each takes and gives.
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "For" "Names")
-       (list "changes of any kind" @tt{change? change-apply change-rebase change-empty?})
-       (list "ropes" @tt{rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-ref-string})
+       (list "changes of any kind" @tt{change-apply change-rebase change-empty?})
+       (list "ropes" @tt{empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-ref-string})
        (list "lines of a rope" @tt{rope-line-count rope-offset->line rope-line->offset rope-line-end rope-line-string})
-       (list "properties" @tt{property-set? empty-property-set property-set-at property-set-in property-set->list property-set-count})
+       (list "properties" @tt{empty-property-set property-set-at property-set-in property-set->list property-set-count})
        (list "a table" @tt{text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref})
        (list "its rows" @tt{text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells})
        (list "its cells" @tt{text-table-cell? text-table-cell-row text-table-cell-column text-table-cell-row-span text-table-cell-column-span text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties}))]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "documents"]{rackmac/documents}
+@declare-exporting[rackmac-kernel/part/documents]
 
 What the service @tt{documents} speaks in.
 
-@defstruct*[#:link-target? #f snapshot ([document exact-positive-integer?] [kind symbol?] [version exact-nonnegative-integer?] [value any/c])]{A document as it was at one moment.}
-@defstruct*[#:link-target? #f edit ([document any/c] [base exact-nonnegative-integer?] [change change?] [note hash?])]{
+@defstruct*[snapshot ([document exact-positive-integer?] [kind symbol?] [version exact-nonnegative-integer?] [value any/c])]{A document as it was at one moment.}
+@defstruct*[edit ([document any/c] [base exact-nonnegative-integer?] [change change?] [note hash?])]{
 A change to make, for the document at version @tt{base}. @tt{note} is an immutable hash with any of these: @racket['label], a string for the Undo menu; @racket['purpose], which is
 @racket['edit], @racket['undo], @racket['redo] or, for a change that is no step of undo, @racket['background]; @racket['typing?], whether it may join the typing before it; and @racket['new-step?], whether typing begins a step all the same, as the first after a save does.}
-@defstruct*[#:link-target? #f commit ([document exact-positive-integer?] [version exact-nonnegative-integer?] [change any/c] [inverse any/c] [before any/c] [after any/c]
+@defstruct*[commit ([document exact-positive-integer?] [version exact-nonnegative-integer?] [change any/c] [inverse any/c] [before any/c] [after any/c]
                                       [note hash?] [by (or/c #f symbol?)] [run (or/c #f exact-integer?)] [time real?])]{
 A change that was made. @tt{version} is the document's after it, @tt{inverse} takes it back, and @tt{before} and @tt{after} are the values. @tt{by} is the part that asked.
 The last commit of a document is its closing, which has no change and no value after it.}
-@defstruct*[#:link-target? #f record ([kind symbol?] [value any/c] [version exact-nonnegative-integer?] [log list?] [logged exact-nonnegative-integer?])]{
+
+@example[#:libraries '(rackmac/documents rackmac/text) #:needs '((documents change))]|{
+(define note (call-service 'documents 'open 'text (make-document (string->rope "one"))))
+(define first-look (call-service 'documents 'read note))
+(list (snapshot-kind first-look) (snapshot-version first-look))
+(define end (text-change (snapshot-value first-look) '((3 3 " two"))))
+(void (call-service 'documents 'commit (list (edit note 0 end (hasheq 'label "Add")))))
+(define made (call-service 'documents 'since note 0))
+(for/list ([c (in-list made)]) (list (commit-version c) (hash-ref (commit-note c) 'label) (rope->string (document-text (commit-after c)))))
+(void (call-service 'documents 'close note))
+}|
+@defstruct*[record ([kind symbol?] [value any/c] [version exact-nonnegative-integer?] [log list?] [logged exact-nonnegative-integer?])]{
 What the provider of @tt{documents} keeps for each open document. @tt{log} has its newest commits, newest first.}
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "undo"]{rackmac/undo}
+@declare-exporting[rackmac-kernel/part/undo]
 
-For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{history?}, @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
+For a part that provides @tt{history}. But for @tt{past} the names are Rally's: @tt{empty-history}, @tt{history-record}, @tt{history-map}, @tt{history-undo}, @tt{history-redo},
 @tt{history-can-undo?}, @tt{history-can-redo?}, @tt{history-undo-step}, @tt{history-redo-step}, @tt{history-current}, @tt{history-steps}, @tt{history-node-label}, @tt{history-node-time} and
 @tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @racket['person].
 
-@defstruct*[#:link-target? #f past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c])]{
+@defproc[(history? [v any/c]) boolean?]{Whether @tt{v} is a history.}
+@defstruct*[past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c])]{
 What is kept for each document: the version up to which it is recorded, its history, what the last step is grouped by, and the commit that made that step, or @tt{#f}.}
+
+@example[#:libraries '(rackmac/undo)]|{
+(define nothing-yet (past 0 empty-history #f #f))
+(past-version nothing-yet)
+(history-can-undo? (past-history nothing-yet))
+}|
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "data"]{rackmac/data}
+@declare-exporting[rackmac-kernel/part/data]
 
 For a file that holds one list of plain data, such as @tt{part.rktd}, when a part changes one element and leaves the rest as it was written.
 
-@defproc[#:link-target? #f (data? [v any/c]) boolean?]{Whether @tt{v} is a symbol, string, number, boolean or keyword, or a list of such.}
-@defproc[#:link-target? #f (read-elements [text string?]) (listof list?)]{
+@defproc[(data? [v any/c]) boolean?]{Whether @tt{v} is a symbol, string, number, boolean or keyword, or a list of such.}
+@defproc[(read-elements [text string?]) (listof list?)]{
 Reads the list. For each element it gives a list of the element, where it begins and ends in the text, in characters from 0, and its line, from 1.
 It fails when the text is not one list of plain data, or is larger than 64 KB.}
 
+@example[#:libraries '(rackmac/data)]|{
+(read-elements "(part 1\n (id tally))")
+(data? '(id tally))
+(data? car)
+}|
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "views"]{rackmac/views}
+@declare-exporting[rackmac-elements/views]
 
 A view described as data. A part needs no grant for it.
 
-@defproc[#:link-target? #f (described-view [title string?] [describe (-> description?)] [#:on-event on-event (-> view-event? any) void]) described-view?]{
-A view. @tt{describe} gives what it shows. It is asked when the view is first shown, after each event, and after @tt{view-changed!}.
+@defproc[(described-view [title string?] [describe (-> description?)] [#:on-event on-event (-> view-event? any) void]) described-view?]{
+A view. @tt{describe} gives what it shows. It is asked when the view is first shown, after each event, and after @racket[view-changed!].
 @tt{on-event} is told what the person did. Neither runs on the window's thread. When @tt{describe} fails, the view stays as it was.}
-@defproc[#:link-target? #f (described-view? [v any/c]) boolean?]{Whether @tt{v} is one.}
-@defproc[#:link-target? #f (view-changed! [view described-view?]) any]{Has the view described again.}
-@defproc[#:link-target? #f (drag-description [#:text text (or/c #f string?) #f] [#:html html (or/c #f string?) #f] [#:value value plain-data? #f]
+@defproc[(described-view? [v any/c]) boolean?]{Whether @tt{v} is one.}
+@defproc[(view-changed! [view described-view?]) any]{Has the view described again.}
+@defproc[(drag-description [#:text text (or/c #f string?) #f] [#:html html (or/c #f string?) #f] [#:value value plain-data? #f]
            [#:actions actions (listof (or/c 'move 'copy)) '(move copy)] [#:on-end on-end (or/c #f symbol?) #f]) any/c]{
 What a row or a control gives when it is dragged. It is Rally's, without files.}
+
+
+@example[#:libraries '(rackmac/views rackmac/shell)]|{
+(define count 0)
+(define counter
+  (described-view "Counter"
+                  (lambda ()
+                    (column/data (text/data (format "~a" count) #:drag (drag-description #:text "a count"))
+                                 (button/data "More" #:action 'more)))
+                  #:on-event (lambda (event) (when (eq? (view-event-id event) 'more) (set! count (add1 count))))))
+(described-view? counter)
+(register! 'panel 'counter (panel "Counter" 'right counter))
+;; it changed for another reason than an event
+(set! count 10)
+(void (view-changed! counter))
+}|
+@defproc[(description? [v any/c]) boolean?]{Whether @tt{v} describes a view, as what @tt{column/data} and the others below give.}
+@deftogether[(@defproc[(view-event? [v any/c]) boolean?]
+              @defproc[(view-event-id [event view-event?]) symbol?]
+              @defproc[(view-event-key [event view-event?]) any/c]
+              @defproc[(view-event-value [event view-event?]) any/c])]{
+What a person did in a view: the symbol that its description gave for it, the key of the element, and what was typed or chosen, if anything.}
 
 @bold{What a view is made of.} Each has the keywords of Rally's element of that name whose values are data. For what the person does, a keyword such as @tt{#:action} or @tt{#:on-change} takes a symbol,
 and a @tt{view-event} comes back with that symbol as @tt{view-event-id}, the element's @tt{view-event-key}, and @tt{view-event-value}.
@@ -421,109 +687,237 @@ and a @tt{view-event} comes back with that symbol as @tt{view-event-id}, the ele
  (list (bold-row "For" "Names")
        (list "places" @tt{row/data column/data form/data})
        (list "controls" @tt{text/data button/data field/data list/data table/data})
-       (list "rows and actions" @tt{item action-data})
-       (list "a text to edit" @tt{editor/data shared-text shared-text-string shared-text-version shared-text-held shared-text-take shared-text-change text-edited text-selected})
-       (list "a grid of cells" @tt{grid/data cell-data cells-edited})
-       (list "dragging" @tt{drag-description row-drag-description drop-description dropped}))]
+       (list "rows" @tt{item item? item-key item-label item-text item-cells item-detail item-icon item-children item-enabled? item-presents})
+       (list "actions" @tt{action-data action-data? action-data-id action-data-title action-data-keys action-data-icon action-data-enabled? action-data-checked?})
+       (list "a text to edit" @tt{editor/data shared-text shared-text? shared-text-string shared-text-version shared-text-held shared-text-take shared-text-change})
+       (list "what is done in it" @tt{text-edited text-edited? text-edited-number text-edited-version text-edited-replacements text-selected text-selected? text-selected-number text-selected-version text-selected-from text-selected-to})
+       (list "a grid of cells" @tt{grid/data cell-data cell-data? cell-data-text cell-data-kind cell-data-align cell-data-style cell-data-editable? cells-edited cells-edited? cells-edited-number cells-edited-version cells-edited-edits})
+       (list "dragging" @tt{drag-description? row-drag-description row-drag-description? drop-description drop-description? dropped dropped? dropped-form dropped-value dropped-row dropped-place dropped-action})
+       (list "any of them" @tt{description description-kind description-key description-properties description-children}))]
 
 Rally's manual, @tt{rally/rally/scribblings/rally.scrbl}, says what each takes. @tt{docs/ELEMENTS.md} has a whole view as an example.
 
 @bold{Keys.} A part with @tt{(observe-input)} registers a procedure under the kind @tt{input-observer}. It is called with each key after it was pressed, and can neither take it nor change it.
 
-@defproc[#:link-target? #f (key-press? [v any/c]) boolean?]{Whether @tt{v} is a key that was pressed.}
-@defproc[#:link-target? #f (key-press-type [k key-press?]) (or/c 'key-down 'key-up)]{Whether it went down or up.}
-@defproc[#:link-target? #f (key-press-key [k key-press?]) (or/c char? symbol?)]{Which key, such as @tt{#\a} or @racket['return].}
-@defproc[#:link-target? #f (key-press-mods [k key-press?]) (listof symbol?)]{What was held: any of @tt{shift}, @tt{control}, @tt{alt} and @tt{meta}.}
+@defproc[(key-press? [v any/c]) boolean?]{Whether @tt{v} is a key that was pressed.}
+@defproc[(key-press-type [k key-press?]) (or/c 'key-down 'key-up)]{Whether it went down or up.}
+@defproc[(key-press-key [k key-press?]) (or/c char? symbol?)]{Which key, such as @tt{#\a} or @racket['return].}
+@defproc[(key-press-mods [k key-press?]) (listof symbol?)]{What was held: any of @tt{shift}, @tt{control}, @tt{alt} and @tt{meta}.}
 
+
+@example[#:libraries '(rackmac/views) #:needs '((observe-input))]|{
+(define returns 0)
+(register! 'input-observer 'count-returns
+           (lambda (key)
+             (when (and (key-press? key) (eq? (key-press-type key) 'key-down) (eqv? (key-press-key key) 'return) (null? (key-press-mods key)))
+               (set! returns (add1 returns)))))
+}|
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "elements"]{rackmac/elements and rackmac/editor}
+@declare-exporting[rackmac-elements/elements]
 
 Rally's own elements and its text editor, for a part with @tt{(view elements)}.
 
-@defproc[#:link-target? #f (element-view [title string?] [build (-> element?)]) element-view?]{
+@defproc[(element-view [title string?] [build (-> element?)]) element-view?]{
 A view made of elements. @tt{build} runs on the window's thread each time the view is put in a window. Everything it makes is changed on that thread alone:
-from a command or from @tt{start-work}, use @tt{signal-post!} or @tt{call-soon}.}
-@defproc[#:link-target? #f (element-view? [v any/c]) boolean?]{Whether @tt{v} is one.}
+from a command or from @racket[start-work], use @tt{signal-post!} or @tt{call-soon}.}
+@defproc[(element-view? [v any/c]) boolean?]{Whether @tt{v} is one.}
 
-The other names are Rally's. @tt{docs/ELEMENTS.md}, section 5, says which are left out and why. These differ from Rally's:
+@bold{What differs from Rally's}
 
-@tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
- (list (bold-row "Name" "For a part")
-       (list @tt{read-picture} "takes the picture's bytes, and no path")
-       (list @tt{drag-data} "takes no files")
-       (list @tt{request-drag-data} "gives no files"))]
+@defproc[(read-picture [content bytes?] [#:scale scale (and/c real? positive?) 1]) any/c]{
+The picture in these bytes, or @racket[#f] when they are no PNG, JPEG, GIF or BMP. It takes no path: a part reads a file with @racket[file-read].}
+@defproc[(drag-data [#:text text (or/c #f string?) #f] [#:clip clip (or/c #f clip?) #f] [#:value value any/c #f]) drag-data?]{
+What is dragged, for @tt{drag}, in at least one of these forms. It takes no files.}
+@defproc[(request-drag-data [data drag-data?] [wanted (listof symbol?)] [on-answer (-> (or/c #f symbol?) any/c any)]) any]{
+Asks for the first of @tt{wanted} that can be had of what was dropped. @tt{on-answer} is called with the form and its value, or with @racket[#f] twice. The form @racket['files] is refused.}
+
+
+@example[#:libraries '(rackmac/elements rackmac/shell) #:needs '((view elements))]|{
+(define clock
+  (element-view "Clock" (lambda () (text (signal-map (lambda (seconds) (format "~a s" seconds)) (signal 0))))))
+(element-view? clock)
+(register! 'panel 'clock (panel "Clock" 'right clock))
+(define data (drag-data #:text "hello"))
+(drag-data? data)
+(with-handlers ([exn:fail? exn-message]) (drag-data #:files '("~/todo.md")))
+(with-handlers ([exn:fail? exn-message]) (read-picture "~/todo.md"))
+(define target
+  (drop-target #:over (lambda (event) 'copy)
+               #:on-drop (lambda (event action) (request-drag-data (drop-event-data event) '(text) (lambda (form given) (void))))))
+(drop-target? target)
+}|
+@bold{What is Rally's.} Its manual, @tt{rally/rally/scribblings/rally.scrbl}, says what each of these takes and gives. @tt{docs/ELEMENTS.md}, section 5, says which names of
+Rally's are left out, and why.
+
+@passed-on["rackmac/elements" "../../rackmac-elements/elements.rkt"]
+@passed-on["rackmac/editor" "../../rackmac-elements/editor.rkt"]
 
 @program["docs/guide/parts/task-list/main.rkt"]
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "shell"]{rackmac/shell}
+@declare-exporting[rackmac-shell/entries]
 
 What a part adds to the window with, and what the services of the window are given and give.
 
 @bold{For the window.} Things with the same @tt{group} stand together, and @tt{order} says which comes first.
 
-@defproc[#:link-target? #f (panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
+@defproc[(panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
            [#:type type (or/c #f symbol?) #f] [#:current current (or/c #f (-> context? any/c)) #f] [#:activate-on activate-on (or/c 'double 'click) 'double]
            [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"]) panel?]{
 Something beside the documents, which the View menu lists. @tt{content} is a view, or a procedure whose value has the rows for its parts. The procedure is asked after each change while the panel shows, with the
 context of the document in front. The options are for rows: @tt{type} is the presentation type whose default command opens one, and the part has to be one that may run it; @tt{current} gives the value whose row is the current one;
-@tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; and @tt{empty} is what shows when there are none.
-The readers are @tt{panel?}, @tt{panel-title}, @tt{panel-place}, @tt{panel-content}, @tt{panel-type}, @tt{panel-current}, @tt{panel-activate-on}, @tt{panel-columns} and @tt{panel-empty}.}
-@defstruct*[#:link-target? #f menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
-@defstruct*[#:link-target? #f menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
+@tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; and @tt{empty} is what shows when there are none.}
+@deftogether[(@defproc[(panel? [v any/c]) boolean?]
+              @defproc[(panel-title [p panel?]) string?]
+              @defproc[(panel-place [p panel?]) (or/c 'sidebar 'right 'bottom)]
+              @defproc[(panel-content [p panel?]) (or/c view? procedure?)]
+              @defproc[(panel-type [p panel?]) (or/c #f symbol? procedure?)]
+              @defproc[(panel-current [p panel?]) (or/c #f procedure?)]
+              @defproc[(panel-activate-on [p panel?]) (or/c 'double 'click)]
+              @defproc[(panel-columns [p panel?]) (or/c #f (listof list?))]
+              @defproc[(panel-empty [p panel?]) string?])]{What a panel was made with.}
+@defstruct*[menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
+@defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.}
-@defstruct*[#:link-target? #f toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
-@defstruct*[#:link-target? #f status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
+@defstruct*[toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
+@defstruct*[status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
-@defstruct*[#:link-target? #f settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
+@defstruct*[settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
 A line in Settings for the setting of the same name. It is offered for one kind of document too, unless the setting's scopes are only @racket['everywhere]. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
-@defstruct*[#:link-target? #f document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
+@defstruct*[document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
 A link in a text: where it stands, where it leads as it is written there, and the words that show for it. Rackmac decides whether it may open.}
-@defstruct*[#:link-target? #f margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c string? #f)])]{
+@defstruct*[(command-link document-link) ([command symbol?] [arguments list?])]{
+A link that runs a command of the part that found it. @tt{target} is what a pointer that rests on it is told.}
+@defstruct*[(pressed-link command-link) ()]{One that a click without a key presses, such as the box of a task. The pointer is told nothing about it.}
+@defstruct*[margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c string? #f)])]{
 Something said about a place in a document, such as a comment. @tt{title} is who said it, or which note it is, and @tt{name} what your part knows it by.
 A command with an argument of the type @tt{margin-note-type} that comes from the subject is offered for a row of the panel Comments.}
 
+@defthing[margin-note-type presentation-type?]{The type of a @racket[margin-note], for an argument.}
+@defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
+                           [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]{
+What an entry of @tt{document-view} is given, for the window's thread. @tt{value} and @tt{derived} are signals of the document's value and of what was worked out from it.
+Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands!} takes the commands that the view does itself while it has the keyboard, by name. @tt{attach!} is given each
+element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.}
+
+@example[#:libraries '(rackmac/shell rackmac/text)]|{
+(register! 'command 'sort-lines
+           (make-command 'sort-lines (lambda (context) (void)) #:title "Sort Lines" #:help "Puts the chosen lines in order."))
+(register! 'setting 'example.sort (make-setting-spec 'example.sort symbol? 'up #:doc "Which way lines are sorted."))
+(register! 'menu 'example (menu-title "E&xample" 90))
+(register! 'menu-item 'sort-lines (menu-item 'sort-lines 'example 30 10))
+(register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
+(register! 'status-segment 'sorted (status-segment (lambda (context) "Sorted") 'sort-lines 50))
+(register! 'settings-item 'example.sort
+           (settings-item "Sort lines" "Which way the lines go." "Example" 10 '(choice (up . "Up") (down . "Down"))))
+(define (long-lines context)
+  (list (panel-item 1 '("The first line" "120") #f '() #f)))
+(define lines (panel "Long Lines" 'bottom long-lines #:columns '(("Line" #f) ("Length" 80)) #:empty "No line is long"))
+(register! 'panel 'long-lines lines)
+(panel? lines)
+(list (panel-title lines) (panel-place lines) (panel-empty lines) (panel-activate-on lines) (panel-columns lines))
+(list (panel-type lines) (panel-current lines) (procedure? (panel-content lines)))
+(define (headings record)
+  (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
+(register! 'text-outline 'log headings #:scope (in-kind 'log))
+(define (links record position)
+  (document-link 0 4 "https://www.example.org/" "here"))
+(register! 'text-links 'log links #:scope (in-kind 'log))
+(define opens-it (command-link 0 4 "What came with it" "letter.pdf" 'sort-lines '()))
+(define box (pressed-link 0 3 "" "[ ]" 'sort-lines '()))
+(map document-link-words (list opens-it box))
+(define remark (margin-note "A. Doe" "Is this so?" 12 "comment 1"))
+(margin-note-words remark)
+}|
+
 @bold{For the services}
 
-@defstruct*[#:link-target? #f candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]{
+@defstruct*[candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]{
 Something to pick. @tt{detail} is a few words beside it, and @tt{help} a sentence shown while it is chosen.}
-@defstruct*[#:link-target? #f pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
+@defstruct*[pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
                                             [initial string?])]{
 What the picker is asked. @tt{problem} is what was wrong with the answer before. With @tt{typed?}, what is typed is an answer too. @tt{initial} is what the field has at first.}
-@defstruct*[#:link-target? #f (picking pick-request) ([find (-> string? (listof candidate?))] [at! (-> (or/c #f candidate?) any)])]{
-What the picker is given: a @tt{pick-request} with two procedures. @tt{find} gives the candidates that go with what is typed, the best first. Call @tt{at!} with the
+@defstruct*[(picking pick-request) ([find (-> string? (listof candidate?))] [at! (-> (or/c #f candidate?) any)])]{
+What the picker is given: a @racket[pick-request] with two procedures. @tt{find} gives the candidates that go with what is typed, the best first. Call @tt{at!} with the
 candidate that is highlighted, or @tt{#f}, and a right click there offers the commands that take what it stands for.}
-@defstruct*[#:link-target? #f matcher ([title string?] [rank (-> string? (listof string?) (listof (or/c #f real?)))])]{
+@defstruct*[matcher ([title string?] [rank (-> string? (listof string?) (listof (or/c #f real?)))])]{
 A way to match what is typed with what can be picked, which the person chooses in Settings by its title. @tt{rank} is given what is typed and all the titles. It gives a
 number for each, the best the highest, or @tt{#f} for one that does not match. If it fails, Rackmac's own way is used.}
-@defstruct*[#:link-target? #f key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]{A key, or several in a row, and the title of the command they run. @tt{shown} is how this system writes them.}
-@defstruct*[#:link-target? #f key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]{
+@defstruct*[key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]{A key, or several in a row, and the title of the command they run. @tt{shown} is how this system writes them.}
+@defstruct*[key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]{
 What a key does: the state after it, the keys of the row that is run or @tt{#f}, and what the status line says then.}
-@defstruct*[#:link-target? #f menu-heading ([name symbol?] [title string?])]{A menu of the menu bar.}
-@defstruct*[#:link-target? #f offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)] [group real?])]{
+@defstruct*[menu-heading ([name symbol?] [title string?])]{A menu of the menu bar.}
+@defstruct*[offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)] [group real?])]{
 Something for a menu or the toolbar. @tt{menu} is the one it asks to be in. Those with the same @tt{group} belong together.}
-@defstruct*[#:link-target? #f offered-segment ([name symbol?] [clicks? boolean?])]{
+
+@example[#:libraries '(rackmac/shell) #:provides '(menus keys status session)]|{
+(define (by-menu headings things)
+  (for/list ([h (in-list headings)])
+    (menu-section (menu-heading-title h)
+                  (for/list ([o (in-list things)] #:when (eq? (offered-menu o) (menu-heading-name h))) (offered-key o)))))
+(by-menu (list (menu-heading 'file "&File")) (list (offered 1 'command 'save "Save" 'file 10)))
+(provide-service! 'menus #:menu-bar by-menu #:context-menu (lambda (things) (map offered-key things)))
+
+(define (keys state rows)
+  (for/hash ([r (in-list rows)] #:when (null? (cdr (key-row-keys r))))
+    (values (car (key-row-keys r)) (key-step #f (key-row-keys r) #f))))
+(hash-count (keys #f (list (key-row '("Mod+S") '("⌘S") "Save"))))
+(provide-service! 'keys keys)
+
+(define (status segments) (map offered-segment-name segments))
+(status (list (offered-segment 'message #f) (offered-segment 'words #t)))
+(provide-service! 'status status)
+
+(register! 'matcher 'begins
+           (matcher "Titles that begin with it"
+                    (lambda (typed titles)
+                      (for/list ([t (in-list titles)]) (and (regexp-match? (regexp (string-append "^" (regexp-quote typed))) t) 1)))))
+(define plum (candidate 1 "Plum" "a fruit" #f))
+(define asked (picking "Fruit" "Which fruit" #f (list plum) #f "" (lambda (typed) (list plum)) void))
+(pick-request? asked)
+(pick-request-title asked)
+(map candidate-title ((picking-find asked) "pl"))
+
+(provide-service! 'session #:keep (lambda (places) places) #:bring-back (lambda (places) places))
+(place-path (place 1 "/notes/todo.md" '((0 . 0)) 0 #f))
+}|
+
+@defstruct*[offered-segment ([name symbol?] [clicks? boolean?])]{
 Something for the status line, by the name it was registered with. What it says is not told. @tt{clicks?} says whether a click runs something.}
-@defstruct*[#:link-target? #f menu-section ([title string?] [entries list?])]{A menu with its entries.}
-@defstruct*[#:link-target? #f derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]{
-Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @tt{document-record-derived}, under the entry's name.}
-@defproc[#:link-target? #f (document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
-@defproc[#:link-target? #f (document-record-value [record any/c]) any/c]{Its value.}
-@defproc[#:link-target? #f (document-record-derived [record any/c]) hash?]{What was worked out from it.}
-@defstruct*[#:link-target? #f outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
-@defstruct*[#:link-target? #f panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
+@defstruct*[menu-section ([title string?] [entries list?])]{A menu with its entries.}
+@defstruct*[derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]{
+Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.}
+
+@example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
+(register! 'derived 'length (derived (lambda (document) (rope-length (document-text document))) 200))
+(define (long? record)
+  (> (hash-ref (document-record-derived record) 'length 0) 1000))
+(define (marks record)
+  (if (long? record) (list) '()))
+(register! 'text-decorations 'long marks)
+}|
+@defproc[(document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
+@defproc[(document-record-value [record any/c]) any/c]{Its value.}
+@defproc[(document-record-derived [record any/c]) hash?]{What was worked out from it.}
+@defstruct*[outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]{A heading, and where it is in the text.}
+@defstruct*[panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]{
 A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is what commands are given for it. @tt{children} are the rows below it, which show at first when it is @tt{open?}.}
-@defstruct*[#:link-target? #f panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]{A row as the service @tt{panels} is given it. @tt{opens?} says whether opening it does something.}
-@defstruct*[#:link-target? #f panel-request ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?] [rows any/c] [source any/c] [at any/c] [chosen any/c]
+@defstruct*[panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]{A row as the service @tt{panels} is given it. @tt{opens?} says whether opening it does something.}
+@defstruct*[panel-request ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?] [rows any/c] [source any/c] [at any/c] [chosen any/c]
                                              [finding? any/c] [open (-> any/c any)])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does.}
-@defstruct*[#:link-target? #f pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
                                     [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
 @tt{attach!} is given the element that has the text, once.}
-@defstruct*[#:link-target? #f place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
+@defstruct*[place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
 A file that is open in a view, for @tt{session}: what is selected in it, which range is the main one, and how far down it is.}
+
+Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and
+@tt{rackmac-parts/pictures/main.rkt} has a view for a kind of document.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "blocks"]{Blocks in a Markdown note that are drawn}
@@ -583,3 +977,17 @@ A small part of the flowcharts of @hyperlink["https://mermaid.js.org/syntax/flow
  @item{A line may end in a semicolon. One that begins with @tt{%%} is a comment.}]
 
 @bold{What is not known.} When a block has anything else, such as a subgraph, a style, another shape, a link that ends in a circle or a cross, or another kind of diagram, or more than 100 nodes or 200 links, none of it is drawn: it shows as the code it is. Nothing in a block is ever run, and nothing is fetched.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "versions"]{Versions}
+
+The number in @tt{(part 1 ...)} is the version of the manifest's form, and @tt{1} is the only one. There is no number yet for what this page describes, and a
+manifest cannot say which one it needs. Rackmac is in beta: a name can change or go from one version to the next. A part that uses such a name does not
+start then. Rackmac says which name it was, and the rest goes on.
+
+What changed for parts that worked before:
+
+@itemlist[
+ @item{A procedure given to @racket[described-view], @racket[element-view] or @tt{signal-observe!} has to take the number of arguments that it is called with, and is refused at once when it does not.}
+ @item{A property of an element refuses a value that it does not accept, where it is set.}
+ @item{@racket[drag-description] and @racket[drag-data] take no files, under any name.}]
