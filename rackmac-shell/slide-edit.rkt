@@ -2,18 +2,27 @@
 ;; Changing the slides of a PowerPoint file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
 ;; person types words where they stand on the slide.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-set! text-area)
+         (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-set! text-area) (only-in "../rally/editor.rkt" text-view-selection)
          (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
-         (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-type
+         (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "slide-view.rkt")
-(provide slide-editor slide-editor-show! leaving
+         (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
+         "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" (only-in "../rackmac-pptx/main.rkt" movable?) "../rackmac-pptx/objects.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
+(provide slide-editor slide-editor-show! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
           [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
+          ;; Another picture there, from a file's bytes; and a thing in another place or as large as that, both as #:on-box of a slide-view gives them.
+          [slide-file-with-picture (-> presentation? any/c bytes? (or/c string? presentation?))]      ; chosen: a slide-selection
+          [slide-thing-moved (-> movable? rect? any/c)]         ; the thing and its new box as one value, which a command can be given
+          [slide-file-with-box (-> presentation? string? any/c (or/c string? presentation?))]
           [slide-file-with-moved (-> presentation? string? exact-nonnegative-integer? (or/c string? presentation?))]
           [slide-file-with-copied (-> presentation? string? (or/c string? presentation?))]
+          ;; A new, empty one after that slide, or at the end where there is no such slide; from this layout, or with #f from the one that fits there.
+          [slide-file-with-added (-> presentation? (or/c #f string?) (or/c #f offered-layout?) (or/c string? presentation?))]
+          [slide-layout-type any/c]                             ; an argument's: one of the layouts of the presentation in front
           [slide-file-without (-> presentation? string? (or/c string? presentation?))]
           [slide-file-place (-> presentation? string? (or/c #f exact-nonnegative-integer?))]       ; of a slide, from 0
           [slide-file-names (-> presentation? (listof string?))]
@@ -21,26 +30,69 @@
           [slide-file-difference (-> presentation? presentation? any/c)]
           [slide-file-apply (-> any/c presentation? (values presentation? any/c))]))
 ;; (slide-editor large #:words signal #:hint signal #:on-change (lambda (words) any) #:on-leave (lambda () any)) -> an element with a slide-view in it and, once
-;; (slide-editor-show! element place) says where, a box over that shape with the words; with #f it goes. on-leave: the box lost the keyboard, or Escape was pressed.
-;; (leaving element (lambda () any)) -> an element with that one in it, which says when the keyboard has left it.
+;; (slide-editor-show! element place) says where, a box over that shape with the words; with #f it goes. on-selection: other letters are selected, which
+;; (slide-editor-range element) says, a pair of places. on-tab: is given whether Shift is
+;; held too, and says whether it did something; otherwise Tab leaves the box. on-leave: the box lost the keyboard, or Escape was pressed.
+;; (leaving element (lambda () any) #:on-enter (lambda () any)) -> an element with that one in it, which says when the keyboard has left it, or has come.
 
 ;; ---- the file ---------------------------------------------------------------------------------------
 
 (define (or-why make) (with-handlers ([exn:fail:user? exn-message]) (make)))
 (define (slide-file-with-words p slide place old new)
   (or-why (lambda () (if place (with-slide-words p slide place old new) (with-slide-notes p slide old new)))))
+(struct thing-moved (thing box) #:transparent
+  #:methods gen:presentable
+  [(define (present-title m) (let ([b (thing-moved-box m)]) (format "to ~a, ~a" (round (rect-x b)) (round (rect-y b)))))
+   (define (present-text m) (present-title m))])
+(define (slide-thing-moved m box) (thing-moved m box))
+(define (slide-file-with-box p slide moved) (or-why (lambda () (with-slide-box p slide (thing-moved-thing moved) (thing-moved-box moved)))))
+(define (slide-file-with-picture p chosen bytes)
+  (define-values (slide place shape) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-shape chosen)))
+  (cond
+    [(not (and slide place shape (slide-selection-picture? chosen))) "Choose a picture on the slide first."]
+    [else
+     (define upright (picture-upright bytes))
+     (define extent (and (bytes? upright) (or-why (lambda () (picture-extent upright)))))
+     (cond [(string? upright) upright]
+           [(string? extent) extent]
+           [(not extent) "This file is not a picture that Rackmac can put on a slide: PNG, JPEG, GIF or BMP."]
+           [else (or-why (lambda () (with-slide-picture p slide place upright extent (frame-box shape))))])]))
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))
+(define (slide-file-with-added p slide layout)
+  (or-why
+   (lambda ()
+     (define after (and slide (slide-file-place p slide) slide))
+     (define its (if layout (offered-layout-part layout) (let ([l (layout-after p after)]) (and l (file-layout-part l)))))
+     (if its (with-slide-added p its after) "This presentation has no layouts to make a slide from."))))
 (define slide-file-names presentation-slides)
 (define (slide-file-place p slide) (for/first ([s (in-list (presentation-slides p))] [i (in-naturals)] #:when (string=? s slide)) i))
 (define slide-file-difference presentation-difference)
 (define slide-file-apply presentation-apply)
 
+;; A layout by the name that the person sees. Two masters may each have one of the same name.
+(struct offered-layout (part name) #:transparent
+  #:methods gen:presentable
+  [(define (present-title l) (offered-layout-name l))
+   (define (present-text l) (offered-layout-name l))])
+(define (offered-layouts value)
+  (define-values (all _counts)
+    (for/fold ([all '()] [counts (hash)]) ([l (in-list (if (and (kind-value? value) (presentation? (kind-value-data value))) (presentation-layouts (kind-value-data value)) '()))])
+      (define name (file-layout-name l))
+      (define n (add1 (hash-ref counts name 0)))
+      (values (cons (offered-layout (file-layout-part l) (if (= n 1) name (format "~a (~a)" name n))) all) (hash-set counts name n))))
+  (reverse all))
+(define-presentation-type slide-layout
+  #:contract offered-layout? #:noun "layout" #:examples (list (offered-layout "ppt/slideLayouts/slideLayout1.xml" "Title Slide"))
+  #:candidates (lambda (ctx) (offered-layouts (context-value ctx)))
+  #:doc "A layout that a slide of the presentation in front can be made from.")
+
 ;; ---- who has the keyboard ---------------------------------------------------------------------------
 
 (define-element leaving-element
-  #:properties (properties [on-leave void #:contract (takes/c (-> any))])
+  #:properties (properties [on-leave void #:contract (takes/c (-> any))] [on-enter void #:contract (takes/c (-> any))]
+                           [on-tab #f #:contract (or/c #f (takes/c (-> boolean? any/c)))])
   #:intrinsic (lambda (el) (intrinsic-size (car (element-children el))))
   #:layout (lambda (el c)
              (define inside (car (element-children el)))
@@ -48,15 +100,17 @@
              (place-child! inside 0 0)
              its)
   #:on-event (lambda (el e)
+               (when (eq? (event-type e) 'focus) (run-callback! el 'on-enter))
                (when (eq? (event-type e) 'blur) (call-soon (lambda () (unless (keyboard-in? el) (run-callback! el 'on-leave)))))
-               #f)
+               (and (eq? (event-type e) 'key-down) (eq? (key-event-key e) 'tab) (member (event-mods e) '(() (shift)))
+                    (property el 'on-tab) ((property el 'on-tab) (pair? (event-mods e))) #t))
   #:role 'group)
 ;; Also while a menu is open that was asked for there.
 (define (keyboard-in? el)
   (define root (element-root-of el))
   (define all (element-descendants el))
   (or (for/or ([e (in-list all)]) (has-state? e 'menu)) (and root (memq (root-focused root) all) #t)))
-(define (leaving inside on-leave #:grow [grow 0]) (leaving-element inside #:grow grow #:on-leave on-leave))
+(define (leaving inside on-leave #:on-enter [on-enter void] #:grow [grow 0]) (leaving-element inside #:grow grow #:on-leave on-leave #:on-enter on-enter))
 
 ;; ---- words on the slide -----------------------------------------------------------------------------
 
@@ -81,12 +135,13 @@
              (size w h))
   #:role 'group)
 
-(define (slide-editor large #:words words #:hint [hint "Words on the slide"] #:on-change on-change #:on-leave on-leave #:grow [grow 1])
+(define (slide-editor large #:words words #:hint [hint "Words on the slide"] #:on-change on-change #:on-selection [on-selection void] #:on-tab [on-tab (lambda (_back?) #f)] #:on-leave on-leave #:grow [grow 1])
   (define shown? (signal #f))
   (define its-font (signal (font #:size 16)))
-  (define field (text-area words #:name hint #:font its-font #:on-change on-change #:keys (hash 'escape on-leave) #:grow 1))
-  (define holder (leaving-element field #:visible? shown? #:on-leave on-leave))
+  (define field (text-area words #:name hint #:font its-font #:on-change on-change #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
+  (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-tab on-tab))
   (define el (stage large holder #:grow grow))
+  (hash-set! (element-data el) 'field field)
   (hash-set! (element-data el) 'show! (lambda (frame)
                           ;; the slide gets the keyboard back, unless the person has gone elsewhere with it
                           (when (and (not frame) (keyboard-in? holder)) (focus! large))
@@ -95,6 +150,7 @@
                           (set-property! el 'where (and frame (frame-box frame)))
                           (when frame (focus! field))))
   el)
+(define (slide-editor-range el) (call-with-values (lambda () (text-view-selection (hash-ref (element-data el) 'field))) cons))
 (define (slide-editor-show! el place)
   (define large (car (element-children el)))
   ((hash-ref (element-data el) 'show!) (and place (shown-slide-shape (property large 'shown) (property large 'index) place))))

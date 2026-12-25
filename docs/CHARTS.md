@@ -1,6 +1,6 @@
 # Charts stored in files
 
-_Written by Claude on 2026-12-24 (#991). Showing the charts that Excel files and slides have; making new ones is #750. The choices are Claude's; Marc can overrule any of them._
+_Written by Claude on 2026-12-24 (#991). Showing the charts that Excel files and slides have, and making new ones in an Excel file (#750). The choices are Claude's; Marc can overrule any of them._
 
 ## 1. How it is made
 
@@ -27,11 +27,22 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 | The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot. Pie slices that stand out are drawn in |
 | Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
 
-## 3. Limits
+## 3. Making one
+
+The **Chart** menu of an Excel file has Insert Column, Bar, Line and Pie Chart. With one cell chosen the chart is of the table round it, without a last row of sums; with more cells, of those. The columns of numbers are the series, the headings
+their names, and the first other column, or a first column of years, the words along the axis. A pie has one column: the chosen one, or the first. The chart comes at the right of the cells, below the charts that are there, and is saved as a real Excel chart.
+The button above a chart at the right deletes it, and its parts leave the file. Both are one Undo step.
+
+- `charted` in `rackmac-sheets/actions.rkt` decides what a chart takes; `new-chart.rkt` writes its parts; `workbook.rkt` puts them into the file.
+- Every series and every slice of a pie says its colour. A workbook without a theme otherwise shows no bars in LibreOffice.
+- The numbers that a chart keeps are brought up to date when the file is saved, in every chart of the file, for programs that do not read the cells.
+- Not there: a title of one's own, another kind or other cells for a chart that exists, moving it or changing its size, and charts in notes, which #750 stays open for.
+
+## 4. Limits
 
 A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file says of the number of points is not believed. A damaged chart gives a sentence, and the rest of the sheet stays.
 
-## 4. Where the work stands
+## 5. Where the work stands
 
 In `develop` since 2026-12-24 for Excel files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
 They pass. **Their charts are written by hand after the standard: no chart that Excel itself wrote has been tried, and nobody has looked at one.** Slides are next, with the same two functions.

@@ -52,6 +52,8 @@
   (define said (signal ""))
   (define place (signal ""))
   (define content (signal ""))
+  (define added-up (signal ""))      ; of several selected cells
+  (define comments (signal ""))      ; at the chosen cell
 
   ;; Each sheet as its table has it: without the rows that its filter leaves out. The last one stands for a sheet that is just gone.
   (define last-ones (make-hasheqv))
@@ -69,7 +71,8 @@
   (define (change! change label)
     (define answer (and change ((document-pane-run! p) 'change-sheet (list (sheet-name (sheet-now)) change) label)))
     ;; after the ring has moved on, which empties the line
-    (when (string? answer) (call-soon (lambda () (signal-set! said answer)))))
+    (when (string? answer) (call-soon (lambda () (signal-set! said answer))))
+    answer)
   (define (grid-of i)
     (or (hash-ref grids i #f)
         (let* ([now (list-ref showing i)] [s (signal-peek now)]
@@ -78,6 +81,7 @@
                                  #:on-clear (lambda (where) (change! (cleared (sheet-now) where) "Clear"))
                                  #:on-add (and adds? (lambda (c text) (let ([r (sheet-rows (whole-now))]) (change! (typed (whole-now) (area r c r c) text) "New Row"))))
                                  #:on-move (lambda (first last before) (change! (columns-put (sheet-now) first last before) "Move Columns") #t)
+                                 #:on-width (and (not adds?) (lambda (column width) (not (string? (change! (list 'widths (list (cons column width))) "Column Width")))))
                                  #:column-menu column-menu)])
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
@@ -190,13 +194,14 @@
               (action 'insert-right "Insert Column Right" #:run (run 'sheet-column-right))
               (action 'delete "Delete Column" #:run (run 'sheet-delete-columns)))))
 
+  (define (delete-chart! p) (change! (list 'delete-chart (placed-chart-id p)) "Delete Chart"))
   ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
   (define panes (make-hasheqv))
   (define charts? (signal #t))
   (define (pane-of i)
     (or (hash-ref panes i #f)
         (let* ([s (signal-peek (list-ref whole i))] [charts (sheet-charts s)]
-               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts)))]
+               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts delete-chart!)))]
                [made (cond [(null? charts) (grid-of i)]
                            [(sheet-empty? s) its]
                            [else (row #:grow 1 #:align 'stretch
@@ -214,9 +219,20 @@
     (when cell (hash-set! places (number) cell))
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
     (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
+    (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
+    (define chosen (sheet-selection s grid))
+    (define its (and chosen (totals s (selection-area chosen))))
+    (signal-set! added-up (cond [(or (not its) (zero? (car its))) ""]
+                                [(zero? (cadr its)) (format "Count: ~a" (car its))]
+                                [else (format "Sum: ~a   Average: ~a   Count: ~a" (caddr its) (cadddr its) (car its))]))
     (signal-set! said "")
-    ((document-pane-chosen! p) (and (signal-peek current?) (sheet-selection s grid))))
+    ((document-pane-chosen! p) (and (signal-peek current?) chosen)))
 
+  (define (next-comment!)
+    (define next (sheet-comment-after (sheet-now) (sheet-grid-cell (grid-now))))
+    (cond [next (sheet-grid-go! (grid-now) (car next) (cdr next)) (focus! (grid-now))]
+          [else (signal-set! said "There are no comments on this sheet.")]))
+  (define commented (signal-map (lambda (i all) (if (< i (length all)) (sheet-comment-count (list-ref all i)) 0)) shown sheets))
   (define find (make-finder sheet-now grid-now change! #:replaces? (not to-read?)))
   (define notes (signal-map (lambda (i all) (if (< i (length all)) (string-join (sheet-notes (list-ref all i)) " ") "")) shown sheets))
   (define pane
@@ -227,9 +243,13 @@
                  (text place #:width 72)
                  (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content))
                  (text said #:live 'polite)
+                 (text added-up #:foreground 'text-2)
                  (text counted #:foreground 'text-2)
+                 (button (signal-map (lambda (n) (if (= n 1) "1 Comment" (format "~a Comments" n))) commented) #:action next-comment! #:visible? (signal-map positive? commented)
+                         #:tooltip "Goes to the next cell with a comment")
                  (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
                          #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s)))))) shown sheets)))
+            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
             (signal-view #:grow 1 shown pane-of)
             (if (> count 1)
@@ -240,7 +260,7 @@
     (lambda ()
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
-               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated!))
+               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))
       (lambda () (for ([stop (in-list stops)]) (stop)))))
@@ -259,7 +279,7 @@
       s))
 
 ;; Each under the name of the cell that it begins in. One that fills its sheet has all the room.
-(define (charts-pane s charts)
+(define (charts-pane s charts delete!)
   (define alone? (and (sheet-empty? s) (null? (cdr charts))))
   (define (shown p height)
     (if (placed-chart-missing p)
@@ -270,7 +290,12 @@
       (scroll-area #:grow 1
                    (apply column #:align 'stretch #:padding 12 #:gap 12
                           (for/list ([p (in-list charts)])
-                            (column #:align 'stretch #:gap 4 (text (string-append "Chart at " (placed-chart-place s p))) (shown p 420)))))))
+                            (define name (string-append "Chart at " (placed-chart-place s p)))
+                            (column #:align 'stretch #:gap 4
+                                    (row #:align 'center
+                                         (text name #:grow 1)
+                                         (if (placed-chart-id p) (icon-button 'delete #:name (string-append "Delete " name) #:action (lambda () (delete! p))) (row)))
+                                    (shown p 420)))))))
 
 (define longest 2000)     ; characters of a cell in the line above the table
 (define (one-line s) (string-replace (if (> (string-length s) longest) (string-append (substring s 0 longest) "\u2026") s) "\n" " "))

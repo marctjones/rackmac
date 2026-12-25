@@ -4,7 +4,7 @@
 ;; for typing.rkt, and what is said of formatting, for format.rkt. Accepting and rejecting are in change-commands.rkt.
 ;;
 ;; As in Word, what is deleted stays and is struck through, but for what the same person had put in, which goes. What is typed in the place of other
-;; words comes after them. A field stays as it is.
+;; words comes after them.
 (require racket/list rackmac/text)
 (provide tracking? tracked-edits moved-place outside letters letters-marked paragraph-properties of-first-line paragraph-says next-record)
 
@@ -32,14 +32,14 @@
   (define (mine at key)          ; what a place says of a change of the person's own, or #f
     (define v (and (<= 0 at) (< at n) (hash-ref (property-set-at properties at) key #f)))
     (and v (equal? (first v) me) v))
-  ;; (list from to what) each: 'kept, 'before for what was deleted already, 'own or 'other
+  ;; (list from to what) each: 'before for what was deleted already, 'own or 'other
   (define (stretches from to)
-    (define its (filter (lambda (p) (memq (third p) '(inserted deleted word-field))) (property-set-in properties from to)))
+    (define its (filter (lambda (p) (memq (third p) '(inserted deleted))) (property-set-in properties from to)))
     (define edges
       (sort (remove-duplicates (append (list from to) (filter (lambda (at) (< from at to)) (append (map first its) (map second its))))) <))
     (for/list ([a (in-list edges)] [b (in-list (rest edges))])
       (define said (property-set-at properties a))
-      (list a b (cond [(hash-has-key? said 'word-field) 'kept] [(hash-has-key? said 'deleted) 'before] [(mine a 'inserted) 'own] [else 'other]))))
+      (list a b (cond [(hash-has-key? said 'deleted) 'before] [(mine a 'inserted) 'own] [else 'other]))))
   (define parts (append* (for/list ([e (in-list edits)] #:when (< (first e) (second e))) (stretches (first e) (second e)))))
   (define (of what) (filter (lambda (p) (eq? (third p) what)) parts))
   (define made

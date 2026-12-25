@@ -12,6 +12,8 @@
           [apart (-> list? exact-nonnegative-integer? list?)]
           ;; A row of one of the body's tables inserted and deleted as said, by the numbers that text.rkt gives.
           [with-row-state (-> docx? exact-nonnegative-integer? exact-nonnegative-integer? state/c state/c docx?)]
+          ;; Cells of the body's tables inserted and deleted as said: the id of the last paragraph of each -> its two states. The file can say only one of them.
+          [with-cell-states (-> docx? (hash/c string? (list/c state/c state/c)) docx?)]
           ;; A run's or a break's w:rPr, or a paragraph, whose formatting is a tracked change no longer: with what was there before when back? is true.
           [answered-rpr (-> (or/c #f x?) boolean? (or/c #f x?))]
           [answered-mark (-> para? boolean? para?)]
@@ -100,6 +102,26 @@
   (define new-row (struct-copy row its-row [kids (append first-ones new (remq old others))]))
   (define new-table (struct-copy tbl its [kids (map (lambda (k) (if (eq? k its-row) new-row k)) (tbl-kids its))]))
   (docx-with-body d (map (lambda (b) (if (eq? b its) new-table b)) (docx-body d))))
+
+(define (with-cell-states d states)
+  (define (of-cell c)
+    (define last-paragraph (for/last ([k (in-list (cell-kids c))] #:when (para? k)) k))
+    (define state (and last-paragraph (hash-ref states (para-id last-paragraph) #f)))
+    (cond
+      [(not state) c]
+      [else
+       (define old (for/first ([k (in-list (cell-kids c))] #:when (and (x? k) (eq? (x-name k) 'w:tcPr))) k))
+       ;; in the order of the schema: the cell's own properties, then this, then w:tcPrChange
+       (define-values (change its-own) (partition (lambda (k) (and (x? k) (eq? (x-name k) 'w:tcPrChange))) (without-named (if old (x-kids old) '()) '(w:cellIns w:cellDel))))
+       (define mark (cond [(second state) (list (x 'w:cellDel (attributes (second state)) '()))] [(first state) (list (x 'w:cellIns (attributes (first state)) '()))] [else '()]))
+       (define kids (append its-own mark change))
+       (define new (if (null? kids) '() (list (x 'w:tcPr (if old (x-attrs old) '()) kids))))
+       (struct-copy cell c [kids (append new (remq old (cell-kids c)))])]))
+  (docx-with-body d
+    (for/list ([b (in-list (docx-body d))])
+      (if (tbl? b)
+          (struct-copy tbl b [kids (for/list ([r (in-list (tbl-kids b))]) (if (row? r) (struct-copy row r [kids (for/list ([c (in-list (row-kids r))]) (if (cell? c) (of-cell c) c))]) r))])
+          b))))
 
 ;; ---- formatting -----------------------------------------------------------------------------------------
 

@@ -2,16 +2,16 @@
 ;; A PowerPoint table as a flow table. What its style, its rows and its cells say of how it looks is worked out for each cell.
 ;;
 ;; The table's attrs: 'widths of its columns; a row's: 'height, the least it has; a cell's: 'column, where it begins, 'fill, 'lines (vector left top
-;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom) and 'anchor.
-(require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" "text.rkt")
+;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom), 'anchor, and for changing it 'place and 'words as a shape on a slide has them (main.rkt).
+(require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" (only-in "body.rkt" body-words) "text.rkt")
 (provide
  (contract-out
   ;; styles: the root of tableStyles.xml. count!: is told of each cell, and gives #f when there are too many.
   [read-table (-> x? #:styles (or/c #f x?) #:looks looks? #:palette palette? #:next! (-> exact-nonnegative-integer?) #:links hash?
-                  #:number (or/c #f exact-integer?) #:count! (-> any/c) table?)]))
+                  #:number (or/c #f exact-integer?) #:count! (-> any/c) #:place-of (-> x? any/c) table?)]))
 
 (define most-columns 1000)
-(define (read-table e #:styles styles #:looks l #:palette p #:next! next! #:links links #:number number #:count! count!)
+(define (read-table e #:styles styles #:looks l #:palette p #:next! next! #:links links #:number number #:count! count! #:place-of place-of)
   (define said (first-named e "tblPr"))
   (define (on? name) (and said (true? (x-attr said name))))
   (define widths (for/list ([c (in-list (named (first-named e "tblGrid") "gridCol"))] [_ (in-range most-columns)]) (max 1.0 (or (emu c 'w) 1.0))))
@@ -43,7 +43,7 @@
                   (define own (first-named tc "tcPr"))
                   (define-values (bottom right) (values (+ r high -1) (+ c wide -1)))
                   (cell (next!)
-                        (hasheq 'column c
+                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody"))
                                 'fill (or (fill-in own p) (for/or ([k (in-list (reverse its))]) (styled-fill (first-named (car k) "tcStyle") p)))
                                 'lines (for/vector ([side (in-list '(left top right bottom))] [name (in-list '("lnL" "lnT" "lnR" "lnB"))])
                                          (drawn (or (line-of (first-named own name) p)

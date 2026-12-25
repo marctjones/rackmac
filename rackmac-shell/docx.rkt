@@ -14,6 +14,7 @@
   ;; The picture in these bytes, drawn anew at this size with so many pixels to a logical one, so that what is kept is no larger than what
   ;; shows. #f when it is in no format that Rally reads, is damaged or has more pixels than fit in memory.
   [picture-shown (-> bytes? (>/c 0) (>/c 0) (or/c 1 2) (or/c #f picture?))]
+  [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]             ; the number of the nth one
   ;; Of the styles and lists that a file has, by its bytes (rackmac-docx/looks.rkt says what each gives).
   [style-looks (-> bytes? list?)]
   [list-look (-> bytes? string? (integer-in 0 8) list?)]
@@ -66,7 +67,7 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
                                "These documents cannot be compared. One of them is damaged, or it is not a Word document.")])
-    (docx->bytes (compare-docx earlier later #:author author #:date (time-stamp)))))
+    (docx->bytes (without-leftovers (compare-docx earlier later #:author author #:date (time-stamp))))))
 
 ;; change: document -> document
 (define (remade bytes change)
@@ -74,7 +75,7 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not changed: ~a" (exn-message e))
                                "This cannot be done in this Word document.")])
-    (docx->bytes (change (open-docx bytes)))))
+    (docx->bytes (without-leftovers (change (open-docx bytes))))))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
 (define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))

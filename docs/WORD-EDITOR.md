@@ -51,6 +51,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
 | A line break inside a paragraph | a "\n" too, with `word-break` `line`; the paragraph ends at the next one without it | the break |
 | Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
+| A cell of a column that is inserted or deleted as a tracked change | `cell-inserted` `cell-deleted`: who and when | the cell's break |
 | Which table, row and columns of the file it is | `word-table` `word-row` `word-columns`; a new row or column names the one it is like, and a new cell's paragraph has a name of its own, `cell-1` and on | the breaks of rows and the table |
 | Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
 | Style, and which paragraph of the file it is | `word-style` `word-paragraph` | the break |
@@ -121,7 +122,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Tracked formatting (#993): letters say in `word-was`, and a paragraph's break in `word-paragraph-was`, who changed their look, when, and what each changed property was before. The
   first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
   `word-paragraph-restored`, so that the file gets back its own old properties, also those that the text does not show. A row put in or deleted while tracking is marked as a whole. Word's
-  file has no change of a link, so the old words are deleted and stand once more with the link. Columns cannot be put in or taken away while tracking.
+  file has no change of a link, so the old words are deleted and stand once more with the link. Of a column each cell
+  says so (`cell-inserted`, `cell-deleted`; `w:cellIns` and `w:cellDel` in the file), and it is answered as one. Cells that are so without the rest of their column are only kept.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
 - **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
@@ -138,4 +140,9 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Defined terms (#956): found from the words alone each time they are asked for, in English: what stands in quotation marks and is said to mean something, or is named in brackets
   (`rackmac-docx/terms.rkt`). Defined Terms lists them with how often each is used, those not used and those defined twice too, and goes to the definition; Go to Definition does so from a
   use. Nothing is marked in the text, and a word with a capital that is defined nowhere is not told.
+- A saved file has to be read by others, and this library's reader is not strict. So `package-xdoc` gives every part with Office's usual prefixes, `xdoc->bytes` declares each that is used,
+  and the tests read each file that they save with a reader of their own that refuses what others refuse (`file-faults` in `rackmac-docx/tests/build.rkt`).
+- What was deleted is not left in the file, where anybody who unpacks it could read it (`rackmac-docx/leftovers.rkt`): notes without a mark, relationships that nothing names, such as the
+  address of a link, and parts that nothing leads to, such as a picture. With any change the picture of the first page and the list of headings that Word keeps among the properties go
+  too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
 - Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).

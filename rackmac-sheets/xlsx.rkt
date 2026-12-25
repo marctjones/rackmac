@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string file/zip
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
- max-large plain-characters
+ max-large plain-characters character-pixels
  (contract-out
   ;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet. shown?: whether it is not hidden.
   [struct tab ([name string?] [path (or/c #f string?)] [kind (or/c 'chart 'sheet)] [shown? boolean?])]
@@ -20,6 +20,8 @@
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
+  [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
+  [width->pixels (-> real? real?)]                                                             ; of a width in characters
   [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
   [empty-workbook-bytes (-> bytes?)]))
 
@@ -85,7 +87,7 @@
            (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
            (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv)))
+  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv) '()))
 
 (define (read-tables b)
   (define p (book-file-file b))
@@ -136,8 +138,7 @@
 ;; The sheets with the charts that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
 (define (with-charts p theme-tree date1904? tabs sheets)
   (define colors (palette (read-theme theme-tree) (read-color-map #f) #f))
-  (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
-  (define (values-at reference) (cells-named by-name reference))
+  (define values-at (values-in sheets))
   (for/list ([s (in-list sheets)] [t (in-list tabs)])
     (with-handlers ([exn:fail? (lambda (e)
                                 (log-warning "rackmac: the charts of a sheet were not read: ~a" (exn-message e))
@@ -149,10 +150,10 @@
         [else
          (define relations (office-relations p path))
          (define-values (charts others?)
-           (for*/fold ([charts '()] [others? #f]) ([anchor (in-list (x-elements tree))] [e (in-list (drawn-in anchor))])
+           (for*/fold ([charts '()] [others? #f]) ([(anchor i) (in-indexed (x-elements tree))] [all (in-value (drawn-in anchor))] [e (in-list all)])
              (define data (and (string=? (local-name e) "graphicFrame") (first-named (first-named e "graphic") "graphicData")))
              (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? date1904?)))
-             (if c (values (cons (place-chart s anchor c) charts) others?) (values charts #t))))
+             (if c (values (cons (place-chart s anchor c (and (null? (cdr all)) i)) charts) others?) (values charts #t))))
          (struct-copy sheet s
                       [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
                                                                        (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))]
@@ -167,7 +168,7 @@
                [("AlternateContent") (let ([its (drawn-in (or (first-named k "Choice") k))]) (if (null? its) (let ([f (first-named k "Fallback")]) (if f (drawn-in f) '())) its))]
                [else '()]))))
 
-(define (place-chart s anchor c)
+(define (place-chart s anchor c id)
   (define (index e name) (let* ([k (and e (first-named e name))] [n (and k (read-number (string-trim (x-text k))))]) (if (exact-nonnegative-integer? n) n 0)))
   (define-values (from to) (values (first-named anchor "from") (first-named anchor "to")))
   (define (place e name hidden) (visible-index hidden (index e name)))
@@ -179,11 +180,14 @@
   (define (held v usual) (inexact->exact (round (if (and v (> v 40)) (min v 4000) usual))))
   (placed-chart c row column
                 (held (if to (span column "col" (sheet-hidden-columns s) (sheet-widths s) (sheet-width s)) (said 'cx)) 480)
-                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288)))
+                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288) id))
 
 ;; What cells hold, by a reference as Sheet1!$B$2:$B$7 or 'My sheet'!$A$1; #f for one that is not such a part of a row or a column. Hidden ones are left
 ;; out, as Excel does.
 (define max-referred 50000)
+(define (values-in sheets)
+  (define by-name (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) s)))
+  (lambda (reference) (cells-named by-name reference)))
 (define (cells-named by-name reference)
   (define m (regexp-match #px"^(?:'((?:[^']|'')+)'|([^'!]+))!([^:!,]+)(?::([^:!,]+))?$" (string-trim reference "=" #:right? #f)))
   (define s (and m (hash-ref by-name (string-foldcase (if (cadr m) (string-replace (cadr m) "''" "'") (caddr m))) #f)))
@@ -243,7 +247,8 @@
 (define max-merges 50000)
 (define max-column-groups 1000)      ; what a sheet says of its columns; each may be of all of them
 ;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher.
-(define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
+(define character-pixels 8)
+(define (width->pixels w) (max 16 (min 2000 (inexact->exact (round (* character-pixels w))))))
 (define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 (define (read-sheet name bs texts looks date1904? most)
@@ -381,7 +386,7 @@
   (values
    (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
           (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv))
+          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '())
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 

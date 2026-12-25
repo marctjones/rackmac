@@ -96,7 +96,7 @@
   (define f (and ref (first-named ref "f")))
   (define found (and f (values-at (x-text f))))
   (cond
-    [(and found (ormap values found)) (values (list->vector (if (> (length found) most-points) (take found most-points) found)) code)]
+    [(pair? found) (values (list->vector (if (> (length found) most-points) (take found most-points) found)) code)]
     [(and its (positive? (vector-length its))) (values its code)]
     [else (values #f code)]))
 (define (numbers-of v) (for/vector #:length (vector-length v) ([x (in-vector v)]) (finite x)))

@@ -304,7 +304,7 @@
            (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))
-           charts (hasheqv)))
+           charts (hasheqv) '()))
   (without-columns (without-rows s hidden-rows) (reverse (draft-hidden-columns d))))
 
 (define (charts-of d f)
@@ -316,7 +316,7 @@
       ;; an object of another kind, such as a formula, has no chart in it
       (define chart? (let ([b (and (member (string-append folder "/content.xml") names) (office-part f (string-append folder "/content.xml") (* 32 1024 1024)))]) (and b (regexp-match? #rx#"<chart:chart[ >]" b))))
       (if chart?
-          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels width 480) (pixels height 288)) charts) others?)
+          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels width 480) (pixels height 288) #f) charts) others?)
           (values charts #t))))
   (values (sort charts (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b)) (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))
           (if (and others? (not (member others (draft-notes d)))) (list others) '())))

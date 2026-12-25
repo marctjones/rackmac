@@ -94,10 +94,68 @@
   (add-look! 'sheet-as-date "Show as D&ate" "Shows the numbers of days as dates, such as 2026-12-24." "Number Format" (always 'format "yyyy-mm-dd") 30 40)
   (add-look! 'sheet-as-general "Show as It &Is" "Shows the numbers without a format." "Number Format" (always 'format "General") 30 50)
   (register! 'toolbar-item 'sheet-bold (toolbar-item 'sheet-bold 'text-bold 30 5) #:scope here)
+  (add-look! 'sheet-align-left "Align &Left" "Puts what the selected cells show at the left." "Align" (always 'align 'left) 40 10)
+  (add-look! 'sheet-align-center "Align &Center" "Puts what the selected cells show in the middle." "Align" (always 'align 'center) 40 20)
+  (add-look! 'sheet-align-right "Align Rig&ht" "Puts what the selected cells show at the right." "Align" (always 'align 'right) 40 30)
+  (add-look! 'sheet-wrap "&Wrap Text" "Shows long texts of the selected cells in more lines, or again in one." "Wrap Text" (lambda (s at) (list 'wrap (not (sheet-cell-wraps? s (car at) (cdr at))))) 40 40)
+  (define ((decimals by) s at) (list 'decimals by (sheet-cell-decimals s (car at) (cdr at))))
+  (add-look! 'sheet-more-decimals "&More Decimals" "Shows one more digit after the decimal point." "Decimals" (decimals 1) 30 60)
+  (add-look! 'sheet-fewer-decimals "&Fewer Decimals" "Shows one digit less after the decimal point. The number stays as it is." "Decimals" (decimals -1) 30 70)
+  (add! 'sheet-sum "Insert Su&m" "Adds up the numbers above the chosen cell, or left of it, or the selected ones."
+        (lambda (ctx)
+          (define chosen (selection-in (context-subject ctx)))
+          (define s (selection-sheet chosen))
+          (define change (summed s (selection-area chosen) (selection-active chosen)))
+          (unless change (error "Click in the empty cell below some numbers, or right of them."))
+          (commit! ctx (sheet-name s) change "Insert Sum"))
+        (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-table 50 5)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
         (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
-        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet"))))
+        #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
 
+  (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
+  (define (its-sheet ctx) (sheet-name (selection-sheet (selection-in (context-subject ctx)))))
+  (add! 'sheet-rename "R&ename Sheet\u2026" "Gives the sheet another name, in the formulas that use it too."
+        (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'rename-sheet name) "Rename Sheet")) chosen? 'sheet-table 60 20
+        #:arguments (list (make-argument 'name string-type #:prompt "New name of the sheet")))
+  (add! 'sheet-delete "&Delete Sheet" "Takes the sheet away, with all that is on it." (lambda (ctx) (commit! ctx (its-sheet ctx) '(delete-sheet) "Delete Sheet")) chosen? 'sheet-table 60 30)
+
+  (add! 'sheet-freeze "Free&ze Headings" "Keeps the rows down to the table's headings in view while the rest scrolls, or lets them scroll again."
+        (lambda (ctx)
+          (define chosen (selection-in (context-subject ctx)))
+          (define s (selection-sheet chosen))
+          (define where (table-at s (car (selection-active chosen)) (cdr (selection-active chosen))))
+          (define count (cond [(positive? (sheet-frozen-rows s)) 0]
+                              [(and (has-headings? s where) (< (row-number s (area-top where)) most-frozen)) (add1 (row-number s (area-top where)))]
+                              [else 1]))
+          (commit! ctx (sheet-name s) (list 'freeze count) (if (zero? count) "Unfreeze Headings" "Freeze Headings")))
+        chosen? 'sheet-table 70 10)
+
+  (define (add-comment! name title help run order) (add! name title help run chosen? 'sheet-table 80 order))
+  (add-comment! 'sheet-next-comment "Ne&xt Comment" "Goes to the next cell with a comment, which shows above the table." (lambda (_ctx) (error "Click in the table first.")) 10)
+  (add-comment! 'sheet-delete-comment "Delete C&omment" "Takes away all that is said at the chosen cell."
+                (lambda (ctx)
+                  (define chosen (selection-in (context-subject ctx)))
+                  (define-values (s row column) (values (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))
+                  (when (null? (sheet-cell-comments s row column)) (error "This cell has no comment."))
+                  (commit! ctx (sheet-name s) (list 'delete-comment (row-number s row) (column-number s column)) "Delete Comment"))
+                20)
+
+  (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
+  (define (add-chart! name title kind help order)
+    (define (run ctx)
+      (define chosen (selection-in (context-subject ctx)))
+      (define s (selection-sheet chosen))
+      (define change (charted s (selection-area chosen) (selection-active chosen) kind))
+      (unless change (error "There are no numbers here to draw. Click in a table that has some, or select its cells."))
+      (commit! ctx (sheet-name s) change "Insert Chart"))
+    (add! name title help run (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-chart 10 order))
+  (add-chart! 'sheet-chart-columns "Insert &Column Chart" 'column "Draws the numbers of the table, or of the selected cells, as columns." 10)
+  (add-chart! 'sheet-chart-bars "Insert &Bar Chart" 'bar "Draws the numbers as bars from left to right, which leaves room for long names." 20)
+  (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)
+  (add-chart! 'sheet-chart-pie "Insert &Pie Chart" 'pie "Draws the chosen column as parts of a whole." 40))
+
+(define most-frozen 30)      ; rows, as a table needs room to scroll
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))
   (sorted s rows (list (cons (cdr active) down?))))

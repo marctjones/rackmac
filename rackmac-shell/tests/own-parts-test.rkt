@@ -237,6 +237,11 @@
   (reset-settings! '(editor.wrap))
   (end-part! broken))
 
+(test-case "a setting is there after a restart"
+  (define somebody (build-path test-temp-dir "with-a-setting"))
+  (run-until-ready somebody "set-wrap")
+  (check-equal? (run-until-ready somebody "wrap") '(#f)))
+
 ;; ---- safe mode ------------------------------------------------------------------------------------------
 
 (test-case "a part that was allowed is on at the next start, and off in safe mode"

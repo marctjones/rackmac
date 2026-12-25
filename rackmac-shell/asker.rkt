@@ -2,7 +2,7 @@
 ;; How this window asks for what a command still needs (docs/SERVICES.md §7.1): one argument after another, in the picker. What can
 ;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it. A file or a folder is picked
 ;; in the system's dialog, and the command is given a grant for that one.
-(require racket/contract/base racket/list
+(require racket/contract/base racket/list racket/match
          (only-in "../rally/main.rkt" call-soon choose-file) (only-in "../rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt" "entries.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
@@ -31,10 +31,12 @@
      (answered cancelled)]
     [else (call-soon (lambda () (ask-next command missing ctx answered)))]))
 
+(define (told outcome)     ; nobody waits for the command any longer, so why it failed is said here
+  (match outcome [(cons 'raise (? exn? e)) (arrange! (failure-told e))] [_ (void)]))
 (define (ask-next command missing ctx answered)
   (let next ([left missing] [answers '()] [problem #f] [typed #f])
     (cond
-      [(null? left) (answered (reverse answers))]
+      [(null? left) (answered (reverse answers) #:ended told)]
       [(hash-ref dialogs (presentation-type-name (argument-type (first left))) #f)
        => (lambda (how) (pick-place! command (first left) how
                                      (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) #f #f) (answered cancelled)))))]

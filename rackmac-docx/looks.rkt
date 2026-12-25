@@ -29,7 +29,7 @@
 
 (define (docx-definitions d)
   (define (needed? part) (not (or (equal? (part-name part) (docx-main d)) (regexp-match? #rx"/(media|embeddings|fonts)/|/(comments|footnotes|endnotes)[^/]*$" (part-name part)))))
-  (docx (pkg (filter needed? (pkg-parts (docx-pkg d)))) (docx-main d) (docx-xdoc* d) '() '() '() #f))
+  (docx (pkg (filter needed? (pkg-parts (docx-pkg d)))) (docx-main d) (docx-xdoc* d) '() '() '()))
 ;; Of the main part only its first element, as nothing else of it is asked for.
 (define (docx-xdoc* d) (let ([xd (docx-xdoc d)]) (struct-copy xdoc xd [root (struct-copy x (xdoc-root xd) [kids '()])])))
 

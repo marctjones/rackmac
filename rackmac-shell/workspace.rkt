@@ -30,6 +30,7 @@
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
   [change-workspace! (-> step/c ... void?)]
   [arrange! (-> step/c ... void?)]
+  [failure-told (-> exn? step/c)]                                     ; the message that says why a command failed
   [open-change (->* (document-number? (or/c #f path?)) (#:origin (or/c #f origin?)) step/c)]   ; a tab's worth of a document that the service has opened
   [close-change (-> document-number? step/c)]                         ; with its views; the service closes it after
   [view-change (-> view-id? view-state? step/c)]
