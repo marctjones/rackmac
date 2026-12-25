@@ -23,6 +23,7 @@
   (read-json (open-input-string after)))
 (test-case "the examples of the document are taken as it says"
   (check-equal? (answer->opened (example "open")) (pdf-opened (vector-immutable '(612 . 792) '(792 . 612)) '(copy print)))
+  (check-equal? (answer->opened (hash-set* (example "open") 'labels '("i" "") 'turns #t)) (answer->opened (example "open")) "what 2.7 adds is passed over")
   (define text (hash-ref (example "words") 'text))
   (check-equal? (pdf-words-text (answer->words (example "words") (make-bytes (* 16 (string-length text))))) "Hello\nworld")
   (check-equal? (answer->links (example "links") 5)
