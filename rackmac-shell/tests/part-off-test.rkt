@@ -90,6 +90,25 @@
   (check-equal? (file->string (file "c.loud")) "NEW AND OLD\n")
   (close-all!))
 
+(test-case "the words alone can be saved when the part does not come back, and not over a file that is open"
+  (define view (open-file! (put! "d.loud" "OLD\n")))
+  (run! view 'edit-text '((0 0 "new and ")))
+  (check-equal? (find-all shell #:role 'button #:name #rx"^Save Text Only") '())
+  (turn-off-part! 'loud-files)
+  (until "the bar" (lambda () (pair? (bar))))
+  (define (save-text-as! name) (choosing (file name) (click! (find shell #:role 'button #:name #rx"^Save Text Only"))) (turns))
+  (save-text-as! "d.loud")
+  (check-equal? (file->string (file "d.loud")) "OLD\n")
+  (check-true (pair? (filter (lambda (m) (regexp-match? #rx"The text was not saved. .d.loud. is open" m)) (messages))))
+  (save-text-as! "d.txt")
+  (check-equal? (file->string (file "d.txt")) "new and old\n")
+  (check-true (unsaved? view))
+  (check-true (pair? (bar)))
+  (load-with-approval! at #:owner shell)
+  (until "the bar to go" (lambda () (null? (bar))))
+  (save! view)
+  (close-all!))
+
 (test-case "Rackmac's own part comes back too, without a new start"
   (define path (file "letter.docx"))
   (call-with-output-file path (lambda (out) (write-bytes (plain-docx-bytes "Dear Jo") out)))
