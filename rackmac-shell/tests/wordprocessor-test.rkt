@@ -41,10 +41,11 @@
     (if (pair? (third s))
         (list (first s) (second s) (cons 'comment (take (fourth s) 3)) (cons (hash-ref by-id (fourth (fourth s)) #f) (drop (fourth s) 4)))
         s)))
-;; Of each character, what is said of it: without what only one of the two can know, such as which paragraph of the file it is.
+;; Of each character, what is said of it: without what only one of the two can know, such as which paragraph of the file it is, and without where a page starts, which
+;; follows from the rest (paper-test.rkt).
 (define (says text settings)
   (define by-place (make-vector (string-length text) (hash)))
-  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
+  (for* ([s (in-list (without-ids settings))] #:unless (memq (third s) '(page-break-before word-paragraph word-file word-spacing word-next word-table word-columns word-row word-tracking word-restored word-paragraph-restored))
          [i (in-range (first s) (second s))])
     (define value
       (case (third s)

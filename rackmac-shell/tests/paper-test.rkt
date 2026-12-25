@@ -1,0 +1,172 @@
+#lang racket/base
+;; A document on its pages: paper and margins as the file says, where pages start while it is typed in, headers and footers, the choice between pages and one long
+;; page, and what the status line says.
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+         (only-in "../../rally/rally/main.rkt" document-save! signal-peek window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/editor.rkt" page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single)
+         (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
+         (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
+         (only-in "../../rackmac-kernel/part/text.rkt" change-apply document-change-with document-properties document-text make-document property-set->list same-value? string->rope text-change)
+         "../entries.rkt" "../files.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
+(start-shell!)
+(define shell (open-shell!))
+(define (pane) (findf text-view? (element-descendants (window-content shell))))
+(define (frame!) (turns) (window-run-frame! shell) (turns))
+(define (opened name bytes) (define v (or (open-file! (put! name bytes)) (error 'opened "~a ~a" name (messages)))) (frame!) v)
+(define (record-of view) (view-record (current-workspace) view))
+(define (paper-of view) (paper-in (record-of view) (current-workspace) view))
+;; The lines that a page starts with, as their words
+(define (starts view)
+  (define text (text-in view))
+  (define properties (property-set->list (document-properties (document-record-value (record-of view)))))
+  (for*/list ([p (in-list (sort properties < #:key first))] #:when (eq? (third p) 'page-break-before) [at (in-range (first p) (second p))] #:when (char=? (string-ref text at) #\newline))
+    (define from (let back ([i at]) (if (or (= i 0) (char=? (string-ref text (sub1 i)) #\newline)) i (back (sub1 i)))))
+    (string-replace (substring text from at) "\f" "^")))
+;; The same, and what a new reading of the file says after it was saved.
+;; in a file of its own each time, for one that is open is not read again
+(define readings 0)
+(define (check-starts view name expected)
+  (set! readings (add1 readings))
+  (check-equal? (starts view) expected)
+  (document-save! (file-of view))
+  (define again (opened (format "~a-~a" readings name) (file->bytes (file name))))
+  (check-equal? (starts again) expected "in the file")
+  (check-equal? (text-in again) (text-in view)))
+(define (edit! view from to words) (check-equal? (run! view 'edit-text (list (list from to words))) 'done))
+(define (at view words) (caar (regexp-match-positions (regexp-quote words) (text-in view))))
+
+(define plain (plain-docx-bytes "One\nTwo\nThree\nFour\n"))
+(define (made change) (docx->bytes (change (open-docx plain))))
+(define (break! view words) (define here (at view words)) (update-view! view #:selection (selection-single here here)) (check-equal? (run! view 'wordprocessor-page-break) 'done))
+
+(test-case "the paper, the margins and the size of the text"
+  (define view (opened "a5.docx" (made (lambda (d) (with-pages d '(0) (lambda (p) (page (page-start p) 8400 12000 1500 750 1200 600)))))))
+  (define p (paper-of view))
+  (check-equal? (list (paper-look-width p) (paper-look-height p) (paper-look-margins p)) '(560 800 (100 40 50 80)))
+  (define s (setup-of p 2))
+  (check-equal? (list (page-setup-width s) (page-setup-height s) (page-setup-margins s)) '(1120 1600 (200 80 100 160)))
+  (until "the number of pages" (lambda () (frame!) (page-words view)))
+  (check-equal? (text-view-page-count (pane)) 1)
+  (check-equal? (page-words view) "Page 1 of 1")
+  (close-all!))
+
+(test-case "a page starts after a page break, and where it starts follows what is typed and deleted"
+  (define view (opened "breaks.docx" plain))
+  (check-equal? (starts view) '())
+  (break! view "Three")
+  (check-equal? (length (starts view)) 1)
+  (check-starts view "breaks.docx" (starts view))
+  (edit! view (at view "Three") (at view "Three") "New\n")
+  (check-starts view "breaks.docx" (starts view))
+  (check-equal? (length (starts view)) 1)
+  (define mark (at view "\f"))
+  (edit! view mark (add1 mark) "")
+  (check-starts view "breaks.docx" '())
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (length (starts view)) 1)
+  (close-all!))
+
+(test-case "a section on a new page starts one, and one on the same page does not"
+  (define two (opened "two.docx" (made (lambda (d) (with-section-break d 4 'next-page)))))
+  (check-equal? (length (starts two)) 1)
+  (check-false (paper-look-note (paper-of two)))
+  (check-starts two "two.docx" (starts two))
+  (define same (opened "same.docx" (made (lambda (d) (with-section-break d 4 'continuous)))))
+  (check-equal? (starts same) '())
+  (close-all!))
+
+(test-case "sections on other paper are shown as the longest one, and the status line says so"
+  (define view
+    (opened "mixed.docx" (made (lambda (d) (with-pages (with-section-break d 4 'next-page) '(1) (lambda (p) (page (page-start p) 15840 12240 1440 1440 1440 1440)))))))
+  (check-equal? (paper-look-width (paper-of view)) 1056)
+  (until "what the status line says" (lambda () (frame!) (page-words view)))
+  (check-regexp-match #rx"^Page 1 of 2 \\(all shown as section 2\\)$" (page-words view))
+  (close-all!))
+
+;; Edits at places by chance, with seeds of their own so that one that fails can be made again
+(test-case "where pages start after many edits is what the file says"
+  (for ([seed (in-range 4)])
+    (define name (format "many-~a.docx" seed))
+    (define view (opened name (made (lambda (d) (with-section-break (with-section-break d 4 'next-page) 8 'continuous)))))
+    (parameterize ([current-pseudo-random-generator (make-pseudo-random-generator)])
+      (random-seed seed)
+      (for ([_ (in-range 25)])
+        (define size (string-length (text-in view)))
+        (define here (random size))
+        (case (random 5)
+          [(0) (update-view! view #:selection (selection-single here here)) (run! view 'wordprocessor-page-break)]
+          [(1) (run! view 'edit-text (list (list here (min (sub1 size) (+ here (random 6))) "")))]
+          [(2) (run! view 'undo)]
+          [else (run! view 'edit-text (list (list here here (list-ref '("x" "\n" "a\nb") (random 3)))))])))
+    (check-starts view name (starts view))
+    (close-all!)))
+
+(test-case "an OpenDocument text has pages too"
+  (define view (opened "text.odt" (empty-odf-bytes 'text)))
+  (define p (paper-of view))
+  (check-true (and p (< 700 (paper-look-width p) 850)))
+  (until "the page" (lambda () (frame!) (page-words view)))
+  (check-equal? (page-words view) "Page 1 of 1")
+  (close-all!))
+
+(test-case "a change with more said of the text after it"
+  (define d (make-document (string->rope "One\nTwo\n") '((3 4 a 1) (7 8 a 1))))
+  (define-values (new back) (change-apply (document-change-with (text-change d '((0 0 "New\n"))) #:set '((3 4 b #t)) #:remove '((7 8 a))) d))
+  (check-equal? (rope->string (document-text new)) "New\nOne\nTwo\n")
+  (check-equal? (property-set->list (document-properties new)) '((3 4 b #t) (11 12 a 1)))
+  (define-values (old _again) (change-apply back new))
+  (check-true (same-value? old d)))
+
+(define (said setup-edge n count)
+  (define v (setup-edge n count))
+  (and v (rope->string (rich-text-rope v))))
+(define (aligned v) (for/list ([p (in-list (property-set->list (rich-text-properties v)))] #:when (eq? (third p) 'align)) (fourth p)))
+
+(test-case "headers and footers, with the page's number, a first page of its own, and numbers that start later"
+  (define bytes
+    (made (lambda (d)
+            (with-page-start
+             (with-story (with-story (with-first-page (with-story d 0 'header 'default "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second") 0 #t) 0 'header 'first "Cover") 0 'footer 'default "Below")
+             0 5))))
+  (define view (opened "stories.docx" bytes))
+  (define s (setup-of (paper-of view) 1))
+  (check-equal? (said (page-setup-header s) 1 9) "Cover\n")
+  (check-equal? (map string-normalize-spaces (string-split (said (page-setup-header s) 2 9) "\n")) '("Acme Memo Page 6 of 9" "Second"))
+  (check-equal? (said (page-setup-footer s) 2 9) "Below\n")
+  (check-false ((page-setup-footer s) 1 9))
+  (check-eq? ((page-setup-header s) 2 9) ((page-setup-header s) 2 9))
+  (check-equal? (property-set->list (rich-text-properties ((page-setup-header s) 2 9))) '((0 4 bold #t)))
+  (close-all!))
+
+(test-case "a header with more lines than its margin has room for pushes the text down"
+  (define view (opened "high.docx" (made (lambda (d) (with-story d 0 'header 'default (string-join (for/list ([i 9]) "Line") "{line}"))))))
+  (check-true (> (first (page-setup-margins (setup-of (paper-of view) 1))) 100))
+  (close-all!))
+
+(test-case "Page Numbers puts them in the middle"
+  (define view (opened "numbers.docx" plain))
+  (check-equal? (run! view 'wordprocessor-page-numbers) 'done)
+  (define footer (page-setup-footer (setup-of (paper-of view) 1)))
+  (check-equal? (said footer 3 4) "Page 3 of 4\n")
+  (check-equal? (aligned (footer 3 4)) '(center))
+  (close-all!))
+
+(test-case "one long page, and back"
+  (define view (opened "long.docx" plain))
+  (check-equal? (run! view 'show-continuous) 'done)
+  (frame!)
+  (check-false (paper-of view))
+  (check-false (text-view-page-count (pane)))
+  (until "no page in the status line" (lambda () (frame!) (not (page-words view))))
+  (check-equal? (run! view 'show-pages) 'done)
+  (until "the page" (lambda () (frame!) (page-words view)))
+  (check-equal? (text-view-page-count (pane)) 1)
+  (close-all!))
+
+(test-case "a text that is for no paper has no pages"
+  (define view (opened "notes.txt" "One\nTwo\n"))
+  (check-false (paper-of view))
+  (check-false (page-words view))
+  (close-all!))

@@ -41,6 +41,7 @@
   (register! 'derived 'wordprocessor-numbers (derived wordprocessor-numbers 40) #:scope here #:doc "The numbers and bullets of a .docx document.")
   (register! 'derived 'wordprocessor-pictures (derived wordprocessor-pictures 40) #:scope here #:doc "The pictures of a .docx document.")
   (register! 'text-decorations 'wordprocessor (lambda (record) (filter values (list (its 'wordprocessor-look record) (its 'wordprocessor-numbers record) (its 'wordprocessor-pictures record)))) #:scope here)
+  (register! 'text-pages 'wordprocessor (lambda (record) (pages-in (document-record-value record))) #:scope here)
   (register! 'derived 'wordprocessor-headings (derived headings 40) #:scope here #:doc "The headings of a .docx document.")
   (register! 'text-outline 'wordprocessor (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
   (register! 'derived 'wordprocessor-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a .docx document.")

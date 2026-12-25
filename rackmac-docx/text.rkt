@@ -32,6 +32,8 @@
 ;; to that; here only a signed document cannot be changed.
 ;; On a paragraph's break:
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
+;;   keep-with-next keep-together     #t, as Rally has them: no page ends between this paragraph and the next one, or inside it
+;;   word-page-before                 #t on one that its own formatting starts a page with. Where else a page starts follows from 'word-break and 'word-section
 ;;   list-level                       from 1, on one that has a number or a bullet
 ;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
 ;;   word-paragraph                   which one of the file's it is, or 'new for one made since. A break without it ends what write.rkt cannot
@@ -399,6 +401,9 @@
       (say! 'word-shading (hex (its 'shading)))
       (say! 'word-borders (let ([h (its 'borders)]) (and h (positive? (hash-count h)) h)))
       (say! 'word-line-spacing (and (its 'line) (list (its 'line) (its 'line-rule "auto"))))
+      (say! 'keep-with-next (and (its 'keep-next) #t))
+      (say! 'keep-together (and (its 'keep-lines) #t))
+      (say! 'word-page-before (and (its 'page-break-before) #t))
       (say! 'word-tabs (let ([l (its 'tabs '())]) (and (pair? l) l)))
       (cond
         [last?

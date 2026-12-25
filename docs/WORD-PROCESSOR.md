@@ -6,8 +6,8 @@ Where this differs from [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md), which was wr
 
 ## 1. What it is
 
-A `.docx` opens as a formatted text and is edited as one. Reading well comes first, then the ordinary editing. No view of pages: headers, footers, page
-numbers and page breaks as pages belong to the fuller editor (#956). What cannot be shown stays in the file, and a mark stands in its place.
+A `.docx` opens as a formatted text and is edited as one. Reading well comes first, then the ordinary editing. It is shown on its pages,
+with their paper, margins, headers and footers, or as one long page (section 7). What cannot be shown stays in the file, and a mark stands in its place.
 
 ## 2. The choices
 
@@ -191,5 +191,21 @@ the app without a window and compares each saved file with the screen. Nobody ha
   - Start Page Numbers At gives the first page of a section a number (`w:pgNumType`).
   - Of these only page breaks and signature blocks are tracked changes.
 - LibreOffice 24.2 showed samples of all this as expected, a wide logo in the header among them. Nothing was opened in Word yet (#506), and nothing was looked at in a window.
-- Next: the timing of a long file, for opening and saving, against the numbers of before (each part of the file is walked more often since). Showing pages waits for Rally's (#956).
+- Next: the timing of a long file, for opening and saving, against the numbers of before (each part of the file is walked more often since). Pages are in section 7.
   The small gaps are on #993.
+
+## 7. Pages (2026-12-25, on Rally 0.21)
+
+A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in the menu View, change that, and the setting Show pages keeps it. The status line says "Page 3 of 12".
+
+- **Any kind of text can have pages.** A part registers a `text-pages` entry, a procedure that gives a `paper-look`: plain data, with the paper, the margins and what stands in them. `rackmac-shell/paper.rkt` makes
+  Rally's `page-setup` of it. For .docx documents `rackmac-shell/word-pages.rkt` works it out when the file is read, once, so that a key does not wait for it.
+- **Where a page starts is worked out, and never written.** The file says it in three ways: a page break in the text, a paragraph that asks for it, and a section that starts on a new page. `page-breaks.rkt` of the part makes
+  Rally's `page-break-before` of them, when a file is read and after every change, for the lines round the change alone. Undo brings back what was there.
+- **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
+- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and a
+  text box is left out. Headers are changed with the commands of the menu Layout, not on the page.
+- **Larger text makes the paper larger too**, so that lines break where they did. Indents and the space between paragraphs do not grow yet (rally #477).
+- **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
+- **Printing and PDF are not in it.** Rally's `paginate-text` takes a pixel for a point, so all would be a third too large on paper (rally #524).
+- Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #993.

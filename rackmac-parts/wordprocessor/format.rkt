@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a .docx document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
-(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
+(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-read! commit-always! author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-letter-commands! here)
@@ -47,6 +47,8 @@
   (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
 ;; One that says itself what the text is to be, tracked or not: a row of a table, a comment, and what is done about tracked changes themselves.
 (define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'wordprocessor-structure #t)))
+;; One that makes the document another that was read from a file, which says all of itself already.
+(define (commit-read! ctx label change) (commit-change! ctx change (hasheq 'label label 'wordprocessor-structure #t 'wordprocessor-read #t)))
 (define commit-always! commit-structure!)
 
 (define (paragraphs-marked document set remove state)

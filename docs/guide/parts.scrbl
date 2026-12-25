@@ -428,13 +428,14 @@ What a part keeps in its own variables is gone when it is loaded again. What mat
        (list @tt{status-segment} @tt{status-segment} "words in the status line")
        (list @tt{settings-item} @tt{settings-item} "a line in Settings")
        (list @tt{text-outline} "a procedure that gives outline-entry values" "headings")
+       (list @tt{text-pages} "a procedure that gives a paper-look or #f" "pages with margins, headers and footers")
        (list @tt{text-links} "a procedure that gives a document-link or #f" "links that open with a click")
        (list @tt{derived} @tt{derived} "something worked out from a document when you pause")
        (list @tt{text-decorations} "a procedure that gives decorations" "how a text looks; needs rackmac/editor")
        (list @tt{change-listener} "a procedure of a commit" "being told of changes")
        (list @tt{change-filter} "a procedure of an edit and the document's value" "looking at a change before it is made"))]
 
-@tt{derived}, @tt{text-decorations} and @tt{change-listener} need @tt{(documents read)}, and @tt{change-filter} needs
+@tt{derived}, @tt{text-decorations}, @tt{text-pages} and @tt{change-listener} need @tt{(documents read)}, and @tt{change-filter} needs
 @tt{(documents change)}. A name that another part has already cannot be taken without a request to replace it.
 
 Every name that a part can use is in the reference, @tt{docs/guide/reference.scrbl}. How to work on Rackmac itself is in the

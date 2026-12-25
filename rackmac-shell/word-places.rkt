@@ -12,6 +12,8 @@
   ;; What a file says of the pages of a section: the number that its first page has, or #f where they go on; its page, whether its first page has a header and footer of its own, whether even pages have, and its headers and footers (rackmac-docx/headers.rkt).
   [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?] [starts-at (or/c #f exact-nonnegative-integer?)])]
   [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no .docx file, or whose pages cannot be read
+  [sections-of-file (-> bytes? (listof word-section?))]           ; of bytes that were noted
+  [file-of (-> any/c (or/c #f bytes?))]                           ; the bytes that a document was read from
   [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
   ;; Its sides in twips, the short one first.
   [struct paper ([name string?] [size string?] [short exact-positive-integer?] [long exact-positive-integer?])]
@@ -42,7 +44,8 @@
 (define (file-of document)
   (define n (rope-length (document-text document)))
   (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-file #f)))
-(define (sections-in document) (let ([file (file-of document)]) (if file (cdr (noted-of file)) '())))
+(define (sections-of-file bytes) (cdr (noted-of bytes)))
+(define (sections-in document) (let ([file (file-of document)]) (if file (sections-of-file file) '())))
 (define (section-at document place)
   (for/sum ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-section) (< (first p) place))) (- (min place (second p)) (first p))))
 

@@ -12,7 +12,7 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
                   status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         (only-in "activity.rkt") "document-pane.rkt" "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
+         (only-in "activity.rkt") "document-pane.rkt" "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "paper.rkt" page-words) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now. command: what a click runs, or #f.
 (struct shown-segment (name text command) #:transparent)
@@ -148,6 +148,7 @@
 (register! 'status-segment 'keys (status-segment (lambda (_) (pending-hint)) #f 0))
 (register! 'status-segment 'recording (status-segment (lambda (_) (and (recording?) "Recording")) 'stop-recording 5))
 (register! 'status-segment 'place (status-segment caret-place #f 10))
+(register! 'status-segment 'page (status-segment (lambda (ctx) (and (context-view ctx) (page-words (context-view ctx)))) #f 5))
 (register! 'status-segment 'kind (status-segment kind-name #f 20))
 (register! 'status-segment 'source
            (status-segment (lambda (ctx) (and (context-record ctx) (eq? (document-record-kind (context-record ctx)) 'markdown)

@@ -9,7 +9,7 @@
                   rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
                   rope-offset->line rope-line->offset rope-line-end rope-line-string
                   property-set? empty-property-set property-set-put property-set-at property-set-in property-set->list property-set-count
-                  property-step rich-text rich-text-change rich-text-change-text
+                  property-step rich-text rich-text-change rich-text-change-steps rich-text-change-text
                   text-table? text-table-at text-table-from text-table-to text-table-break text-table-properties
                   text-table-rows text-table-column-count text-table-column-widths text-table-cell-at text-table-cell-ref
                   text-table-row? text-table-row-index text-table-row-from text-table-row-to text-table-row-break text-table-row-properties text-table-row-cells
@@ -48,6 +48,7 @@
   [same-value? (-> any/c any/c boolean?)]
   [make-document (->* (rope?) ((listof setting/c)) document?)]
   [text-change (->* (document? (listof edit/c)) (#:set (listof setting/c) #:remove (listof removal/c)) document-change?)]
+  [document-change-with (->* (document-change?) (#:set (listof setting/c) #:remove (listof removal/c)) document-change?)]
   [document-difference (-> document? document? document-change?)]
   [document-change-edits (-> document-change? (listof edit/c))]
   [change-places (-> document-change? (listof (cons/c position/c position/c)))]))
@@ -68,8 +69,13 @@
 (define (text-change d edits #:set [set '()] #:remove [remove '()])
   (rich-text-change (changes (rope-length (document-text d))
                              (for/list ([e (in-list edits)]) (list (first e) (second e) (string->immutable-string (third e)))))
-                    (append (for/list ([r (in-list remove)]) (property-step (first r) (second r) (third r) #f #f))
-                            (for/list ([s (in-list set)]) (property-step (first s) (second s) (third s) (fourth s))))))
+                    (steps-of set remove)))
+(define (steps-of set remove)
+  (append (for/list ([r (in-list remove)]) (property-step (first r) (second r) (third r) #f #f))
+          (for/list ([s (in-list set)]) (property-step (first s) (second s) (third s) (fourth s)))))
+;; The change, and after it these, in the positions of the text that it gives.
+(define (document-change-with c #:set [set '()] #:remove [remove '()])
+  (if (and (null? set) (null? remove)) c (rich-text-change (rich-text-change-text c) (append (rich-text-change-steps c) (steps-of set remove)))))
 ;; What makes the second document of the first. Only the text between the same beginning and the same end is put in anew, so that carets and scrolled places stay.
 (define (document-difference from to)
   (define-values (a b) (values (rope->string (document-text from)) (rope->string (document-text to))))

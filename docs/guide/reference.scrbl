@@ -130,6 +130,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@racket[make-text-kind] or @racket[make-document-kind]} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[outline-entry]} "nothing")
+       (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
@@ -579,6 +580,8 @@ A change to @tt{d}. Each edit is a list of from, to and the new text, with the p
 @tt{set} is a list of from, to, key and value, and @tt{remove} one of from, to and key, both with the positions of the text after the edits. Values are plain data.}
 @defproc[(document-change? [v any/c]) boolean?]{Whether @tt{v} is a change to such a document.}
 @defproc[(document-change-edits [c document-change?]) (listof list?)]{Its edits, as @racket[text-change] takes them.}
+@defproc[(document-change-with [c document-change?] [#:set set (listof list?) '()] [#:remove remove (listof list?) '()]) document-change?]{
+The same change, and after it these settings and removals, as @racket[text-change] takes them.}
 @defproc[(document-difference [from document?] [to document?]) document-change?]{
 The change that makes the second document of the first. Only the text between the beginning and the end that both have is put in anew.}
 @defproc[(change-places [c document-change?]) (listof pair?)]{Where it changes something, each as from and to.}
@@ -600,6 +603,8 @@ Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, 
 (rope->string (document-text new))
 (rope-line-string (document-text new) 2)
 (document-change-edits (document-difference letter new))
+(define-values (bolder _back) (change-apply (document-change-with change #:set '((5 8 bold #t))) letter))
+(property-set->list (document-properties bolder))
 (same-value? letter (make-document (string->rope "Dear Jo,\nhello") '((0 4 bold #t))))
 (plain-data? '(1 "two" three))
 }|
@@ -875,6 +880,10 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
+(define foot (page-edge 'footer 'default (list (list '() '(("Page " . #f) (page . #f)) '()))))
+(define a4 (paper-look 794 1123 '(96 96 96 96) 1 1 #f #f (list foot) #f))
+(register! 'text-pages 'log (lambda (record) a4) #:scope (in-kind 'log))
+(list (paper-look-width a4) (paper-look-margins a4) (page-edge-side foot) (page-edge-lines foot))
 (define (links record position)
   (document-link 0 4 "https://www.example.org/" "here"))
 (register! 'text-links 'log links #:scope (in-kind 'log))
@@ -886,6 +895,13 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (define sent (kept-version 3 1790000000 5120 "Sent to the client" #f))
 (list (kept-version-name sent) (string? (time-in-words (kept-version-time sent))))
 }|
+
+@defstruct*[paper-look ([width (and/c real? positive?)] [height (and/c real? positive?)] [margins (list/c (>=/c 0) (>=/c 0) (>=/c 0) (>=/c 0))] [line-spacing (real-in 1 3)]
+                                          [first-number exact-nonnegative-integer?] [first-page? boolean?] [even-pages? boolean?] [edges (listof page-edge?)] [note (or/c #f string?)])]{
+The pages that a document is shown on, for @tt{text-pages}. Sizes are in pixels at the usual size of the text, 96 to the inch, and @tt{margins} are those at the top, the right, the bottom and the left.
+@tt{first-number} is the number of the first page. With @tt{first-page?} or @tt{even-pages?}, that page or those pages have headers and footers of their own, or none. @tt{note} is what the status line says beside the number of the page.}
+@defstruct*[page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines list?])]{
+A header or footer, and which pages it is on. Each line is a list of what stands at the left, in the middle and at the right, and each of these a list of pairs: words, @tt{'page} or @tt{'pages} for the number of the page or of all pages, and whether they are bold.}
 
 @bold{For the services}
 
@@ -975,10 +991,11 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
                                              [finding? any/c] [open (-> any/c any)] [ticked any/c] [tick! (or/c #f (-> any/c any))])]{
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
-@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
-                                    [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
+@defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
+                                    [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
+@tt{pages} has a @tt{page-setup} of @tt{rackmac/editor}, or @tt{#f} for one long page, and @tt{counted!} is told how many pages there are.
 @tt{attach!} is given the element that has the text, once. @tt{key-did!} is told when a key moved the caret or deleted something, by the name in @tt{text-commands}, and whether it selected on the way; without that a
 recording does not have it.}
 @defstruct*[place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
