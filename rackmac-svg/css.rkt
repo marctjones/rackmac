@@ -2,31 +2,37 @@
 ;; The part of CSS that drawing programs write in an SVG file: rules with names, classes, ids and what they are inside of. Conditions (@media and the
 ;; rest) and selectors of any other kind are passed over. Pure.
 (require racket/contract/base racket/list racket/match racket/string)
+(define says/c (listof (cons/c symbol? string?)))
+(define looks/c (vector/c string? (or/c #f string?) (listof string?) hash? #:flat? #t))
 (provide
  (contract-out
-  [struct rule ([selector (listof any/c)] [weight exact-nonnegative-integer?] [says (listof (cons/c symbol? string?))] [at exact-nonnegative-integer?])]
+  [struct rule ([selector (listof any/c)] [weight exact-nonnegative-integer?] [says says/c] [must says/c] [at exact-nonnegative-integer?])]
   ;; By what the element itself must have: an id "#x", a class ".x", a name, or "*".
   [read-rules (-> string? (hash/c string? (listof rule?) #:immutable #t #:flat? #t))]
-  [read-declarations (-> string? (listof (cons/c symbol? string?)))]
-  ;; An element for these: (vector name id classes), all strings, id #f for none. within: what it is in, the nearest first.
-  [rules-for (-> hash? vector? (listof vector?) (listof (cons/c symbol? string?)))]))     ; the weakest first
+  [read-declarations (-> string? (values says/c says/c))]                     ; the second: those that are !important
+  ;; An element for these: (vector name id classes attributes), id #f for none, and the attributes a hash. within: what it is in, the nearest first.
+  [rules-for (-> hash? looks/c (listof looks/c) (listof rule?))]))            ; the weakest first
 
-;; at: which rule of the file it is. selector: from the right, each (cons how part): how is 'here, 'inside or 'child, and part (vector name-or-#f id-or-#f classes).
-(struct rule (selector weight says at))
+;; at: which rule of the file it is. selector: from the right, each (cons how part): how is 'here, 'inside or 'child, and part (vector name-or-#f id-or-#f classes tests).
+;; A test: (list attribute how words), how as in [a^=b], or "" when it need only be there. must: what is !important.
+(struct rule (selector weight says must at))
 (define most-rules 5000)
 (define most-alike 300)       ; rules for one id, class or name
 (define most-looks 1000)      ; at an element or one round it, for one rule
 (define most-characters 2000000)
 
 (define (read-declarations s)
-  (for*/list ([one (in-list (string-split s #px";(?![^(]*\\))"))]
-              [m (in-value (regexp-match #px"^\\s*([-a-zA-Z]+)\\s*:\\s*(.*?)\\s*(?:!\\s*important\\s*)?$" one))] #:when m)
-    (cons (string->symbol (string-downcase (second m))) (string->immutable-string (third m)))))
+  (define plain (if (regexp-match? #rx"/[*]" s) (regexp-replace* #px"/[*].*?[*]/" s " ") s))
+  (for*/fold ([says '()] [must '()] #:result (values (reverse says) (reverse must)))
+             ([one (in-list (string-split plain #px";(?![^(]*\\))"))]
+              [m (in-value (regexp-match #px"^\\s*([-a-zA-Z]+)\\s*:\\s*(.*?)\\s*(!\\s*important\\s*)?$" one))] #:when m)
+    (define its (cons (string->symbol (string-downcase (second m))) (string->immutable-string (third m))))
+    (if (fourth m) (values says (cons its must)) (values (cons its says) must))))
 
 (define (read-rules s)
   (for/fold ([found (hash)]) ([r (in-list (rules-in s))] #:when (< (length (hash-ref found (key-of r) '())) most-alike)) (hash-update found (key-of r) (lambda (rs) (cons r rs)) '())))
 (define (key-of r)
-  (match-define (vector name id classes) (cdar (rule-selector r)))
+  (match-define (vector name id classes _) (cdar (rule-selector r)))
   (cond [id (string-append "#" id)] [(pair? classes) (string-append "." (car classes))] [else (or name "*")]))
 (define (rules-in s)
   (define plain (regexp-replace* #rx"<!--|-->" (regexp-replace* #px"/[*].*?[*]/" (substring s 0 (min most-characters (string-length s))) " ") " "))
@@ -48,13 +54,14 @@
        (cond
          [(string-prefix? head "@") (loop next out count)]
          [else
-          (define says (read-declarations (substring plain (add1 open) close)))
-          (define its (for*/list ([one (in-list (string-split head ","))] [sel (in-value (read-selector one))] #:when sel) (rule sel (weight-of sel) says count)))
+          (define-values (says must) (read-declarations (substring plain (add1 open) close)))
+          (define its (for*/list ([one (in-list (string-split head ","))] [sel (in-value (read-selector one))] #:when sel) (rule sel (weight-of sel) says must count)))
           (loop next (append (reverse its) out) (+ count 1 (length its)))])])))
 
-(define part-rx #px"^([a-zA-Z][-a-zA-Z0-9]*|[*])?((?:[.#][-_a-zA-Z0-9\u0080-\U10FFFF]+)*)$")
+(define test-rx "\\[\\s*([-a-zA-Z:_]+)\\s*(?:([~|^$*]?=)\\s*[\"']?([^\"'\\]]*)[\"']?\\s*)?\\]")
+(define part-rx (pregexp (string-append "^([a-zA-Z][-a-zA-Z0-9]*|[*])?((?:[.#][-_a-zA-Z0-9\u0080-\U10FFFF]+|\\[[^\\]]*\\])*)$")))
 (define (read-selector s)
-  (define words (string-split (regexp-replace* #rx">" s " > ")))
+  (define words (regexp-match* #px">|(?:\\[[^\\]]*\\]|[^\\s\\[>]|\\[)+" s))
   (define parts
     (for/fold ([out '()] [how 'inside] #:result out) ([w (in-list words)])
       (cond [(string=? w ">") (values out 'child)]
@@ -65,20 +72,28 @@
 (define (read-part w)
   (match (regexp-match part-rx w)
     [(list _ name marks)
-     (define all (regexp-match* #px"[.#][^.#]+" marks))
+     (define tests (for/list ([m (in-list (regexp-match* (pregexp test-rx) marks #:match-select cdr))]) (list (string->symbol (first m)) (or (second m) "") (or (third m) ""))))
+     (define all (regexp-match* #px"[.#][^.#]+" (regexp-replace* #px"\\[[^\\]]*\\]" marks "")))
      (define (marked c) (for/list ([m (in-list all)] #:when (eqv? c (string-ref m 0))) (substring m 1)))
-     (and (or name (pair? all))
-          (vector (and name (not (string=? name "*")) name) (let ([ids (marked #\#)]) (and (pair? ids) (car ids))) (marked #\.)))]
+     (and (or name (pair? all) (pair? tests))
+          (vector (and name (not (string=? name "*")) name) (let ([ids (marked #\#)]) (and (pair? ids) (car ids))) (marked #\.) tests))]
     [_ #f]))
 (define (weight-of sel)
   (for/sum ([p (in-list sel)])
-    (match-define (vector name id classes) (cdr p))
-    (+ (if id 10000 0) (* 100 (length classes)) (if name 1 0))))
+    (match-define (vector name id classes tests) (cdr p))
+    (+ (if id 10000 0) (* 100 (+ (length classes) (length tests))) (if name 1 0))))
 
 (define (fits? part e)
-  (match-define (vector name id classes) part)
-  (match-define (vector its-name its-id its-classes) e)
-  (and (or (not name) (string=? name its-name)) (or (not id) (equal? id its-id)) (andmap (lambda (c) (member c its-classes)) classes) #t))
+  (match-define (vector name id classes tests) part)
+  (match-define (vector its-name its-id its-classes attrs) e)
+  (and (or (not name) (string=? name its-name)) (or (not id) (equal? id its-id)) (andmap (lambda (c) (member c its-classes)) classes)
+       (andmap (lambda (t) (passes? t (hash-ref attrs (first t) #f))) tests) #t))
+(define (passes? t v)
+  (match-define (list _ how words) t)
+  (and v
+       (case how
+         [("") #t] [("=") (string=? v words)] [("~=") (member words (string-split v))] [("|=") (or (string=? v words) (string-prefix? v (string-append words "-")))]
+         [("^=") (string-prefix? v words)] [("$=") (string-suffix? v words)] [("*=") (string-contains? v words)] [else #f])))
 (define (matches? sel e within)
   (define left most-looks)
   (let up ([sel sel] [chain (cons e within)])
@@ -90,7 +105,7 @@
            (let any ([chain chain]) (and (pair? chain) (or (here chain) (any (cdr chain)))))
            (here chain))])))
 (define (rules-for rules e within)
-  (match-define (vector name id classes) e)
+  (match-define (vector name id classes _) e)
   (define keys (list* "*" name (append (if id (list (string-append "#" id)) '()) (map (lambda (c) (string-append "." c)) (remove-duplicates classes)))))
   (define its (for*/list ([k (in-list keys)] [r (in-list (hash-ref rules k '()))] #:when (matches? (rule-selector r) e within)) r))
-  (append-map rule-says (sort its (lambda (a b) (or (< (rule-weight a) (rule-weight b)) (and (= (rule-weight a) (rule-weight b)) (< (rule-at a) (rule-at b))))))))
+  (sort its (lambda (a b) (or (< (rule-weight a) (rule-weight b)) (and (= (rule-weight a) (rule-weight b)) (< (rule-at a) (rule-at b)))))))

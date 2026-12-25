@@ -59,6 +59,44 @@
   (check-color masked 60 50 '(255 127 127))
   (check-color masked 90 50 white))
 
+;; How much of a box is dark.
+(define (dark look l t r b) (for*/sum ([x (in-range l r 1/2)] [y (in-range t b 1/2)]) (if (< (apply + (look x y)) 380) 1 0)))
+(test-case "shadows, blur and mixed colors"
+  (define look (at "<filter id='f' x='-1' y='-1' width='3' height='3' color-interpolation-filters='sRGB'><feOffset in='SourceAlpha' dx='20'/><feGaussianBlur stdDeviation='1'/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>"
+                   "<rect x='10' y='10' width='15' height='15' fill='red' filter='url(#f)'/><filter id='b' x='-1' y='-1' width='3' height='3'><feGaussianBlur stdDeviation='5'/></filter><rect x='60' y='0' width='40' height='40' fill='blue' filter='url(#b)'/>"
+                   "<rect y='50' width='30' height='40' fill='#ff0'/><rect x='20' y='50' width='30' height='40' fill='#0ff' style='mix-blend-mode:multiply'/>"))
+  (check-color look 17 17 red)
+  (check-color look 37 17 '(0 0 0))
+  (check-color look 28 17 '(255 255 255))
+  (check-color look 80 20 blue)
+  (check-color look 60 20 '(128 128 255))      ; half of it at its edge
+  (check-color look 10 70 '(255 255 0))
+  (check-color look 25 70 '(0 255 0))
+  (check-color look 45 70 '(0 255 255)))
+
+(test-case "a shape made larger and smaller, turned colors, and light that is left out"
+  (for ([by '(1 3 7 16)])
+    (define look (at (format "<filter id='m' x='-1' y='-1' width='3' height='3'><feMorphology operator='dilate' radius='~a 1'/></filter><rect x='40' y='20' width='20' height='20' fill='red' filter='url(#m)'/>" by)
+                     (format "<filter id='l' x='-1' y='-1' width='3' height='3'><feMorphology radius='~a 1'/></filter><rect x='30' y='55' width='40' height='30' fill='blue' filter='url(#l)'/>" by)))
+    (for ([x (list (- 41 by) 50 (+ 58 by))]) (check-color look x 30 red))
+    (for ([x (list (- 38 by) (+ 61 by))]) (check-color look x 30 white))
+    (for ([x (list (+ 31 by) 50 (- 68 by))]) (check-color look x 70 blue))
+    (for ([x (list (+ 28 by) (- 71 by))]) (check-color look x 70 white)))
+  (define turned (at "<rect width='40' height='40' fill='red' style='filter:hue-rotate(180deg)'/><filter id='h' color-interpolation-filters='sRGB'><feColorMatrix type='hueRotate' values='180'/></filter><rect x='50' width='40' height='40' fill='red' filter='url(#h)'/>"))
+  (check-color turned 20 20 '(0 109 109))
+  (check-color turned 70 20 '(0 109 109))
+  (define lit (at "<filter id='s' x='-1' y='-1' width='3' height='3'><feOffset in='SourceAlpha' dx='30' result='o'/><feSpecularLighting in='o' result='sp'><fePointLight x='1' y='1' z='9'/></feSpecularLighting><feComposite in='SourceGraphic' in2='sp' operator='arithmetic' k2='1' k3='1' result='lit'/><feMerge><feMergeNode in='o'/><feMergeNode in='lit'/></feMerge></filter><rect x='5' y='5' width='20' height='20' fill='red' filter='url(#s)'/>"
+                  "<filter id='d'><feDiffuseLighting><fePointLight x='1' y='1' z='9'/></feDiffuseLighting></filter><rect x='5' y='50' width='20' height='20' fill='blue' filter='url(#d)'/>"))
+  (check-color lit 15 15 red)
+  (check-color lit 45 15 '(0 0 0))
+  (check-color lit 15 60 blue)
+  (check-color (at "<linearGradient id='g'><stop stop-color='red'/><stop stop-color='blue'/><stop offset='1' stop-color='blue'/></linearGradient><rect width='100' height='100' fill='url(#g)'/>") 2 50 blue))
+
+(test-case "words in a gradient are seen, turned ones too"
+  (define words (at "<linearGradient id='g'><stop stop-color='#300'/><stop offset='1' stop-color='#003'/></linearGradient><text y='25' font-size='24' fill='url(#g)'>HHHH</text><text transform='translate(80 95) rotate(-90)' font-size='20' fill='url(#g)'>HHH</text>"))
+  (check-true (> (dark words 0 5 60 26) 100))
+  (check-true (> (dark words 64 45 81 95) 100)))
+
 (define two (string-append "data:image/png;base64," (bytes->string/latin-1 (base64-encode (write-picture (render-picture 20 20 (lambda (g) (fill-rect! g "#ff0000" 0 0 10 20) (fill-rect! g "#0000ff" 10 0 10 20)))) #""))))
 (test-case "a picture in it, level and turned"
   (define level (at "<image href='" two "' x='10' y='10' width='40' height='40'/>"))
@@ -69,8 +107,6 @@
   (check-color turned 40 40 blue)
   (check-color turned 70 20 white))
 
-;; How much of a box is dark.
-(define (dark look l t r b) (for*/sum ([x (in-range l r 1/2)] [y (in-range t b 1/2)]) (if (< (apply + (look x y)) 380) 1 0)))
 ;; Pictures that say they are far too large, or are cut off.
 (test-case "a picture in it that cannot be read is said"
   (define bad (read-shown (svg "<rect width='50' height='50' fill='red'/><image width='9' height='9' href='data:image/png;base64,iVBORw0KGgo='/>")))

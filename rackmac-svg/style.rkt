@@ -15,15 +15,18 @@
 (define handed-on
   '(fill stroke fill-opacity stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset fill-rule clip-rule
     color font-family font-size font-weight font-style text-anchor text-align visibility letter-spacing marker-start marker-mid marker-end white-space space
-    context-fill context-stroke as-clip))
-(define its-own '(opacity display clip-path mask filter transform stop-color stop-opacity overflow mix-blend-mode text-decoration text-decoration-line
+    context-fill context-stroke as-clip paint-order color-interpolation-filters image-rendering text-decoration))
+(define its-own '(opacity display clip-path mask filter transform stop-color stop-opacity overflow mix-blend-mode isolation text-decoration-line transform-origin transform-box mask-type
+                          flood-color flood-opacity background-color background
                           dominant-baseline alignment-baseline baseline-shift vector-effect))
+;; What an attribute cannot say.
+(define in-styles '(mix-blend-mode isolation marker font background background-color space text-align))
 (define known (for/hasheq ([p (in-list (append (remq* (quote (as-clip context-fill context-stroke)) handed-on) its-own))]) (values p #t)))
 (define style/c (hash/c symbol? string? #:immutable #t #:flat? #t))
 (define first-style (hasheq 'fill "black" 'stroke "none" 'font-size "16" 'color "black"))
 (define (style-ref s name [usual #f]) (hash-ref s name usual))
 (define (element-key n)
-  (vector (or (node-name n) "") (node-attr n 'id) (string-split (node-attr n 'class ""))))
+  (vector (or (node-name n) "") (node-attr n 'id) (string-split (node-attr n 'class "")) (node-attrs n)))
 
 (define (style-of n round rules within)
   (define has (for*/fold ([s (hasheq)]) ([p (in-list handed-on)] [v (in-value (hash-ref round p #f))] #:when v) (hash-set s p v)))
@@ -36,11 +39,18 @@
       [(not (hash-ref known name #f)) s]
       [(string-ci=? v "inherit") (let ([old (hash-ref round name #f)]) (if old (hash-set s name old) (hash-remove s name)))]
       [(string=? v "") s]
+      ;; one that nobody knows is as if it were not there
+      [(and (memq name '(fill stroke color stop-color flood-color)) (not (paint? v))) s]
+      [(and (eq? name 'color) (string-ci=? v "currentcolor")) s]
       [(eq? name 'font-size) (let ([size (size-in v round)]) (if size (hash-set s name (number->string size)) s))]
       [else (hash-set s name v)]))
-  (define with-attrs (for/fold ([s has]) ([(name v) (in-hash (node-attrs n))]) (put s name v)))
-  (define with-rules (if (hash-empty? rules) with-attrs (for/fold ([s with-attrs]) ([d (in-list (rules-for rules (element-key n) within))]) (put s (car d) (cdr d)))))
-  (for/fold ([s with-rules]) ([d (in-list (read-declarations (node-attr n 'style "")))]) (put s (car d) (cdr d))))
+  (define with-attrs (for/fold ([s has]) ([(name v) (in-hash (node-attrs n))] #:unless (memq name in-styles)) (put s name v)))
+  (define (put-all s says) (for/fold ([s s]) ([d (in-list says)]) (put s (car d) (cdr d))))
+  (define its (if (hash-empty? rules) '() (rules-for rules (element-key n) within)))
+  (define-values (says must) (read-declarations (node-attr n 'style "")))
+  (define usual (put-all (for/fold ([s with-attrs]) ([r (in-list its)]) (put-all s (rule-says r))) says))
+  (put-all (for/fold ([s usual]) ([r (in-list its)]) (put-all s (rule-must r))) must))
+(define (paint? v) (or (regexp-match? #px"^(?i:none|currentcolor|context-fill|context-stroke|url\\s*\\()" v) (and (color-in v) #t)))
 
 (define (style-size s) (or (number-in (hash-ref s 'font-size "16")) 16.0))
 (define named-sizes (hash "xx-small" 9.0 "x-small" 10.0 "small" 13.0 "medium" 16.0 "large" 18.0 "x-large" 24.0 "xx-large" 32.0))

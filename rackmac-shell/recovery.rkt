@@ -22,7 +22,8 @@
 
 (void (register! 'setting 'files.keep-recovered-days
                  (make-setting-spec 'files.keep-recovered-days (integer-in 1 365) 30
-                                    #:doc "How many days a copy of unsaved work stays when nobody recovers it.")))
+                                    #:doc "How many days a copy of unsaved work stays when nobody recovers it."
+                                    #:scopes '(everywhere))))
 (void (register! 'settings-item 'files.keep-recovered-days
                  (settings-item "Keep recovery copies" "In days. A copy of unsaved work that was not recovered is deleted after this time."
                                 "Files" 40 '(number 1 365))))

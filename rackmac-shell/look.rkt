@@ -15,13 +15,13 @@
           [zoom-text! (-> (and/c real? positive?) void?)]))
 
 ;; Registers a setting and its line in the Settings window.
-(define (add-setting! name contract default doc item)
-  (register! 'setting name (make-setting-spec name contract default #:doc doc))
+(define (add-setting! name contract default doc item #:scopes [scopes '(region document mode kind folder everywhere)])
+  (register! 'setting name (make-setting-spec name contract default #:doc doc #:scopes scopes))
   (void (register! 'settings-item name item)))
 
 ;; ---- the window -------------------------------------------------------------------------------------
 
-(add-setting! 'window.appearance (or/c 'system 'light 'dark) 'system "Whether the window is light or dark, or as the system is."
+(add-setting! 'window.appearance #:scopes '(everywhere) (or/c 'system 'light 'dark) 'system "Whether the window is light or dark, or as the system is."
               (settings-item "Appearance" #f "Window" 10 '(choice (system . "As the system") (light . "Light") (dark . "Dark"))))
 (define appearance (setting-signal 'window.appearance))
 
@@ -62,25 +62,28 @@
 
 ;; ---- its size ---------------------------------------------------------------------------------------
 
-(define (size-now w) (setting-ref 'editor.text-size (scope-chain w (current-registry) #f)))
+;; Of the text in a view: one kind of document can have a size of its own, and then that is what changes.
+(define (size-now w view) (setting-in-view 'editor.text-size w view))
 ;; As a pinch asks, so not only by the steps the commands take.
 (define (zoom-text! by)
-  (define asked (/ (round (* 10.0 by (size-now (current-workspace)))) 10))
-  (set-setting! 'editor.text-size (max smallest (min largest asked))))
+  (define view (active-view (current-workspace)))
+  (define asked (/ (round (* 10.0 by (size-now (current-workspace) view))) 10))
+  (set-setting-in-view! 'editor.text-size (max smallest (min largest asked)) view))
 
-(define (resize-to size) (set-setting! 'editor.text-size size))
-(define (next-bigger w) (let ([now (size-now w)]) (findf (lambda (s) (> s now)) sizes)))
-(define (next-smaller w) (let ([now (size-now w)]) (findf (lambda (s) (< s now)) (reverse sizes))))
+(define (resize-to ctx size) (set-setting-in-view! 'editor.text-size size (context-view ctx)))
+(define (size-in ctx) (size-now (context-workspace ctx) (context-view ctx)))
+(define (next-bigger ctx) (let ([now (size-in ctx)]) (findf (lambda (s) (> s now)) sizes)))
+(define (next-smaller ctx) (let ([now (size-in ctx)]) (findf (lambda (s) (< s now)) (reverse sizes))))
 (define-command (bigger-text)
-  #:title "&Bigger Text" #:help "Shows the text larger." #:applies (lambda (ctx) (and (next-bigger (context-workspace ctx)) #t))
-  (resize-to (next-bigger (context-workspace ctx))))
+  #:title "&Bigger Text" #:help "Shows the text larger." #:applies (lambda (ctx) (and (next-bigger ctx) #t))
+  (resize-to ctx (next-bigger ctx)))
 (define-command (smaller-text)
-  #:title "&Smaller Text" #:help "Shows the text smaller." #:applies (lambda (ctx) (and (next-smaller (context-workspace ctx)) #t))
-  (resize-to (next-smaller (context-workspace ctx))))
+  #:title "&Smaller Text" #:help "Shows the text smaller." #:applies (lambda (ctx) (and (next-smaller ctx) #t))
+  (resize-to ctx (next-smaller ctx)))
 (define-command (usual-text-size)
   #:title "&Usual Text Size" #:help "Shows the text in its usual size."
-  #:applies (lambda (ctx) (not (= (size-now (context-workspace ctx)) 100)))
-  (resize-to 100))
+  #:applies (lambda (ctx) (not (= (size-in ctx) 100)))
+  (resize-to ctx 100))
 
 (for ([command (in-list '(bigger-text smaller-text usual-text-size))]
       [chords (in-list '(("Mod+=" "Mod+Plus") ("Mod+-") ("Mod+0")))]

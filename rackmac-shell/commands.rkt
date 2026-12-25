@@ -17,7 +17,7 @@
 ;; they log in with.
 (void (register! 'setting 'author.name
                  (make-setting-spec 'author.name string? (string->immutable-string (or (getenv "USER") (getenv "USERNAME") "Author"))
-                                    #:doc "The name that stands at your comments and tracked changes.")))
+                                    #:doc "The name that stands at your comments and tracked changes." #:scopes '(everywhere))))
 (define (author ctx)
   (define name (string-trim (context-setting ctx 'author.name)))
   (if (string=? name "") "Author" (string->immutable-string name)))

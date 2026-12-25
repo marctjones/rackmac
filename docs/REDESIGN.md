@@ -103,7 +103,8 @@ also a rich text with tables. It never holds Rally's editor state, which carries
   Otherwise, and when the provider fails, the program writes the file itself and says so. So a provider that wants other bytes in the file, such as encrypted ones, has to be a kind of document.
 - **A provider does not decide when to save.** Save is Rally's action, and there is no command for it yet that a part could be given.
 - **What no part may be given is read and written by the program itself**, such as the parts that the person writes.
-- **A text that is not UTF-8 is not opened.** It used to open with the unreadable bytes replaced, and saving destroyed them.
+- **A text in Windows-1252, or in UTF-16 with its mark, is read and is saved in the same encoding** (#434). With a character that Windows-1252 does not have it is saved as UTF-8 with a mark, and the
+  person is told. The kinds and their parts see UTF-8 only. What is no text in any of them is not opened: it used to open with the unreadable bytes replaced, and saving destroyed them.
 - **A provider of `session` sees places** (a file, the selection, the scroll) and gives back those that stay. It can add no file. The program keeps the layout and writes the session.
 - **The copy from before a replacement** (3.12) is a hidden document of Rally's for each document with unsaved work, so its copy has a folder of its own. The Parts window makes them before it appoints a provider that is on trial and drops them when no trial is left.
 
