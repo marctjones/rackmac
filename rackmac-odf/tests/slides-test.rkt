@@ -126,9 +126,31 @@
   (define pattern
     (odf 'slides (page (format "<draw:rect draw:style-name=\"g\" ~a/>" box)) #:automatic (graphic "g" "draw:fill=\"bitmap\" draw:fill-image-name=\"B\" draw:fill-color=\"#729fcf\"")
          #:common "<draw:fill-image draw:name=\"B\" xlink:href=\"Pictures/c.png\"/>" #:more (list (cons "Pictures/c.png" (bytes-append (subbytes png 0 16) (bytes 0 0 0 8 0 0 0 8) #"\b\2\0\0\0")))))
-  (check-equal? (attr (first-frame pattern) 'fill) "#d0d0d0")
-  (check-regexp-match #rx"pattern" (first (losses pattern)))
+  (check-equal? (attr (first-frame pattern) 'fill) (list 'picture "Pictures/c.png" #f (hasheq 'tile (list 0.0 0.0 6.0 6.0 "ctr"))) "a small one is repeated")
+  (check-equal? (losses pattern) '())
   (check-equal? (losses (picture "https://example.com/a.png")) '("A picture is missing from the file.")))
+
+(test-case "words of turned shapes, turned pictures, signs of lists, empty paragraphs"
+  (define (words-of shape-turn says inside)
+    (define f (first-frame (odf 'slides (page (format "<draw:custom-shape draw:style-name=\"g\" svg:width=\"2in\" svg:height=\"1in\" draw:transform=\"rotate (~a) translate (4in 1in)\"><text:p>Up</text:p><draw:enhanced-geometry ~a svg:viewBox=\"0 0 10 10\" draw:enhanced-path=\"M 0 0 L 10 0 10 10 0 10 Z N\"/></draw:custom-shape>" shape-turn inside))
+                                #:automatic (format "<style:style style:name=\"g\" style:family=\"graphic\"><style:graphic-properties fo:padding=\"0in\"/><style:paragraph-properties ~a/></style:style>" says))))
+    (list (attr f 'text-turn) (map (lambda (n) (/ (round (* 10 n)) 10.0)) (attr f 'text-box))))
+  (check-equal? (words-of "0" "" "") '(#f (0.0 0.0 144.0 72.0)))
+  (check-equal? (words-of "-1.5707963267949" "" "") '(90.0 (0.0 0.0 144.0 72.0)))
+  (check-equal? (words-of "-1.5707963267949" "" "draw:text-rotate-angle=\"90\"") '(#f (36.0 -36.0 72.0 144.0)) "the shape is turned and its words are not")
+  (check-equal? (words-of "0" "loext:writing-mode=\"bt-lr\"" "") '(270 (36.0 -36.0 72.0 144.0)))
+  (define turned (first-frame (odf 'slides (page "<draw:frame svg:width=\"2in\" svg:height=\"1in\" draw:transform=\"rotate (-1.5707963267949)\"><draw:image xlink:href=\"Pictures/a.png\"/></draw:frame>") #:more (list (cons "Pictures/a.png" png)))))
+  (check-near (list (first (attr turned 'turn))) '(90.0))
+  (define listed
+    (first-frame (odf 'slides (page (format "<draw:frame ~a><draw:text-box><text:list text:style-name=\"L\"><text:list-item><text:p>One</text:p></text:list-item></text:list><text:p><text:span text:style-name=\"T\"/></text:p></draw:text-box></draw:frame>" box))
+                      #:automatic "<style:style style:name=\"T\" style:family=\"text\"><style:text-properties fo:font-size=\"8pt\"/></style:style><text:list-style style:name=\"L\"><text:list-level-style-bullet text:level=\"1\" text:bullet-char=\"&#xF076;\"><style:text-properties fo:font-family=\"Wingdings\"/></text:list-level-style-bullet></text:list-style>")))
+  (define blocks (flow-doc-blocks (frame-content listed)))
+  (check-equal? (vector-ref (hash-ref (node-attrs (first blocks)) 'bullet) 0) "\u2756")
+  (check-equal? (hash-ref (node-attrs (second blocks)) 'size) 8.0 "an empty paragraph is as high as the letters that were in it"))
+(test-case "a gradient that is seen through more and more"
+  (define f (first-frame (odf 'slides (page (format "<draw:rect draw:style-name=\"g\" ~a/>" box)) #:automatic (graphic "g" "draw:fill=\"gradient\" draw:fill-gradient-name=\"G\" draw:opacity-name=\"O\"")
+                              #:common "<draw:gradient draw:name=\"G\" draw:style=\"linear\" draw:start-color=\"#ff0000\" draw:end-color=\"#0000ff\"/><draw:opacity draw:name=\"O\" draw:style=\"linear\" draw:start=\"100%\" draw:end=\"0%\"/>")))
+  (check-equal? (map cdr (third (attr f 'fill))) '("#ff0000" "#000000ff")))
 
 (test-case "places: turned, in groups, lines and connectors"
   (define (one s) (first-frame (odf 'slides (page s))))

@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The lists of OpenDocument texts and slides (part 3, 16.30 to 16.32): what stands before an item, and where the item stands.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/numbering.rkt" "../rackmac-docx/xml.rkt" "package.rkt" "styles.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/numbering.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-pptx/text.rkt" plain-bullet) "package.rkt" "styles.rkt")
 (define level/c (integer-in 0 9))        ; from 0
 (define levels/c (vectorof (or/c #f x?)))
 (provide
@@ -41,7 +41,7 @@
   (define label
     (case (and e (x-name e))
       [(#f) ""]
-      [(text:list-level-style-bullet) (let ([c (x-attr e 'text:bullet-char "")]) (if (string=? c "") "" (around (bullet (string-ref c 0)))))]
+      [(text:list-level-style-bullet) (let ([c (x-attr e 'text:bullet-char "")]) (if (string=? c "") "" (around (bullet (string-ref c 0) (x-attr (or (element e 'style:text-properties) e) 'fo:font-family)))))]
       [(text:list-level-style-image) "\u2022"]
       [else
        (define shape (x-attr e 'loext:num-list-format))
@@ -53,7 +53,7 @@
   (string->immutable-string (if (> (string-length label) 60) (substring label 0 60) label)))
 ;; One of a font of pictures has no meaning in another font.
 (define (of-pictures? c) (memv (char-general-category c) '(co cn cc)))
-(define (bullet c) (if (of-pictures? c) "\u2022" (string c)))
+(define (bullet c font) (if (of-pictures? c) (let-values ([(sign _font) (plain-bullet (string c) (and font (string-trim font "'")))]) (if (of-pictures? (string-ref sign 0)) "\u2022" sign)) (string c)))
 (define (plain s) (list->string (filter (lambda (c) (not (of-pictures? c))) (string->list s))))
 ;; Where the items of a level stand, in points: (cons indent first-line).
 (define (level-indents e)
