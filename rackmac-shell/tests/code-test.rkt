@@ -1,9 +1,11 @@
 #lang racket/base
 ;; Programs in Rackmac (rackmac #904): opened through the app, in a window that is not on the screen.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] signal-peek)
-         (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set? sel-range-head selection-cursor selection-main)
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/set
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] signal-peek window-content column)
+         (only-in "../../rally/rally/draw.rkt" picture-pixels rect-x)
+         (only-in "../../rally/rally/element.rkt" element-descendants property)
+         (only-in "../../rally/rally/test.rkt" headless-frame! headless-picture make-headless window-run-frame!)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set? sel-range-head selection-cursor selection-main text-view text-view-document text-view-position-rect text-view?)
          "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../kinds/code.rkt" language-of) (only-in "../links.rkt" document-link follow-target!) "../line-note.rkt" "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 (start-shell!)
 (define shell (open-shell!))
@@ -106,4 +108,36 @@
   (turns)
   (check-equal? (active-view (current-workspace)) view)
   (check-equal? (sel-range-head (selection-main (view-state-selection (view-of (current-workspace) view)))) 6))
+
+;; The window's own text view.
+(define (text-element) (for/last ([e (in-list (element-descendants (window-content shell)))] #:when (text-view? e)) e))
+;; What Rackmac gives it, in a window of its own that can be looked at: how many colours there are beside the text, over so many points from this height; 1 when
+;; nothing is drawn there.
+(define (colours-beside-text from high)
+  (define el (text-element))
+  (define copy (text-view (text-view-document el) #:grow 1 #:gutter (property el 'gutter) #:decorations (property el 'decorations) #:wrap? (property el 'wrap?)))
+  (define shown (make-headless (column copy) #:width 400 #:height 300))
+  (headless-frame! shown)
+  (define-values (wide _high pixels) (picture-pixels (headless-picture shown)))
+  (define right (inexact->exact (floor (rect-x (text-view-position-rect copy 0)))))
+  (set-count (for*/set ([y (in-range from (+ from high))] [x (in-range (- right 30) (- right 2))])
+    (define at (* 4 (+ x (* y wide))))
+    (subbytes pixels at (+ at 4)))))
+
+(test-case "the numbers of the lines are drawn, with room for as many figures as the last one has"
+  (define (left-of-text) (frame!) (rect-x (text-view-position-rect (text-element) 0)))
+  (void (opened "short.txt" "a\nb\n"))
+  (define without (left-of-text))
+  (void (opened "short.py" "a\nb\n"))
+  (define with (left-of-text))
+  (check-true (> with (+ without 10)) "the text makes room")
+  (check-true (> (colours-beside-text 0 30) 3) "the numbers")
+  (check-equal? (colours-beside-text 150 30) 1 "and nothing below the last line")
+  (void (opened "long.py" (apply string-append (for/list ([_ 12000]) "a\n"))))
+  (check-true (> (left-of-text) (+ with 5)) "for five figures")
+  (void (open-file! (file "short.py")))
+  (set-setting! 'editor.line-numbers #f 'code)
+  (check-equal? (left-of-text) without)
+  (reset-settings! '(editor.line-numbers) 'code)
+  (check-equal? (left-of-text) with))
 (close-all!)
