@@ -19,7 +19,7 @@
   [call-part (->* (part? procedure?) (#:deadline-ms (or/c #f (and/c real? positive?))) #:rest list? any)]
   [end-part! (-> part? void?)]
   [struct part-manifest
-    ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?])
+    ([id symbol?] [provides (listof list?)] [needs (listof request?)] [compartment (or/c 'language 'place 'process)] [main string?] [copy-of (or/c #f string?)])
     #:omit-constructor]
   [exn:fail:rackmac:part? (-> any/c boolean?)]
   [exn:fail:rackmac:part-field (-> exn:fail:rackmac:part? symbol?)]
@@ -44,7 +44,7 @@
   [answer-question! (-> question? (listof known-request?) approval?)]
   [approvals-now (-> (listof approval?))]
   [withdraw-approval! (-> approval? void?)]
-  [turn-off-part! (-> symbol? void?)]
+  [turn-off-part! (-> symbol? list?)]
   [turn-on-part! (-> symbol? void?)]
   [part-off? (-> symbol? boolean?)]
   [keep-provider! (-> symbol? void?)]

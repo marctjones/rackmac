@@ -1,13 +1,13 @@
 #lang racket/base
 ;; The copies of unsaved work (rackmac #869). Rally's documents make them and ask about them at the next start; this says how long
-;; one that nobody recovered stays, deletes them all when asked to, and tells the person when no copy can be made.
+;; one that nobody recovered stays, deletes them all when asked to, and tells the person when no copy can be made: since the disk takes none, or since the kind of document cannot have what was changed.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action ask-choice computed document-not-kept document-save! document-set-ids document-set-ref
                   document-title document-unsaved element? recoveries recovery-discard! recovery-time signal-map signal-peek signal-ref
                   window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete!)
-         "../rackmac-kernel/main.rkt" "files.rkt" "settings.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "settings.rkt" (only-in "workspace.rkt" run-from-window!))
 (provide
  (contract-out
   [discard-old-copies! (-> void?)]                      ; at the start, once the settings are loaded and before any copy is offered
@@ -16,7 +16,9 @@
   [keep-copies-from-before! (-> void?)]
   [drop-copies-from-before! (-> void?)]
   ; Shown while a document has unsaved work and no copy of it. Called once its Save has saved: the button with the keyboard goes.
-  [not-kept-bar (-> (-> any) element?)]))
+  [not-kept-bar (-> (-> any) element?)]
+  ; Shown while a document has a change that its file cannot have, with why, some seconds after it was made and not only when it is saved.
+  [refused-bar (-> element?)]))
 
 (define day (* 24 60 60))
 
@@ -78,14 +80,15 @@
 
 ;; ---- when no copy can be made -----------------------------------------------------------------------
 
-;; The first open document with unsaved work whose last copy failed, or #f. Rally tries again after a while, and logs why it failed.
-(define unprotected
+;; The view of the first open document with unsaved work whose last copy failed for such a reason, or #f. Rally tries again after a while, and logs why it failed.
+(define (view-not-kept such?)
   (computed (lambda ()
               (for*/first ([view (in-list (signal-ref (document-set-ids files)))]
                            [d (in-value (document-set-ref files view))]
-                           #:when (and d (signal-ref (document-unsaved d)) (signal-ref (document-not-kept d))))
-                d))
-            #:equal? eq?))
+                           #:when (and d (signal-ref (document-unsaved d)) (let ([why (signal-ref (document-not-kept d))]) (and why (such? why)))))
+                view))))
+(define unprotected (signal-map (lambda (view) (and view (document-set-ref files view))) (view-not-kept (lambda (why) (not (refusal? why))))))
+(define refused (view-not-kept refusal?))
 (define message
   (computed (lambda ()
               (define d (signal-ref unprotected))
@@ -100,3 +103,19 @@
                              #:run (lambda ()
                                      (define d (signal-peek unprotected))
                                      (when d (document-save! d on-saved))))))
+
+(define refused-message
+  (computed (lambda ()
+              (define view (signal-ref refused))
+              (define d (and view (document-set-ref files view)))
+              (if d
+                  (format "\u201C~a\u201D cannot be saved as it is now. ~a" (signal-ref (document-title d)) (or (signal-ref (document-not-kept d)) ""))
+                  ""))))
+(define (refused-bar)
+  (info-bar refused-message #:kind 'caution #:visible? (signal-map (lambda (view) (and view #t)) refused)
+            #:action (action 'undo-refused "Undo"
+                             #:run (lambda ()
+                                     (define view (signal-peek refused))
+                                     (when view
+                                       (show-view! view)
+                                       (run-from-window! view 'undo))))))

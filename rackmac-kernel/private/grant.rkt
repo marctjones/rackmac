@@ -4,7 +4,7 @@
 (require racket/list racket/match racket/path "ambient.rkt" "data-reader.rkt" "errors.rkt" "key-chord.rkt" "presentable.rkt")
 (provide grant? grant-request grant-live? grant-holder grant-custodian grant-within
          make-grants make-grant narrow-grant revoke-grant! take-back-grant! known-request? provided->request written-path
-         holds? need! name-request
+         holds? need! name-request stand-in-request stands-in?
          make-handle handle? handle-service handle-value handle-opens?)
 
 ;; holder: the id of the owner it was made for, for messages; whoever has the value may use it. custodian: the grant's own,
@@ -55,6 +55,10 @@
 (define (name-request what kind key)
   (define datum (cond [(key-chord? key) (key-chord->string key)] [(or (symbol? key) (string? key)) key] [else #f]))
   (and datum (list what (list kind datum))))
+
+;; To take the place of the shipped part with this id, as the person's copy of it does.
+(define (stand-in-request id) (list 'replace (list 'part id)))
+(define (stands-in? o) (and (held? o) (holds? o (stand-in-request (owner-id o)))))
 
 ;; ---- making and asking ----------------------------------------------------------------------------
 

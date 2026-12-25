@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -62,6 +62,10 @@
   (define (on!) (load-with-approval! path #:owner shown #:on-allowed (lambda (_id) (done!))))
   (column #:gap 6 #:align 'stretch
           (text (format "~a \u2014 ~a" id (state-words state)))
+          (case (own-part-copy p)
+            [(current) (note "Your copy of Rackmac's own. While it is on, it is used in its place. Turn it off to have Rackmac's own back.")]
+            [(older) (note "Your copy of Rackmac's own, which has changed since you made it: what is new there is not in yours.")]
+            [else #f])
           (note (if (null? (own-part-requests p))
                     (string-append every-part " It has access to nothing else.")
                     (string-join (map request-words (own-part-requests p)) ". " #:after-last ".")))
@@ -73,6 +77,7 @@
                     [(safe-mode) (if (part-off? id) '() (list (act "Turn Off" (lambda () (turn-off-part! id)))))]
                     [else (list (act (if (eq? state 'not-allowed) "Turn On\u2026" "Turn On") on!))])
                   (list (act "Edit" (lambda () (edit! path))))
+                  (if (memq state '(on changed)) (list (act "What It Adds" (lambda () (explain! (thing 'part id))))) '())
                   (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
                       '())))))
@@ -138,5 +143,11 @@
 
 (define (shipped-section ids)
   (section "Rackmac's Own Parts"
-           (text (string-join (map part-name ids) ", ") #:wrap? #t)
-           (note "These are always there: when no part of yours does their work, or one of yours fails, they do it.")))
+           (note "These are always there: when no part of yours does their work, or one of yours fails, they do it. To change one, change a copy of it: yours is then used in its place.")
+           (apply column #:gap 4 #:align 'stretch
+                  (for/list ([id (in-list ids)])
+                    (row #:gap 16 #:align 'center
+                         (text (part-name id) #:grow 1)
+                         (button "What It Adds" #:name (format "What It Adds: ~a" (part-name id)) #:action (doing (lambda () (explain! (thing 'part id)))))
+                         (button "Customize a Copy" #:name (format "Customize a Copy: ~a" (part-name id))
+                                 #:action (doing (lambda () (customize! id) (void (open-shell!))))))))))

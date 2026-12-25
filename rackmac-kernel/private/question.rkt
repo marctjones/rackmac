@@ -44,15 +44,30 @@
   (change-file! (lambda (f) (kernel-file-withdraw f (approval-hash a)))))
 
 ;; Ends the part, by its id, and leaves it out at every start until it is turned on again. Its approval stays. Not a shipped one:
-;; that is brought back when nobody provides its service. In safe mode too.
+;; that is brought back when nobody provides its service. In safe mode too. For a copy of a shipped part, that one is loaded first, and takes
+;; back what the copy provided. Gives the changes made while the copy was on trial that no longer fit.
 (define (turn-off-part! id)
   (only-kernel 'turn-off-part!)
-  (define its (filter (lambda (o) (eq? (owner-id o) id)) (map entry-value (entries-of (current-registry) 'owner))))
-  (when (or (memq id '(kernel person)) (for/or ([o (in-list its)]) (eq? (owner-from o) 'shipped)))
+  (define-values (shipped its)
+    (partition (lambda (o) (eq? (owner-from o) 'shipped))
+               (filter (lambda (o) (eq? (owner-id o) id)) (map entry-value (entries-of (current-registry) 'owner)))))
+  (when (or (memq id '(kernel person))
+            (and (pair? shipped) (null? its) (not (for/or ([a (in-list (all-approvals (home-kernel-file)))]) (eq? (approval-part a) id)))))
     (raise-refused "turn-off-part!: ~a is Rackmac's own" id))
-  (change-file! (lambda (f) (kernel-file-turn-off f id)))
+  (define original (and (pair? its) (newest-entry (current-registry) 'shipped-part id)))
+  (define refused (if original ((entry-value original)) '()))
+  (define kept (if original (for/list ([e (in-list (entries-of (current-registry) 'service-slot))]
+                                       #:when (and (service-slot-cell (entry-value e)) (let ([p (appointed-provider (entry-key e))]) (and p (eq? (owner-id p) id)))))
+                              (entry-key e))
+                   '()))
+  (define (tied? service)   ; it goes with another that is still on trial
+    (define leader (service-slot-follows (entry-value (newest-entry (current-registry) 'service-slot service))))
+    (and leader (provider-on-trial? leader)))
+  (for ([service (in-list kept)] #:when (and (provider-on-trial? service) (not (tied? service)))) (accept-provider! service))
+  (change-file! (lambda (f) (for/fold ([f (kernel-file-turn-off f id)]) ([service (in-list kept)]) (kernel-file-provide f service #f))))
   (for-each unload! its)
-  (bring-providers!))
+  (bring-providers!)
+  refused)
 ;; Whether the person or the kernel turned it off. It is loaded by whoever has the path (load-part-again!).
 (define (turn-on-part! id)
   (turn-on! id)
@@ -120,6 +135,7 @@
     ['(provide documents) "Keep all your open documents. A fault in it can damage them; the copy from before stays until you accept it"]
     ['(provide history) "Keep all that you can undo. The copy from before stays until you accept it"]
     [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]
+    [(list 'replace (list 'part name)) (format "Take the place of Rackmac's own part \u201c~a\u201d. All that Rackmac's own is trusted with, it is trusted with" name)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
     [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
     ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]

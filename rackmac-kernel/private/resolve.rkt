@@ -3,7 +3,7 @@
 ;; chain is a snapshot: it is built once for an invocation and everything that invocation resolves is resolved in it, so
 ;; three lookups in one key event ask the region providers once.
 (require racket/contract/base racket/list racket/path
-         "value.rkt" "scope.rkt" "registry.rkt" "ambient.rkt" "cell.rkt" "settings.rkt" "service.rkt" "text.rkt" "errors.rkt" "log.rkt")
+         "value.rkt" "scope.rkt" "registry.rkt" "ambient.rkt" "grant.rkt" "cell.rkt" "settings.rkt" "service.rkt" "text.rkt" "errors.rkt" "log.rkt")
 (provide (struct-out scope-chain) make-scope-chain root-scope-chain global-scope-chain
          kind-ancestors kind-is-a?
          resolve resolve-all resolve-every setting-ref setting-problems offers-for shipped-offer?)
@@ -151,7 +151,7 @@
             (list (and wanted (findf (lambda (e) (eq? (provider-name (entry-value e)) (entry-value wanted))) offered))
                   (findf shipped-offer? offered))]))
   (values (entry-value slot) (remove-duplicates (filter values asked) eq?)))
-;; Whether a shipped part offers it, or the program that has the window.
+;; Whether a shipped part offers it, or the person's copy that takes its place, or the program that has the window.
 (define (shipped-offer? e)
   (define o (entry-owner e))
-  (or (eq? o kernel-owner) (eq? (owner-from o) 'shipped)))
+  (or (eq? o kernel-owner) (eq? (owner-from o) 'shipped) (stands-in? o)))
