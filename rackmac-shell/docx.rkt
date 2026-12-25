@@ -3,8 +3,8 @@
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-pages.rkt" "word-places.rkt"
-         "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-drawing.rkt" "word-pages.rkt" "word-places.rkt"
+         (only-in "../rackmac-docx/drawings.rkt" data->drawing) "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (define other-format/c (or/c 'odt 'rtf))
@@ -25,6 +25,8 @@
   ;; A chart of a document, given as the bytes that word-object has, drawn at this size, and what it says in words; #f and why not in place of a picture.
   ;; unit: how many pixels a point of its letters is.
   [chart-shown (-> bytes? (or/c #f bytes?) (or/c #f bytes?) (>/c 0) (>/c 0) (or/c 1 2) (>/c 0) (cons/c (or/c #f picture?) string?))]
+  ;; A drawing of a document, as word-object has it, no larger than this in pixels: its picture, how wide and high that is, and its words; #f when nothing of it can be drawn.
+  [drawing-shown (-> any/c (>/c 0) (>/c 0) (or/c 1 2) (or/c #f (list/c picture? (>/c 0) (>/c 0) string?)))]
   [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]             ; the number of the nth one
   ;; Of the styles and lists that a file has, by its bytes (rackmac-docx/looks.rkt says what each gives).
   [style-looks (-> bytes? list?)]
@@ -283,6 +285,14 @@
          [else
           (define whole (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
           (and whole (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g whole 0 0 width height))))])))))
+;; What cannot be drawn keeps its name in the text.
+(define drawing-shown
+  (kernels-own
+   (lambda (its widest tallest scale)
+     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a drawing in a .docx was not drawn: ~a" (exn-message e)) #f)])
+       (draw-word-drawing (data->drawing its) widest tallest scale #:picture-of picture-whole)))))
+(define (picture-whole bytes)
+  (with-handlers ([exn:fail? (lambda (_e) #f)]) (parameterize ([current-picture-limit most-pixels]) (read-picture bytes))))
 ;; On white, as on the page that it was made for, whatever the theme is.
 (define chart-shown
   (kernels-own

@@ -7,7 +7,7 @@
 ;; Every number is somebody else's: a record never goes past the one it is in, there is a limit to how many are looked at, and a slide that is damaged is an
 ;; empty one with a sentence.
 (require racket/contract/base racket/list racket/string (only-in "../rackmac-compound/main.rkt" compound-file? open-compound node-at read-stream write-compound) "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-svg/picture-size.rkt" picture-points) "../rackmac-pptx/geometry.rkt" "../rackmac-slides/placing.rkt" "drawn-outline.rkt" "drawing-records.rkt" (only-in "../rackmac-pptx/main.rkt" open-presentation read-presentation) "ppt-text.rkt")
+         (only-in "../rackmac-svg/picture-size.rkt" picture-points) "../rackmac-docx/shape-names.rkt" "../rackmac-pptx/geometry.rkt" "../rackmac-slides/placing.rkt" "drawn-outline.rkt" "drawing-records.rkt" (only-in "../rackmac-pptx/main.rkt" open-presentation read-presentation) "ppt-text.rkt")
 (provide (contract-out
           [check-ppt (-> bytes? any)]                       ; quick; exn:fail:user says for the person why it cannot be opened
           [read-ppt (-> bytes? slides-view?)]               ; its losses say what is not shown, each with its slide's id; or exn:fail:user
@@ -388,15 +388,6 @@
   (define (squeezed stops from to) (if (= from to) '() (for/list ([s (in-list stops)]) (cons (+ from (* (car s) (- to from))) (cdr s)))))
   (append (squeezed (backwards its) 0.0 at) (squeezed its at 1.0)))
 
-(define names
-  (hasheqv 1 "rect" 2 "roundRect" 3 "ellipse" 4 "diamond" 5 "triangle" 6 "rtTriangle" 7 "parallelogram" 8 "flowChartManualOperation" 9 "hexagon" 10 "octagon" 11 "plus" 12 "star5" 13 "rightArrow"
-           15 "homePlate" 16 "cube" 19 "arc" 20 "line" 21 "plaque" 22 "can" 23 "donut" 32 "straightConnector1" 33 "bentConnector2" 34 "bentConnector3" 35 "bentConnector4" 36 "bentConnector5"
-           37 "curvedConnector2" 38 "curvedConnector3" 39 "curvedConnector4" 40 "curvedConnector5" 55 "chevron" 56 "pentagon" 57 "noSmoking" 58 "star8" 59 "star16" 60 "star32"
-           61 "wedgeRectCallout" 62 "wedgeRoundRectCallout" 63 "wedgeEllipseCallout" 65 "foldedCorner" 66 "leftArrow" 67 "downArrow" 68 "upArrow" 69 "leftRightArrow" 70 "upDownArrow" 71 "irregularSeal1"
-           72 "irregularSeal2" 74 "heart" 75 "rect" 84 "bevel" 92 "star24" 93 "stripedRightArrow" 94 "notchedRightArrow" 95 "blockArc" 96 "smileyFace" 106 "cloudCallout" 109 "flowChartProcess"
-           110 "flowChartDecision" 111 "flowChartInputOutput" 114 "flowChartDocument" 116 "flowChartTerminator" 117 "flowChartPreparation" 118 "flowChartManualInput" 119 "flowChartManualOperation"
-           120 "flowChartConnector" 127 "flowChartExtract" 128 "flowChartMerge" 132 "flowChartMagneticDisk" 135 "flowChartDelay" 176 "flowChartAlternateProcess" 177 "flowChartOffpageConnector"
-           183 "sun" 184 "moon" 187 "star4" 201 "rect" 202 "rect"))
 
 ;; The kind of frame that a placeholder is, by its number; #f for one of a master, whose words are only hints.
 (define (placeholder-kind n)
@@ -441,8 +432,8 @@
        (define-values (x y w high degrees) (values (place-x where) (place-y where) (place-w where) (place-h where) (place-degrees where)))
        (define-values (flip-h? flip-v?) (values (and (place-flip-h? where) #t) (and (place-flip-v? where) #t)))
        (define type (if said (rec-instance said) 1))
-       (define drawn (and (not (hash-ref names type #f)) (freehand h w high)))      ; or (cons what is filled what has a line)
-       (define name (if drawn "rect" (hash-ref names type #f)))
+       (define drawn (and (not (office-shape-name type)) (freehand h w high)))      ; or (cons what is filled what has a line)
+       (define name (if drawn "rect" (office-shape-name type)))
        (define picture (number-of h #x104 0))
        (define o (or (and (pair? drawn) (car drawn)) (preset-outline (or name "rect") w high (if (and (= type 2) (exact-integer? (hash-ref h 327 #f))) (hash "adj" (inexact->exact (round (* 100000 (/ (min 10800 (hash-ref h 327)) 21600))))) (hash)))))
        (define line?  (switch h #x1FF 3 (not (or (= type 202) (= type 75) (> picture 0)))))

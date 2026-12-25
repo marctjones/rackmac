@@ -76,7 +76,7 @@
       [(word-hidden) (within-lines from to hide-range)]
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
-      [(word-object) (if (or (shows-picture? value) (shows-chart? value)) '() (append* (for/list ([at (in-range from to)]) (object at value))))]     ; wordprocessor-pictures shows it
+      [(word-object) (if (shows? value) '() (append* (for/list ([at (in-range from to)]) (object at value))))]     ; wordprocessor-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
@@ -106,7 +106,7 @@
   (string-append "\u2014\u2009section break" (case start [(continuous) ", same page"] [(even-page) ", even page"] [(odd-page) ", odd page"] [(column) ", next column"] [else ", next page"]) "\u2009\u2014"))
 (define (bracketed s) (string-append "[" s "]"))
 (define (picture-words value detail)
-  (define about (and (or (shows-picture? value) (shows-chart? value)) (fourth detail)))
+  (define about (and (shows? value) (fourth detail)))
   (bracketed (if (and (string? about) (not (string=? about ""))) (string-append (second value) ": " about) (second value))))
 (define (one-line s) (regexp-replace* #px"[\r\n\u2028\u2029]+" s " "))
 
@@ -114,12 +114,16 @@
 
 ;; Apart from the look, as reading them takes longer. Each is shown as large as the document says, and no wider than a page's text.
 (define widest 640)
+(define tallest 800)                     ; of a drawing, which is to stay on one page
 (define usual-width 320)
 (define most-kept (* 48 1024 1024))      ; bytes of the pictures of one document; past it they are coarser, and then only named
 
 (define (shows-picture? value) (and (eq? (first value) 'image) (list? (third value)) (= (length (third value)) 5)))
 ;; A chart has the first five of a picture's too. That of a .pages document has none, and only its name shows.
 (define (shows-chart? value) (and (eq? (first value) 'chart) (list? (third value)) (= (length (third value)) 7)))
+;; Shapes, text boxes and embedded objects that can be drawn. It has a picture's first five too, the fifth being the drawing.
+(define (shows-drawing? value) (and (list? (third value)) (= (length (third value)) 6) (eq? (last (third value)) 'drawing)))
+(define (shows? value) (or (shows-picture? value) (shows-chart? value) (shows-drawing? value)))
 ;; Its size, and what of the document's own that is.
 (define (size-of detail)
   (define wide (or (second detail) usual-width))
@@ -129,7 +133,7 @@
 (define (room-for detail scale) (let-values ([(w h _factor) (size-of detail)]) (* 4 w h scale scale)))
 
 ;; The pictures and charts of the last document that was looked at, so that an edit reads none again: a picture's bytes -> (list size shown words).
-;; words: what a chart says, or #f.
+;; words: what a chart or a drawing says, or #f. A drawing's has its own width and height after them, as one that is only text boxes is as high as its words.
 (define read-before (hasheq))
 (define (shown-at value w h scale factor)
   (define detail (third value))
@@ -139,12 +143,17 @@
         [(shows-chart? value)
          (define made (chart-shown (fifth detail) (sixth detail) (seventh detail) w h scale (* 4/3 factor)))
          (list size (car made) (cdr made))]
+        [(shows-drawing? value)
+         (define made (drawing-shown (fifth detail) widest tallest scale))
+         (if made
+             (list size (first made) (if (string=? (fourth made) "") #f (string-append (second value) ": " (fourth made))) (second made) (third made))
+             (list size #f #f))]
         [else (list size (picture-shown (fifth detail) w h scale) #f)]))
 
 (define (wordprocessor-pictures document)
   (define found
     ;; two of the same beside each other are one range
-    (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-object) (or (shows-picture? (fourth p)) (shows-chart? (fourth p))))
+    (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-object) (shows? (fourth p)))
                 [at (in-range (first p) (second p))])
       (list at (add1 at) 'word-object (fourth p))))
   (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))
@@ -159,7 +168,7 @@
       (define shown (second it))
       (define label (if (third it) (bracketed (third it)) (picture-words value detail)))
       (values (cons (replace-range (first p) (second p)
-                                   (if shown (inline-image shown #:width w #:height h #:description label) (one-line label)) #:style 'dim)
+                                   (if shown (let-values ([(w h) (if (shows-drawing? value) (values (fourth it) (fifth it)) (values w h))]) (inline-image shown #:width w #:height h #:description label)) (one-line label)) #:style 'dim)
                     made)
               (if shown (- room needs) room)
               (if (first it) (hash-set pictures (fifth detail) it) pictures))))
