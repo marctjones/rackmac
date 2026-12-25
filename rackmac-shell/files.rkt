@@ -465,9 +465,12 @@
     (when (and (open-copy! its-name content #:to-read? (and to-read? #t)) (string? words))
       (change-workspace! (message-change (make-message said)))))
   (call-soon (lambda ()
-               (if (or (kind-that-names its-name) (not (words? content)))
+               (define kind (kind-that-names its-name))
+               ;; a program that somebody sent is worth a question, though it is only shown here
+               (define code? (and kind (eq? (document-kind-name kind) 'code)))
+               (if (or (and kind (not code?)) (not (words? content)))
                    (open!)
-                   (ask-choice #f (format "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?" its-name) '("Open as Text" "Cancel")
+                   (ask-choice #f (format (if code? "\u201C~a\u201D is a program, or data for one. Open it as text?" "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?") its-name) '("Open as Text" "Cancel")
                                (lambda (answer) (when (eqv? answer 0) (open!))) #:detail "It is only shown. Nothing in it runs." #:default 1)))))
 
 ;; Found by the file itself where there is one, since a path can be spelled in several ways.
