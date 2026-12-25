@@ -510,6 +510,22 @@ only where Microsoft's program is meant, as in "can only be changed in Word". En
 
 **Where.** The owner's message in the project, 2026-12-25, 05:39 UTC: "We want rackman to support ppening and viewing and editing docling files".
 
+## 32. Org files come through a separate extension (2026-12-25)
+
+**Decision.** A separate extension may open, edit and save `.org` files, with the full support that [ORG-EXTENSION-DESIGN.md](ORG-EXTENSION-DESIGN.md) describes. It is under the MIT licence
+and written only from Org's public documents and from what Emacs does with our own files, never from Org's code. Emacs is installed on the owner's Mac as a reference for tests,
+and the spike (#1016) runs its tests.
+
+**Reason.** None was given.
+
+**Replaces or amends.** "No `.org` files" in PRODUCT.md. Rackmac's own notes and tasks stay Markdown.
+
+**Not decided by it.** The question on the licence offered MIT, which was recommended, or a separate GPL extension, and the answer was "Yes"; it is read as yes to the recommendation. Two choices
+were not put to the owner and follow the design's recommendations: whether it stays a pure extension or becomes a library with a thin part is settled after the spike, and Org's own test files
+stay out of the repository. The list of Org's named characters still waits for the owner's word; the spike does without it.
+
+**Where.** The owner's message in the project chat, 2026-12-25, 14:14 UTC: "1. Yes, 2. Yes, 3. Yes".
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions

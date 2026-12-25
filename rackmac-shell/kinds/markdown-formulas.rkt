@@ -2,27 +2,16 @@
 ;; Formulas under a note's tables (docs/OUTLINE-FORMAT.md, section 13; rackmac-notes/table-formulas.rkt), kept up to date while the note is edited.
 ;;
 ;; Opening a note changes nothing. Once somebody has changed it and pauses, the cells that have formulas are worked out again. That is a change in the
-;; background: Undo takes back what the person did, and the cells follow. A part adds functions:
-;;
-;;   (register! 'formula-function 'net (lambda (gross) (/ gross 1.25)))
+;; background: Undo takes back what the person did, and the cells follow. A part adds functions (formula-functions.rkt).
 (require racket/list racket/string
          (only-in "../../rally/rally/main.rkt" call-after call-soon signal-peek)
          (only-in "../../rally/rally/editor.rkt" decoration-set selection-cursor selection-main sel-range-from style-range text-style)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/documents.rkt" commit-after commit-change commit-document commit-note)
          (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string text-change)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" "../../rackmac-notes/table-formulas.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../date-words.rkt" today) "../derived.rkt" "../entries.rkt" "../menus.rkt" (only-in "../status.rkt") "../workspace.rkt" "markdown-parse.rkt")
-(provide formula-function-kind)
+         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../date-words.rkt" today) "../derived.rkt" "../entries.rkt" "../formula-functions.rkt" "../menus.rkt" (only-in "../status.rkt") "../workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
-
-(define-registry-kind formula-function
-  #:key symbol? #:value procedure? #:access '(documents read)
-  #:doc "A function for the formulas under a note's tables: it is given numbers, texts and booleans, and gives one of them.")
-(define (functions) (registry-entries 'formula-function))
-(define ((function-named entries) name)
-  (define e (findf (lambda (e) (string-ci=? (symbol->string (entry-key e)) name)) entries))
-  (and e (entry-value e)))
 
 (define (has-formula? value) (regexp-match? #px"(?m:^ {0,3}(?:`{3,}|~{3,})\\s*(?i:formula))" (rope->string (document-text value))))
 (define (edits-of value function)
@@ -49,7 +38,7 @@
 (define (work-out-again! number)
   (define record (workspace-document (signal-peek workspace-signal) number))
   (when (and record (not (read-only-document? record)) (has-formula? (document-record-value record)))
-    (define entries (functions))
+    (define entries (formula-functions))
     (void
      ;; a part's function runs under that part's custodian, which a parallel thread must not (#935)
      (spawn-task #:name 'note-formulas #:parallel? (null? entries)
@@ -69,7 +58,7 @@
 (define (state-of value)
   (cond
     [(has-formula? value)
-     (define named (function-named (functions)))
+     (define named (function-named (formula-functions)))
      (define-values (edits problems) (formula-results (parsed value) #:today (today) #:function (lambda (name) (and (named name) 'later))))
      (state problems (pair? edits))]
     [else #f]))
@@ -152,7 +141,7 @@
 (define-formula-command (work-out-formulas)
   30 "&Work Out Formulas" "Brings the cells that have formulas up to date. That happens by itself while a note is changed."
   (let ()
-    (define-values (edits problems) (formula-results (parsed (context-value ctx)) #:today (today) #:function (function-named (functions))))
+    (define-values (edits problems) (formula-results (parsed (context-value ctx)) #:today (today) #:function (function-named (formula-functions))))
     (cond [(pair? edits) (edit-document! ctx (for/list ([e (in-list edits)]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e))) #:label "Work Out Formulas")]
           [(pair? problems) (raise-user-error (problem-words (first problems)))]
           [else (void)])))

@@ -1,6 +1,6 @@
 # An extension for Org files: design and spike
 
-Status: proposed, 2026-12-25. Nothing is built. The steps and how far they are stand in [#1016](https://github.com/marctjones/rackmac/issues/1016).
+Status: accepted for a spike, 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32). The steps and how far they are stand in [#1016](https://github.com/marctjones/rackmac/issues/1016).
 
 ## In short
 
@@ -18,7 +18,7 @@ Rackmac's own notes and tasks stay Markdown ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.
 
 Two rules in [PRODUCT.md](PRODUCT.md) bear on this:
 
-- "No `.org` files." The extension contradicts this sentence as written, so it needs a decision and an amendment.
+- It said "No `.org` files" until 2026-12-25. It now says that Rackmac's own notes are never `.org` files, and that a separate extension may open those.
 - "Every file format is read and written in Racket, and other programs are references for tests only." This settles the question of Emacs as the engine.
 
 The features that were cut from the Markdown notes (tangling, code sessions, encrypted sections, macros) are in scope here.
@@ -135,15 +135,15 @@ This protects against a file. It does not make an approved program harmless: a b
 ## Can an outside extension do it
 
 Partly. A trial extension that used only the public API could register its own reading of a file, looks with a fold, and regions. Registering is all it
-showed: nothing was seen in a window. Looks and folds need the access `(view elements)`. Until extensions run in a sandbox, [ELEMENTS.md](ELEMENTS.md)
-keeps that for Rackmac's own parts and Marc's code. So this works for an extension of Marc's now, and not yet for one from someone else.
+showed: nothing was seen in a window. Looks and folds need the access `(view elements)`. Until Rackmac can hold a view to its own place in the window ([#940](https://github.com/marctjones/rackmac/issues/940)), [ELEMENTS.md](ELEMENTS.md)
+keeps that access for Rackmac's own parts and Marc's code. So this works for an extension of Marc's now, and not yet for one from someone else.
 Making a mode, an argument type and a new kind of extension point was refused.
 
 **What is missing, by what it blocks:**
 
 For opening and editing:
 
-- Looks and folds wait for the sandbox ([#911](https://github.com/marctjones/rackmac/issues/911)) before an extension from someone else may have them.
+- An extension from someone else may not have looks and folds before #940 is done.
 - An extension cannot add a mode or its own argument types.
 - Folding has no command, no state for each view, and Find does not open a fold ([#963](https://github.com/marctjones/rackmac/issues/963)).
 - Code inside a block has no colours by language (#963).
@@ -266,10 +266,12 @@ Each stage is useful by itself.
 
 ## Choices that are Marc's
 
+Marc said yes to 1, 2 and 3 on 2026-12-25. 4 went with 3, and 5 waits for question 4 of the spike.
+
 1. **Does Rackmac get `.org` support at all?** Recommended: yes, as an extension, with PRODUCT.md changed to say that Rackmac's own notes are never `.org` files.
 2. **MIT from the public documents, or a separate GPL extension?** Recommended: MIT, with the rules above, a ruling on the list of named characters,
    and Org's own test files left out of the repository.
-3. **May Emacs be installed on the Mac as the test reference?** It is not there now. Recommended: yes. Without it, question 1 has no sound answer.
+3. **May Emacs be installed on the Mac as the test reference?** It was not there when this was written. Recommended: yes. Without it, question 1 has no sound answer.
 4. **May the spike run its tests?** `CLAUDE.md` allows tests only on Marc's word, and the spike is mostly tests. Recommended: yes, for the spike, without a window.
 5. **If the pure extension falls short, a library with a thin part, or a wider API?** Recommended: decide after question 4, with its list in hand.
 

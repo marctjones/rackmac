@@ -77,7 +77,7 @@
 (test-case "expressions"
   (check-equal? (read-expression "1 + 2 * 3") '(+ 1 (* 2 3)))
   (check-equal? (read-expression "2 weeks") 14)
-  (check-equal? (number-day (day-number "2028-02-29")) "2028-02-29")
+  (check-equal? (number->iso (iso->number "2028-02-29")) "2028-02-29")
   (for ([bad (in-list '("" "1 +" "2027-02-30" "1,000" "#.(exit)" "1 2"))])
     (check-exn exn:fail:user? (lambda () (read-expression bad)) bad))
   (check-exn exn:fail:user? (lambda () (read-expression (string-append (make-string 500 #\() "1" (make-string 500 #\)))))))

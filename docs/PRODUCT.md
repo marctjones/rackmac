@@ -86,7 +86,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   document is code.
 - **Nothing named after Emacs.** The flexibility stays underneath, and no preset with Emacs's keys ships (owner, 2026-10-10).
 - **Markdown with Org's good ideas.** Notes are `.md` files; outline, folding, checkboxes and states, tags, dates
-  and links are layered on syntax other tools also understand. No `.org` files.
+  and links are layered on syntax other tools also understand. Rackmac's own notes
+  are never `.org` files; a separate extension may open those ([DECISIONS.md](DECISIONS.md), entry 32).
 - **Modern layout and color, drawn by Rally**, light and dark, with no `racket/gui` (owner, 2026-12-13 and 2026-12-21).
 - **Calm and safe.** Unsaved work is kept and offered back, a file that changed on disk is noticed, and messages do not get in the way of writing ("The interface" has the rules).
 - **Formats are Rackmac's own work.** Every file format is read and written in Racket, and other programs are references for tests only
