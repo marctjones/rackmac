@@ -848,7 +848,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (register! 'panel 'long-lines lines)
 (panel? lines)
 (list (panel-title lines) (panel-place lines) (panel-empty lines) (panel-activate-on lines) (panel-columns lines))
-(list (panel-type lines) (panel-current lines) (procedure? (panel-content lines)))
+(list (panel-type lines) (panel-current lines) (panel-renames lines) (procedure? (panel-content lines)))
 (define (headings record)
   (if (eq? (document-record-kind record) 'log) (list (outline-entry 1 "The beginning" 0)) '()))
 (register! 'text-outline 'log headings #:scope (in-kind 'log))
