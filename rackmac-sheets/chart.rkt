@@ -352,7 +352,7 @@
       [(line) (if (val its-marker "symbol") (not (string=? symbol "none")) (on? parent "marker"))]
       [(scatter) (not (string=? symbol "none"))]
       [else #f]))
-  (define mark-edge (let ([l (line-of (first-named (first-named its-marker "spPr") "ln") p)]) (and l (string? (vector-ref l 1)) l)))
+  (define mark-edge (let ([l (line-of (first-named (first-named its-marker "spPr") "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) 0.75) (vector-ref l 1)))))
   ;; the programs before Excel 2013 left the shape to the place among the series, and made those a little larger
   (define mark-shape
     (match symbol

@@ -10,6 +10,8 @@
   [covered-picture (-> picture? picture? boolean? picture?)]
   ;; m: from the picture's units to those of the result, which is w by h units, so many pixels to each, and has x, y at its top left.
   [turned-picture (-> picture? matrix/c real? real? exact-positive-integer? exact-positive-integer? real? picture?)]
+  ;; Between two colours, by how light each pixel is: the first for black.
+  [toned-picture (-> picture? string? string? picture?)]
   ;; Each pixel as a square of n by n, for what is to be seen in squares when it is large.
   [enlarged-picture (-> picture? exact-positive-integer? picture?)]
   ;; m: from the result's units to the drawing's.
@@ -32,6 +34,22 @@
       (unless (eq? shows 255)
         (unsafe-bytes-set! to (unsafe-fx+ i 3) (unsafe-fxquotient (unsafe-fx+ (unsafe-fx* shows (unsafe-bytes-ref from (unsafe-fx+ i 3))) 127) 255)))
       (loop (unsafe-fx+ i 4))))
+  (pixels->picture w h to #:scale (picture-scale p)))
+
+(define (toned-picture p dark light)
+  (define-values (w h from) (picture-pixels p))
+  (define to (bytes-copy from))
+  (define (channels color) (let ([n (string->number (substring color (- (string-length color) 6)) 16)]) (list (quotient n 65536) (modulo (quotient n 256) 256) (modulo n 256))))
+  (define tables
+    (for/list ([a (in-list (channels dark))] [b (in-list (channels light))])
+      (apply bytes (for/list ([i (in-range 256)]) (quotient (+ (* (- 255 i) a) (* i b) 127) 255)))))
+  (define-values (reds greens blues) (apply values tables))
+  (for ([i (in-range 0 (bytes-length to) 4)])
+    (define how-light
+      (unsafe-fxrshift (unsafe-fx+ (unsafe-fx* 77 (unsafe-bytes-ref from i)) (unsafe-fx+ (unsafe-fx* 150 (unsafe-bytes-ref from (unsafe-fx+ i 1))) (unsafe-fx* 29 (unsafe-bytes-ref from (unsafe-fx+ i 2))))) 8))
+    (unsafe-bytes-set! to i (unsafe-bytes-ref reds how-light))
+    (unsafe-bytes-set! to (unsafe-fx+ i 1) (unsafe-bytes-ref greens how-light))
+    (unsafe-bytes-set! to (unsafe-fx+ i 2) (unsafe-bytes-ref blues how-light)))
   (pixels->picture w h to #:scale (picture-scale p)))
 
 (define (enlarged-picture p n)

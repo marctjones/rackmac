@@ -73,7 +73,8 @@
   (define solid-line (red "<a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>"))
   (define own (of (string-append "<c:marker><c:symbol val=\"square\"/><c:size val=\"6\"/>" (red "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>") "</c:marker>")))
   (check-equal? (list (marker-shape own) (marker-size own) (vector-ref (marker-edge own) 0) (vector-ref (marker-edge own) 1)) '(square 6 1.0 "#0000cc"))
-  (check-equal? (list (marker-shape (of "")) (marker-edge (of ""))) '(diamond #f)))
+  (check-equal? (list (marker-shape (of "")) (marker-edge (of ""))) '(diamond #f))
+  (check-equal? (vector-ref (marker-edge (of (string-append "<c:marker>" (red "<a:ln><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>") "</c:marker>"))) 0) 0.75 "an edge that does not say how wide it is"))
 
 (test-case "a chart without values of its own has those of its cells"
   (define (at reference) (format "<c:numRef><c:f>~a</c:f></c:numRef>" reference))

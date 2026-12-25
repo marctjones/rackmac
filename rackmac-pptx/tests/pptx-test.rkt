@@ -51,7 +51,9 @@
   (check-equal? (fill-of "<a:srgbClr val=\"FF0000\"><a:alpha val=\"50000\"/></a:srgbClr>") "#80ff0000")
   (check-equal? (fill-of "<a:srgbClr val=\"808080\"><a:lumMod val=\"50000\"/></a:srgbClr>") "#404040")
   (check-equal? (fill-of "<a:srgbClr val=\"000000\"><a:lumMod val=\"50000\"/><a:lumOff val=\"50000\"/></a:srgbClr>") "#808080")
-  (check-equal? (fill-of "<a:srgbClr val=\"0000FF\"><a:tint val=\"100000\"/></a:srgbClr>") "#0000ff"))
+  (check-equal? (fill-of "<a:srgbClr val=\"0000FF\"><a:tint val=\"100000\"/></a:srgbClr>") "#0000ff")
+  (check-equal? (fill-of "<a:srgbClr val=\"808080\"><a:shade val=\"50000\"/></a:srgbClr>") "#5c5c5c" "half as much light")
+  (check-equal? (fill-of "<a:srgbClr val=\"808080\"><a:gamma/><a:shade val=\"50000\"/><a:invGamma/></a:srgbClr>") "#404040" "half the numbers"))
 
 (test-case "a gradient, a line with dashes and an arrow, and a shape's style"
   (define v (read-shapes
@@ -76,11 +78,77 @@
   (check-box (in-group (group " flipH=\"1\"")) 280 0 20 20)
   (check-box (in-group (group " rot=\"10800000\"")) 280 180 20 20))
 
-(test-case "a turned shape says that its words are level"
-  (define v (read-shapes (shape #:look (string-append (box 100 100 200 40 " rot=\"5400000\"") (rect-form "rect")) #:body (words "Side"))))
-  (check-equal? (losses v) '(turned))
-  (define b (its (first (frames v)) 'text-box))
-  (check-true (> (fourth b) (third b)) "the room for them stands upright"))
+(define (near-all? as bs) (andmap near? as bs))
+
+(test-case "the words of a turned shape are turned with it, round the middle of their room"
+  (define v (read-shapes (shape #:look (string-append (box 100 100 200 40 " rot=\"5400000\"") (rect-form "rect")) #:body (words "Side"))
+                         (shape #:look (string-append (box 0 0 200 40) (rect-form "rect")) #:body "<a:bodyPr vert=\"vert270\"/><a:p><a:r><a:t>Up</a:t></a:r></a:p>")
+                         (shape #:look (string-append (box 0 0 200 40) (rect-form "rect")) #:body (words "Level"))))
+  (define-values (side up level) (apply values (frames v)))
+  (check-equal? (losses v) '())
+  (check-equal? (its side 'turn) '(90.0 #f #f))
+  (check-equal? (its side 'text-turn) 90.0)
+  (check-true (near-all? (its side 'text-box) '(7.2 3.6 185.6 32.8)) "as wide as the shape is before it is turned")
+  (check-equal? (its up 'text-turn) 270)
+  (check-true (near-all? (its up 'text-box) '(83.6 -72.8 32.8 185.6)) "as wide as the shape is high")
+  (check-false (its level 'text-turn))
+  (check-false (its level 'turn)))
+
+(define (with-picture shapes #:more [more '()] #:rels [rels '()])
+  (read-file (deck-file (list (sheet "sld" shapes)) #:rels (cons '("p" "image" "../media/a.png") rels) #:more (cons (cons "ppt/media/a.png" small-png) more))))
+;; what says its size: 4 by 2 pixels, 96 to an inch
+(define small-png (bytes-append #"\211PNG\r\n\32\n\0\0\0\rIHDR\0\0\0\4\0\0\0\2\b\2\0\0\0\0\0\0\0" #"\0\0\0\0IEND\0\0\0\0"))
+(define (picture-fill inside) (format "<a:blipFill><a:blip r:embed=\"p\">~a</a:blip>~a</a:blipFill>" (car inside) (cdr inside)))
+
+(test-case "a picture that fills a shape: repeated, faded, in two colours, and with room beside it"
+  (define (how inside) (fourth (its (first (frames (with-picture (shape #:look (string-append (box 0 0 100 100) (rect-form "ellipse") (picture-fill inside)))))) 'fill)))
+  (define tiled (hash-ref (how '("" . "<a:tile tx=\"12700\" ty=\"0\" sx=\"200000\" sy=\"100000\" algn=\"ctr\"/>")) 'tile))
+  (check-true (near-all? (take tiled 4) '(1.0 0.0 6.0 1.5)))
+  (check-equal? (fifth tiled) "ctr")
+  (check-equal? (how '("<a:alphaModFix amt=\"40000\"/>" . "<a:stretch><a:fillRect/></a:stretch>")) (hasheq 'opacity 0.4))
+  (check-equal? (hash-ref (how (cons (string-append "<a:duotone><a:srgbClr val=\"000000\"/><a:srgbClr val=\"FF0000\"/></a:duotone>") "")) 'colors) '("#000000" "#ff0000"))
+  (check-equal? (how '("" . "<a:stretch><a:fillRect t=\"25000\" b=\"-10000\"/></a:stretch>")) (hasheq 'into '(0.0 0.25 0.0 -0.1)))
+  (check-true (near-all? (hash-ref (how '("" . "<a:srcRect l=\"-50000\" r=\"-50000\"/><a:stretch><a:fillRect/></a:stretch>")) 'into) '(0.25 0.0 0.25 0.0)) "less than nothing is cut off"))
+
+(test-case "a shape's own style goes before what its layout says"
+  (define style "<p:style><a:lnRef idx=\"0\"/><a:fillRef idx=\"1\"><a:srgbClr val=\"00FF00\"/></a:fillRef></p:style>")
+  (check-equal? (its (first (frames (read-shapes (shape #:look (string-append (box 0 0 9 9) (rect-form "rect")) #:style style)))) 'fill) "#00ff00")
+  (check-equal? (its (first (frames (read-shapes (shape #:look (string-append (box 0 0 9 9) (rect-form "rect") (solid "0000FF")) #:style style)))) 'fill) "#0000ff"))
+
+(define diagram-frame
+  (string-append "<p:graphicFrame><p:nvGraphicFramePr/><p:xfrm><a:off x=\"1270000\" y=\"0\"/><a:ext cx=\"2540000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\">"
+                 "<dgm:relIds xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" r:dm=\"d\"/></a:graphicData></a:graphic></p:graphicFrame>"))
+(define (diagram drawing)
+  (define (point id text) (format "<dgm:pt modelId=\"~a\"><dgm:t><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:rPr><a:t>~a</a:t></a:r></a:p></dgm:t></dgm:pt>" id text))
+  (define (under from to at) (format "<dgm:cxn modelId=\"c~a\" srcId=\"~a\" destId=\"~a\" srcOrd=\"~a\" destOrd=\"0\"/>" to from to at))
+  (with-picture diagram-frame
+    #:rels '(("d" "diagramData" "../diagrams/data1.xml") ("w" "diagramDrawing" "../diagrams/drawing1.xml"))
+    #:more (list (cons "ppt/diagrams/data1.xml"
+                       (string-append "<dgm:dataModel xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" " spaces "><dgm:ptLst><dgm:pt modelId=\"0\" type=\"doc\"/>" (point 1 "Second") (point 2 "First") (point 3 "Below")
+                                      "</dgm:ptLst><dgm:cxnLst>" (under 0 1 1) (under 0 2 0) (under 2 3 0) (under 3 2 0)
+                                      "</dgm:cxnLst><dgm:extLst><a:ext uri=\"x\"><dsp:dataModelExt xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\" relId=\"w\"/></a:ext></dgm:extLst></dgm:dataModel>"))
+                 (cons "ppt/diagrams/drawing1.xml"
+                       (string-append "<dsp:drawing xmlns:dsp=\"http://schemas.microsoft.com/office/drawing/2008/diagram\" " spaces "><dsp:spTree><dsp:nvGrpSpPr/><dsp:grpSpPr/>" drawing "</dsp:spTree></dsp:drawing>")))))
+
+(test-case "a diagram without a drawing is a list of its words, deeper ones further in"
+  (define v (diagram ""))
+  (check-equal? (losses v) '(diagram))
+  (check-equal? (slide-text (first-slide v)) "First\nBelow\nSecond")
+  (define list-of-words (first (frames v)))
+  (check-box list-of-words 100 0 200 100)
+  (check-true (< (hash-ref (node-attrs (paragraph list-of-words 0)) 'margin) (hash-ref (node-attrs (paragraph list-of-words 1)) 'margin)))
+  (check-equal? (mark list-of-words 'color) "#000000" "not white, which was meant for a coloured shape"))
+
+(test-case "the words of a shape in a diagram are where its drawing says"
+  (define v
+    (diagram (string-append "<dsp:sp modelId=\"a\"><dsp:nvSpPr><dsp:cNvPr id=\"0\" name=\"\"/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr>" (box 10 10 100 50 " rot=\"10800000\"") (rect-form "rect") (solid "FF0000") "</dsp:spPr>"
+                            "<dsp:txBody><a:bodyPr lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:p><a:r><a:t>Here</a:t></a:r></a:p></dsp:txBody><dsp:txXfrm>"
+                            "<a:off x=\"254000\" y=\"254000\"/><a:ext cx=\"508000\" cy=\"127000\"/></dsp:txXfrm></dsp:sp>")))
+  (check-equal? (losses v) '())
+  (define f (first (frames v)))
+  (check-box f 110 10 100 50)
+  (check-true (near-all? (its f 'text-box) '(10.0 10.0 40.0 10.0)))
+  (check-false (its f 'text-turn) "the shape stands on its head and the words do not"))
 
 (test-case "tables: spans, the usual style without its description, and what a cell says itself"
   (define (tc s #:is [is ""] #:look [look ""]) (format "<a:tc ~a><a:txBody>~a</a:txBody><a:tcPr>~a</a:tcPr></a:tc>" is (words s) look))
@@ -197,7 +265,8 @@
                  (shape #:look (string-append (box 0 0 0 0) (rect-form "wedgeRectCallout") (solid "FF0000")))
                  (shape #:look (string-append (box 0 0 0 0) (rect-form "noSuchShape") (solid "FF0000")))))
   (check-equal? (length (frames v)) 3)
-  (check-equal? (losses v) '(turned shape) "the angle is taken round to one that is not level"))
+  (check-equal? (losses v) '(shape))
+  (check-true (<= 0 (first (its (first (frames v)) 'turn)) 360)))
 
 (test-case "every shape that has a name here has an outline that can be drawn"
   (define names

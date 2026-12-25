@@ -9,13 +9,15 @@
 ;; that come from its layout and master and are drawn first; 'number; 'hidden?. A frame's:
 ;;
 ;;   'outline      its steps, from the top left of the box, turned as the shape is, or '()
-;;   'fill         a colour, (list 'linear degrees stops), (list 'radial stops), (list 'picture name crop), or #f. crop: parts left out at the left,
-;;                 top, right and bottom, or #f
+;;   'fill         a colour, (list 'linear degrees stops), (list 'radial stops middle), (list 'picture name crop how), or #f. crop: parts left out at the
+;;                 left, top, right and bottom, or #f. how: as drawing-colors.rkt has it, but 'tile is (list x y width height align) in points; and it may be left out
+;;   'turn         (list degrees flip-h? flip-v?) of a picture, or of one that fills a shape. The outline has it already
 ;;   'line         (vector width colour dash head? tail?) or #f
 ;;   'text-box     where its words go, (list x y w h) from the top left of the box
+;;   'text-turn    how far they are then turned round the middle of that, clockwise in degrees; not there for words that stand level
 ;;   'anchor       'top 'middle 'bottom      'wrap?   whether a line that is too long goes on below
 ;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits, 'grows where the box does for it
-;;   'crop         of a picture              'alt     words for it
+;;   'crop         of a picture              'how     as of a fill      'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
 ;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
 ;;   'place        of what is on the slide itself: where it is (body.rkt). 'words: of a shape or a table's cell that a person can type in, the letters as the
@@ -25,7 +27,7 @@
 ;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/picture-size.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
  paragraph-look? paragraph-look-from paragraph-look-to paragraph-look-align paragraph-look-bullet paragraph-look-level paragraph-look-margin paragraph-look-indent
  paragraph-look-stretches paragraph-look-end                               ; text.rkt
@@ -55,7 +57,8 @@
 (struct reading (file defaults styles [frames #:mutable] [cells #:mutable] [room #:mutable] pictures masters layouts))
 ;; A master or a layout, or a slide's own part.
 (struct sheet (path root relations))
-(struct master (sheet theme map))
+;; ground: the theme's own part, which names the pictures that its fills are, or #f.
+(struct master (sheet theme map ground))
 (struct layout (sheet master))
 
 (define (sheet-of r path)
@@ -66,8 +69,9 @@
   (hash-ref! (reading-masters r) path
              (lambda ()
                (define s (sheet-of r path))
-               (master s (read-theme (let ([t (relation-target (sheet-relations s) "theme")]) (and t (office-tree (reading-file r) t))))
-                       (read-color-map (first-named (sheet-root s) "clrMap"))))))
+               (define t (relation-target (sheet-relations s) "theme"))
+               (define its (and t (office-tree (reading-file r) t)))
+               (master s (read-theme its) (read-color-map (first-named (sheet-root s) "clrMap")) (and its (sheet t its (office-relations (reading-file r) t)))))))
 (define (layout-of r path)
   (hash-ref! (reading-layouts r) path
              (lambda ()
@@ -135,7 +139,7 @@
       (define bg (first-named (first-named (sheet-root s) "cSld") "bg"))
       (define fill
         (and bg (or (fill-in (first-named bg "bgPr") p) (themed-fill (first-named bg "bgRef") p))))
-      (settled r s fill lose!)))
+      (settled r s (master-ground m) fill lose!)))
   (define-values (notes notes-words)
     (let ([n (relation-target (sheet-relations own) "notesSlide")]) (if n (read-notes r n p) (values empty-flow-doc ""))))
   (values (slide id 'blank frames notes
@@ -143,14 +147,24 @@
           (reverse losses)))
 
 ;; A fill as whoever draws needs it: a picture by its name.
-(define (settled r s fill lose!)
+(define (settled r s ground fill lose!)
   (cond
     [(or (not fill) (symbol? fill)) #f]
     [(and (pair? fill) (eq? (car fill) 'picture))
-     (define name (picture-named r s (second fill)))
-     (cond [(and name (bytes? (hash-ref (reading-pictures r) name))) (list 'picture name (third fill))]
+     (define how (fourth fill))
+     (define from (if (hash-ref how 'ground? #f) ground s))
+     (define name (and from (picture-named r from (second fill))))
+     (define bytes (and name (hash-ref (reading-pictures r) name)))
+     (cond [(bytes? bytes) (list 'picture name (third fill) (sized-tile (hash-remove how 'ground?) bytes))]
            [else (lose! 'picture "A picture that fills a shape or the background is not shown.") #f])]
     [else fill]))
+
+;; A tile with its size in points, for one that the file gives as a part of the picture's own size.
+(define (sized-tile how bytes)
+  (define tile (hash-ref how 'tile #f))
+  (define size (and tile (picture-points bytes)))
+  (cond [size (hash-set how 'tile (list (first tile) (second tile) (* (third tile) (car size)) (* (fourth tile) (cdr size)) (fifth tile)))]
+        [else (hash-remove how 'tile)]))
 
 (define (read-notes r path p)
   (define root (with-handlers ([exn:fail? (lambda (_) #f)]) (office-tree (reading-file r) path)))
@@ -266,6 +280,33 @@
        (outer (place (- px (/ w 2)) (- py (/ h 2)) w h (- d (* 360 (floor (/ d 360))))
                      (not (eq? (place-flip-h? its) (place-flip-h? p))) (not (eq? (place-flip-v? its) (place-flip-v? p))))))]))
 
+;; The words of a diagram's data as a txBody: a line for each point of its tree, with a bullet, deeper ones further in. #f when there are none.
+(define (diagram-words model)
+  (define points (for/hash ([pt (in-list (named (first-named model "ptLst") "pt"))]) (values (x-attr pt 'modelId "") pt)))
+  (define under                         ; a point's id -> those of the points under it, in their order
+    (for/fold ([all (hash)] #:result (for/hash ([(k v) (in-hash all)]) (values k (map cdr (sort v < #:key car)))))
+              ([c (in-list (named (first-named model "cxnLst") "cxn"))] #:when (string=? (x-attr c 'type "parOf") "parOf"))
+      (hash-update all (x-attr c 'srcId "") (lambda (l) (cons (cons (or (number-in c 'srcOrd) 0) (x-attr c 'destId "")) l)) '())))
+  ;; what the words lie on is not drawn, so they have the text's usual colour
+  (define (plain e)
+    (struct-copy x e [kids (for/list ([k (in-list (x-kids e))])
+                             (cond [(not (x? k)) k]
+                                   [(member (local-name k) '("rPr" "endParaRPr")) (struct-copy x k [kids (filter (lambda (f) (not (and (x? f) (regexp-match? #rx"Fill$" (local-name f))))) (x-kids k))])]
+                                   [else (plain k)]))]))
+  (define (lined e0 depth)
+    (define e (plain e0))
+    (define said (x 'a:pPr (list (cons 'lvl (number->string depth)) (cons 'marL (number->string (* 228600 (add1 depth)))) '(indent . "-228600")) (list (x 'a:buChar '((char . "\u2022")) '()))))
+    (struct-copy x e [kids (cons said (filter (lambda (k) (not (and (x? k) (string=? (local-name k) "pPr")))) (x-kids e)))]))
+  (define-values (lines _seen)
+    (let walk ([id (for/first ([(id pt) (in-hash points)] #:when (equal? (x-attr pt 'type) "doc")) id)] [depth -1] [lines '()] [seen (hash)])
+      (define pt (and id (not (hash-ref seen id #f)) (hash-ref points id #f)))
+      (cond
+        [(not pt) (values lines seen)]
+        [else
+         (define own (if (< depth 0) '() (for/list ([e (in-list (named (first-named pt "t") "p"))] #:unless (string=? (x-text e) "")) (lined e (min depth 8)))))
+         (for/fold ([lines (append (reverse own) lines)] [seen (hash-set seen id #t)]) ([k (in-list (hash-ref under id '()))]) (walk k (add1 depth) lines seen))])))
+  (and (pair? lines) (x 'a:txBody '() (reverse lines))))
+
 ;; Of what a newer program wrote in two ways, the one for programs that do not know the first; it is often a picture.
 (define (shapes-in tree)
   (append-map (lambda (e)
@@ -275,10 +316,9 @@
                     (list e)))
               (if tree (x-elements tree) '())))
 
-(define level "The words of a turned shape, and a turned picture, are shown level.")
-
 ;; The frames of a slide, or of a layout or a master, whose placeholders show only on a slide.
-(define (read-frames r s kind its-layout p number next! lose! places)
+;; shapes, to-slide: those of a part, such as a diagram's drawing, that stand elsewhere on the slide.
+(define (read-frames r s kind its-layout p number next! lose! places [shapes (shapes-in (tree-of s))] [to-slide values])
   (define m (layout-master its-layout))
   (define styles (first-named (sheet-root (master-sheet m)) "txStyles"))
   (define base (looks-over plain-looks (reading-defaults r) p))
@@ -287,7 +327,12 @@
     (define ph (placeholder e))
     (define type (and ph (family (car (if (pair? shapes) (placeholder (car shapes)) ph)))))
     (define of-master
-      (if ph (looks-over base (first-named styles (case type [(title) "titleStyle"] [(body) "bodyStyle"] [else "otherStyle"])) p) base))
+      (cond [(not ph) base]
+            [(memq type '(title body))
+             ;; the usual look of the presentation is that of other text, not of these
+             (define its (first-named styles (if (eq? type 'title) "titleStyle" "bodyStyle")))
+             (looks-over (if its plain-looks base) its p)]
+            [else (looks-over base (first-named styles "otherStyle") p)]))
     (define from-models
       (for/fold ([l of-master]) ([shape (in-list (reverse shapes))]) (looks-over l (first-named (first-named shape "txBody") "lstStyle") p)))
     (define ref (first-named style "fontRef"))
@@ -314,16 +359,23 @@
             [(string=? (local-name form) "custGeom") (custom-outline form w h)]
             [else (preset-outline (x-attr form 'prst "rect") w h (adjustments (first-named form "avLst")))]))
     (when (and o (not (outline-known? o))) (lose! 'shape "Some shapes are shown as plain boxes."))
-    (define said (first-of (lambda (k) (fill-in k p))))
-    (define fill (cond [(eq? said 'group) group] [said (settled r s said lose!)] [else (settled r s (themed-fill (first-named style "fillRef") p) lose!)]))
-    (define lines (filter values (append (for/list ([k (in-list all)]) (line-of (first-named (first-named k "spPr") "ln") p))
-                                         (list (themed-line (first-named style "lnRef") p)))))
+    ;; what a shape says itself goes before its style, and that before what it takes after
+    (define of-style (themed-fill (first-named style "fillRef") p))
+    (define said (or (fill-in (first-named e "spPr") p) (and (not (eq? of-style 'none)) of-style) (first-of (lambda (k) (fill-in k p)))))
+    (define fill (if (eq? said 'group) group (settled r s (master-ground m) said lose!)))
+    (define (line-in k) (line-of (first-named (first-named k "spPr") "ln") p))
+    (define lines (filter values (list* (line-in e) (themed-line (first-named style "lnRef") p) (map line-in shapes))))
     (define (line-part i) (for/or ([l (in-list lines)]) (vector-ref l i)))
     (define ink (let ([f (line-part 1)]) (cond [(string? f) f] [(pair? f) (case (car f) [(linear) (cdar (third f))] [(radial) (cdar (second f))] [else #f])] [else #f])))
     (values o
-            (hasheq 'outline (if o (turned-steps (outline-steps o) w h (place-degrees where) (place-flip-h? where) (place-flip-v? where)) '())
+            (hash-set* (turn-of where) 'outline (if o (turned-steps (outline-steps o) w h (place-degrees where) (place-flip-h? where) (place-flip-v? where)) '())
                     'fill (and o (not (outline-open? o)) fill)
                     'line (and ink (vector (max 0.25 (or (line-part 0) 0.75)) ink (or (line-part 2) 'solid) (line-part 3) (line-part 4))))))
+
+  (define (turn-of where)
+    (if (or (< 0.01 (place-degrees where) 359.99) (place-flip-h? where) (place-flip-v? where))
+        (hasheq 'turn (list (place-degrees where) (and (place-flip-h? where) #t) (and (place-flip-v? where) #t)))
+        (hasheq)))
 
   (define (read-shape e to-slide group)
     (define shapes (models e kind its-layout))
@@ -343,18 +395,25 @@
        (define (inset key usual) (or (for/or ([k (in-list properties)]) (emu k key)) usual))
        (define fit (for*/or ([k (in-list properties)] [name (in-list '("normAutofit" "spAutoFit" "noAutofit"))]) (first-named k name)))
        (define (reduced key usual) (let ([v (and fit (string=? (local-name fit) "normAutofit") (number-in fit key))]) (if v (max 0.0 (min 1.0 (/ v 100000.0))) usual)))
-       (define turn (+ (place-degrees where) (if (place-flip-v? where) 180 0) (case (said 'vert) [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else 0])))
-       (define turned (- turn (* 360 (floor (/ turn 360)))))
-       (define upright? (or (< turned 1) (> turned 359)))
-       (when (and words? (not upright?)) (lose! 'turned level))
        (define-values (left top right bottom) (values (inset 'lIns 7.2) (inset 'tIns 3.6) (inset 'rIns 7.2) (inset 'bIns 3.6)))
-       (define-values (tx ty tw th) (apply values (outline-text o)))
-       ;; words that would stand upright or upside down: level in the room that the turned shape has
        (define-values (w h) (values (place-w where) (place-h where)))
-       (define box
-         (if (< 45 (- turned (* 180 (floor (/ turned 180)))) 135)
-             (list (+ (/ (- w h) 2) left) (+ (/ (- h w) 2) top) (max 1.0 (- h left right)) (max 1.0 (- w top bottom)))
-             (list (+ tx left) (+ ty top) (max 1.0 (- tw left right)) (max 1.0 (- th top bottom)))))
+       ;; a diagram's drawing says of itself where the words of a shape are
+       (define said-place (place-in (first-named e "txXfrm")))
+       (define-values (tx ty tw th)
+         (if said-place
+             (let ([sx (if (positive? (place-w its)) (/ w (place-w its)) 1.0)] [sy (if (positive? (place-h its)) (/ h (place-h its)) 1.0)])
+               (values (* sx (- (place-x said-place) (place-x its))) (* sy (- (place-y said-place) (place-y its))) (* sx (place-w said-place)) (* sy (place-h said-place))))
+             (apply values (outline-text o))))
+       (define of-shape (if said-place (place-degrees said-place) (+ (place-degrees where) (if (place-flip-v? where) 180 0))))
+       (define of-words (case (said 'vert) [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else 0]))
+       (define turn (let ([turn (+ of-shape of-words)]) (- turn (* 360 (floor (/ turn 360))))))
+       ;; the room goes round the middle of the shape with it, and the words are then turned round the middle of their room
+       (define-values (room-w room-h) (values (max 1.0 (- tw left right)) (max 1.0 (- th top bottom))))
+       (define-values (dx dy) (values (- (+ tx left (/ room-w 2)) (/ w 2)) (- (+ ty top (/ room-h 2)) (/ h 2))))
+       (define a (if said-place 0 (degrees->radians of-shape)))
+       (define-values (cx cy) (values (+ (/ w 2) (- (* (cos a) dx) (* (sin a) dy))) (+ (/ h 2) (* (sin a) dx) (* (cos a) dy))))
+       (define-values (wide high) (if (zero? of-words) (values room-w room-h) (values room-h room-w)))
+       (define box (list (- cx (/ wide 2)) (- cy (/ high 2)) wide high))
        (define ph (placeholder e))
        (define own-place (hash-ref places e #f))
        (define typed? (and own-place (string=? (local-name e) "sp")))
@@ -368,7 +427,7 @@
          [else
           (list (frame-at e (cond [(not ph) 'shape] [(string=? (car ph) "subTitle") 'subtitle] [else (case (family (car ph)) [(title) 'title] [(body) 'body] [else 'shape])])
                           where (if words? (make-flow-doc blocks) empty-flow-doc)
-                          (hash-set* (for/fold ([all look]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
+                          (hash-set* (for/fold ([all (if (< 0.5 turn 359.5) (hash-set look 'text-turn turn) look)]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
                                                'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
                                                'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
                                                             (and fit (case (local-name fit) [("noAutofit") #f] [("spAutoFit") 'grows] [else #t]))))))])]))
@@ -390,8 +449,7 @@
        (cond
          [(string? bytes) (lose! 'picture bytes) (list (instead e where (if (string=? (alt-of e) "") "Picture" (alt-of e)) marks))]
          [else
-          (unless (or (< (place-degrees where) 1) (> (place-degrees where) 359)) (lose! 'turned level))
-          (list (frame-at e 'image where name (for/fold ([all (hash-set* look 'crop (third fill) 'alt (alt-of e))]) ([(k v) (in-hash marks)]) (hash-set all k v))))])]))
+          (list (frame-at e 'image where name (for/fold ([all (hash-set* look 'crop (third fill) 'how (sized-tile (fourth fill) bytes) 'alt (alt-of e))]) ([(k v) (in-hash marks)]) (hash-set all k v))))])]))
 
   (define (read-graphic e to-slide)
     (define its (place-of e (models e kind its-layout)))
@@ -408,9 +466,17 @@
           (define t (read-table its-table #:styles (reading-styles r) #:looks l #:palette p #:next! (counter) #:links (sheet-relations s) #:number number #:count! cell! #:place-of (lambda (tc) (hash-ref places tc #f))))
           (list (frame-at e 'table where (make-flow-doc (list t)) (hasheq)))]
          [(regexp-match? #rx"/diagram$" uri)
-          (define drawn (drawing-of e data))
-          (cond [drawn (define inner (sheet-of r drawn))
-                       (read-all (shapes-in (first-named (sheet-root inner) "spTree")) (compose1 to-slide (moved (place-x its) (place-y its))) #f)]
+          (define-values (drawn model) (drawing-of e data))
+          (define inner (and drawn (sheet-of r drawn)))
+          (define shapes (if inner (shapes-in (first-named (sheet-root inner) "spTree")) '()))
+          (define body (diagram-words model))
+          (cond [(ormap (lambda (k) (member (local-name k) '("sp" "pic" "grpSp" "cxnSp"))) shapes)
+                 (read-frames r inner kind its-layout p number next! lose! places shapes (compose1 to-slide (moved (place-x its) (place-y its))))]
+                [body
+                 (lose! 'diagram "A diagram (SmartArt) is shown as a list of its words. The file has no drawing of it.")
+                 (define blocks (body-blocks body base p (counter) (sheet-relations s) number))
+                 (list (frame-at e 'shape where (make-flow-doc blocks)
+                                 (hasheq 'text-box (list 0.0 0.0 (max 1.0 (place-w where)) (max 1.0 (place-h where))) 'wrap? #t 'anchor 'middle 'fit (vector 1.0 0.0 #t))))]
                 [else (lose! 'diagram "A diagram (SmartArt) is not shown.") (list (instead e where "Diagram"))])]
          [(regexp-match? #rx"/ole$" uri)
           (define picture (let find ([k data]) (cond [(not k) #f] [(string=? (local-name k) "pic") k] [else (for/or ([d (in-list (shapes-in k))]) (find d))])))
@@ -420,14 +486,14 @@
           (when (string? c) (lose! 'chart c))
           (list (frame-at e 'shape where empty-flow-doc (if (string? c) (hasheq 'instead c) (hasheq 'chart c 'alt (chart-words c)))))]
          [else (lose! 'object "An object that Rackmac does not know is not shown.") (list (instead e where "Object"))])]))
-  ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names.
+  ;; PowerPoint keeps a diagram as it drew it last, in a part that the diagram's data names. -> that part's name, or #f, and the data
   (define (drawing-of e data)
     (define ids (first-named data "relIds"))
     (define part (hash-ref (sheet-relations s) (or (and ids (x-attr ids 'r:dm)) "") #f))
     (define model (and part (office-tree (reading-file r) (cdr part))))
     (define id (for*/or ([ext (in-list (named (first-named model "extLst") "ext"))]) (let ([d (first-named ext "dataModelExt")]) (and d (x-attr d 'relId)))))
     (define target (hash-ref (sheet-relations s) (or id "") #f))
-    (and target (string=? (car target) "diagramDrawing") (cdr target)))
+    (values (and target (string=? (car target) "diagramDrawing") (cdr target)) model))
   (define ((moved dx dy) p) (struct-copy place p [x (+ dx (place-x p))] [y (+ dy (place-y p))]))
   (define (cell!) (set-reading-cells! r (sub1 (reading-cells r))) (or (>= (reading-cells r) 0) (begin (lose! 'size "A table is too large to be shown whole.") #f)))
 
@@ -446,9 +512,9 @@
             [("grpSp")
              (define look (first-named e "grpSpPr"))
              (define fill (fill-in look p))
-             (read-all (shapes-in e) (within (first-named look "xfrm") to-slide) (if (or (not fill) (eq? fill 'group)) group (settled r s fill lose!)))]
+             (read-all (shapes-in e) (within (first-named look "xfrm") to-slide) (if (or (not fill) (eq? fill 'group)) group (settled r s (master-ground m) fill lose!)))]
             [else '()])]))))
-  (read-all (shapes-in (tree-of s)) values #f))
+  (read-all shapes to-slide #f))
 
 (define pptx-slides-lens (make-slides-lens #:name 'pptx #:get read-presentation))
 

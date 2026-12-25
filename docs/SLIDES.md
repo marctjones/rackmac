@@ -58,12 +58,12 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | Shown | Not shown yet, or not as it is |
 |---|---|
 | Backgrounds, layouts and masters, themes | Animations, transitions, sound and video |
-| Text with its lists, levels, spacing, links as text | Turned text and turned pictures stand level; raised and lowered text is small and not moved |
+| Text with its lists, levels, spacing, links as text, turned as its shape is | Raised and lowered text is small and not moved; the words of a table's cell stand level |
 | About 90 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
-| Fills with colours, gradients and pictures, lines, dashes, arrows | A gradient goes in one of eight directions; a picture fills the shape's box and not its outline |
-| Pictures, cropped (PNG, JPEG, GIF, BMP, SVG) | EMF, WMF and TIFF pictures: a box with their words |
+| Fills with colours, gradients and pictures, stretched or repeated, lines, dashes, arrows | A gradient goes in one of eight directions |
+| Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, SVG) | EMF, WMF and TIFF pictures: a box with their words, and so are objects of other programs whose picture is one |
 | Tables with their styles; charts, as [CHARTS.md](CHARTS.md) says | The words in a SmartArt cannot be changed |
-| SmartArt, as PowerPoint drew it last | SmartArt without that drawing: a box |
+| SmartArt, as PowerPoint drew it last | SmartArt without that drawing: a list of its words |
 
 ## 3. Limits for hostile files
 
@@ -72,15 +72,15 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 
 ## 4. Left for later
 
-Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, following a link, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Turned text and pictures, outlines that clip a picture, and raised text
-wait for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
+Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, merging cells, following a link, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Raised text
+waits for Rally's drawing. Turned text and pictures, and those that an outline cuts, are made as pixels until Rally can turn and clip (rally #491), so such words are a little softer than level ones. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
 
 The reader is in `develop` since 2026-12-24. Its tests pass since the same day, on made-up files and without a window on the screen: `rackmac-pptx/tests/pptx-test.rkt` for what is read, with files that mean harm,
 `rackmac-slides/tests/outline-test.rkt` for lines, and `rackmac-shell/tests/slides-test.rkt`, which looks at what is drawn, opens a file through the app and runs a slide show,
 and `rackmac-shell/tests/slide-steps-test.rkt` for the way through a show and the choice of displays. **Eight files that PowerPoint wrote** (Apache POI's test files) were each changed in some 100 to
-900 ways, one at a time, by the functions that the commands call, and every saved file compared with its original by a program that shares nothing with this library (2026-12-25). **Nobody has looked
+900 ways, one at a time, by the functions that the commands call, and every saved file compared with its original by a program that shares nothing with this library (2026-12-25). The slides of 88 such files, 379 of them, were drawn and looked at beside LibreOffice's pictures of them (2026-12-25); most of what still differs is EMF and WMF pictures, shadows and rare shapes. **Nobody has looked
 at slides in the window.** **A slide show has been tried on no real display:** not full screen as macOS does it, nor two displays, nor swapping them, nor the system's own way out of full screen. The tests have one display that is made up. Copy from the menu, the wheel, right-to-left text, and large files have no test.
 
 Changing files has tests too: `rackmac-pptx/tests/edit-test.rkt` changes made-up files and looks whether the package of each still holds together and whether anything deleted can still be read in it, `objects-test.rkt`, `things-test.rkt`, `table-edit-test.rkt`, `paint-test.rkt`, `paste-test.rkt` and `look-test.rkt` do so for frames, pictures, cells, what is added and deleted, and how words look, and `slides-test.rkt` types, formats, drags, copies, deletes, undoes and saves in a window that is not on the screen. LibreOffice 24.2 opened eight changed files and showed them as they should be. **No changed file has been opened in PowerPoint**, and nobody has typed on a slide in the real window.
