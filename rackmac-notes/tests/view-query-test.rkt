@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The language of views (docs/OUTLINE-FORMAT.md, section 14).
-(require rackunit racket/list "../view-query.rkt" (only-in "../expression.rkt" iso->number))
+(require rackunit racket/list "../view-query.rkt" (only-in "../expression.rkt" iso->number number->iso))
 (define (d s) (day (iso->number s)))
 (define (task title #:id [id #f] . more)
   (define given (apply hash more))
@@ -51,6 +51,17 @@
   (check-equal? (answer-totals a) '(#f 3.5))
   (check-equal? (map group-name (answer-groups (ask "tasks group by tag"))) '("home" "phone" #f))
   (check-equal? (map group-name (answer-groups (ask "tasks show as board, group by state"))) '("in progress" "open" "done")))
+(test-case "a calendar and a timeline know the days"
+  (define (d s) (iso->number s))
+  (define some (list (record 'task (hash "title" "A" "start" (day (d "2027-01-04")) "due" (day (d "2027-01-08"))) #f #f) (record 'task (hash "title" "B" "on" (day (d "2027-01-06")) "due" (day (d "2027-01-20"))) #f #f)
+                     (record 'task (hash "title" "C") #f #f) (record 'task (hash "title" "D" "start" (day (d "2027-02-01"))) #f #f)))
+  (define (days q) (for*/list ([g (in-list (answer-groups (ask-view q some #:today "2027-01-05" #:me "Ann" #:this #f)))] [r (in-list (group-rows g))])
+                     (and (row-days r) (map number->iso (list (car (row-days r)) (cdr (row-days r)))))))
+  (check-equal? (days "tasks sort by title show as calendar") '(("2027-01-08" "2027-01-08") ("2027-01-06" "2027-01-06") #f #f))
+  (check-equal? (days "tasks sort by title show as calendar by start with title") '(("2027-01-04" "2027-01-04") #f #f ("2027-02-01" "2027-02-01")))
+  (check-equal? (days "tasks sort by title show as timeline") '(("2027-01-04" "2027-01-08") ("2027-01-20" "2027-01-20") #f ("2027-02-01" "2027-02-01")))
+  (check-equal? (days "tasks sort by title show as list") '(#f #f #f #f))
+  (for ([q (in-list '("tasks group by note show as calendar" "tasks show as list by due" "tasks show as calendar by cake"))]) (check-exn exn:fail:user? (lambda () (ask q)) q)))
 (test-case "a function of an extension, by its name"
   (check-equal? (length (answer-groups (ask "tasks where long(title)" #:function (lambda (n) (and (equal? n "long") (lambda (s) (> (string-length s) 4))))))) 1))
 (test-case "what cannot be read says so"

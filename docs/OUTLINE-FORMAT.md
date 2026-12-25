@@ -488,7 +488,7 @@ offers both.
 ## 10. Not in version 1
 
 Named cuts from Org (decision 15): tangle, code-block sessions, encrypted sections and macros. Also not
-yet: ordinal weekdays in repeats, views in what is exported, and as a calendar (#769), export rendering of tasks in Word and PDF (#759).
+yet: ordinal weekdays in repeats, views in what is exported (#769), export rendering of tasks in Word and PDF (#759).
 
 ## 11. Stability
 
@@ -643,6 +643,8 @@ lines of their own or on one line:
 | `sort by field, field descending` | in this order; what has no value comes last |
 | `limit 20` | no more than so many, and how many more there are is said |
 | `show as list`, `table` or `board`, `with field, field` | the layout and its columns; a board has a column for each group |
+| `show as calendar`, `show as calendar by start` | a month with each on its day: `on` or else `due`, a note's `date` or else `modified`, or the field after `by` |
+| `show as timeline` | a bar for each from `start` to `due`, or a day where there is one of the two; `group by` puts headings between |
 | `total field, field` | the sum of a column under a table, of all that were found, also those past the limit |
 | `order: ^one ^two` | the tasks with these names first, in this order, before `sort by` |
 
