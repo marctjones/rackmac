@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -70,7 +70,7 @@
   (define before (state-of w))
   (define step (cons name change))
   (define after (stepped w before step))
-  (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
+  (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet move-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
   (define now (struct-copy workbook w [steps (cons step (workbook-steps w))] [tabs tabs]))
   (keep-state! now after)
   now)
@@ -83,6 +83,7 @@
     [(add-sheet) (check-sheets w st) (sheet-added w st (caddr step))]
     [(rename-sheet) (sheet-named-again w st (car step) (caddr step))]
     [(delete-sheet) (sheet-deleted w st (car step))]
+    [(move-sheet) (sheet-moved w st (car step) (caddr step))]
     [else (sheet-changed w st step)]))
 (define (sheet-changed w st step)
   (define b (book-of w st))
@@ -140,6 +141,11 @@
     [(look) (cells-looked w st i (cadr change) (caddr change))]
     [(add-chart) (apply chart-added w st i (cdr change))]
     [(widths) (columns-sized st i (cadr change))]
+    [(merge) (cells-merged st i (cadr change))]
+    [(unmerge) (cells-unmerged st i (cadr change))]
+    [(hide-rows) (rows-hidden w st i (cadr change))]
+    [(hide-columns) (with-columns-hidden st i (cadr change))]
+    [(show-hidden) (all-shown w st i)]
     [(freeze) (rows-frozen st i (cadr change))]
     [(delete-comment) (comment-deleted w st i (cadr change) (caddr change))]
     [(delete-chart) (chart-deleted w st i (cadr change))]
@@ -337,6 +343,101 @@
   (define s (sheet-of st i))
   (define heights (for/hasheqv ([(r h) (in-hash (sheet-heights s))] #:unless (hash-has-key? freed r)) (values r h)))
   (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows rows]))] [contents (with-sheet (state-contents st) i (struct-copy sheet s [heights heights]))] [shown #f]))
+
+
+;; ---- merged cells -----------------------------------------------------------------------------------
+
+(define (merged-in st i its) (apply merges-in (sheet-merges (sheet-of st i)) its))
+(define (every-merge s) (merges-in (sheet-merges s) 0 0 last-row last-column))
+(define (with-merges st i gone more)
+  (define s (sheet-of st i))
+  (define sx (hash-ref (state-xml st) i))
+  (define (gone? m) (and (member m gone) #t))
+  (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail (tail-with-merges (sheet-xml-tail sx) (sheet-xml-prefix sx) gone? more)]))]
+               [contents (with-sheet (state-contents st) i (struct-copy sheet s [merges (make-merges (append (if more (list more) '()) (remove* gone (every-merge s))))]
+                                                                                   [rows (if more (max (sheet-rows s) (add1 (merge-bottom more))) (sheet-rows s))]
+                                                                                   [columns (if more (max (sheet-columns s) (add1 (merge-right more))) (sheet-columns s))]))]
+               [shown #f]))
+(define (cells-unmerged st i its)
+  (define gone (merged-in st i its))
+  (when (null? gone) (refuse "There are no merged cells here."))
+  (with-merges st i gone #f))
+(define (cells-merged st i its)
+  ;; merged cells that it cuts are in it as a whole
+  (define-values (top left bottom right gone)
+    (let grow ([top (first its)] [left (second its)] [bottom (third its)] [right (fourth its)])
+      (define found (merged-in st i (list top left bottom right)))
+      (define-values (t l b r)
+        (values (apply min top (map merge-top found)) (apply min left (map merge-left found)) (apply max bottom (map merge-bottom found)) (apply max right (map merge-right found))))
+      (if (equal? (list t l b r) (list top left bottom right)) (values top left bottom right found) (grow t l b r))))
+  (when (and (= top bottom) (= left right)) (refuse "Select the cells that are to become one."))
+  (for ([t (in-list (contents-tables (state-contents st)))])
+    (when (and (= (table-sheet t) i) (<= (table-top t) bottom) (<= top (table-bottom t)) (<= (table-left t) right) (<= left (table-right t))) (refuse "Cells of an Excel table cannot be merged.")))
+  (define s (sheet-of st i))
+  (for* ([l (in-vector (sheet-lines s))] #:when (<= top (line-row l) bottom) [c (in-vector (line-cells l))] #:when (<= left (cell-column c) right))
+    (when (and (or (cell-value c) (cell-formula c)) (not (and (= (line-row l) top) (= (cell-column c) left))))
+      (refuse "Merged cells show only what is in the first of them. Empty the others first, or put their texts together with Join Columns.")))
+  (with-merges st i gone (merge top left bottom right)))
+
+;; ---- hidden rows and columns ------------------------------------------------------------------------
+
+(define (with-hidden st i rows columns)
+  (define c (state-contents st))
+  (define hiddens (vector-copy-of (contents-hidden c)))
+  (define (in-order all) (list->vector (sort (remove-duplicates all) <)))
+  (vector-set! hiddens i (cons (in-order rows) (in-order columns)))
+  (struct-copy state st [contents (struct-copy contents c [hidden hiddens])] [shown #f]))
+(define (hidden-in st i) (let ([its (vector-ref (contents-hidden (state-contents st)) i)]) (values (vector->list (car its)) (vector->list (cdr its)))))
+(define (numbers-in ranges) (append* (for/list ([r (in-list ranges)]) (range (car r) (add1 (cdr r))))))
+
+;; Which rows are hidden changes what SUBTOTAL and AGGREGATE come to.
+(define (with-rows w st i change)      ; change: a row's number -> 'hide, 'show or #f
+  (define sx (hash-ref (state-xml st) i))
+  (define counts? (for/or ([r (in-vector (sheet-xml-rows sx))]) (regexp-match? #rx#"SUBTOTAL|AGGREGATE" (row-xml-bytes r))))
+  (define ready (if counts? (unshared st i) st))
+  (define now (hash-ref (state-xml ready) i))
+  (define rows (for/vector ([r (in-vector (sheet-xml-rows now))]) (case (change (row-xml-number r)) [(hide) (row-with-hidden now r (row-xml-number r) #t)] [(show) (row-with-hidden now r (row-xml-number r) #f)] [else r])))
+  (define places
+    (if counts?
+        (for*/list ([r (in-vector rows)] #:when (regexp-match? #rx#"SUBTOTAL|AGGREGATE" (row-xml-bytes r)) [c (in-list (row-cells r))] #:when (regexp-match? #rx#"SUBTOTAL|AGGREGATE" (cell-xml-bytes c)))
+          (list i (row-xml-number r) (cell-xml-column c)))
+        '()))
+  (values rows places))
+(define (rows-hidden w st i ranges)
+  (define wanted (for/hasheqv ([r (in-list (numbers-in ranges))]) (values r #t)))
+  (define-values (rows places) (with-rows w st i (lambda (r) (and (hash-ref wanted r #f) 'hide))))
+  (define sx (hash-ref (state-xml (if (null? places) st (unshared st i))) i))
+  (define there (for/hasheqv ([r (in-vector rows)]) (values (row-xml-number r) #t)))
+  (define more (for/list ([r (in-hash-keys wanted)] #:unless (hash-ref there r #f)) (row-with-hidden sx #f r #t)))
+  (define all (if (null? more) rows (list->vector (sort (append (vector->list rows) more) < #:key row-xml-number))))
+  (define-values (before columns) (hidden-in st i))
+  (define now (with-hidden (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows all]))]) i (append before (hash-keys wanted)) columns))
+  (if (null? places) now (worked-out w now places)))
+(define (with-head-hidden st i columns)
+  (define sx (hash-ref (state-xml st) i))
+  (define hidden (for/hasheqv ([c (in-list columns)]) (values c #t)))
+  (define usual (exact->inexact (/ (sheet-width (sheet-of st i)) character-pixels)))
+  (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [head (columns-hidden (sheet-xml-head sx) (sheet-xml-prefix sx) (lambda (c) (hash-ref hidden c #f)) usual)]))]))
+(define (with-columns-hidden st i ranges)
+  (define-values (rows before) (hidden-in st i))
+  (define columns (append before (numbers-in ranges)))
+  (with-hidden (with-head-hidden st i columns) i rows columns))
+(define (all-shown w st i)
+  (define-values (rows columns) (hidden-in st i))
+  (when (and (null? rows) (null? columns)) (refuse "No row or column of this sheet is hidden."))
+  (unless (null? rows)
+    (define file (book-file-file (book-of w st)))
+    (define path (tab-path (list-ref (book-file-tabs (book-of w st)) i)))
+    (define (filters? bs) (and bs (regexp-match? #rx#"<([^:<> /]+:)?filterColumn" bs)))
+    (when (or (filters? (sheet-xml-tail (hash-ref (state-xml st) i)))
+              (for/or ([r (in-hash-values (office-relations file path))]) (and (string=? (car r) "table") (filters? (office-part file (cdr r) max-large)))))
+      (refuse "Some rows of this sheet are hidden by a filter that was set in Excel. It can only be taken away there.")))
+  (define was (for/hasheqv ([r (in-list rows)]) (values r #t)))
+  (define-values (all places) (with-rows w st i (lambda (r) (and (hash-ref was r #f) 'show))))
+  (define sx (hash-ref (state-xml (if (null? places) st (unshared st i))) i))
+  (define with-rows-shown (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows all]))]))
+  (define now (with-hidden (if (null? columns) with-rows-shown (with-head-hidden with-rows-shown i '())) i '() '()))
+  (if (null? places) now (worked-out w now places)))
 
 ;; ---- rows that stay, and comments -------------------------------------------------------------------
 
@@ -696,6 +797,24 @@
   (define book-bytes (office-part (book-file-file (open-book (workbook-file w) renamed)) (book-file-path b) max-large))
   (define (with-name element) (regexp-replace #px#"(\\sname=)(?:\"[^\"]*\"|'[^']*')" element (lambda (_all before) (bytes-append before #"\"" (utf-8 (escaped new)) #"\""))))
   (read-again w (put renamed (book-file-path b) (with-tab book-bytes n with-name))))
+
+;; Its place among the others: names that are one sheet's alone, and the sheet that shows first, count the sheets.
+(define (sheet-moved w st name by)
+  (check-sheets w st)
+  (define parts (parts-with-sheets w st))
+  (define b (open-book (workbook-file w) parts))
+  (define tabs (book-file-tabs b))
+  (define n (tab-place b name))
+  (define to (let next ([i (+ n by)]) (cond [(not (< -1 i (length tabs))) (refuse (if (= by 1) "This sheet is the last one already." "This sheet is the first one already."))] [(tab-shown? (list-ref tabs i)) i] [else (next (+ i by))])))
+  (define others (remove n (range (length tabs))))
+  (define order (append (take others to) (list n) (drop others to)))      ; which stands at each place now
+  (define path (book-file-path b))
+  (define old (office-part (book-file-file b) path max-large))
+  (define elements (list->vector (regexp-match* sheet-tag old)))
+  (define moved (for/fold ([bs old]) ([from (in-list order)] [i (in-naturals)]) (with-tab bs i (lambda (_) (vector-ref elements from)))))
+  (define (place-now all) (let ([k (string->number (bytes->string/latin-1 all))]) (utf-8 (number->string (or (index-of order k) k)))))
+  (define counted (regexp-replace* #px#"(\\s(?:localSheetId|activeTab)=[\"'])([0-9]+)" moved (lambda (_all before number) (bytes-append before (place-now number)))))
+  (read-again w (put parts path (regexp-replace* #px#"\\sfirstSheet=(?:\"[^\"]*\"|'[^']*')" counted #""))))
 
 (define (sheet-deleted w st name)
   (check-sheets w st)
