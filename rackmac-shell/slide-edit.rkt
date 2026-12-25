@@ -9,7 +9,7 @@
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
 (provide slide-editor slide-editor-show! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
@@ -26,6 +26,7 @@
           [slide-file-with-picture-added (-> presentation? string? bytes? (or/c string? presentation?))]
           [slide-file-without-thing (-> presentation? any/c (or/c string? presentation?))]                       ; chosen: a slide-selection
           [slide-file-with-thing-order (-> presentation? any/c symbol? (or/c string? presentation?))]
+          [slide-file-with-table (-> presentation? any/c table-change/c (or/c string? presentation?))]            ; the rows and columns of the chosen cell's
           [slide-shape-type any/c]                              ; an argument's: a simple shape, whose slide-shape-form slide-file-with-thing takes
           [slide-shape-form (-> any/c any/c)]
           [slide-thing-moved (-> movable? rect? any/c)]         ; the thing and its new box as one value, which a command can be given
@@ -84,6 +85,9 @@
   (if (and slide thing) (or-why (lambda () (change slide thing))) "Choose something on the slide first."))
 (define (slide-file-without-thing p chosen) (about-thing chosen (lambda (slide thing) (without-slide-thing p slide thing))))
 (define (slide-file-with-thing-order p chosen to) (about-thing chosen (lambda (slide thing) (with-slide-thing-order p slide thing to))))
+(define (slide-file-with-table p chosen change)
+  (define-values (slide place) (values (slide-selection-name chosen) (slide-selection-place chosen)))
+  (if (and slide (slide-selection-cell? chosen)) (or-why (lambda () (with-table-change p slide place change))) "Choose a cell of a table first."))
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))

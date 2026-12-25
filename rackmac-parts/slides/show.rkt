@@ -53,7 +53,8 @@
     slide-bullets slide-numbering slide-list-in slide-list-out))
 
 (define add-commands '(slide-add-text slide-add-picture slide-add-shape slide-add-table))
-(define thing-commands '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing))
+(define thing-commands
+  '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column))
 
 (define thumb-width 144)
 (define (slides-pane p read at to-read?)
@@ -94,6 +95,7 @@
   (define (close-shape!) (when (signal-peek editing?) (writer-flush! shape-writer) (forget-empty!) (writer-open! shape-writer #f "") (slide-editor-show! editor #f) (signal-set! editing? #f) (tell-chosen!)))
   ;; A text box that was just made, as a slide-selection, until it is closed. One in which nothing was typed is taken out again, since nobody would see it.
   (define made #f)
+  (define to-type? #f)         ; whether what comes next is to be one
   (define (forget-empty!)
     (define its made)
     (set! made #f)
@@ -102,13 +104,17 @@
     (flush-all!)
     (close-shape!)
     (tell-chosen!)
-    ((document-pane-run! p) name))
+    (set! to-type? (eq? name 'slide-add-text))
+    (define outcome ((document-pane-run! p) name))
+    (unless (memq outcome '(done running)) (set! to-type? #f))
+    outcome)
   (define ((on-thing name))
     (flush-all!)
     (close-shape!)
     (tell-chosen!)
-    ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large)))
-    (when (eq? name 'slide-remove-thing) (choose! #f)))
+    (define outcome ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large))))
+    (when (eq? name 'slide-remove-thing) (choose! #f))
+    outcome)
   (define (choose! place) (slide-view-choose! large place) (tell-chosen!))
   (define (choose-frame! place) (close-shape!) (choose! place))
   ;; What commands are about: the slide, what is chosen on it, and while its words are typed in, which of them.
@@ -207,7 +213,11 @@
       (shown-slides-changed! old v)
       ;; what is chosen may stand elsewhere among the others now, and what has come, or came back, is chosen
       (define come (and same? (shown-slide-come old from v to)))
-      (define chosen (or come (and same? (shown-slide-place-now old from v to was))))
+      (define moved (and same? (shown-slide-place-now old from v to was)))
+      ;; without its row or column, the table
+      (define chosen (or come (and moved (if (shown-slide-shape v to moved) moved (take moved 1)))))
+      (define type? (and come to-type?))
+      (set! to-type? #f)
       (unless (equal? chosen was) (close-shape!) (slide-view-choose! large #f))
       (slide-view-show! large to v)
       ;; the same slide may have another number now
@@ -220,8 +230,7 @@
            (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
            (cond [words (writer-read! shape-writer words) (slide-editor-relook! editor (cdr (writer-target shape-writer)))] [else (close-shape!)]))]
         [else (list-view-scroll-to! small to) (open-notes!)])
-      ;; an empty text box is there to be typed in
-      (cond [(and come (shown-slide-unseen? v to come)) (open-shape! come) (set! made (slide-selection v to #:place come))]
+      (cond [type? (open-shape! come) (set! made (slide-selection v to #:place come))]
             [else (tell-chosen!)])))
   (while-attached! pane
     (lambda ()
