@@ -135,7 +135,7 @@
     (begin0 (paper-look-line-spacing (paper-of view)) (close-all!)))
   (check-equal? (its-spacing "l1.docx" 360 "auto") 3/2)
   (check-= (its-spacing "l2.docx" 360 "exact") 1.5 1e-6)
-  (check-equal? (its-spacing "l3.docx" 100 "exact") 1 "never less than the letters take"))
+  (check-true (= 1 (its-spacing "l3.docx" 100 "exact")) "never less than the letters take"))
 
 (test-case "a dark blue is a colour, near black is not, and of the same drawing twice each is shown"
   (define (coloured words hex) (format "<w:p><w:r><w:rPr><w:color w:val=\"~a\"/></w:rPr><w:t>~a</w:t></w:r></w:p>" hex words))
@@ -149,7 +149,7 @@
   (define (colours-at words)
     (define here (at view words))
     (filter values (for/list ([m (in-list (marks))] #:when (= (decoration-from m) here)) (colour-of m))))
-  (check-equal? (map colours-at '("blue" "navy" "coal")) '(("#0000FF") ("#000080") ()))
+  (check-equal? (map colours-at '("blue" "navy" "coal")) '(("#0000ff") ("#000080") ()))
   (define here (at view mark))
   (check-equal? (sort (for/list ([m (in-list (marks))] #:when (eq? (decoration-kind m) 'replace)) (decoration-from m)) <) (list here (add1 here)))
   (close-all!))

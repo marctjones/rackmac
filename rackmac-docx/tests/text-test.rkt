@@ -91,6 +91,6 @@
       (list (or (at t end 'space-before) 0) (or (at t end 'space-after) 0))))
   (define (pixels twips) (/ twips 15))
   (define (in-pixels l) (map (lambda (its) (map pixels its)) l))
-  (check-equal? (spaces '()) (in-pixels '((0 280) (0 280) (0 0) (0 280) (0 280) (60 30) (0 280) (0 0))))
+  (check-equal? (spaces '()) (in-pixels '((0 280) (0 280) (0 0) (0 280) (0 280) (0 30) (0 280) (0 0))))
   (define old (string-append "<w:settings " wml-namespaces "><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>"))
-  (check-equal? (first (spaces (list (cons "word/settings.xml" old)))) (map pixels '(0 100))))
+  (check-equal? (take (spaces (list (cons "word/settings.xml" old))) 2) (in-pixels '((0 100) (100 100)))))

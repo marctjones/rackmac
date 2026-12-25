@@ -51,7 +51,7 @@
     (for*/hasheqv ([s (in-list (word-text-settings t))] #:when (eq? (third s) key) [at (in-range (first s) (second s))] #:when (char=? (string-ref words at) #\newline)) (values at (fourth s))))
   (define-values (spacings sizes) (values (at-breaks 'word-line-spacing) (at-breaks 'word-size)))
   (define (lines-of said at)
-    (cond [(not said) 1] [(equal? (second said) "auto") (/ (first said) 240)] [else (/ (first said) 20 (* 1.2 (hash-ref sizes at 10)))]))
+    (cond [(not said) 1] [(equal? (second said) "auto") (/ (first said) 240)] [else (max 1 (/ (first said) 20 (* 1.2 (hash-ref sizes at 10))))]))
   (define counts
     (for/fold ([h (hash 1 1)]) ([m (in-list (regexp-match-positions* #rx"[^\n]*\n" words))])
       (define at (sub1 (cdr m)))

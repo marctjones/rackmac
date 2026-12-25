@@ -5,7 +5,7 @@
 ;; "{bold}" and "{plain}" is bold. Only what is different is written, so the formatting of the rest stays.
 ;; A section that has none of its own has the one of the section before (sections.rkt).
 (require racket/contract/base racket/list racket/string
-         "diff.rkt" "looks.rkt" "model.rkt" (only-in "objects.rkt" text-in) "package.rkt" "pictures.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
+         "diff.rkt" "looks.rkt" "model.rkt" "package.rkt" "pictures.rkt" "references.rkt" (prefix-in only: (only-in "sections.rkt" with-pages without-section-break)) (except-in "sections.rkt" with-pages without-section-break) (only-in "styles.rkt" docx-formatting paragraph-format run-format) "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
 (define kind/c (or/c 'header 'footer))
 (define type/c (or/c 'default 'first 'even))
 (provide (contract-out
@@ -101,7 +101,7 @@
     [else (define here (or (shape-align e) align)) (append-map (lambda (k) (text-boxes k here)) (x-kids e))]))
 (define (shape-align e)
   (define said
-    (cond [(eq? (x-name e) 'wp:anchor) (let* ([p (x-kid e 'wp:positionH)] [a (and p (x-kid p 'wp:align))]) (and a (text-in a)))]
+    (cond [(eq? (x-name e) 'wp:anchor) (let* ([p (x-kid e 'wp:positionH)] [a (and p (x-kid p 'wp:align))]) (and a (string-trim (x-text a))))]
           [(regexp-match #px"mso-position-horizontal:\\s*([a-z]+)" (or (x-attr e 'style) "")) => second]
           [else #f]))
   (cond [(assoc said '(("center" . center) ("right" . end) ("outside" . end))) => cdr] [else #f]))

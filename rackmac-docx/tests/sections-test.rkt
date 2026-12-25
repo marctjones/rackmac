@@ -310,7 +310,7 @@
     (define header
       (string-append "<w:hdr " wml-namespaces " xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\""
                      " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">" (string-append* inside) "</w:hdr>"))
-    (define body (string-append (p "One") "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId1\"/></w:sectPr>"))
+    (define body (string-append (p "One") "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId14\"/></w:sectPr>"))
     (define its (first (cdr (first (docx-stories (open-docx (make-package (doc-xml body) #:parts (list (cons "word/header1.xml" header)))))))))
     (cons (story-words its) (story-lines its)))
   (define (box words) (format "<w:txbxContent><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:txbxContent>" words))
