@@ -3,13 +3,13 @@
 ;; person types words where they stand on the slide.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-soon focus! set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
-         (only-in "../rally/rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
+         (only-in "../rally/rally/draw.rkt" picture? write-picture [rect-h bounds-h] [rect-w bounds-w] font)
          (only-in "../rally/rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
 (provide slide-editor slide-editor-show! slide-editor-select! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
@@ -30,6 +30,10 @@
           ;; bytes. What is chosen taken out, or put on top of the others: to is 'front, 'back, 'forward or 'backward.
           [slide-file-with-thing (-> presentation? string? any/c (or/c string? presentation?))]
           [slide-file-with-picture-added (-> presentation? string? bytes? (or/c string? presentation?))]
+          ;; What is chosen on a slide of this file, to be pasted, or #f with nothing chosen; and what may come from another program: words or a picture.
+          [slide-copied (-> presentation? any/c (or/c #f copied-thing?))]
+          [slide-pasted (-> (or/c copied-thing? string? picture?) any/c)]                                        ; as a value that a command can be given
+          [slide-file-with-pasted (-> presentation? string? any/c (or/c string? presentation?))]
           [slide-file-without-thing (-> presentation? any/c (or/c string? presentation?))]                       ; chosen: a slide-selection
           [slide-file-with-thing-order (-> presentation? any/c symbol? (or/c string? presentation?))]
           [slide-file-with-table (-> presentation? any/c table-change/c (or/c string? presentation?))]            ; the rows and columns of the chosen cell's
@@ -109,6 +113,22 @@
 (define (slide-file-with-table p chosen change)
   (define-values (slide place) (values (slide-selection-name chosen) (slide-selection-place chosen)))
   (if (and slide (slide-selection-cell? chosen)) (or-why (lambda () (with-table-change p slide place change))) "Choose a cell of a table first."))
+(struct copied-thing (file slide thing))
+(define (slide-copied p chosen)
+  (define-values (slide thing) (values (slide-selection-name chosen) (slide-selection-thing chosen)))
+  (and slide thing (copied-thing p slide thing)))
+(struct pasted (what)
+  #:methods gen:presentable
+  [(define (present-title x) (present-text x))
+   (define (present-text x) (let ([what (pasted-what x)]) (cond [(string? what) what] [(picture? what) "A picture"] [else "What was copied"])))])
+(define (slide-pasted what) (pasted what))
+(define (slide-file-with-pasted p slide its)
+  (define what (pasted-what its))
+  (cond [(copied-thing? what) (or-why (lambda () (with-slide-copy p slide (copied-thing-file what) (copied-thing-slide what) (copied-thing-thing what))))]
+        [(picture? what) (slide-file-with-picture-added p slide (write-picture what 'png))]
+        [else (or-why (lambda ()
+                        (define with-box (with-slide-thing p slide 'text-box))
+                        (with-slide-words with-box slide (last-thing-place with-box slide) "" what)))]))
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))

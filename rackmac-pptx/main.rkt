@@ -37,6 +37,7 @@
   [struct movable ([place (listof exact-nonnegative-integer?)] [box rect?] [degrees real?] [flip-h? boolean?] [flip-v? boolean?] [resize? boolean?] [ratio? boolean?])]
   [read-presentation (-> presentation? slides-view?)]                     ; its losses say what is not shown, each with its slide's id
   ;; Of the words of a shape or a cell on that slide, or #f where there are none that can be typed in.
+  [presentation-movable (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f movable?))]
   [presentation-looks (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f (listof paragraph-look?)))]
   [empty-presentation-bytes (-> bytes?)]
   [pptx-slides-lens slides-lens?]))
@@ -78,6 +79,10 @@
 (define (reading-of f root relations room)
   (reading f (first-named root "defaultTextStyle") (office-tree f (relation-target relations "tableStyles")) most-frames most-cells room (make-hash) (make-hash) (make-hash)))
 
+(define (presentation-movable p path place)
+  (define-values (f root relations _paths) (presentation-parts p))
+  (define-values (s _losses) (read-slide (reading-of f root relations 0) path 1 960.0 540.0))
+  (findf (lambda (m) (equal? (movable-place m) place)) (hash-ref (slide-attrs s) 'movables '())))
 (define (presentation-looks p path place)
   (define-values (f root relations _paths) (presentation-parts p))
   ;; without room for pictures, which nobody asks for here

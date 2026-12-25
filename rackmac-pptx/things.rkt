@@ -20,6 +20,12 @@
   [new-thing/c flat-contract?] [thing/c contract?]
   [most-cells exact-positive-integer?]
   [with-slide-thing (-> presentation? string? new-thing/c presentation?)]                         ; in the middle of the slide, on top of all
+  [last-thing-place (-> presentation? string? (list/c exact-nonnegative-integer?))]              ; of the one on top
+  ;; For paste.rkt: a slide's spTree, the thing in it, all ids in an element, and a corner where nothing else has its own, in the file's units.
+  [slide-tree (-> office-file? string? x?)]
+  [find-thing (-> x? thing/c x?)]
+  [ids-in (-> x? (listof string?))]
+  [free-corner (-> x? real? real? real? real? (values real? real?))]
   [without-slide-thing (-> presentation? string? thing/c presentation?)]
   [with-slide-thing-order (-> presentation? string? thing/c (or/c 'front 'back 'forward 'backward) presentation?)]))
 
@@ -53,11 +59,16 @@
               (define-values (before after) (split-at (remq e all) (max 0 (min (sub1 (length all)) (case to [(front) (sub1 (length all))] [(back) 0] [(forward) (add1 at)] [else (sub1 at)])))))
               (redrawn tree (append before (list e) after))))))
 
+(define (slide-tree f slide) (or (first-named (first-named (root-of f slide) "cSld") "spTree") (raise-user-error moved-on)))
+(define (last-thing-place p slide)
+  (define all (x-elements (slide-tree (presentation-office p) slide)))
+  (list (last (indexes-where all drawn?))))
+
 (define (without-slide-thing p slide thing)
   (void (place-of p slide))
   (in-turn-within p slide
                   (lambda (f)
-                    (define e (find-thing (or (first-named (first-named (root-of f slide) "cSld") "spTree") (raise-user-error moved-on)) thing))
+                    (define e (find-thing (slide-tree f slide) thing))
                     (define ids (filter values (let ids ([e e]) (append (if (string=? (local-name e) "cNvPr") (list (x-attr e 'id)) '()) (append-map ids (x-elements e))))))
                     (hash slide
                           (changed f slide

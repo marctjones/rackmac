@@ -8,6 +8,7 @@
   [presentation-count (-> presentation? exact-nonnegative-integer?)]      ; of slides
   [open-presentation (-> bytes? presentation?)]                           ; or exn:fail:user
   [presentation-bytes (-> presentation? bytes?)]                          ; the file; it takes its time when there are changes
+  [same-origin? (-> presentation? presentation? boolean?)]                ; whether both are one file, with changes or without
   [presentation-office (-> presentation? office-file?)]
   ;; -> the package, the root of the presentation's own part, what that refers to, and the names of the slides' parts in their order.
   [presentation-parts (-> presentation? (values office-file? x? hash? (listof string?)))]
@@ -49,6 +50,7 @@
   (counted (struct-copy presentation p
                         [changes (for/fold ([all (presentation-changes p)]) ([(name b) (in-hash parts)]) (hash-set all (part-key name) (and b (cons name (bytes->immutable-bytes b)))))])))
 
+(define (same-origin? a b) (eq? (presentation-file a) (presentation-file b)))
 (define (presentation-difference from to)
   (define-values (old new) (values (presentation-changes from) (presentation-changes to)))
   (define (in all key) (hash-ref all key 'as-read))
