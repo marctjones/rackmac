@@ -13,14 +13,15 @@
           [note-index? (-> any/c boolean?)]
           [note-at (-> note-index? path? boolean? (or/c #f path?))]         ; anywhere?: whether any folder will do
           [link-note (-> note-index? note-link? (or/c #f path?))]
-          ;; The edits in a note's text that keep its links right when the file `old` becomes `new`. own: the note's file before.
-          [link-edits (-> note-index? note-index? string? path? (listof note-link?) path? path? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
+          ;; The edits in a note's text that keep its links right when files get other names or places. own: the note's file before. moved: a file before -> after.
+          [link-edits (-> note-index? note-index? string? path? (listof note-link?) (-> path? path?) (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
           [aliases-in (-> string? (listof string?))]           ; the names that a note had before
           [alias-edit (-> string? string? string? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]     ; the text, the old name, the new
           ;; -> (list from to words), for a link to lead to a heading with these words in place of the one it has
           [link-to-heading (-> string? note-link? string? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
           ;; -> (list from to words), for a link to have this file name in place of the one it has, in the same folder
           [renamed-link (-> string? note-link? string? (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))]
+          [file-key (-> path? string?)]                        ; the same for the same file
           [same-file? (-> path? path? boolean?)]               ; by their names, as the system's disks usually compare them
           [wiki-target (-> md:wiki-link? string?)]))           ; as the target of an ordinary link
 
@@ -76,8 +77,7 @@
 (define (link-note index l) (and (note-link-path l) (note-at index (note-link-path l) (bare? (note-link-node l)))))
 (define (bare? node) (and (md:wiki-link? node) (not (regexp-match? #rx"[/\\]" (md:wiki-link-target node)))))
 
-(define (link-edits before after text own links old new)
-  (define (moved p) (if (same-file? p old) new p))
+(define (link-edits before after text own links moved)
   (define its (moved own))
   (define (leads-to index l) (or (link-note index l) (note-link-path l)))
   (define (after-move l) (let ([place (link-place (target-of (note-link-node l)) its)]) (and (eq? (first place) 'path) (struct-copy note-link l [path (second place)]))))

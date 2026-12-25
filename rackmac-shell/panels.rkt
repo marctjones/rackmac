@@ -263,14 +263,14 @@
     (popup #:open? #t #:on-dismiss (lambda () (end-naming! n #f)) #:anchor (rect (- (rect-x its) (rect-x from)) (- (rect-y its) (rect-y from)) (rect-w its) 0)
            field))
   (define layer (signal-view named (lambda (n) (if n (field-over n) (column)))))
-  (define (renaming) (let ([p (signal-peek the-panel)]) (and p (panel-renames p))))
+  (define (renaming) (let ([p (signal-peek the-panel)]) (if p (renaming-commands p) '())))
   (define (ask-in-row! command subject initial finish)
     (define chosen (signal-peek chosen-values))
     (define list-of-rows (findf list-view? (element-descendants drawn)))
     (define key (signal-peek at))
     (define i (and list-of-rows (rows-index (list-view-rows list-of-rows) key)))
     (cond
-      [(and i (eq? command (renaming)) (= (length chosen) 1) (equal? (map presented-value (subject-selection subject)) (map presented-value chosen))
+      [(and i (memq command (renaming)) (= (length chosen) 1) (equal? (map presented-value (subject-selection subject)) (map presented-value chosen))
             (let ([p (part-now key)]) (and p (equal? (part-value p) (presented-value (first chosen))))))
        (list-view-scroll-to! list-of-rows key)
        (define all (element-absolute-bounds list-of-rows))
@@ -281,9 +281,9 @@
        #t]
       [else #f]))
   (define (rename!)
-    (define command (renaming))
     (define values (signal-peek chosen-values))
-    (when (and command (= (length values) 1) (takes? command (presented-value (first values))))
+    (define command (and (= (length values) 1) (findf (lambda (c) (takes? c (presented-value (first values)))) (renaming))))
+    (when command
       (void (run-from-window! (active-view (signal-peek workspace-signal)) command #:subject (chosen-subject values)))))
 
   (define pane (column #:grow 1 #:align 'stretch find-field drawn layer))
