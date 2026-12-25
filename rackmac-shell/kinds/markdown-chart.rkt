@@ -89,17 +89,17 @@
        (series (list-ref head (car s)) (cdr s) xs (color i)
                (if pie? (for/hasheqv ([p (in-range points)]) (values p (color p))) (hasheqv))
                (and line? (vector 2.25 (color i) #f #f #f)) scatter? (color i) #f (if pie? '(percent) '())
-               (cond [per-cent? (parse-number-format "0%")] [thousands? (parse-number-format "#,##0")] [else general-format]) #f))
+               (cond [per-cent? (parse-number-format "0%")] [thousands? (parse-number-format "#,##0")] [else general-format]) #f (hasheqv) usual-saying))
      (define its (for/list ([s (in-list used)] [i (in-naturals)]) (series-of s i)))
-     (define (axis-named name) (axis name #f #t #f #f #f #f #f #f #f #f #f #f))
-     (define up (struct-copy axis (axis-named #f) [grid "#d9d9d9"] [format (series-format (first its))]))
+     (define (axis-named name) (axis name #f #t #f #f #f #f #f #f #f #f #f #f #f #f "#a6a6a6"))
+     (define up (struct-copy axis (axis-named #f) [grid "#d9d9d9"] [format (series-format (first its))] [line (and scatter? "#a6a6a6")]))
      (define pile? (and stacked? (not pie?) (not scatter?)))
      (chart (or title (and pie? (series-name (first its))))
             (list (group (cond [(member kind '("column" "bar")) 'bar] [else (string->symbol kind)]) its (and pile? 'sum) (string=? kind "bar")
                          0.6 (if pile? 1 0) 0 0
-                         (and (not pie?) (axis-named (and scatter? (list-ref head along)))) (and (not pie?) up) #f))
+                         (and (not pie?) (axis-named (and scatter? (list-ref head along)))) (and (not pie?) up) #f #f))
             (if (and along (not scatter?)) (list->vector (column along)) (build-vector (length (rest grid)) (lambda (i) (number->string (add1 i)))))
-            'gap (and (or pie? (pair? (rest its))) 'right) #f #f 9 #f #f #f)]))
+            'gap (and (or pie? (pair? (rest its))) 'right) #f #f 9 #f #f #f #f)]))
 
 ;; ---- the element ------------------------------------------------------------------------------------
 

@@ -100,9 +100,10 @@
 (test-case "an axis goes by whole steps"
   (define (ticks . arguments) (scale-ticks (apply make-scale arguments)))
   (check-equal? (ticks 3 47 5) '(0 10 20 30 40 50))
-  (check-equal? (ticks 0 50 5) '(0 10 20 30 40 50 60))
+  (check-equal? (ticks 0 50 5) '(0 20 40 60))
+  (check-equal? (ticks 0 50 6) '(0 10 20 30 40 50 60))
   (check-equal? (ticks -5 12 4) '(-5 0 5 10 15))
-  (check-equal? (ticks 0.1 0.3 3) '(0 1/10 2/10 3/10 4/10))
+  (check-equal? (ticks 0.1 0.3 4) '(0 1/10 2/10 3/10 4/10))
   (check-true (> (first (ticks 1000 1010 5)) 900))
   (check-equal? (first (scale-ticks (make-scale 1000 1010 5 #:zero? #t))) 0)
   (check-equal? (ticks 0 0 5) '(0 1/5 2/5 3/5 4/5 1))
@@ -133,6 +134,56 @@
   (define across (group-across (first (chart-groups c))))
   (check-equal? (list (axis-turn across) (axis-every across) (lettering-size (axis-look across)) (lettering-bold? (axis-look across))) '(-45 1 8 #t))
   (check-equal? (vector-ref (series-line (only c)) 0) 1.0))
+
+(test-case "areas, and where their points stand along the axis"
+  (define (area grouping crossing)
+    (first (chart-groups (chart-of (chart-xml (format "<c:areaChart><c:grouping val=\"~a\"/>~a~a~a</c:areaChart>~a" grouping (ser 0 "Tall" quarters (numbers 9 8 7)) (ser 1 "Low" quarters (numbers 1 2 3)) ids
+                                                      (string-replace axes "<c:majorUnit" (string-append crossing "<c:majorUnit"))))))))
+  (define plain (area "standard" "<c:crossBetween val=\"midCat\"/>"))
+  (check-equal? (list (group-kind plain) (group-stacked plain) (group-to-ends? plain) (map series-name (group-series plain))) '(area #f #t ("Tall" "Low")))
+  (check-equal? (group-stacked (area "stacked" "")) 'sum)
+  (check-equal? (group-stacked (area "percentStacked" "")) 'percent)
+  (check-false (group-to-ends? (area "standard" "<c:crossBetween val=\"between\"/>"))))
+
+(test-case "slices that stand apart, and what their labels say, how and where"
+  (define c
+    (chart-of (chart-xml (format "<c:pieChart>~a</c:pieChart>"
+                                 (ser 0 "Share" (words "Rent" "Food") (numbers 3 1)
+                                      (string-append "<c:explosion val=\"25\"/><c:dPt><c:idx val=\"1\"/><c:explosion val=\"50\"/></c:dPt><c:dLbls><c:dLbl><c:idx val=\"1\"/><c:layout><c:manualLayout><c:xMode val=\"edge\"/><c:yMode val=\"edge\"/>"
+                                                     "<c:x val=\"0.7\"/><c:y val=\"0.2\"/></c:manualLayout></c:layout></c:dLbl><c:numFmt formatCode=\"0.0%\" sourceLinked=\"0\"/><c:showCatName val=\"1\"/><c:showPercent val=\"1\"/><c:separator>\n</c:separator></c:dLbls>"))))))
+  (check-equal? (series-apart (only c)) (hasheqv 0 1/4 1 1/2))
+  (define how (series-said-how (only c)))
+  (check-equal? (saying-between how) "\n")
+  (check-equal? (saying-places how) (hasheqv 1 '(0.7 . 0.2)))
+  (define-values (said _color) (format-number (saying-percent how) 0.25))
+  (check-equal? said "25.0%"))
+
+(test-case "the lines of a chart: round it, along its axes and across, and the look of an axis' name"
+  (define (line ink) (format "<c:spPr><a:ln w=\"12700\">~a</a:ln></c:spPr>" ink))
+  (define (with-lines more end)
+    (chart-of (string-replace (chart-xml (format (string-append "<c:barChart>~a~a</c:barChart><c:catAx><c:axId val=\"1\"/><c:axPos val=\"b\"/>~a</c:catAx><c:valAx><c:axId val=\"2\"/><c:axPos val=\"l\"/><c:majorGridlines/>"
+                                                                "<c:title><c:tx><c:rich><a:bodyPr rot=\"0\"/><a:p><a:pPr><a:defRPr sz=\"900\" b=\"0\">~a</a:defRPr></a:pPr><a:r><a:t>Up</a:t></a:r></a:p></c:rich></c:tx></c:title></c:valAx>")
+                                                 (ser 0 "Tea" quarters (numbers 1 2 3)) ids more solid))
+                              "</c:chartSpace>" (string-append end "</c:chartSpace>"))))
+  (define c (with-lines (line "<a:noFill/>") (line solid)))
+  (define g (first (chart-groups c)))
+  (check-equal? (vector-ref (chart-edge c) 1) "#ff0000")
+  (check-false (axis-line (group-across g)))
+  (check-equal? (list (axis-line (group-up g)) (axis-grid (group-up g))) '("#868686" "#868686"))
+  (check-equal? (lettering-ink (axis-title-look (group-up g))) "#ff0000")
+  (check-false (axis-title-turned? (group-up g)))
+  (check-false (chart-edge (with-lines "" "")))
+  (check-false (chart-edge (with-lines "" (line "<a:noFill/>")))))
+
+(test-case "several series under an empty title have the words that Office writes"
+  (define (titled more) (chart-title (chart-of (chart-xml #:more (string-append "<c:title/>" more) (format "<c:barChart>~a~a~a</c:barChart>~a" (ser 0 "Tea" quarters (numbers 1)) (ser 1 "Cups" quarters (numbers 1)) ids axes)))))
+  (check-equal? (titled "<c:autoTitleDeleted val=\"0\"/>") "Chart Title")
+  (check-false (titled "<c:autoTitleDeleted val=\"1\"/>")))
+
+(test-case "an axis has no more steps than it was asked for"
+  (for* ([most '(5 4.4 17 100 0.3 1234)] [lines '(3 5 8 10)])
+    (check-true (<= (sub1 (length (scale-ticks (make-scale 0 most lines #:zero? #t)))) lines) (format "~a ~a" most lines)))
+  (check-equal? (scale-ticks (make-scale 0 5 10 #:zero? #t)) '(0 1 2 3 4 5 6)))
 
 (test-case "a title that was emptied is none, and one without words has the name of the only series"
   (define (titled title) (chart-title (chart-of (chart-xml #:more title (format "<c:barChart>~a~a</c:barChart>~a" (ser 0 "Tea" quarters (numbers 1 2 3)) ids axes)))))

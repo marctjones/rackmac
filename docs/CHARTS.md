@@ -19,19 +19,20 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 
 **In a .docx document a chart stands in its line, as a picture does**, on white and at the size that the document gives it, and it cannot be changed. One that is not drawn says why there. The text's `word-object` has the bytes of the chart, of the
 document's theme and of the chart's own colours; `chart-shown` of `rackmac-shell/docx.rkt` draws them, with `chart-of-bytes`. A Save leaves the chart and its workbook as they were, and a chart that is deleted goes from the file with them. Tried on
-documents made for the tests, and not yet on one that Word wrote. Charts in .odt and .pages documents only have a name.
+documents made for the tests and on two that Word wrote. Charts in .odt and .pages documents only have a name.
 
 ## 2. What is shown
 
 | Shown | Not shown, or shown otherwise |
 |---|---|
-| Columns and bars, lines, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Area, radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
+| Columns and bars, lines, areas, pies and rings, scattered points; side by side, on top of each other, and as parts of 100% | Radar, bubble, stock and surface charts, a pie with a second one, and the kinds that came with Office 2016: a sentence names the kind |
 | Lines over columns, with a second axis at the right | A chart that has one kind which is not shown is not shown at all, nor one that mixes pies or scattered points with other kinds |
-| Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | The name of an upright axis stands level above it |
+| Title, legend, names of axes, lines across, limits, steps, logarithmic and reversed axes | Small marks at the steps of an axis |
 | Words along the lower axis side by side, on up to five lines, or turned where they have no room or the file asks for it | Words that the file wants slanted stand upright. Rally draws no turned words yet (rally #491), so their pixels are turned (#1003) |
 | The places of the plot, the legend and the title, and the size, colour and bold letters of each one's words, where the file says them | Places given as a move from the usual one; the font; words of several looks in one title have that of the first |
 | The colours of a chart's style, and those that it brought from another document | Drawings that somebody put into the chart itself, such as an arrow |
-| The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot. Pie slices that stand out are drawn in |
+| The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot |
+| Slices that stand apart; a pie's labels where the file puts them or beside their slices, inside the chart, with a line from the slice where they stand away from it; the frame of the chart | Labels that the file moves from their usual place; a label of one point with a look or words of its own |
 | Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
 
 ## 3. Making one
@@ -53,7 +54,7 @@ A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file 
 
 In `develop` since 2026-12-24 for .xlsx files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
 They pass. Charts on slides are drawn too, by the same two functions. On 2026-12-25 the ten charts of two decks that PowerPoint wrote (bars, lines, and a mix, from the test files of Apache POI) were drawn and compared with LibreOffice's pictures
-of the same slides: marks, numbers, colours and places agree. So do the steps of the axes, but for one with small words, which has a line at every 50 here and at every 100 there. Lines across are lighter here, and the upright axis has no line of its own. The outlines of bars, the places, the looks of words, the styles and the turned words were made for that. Not compared yet: pies, scattered points and charts in .xlsx files that Excel wrote.
+of the same slides: marks, numbers, colours and places agree. So do the steps of the axes, of which there are ten at most. The outlines of bars, the places, the looks of words, the styles and the turned words were made for that. The charts of two documents that Word wrote and of five workbooks, from the same test files, were compared in the same way: bars, lines, areas, pies and scattered points. Where LibreOffice puts a pie's labels out of the chart, or hides one area behind another, the file was followed. What Word, PowerPoint and Excel themselves show was not seen. Radar and stock charts are left for later, as few files have them (#991).
 
 ## In a note
 

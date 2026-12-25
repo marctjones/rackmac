@@ -171,6 +171,57 @@
     (check-true (> (inked many x 135 (+ x 20) 160) 10) (format "~a" i)))
   (check-equal? (inked many 0 190 200 200) 0))
 
+(define (count-of at color [x0 0] [x1 200]) (for*/sum ([x (in-range x0 x1)] [y (in-range 200)] #:when (near? (at x y) color)) 1))
+
+(test-case "areas: the one behind shows above the one before it, and they stand on each other where the file says so"
+  (define (areas grouping)
+    (chart-drawn (chart-xml (format "<c:areaChart><c:grouping val=\"~a\"/>~a~a</c:areaChart>" grouping (series-xml 0 (colored "FF0000") '("a" "b" "c") 9 9 9) (series-xml 1 (colored "0000FF") '("a" "b" "c") 3 3 3)))))
+  (define plain (areas "standard"))
+  (check-colour plain 110 100 '(255 0 0))
+  (check-colour plain 110 175 '(0 0 255))
+  (check-true (> (count-of plain '(255 0 0)) (count-of plain '(0 0 255)) 1000))
+  (define stacked (areas "stacked"))
+  (check-colour stacked 110 150 '(255 0 0))        ; the first one is at the bottom
+  (check-colour stacked 110 60 '(0 0 255))
+  (define parts (areas "percentStacked"))
+  (check-colour parts 110 40 '(0 0 255))
+  (check-colour parts 110 150 '(255 0 0))
+  ;; a series that ends before the others goes down to zero
+  (for* ([grouping '("standard" "stacked" "percentStacked")] [said '("" "<c:dLbls><c:showVal val=\"1\"/></c:dLbls>")] [blanks '("gap" "zero" "span")])
+    (define at
+      (chart-drawn (chart-xml #:more "" (format "<c:areaChart><c:grouping val=\"~a\"/>~a~a</c:areaChart></c:plotArea><c:dispBlanksAs val=\"~a\"/><c:plotArea>" grouping
+                                                (series-xml 0 (string-append (colored "FF0000") said) '("a" "b" "c") 9 9 9) (series-xml 1 (string-append (colored "0000FF") said) '("a" "b" "c") 5 5) blanks))))
+    (check-true (> (count-of at '(255 0 0)) 500) (format "~a ~a ~a" grouping said blanks))
+    (check-true (> (count-of at '(0 0 255)) 500) (format "~a ~a ~a" grouping said blanks))))
+
+(test-case "slices stand apart, with the ground between them, and a label is where the file puts it, inside the chart"
+  (define (sliced more) (chart-drawn (string-replace pie "<c:cat>" (string-append more "<c:cat>"))))
+  (define apart (sliced "<c:explosion val=\"50\"/>"))
+  (check-colour apart 100 100 '(255 255 255))
+  (check-colour apart 160 100 '(255 0 0))
+  (check-colour apart 40 100 '(0 0 255))
+  (define (labelled x)
+    (sliced (format (string-append "<c:dLbls><c:dLbl><c:idx val=\"0\"/><c:layout><c:manualLayout><c:xMode val=\"edge\"/><c:yMode val=\"edge\"/><c:x val=\"~a\"/><c:y val=\"0\"/></c:manualLayout></c:layout></c:dLbl>"
+                                   "<c:txPr><a:p><a:pPr><a:defRPr sz=\"1200\"><a:solidFill><a:srgbClr val=\"00FF00\"/></a:solidFill></a:defRPr></a:pPr></a:p></c:txPr><c:showSerName val=\"1\"/></c:dLbls>") x)))
+  (define (green at x0 x1) (count-of at '(0 255 0) x0 x1))
+  (define left (labelled 0))
+  (define beyond (labelled 1))
+  (define (top at) (lambda (x y) (if (< y 14) (at x y) '(255 255 255))))
+  (check-true (> (green (top left) 0 60) 5))
+  (check-equal? (green (top left) 100 200) 0)
+  (check-true (> (green (top beyond) 100 199) 5)))
+
+(test-case "a line has a line in the legend, and a chart its frame"
+  (define red-line "<c:spPr><a:ln w=\"38100\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></c:spPr>")
+  (define (with-legend body) (string-replace (chart-xml (string-append body "</c:plotArea><c:legend><c:legendPos val=\"b\"/></c:legend><c:plotArea>"))
+                                             "</c:chartSpace>" (string-append red-line "</c:chartSpace>")))
+  (define (rows-of at) (for/sum ([y (in-range 175 196)]) (if (for/or ([x (in-range 10 190)]) (near? (at x y) '(0 0 255))) 1 0)))
+  (define blue-line "<c:spPr><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"0000FF\"/></a:solidFill></a:ln></c:spPr>")
+  (define line (chart-drawn (with-legend (format "<c:lineChart>~a</c:lineChart>" (series-xml 0 blue-line '("a" "b") 5 6)))))
+  (define bars (chart-drawn (with-legend (format "<c:barChart>~a</c:barChart>" (series-xml 0 (colored "0000FF") '("a" "b") 5 6)))))
+  (check-true (< 0 (rows-of line) (rows-of bars)))
+  (for ([p '((1 100) (198 100) (100 1) (100 198))]) (check-colour line (first p) (second p) '(255 0 0))))
+
 (test-case "a font that is not there has one of its kind in its place"
   (for ([name '("Lucida Sans Unicode" "Courier New" "Source Code Pro" "Fira Code" "Georgia" "Encode Sans" "Wingdings")]
         [kind '(sans-serif monospace monospace monospace serif sans-serif sans-serif)])
