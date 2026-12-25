@@ -226,8 +226,8 @@
       (without k '(w:tblHeader w:cnfStyle w:ins w:del w:trPrChange w:tblPrExChange))))
   (row '() (append properties cells)))
 
-;; What a new cell has from the one it is like, and its paragraph.
-(define (properties-like c) (for/list ([k (in-list (cell-kids c))] #:when (properties? k)) (without k '(w:cnfStyle w:cellIns w:cellDel w:cellMerge w:tcPrChange))))
+;; What a new cell has from the one it is like, and its paragraph. How far it is merged is its own.
+(define (properties-like c) (for/list ([k (in-list (cell-kids c))] #:when (properties? k)) (without k '(w:cnfStyle w:vMerge w:cellIns w:cellDel w:cellMerge w:tcPrChange))))
 (define (last-look c) (let ([p (for/last ([k (in-list (cell-kids c))] #:when (para? k)) k)]) (and p (para-ppr p))))
 (define (empty-paragraph id ppr [paraId #f]) (para id (if paraId (list (cons 'w14:paraId paraId)) '()) (copied-ppr ppr) '()))
 

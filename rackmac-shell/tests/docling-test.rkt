@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Docling documents as the person has them (rackmac-parts/wordprocessor/docling.rkt): opened by what is in them, typed in, changed by the commands and saved. After each
 ;; save the file is read again by itself. The samples are Docling's own (tests/data/docling).
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
+(require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/editor.rkt" selection-single)
          "../../rackmac-docling/json.rkt" (only-in "../../rackmac-docling/main.rkt" docling->text) (only-in "../../rackmac-docling/tests/sound.rkt" faults)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) "../files.rkt" "../workspace.rkt")
@@ -176,3 +176,32 @@ JSON
   (check-equal? (length (cells (saved view "rich.json"))) 3)
   (check-false (text-with (file->bytes (file "rich.json")) "two") "what only that cell had goes with it")
   (close-all!))
+
+(test-case "rows and columns through merged cells"
+  (define grid '((A A B C) (D E E C) (F E E C) (N G H I) (J K L M)))
+  (define (places letter) (for*/list ([(row r) (in-parallel grid (in-naturals))] [(v c) (in-parallel row (in-naturals))] #:when (eq? v letter)) (list r c)))
+  (define table-cells
+    (for/list ([letter (in-list (letters-of grid))])
+      (define its (places letter))
+      (define-values (from to) (values (first its) (last its)))
+      (format "{\"row_span\": ~a, \"col_span\": ~a, \"start_row_offset_idx\": ~a, \"end_row_offset_idx\": ~a, \"start_col_offset_idx\": ~a, \"end_col_offset_idx\": ~a, \"text\": \"~a\", \"column_header\": false, \"row_header\": false, \"row_section\": false}"
+              (- (add1 (first to)) (first from)) (- (add1 (second to)) (second from)) (first from) (add1 (first to)) (second from) (add1 (second to)) letter)))
+  (define merged
+    (string->bytes/utf-8
+     (string-append "{\"schema_name\": \"DoclingDocument\", \"version\": \"1.10.0\", \"name\": \"t\", \"furniture\": {\"self_ref\": \"#/furniture\", \"children\": [], \"content_layer\": \"furniture\", \"name\": \"_root_\", \"label\": \"unspecified\"},"
+                    "\"body\": {\"self_ref\": \"#/body\", \"children\": [{\"$ref\": \"#/tables/0\"}], \"content_layer\": \"body\", \"name\": \"_root_\", \"label\": \"unspecified\"}, \"groups\": [], \"texts\": [], \"pictures\": [],"
+                    "\"tables\": [{\"self_ref\": \"#/tables/0\", \"parent\": {\"$ref\": \"#/body\"}, \"children\": [], \"content_layer\": \"body\", \"label\": \"table\", \"prov\": [], \"captions\": [], \"references\": [], \"footnotes\": [],"
+                    "\"data\": {\"table_cells\": [" (string-join table-cells ", ") "], \"num_rows\": 5, \"num_cols\": 4}}], \"key_value_items\": [], \"form_items\": [], \"pages\": {}}")))
+  (define (document-of view) (document-record-value (record-of view)))
+  (for* ([command (in-list line-commands)] [letter (in-list (letters-of grid))])
+    (with-check-info (['command command] ['letter letter])
+      (define view (opened "merged.json" merged))
+      (check-equal? (grid-of (document-of view)) grid)
+      (define at (letter-place (text-in view) letter))
+      (update-view! view #:selection (selection-single at at))
+      (check-equal? (run! view command) 'done)
+      (define expected (grid-after grid command letter))
+      (check-equal? (grid-of (document-of view)) expected)
+      (define again (opened "again.json" (saved view "merged.json")))
+      (check-equal? (grid-of (document-of again)) expected "in the file")
+      (close-all!))))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; OpenDocument texts as the person has them: opened, changed by the commands of the word processor (rackmac-parts/wordprocessor), saved and opened again. What goes back into the
 ;; file is tested in rackmac-odf/tests; here it is that each command does its work on such a document, or says why not before the person saves.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+(require "isolated.rkt" "support.rkt" "merged-grid.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx-story-picture docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
@@ -151,6 +151,34 @@
   (command-on! view "Tea" 'wordprocessor-delete-table)
   (save-and-check! view "table.odt")
   (close-all!))
+
+(test-case "rows and columns through merged cells, and cells merged and split"
+  (define grid '((A A B C) (D E E C) (F E E C) (N G H I) (J K L M)))
+  (define (here s across down) (format "<table:table-cell table:number-columns-spanned=\"~a\" table:number-rows-spanned=\"~a\">~a</table:table-cell>" across down (p s)))
+  (define covered "<table:covered-table-cell/>")
+  (define (row . cells) (string-append "<table:table-row>" (string-append* cells) "</table:table-row>"))
+  (define merged
+    (odf 'text (string-append (p "Above") "<table:table table:name=\"T\"><table:table-column table:number-columns-repeated=\"4\"/>"
+                              (row (here "A" 2 1) covered (cell "B") (here "C" 1 3)) (row (cell "D") (here "E" 2 2) covered covered) (row (cell "F") covered covered covered)
+                              (row (cell "N") (cell "G") (cell "H") (cell "I")) (row (cell "J") (cell "K") (cell "L") (cell "M")) "</table:table>" (p "Below"))))
+  (define (check-grid view expected)
+    (check-equal? (grid-of (document-of view)) expected)
+    (save-and-check! view "merged.odt")
+    (define again (opened "again.odt" (file->bytes (file "merged.odt"))))
+    (check-equal? (grid-of (document-of again)) expected "in the file")
+    (close-all!))
+  (define (at view letter) (letter-place (text-in view) letter))
+  (for* ([command (in-list line-commands)] [letter (in-list (letters-of grid))])
+    (with-check-info (['command command] ['letter letter])
+      (define view (opened "merged.odt" merged))
+      (check-equal? (grid-of (document-of view)) grid)
+      (command! view (at view letter) (at view letter) command)
+      (check-grid view (grid-after grid command letter))))
+  (define view (opened "merged.odt" merged))
+  (command! view (at view 'J) (at view 'K) 'wordprocessor-merge-cells)
+  (command! view (at view 'E) (at view 'E) 'wordprocessor-split-cell)
+  (command! view (at view 'C) (at view 'C) 'wordprocessor-split-cell)
+  (check-grid view '((A A B C) (D E _ _) (F _ _ _) (N G H I) (J J L M))))
 
 (test-case "comments and footnotes"
   (define view (opened "comments.odt" memo))

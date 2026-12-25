@@ -296,9 +296,9 @@
   (define count (table-columns (table-widths t) placed-rows))
   (define (columns-with name)
     (for/list ([i (in-range (if plain? count 0))]
-               #:when (for/and ([cells (in-list placed-rows)])
+               #:when (for/and ([cells (in-list placed-rows)] [n (in-naturals 1)])
                         (define c (cell-at cells i))
-                        (and c (= (placed-span c) 1) (not (placed-merge c)) (marked? (placed-cell c) name))))
+                        (and c (= (placed-span c) 1) (not (eq? (placed-merge c) 'continue)) (= (rows-covered c (list-tail placed-rows n)) 1) (marked? (placed-cell c) name))))
       i))
   (define-values (inserted deleted) (values (columns-with 'w:cellIns) (columns-with 'w:cellDel)))
   (define-values (gone kept) (if accept? (values deleted inserted) (values inserted deleted)))
