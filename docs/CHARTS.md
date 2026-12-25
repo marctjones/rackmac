@@ -46,3 +46,8 @@ A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file 
 
 In `develop` since 2026-12-24 for Excel files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
 They pass. **Their charts are written by hand after the standard: no chart that Excel itself wrote has been tried, and nobody has looked at one.** Slides are next, with the same two functions.
+
+## In a note
+
+A block of code named `chart` in a Markdown note is drawn from the pipe table above it (`rackmac-shell/kinds/markdown-chart.rkt`), with the same painter. Its lines are `kind:`, `title:`, `stacked:` and `columns:`. It is worked out with the
+note's look, so it follows every edit of the table. A CSV file or a sheet as its source, and charts in what a note is exported to, are not made yet (#750).

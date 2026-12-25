@@ -1,11 +1,12 @@
 #lang racket/base
-;; The Table menu of a note: a new table, and its rows and columns. They change the note's text, as what is typed in a cell does (markdown-table.rkt),
+;; The Table menu of a note: a new table, its rows and columns, and charts of it. They change the note's text, as what is typed in a cell does (markdown-table.rkt),
 ;; so they work in Source too. For a table that stands alone, not one in a list or a quote.
 (require racket/list racket/string
          (only-in "../../rally/rally/editor.rkt" rope-length rope-ref-string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) "markdown-parse.rkt")
+(provide (struct-out chart-kind) chart-kinds)
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -60,6 +61,22 @@
 (define ((column-aligned way) grid alignments row column)
   (values grid (append (take alignments column) (list way) (drop alignments (add1 column))) row column))
 
+;; Below the block of the note that the caret is in, or on an empty line where it is, with an empty line around. made: is given the note's line break.
+;; within: where in it the caret goes, or #f for after it.
+(define (put-below! ctx made within label)
+  (define text (document-text (context-value ctx)))
+  (define at (caret ctx))
+  (define block (findf (lambda (b) (<= (md:block-start b) at (md:block-end b))) (md:document-children (parsed (context-value ctx)))))
+  (define place (if block (md:block-end block) at))
+  (define before (rope-ref-string text (max 0 (- place 4)) place))
+  (define after (rope-ref-string text place (min (rope-length text) (+ place 4))))
+  (define break (if (regexp-match? #rx"\r\n" (rope-ref-string text 0 (min 2000 (rope-length text)))) "\r\n" "\n"))
+  (define (breaks n) (string-append* (make-list n break)))
+  (define lead (cond [(= place 0) ""] [(regexp-match? #px"\n[ \t]*\r?\n$" before) ""] [(regexp-match? #rx"\n$" before) (breaks 1)] [else (breaks 2)]))
+  (define trail (cond [(regexp-match? #px"^\r?\n[ \t]*\r?\n" after) ""] [(regexp-match? #px"^\r?\n" after) (breaks 1)] [else (breaks 2)]))
+  (define new (made break))
+  (change! ctx (list (list place place (string-append lead new trail))) (+ place (string-length lead) (or within (string-length new))) label))
+
 ;; ---- the commands -----------------------------------------------------------------------------------
 
 (void (register! 'menu 'note-table (menu-title "T&able" 28) #:scope here))
@@ -76,19 +93,7 @@
     (define (count n most what) (unless (and (exact-integer? n) (<= 1 n most)) (error (format "A new table can have 1 to ~a ~a." most what))))
     (count columns most-columns "columns")
     (count rows most-rows "rows")
-    (define text (document-text (context-value ctx)))
-    (define at (caret ctx))
-    ;; below the block of the note that the caret is in, or on an empty line where it is
-    (define block (findf (lambda (b) (and (<= (md:block-start b) at (md:block-end b)))) (md:document-children (parsed (context-value ctx)))))
-    (define place (if block (md:block-end block) at))
-    (define before (rope-ref-string text (max 0 (- place 4)) place))
-    (define after (rope-ref-string text place (min (rope-length text) (+ place 4))))
-    (define break (if (regexp-match? #rx"\r\n" (rope-ref-string text 0 (min 2000 (rope-length text)))) "\r\n" "\n"))
-    (define (breaks n) (string-append* (make-list n break)))
-    (define lead (cond [(= place 0) ""] [(regexp-match? #px"\n[ \t]*\r?\n$" before) ""] [(regexp-match? #rx"\n$" before) (breaks 1)] [else (breaks 2)]))
-    (define trail (cond [(regexp-match? #px"^\r?\n[ \t]*\r?\n" after) ""] [(regexp-match? #px"^\r?\n" after) (breaks 1)] [else (breaks 2)]))
-    (define table (new-table (make-list rows (make-list columns "")) #:line-break break))
-    (change! ctx (list (list place place (string-append lead table trail))) (+ place (string-length lead) 3) "Insert Table")))
+    (put-below! ctx (lambda (break) (new-table (make-list rows (make-list columns "")) #:line-break break)) 3 "Insert Table")))
 
 (define-table-command (table-row-above) 20 10 in-table? "Insert Row &Above" "Puts an empty row above this one."
   (change-table! ctx "Insert Row" (row-inserted 0)))
@@ -110,3 +115,45 @@
   (change-table! ctx "Delete Column" column-deleted))
 (define-table-command (table-delete) 30 30 in-table? "&Delete Table" "Takes away the table that the caret is in, with what is in it."
   (change-table! ctx "Delete Table" (lambda (_grid alignments row column) (values #f alignments row column))))
+
+;; ---- charts (markdown-chart.rkt) ----------------------------------------------------------------------
+
+(struct chart-kind (name title)
+  #:transparent #:methods gen:presentable [(define (present-text k) (chart-kind-title k)) (define (present-title k) (chart-kind-title k))])
+(define chart-kinds
+  (list (chart-kind "column" "Columns") (chart-kind "bar" "Bars that lie") (chart-kind "line" "Lines") (chart-kind "pie" "Pie") (chart-kind "scatter" "Scattered points")))
+(define-presentation-type chart-kind
+  #:contract chart-kind? #:noun "kind of chart" #:candidates (lambda (_ctx) chart-kinds) #:examples (list (first chart-kinds)) #:doc "A kind of chart that a note can have.")
+
+(define (blocks-of ctx) (md:document-children (parsed (context-value ctx))))
+(define (chart-here ctx)
+  (define at (caret ctx))
+  (findf (lambda (b) (and (chart-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-of ctx)))
+(define (table-above? ctx) (let ([at (caret ctx)]) (for/or ([b (in-list (blocks-of ctx))]) (and (md:table? b) (<= (md:block-start b) at)))))
+
+;; The line of the chart's block that says this gets another value, or is put in as the first.
+(define (set-in-chart! ctx b name value)
+  (define text (document-text (context-value ctx)))
+  (define found
+    (for/or ([l (in-list (md:code-block-lines b))])
+      (and (regexp-match? (pregexp (string-append "^\\s*(?i:" name ")\\s*:")) (rope-ref-string text (first l) (second l))) l)))
+  (define line (string-append name ": " value))
+  (define opened (md:token-start (findf (lambda (t) (eq? (md:token-role t) 'fence)) (md:block-tokens b))))
+  (define first-end (+ opened (caar (regexp-match-positions #rx"\r?\n" (rope-ref-string text opened (md:block-end b))))))
+  (edit-document! ctx (list (if found (list (first found) (second found) line) (list first-end first-end (string-append "\n" line)))) #:label "Chart"))
+
+(define (title-now ctx)
+  (define b (chart-here ctx))
+  (define found (and b (assoc "title" (chart-settings (md:document-text (parsed (context-value ctx))) b))))
+  (and found (cdr found)))
+
+(define-table-command (insert-chart [kind chart-kind-type #:prompt "Kind of chart"])
+  10 20 (lambda (ctx) (and (in-note? ctx) (or (chart-here ctx) (table-above? ctx)) #t))
+  "C&hart\u2026" "Draws a chart of the table that the caret is in or below, or makes the chart here one of another kind."
+  (let ([its (chart-here ctx)])
+    (cond
+      [its (set-in-chart! ctx its "kind" (chart-kind-name kind))]
+      [else (put-below! ctx (lambda (break) (string-join (list "```chart" (string-append "kind: " (chart-kind-name kind)) "```") break)) #f "Chart")])))
+(define-table-command (chart-title [title string-type #:prompt "Title of the chart" #:default title-now])
+  10 30 (lambda (ctx) (and (in-note? ctx) (chart-here ctx) #t)) "Chart T&itle\u2026" "Gives the chart here a title, which stands above it."
+  (set-in-chart! ctx (chart-here ctx) "title" (string-trim (regexp-replace* #px"\\s+" title " "))))

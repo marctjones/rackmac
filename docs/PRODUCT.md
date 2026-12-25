@@ -197,6 +197,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
 - **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
   of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
   quote, or one of more than 1,200 cells, shows as it was typed.
+- **A chart in a note is drawn from the table above it** and changes as the table does. Chart‚Ä¶ in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
+  the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour
