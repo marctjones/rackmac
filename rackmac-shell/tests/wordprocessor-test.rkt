@@ -271,6 +271,34 @@
 (define (choose-letter! view letter) (define at (letter-place (text-in view) letter)) (choose! view at at))
 (define (choose-letters! view a b) (choose! view (letter-place (text-in view) a) (letter-place (text-in view) b)))
 
+(test-case "Delete Column in a title over the whole table does not take the table, nor Delete Row in a cell that goes down all of it"
+  (define titled (docx-bytes (string-append (table-xml (list (merged-cell "Title" #:across 2)) (list (merged-cell "One") (merged-cell "Two"))) (p (r "Below")))))
+  (define sided (docx-bytes (string-append (table-xml (list (merged-cell "Side" #:down 'begins) (merged-cell "One")) (list (merged-cell #f #:down 'goes-on) (merged-cell "Two"))) (p (r "Below")))))
+  (for ([bytes (list titled sided)] [words '("Title" "Side")] [command '(wordprocessor-delete-column wordprocessor-delete-row)])
+    (define view (opened "whole.docx" bytes))
+    (define before (text-in view))
+    (define-values (from _to) (place view words))
+    (choose! view from from)
+    (check-exn #rx"use Delete Table" (lambda () (run! view command)))
+    (check-equal? (text-in view) before)
+    (command! view from from 'wordprocessor-delete-table)
+    (check-equal? (text-in view) "Below\n")
+    (close-all!)))
+
+(test-case "a range that may be filled in goes with its words when cells are merged"
+  (define marked
+    (docx-bytes (string-append "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"1500\"/></w:tblGrid><w:tr>" (merged-cell "One") "</w:tr><w:tr><w:permStart w:id=\"7\" w:edGrp=\"everyone\"/>"
+                               "<w:tc><w:tcPr/><w:p><w:r><w:t>Two</w:t></w:r><w:permEnd w:id=\"7\"/></w:p></w:tc></w:tr></w:tbl>" (p (r "Below")))))
+  (define view (opened "range.docx" marked))
+  (define-values (from _a) (place view "One"))
+  (define-values (_b to) (place view "Two"))
+  (choose! view from to)
+  (check-equal? (run! view 'wordprocessor-merge-cells) 'done)
+  (save-and-check! view "range.docx")
+  (check-regexp-match #rx"One</w:t>.*<w:permStart [^>]*/><w:r><w:t[^>]*>Two</w:t></w:r><w:permEnd "
+                      (bytes->string/utf-8 (package-ref (docx-pkg (open-docx (file->bytes (file "range.docx")))) "word/document.xml")))
+  (close-all!))
+
 (test-case "every row and column can be put in and taken away in a table with merged cells"
   (define original (merged-table))
   (for* ([command (in-list line-commands)] [letter (in-list '(A B C D E F G H I J K L M))])
