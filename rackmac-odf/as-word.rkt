@@ -365,8 +365,9 @@
     (define space? #t)                 ; whether a space that comes now is one too many
 
     ;; around: (vector spans link deleted). link: a procedure that puts runs in it
-    (define (put-run! items spans deleted [style style])
-      (define rpr (rpr-of style spans))
+    (define run-style style)           ; that of the paragraph, but for the deleted paragraphs before its own words
+    (define (put-run! items spans deleted)
+      (define rpr (rpr-of run-style spans))
       (define r (x 'w:r '() (append (if rpr (list rpr) '()) items)))
       (define gone (if deleted (x 'w:del (change-attributes deleted) (list r)) r))
       (put! (if (now-inserted) (x 'w:ins (change-attributes (now-inserted)) (list gone)) gone)))
@@ -475,6 +476,7 @@
             ;; what was begun here ends with the first deleted break, and is a paragraph as the first of the deleted ones was
             (for ([p (in-list its)] [left (in-range (length its) 0 -1)])
               (set! space? #t)
+              (set! run-style (if (> left 1) (x-attr p 'text:style-name) style))
               (inlines! (x-kids p) spans who)
               (when (> left 1)
                 (set! lines (cons (list p (reverse out) who (now-inserted)) lines))

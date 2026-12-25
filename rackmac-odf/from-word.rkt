@@ -195,7 +195,8 @@
   (define f (open-odf original 'text))
   (define root (office-tree f "content.xml" content-most))
   (define text (element root 'office:body 'office:text))
-  (define-values (st _masters) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
+  (define-values (its-styles _masters) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
+  (define st its-styles)               ; with those that are new
   (define-values (elements numbers) (numbered root))
   (define (its-element e [name 'odf:n])
     (define n (int (x-attr e name)))
@@ -412,14 +413,15 @@
                        (define level (int (val (kid e 'w:pPr) 'w:outlineLvl)))
                        (define parent (for/first ([p (in-list (list (and level "Heading") "Standard"))] #:when (and p (pair? (style-chain st "paragraph" p)))) p))
                        (define-values (its-paragraph _break) (paragraph-attributes (kid e 'w:pPr) '()))
-                       (set! new-common
-                             (cons (x 'style:style (append (list (cons 'style:name name)) (if (string=? name shown) '() (list (cons 'style:display-name shown))) (list '(style:family . "paragraph"))
+                       (define new
+                         (x 'style:style (append (list (cons 'style:name name)) (if (string=? name shown) '() (list (cons 'style:display-name shown))) (list '(style:family . "paragraph"))
                                                            (if parent (list (cons 'style:parent-style-name parent)) '())
                                                            (if level (list (cons 'style:default-outline-level (digits (add1 level)))) '()) '((style:class . "text")))
                                       (append (if (null? its-paragraph) '() (list (x 'style:paragraph-properties its-paragraph '())))
                                               (let ([its (append* (for/list ([(key v) (in-hash (letters-of (let ([r (kid e 'w:rPr)]) (if r (x-elements r) '()))))]) (letters->attributes key v face!)))])
-                                                (if (null? its) '() (list (x 'style:text-properties its '()))))))
-                                   new-common))
+                                                (if (null? its) '() (list (x 'style:text-properties its '())))))))
+                       (set! new-common (cons new new-common))
+                       (set! st (styles-with st new #t))
                        name])))]))
   (define (style-level id)
     (define e (for/first ([s (in-list (if (side-styles is) (x-kids-named (side-styles is) 'w:style) '()))] #:when (equal? (x-attr s 'w:styleId) id)) s))
@@ -447,15 +449,31 @@
              (if (kid ppr 'w:keepNext) '((fo:keep-with-next . "always")) '()))
      (kid ppr 'w:pageBreakBefore)))
 
-  ;; The style of a paragraph that is written anew, or #f for none. break: 'page when it begins a page, 'none when it does not, 'any where that shows nothing.
-  ;; letters: more to say of its letters, for one without any.
-  (define (paragraph-style p in-list? break letters)
+  ;; Of a paragraph: its style in the file, the common one that this comes from, the common one that it is to come from, and the element of its own style, each or #f.
+  (define (styles-of p)
     (define ppr (kid p 'w:pPr))
     (define own (val ppr 'odf:style))
     (define common (common-name! (val ppr 'w:pStyle)))
     (define old-common (and own (common-style st own)))
-    (define parent (or common (and old-common (pair? (style-chain st "paragraph" "Standard")) "Standard")))
-    (define base (and own (let ([e (first* (style-chain st "paragraph" own))]) (and e (not (equal? own old-common)) e))))
+    (values own old-common (or common (and old-common (pair? (style-chain st "paragraph" "Standard")) "Standard"))
+            (and own (let ([e (first* (style-chain st "paragraph" own))]) (and e (not (equal? own old-common)) e)))))
+  ;; The style that its letters are to be compared with: what is said in parts of a size is another size under another style.
+  (define under-memo (make-hash))
+  (define (letters-under p)
+    (define-values (own old-common parent base) (styles-of p))
+    (cond [(equal? parent old-common) own]
+          [(not base) parent]
+          [else (hash-ref! under-memo (cons own parent)
+                           (lambda ()
+                             (define name (format "~a under ~a" own parent))
+                             (set! st (styles-with st (struct-copy x base [attrs (with-attribute (with-attribute (x-attrs base) 'style:parent-style-name parent) 'style:name name)]) #f))
+                             name))]))
+
+  ;; The style of a paragraph that is written anew, or #f for none. break: 'page when it begins a page, 'none when it does not, 'any where that shows nothing.
+  ;; letters: more to say of its letters, for one without any.
+  (define (paragraph-style p in-list? break letters)
+    (define ppr (kid p 'w:pPr))
+    (define-values (own old-common parent base) (styles-of p))
     (define-values (changed break-too?) (paragraph-attributes ppr (own-paragraph-properties st own) #:indents? (not in-list?)))
     (define breaks?
       (cond [(and own (equal? parent old-common)) (page-before? st own)]
@@ -578,7 +596,7 @@
   (define (person e) (list (x-attr e 'w:author "") (x-attr e 'w:date "")))
   (define bookmark-names (for/hash ([e (in-list (all-named (side-document is) 'w:bookmarkStart))]) (values (x-attr e 'w:id) (x-attr e 'w:name ""))))
   (define boxes-placed (for*/hasheq ([e (in-list (all-named (side-document is) 'w:proofErr))] [its (in-value (its-element e))] #:when its) (values its #t)))
-  ;; own: the style of the paragraph
+  ;; own: the style of the paragraph, and that of what was deleted, which may have been in another one
   (define (pieces-in kids own link inserted deleted)
     (define (mark e) (list (piece e #f link inserted deleted)))
     (append*
@@ -607,7 +625,7 @@
          [else (cannot "it has a part of a kind that is only in Word documents")]))))
   (define after-number? #f)
   (define (run-pieces r own link inserted deleted)
-    (define styles (letters-styles (kid r 'w:rPr) own))
+    (define styles (letters-styles (kid r 'w:rPr) (if deleted (cdr own) (car own))))
     (define (one what) (list (piece what styles link inserted deleted)))
     (append*
      (for/list ([i (in-list (x-elements r))])
@@ -639,26 +657,27 @@
   ;; The region for these paragraphs that were deleted in p: the one that says so already, if there is one.
   (define (deletion! person paragraphs p)
     (define e (its-element p))
-    (define (plain k) (struct-copy x (finished k) [attrs (without (x-attrs k) 'text:style-name)]))
-    (define wanted (map plain paragraphs))
+    ;; the last of them is a part of p, and so is its style p's
+    (define (plain all)
+      (for/list ([k (in-list all)] [left (in-range (length all) 0 -1)]) (struct-copy x (finished k) [attrs (if (= left 1) (without (x-attrs k) 'text:style-name) (x-attrs k))])))
+    (define wanted (plain paragraphs))
     (or (for/or ([mark (in-list (if e (all-named e 'text:change) '()))])
           (define id (x-attr mark 'text:change-id ""))
           (define its (element (hash-ref regions id #f) 'text:deletion))
           (and its (not (hash-ref used-regions id #f)) (same-person? person (region-person (hash-ref regions id)))
-               (equal? wanted (map plain (filter (lambda (k) (not (named? k 'office:change-info))) (x-elements its))))
+               (equal? wanted (plain (filter (lambda (k) (not (named? k 'office:change-info))) (x-elements its))))
                (begin (hash-set! used-regions id #t) id)))
         (new-region! 'text:deletion person paragraphs)))
 
   ;; What is in one paragraph, of w:p's that go together: the pieces that are not deleted, with a mark for each stretch that is.
   (define (flow lines)
-    (define (own-of p) (val (kid p 'w:pPr) 'odf:style))
     (define (break-of p name) (let ([e (kid (kid (kid p 'w:pPr) 'w:rPr) name)]) (and e (person e))))
+    (define last-line (last lines))
     ;; the breaks between them as pieces too
     (define all
       (append* (for/list ([p (in-list lines)] [left (in-range (length lines) 0 -1)])
-                 (append (pieces-in (x-kids p) (own-of p) #f #f #f) (if (> left 1) (list (piece 'break '() #f (break-of p 'w:ins) (or (break-of p 'w:del) '("" "")))) '())))))
+                 (append (pieces-in (x-kids p) (cons (letters-under last-line) (letters-under p)) #f #f #f) (if (> left 1) (list (piece 'break '() #f (break-of p 'w:ins) (or (break-of p 'w:del) '("" "")))) '())))))
     (define (marks ms) (map (lambda (m) (piece m #f #f #f #f)) ms))
-    (define last-line (last lines))
     (define out
       (let loop ([all all] [lines lines] [out '()])
         (cond
@@ -666,16 +685,12 @@
           [(and (piece-deleted (first all)) (not (eq? (piece-what (first all)) 'page)))
            (define one (first all))
            (define (same? p) (and (piece-deleted p) (same-person? (piece-deleted p) (piece-deleted one)) (same-person? (piece-inserted p) (piece-inserted one)) (not (eq? (piece-what p) 'page))))
-           ;; a mark between two deleted pieces comes after both
-           (define-values (gone passed others)
-             (let gather ([l all] [gone '()] [passed '()])
-               (cond [(and (pair? l) (same? (first l))) (gather (rest l) (cons (first l) gone) passed)]
-                     [else (define-values (ms after) (splitf-at l (lambda (p) (and (mark? p) (not (piece-deleted p))))))
-                           (if (and (pair? ms) (pair? after) (same? (first after))) (gather after gone (append passed ms)) (values (reverse gone) passed l))])))
+           (define-values (gone others) (splitf-at all same?))
            (define switched (marks (switch! (piece-inserted one))))
            (define id (deletion! (piece-deleted one) (deleted-paragraphs gone lines) (last lines)))
-           (define change (piece (change-mark 'text:change id) #f (piece-link one) #f #f))
-           (loop (append passed others) (list-tail lines (count (lambda (p) (eq? (piece-what p) 'break)) gone)) (cons change (append (reverse switched) out)))]
+           ;; what goes over the end of a paragraph has its mark in none of the links
+           (define change (piece (change-mark 'text:change id) #f (and (not (ormap (lambda (p) (eq? (piece-what p) 'break)) gone)) (piece-link one)) #f #f))
+           (loop others (list-tail lines (count (lambda (p) (eq? (piece-what p) 'break)) gone)) (cons change (append (reverse switched) out)))]
           [(mark? (first all)) (loop (rest all) lines (cons (first all) out))]
           [else (loop (rest all) lines (cons (first all) (append (reverse (marks (switch! (piece-inserted (first all))))) out)))])))
     (reverse (append (reverse (marks (switch! (break-of last-line 'w:ins)))) out)))
@@ -715,7 +730,6 @@
     (define begins-page?
       (let ([r (findf (lambda (k) (named? k 'w:r 'w:ins 'w:del 'w:hyperlink)) (x-kids (first lines)))])
         (and r (named? r 'w:r) (let ([i (findf (lambda (i) (not (named? i 'w:rPr))) (x-elements r))]) (and i (named? i 'w:br) (equal? (x-attr i 'w:type) "page"))))))
-    (define own (val (kid p 'w:pPr) 'odf:style))
     (cond
       [(and e (not break-first?) (equal? lines (hash-ref texts e #f)) (can-stay? e)
             (or (not (eq? where 'body)) (if first? (not begins-page?) (eq? (and begins-page? #t) (and (page-before? st (x-attr e 'text:style-name)) #t)))))
@@ -732,11 +746,12 @@
        (define trailing? (and (pair? (rest split-up)) (andmap mark? (last split-up))))
        (define parts (if trailing? (let ([l (drop-right split-up 1)]) (append (drop-right l 1) (list (append (last l) (last split-up))))) split-up))
        (when trailing? (set! break-next? #t))
+       (when (pair? (rest parts)) (cannot "a page break has to stand at the beginning of a paragraph or at its end"))
        (define made
          (for/list ([its (in-list parts)] [i (in-naturals)])
            (define break (cond [(or (> i 0) leading? break-first?) 'page] [(or first? (not (eq? where 'body))) 'any] [else 'none]))
            (define mark-rpr (kid (kid p 'w:pPr) 'w:rPr))
-           (define letters (if (and (andmap mark? its) mark-rpr) (changed-letters mark-rpr own '()) '()))
+           (define letters (if (and (andmap mark? its) mark-rpr) (changed-letters mark-rpr (letters-under p) '()) '()))
            (paragraph-element p (and (= i 0) e) (paragraph-style p in-list? break letters) (nested (with-spaces its) link->x))))
        ;; nothing shows of a page break before the first paragraph, so the page before it gets one
        (if (and first? leading?) (cons (x 'text:p '() '()) made) made)]))
@@ -1102,7 +1117,7 @@
                'office:automatic-styles (map finished (reverse new-styles)) '(office:body)))
   (cond
     [(and (null? new-common) (equal? new-root root)) original]
-    [else (packed f new-root (and (pair? new-common) (with-more (or (styles-root st) (x 'office:document-styles '((office:version . "1.3")) '())) 'office:styles (reverse new-common) '(office:automatic-styles office:master-styles))))]))
+    [else (packed f new-root (and (pair? new-common) (with-more (or (styles-root its-styles) (x 'office:document-styles '((office:version . "1.3")) '())) 'office:styles (reverse new-common) '(office:automatic-styles office:master-styles))))]))
 
 (define (first* l) (and (pair? l) (first l)))
 
@@ -1148,11 +1163,14 @@
 ;; Read again, the file must give the words that were wanted, in the same paragraphs, cells, lists and changes: a mistake here must not reach a person's file.
 (define (check-same word-bytes odt-bytes)
   (define-values (wanted got) (values (as-read word-bytes) (as-read (odt->word odt-bytes))))
+  ;; A field whose words were changed is no field any longer, so what one of the two has as a field counts for neither.
+  (define in-fields (append (hash-ref wanted 'in-fields) (hash-ref got 'in-fields)))
+  (define (without-fields key its) (if (memq key of-letters) (for/fold ([its its]) ([i (in-list in-fields)]) (hash-remove its i)) its))
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
           [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
           [else (for/or ([key (in-list (list* 'levels 'comments compared))])
-                  (define-values (a b) (values (hash-ref wanted key) (hash-ref got key)))
+                  (define-values (a b) (values (without-fields key (hash-ref wanted key)) (without-fields key (hash-ref got key))))
                   (and (not (equal? a b)) (list key (difference a b))))]))
   (when wrong
     (log-warning "rackmac-odf: a text would not come out as it is here: ~a" wrong)
@@ -1164,6 +1182,7 @@
 (define (difference a b)
   (if (hash? a) (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f))) (list a b)))
 
+(define of-letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden link))
 ;; What is compared: the words without page breaks, and by their places in these what is said of them.
 (define (as-read bytes)
   (define t (docx->text (open-docx bytes)))
@@ -1175,18 +1194,23 @@
     (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) key) [i (in-range (first r) (second r))]
                    #:unless (or (char=? (string-ref s i) #\page)
                                 ;; what a break or an object says of its own letters is not kept
-                                (and (memq key '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden link)) (memv (string-ref s i) '(#\newline #\uFFFC)))
+                                (and (memq key of-letters) (memv (string-ref s i) '(#\newline #\uFFFC)))
                                 (memv (fourth r) '(left auto #f))))
       (define v (fourth r))
-      (values (at i) (case key [(inserted deleted) (list (first v) (plain-time (second v)))] [(link) (if (string? v) v "")] [else v]))))
+      (values (at i) (case key [(inserted deleted) (list (first v) (plain-time (second v)))] [(link) (if (string? v) v "")] [(word-size) (exact->inexact v)] [else v]))))
   (define levels (values-of 'list-level))
   (define deleted (values-of 'deleted))
+  (define line-breaks (values-of 'word-break))
   (define words (string-replace s "\f" ""))
+  (define (ends? i) (and (char=? (string-ref words i) #\newline) (not (hash-ref line-breaks i #f))))
   (for/fold ([all (hash 'words words
+                        ;; a field has one look, which its first letter has
+                        'in-fields (for*/list ([r (in-list (word-text-settings t))] #:when (eq? (third r) 'word-field) [i (in-range (add1 (first r)) (second r))]) (at i))
                         ;; where each page break is, and whether it is the last thing in its paragraph
                         'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists
-                        'levels (for*/hasheqv ([(i v) (in-hash levels)] #:unless (or (hash-ref deleted i #f) (let ([before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (char=? (string-ref words j) #\newline)) j)]) (and before (hash-ref deleted before #f))))) (values i v))
+                        'levels (for*/hasheqv ([(i v) (in-hash levels)] #:unless (let ([before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (ends? j)) j)] [end (for/first ([j (in-range i (string-length words))] #:when (ends? j)) j)])
+                                                                              (or (and before (hash-ref deleted before #f)) (and end (hash-ref deleted end #f))))) (values i v))
                         'comments (sort (for/list ([r (in-list (word-text-settings t))] #:when (and (pair? (third r)) (eq? (car (third r)) 'comment)))
                                           (define v (fourth r))
                                           (format "~s" (list (at (first r)) (at (second r)) (first v) (plain-time (second v)) (third v) (and (fourth v) #t) (and (fifth v) #t))))
