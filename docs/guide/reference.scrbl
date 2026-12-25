@@ -476,7 +476,7 @@ A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a
 @defstruct*[#:link-target? #f status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
 @defstruct*[#:link-target? #f settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
-A line in Settings for the setting of the same name. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
+A line in Settings for the setting of the same name. It is offered for one kind of document too, unless the setting's scopes are only @racket['everywhere]. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
 @defstruct*[#:link-target? #f document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
 A link in a text: where it stands, where it leads as it is written there, and the words that show for it. Rackmac decides whether it may open.}
 @defstruct*[#:link-target? #f margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c string? #f)])]{

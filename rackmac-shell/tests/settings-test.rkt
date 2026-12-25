@@ -2,14 +2,16 @@
 ;; The Settings window (rackmac #965): finding a setting, one of them back to its usual value, and the lines of a part.
 (require "isolated.rkt" (except-in "support.rkt" type!) rackunit
          (only-in "../../rally/rally/main.rkt" window-close!)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! type! window-run-frame!)
-         "../../rackmac-kernel/main.rkt" "../settings.rkt" "../settings-window.rkt" "../window.rkt")
+         (only-in "../../rally/rally/test.rkt" act! click! find find-all press! type! window-run-frame!)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../settings.rkt" "../settings-window.rkt" "../window.rkt" (only-in "../workspace.rkt" run!))
 
 (start-shell!)
 (define shell (open-shell!))
 (define window (open-settings! (lambda () shell)))
 (turns)
 (define (shows? role name) (window-run-frame! window) (pair? (find-all window #:role role #:name name)))
+(define (choose-from! name option) (act! (find window #:role 'combo-box #:name name) 'set-value option) (turns))
+(define (press-button name) (click! (find window #:role 'button #:name name)) (turns))
 (define mod (if (eq? (system-type) 'macosx) 'meta 'control))
 (define field (find window #:name "Find a Setting"))
 (define (find! words)
@@ -30,6 +32,28 @@
   (until "the button to go" (lambda () (not (shows? 'button "Back to Usual: Wrap long lines"))))
   (check-true (setting-now 'editor.fixed-width))
   (reset-settings! '(editor.fixed-width)))
+
+(test-case "one kind of document has a value of its own, which Bigger Text changes there, and gives it up again"
+  (define (looks view) (setting-in-view 'editor.text-size (current-workspace) view))
+  (define note (open-file! (put! "own.md" "note")))
+  (define plain (open-file! (put! "own.txt" "text")))
+  (set-setting! 'editor.text-size 150 'markdown)
+  (check-equal? (map looks (list note plain)) '(150 100))
+  (check-equal? (run! note 'bigger-text) 'done)
+  (check-equal? (map looks (list note plain)) '(175 100))
+  (check-equal? (run! plain 'bigger-text) 'done)
+  (check-equal? (map looks (list note plain)) '(175 110))
+  (check-false (shows? 'button "As in All Documents: Text size"))
+  (choose-from! "Settings For" "Markdown notes")
+  (until "what notes have" (lambda () (shows? 'button "As in All Documents: Text size")))
+  (check-false (shows? 'button "As in All Documents: Line spacing"))
+  (check-false (shows? 'combo-box "Appearance") "that is one for the whole window")
+  (press-button "As in All Documents: Text size")
+  (until "the notes to follow" (lambda () (equal? (looks note) 110)))
+  (choose-from! "Settings For" "All documents")
+  (until "all lines" (lambda () (shows? 'combo-box "Appearance")))
+  (reset-settings! '(editor.text-size))
+  (close-all!))
 
 (test-case "a part's line comes and goes with the part"
   (define p

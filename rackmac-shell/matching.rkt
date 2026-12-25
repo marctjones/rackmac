@@ -58,7 +58,8 @@
  (register! 'matcher 'words (matcher "Their words" by-words))
  (register! 'matcher 'letters (matcher "Letters in their order" by-letters))
  (register! 'setting 'picker.matcher
-            (make-setting-spec 'picker.matcher symbol? 'words #:doc "How what is typed in Find a Command, and wherever one of many is picked, is matched."))
+            (make-setting-spec 'picker.matcher symbol? 'words #:doc "How what is typed in Find a Command, and wherever one of many is picked, is matched."
+                               #:scopes '(everywhere)))
  (register! 'settings-item 'picker.matcher
             (settings-item "Find commands by" "What you type in Find a Command is looked for in their names in this way." "Window" 15
                            (list 'choice-of (lambda ()
