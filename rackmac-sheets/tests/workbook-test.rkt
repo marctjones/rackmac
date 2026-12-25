@@ -51,7 +51,7 @@
   (define now (after w '(cells ((1 2 "20") (2 0 "Mug")))))
   (define-values (before-file file) (values (read-package (workbook-bytes w)) (read-package (workbook-bytes now))))
   (check-equal? (package-names file) (package-names before-file))
-  (for ([name (in-list (package-names file))] #:unless (member name '("xl/worksheets/s0.xml" "xl/workbook.xml"))) (check-equal? (package-ref file name) (package-ref before-file name) name))
+  (for ([name (in-list (package-names file))] #:unless (member name '("xl/worksheets/s0.xml" "xl/workbook.xml" "xl/sharedStrings.xml"))) (check-equal? (package-ref file name) (package-ref before-file name) name))
   (check-equal? (package-ref file "xl/workbook.xml") (regexp-replace #rx#"calcId=\"191029\"" (package-ref before-file "xl/workbook.xml") #"calcId=\"191029\" fullCalcOnLoad=\"1\""))
   (define-values (old new) (values (package-ref before-file "xl/worksheets/s0.xml") (package-ref file "xl/worksheets/s0.xml")))
   (define (around bs) (regexp-replace #rx#"<row.*</row>" bs #""))
@@ -379,3 +379,68 @@
   (define none (after drawn '(delete-sheet)))
   (check-false (ormap (lambda (n) (regexp-match? #rx"chart|drawing|s0" n)) (package-names (read-package (workbook-bytes none)))))
   (check-saved none))
+
+(test-case "a text that was deleted is not in the saved file any more, and the others keep their places"
+  (define same (list (list "Other" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>4</v></c></row></sheetData>")))
+  (define w (after (book goods #:others same) '(cells ((1 0 "") (2 0 "Mug")))))
+  (define texts-now (part-of w "xl/sharedStrings.xml"))
+  (check-false (regexp-match? #rx#"Te" texts-now))
+  (check-regexp-match #rx#"Count</t></si><si><t/></si><si><t>Cup</t></si><si><t>Bun" texts-now "Cup is on the other sheet")
+  (check-saved w)
+  (check-equal? (table-of w "Other") '(("Cup")))
+  (define gone (workbook-changed w "Other" '(delete-sheet)))
+  (check-false (regexp-match? #rx#"Cup" (part-of gone "xl/sharedStrings.xml")))
+  (check-saved gone)
+  (check-equal? (first (table-of gone)) '("Name" "Price" "Count" "")))
+
+;; Every part of the saved file, for a word in it.
+(define (parts-with w word) (let ([p (read-package (workbook-bytes w))]) (filter (lambda (n) (regexp-match? (regexp-quote (string->bytes/utf-8 word)) (package-ref p n))) (package-names p))))
+(define (relation id type target) (format "<Relationship Id=\"~a\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/~a\" Target=\"~a\"/>" id type target))
+(define space "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"")
+;; A file with a copy of its cells wherever one can be.
+(define (with-copies)
+  (define secret "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\" t=\"s\"><v>1</v></c><c r=\"B2\"><v>987654</v></c><c r=\"C2\"><f>B2*2</f><v>1975308</v></c><c r=\"D2\" t=\"str\"><f>&quot;Dear &quot;&amp;A2</f><v>Dear Zebra</v></c><c r=\"E2\"><f>[1]Pay!A1</f><v>424242</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t>Zebra two</t></is></c></row></sheetData>")
+  (define chart
+    (chart-xml (string-append "<c:barChart><c:ser><c:tx><c:strRef><c:f>Pay!$A$2</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>Zebra</c:v></c:pt></c:strCache></c:strRef></c:tx>"
+                              "<c:cat><c:multiLvlStrRef><c:f>Pay!$A$2:$B$3</c:f><c:multiLvlStrCache><c:ptCount val=\"1\"/><c:lvl><c:pt idx=\"0\"><c:v>Zebra two</c:v></c:pt></c:lvl></c:multiLvlStrCache></c:multiLvlStrRef></c:cat>"
+                              "<c:val><c:numRef><c:f>Pay!$B$2:$B$3</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>987654</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser></c:barChart>")))
+  (define made (workbook-of (list (list "Pay" "visible" (string-append secret "<drawing/>")) (list "Rest" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>2</v></c></row></sheetData>"))
+                            #:styles styles #:texts "<si><t>Name</t></si><si><r><t>Zebra</t></r></si><si><t>Stays</t></si>" #:more (chart-parts chart)))
+  (define p (read-package made))
+  (define (linked name links) (regexp-replace #rx#"</Relationships>" (package-ref p name) (string->bytes/utf-8 (string-append links "</Relationships>"))))
+  (open-workbook
+   (package->bytes
+    (for/fold ([p p]) ([part (list (cons "_rels/.rels" (linked "_rels/.rels" (string-append (relation "thumb" "metadata/thumbnail" "docProps/thumbnail.jpeg") (relation "app" "extended-properties" "docProps/app.xml"))))
+                                   (cons "xl/_rels/workbook.xml.rels" (linked "xl/_rels/workbook.xml.rels" (string-append (relation "ext" "externalLink" "externalLinks/externalLink1.xml") (relation "rev" "revisionHeaders" "revisions/revisionHeaders.xml") (relation "calc" "calcChain" "calcChain.xml"))))
+                                   (cons "xl/workbook.xml" (regexp-replace #rx#"</sheets>" (package-ref p "xl/workbook.xml") #"</sheets><externalReferences><externalReference r:id=\"ext\"/></externalReferences>"))
+                                   (cons "docProps/thumbnail.jpeg" #"a picture of Zebra")
+                                   (cons "docProps/app.xml" #"<Properties><Application>X</Application><HeadingPairs>1</HeadingPairs><TitlesOfParts><lpstr>Pay</lpstr><lpstr>Rest</lpstr></TitlesOfParts></Properties>")
+                                   (cons "xl/externalLinks/externalLink1.xml" (string->bytes/utf-8 (string-append "<externalLink " space "><externalBook><sheetNames><sheetName val=\"Pay\"/></sheetNames><sheetDataSet><sheetData sheetId=\"0\"><row r=\"1\"><cell r=\"A1\"><v>424242</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>")))
+                                   (cons "xl/revisions/revisionHeaders.xml" (string->bytes/utf-8 (string-append "<headers " space "/>")))
+                                   (cons "xl/revisions/_rels/revisionHeaders.xml.rels" (string->bytes/utf-8 (string-append "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" (relation "l" "revisionLog" "revisionLog1.xml") "</Relationships>")))
+                                   (cons "xl/revisions/revisionLog1.xml" (string->bytes/utf-8 (string-append "<revisions " space "><nc><v>Zebra</v></nc></revisions>")))
+                                   (cons "xl/calcChain.xml" (string->bytes/utf-8 (string-append "<calcChain " space "><c r=\"C2\"/></calcChain>"))))])
+      (package-set p (car part) (cdr part))))))
+
+(test-case "what was deleted is in no part of the saved file"
+  (define w (with-copies))
+  (define words '("Zebra" "987654" "1975308" "424242"))
+  (check-equal? (map (lambda (word) (pair? (parts-with w word))) words) '(#t #t #t #t))
+  (for ([change (list '(cells ((1 0 "") (1 1 "") (1 2 "") (1 3 "") (1 4 "") (2 0 ""))) '(delete-rows ((1 . 2))))])
+    (define now (workbook-changed w "Pay" change))
+    (for ([word (in-list words)]) (check-equal? (parts-with now word) '() (format "~a after ~a" word (car change))))
+    (check-equal? (table-of now "Rest") '(("Stays")))
+    (when (eq? (car change) 'delete-rows) (check-saved now)))      ; the empty rows of a cleared one still show, but are not in the file
+  (define gone (workbook-changed w "Pay" '(delete-sheet)))
+  (for ([word (in-list words)]) (check-equal? (parts-with gone word) '() word))
+  (check-equal? (parts-with gone "Pay") '("xl/externalLinks/externalLink1.xml") "the name of the other workbook's sheet")
+  (check-saved gone)
+  ;; what is still there stays
+  (define one (workbook-changed w "Pay" '(cells ((2 0 "")))))
+  (check-equal? (map (lambda (word) (pair? (parts-with one word))) '("Zebra" "987654" "424242" "Zebra two")) '(#t #t #t #f)))
+
+(test-case "a pivot table keeps its copy, and the sheet says so once something is changed"
+  (define w (book goods #:more (list (cons "xl/pivotCache/pivotCacheRecords1.xml" "<x/>"))))
+  (define (notes w) (sheet-notes (sheet-named w "Goods")))
+  (check-equal? (notes w) '())
+  (check-regexp-match #rx"a pivot table, which keeps a copy" (last (notes (after w '(cells ((1 1 "5"))))))))
