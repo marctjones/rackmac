@@ -29,7 +29,7 @@ turns the part off. Stop (Cmd+. on a Mac) ends a command that does not end.
 **Tools > New Command…** writes a small program that works at once and opens it in a tab; **Tools > Load This Part** puts your change in place while Rackmac runs. The guide goes from that first command to
 kinds of file, work that takes a while, and replacing one of Rackmac's own parts:
 
-    raco scribble ++main-xref-in --dest ../rackmac-guide docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl
+    racket -S . -l- raco scribble ++main-xref-in --dest ../rackmac-guide docs/guide/{parts,rackmac,reference,outline}.scrbl
 
 Then open `../rackmac-guide/parts.html`. `rackmac.html` beside it is the guide to working on Rackmac itself, with the rules in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
@@ -49,14 +49,6 @@ The old core (`rackmac`, `main.rkt`, most of `tests` and `tools`) is frozen and 
 
     git worktree add ../rackmac-old old-core
 
-## Third-party material
+## Licence
 
-- `rackmac-markdown/tests/spec/spec-0.31.2.json`: the CommonMark specification's examples (0.31.2), used only as
-  test data; CC BY-SA 4.0, attributed in `rackmac-markdown/tests/spec/LICENSE.md`.
-- `rackmac-markdown/entities.rktd`: the WHATWG HTML named-character-reference table (`entities.json`), reformatted;
-  the WHATWG HTML Living Standard is licensed CC BY 4.0.
-- `rackmac/ui/workbench-icons.rktd`: icons from the Skeptical Engineering Workbench set
-  (`skepticalengineering-design`, vendored by `tools/workbench-icons.rkt`).
-- IBM Plex is used when installed and is not bundled (#330); if it is bundled, its SIL OFL 1.1 license files ship with it.
-- `tests/data/docling/*.json`: ten sample documents from docling-project/docling's test data, used only as test
-  data; MIT, © The Docling Contributors, license in `tests/data/docling/LICENSE.docling`.
+Rackmac is under the [MIT licence](LICENSE). What it includes from others, in the repository and in the application, is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

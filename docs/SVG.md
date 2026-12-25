@@ -55,7 +55,7 @@ chooses everything. The chosen ones have frames, and are moved, colored, copied 
 a pixel at a time. Tab goes to the next one, Enter or a double click changes words, Delete takes it out.
 
 - **Insert** has rectangles, ovals, diamonds, lines, arrows and words. A shape can have words of its own, which stay in its middle, in as many lines as its width needs.
-- **Arrange** connects the chosen shapes, brings them to the front or the back, lines them up, makes the room between them the same, and groups them. **Picture** has the colors, the words, Duplicate, and Fit Page to Drawing. A right click has the most used of these.
+- **Arrange** connects the chosen shapes, brings them to the front or the back, lines them up, makes the room between them the same, and groups them. **Picture** has the colors, the line's thickness, the words and their size, Duplicate, and Fit Page to Drawing. A right click has the most used of these.
 - **A line that connects shapes stays attached**: it ends at their edges and goes along when they are moved. An end that is dragged onto a shape is attached to it, and one that is dragged away is let go. The shape that an end would be attached to is framed meanwhile.
 - **What is dragged goes to the edges and the middles** of the others and of the page when it is within 6 pixels of them, and a red line shows to what. Option or Alt stops that. In a drawing with more than 400 others, the first 400 are looked at.
 - **Copy, Cut and Paste** work within a drawing and between two, with the same look. Other programs, and a slide or a letter, get a picture, unless it is more than 2,000 things or 200 KB. Up to 3,000 are pasted at once. The text of an SVG file is pasted as a drawing, and other text as words.
@@ -75,7 +75,7 @@ In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `ar
 
 ## 6. Left for later
 
-Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), line widths and dashes, the size and font of words, turning a thing, and points of a path. And a drawing put into a Word document or a slide; `.svgz`; the test files of the W3C.
+Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), dashes, the font of words, turning a thing, and points of a path. And a drawing put into a Word document or a slide; `.svgz`; the test files of the W3C.
 
 ## 7. Where the work stands
 

@@ -171,6 +171,36 @@
   (check-not-equal? (box second-one '(0)) (box second-one '(1)))
   (check-equal? (map (lambda (n) (+ 0.0 (round n))) (box (made (things-with-box second-one '(0) (thing-box second-one '(0)) '(0 0 100 50))) '(0))) '(0.0 0.0 100.0 50.0) "its corners are sharp, so nearly"))
 
+(test-case "how thick a line is, and how large the letters"
+  (define v (things "<g transform='scale(2)'><rect id='r' width='20' height='10' stroke='black'/><text x='5' y='40' style='font: 10px serif'>Pay <tspan font-size='4'>now</tspan></text></g>" "<line x1='1' y1='90' x2='50' y2='90' stroke='red' stroke-width='3'/>" (rect 60 60 9 9)))
+  (check-equal? (map (lambda (p) (thing-size v p 'stroke-width)) '((0) (1) (2))) '(2.0 3.0 #f))
+  (check-equal? (thing-size v '(0) 'font-size) 20.0)
+  (define thick (made (things-with-size v '(0) 'stroke-width 5)))
+  (check-equal? (thing-size thick '(0) 'stroke-width) 5.0)
+  (check-regexp-match #rx"id='r'[^>]*stroke-width=\"2.5\"|stroke-width=\"2.5\"[^>]*id='r'" (things-bytes thick))
+  (define large (made (things-with-size v '(0) 'font-size 30)))
+  (check-equal? (thing-size large '(0) 'font-size) 30.0)
+  (check-false (regexp-match? #rx"font-size='4'" (things-bytes large)))
+  (check-pred string? (things-with-size v '(2) 'stroke-width 5))
+  (define labelled (made (things-with-words three '(1) "Pay the bill")))
+  (define small (made (things-with-size labelled '(1) 'font-size 2)))
+  (check-equal? (length (regexp-match* #rx"<tspan" (things-bytes small))) 1 "its lines are made again")
+  (check-equal? (box small '(1)) '(50.0 40.0 70.0 60.0)))
+
+(test-case "what public files had: a shape of many points, a name for its source in two ways, a size that is a part of another"
+  (define v (things "<polygon points='50,50 60,60 50,70 40,60'/><polygon points='80,50 90,60 80,70'/>" (rect 1 1 5 5)))
+  (define-values (w lines) (made+ (things-connected v '((0) (1) (2)) 'arrow)))
+  (check-equal? (length lines) 2)
+  (define two (read-things #"<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='100' height='100'><defs><rect id='red' width='9' height='9'/><rect id='green' width='7' height='7'/></defs><use xlink:href='#red' href='#green' x='5'/><path d='M0 0h1v1z'/></svg>"))
+  (define-values (pasted at) (made+ (things-with-pasted v two '((1)))))
+  (check-equal? (- (third (box pasted (first at))) (first (box pasted (first at)))) 7.0)
+  (define nested (things "<svg width='50%' height='50%'><rect width='50%' height='50%'/><path d='M0 0h1v1z'/></svg>" (rect 1 1 5 5)))
+  (define-values (why _) (things-with-pasted nested nested '((0 0))))
+  (check-pred string? why)
+  ;; what a mask or a clip still needs stays, and all else is drawn as it was
+  (define masked (things "<path id='c' d='M10 10h50v50h-50z'/><clipPath id='k'><use href='#c'/></clipPath><g clip-path='url(#k)'><path d='M0 0h30v30z'/><path d='M40 40h50v50z'/></g>"))
+  (check-regexp-match #rx"<defs><path id='c'" (things-without masked '(0))))
+
 (test-case "a remark in a style does not hide it"
   (define v (things "<rect width='9' height='9' style='/*text*/fill:green/*text*/'/>" (rect 50 50 9 9)))
   (check-equal? (thing-color (made (things-with-color v '(0) 'fill "#112233")) '(0) 'fill) "#112233"))

@@ -742,6 +742,9 @@ Each step ends in something that can be judged, and each is measured as it is bu
 **Beside these, when Rally allows: the place compartment, then the process compartment** (rally #414). PDF waits for the second, to read and then to edit, and so do
 parts from other people. Both start when Rally has it, whatever step is under way, and no step waits for them.
 
+**Versions of a document** (#847) are built now, beside the steps, for notes, `.docx` and `.odt`. **The Assistant** (#969) comes after step 10 and PDF, with questions about the open
+document first ([DECISIONS.md](DECISIONS.md), entry 29).
+
 ### Which Rally each step needs
 
 _Worked out on 2026-12-24 by reading Rally 0.11's code and manual, its `ROADMAP.md` and its issues; nothing was tried. Rackmac has been on 0.17 since that night, which the column does not count. The numbers of the steps are those above;
@@ -777,7 +780,7 @@ order changes, change this table. The order is Marc's of 2026-12-24, 14:58 New Y
 | 0.15 | Taken on 2026-12-24 (#984) | Nothing by itself: code moves inside Rally | Nothing known |
 | 0.16 | Taken on 2026-12-24 (#979) | Ending a stuck view, a view that belongs to its part (rally #411, #412), for #940 | Nothing changed here. The work is #940 |
 | 0.17 | Taken on 2026-12-24 (#979) | Nothing the steps wait for. The tree for screen readers (rally #399), for #967 | Whether a sheet can be changed, and a picture's file name, are now told to that tree when they change |
-| 0.18 | With 0.19 | Nothing the steps wait for. Tools for Claude Code (rally #441), if the Assistant has a place by then (#969) | About 20 names of live reload and the inspector move |
+| 0.18 | With 0.19 | Nothing the steps wait for. Tools for Claude Code (rally #441), for the Assistant (#969), which comes after pages and PDF | About 20 names of live reload and the inspector move |
 | 0.19 | As soon as it is out (#980) | The sandbox (rally #414): PDF, other people's parts | The work is the process compartment (#911) |
 | 0.20 | With 0.22 | A general picker, a window as one text, pictures decoded in a process of their own (rally #416, #446, #445) | Little |
 | 0.21 | With 0.22, or by itself if long documents are slow | Text layout that remembers (rally #467) | `text-view-state` changes, which two of our files use |

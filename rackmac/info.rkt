@@ -10,3 +10,4 @@
 (define deps '("base" "gui-lib" "draw-lib" "net-lib" "syntax-color-lib" "rackmac-markdown" "rackmac-docx" "rally"))
 (define pkg-desc "Rackmac, a notes and documents editor scripted in Racket")
 (define pkg-authors '("marctjones"))
+(define license 'MIT)
