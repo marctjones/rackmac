@@ -6,11 +6,13 @@
 ;;                                        'down 'home 'end 'f6. 'command is Control but on macOS.
 ;;   (type! "words")
 ;;   (click! w x y #:clicks 2 #:button 'right #:mods '(shift))   (drag! w x0 y0 x1 y1)   (wheel! w x y notches)   down is above 0
+;;   (front! w)   puts away what covers it: a person starts Rackmac from the desktop, but GitHub's Windows starts it behind a console
 (require "only-on-github.rkt" racket/contract/base racket/match)
 (define name/c (or/c 'enter 'escape 'tab 'backspace 'left 'right 'up 'down 'home 'end 'f6))
 (define mods/c (listof (or/c 'command 'shift 'alt)))
 (provide
  (contract-out
+  [front! (-> window? void?)]
   [key! (->* ((or/c name/c (and/c string? (lambda (s) (= (string-length s) 1))))) (#:mods mods/c) void?)]
   [type! (-> string? void?)]
   [click! (->* (window? real? real?) (#:clicks exact-positive-integer? #:button (or/c 'left 'right) #:mods mods/c) void?)]
@@ -21,9 +23,9 @@
 
 ;; press: a key and its modifiers, down and up; text: characters one after the other; point: moves the pointer there; button: (button 'left 'down
 ;; clicks mods) where the pointer is; wheel: notches where it is.
-(define-values (press text point button wheel)
+(define-values (press text point button wheel front!)
   (match (case (system-type 'os) [(macosx) (mac-hands)] [(windows) (windows-hands)] [else (linux-hands)])
-    [(vector a b c d e) (values a b c d e)]))
+    [(vector a b c d e f) (values a b c d e f)]))
 
 (define (moment) (sleep 0.05))
 (define (key! k #:mods [mods '()]) (press k mods) (moment))

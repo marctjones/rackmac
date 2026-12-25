@@ -58,7 +58,10 @@
 
 (define mac? (eq? (system-type 'os) 'macosx))
 (define shell #f)                              ; the window, once a scene asks for it
-(define (the-shell!) (unless shell (set! shell (call-now open-shell!))) shell)
+(define (the-shell!)
+  (unless shell
+    (set! shell (call-now open-shell!))
+    (front! shell)))
 
 ;; The first thing in the window, or in a menu over it, of this role whose name fits; #f for none. The topmost comes first.
 (define (shown role name)
@@ -91,12 +94,17 @@
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
 (scene show
+  (the-shell!)
   (look! "start")
   (for ([path (in-list (write-documents! (build-path person "documents")))])
     (define name (path->string (file-name-from-path path)))
     (printf "~a\n" name)
     (define view (call-now (lambda () (open-file! path))))
     (check (format "~a opened" name) view)
+    (define opened (current-inexact-monotonic-milliseconds))
+    (when (regexp-match? #rx"[.]md$" name)
+      (until "the note to be formatted" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
+      (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))

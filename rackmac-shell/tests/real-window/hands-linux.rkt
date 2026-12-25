@@ -33,4 +33,4 @@
   (x! (if (eq? way 'down) "mousedown" "mouseup") (if (eq? which 'left) "1" "3"))
   (when (eq? way 'up) (for ([m (in-list mods)]) (x! "keyup" (hash-ref mod-names m)))))
 (define (wheel notches) (for ([_ (in-range (abs notches))]) (x! "click" (if (positive? notches) "5" "4"))))
-(define (make-hands) (vector press text point button wheel))
+(define (make-hands) (vector press text point button wheel void))
