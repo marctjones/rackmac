@@ -38,6 +38,12 @@
   [shown-slide-shape (-> shown-slides? index/c list? (or/c #f frame?))]          ; a table's cell too, as a frame of its own
   [shown-slide-movables (-> shown-slides? index/c (listof movable?))]    ; what can be moved on it
   [shown-slide-next-cell (-> shown-slides? index/c list? boolean? (or/c #f list?))]      ; the place of the cell after a table's cell, or before it; itself at the end; #f for a place in no table
+  ;; What stands on it: its place among the things there and its id in the file, for the place of that, or of something in it.
+  [shown-slide-thing (-> shown-slides? index/c (or/c #f list?) (or/c #f (cons/c index/c (or/c #f string?))))]
+  ;; After another reading: where the thing at this place is now, or #f when it is gone; and the place of the one that has come, or #f.
+  [shown-slide-place-now (-> shown-slides? index/c shown-slides? index/c (or/c #f list?) (or/c #f list?))]
+  [shown-slide-come (-> shown-slides? index/c shown-slides? index/c (or/c #f list?))]
+  [shown-slide-unseen? (-> shown-slides? index/c list? boolean?)]       ; a shape without words, a fill and a line
   [shown-slide-picture? (-> shown-slides? index/c list? boolean?)]      ; whether it is a picture that can be replaced
   [shown-slides-changed! (-> shown-slides? shown-slides? void?)]        ; from one reading to the next: takes over the small pictures of slides that are the same
   ;; A value whose text is the slide's, for Copy, and the slide's name from it, or from a name; #f for another value. place: of what is chosen on it, or #f;
@@ -47,6 +53,7 @@
   [slide-selection-words (-> any/c (or/c #f string?))]
   [slide-selection-range (-> any/c (or/c #f (cons/c index/c index/c)))]
   [slide-selection-picture? (-> any/c boolean?)]
+  [slide-selection-thing (-> any/c (or/c #f (cons/c index/c (or/c #f string?))))]
   [slide-selection-shape (-> any/c (or/c #f frame?))]
   [slide-selection-in (-> any/c any/c)]                                 ; the one of these that a command's context-subject has, or #f
   [slide-selection-name (-> any/c (or/c #f string?))]
@@ -57,7 +64,7 @@
 ;; marks the words. (slide-view-show! element i shown) shows one of another reading of the file. #:on-shape: is given the place of a shape whose words can be
 ;; changed when it is clicked, and #f for a click elsewhere. Of another thing that is on the slide it is given the place too, so whoever hears it asks what is there.
 ;; (slide-view-choose! element place): puts a frame round it, with places to take hold of; #f takes the frame away. #:on-choose: is given the place, or #f, when a
-;; key chooses. #:on-box: is given what was moved or made larger (a movable) and its new box. #:ground, for a slide show: 'black, where the slide fills what there is and a click goes to the next one, or 'end, where it is over.
+;; key chooses. #:on-delete: Delete was pressed for what is chosen. #:on-box: is given what was moved or made larger (a movable) and its new box. #:ground, for a slide show: 'black, where the slide fills what there is and a click goes to the next one, or 'end, where it is over.
 ;; (slide-view-prepare! element i) has the pictures of the slide that comes after it ready.
 ;; (slide-thumb shown #:index i) -> a small one.
 
@@ -119,8 +126,25 @@
   (and its (eq? (frame-kind f) 'table) (> (length place) (length its)) (equal? (take place (length its)) its)))
 (define (shape-says v i place key) (let ([f (and place (shown-slide-shape v i place))]) (and f (hash-ref (frame-attrs f) key #f))))
 (define (shown-slide-words v i place) (shape-says v i place 'words))
+(define (shown-slide-unseen? v i place)
+  (define f (shown-slide-shape v i place))
+  (and f (eq? (frame-kind f) 'shape) (let ([its (frame-attrs f)]) (and (equal? (hash-ref its 'words #f) "") (not (hash-ref its 'fill #f)) (not (hash-ref its 'line #f))))))
 (define (shown-slide-picture? v i place) (and (shape-says v i place 'picture?) #t))
 (define (shown-slide-movables v i) (hash-ref (slide-attrs (nth v i)) 'movables '()))
+(define (things v i) (hash-ref (slide-attrs (nth v i)) 'things '()))
+(define (shown-slide-thing v i place) (and (pair? place) (assv (car place) (things v i))))
+;; An id names one thing, but there are files in which several have the same.
+(define (shown-slide-place-now old i new j place)
+  (define its (shown-slide-thing old i place))
+  (define (with-its-id v i) (filter (lambda (t) (equal? (cdr t) (cdr its))) (things v i)))
+  (cond [(not its) #f]
+        [(and (= (length (with-its-id old i)) 1) (= (length (with-its-id new j)) 1)) (cons (car (first (with-its-id new j))) (cdr place))]
+        [(member its (things new j)) place]
+        [else #f]))
+(define (shown-slide-come old i new j)
+  (define before (map cdr (things old i)))
+  (define come (filter (lambda (t) (not (member (cdr t) before))) (things new j)))
+  (and (= (length come) 1) (list (car (first come)))))
 (define (movable-at v i place) (and place (findf (lambda (m) (equal? (movable-place m) (take place 1))) (shown-slide-movables v i))))
 (define (shown-slides-changed! old new)
   (define-values (n places) (values (shown-slides-count new) (for/hash ([s (in-vector (shown-slides-slides old))] [i (in-naturals)]) (values (hash-ref (slide-attrs s) 'part i) i))))
@@ -152,6 +176,7 @@
 (define slide-selection-words (of-chosen chosen-slide-words))
 (define slide-selection-range (of-chosen chosen-slide-range))
 (define slide-selection-picture? (of-chosen (lambda (c) (shown-slide-picture? (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c)))))
+(define slide-selection-thing (of-chosen (lambda (c) (shown-slide-thing (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c)))))
 (define slide-selection-shape (of-chosen (lambda (c) (and (chosen-slide-place c) (shown-slide-shape (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c))))))
 (define (slide-selection-in s)
   (and (subject? s) (for/first ([p (in-list (subject-selection s))] #:when (and (presented? p) (chosen-slide? (presented-value p)))) (presented-value p))))
@@ -321,7 +346,7 @@
             [(escape) (tell-chosen! el #f) #t]
             [(enter) (box-told! el) (run-callback! el 'on-shape (slide-view-chosen el)) #t]
             ;; without this they would go to the slide before
-            [(backspace delete) #t]
+            [(backspace delete) (box-told! el) (run-callback! el 'on-delete) #t]
             [else #f])]))
 (define (cursor el x y)
   (define-values (px py by) (if (and (property el 'shown) (property el 'on-box) (not (property el 'ground))) (point-at el x y) (values #f #f #f)))
@@ -404,6 +429,7 @@
                            [ground #f paint #:contract (or/c #f 'black 'end)]
                            [on-shape #f #:contract (or/c #f (takes/c (-> (or/c #f list?) any)))]
                            [on-choose #f #:contract (or/c #f (takes/c (-> (or/c #f list?) any)))]
+                           [on-delete void #:contract (takes/c (-> any))]
                            [on-box #f #:contract (or/c #f (takes/c (-> movable? rect? any)))]
                            [on-go #f #:contract (or/c #f (takes/c (-> symbol? any)))])
   #:content 'shown
@@ -415,8 +441,8 @@
   #:focusable? #t
   #:role 'image)
 
-(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-go on-go)
-  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-go on-go))
+(define (slide-view v #:index [index 0] #:find [find ""] #:case? [case? #f] #:name [name "Slide"] #:grow [grow 1] #:ground [ground #f] #:on-shape [on-shape #f] #:on-choose [on-choose #f] #:on-box [on-box #f] #:on-delete [on-delete void] #:on-go on-go)
+  (define el (slide-canvas v #:index index #:find find #:case? case? #:name name #:grow grow #:ground ground #:on-shape on-shape #:on-choose on-choose #:on-box on-box #:on-delete on-delete #:on-go on-go))
   (while-attached! el
     (lambda ()
       (put! el 'stop (listen! el))

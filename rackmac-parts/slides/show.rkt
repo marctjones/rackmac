@@ -52,6 +52,9 @@
   '(slide-bold slide-italic slide-underline slide-larger slide-smaller slide-text-size slide-text-color slide-align-left slide-align-center slide-align-right
     slide-bullets slide-numbering slide-list-in slide-list-out))
 
+(define add-commands '(slide-add-text slide-add-picture slide-add-shape slide-add-table))
+(define thing-commands '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing))
+
 (define thumb-width 144)
 (define (slides-pane p read at to-read?)
   (define shown (signal (signal-peek read)))         ; with a slide at least
@@ -77,6 +80,7 @@
   ;; place: of what was clicked on the slide, or #f. Words are opened to type in; anything else gets a frame round it.
   (define (open-shape! place)
     (writer-flush! shape-writer)
+    (forget-empty!)
     (define words (and place (not (string=? (name-now) "")) (shown-slide-words (now) (signal-peek at) place)))
     (writer-open! shape-writer (and words (cons (name-now) place)) (or words ""))
     (slide-editor-show! editor (and words place))
@@ -87,7 +91,24 @@
     (define to (shown-slide-next-cell (now) (signal-peek at) (slide-view-chosen large) back?))
     (and to (begin (unless (equal? to (slide-view-chosen large)) (open-shape! to)) #t)))
   ;; No longer types in the shape, which stays the chosen one.
-  (define (close-shape!) (when (signal-peek editing?) (writer-flush! shape-writer) (writer-open! shape-writer #f "") (slide-editor-show! editor #f) (signal-set! editing? #f) (tell-chosen!)))
+  (define (close-shape!) (when (signal-peek editing?) (writer-flush! shape-writer) (forget-empty!) (writer-open! shape-writer #f "") (slide-editor-show! editor #f) (signal-set! editing? #f) (tell-chosen!)))
+  ;; A text box that was just made, as a slide-selection, until it is closed. One in which nothing was typed is taken out again, since nobody would see it.
+  (define made #f)
+  (define (forget-empty!)
+    (define its made)
+    (set! made #f)
+    (when (and its (string=? (signal-peek (writer-words shape-writer)) "")) ((document-pane-run! p) 'slide-remove-thing its)))
+  (define ((adds name))
+    (flush-all!)
+    (close-shape!)
+    (tell-chosen!)
+    ((document-pane-run! p) name))
+  (define ((on-thing name))
+    (flush-all!)
+    (close-shape!)
+    (tell-chosen!)
+    ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large)))
+    (when (eq? name 'slide-remove-thing) (choose! #f)))
   (define (choose! place) (slide-view-choose! large place) (tell-chosen!))
   (define (choose-frame! place) (close-shape!) (choose! place))
   ;; What commands are about: the slide, what is chosen on it, and while its words are typed in, which of them.
@@ -104,7 +125,8 @@
   (define (open-notes!) (writer-open! notes-writer (cons (name-now) #f) (shown-slide-notes-words (now) (signal-peek at))))
 
   (define large
-    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)))
+    (slide-view (now) #:index (signal-peek at) #:name (of-slide spoken) #:on-go go #:on-shape open-shape! #:on-choose (and (not to-read?) choose-frame!) #:on-box (and (not to-read?) put-in-box!)
+                #:on-delete (if to-read? void (on-thing 'slide-remove-thing))))
   ((document-pane-attach! p) large)
   (define editor
     (slide-editor large #:words (writer-words shape-writer) #:on-change (lambda (s) (writer-typed! shape-writer s))
@@ -178,12 +200,15 @@
     (when (and (shown-slides? v) (positive? (shown-slides-count v)) (not (eq? v (now))))
       (define old (now))
       (define name (name-now))
-      (define come (for/list ([i (in-range (shown-slides-count v))] #:unless (index-of-name old (shown-slide-name v i))) i))
-      (define to (cond [(= (length come) 1) (car come)] [else (or (index-of-name v name) (min (signal-peek at) (sub1 (shown-slides-count v))))]))
+      (define new-ones (for/list ([i (in-range (shown-slides-count v))] #:unless (index-of-name old (shown-slide-name v i))) i))
+      (define to (cond [(= (length new-ones) 1) (car new-ones)] [else (or (index-of-name v name) (min (signal-peek at) (sub1 (shown-slides-count v))))]))
+      (define-values (from was) (values (signal-peek at) (slide-view-chosen large)))
       (define same? (equal? (shown-slide-name v to) name))
       (shown-slides-changed! old v)
-      (unless same? (close-shape!) (slide-view-choose! large #f))
-      (define chosen (slide-view-chosen large))
+      ;; what is chosen may stand elsewhere among the others now, and what has come, or came back, is chosen
+      (define come (and same? (shown-slide-come old from v to)))
+      (define chosen (or come (and same? (shown-slide-place-now old from v to was))))
+      (unless (equal? chosen was) (close-shape!) (slide-view-choose! large #f))
       (slide-view-show! large to v)
       ;; the same slide may have another number now
       (when same? (slide-view-choose! large chosen))
@@ -195,15 +220,18 @@
            (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
            (cond [words (writer-read! shape-writer words) (slide-editor-relook! editor (cdr (writer-target shape-writer)))] [else (close-shape!)]))]
         [else (list-view-scroll-to! small to) (open-notes!)])
-      (tell-chosen!)))
+      ;; an empty text box is there to be typed in
+      (cond [(and come (shown-slide-unseen? v to come)) (open-shape! come) (set! made (slide-selection v to #:place come))]
+            [else (tell-chosen!)])))
   (while-attached! pane
     (lambda ()
       ;; what was typed is in the document first, and then these are about the letters that are selected now
       (define ((on-words name)) (flush-all!) (tell-chosen!) ((document-pane-run! p) name))
       ((document-pane-commands! p)
        (for/fold ([its (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
-                 ([name (in-list (if to-read? '() look-commands))])
-         (hash-set its name (on-words name))))
+                 ([name (in-list (if to-read? '() (append look-commands add-commands thing-commands)))])
+         (hash-set its name
+                   (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))
       (tell! (signal-peek at))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
