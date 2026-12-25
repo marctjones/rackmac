@@ -4,18 +4,22 @@
 ;; which is a part's and may be another one, and hears what the text does not use. So every editor with a text view has it.
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" set-property!)
-         (only-in "../rally/rally/element.rkt" define-element element-absolute-bounds element-children element-data element? event-type event-x event-y
+         (only-in "../rally/rally/element.rkt" define-element element-absolute-bounds element-ancestors element-children element-data element? event-type event-x event-y
                   intrinsic-size layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property
                   run-callback! shortcut? takes/c)
          (only-in "../rally/rally/draw.rkt" rect-contains? rect-h rect-w rect-x rect-y)
          (only-in "../rally/rally/editor.rkt" sel-range-empty? selection-main text-view-position-at text-view-range-rects text-view-state-of
                   text-view-state-selection text-view?)
-         "entries.rkt")
-(provide link-layer)
+         (only-in "../rackmac-kernel/main.rkt" view-id?) "entries.rkt")
+(provide link-layer
+         (contract-out
+          ;; The view whose text an element is in, or #f: for what stands in the text, such as a picture.
+          [view-round (-> element? (or/c #f view-id?))]))
 
 ;; text-element: that of the editor there now. link-at: a place in the text -> document-link or #f. on-follow: is given such a place.
 (define-element link-layer
-  #:properties (properties [text-element #f #:contract (or/c #f element?)]
+  #:properties (properties [view #f #:contract (or/c #f view-id?)]
+                           [text-element #f #:contract (or/c #f element?)]
                            [link-at void #:contract (takes/c (-> exact-nonnegative-integer? any/c))]
                            [on-follow #f #:contract (or/c #f (takes/c (-> exact-nonnegative-integer? any)))])
   #:intrinsic (lambda (el) (intrinsic-size (car (element-children el))))
@@ -51,6 +55,8 @@
               (cons (document-link-from link) link)))))
 (define (nothing-selected? el)
   (sel-range-empty? (selection-main (text-view-state-selection (text-view-state-of (property el 'text-element))))))
+
+(define (view-round el) (let ([its (findf link-layer? (element-ancestors el))]) (and its (property its 'view))))
 
 (define longest-shown 300)
 (define how-to (if (eq? (system-type) 'macosx) "Command-click to open" "Ctrl+click to open"))
