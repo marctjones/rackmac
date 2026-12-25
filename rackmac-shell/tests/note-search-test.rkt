@@ -56,7 +56,7 @@
   (define (moved own text old new . others)
     (define files (list* own old others))
     (define (index ps) (make-note-index (map list (remove-duplicates ps))))
-    (for/fold ([text text]) ([e (in-list (reverse (sort (link-edits (index files) (index (map (lambda (p) (if (equal? p old) new p)) files)) text own (links-in text own) old new) < #:key first)))])
+    (for/fold ([text text]) ([e (in-list (reverse (sort (link-edits (index files) (index (map (lambda (p) (if (equal? p old) new p)) files)) text own (links-in text own) (lambda (p) (if (equal? p old) new p))) < #:key first)))])
       (made text e)))
   (define-values (plan to) (values (under "Plan.md") (under "Old stuff" "Plan.md")))
   (check-equal? (moved here "[[Plan]] [x](Plan.md#a 't') [y]\n\n[y]: <Plan.md>\n" plan to) "[[Plan]] [x](Old%20stuff/Plan.md#a 't') [y]\n\n[y]: Old%20stuff/Plan.md\n")

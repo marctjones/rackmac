@@ -22,6 +22,7 @@
  (contract-out
   [panel-type-of (-> panel? any/c (or/c #f symbol?))]
   [default-command (-> (or/c #f symbol?) (or/c #f symbol?))]
+  [renaming-commands (-> panel? (listof symbol?))]
   [panel-named (-> symbol? (or/c #f panel?))]
   [panel-pane? (-> any/c boolean?)]
   [panel-in-front? (-> dock-layout? symbol? boolean?)]
@@ -33,7 +34,7 @@
 (define (access r e)
   (define p (entry-value e))
   (define type (panel-type p))
-  (define runs (filter values (list (and (symbol? type) (default-command type)) (panel-renames p) (panel-ticks p))))
+  (define runs (filter values (list* (and (symbol? type) (default-command type)) (panel-ticks p) (renaming-commands p))))
   (cond [(element-view? (panel-content p)) '(view elements)]
         [(procedure? type) 'kernel]
         [(pair? runs) (access-to-run r runs (entry-owner e))]
@@ -42,6 +43,9 @@
 (define (panel-named name)
   (define found (registry-lookup 'panel name))
   (and found (entry-value found)))
+
+;; The commands that give another name to what a row stands for: the first that takes it.
+(define (renaming-commands p) (let ([its (panel-renames p)]) (cond [(not its) '()] [(symbol? its) (list its)] [else its])))
 
 ;; What a row stands for has this type, or #f.
 (define (panel-type-of p value)

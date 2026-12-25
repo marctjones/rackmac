@@ -24,6 +24,7 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
+  [named-kind? (-> path? boolean?)]                         ; whether a file with this name is of a kind that Rackmac shows, other than plain text
   ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
   ;; which they are told.
   ;; to-read?: it can be read and copied from, and not changed.
@@ -125,6 +126,7 @@
 (struct content (kind value origin held) #:transparent)      ; held: why it is only to be read (held.rkt), or #f
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path) (or (kind-that-names path) text-kind))
+(define (named-kind? path) (and (kind-that-names path) #t))
 (define (kind-that-names path)
   (define found (kinds-found-now))
   (hash-ref! found path (lambda () (let ([e (findf (lambda (e) (names? (document-kind-files (entry-value e)) path)) (registry-entries 'document-kind))]) (and e (entry-value e))))))

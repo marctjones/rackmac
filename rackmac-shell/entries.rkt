@@ -85,7 +85,7 @@
   [rename make-panel panel
           (->* (string? side/c (or/c view? (-> context? presentable?)))
                (#:type (or/c #f symbol? (-> any/c (or/c #f symbol?))) #:current (or/c #f (-> context? any/c)) #:activate-on (or/c 'double 'click)
-                #:columns (or/c #f columns/c) #:empty string? #:renames (or/c #f symbol?) #:ticks (or/c #f symbol?))
+                #:columns (or/c #f columns/c) #:empty string? #:renames (or/c #f symbol? (listof symbol?)) #:ticks (or/c #f symbol?))
                panel?)]
   [panel? (-> any/c boolean?)]
   [panel-title (-> panel? string?)]
@@ -96,7 +96,7 @@
   [panel-activate-on (-> panel? (or/c 'double 'click))]
   [panel-columns (-> panel? (or/c #f columns/c))]
   [panel-empty (-> panel? string?)]
-  [panel-renames (-> panel? (or/c #f symbol?))]
+  [panel-renames (-> panel? (or/c #f symbol? (listof symbol?)))]
   [panel-ticks (-> panel? (or/c #f symbol?))]))
 
 ;; ---- what a part adds to the window ------------------------------------------------------------------
