@@ -1,5 +1,5 @@
 #lang racket/base
-;; How this window asks for what a command still needs (docs/SERVICES.md §7.1): one argument after another, in the picker. What can
+;; How this window asks for what a command still needs (docs/SERVICES.md §7.1): one argument after another, in the picker, with a way back to the one before. What can
 ;; be picked are the candidates of the argument's type; without any, the answer is typed and the type reads it. A file or a folder is picked
 ;; in the system's dialog, and a new name is typed in the row of what gets it (panel.rkt's renames), and the command is given a grant for that one.
 (require racket/contract/base racket/list racket/match
@@ -34,22 +34,27 @@
 (define (told outcome)     ; nobody waits for the command any longer, so why it failed is said here
   (match outcome [(cons 'raise (? exn? e)) (arrange! (failure-told e))] [_ (void)]))
 (define (ask-next command missing ctx answered)
-  (let next ([left missing] [answers '()] [problem #f] [typed #f])
+  ;; before: the argument that each answer is for, the last first
+  (let next ([left missing] [answers '()] [before '()] [problem #f] [typed #f])
     (cond
       [(null? left) (answered (reverse answers) #:ended told)]
       [(hash-ref dialogs (presentation-type-name (argument-type (first left))) #f)
        => (lambda (how) (pick-place! command (first left) how
-                                     (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) #f #f) (answered cancelled)))))]
+                                     (lambda (v) (if v (next (rest left) (cons (if (argument-many? (first left)) (list v) v) answers) (cons (first left) before) #f #f) (answered cancelled)))))]
       [else
        (define a (first left))
        (define type (argument-type a))
        (define choices (choices-for a ctx))
-       (define (take v) (next (rest left) (cons (if (argument-many? a) (list v) v) answers) #f #f))
+       (define (take v) (next (rest left) (cons (if (argument-many? a) (list v) v) answers) (cons a before) #f #f))
+       ;; What was typed there is there again.
+       (define (back!)
+         (define its (first answers))
+         (next (cons (first before) left) (rest answers) (rest before) #f (and (or (string? its) (number? its)) (null? (choices-for (first before) ctx)) (as-typed its))))
        (define (typed! answer)
          (define v ((presentation-type-read type) answer))
          (if (and v (presentation-type-accepts? type v))
              (take v)
-             (next left answers (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type)) answer)))
+             (next left answers before (format "\u201c~a\u201d is not a ~a." answer (presentation-type-noun type)) answer)))
        (define initial (or typed (and (null? choices) (as-typed (proposed a ctx))) ""))
        (define (ask-in-picker!)
          (define request
@@ -58,7 +63,7 @@
                            (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f #f))
                          (and (null? choices) (presentation-type-read type) #t)
                          initial))
-         (pick! request
+         (pick! request #:back (and (pair? before) back!)
                 #:values (for/list ([v (in-list choices)] [i (in-naturals)])
                            (presented v (address 'workspace (list 'picker i)) (workspace-version (signal-peek workspace-signal)) (presentation-type-name type)))
                 (lambda (answer)
@@ -66,7 +71,7 @@
                     [(not answer) (answered cancelled)]
                     [(candidate? answer) (take (list-ref choices (candidate-key answer)))]
                     [else (typed! answer)]))))
-       (unless (and (null? choices) (null? (rest left)) (not typed) (presentation-type-read type)
+       (unless (and (null? choices) (null? (rest left)) (null? before) (not typed) (presentation-type-read type)
                     (name-in-row! (command-name command) (context-subject ctx) initial (lambda (answer) (if answer (typed! answer) (answered cancelled)))))
          (ask-in-picker!))])))
 
