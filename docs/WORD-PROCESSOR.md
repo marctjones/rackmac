@@ -51,6 +51,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Alignment, indents, space before and after | Rally's `align` `indent-start` `indent-end` `indent-first` `space-before` `space-after`; 20 twips are a point, 72 points are 96 pixels | the paragraph's break |
 | A line break inside a paragraph | a "\n" too, with `word-break` `line`; the paragraph ends at the next one without it | the break |
 | Tables | Rally's `ends` `column-span` `row-span` `fill` `column-widths`. A merged cell's covered cells are there and empty, as Rally wants | breaks |
+| A place in a row without a cell, or one that a merged cell covers and that has words in the file | `word-no-cell`: `none` or `words` | the cell's break |
 | A cell of a column that is inserted or deleted as a tracked change | `cell-inserted` `cell-deleted`: who and when | the cell's break |
 | Which table, row and columns of the file it is | `word-table` `word-row` `word-columns`; a new row or column names the one it is like, and a new cell's paragraph has a name of its own, `cell-1` and on | the breaks of rows and the table |
 | Font, size, colour, highlight, shading, capitals, super- and subscript, hidden | `word-font` `word-size` ... | characters |
@@ -111,8 +112,11 @@ the app without a window and compares each saved file with the screen. Nobody ha
   by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New .docx Document in the File menu (`rackmac-shell/window.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
-  for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. Where a merged cell is in the way the command says so and does nothing. Not
-  there: merging and splitting cells, borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
+  for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. A merged cell that a new
+  one goes through gets larger, and one that loses a row or column gets smaller and keeps its words (#993). Merge Cells makes one cell of the selected ones with the words of all, and Split
+  Merged Cell makes it several again with the words in the first. While changes are tracked, a row can go in or out where no merged cell begins in it and goes on below; a .docx file cannot
+  record the rest, so the command says so and does nothing. The same where a merged cell covers words in the file that no program shows. How cells lie in a file's rows is read in
+  `rackmac-docx/grid.rkt`. Not there: borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
 - Step 6, comments (#499): the Review menu puts a comment on words, answers it, changes it, resolves and deletes it, and a right click on one in the panel Comments does the same
   (`comment-commands.rkt` in the part, `rackmac-docx/comment-changes.rkt` for the file). The name at them is the setting `author.name`, "Your name" in Settings: until it is
   given, the name the person logs in with. A comment whose words are all deleted goes with them, as in Word.
@@ -126,7 +130,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   first state of one person's changes is kept, and what is put back by hand is no change. In the file that is `w:rPrChange` and `w:pPrChange`. A rejected one says `word-restored` or
   `word-paragraph-restored`, so that the file gets back its own old properties, also those that the text does not show. A row put in or deleted while tracking is marked as a whole. Word's
   file has no change of a link, so the old words are deleted and stand once more with the link. Of a column each cell
-  says so (`cell-inserted`, `cell-deleted`; `w:cellIns` and `w:cellDel` in the file), and it is answered as one. Cells that are so without the rest of their column are only kept.
+  says so (`cell-inserted`, `cell-deleted`; `w:cellIns` and `w:cellDel` in the file), and it is answered as one. Cells that are so without the rest of their column, or in one that a merged cell goes through, are only kept.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
 - Prepare to Send (#440) in the File menu asks what the copy has and opens a .docx copy without what only concerns the writers (`prepare-to-send!` in `file.rkt` of the part,
