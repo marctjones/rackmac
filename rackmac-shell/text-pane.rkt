@@ -39,7 +39,7 @@
                  (lambda (_)
                    (keep-focus! here)
                    (editor-for given view))))
-  (define links (link-layer here #:grow 1 #:link-at link-at #:on-follow follow))
+  (define links (link-layer here #:grow 1 #:view view #:link-at link-at #:on-follow follow))
   (signal-view-child here)   ; made now, so that the focus can go there before the first layout
   links)
 

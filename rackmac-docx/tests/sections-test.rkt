@@ -126,25 +126,66 @@
 (test-case "the middle and the right of a header follow the margins"
   (define a4 (with-pages plain '(0) (lambda (g) (struct-copy page g [width 11906] [height 16838] [left 1134] [right 1134]))))
   (define memo (again (with-story a4 0 'footer 'default "Internal{tab}{tab}{page}/{pages}")))
-  (check-equal? (stops memo "word/footer1.xml") '(("clear" . 4680) ("center" . 4819) ("clear" . 9360) ("right" . 9638)))
+  (check-equal? (stops memo "word/footer1.xml") '(("clear" . 4680) ("clear" . 9360) ("right" . 9638)))
+  (define (tabs-in d name) (length (regexp-match* #rx"<w:tab/>" (part-of d name))))
+  (check-equal? (tabs-in memo "word/footer1.xml") 1)
+  (define three (again (with-story memo 0 'footer 'default "Internal{tab}Memo{tab}{page}/{pages}")))
+  (check-equal? (stops three "word/footer1.xml") '(("clear" . 4680) ("center" . 4819) ("clear" . 9360) ("right" . 9638)))
+  (check-equal? (tabs-in three "word/footer1.xml") 2)
+  (define two-again (again (with-story three 0 'footer 'default "Internal{tab}{tab}{page}")))
+  (check-equal? (list (tabs-in two-again "word/footer1.xml") (fourth (first (first (stories two-again))))) '(1 "Internal{tab}{tab}{page}"))
+  (check-equal? (stops (again (with-story memo 0 'footer 'default "Internal{tab}Memo")) "word/footer1.xml") '(("clear" . 4680) ("center" . 4819) ("clear" . 9360) ("right" . 9638)))
   ;; on Letter it is as the style has it, until the page is turned; and back
   (define letter (again (with-story plain 0 'header 'default "Acme{tab}{tab}Confidential")))
-  (check-equal? (stops letter "word/header1.xml") '())
+  (check-equal? (stops letter "word/header1.xml") '(("clear" . 4680)))
   (define (turned d) (again (with-pages d '(0) (lambda (g) (struct-copy page g [width (page-height g)] [height (page-width g)])))))
-  (check-equal? (stops (turned letter) "word/header1.xml") '(("clear" . 4680) ("center" . 6480) ("clear" . 9360) ("right" . 12960)))
-  (check-equal? (stops (turned (turned letter)) "word/header1.xml") '())
+  (check-equal? (stops (turned letter) "word/header1.xml") '(("clear" . 4680) ("clear" . 9360) ("right" . 12960)))
+  (check-equal? (stops (turned (turned letter)) "word/header1.xml") '(("clear" . 4680)))
   ;; a line that gets its first tab
   (check-equal? (length (stops (again (with-story (again (with-story a4 0 'header 'default "Acme")) 0 'header 'default "Acme{tab}x")) "word/header1.xml")) 4)
   ;; one that two sections share goes with the first of them, and a copy with its own
   (define two (again (with-section-break letter (place letter "Two") 'next-page)))
   (define wide (again (with-pages two '(1) (lambda (g) (struct-copy page g [width 15840] [height 12240])))))
-  (check-equal? (stops wide "word/header1.xml") '())
+  (check-equal? (stops wide "word/header1.xml") '(("clear" . 4680)))
   (define own (again (with-own-stories wide 1)))
-  (check-equal? (stops own "word/header1.xml") '())
-  (check-equal? (stops own "word/header2.xml") '(("clear" . 4680) ("center" . 6480) ("clear" . 9360) ("right" . 12960)))
+  (check-equal? (stops own "word/header1.xml") '(("clear" . 4680)))
+  (check-equal? (stops own "word/header2.xml") '(("clear" . 4680) ("clear" . 9360) ("right" . 12960)))
   ;; places that somebody chose stay
   (define chosen (with-header "<w:p><w:pPr><w:tabs><w:tab w:val=\"right\" w:pos=\"5000\"/></w:tabs></w:pPr><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>"))
-  (check-equal? (stops (turned chosen) "word/header1.xml") '(("right" . 5000))))
+  (check-equal? (stops (turned chosen) "word/header1.xml") '(("right" . 5000)))
+  (check-equal? (fourth (first (first (stories chosen)))) "A{tab}{tab}B")
+  (check-eq? (with-story chosen 0 'header 'default "A{tab}{tab}B") chosen)
+  (check-equal? (stops (again (with-story chosen 0 'header 'default "An{tab}{tab}B")) "word/header1.xml") '(("right" . 5000)))
+  ;; Word's own line on Letter, with both places and two tabs, is known when the page is turned
+  (define words-own (with-header "<w:p><w:pPr><w:tabs><w:tab w:val=\"center\" w:pos=\"4680\"/><w:tab w:val=\"right\" w:pos=\"9360\"/></w:tabs></w:pPr><w:r><w:t>A</w:t><w:tab/><w:t>M</w:t><w:tab/><w:t>B</w:t></w:r></w:p>"))
+  (check-equal? (stops (turned words-own) "word/header1.xml") '(("center" . 6480) ("right" . 12960))))
+
+(test-case "a left part that goes over the middle leaves the right one on the page"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define (tabs-in d) (length (regexp-match* #rx"<w:tab/>" (part-of d "word/header1.xml"))))
+  (define (logo d) (again (with-story-picture d 0 'header 'default png '(400 . 100))))
+  (define sides (logo (again (with-story plain 0 'header 'default "{bold}Acme Ltd{plain}{tab}{tab}Confidential"))))
+  (check-equal? (fourth (first (first (stories sides)))) "{picture}{bold}Acme Ltd{plain}{tab}{tab}Confidential")
+  (check-equal? (list (tabs-in sides) (stops sides "word/header1.xml")) '(1 (("clear" . 4680))))
+  ;; the logo is 4320 wide; the middle goes between what is beside it, whether the words or the logo came first
+  (define words "{picture}Acme Ltd{tab}Memo{tab}Confidential")
+  (for ([d (list (logo (again (with-story plain 0 'header 'default "Acme Ltd{tab}Memo{tab}Confidential")))
+                 (again (with-story (logo plain) 0 'header 'default words)))])
+    (check-equal? (fourth (first (first (stories d)))) words)
+    (check-equal? (tabs-in d) 2)
+    (define its (stops d "word/header1.xml"))
+    (check-equal? (map car its) '("clear" "center"))
+    (check-true (< 5200 (cdr (second its)) 8200) (format "~a" its))
+    ;; in the middle again where there is room, on a wide page and without the logo
+    (define turned (again (with-pages d '(0) (lambda (g) (struct-copy page g [width 15840] [height 12240])))))
+    (check-equal? (cdr (assoc "center" (stops turned "word/header1.xml"))) 6480)
+    (check-equal? (stops (again (with-story d 0 'header 'default "Acme Ltd{tab}Memo{tab}Confidential")) "word/header1.xml") '())))
+(test-case "the number of pages is the best that is known"
+  (define (shown d) (map cadr (regexp-match* #rx"separate\"/></w:r><w:r><w:t xml:space=\"preserve\">([0-9]+)<" (part-of d "word/footer1.xml") #:match-select values)))
+  (define broken (again (with-page-break plain (place plain "Three") #f)))
+  (check-equal? (shown (again (with-story broken 0 'footer 'default "{page} {pages} {sectionpages}"))) '("1" "2" "2"))
+  (define two (again (with-section-break broken (place broken "Two") 'next-page)))
+  (check-equal? (shown (again (with-story two 1 'footer 'default "{page} {pages} {sectionpages}"))) '("1" "3" "2")))
 
 (test-case "bold in a header"
   (define words "{bold}Acme Ltd{plain}{tab}{tab}Page {bold}{page}{plain}{line}Draft")
@@ -176,6 +217,9 @@
   ;; a copy for another section has the picture too
   (define two (again (with-own-stories (with-section-break c (place c "Two") 'next-page) 1)))
   (check-equal? (map (lambda (l) (fourth (first l))) (stories two)) (make-list 2 "{picture}{tab}{tab}Acme"))
+  ;; beside a page number too
+  (define numbered (again (with-story c 0 'header 'default "{picture}{tab}{tab}{page}")))
+  (check-equal? (fourth (first (first (stories (again (with-story-picture numbered 0 'header 'default png '(10 . 10))))))) "{picture}{tab}{tab}{page}")
   (check-exn #rx"Only PNG" (lambda () (with-story-picture plain 0 'header 'default #"hello" '(1 . 1)))))
 
 (test-case "page numbers that start again"

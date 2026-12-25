@@ -22,7 +22,7 @@
 (define (text-editor view attach)
   (text-pane view #:attach attach
              #:link-at (lambda (position) (link-in-view (workspace-now) view position))
-             #:follow (lambda (position) (run-from-window! view 'open-link position))))
+             #:follow (lambda (position) (follow-click! view position))))
 (define (focused! pane)
   (panel-focused! (and (panel-pane? pane) pane))
   (document-focused! (and (not (panel-pane? pane)) pane))
@@ -74,7 +74,7 @@
 (define (file-entries)
   (define entries (document-set-menu files))
   (list* (first entries) new-markdown new-word new-excel (rest entries)))
-(offer-actions! file-entries)
+(offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
 

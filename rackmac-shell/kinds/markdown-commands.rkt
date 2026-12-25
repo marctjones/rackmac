@@ -57,9 +57,9 @@
 (void (register! 'menu 'format (menu-title "F&ormat" 25) #:scope here))
 
 ;; A command of the Format menu: its name, the group and place there, its keys or #f, title and help.
-(define-syntax-rule (define-format-command (name) group order keys title help body)
+(define-syntax-rule (define-format-command (name argument ...) group order keys title help body)
   (begin
-    (define-command (name) #:title title #:help help #:applies in-note? #:scope here body)
+    (define-command (name argument ...) #:title title #:help help #:applies in-note? #:scope here body)
     (void (register! 'menu-item 'name (menu-item 'name 'format group order) #:scope here))
     (when keys (void (register! 'key-binding (key-chord keys) (invocation-template 'name '()) #:scope here)))))
 
@@ -89,8 +89,13 @@
   (toggle-list ctx 'task "- [ ] " "Checklist"))
 (define-format-command (quote-lines) 30 40 "Mod+Shift+9" "&Quote" "Makes the selected lines a quotation, or ordinary text again."
   (change-lines ctx md:toggle-quote-edits "> " "Quote"))
-(define-format-command (mark-done) 40 10 "Mod+Shift+U" "Mark &Done" "Checks the box of the item at the caret, or clears it."
-  (change-lines ctx (lambda (tree from _to) (md:toggle-task-edits tree from)) "" "Mark Done"))
+;; position: in the box that was clicked. Without it, it is the item at the caret. The second click of two selects something, and what is typed
+;; next must not take the box's place: the caret goes after the box.
+(define-format-command (mark-done [position number-type #:optional]) 40 10 "Mod+Shift+U" "Mark &Done" "Checks the box of the item at the caret, or clears it."
+  (let* ([tree (parsed (context-value ctx))] [box (and position (md:task-box-at tree position))])
+    (if box
+        (changed ctx (md:toggle-task-edits tree position) (selection-cursor (cdr box)) "Mark Done")
+        (change-lines ctx (lambda (tree from _to) (md:toggle-task-edits tree from)) "" "Mark Done"))))
 (define-format-command (indent-item) 40 20 "Mod+]" "Inc&rease List Level" "Moves the selected items of a list one level in."
   (change-lines ctx md:indent-list-edits "" "Increase List Level"))
 (define-format-command (outdent-item) 40 30 "Mod+[" "D&ecrease List Level" "Moves the selected items of a list one level out."
