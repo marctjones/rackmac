@@ -46,7 +46,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 When a sheet is changed, all of these stay in the file, shown or not.
 
-Left out in silence, since they change no value: data validation, print settings, macros (which are never run), filters' arrows. What waits for Rally is in section 6.
+Left out in silence, since they change no value: data validation, print settings, macros (which are never run). What waits for Rally is in section 6.
 
 ## 4. How a file is changed
 
@@ -97,7 +97,7 @@ selected cell, so money stays money. Freeze Headings keeps the rows down to the 
 
 **13. Merging cells loses nothing:** when one of them besides the first has something in it, Rackmac refuses and says what to do, where Excel throws the others away. Cells of an Excel table are not merged.
 
-**14. Hidden rows and columns** are left out of the table as before, and can now be hidden, and shown again all at once. Rows that a filter of Excel's hides are not shown again here, as the filter would still be set.
+**14. Hidden rows and columns** are left out of the table as before, and can now be hidden, and shown again all at once. Rows that a filter leaves out are shown again only by Clear Filter.
 SUBTOTAL and AGGREGATE on the same sheet follow.
 
 **15. The Sheet menu** has what is about a whole sheet: a new one, its name, its place among the others, deleting it, what is hidden and what stays in view, and its comments. A sheet moves past the next one that shows. Its place counts for names that are
@@ -105,6 +105,10 @@ one sheet's alone and for the sheet that shows first, so those are counted again
 
 **16. Copy Sheet** (`copied-sheet.rkt`) gives the copy charts, comments and Excel tables of its own, and what its formulas say of the sheet is then about the copy. Pictures are shared. A pivot table's cells are copied as values, and a sheet with
 buttons is refused.
+
+**17. Filter by Values** (`file-filter.rkt`) is the filter that the file keeps, for the sheet or for the Excel table at the chosen cell, so Excel shows the same rows and has its arrows. Several columns can have one. It is one step of
+Undo. The other filter, by conditions, is only of the view and changes no file. A filter of Excel's by a condition, a colour or the ten largest is kept, and can be cleared but not changed. SUBTOTAL leaves out the rows that a filter hides. A
+filter is not applied again by itself when cells change, as in Excel.
 
 ## 5. Limits for hostile files (#861)
 

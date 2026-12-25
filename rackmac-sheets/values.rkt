@@ -6,5 +6,5 @@
 (struct place (sheet row column rows columns))                  ; the cell that a formula is worked out for, and how far it is from the one that the text is for
 ;; value-at: (sheet row column) -> a value. each-value: (zone proc), proc: (row column value) for each that is not empty. rows-in: sheet -> up to the last row that
 ;; has something. zone-of: (reference place) -> a zone or #f. table-zone: (name words place) -> the same. named: (name place) -> the tree of its formula or #f, and the
-;; place to work it out for. hidden: sheet -> its hidden rows. formula-at: (sheet row column) -> the text or #f. found: a hash for what was looked up.
-(struct book (value-at each-value rows-in zone-of table-zone named hidden formula-at found date1904? today))
+;; place to work it out for. hidden: sheet -> its hidden rows. filtered: sheet -> the first and last row, as a pair, of each filter that is set there. formula-at: (sheet row column) -> the text or #f. found: a hash for what was looked up.
+(struct book (value-at each-value rows-in zone-of table-zone named hidden filtered formula-at found date1904? today))

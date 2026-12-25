@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The actions of a person on a sheet as it shows, as changes of the file (changes.rkt): places here are those that show, and the changes have the file's.
 ;; With rows hidden, as by a filter, an action is on those that show.
-(require racket/contract/base racket/list racket/string "changes.rkt" "formula.rkt" "kinds.rkt" "number-format.rkt" "sheet.rkt")
+(require racket/contract/base racket/list racket/string "changes.rkt" "file-filter.rkt" "formula.rkt" "kinds.rkt" "number-format.rkt" "sheet.rkt")
 (define index/c exact-nonnegative-integer?)
 (define maybe/c (or/c #f change/c))      ; #f: there is nothing to do
 (provide
@@ -10,6 +10,13 @@
   [typed (-> sheet? area? string? maybe/c)]                         ; the same in each cell
   [cleared (-> sheet? area? maybe/c)]
   [with-look (-> sheet? area? looks/c change/c)]                    ; a workbook's
+  ;; The filter of the file for the column of a cell: what it would be about, and each key of the column, with what it says, how many cells have it and whether they
+  ;; show. Those that another column's filter leaves out are not among them. #f for nothing to filter, or a sheet that is no workbook's.
+  [struct filter-choices ([filter file-filter?] [column index/c] [heading string?] [keys (listof (list/c key/c string? index/c boolean?))])]
+  [choices-at (-> sheet? index/c index/c (or/c #f filter-choices?))]
+  [filter-chosen (-> filter-choices? (listof key/c) change/c)]       ; with these keys only
+  [filters-cleared (-> sheet? (or/c #f change/c))]                   ; #f when none is set
+  [filter-counts (-> sheet? (or/c #f (cons/c index/c index/c)))]     ; how many rows show, of how many that the file's filters are about; #f without one
   [cells-to-merge (-> sheet? area? change/c)]
   [cells-to-unmerge (-> sheet? area? change/c)]
   [rows-to-hide (-> sheet? area? change/c)]
@@ -80,6 +87,45 @@
         (for*/list ([r (in-list (numbers row-number (area-top all) (area-bottom all)))] [c (in-list (numbers column-number (area-left all) (area-right all)))])
           (list (car r) (car c) (cdr r) (cdr c)))
         its))
+
+(struct filter-choices (filter column heading keys) #:transparent)
+(define (choices-at s row column)
+  (define all (sheet-whole s))
+  (define-values (r c) (values (row-number s row) (column-number s column)))
+  (define (reaches? f a z) (and (<= (file-filter-left f) c (file-filter-right f)) (<= a (file-filter-bottom f)) (<= (file-filter-top f) z)))
+  (define here (table-at s row column))
+  (define-values (top bottom) (values (row-number s (area-top here)) (row-number s (area-bottom here))))
+  (define of-table (for/first ([f (in-list (sheet-filters s))] #:when (and (file-filter-table f) (reaches? f r r))) f))
+  (define own (for/first ([f (in-list (sheet-filters s))] #:when (and (not (file-filter-table f)) (reaches? f top bottom))) f))
+  (define f
+    (cond [of-table of-table]
+          [own (struct-copy file-filter own [bottom (max bottom (file-filter-bottom own))])]      ; rows that came after it
+          [else (file-filter #f top (column-number s (area-left here)) bottom (column-number s (area-right here)) (hasheqv))]))
+  (cond
+    [(or (not all) (= (file-filter-top f) (file-filter-bottom f))) #f]
+    [else
+     (define others (struct-copy file-filter f [columns (hash-remove (file-filter-columns f) c)]))
+     (define away (for/hasheqv ([r (in-list (filter-hides all others))]) (values r #t)))
+     (define its (hash-ref (file-filter-columns f) c #f))
+     (define on? (if (pair? its) (passes? its) (lambda (_) #t)))
+     (filter-choices f c (cell-text all (file-filter-top f) c)
+                     (for/list ([k (in-list (column-keys all (add1 (file-filter-top f)) (file-filter-bottom f) c #:but (lambda (r) (hash-ref away r #f))))])
+                       (list (car k) (key->string (car k)) (cdr k) (and (on? (car k)) #t))))]))
+(define (filter->change f columns) (list 'filter (file-filter-table f) (file-filter-top f) (file-filter-left f) (file-filter-bottom f) (file-filter-right f) columns))
+(define (filter-chosen choices keys)
+  (define f (filter-choices-filter choices))
+  (define others (for/list ([(c its) (in-hash (hash-remove (file-filter-columns f) (filter-choices-column choices)))] #:when (list? its)) (cons c its)))
+  (define all? (= (length keys) (length (filter-choices-keys choices))))
+  (filter->change f (sort (if all? others (cons (cons (filter-choices-column choices) keys) others)) < #:key car)))
+(define (filters-cleared s)
+  (define active (filter filter-active? (sheet-filters s)))
+  (and (pair? active) (cons 'all (for/list ([f (in-list active)]) (filter->change f '())))))
+(define (filter-counts s)
+  (define active (filter filter-active? (sheet-filters s)))
+  (define-values (hidden all)
+    (for/fold ([hidden 0] [all 0]) ([f (in-list active)])
+      (values (+ hidden (for/sum ([r (in-vector (sheet-hidden-rows s))]) (if (< (file-filter-top f) r (add1 (file-filter-bottom f))) 1 0))) (+ all (- (file-filter-bottom f) (file-filter-top f))))))
+  (and (pair? active) (cons (max 0 (- all hidden)) all)))
 
 (define (ranges-in s proc from to) (ranges-of (for/list ([i (in-inclusive-range from to)]) (proc s i))))
 ;; Also past the last cell that has something. The merged cells that a selection cuts, and the hidden ones in it, are the workbook's to look at.

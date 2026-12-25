@@ -3,7 +3,7 @@
 ;; is not such a name stays as it is written.
 ;;
 ;; moved gives, for a first and a last number from 0, those that they have then, or #f when none is left. It raises exn:fail:user for a range that comes apart.
-(require racket/contract/base racket/list racket/string "references.rkt" "sheet-xml.rkt")
+(require racket/contract/base racket/list racket/string (only-in "formula.rkt" letters->column) "references.rkt" "sheet-xml.rkt")
 (define axis/c (or/c 'row 'column))
 (define moved/c (-> exact-nonnegative-integer? exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))))
 (provide
@@ -60,7 +60,19 @@
   (define with-lists (elements-changed with-formulas #"xm:sqref" (lambda (all) (let ([now (list-moved all axis moved)]) (if (string=? now "") "#GONE" now)))))
   ;; what newer versions say of conditions, for cells that are gone
   (define without (regexp-replace* #px#"(?s:<(x14:(?:conditionalFormatting|dataValidation))(?=[\\s>])(?:(?!</\\1>).)*<xm:sqref>#GONE</xm:sqref>.*?</\\1>)" with-lists #""))
-  (breaks-moved (ranges-moved without axis moved) axis moved))
+  (breaks-moved (ranges-moved (if (eq? axis 'column) (filter-columns-moved without moved) without) axis moved) axis moved))
+;; A filter counts its columns from its first one.
+(define (filter-columns-moved bs moved)
+  (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?autoFilter)(?=\\s)[^>]*?\\sref=[\"'][$]?([A-Za-z]+)[$]?[0-9]+(?::[$]?([A-Za-z]+)[$]?[0-9]+)?[\"'][^>]*(?<!/)>.*?</\\1>)" bs
+                   (lambda (all _name first last)
+                     (define (number b) (letters->column (string-upcase (text-of b))))
+                     (define left (number first))
+                     (define now (moved left (if last (number last) left)))
+                     (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?filterColumn)(?=\\s)([^>]*?\\scolId=[\"'])([0-9]+)([^>]*(?:(?<=/)>|>.*?</\\1>)))" all
+                                      (lambda (_all name before id after)
+                                        (define c (+ left (string->number (text-of id))))
+                                        (define to (and now (moved c c)))
+                                        (if to (bytes-append #"<" name before (string->bytes/latin-1 (number->string (- (car to) (car now)))) after) #""))))))
 (define (breaks-moved bs axis moved)
   (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?" (if (eq? axis 'row) #"rowBreaks" #"colBreaks") #"[\\s>].*?</[^>]*Breaks>)")) bs
                   (lambda (all)

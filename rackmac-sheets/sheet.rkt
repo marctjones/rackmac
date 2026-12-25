@@ -54,9 +54,10 @@
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
 ;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
-;; charts: placed-charts, from the top. comments: those of comments.rkt. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
+;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. whole: the sheet with its hidden rows and columns
+;; too, when it is one of a workbook that shows; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts kinds comments)
+               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole)
   #:authentic)
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
