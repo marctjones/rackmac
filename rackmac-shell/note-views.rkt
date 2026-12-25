@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The tasks, sections and notes of the person's folders for the views in notes (rackmac #769), kept while a view is on the screen. What a view asks is
 ;; rackmac-notes/view-query.rkt's to read; kinds/markdown-view.rkt shows the answers. Nothing of them is written into a note.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/promise racket/string
          (only-in "../rally/rally/main.rkt" call-soon computed signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" item-line-field outline-item-item outline-item-pos)
          "../rackmac-notes/habits.rkt" "../rackmac-notes/records.rkt" "../rackmac-notes/view-query.rkt"
@@ -41,7 +41,9 @@
 
 (define (records-of notes left-out)
   (define now (today))
-  (define waits (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n)))))
+  ;; the names of all notes are only looked at when some task waits
+  (define all-waits (delay (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n))))))
+  (define (waits path item) (if (item-line-field (outline-item-item item) 'after) ((force all-waits) path item) '()))
   (define log (or (for/first ([n (in-list notes)] #:when (string=? "Activity" (stem-of-path (note-text-path n)))) (log-of n)) (hash)))
   (append*
    (for/list ([n (in-list notes)])
