@@ -3,14 +3,18 @@
 An extension that opens and edits `.org` files. It is a part from outside: it uses only what any part can use, and Rackmac does not load it by itself. The design is in [docs/ORG-EXTENSION-DESIGN.md](../../docs/ORG-EXTENSION-DESIGN.md), what is
 done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issues/1023). It is under the MIT licence, as Rackmac is.
 
-**To use it**, copy this folder into your folder of own parts, which the Parts window opens, and allow it there.
+**To use it**, copy this folder into your folder of own parts and turn it on in the Parts window. On a Mac that folder is `~/Library/Application Support/Rackmac/parts`.
 
 **What it does now:** headings, lists, tables, blocks and marks show as in a note; the outline; links to the web, to files and to places in the file. The marks of a word or a link show while the caret is at it. Opening a file, clicking in it and editing it run and fetch nothing.
+
+**Editing**, in the menus Format and Table: marks, headings and their levels, states, priorities, tags, scheduled days and deadlines, dates, lists, boxes (a click ticks one), and tables. A task that repeats goes to its next date when it is done. Each command is one step of Undo, and changes only the lines it is about.
+
+**What it does not do:** work out a table's formulas, so it adds and removes no rows or columns in a table that has them; move a column; fold headings; show an agenda; run code; export.
 
 | File | What it is |
 |---|---|
 | `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
-| `edits.rkt` | What each command changes, as a list of replacements. Knows nothing of Rackmac |
+| `edits.rkt`, `lists.rkt`, `tables.rkt`, `dates.rkt` | What each command changes, as a list of replacements. They know nothing of Rackmac |
 | `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
 | `main.rkt` | Registers all of it |
 | `EMACS.md` | What was learned by watching Emacs, and how |

@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/main.rkt" ask-choice call-soon) (only-in "../../rally/rally/editor.rkt" decoration-set decoration-set? decorations-in rope->string style-range text-style sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: (only-in "../../rackmac-markdown/main.rkt" edit-end edit-start edit-text task-box-at toggle-task-edits)) (only-in "../../rackmac-markdown/main.rkt" document-children front-matter? front-matter-fields) "../../rackmac-markdown/outline.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../date-words.rkt" "../day-picker.rkt" "../derived.rkt" "../entries.rkt" "../menus.rkt" "../note-tasks.rkt" (only-in "../status.rkt") "../task-explained.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../commands.rkt" edit-document! read-only-document?) "../date-words.rkt" (only-in "../days.rkt" day-type) "../derived.rkt" "../entries.rkt" "../menus.rkt" "../note-tasks.rkt" (only-in "../status.rkt") "../task-explained.rkt" "../workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)

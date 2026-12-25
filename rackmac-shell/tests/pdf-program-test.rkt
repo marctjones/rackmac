@@ -17,7 +17,7 @@
   [else
    (test-case "a file is read there, and a page that ends the program or takes all memory is given up"
      (define f (make-pdf-file (stand-in-file '(page 10 10 (color 255 0 0)) '(page 10 10 (crash)) '(page 10 10 (hog)) '(page 10 10 (color 0 0 255) (words "Hello" 5 5))) start))
-     (check-equal? (pdf-file-open f) (vector-immutable '(10 . 10) '(10 . 10) '(10 . 10) '(10 . 10)))
+     (check-equal? (pdf-opened-sizes (pdf-file-open f)) (vector-immutable '(10 . 10) '(10 . 10) '(10 . 10) '(10 . 10)))
      (check-equal? (drawn f (pdf-area 0 1 0 0 4 4) (pdf-area 1 1 0 0 4 4) (pdf-area 2 1 0 0 4 4) (pdf-area 3 1 0 0 4 4)) (list (bytes 255 0 0 255) #f #f (bytes 0 0 255 255)))
      (check-equal? (pdf-words-text (pdf-file-words f 3)) "Hello"))
    (test-case "it can write no file"
