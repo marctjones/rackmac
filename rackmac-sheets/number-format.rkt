@@ -11,6 +11,7 @@
   [built-in-format (-> exact-nonnegative-integer? string?)]    ; the code of an id below 164
   [general-format number-format?]
   [date-and-time-format number-format?]
+  [code-with-decimals (-> string? (or/c 1 -1) exact-nonnegative-integer? string?)]      ; one decimal more or less, for General than so many; the same for dates, fractions and texts
   [date-format? (-> number-format? boolean?)]
   [day-first? (-> number-format? boolean?)]                    ; whether it shows the day before the month
   [percent-format? (-> number-format? boolean?)]
@@ -111,6 +112,28 @@
   (define for-numbers (if its-text (remq its-text sections) sections))
   (number-format (if (null? for-numbers) (list (parse-section "General")) for-numbers) its-text))
 (define (take-up-to n l) (if (> (length l) n) (take l n) l))
+;; Of each section the first digits count, outside of what is quoted, in brackets or after a \\ or _ or *.
+(define most-decimals 15)
+(define (code-with-decimals code by shown)
+  (define skipped "\"[^\"]*\"|\\[[^]]*\\]|\\\\.|_.|[*].")
+  (define piece (pregexp (string-append "^(?:" skipped ")")))
+  (define digits #px"^[#?,]*0[0#?,]*(?:[.][0#?]*)?|^#[#?,]*(?:[.][0#?]*)?")
+  (define (changed run)
+    (define m (regexp-match #px"^([^.]*)(?:[.](.*))?$" run))
+    (define now (or (caddr m) ""))
+    (define its (cond [(= by 1) (if (< (string-length now) most-decimals) (string-append now "0") now)] [(string=? now "") ""] [else (substring now 0 (sub1 (string-length now)))]))
+    (string-append (cadr m) (if (string=? its "") "" ".") its))
+  (define (section s)
+    (let next ([i 0])
+      (cond [(>= i (string-length s)) s]
+            [(regexp-match piece s i) => (lambda (m) (next (+ i (string-length (car m)))))]
+            [(regexp-match digits s i) => (lambda (m) (string-append (substring s 0 i) (changed (car m)) (substring s (+ i (string-length (car m))))))]
+            [else (next (add1 i))])))
+  (define plain (regexp-replace* (pregexp skipped) code ""))
+  (cond
+    [(string-ci=? code "General") (let ([n (max 0 (min most-decimals (+ shown by)))]) (if (zero? n) "0" (string-append "0." (make-string n #\0))))]
+    [(or (date-format? (parse-number-format code)) (regexp-match? #rx"[/@]" plain)) code]
+    [else (string-join (map section (regexp-match* (pregexp (string-append "(?:" skipped "|[^;])+")) code)) ";")]))
 (define (date-format? f) (eq? (section-for (first (number-format-sections f))) 'date))
 
 (define (day-first? f)
