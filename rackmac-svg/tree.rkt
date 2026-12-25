@@ -66,6 +66,17 @@
 (define (as-utf-8 bs)
   (define (from name) (let-values ([(out _used _how) (bytes-convert (bytes-open-converter name "UTF-8") bs 2)]) out))
   (cond [(regexp-match? #rx#"^\376\377" bs) (from "UTF-16BE")] [(regexp-match? #rx#"^\377\376" bs) (from "UTF-16LE")] [else bs]))
+;; The bytes in UTF-8, from the encoding that the file names, when this computer knows it.
+(define (from-its-own bs said)
+  (define name (if said (string-downcase (bytes->string/latin-1 (second said))) "utf-8"))
+  (cond
+    [(regexp-match? #rx"^utf-?(8|16)|^us-ascii$" name) bs]
+    [(bytes-open-converter name "UTF-8")
+     => (lambda (c)
+          (define-values (out used _how) (bytes-convert c bs))
+          (bytes-close-converter c)
+          (if (= used (bytes-length bs)) out (string->bytes/utf-8 (bytes->string/latin-1 bs))))]
+    [else (string->bytes/utf-8 (bytes->string/latin-1 bs))]))
 (define (looks-like-svg? bs)
   (and (regexp-match? #rx#"^(?:\357\273\277|\376\377|\377\376|[ \t\r\n])*<|^\377\376|^\376\377" bs)
        (let ([its (as-utf-8 (if (> (bytes-length bs) 200000) (subbytes bs 0 200000) bs))])
@@ -77,8 +88,7 @@
   (define start (skip-prolog bs))
   (unless (regexp-match? svg-rx bs start) (raise-user-error "This is not an SVG drawing."))
   (define body (with-names (subbytes bs start) (declared (subbytes bs 0 start))))
-  (define latin? (regexp-match? #px#"(?i:^\\s*<[?]xml[^>]*encoding\\s*=\\s*[\"'](iso-8859-1|windows-1252|latin1))" bs))
-  (define root (xdoc-root (bytes->xdoc (if latin? (string->bytes/utf-8 (bytes->string/latin-1 body)) body))))
+  (define root (xdoc-root (bytes->xdoc (from-its-own body (regexp-match #px#"^\\s*<[?]xml[^>]*encoding\\s*=\\s*[\"']([-A-Za-z0-9_.]+)" bs)))))
   (define prefix (let ([m (regexp-match #rx"^(.*:)svg$" (symbol->string (x-name root)))]) (if m (second m) "")))
   (define (own-name name)
     (define s (symbol->string name))
@@ -90,5 +100,6 @@
     (node (own-name (x-name e))
           (for/hash ([a (in-list (x-attrs e))])
             (define m (regexp-match #rx"^(?:xlink|xml|ns[0-9]*):(.*)$" (symbol->string (car a))))
-            (values (if m (string->symbol (second m)) (car a)) (cdr a)))
+            (define plain (and m (string->symbol (second m))))
+            (values (if (and plain (not (assq plain (x-attrs e)))) plain (car a)) (cdr a)))
           (for/list ([k (in-list (x-kids e))] #:when (or (x? k) (string? k))) (if (x? k) (as-node k) k)))))
