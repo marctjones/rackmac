@@ -724,3 +724,11 @@
   (define lower (after one '(insert-rows 0 1)))
   (check-equal? (said-choices (choices lower 2 0)) '(("Bun" 1 #t) ("Cup" 1 #f) ("Tea" 1 #t) ("(empty)" 1 #f)))
   (check-equal? (hidden-of (after lower (filter-chosen (choices lower 2 0) '("Cup")))) '(2 4 5)))
+
+(test-case "a change of several sheets is one, and is refused as a whole"
+  (define (rest more) (list (list "Rest" "visible" (string-append "<sheetData><row r=\"1\"><c r=\"A1\"><f>Goods!C2</f><v>10</v></c></row></sheetData>" more))))
+  (define both '(all (on "Goods" (cells ((1 2 "20")))) (on "Rest" (cells ((0 1 "=A1*2"))))))
+  (define now (after (book goods #:others (rest "")) both))
+  (check-equal? (table-of now "Rest") '(("20" "40")))
+  (check-saved now)
+  (check-exn #rx"The sheet Rest is protected" (lambda () (after (book goods #:others (rest "<sheetProtection sheet=\"1\"/>")) both))))

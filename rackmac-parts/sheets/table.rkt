@@ -94,6 +94,10 @@
           (define before (hash-ref places (sheet-name s) #f))
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
+  (define (go-to! i r c)
+    (hash-set! places (sheet-name (signal-peek (list-ref showing i))) (cons r c))      ; where a table begins that is made only now
+    (unless (= i (number)) (signal-set! asking #f) (signal-set! shown i))
+    (sheet-grid-go! (grid-of i) r c))
   (define (paste! text)
     (define chosen (sheet-selection (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?)) (change! (pasted (sheet-now) (selection-area chosen) (clipboard-cells text)) "Paste")))
@@ -267,7 +271,7 @@
     (cond [next (sheet-grid-go! (grid-now) (car next) (cdr next)) (focus! (grid-now))]
           [else (signal-set! said "There are no comments on this sheet.")]))
   (define commented (signal-map (lambda (i all) (if (< i (length all)) (sheet-comment-count (list-ref all i)) 0)) shown sheets))
-  (define find (make-finder sheet-now grid-now change! #:replaces? (not to-read?)))
+  (define find (make-finder (lambda () (map signal-peek showing)) number go-to! grid-now change! #:replaces? (not to-read?)))
   (define notes (signal-map (lambda (i all) (if (< i (length all)) (string-join (sheet-notes (list-ref all i)) " ") "")) shown sheets))
   (define pane
     (column #:grow 1 #:align 'stretch

@@ -8,7 +8,7 @@
     (for/vector ([row (in-list rows)] [r (in-naturals)])
       (line r (for/vector ([v (in-list row)] [c (in-naturals)] #:when v)
                 (if (and (string? v) (regexp-match? #rx"^=" v)) (cell c 'old 0 (substring v 1)) (cell c v 0 #f))))))
-  (sheet name lines (length rows) (apply max 1 (map length rows)) (vector plain-look) (hasheqv) (hasheqv) 72 24 (hasheqv) (hasheqv) 1048576 16384 0 0 (vector) (vector) no-merges #f '() '() (hasheqv) '() '() #f))
+  (make-sheet name lines (length rows) (apply max 1 (map length rows)) (vector plain-look) #:most-rows 1048576 #:most-columns 16384))
 (define data
   (sheet-of "Data"
             '(("Name" "City" "Price" "Count")

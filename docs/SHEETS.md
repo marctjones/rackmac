@@ -110,6 +110,9 @@ buttons is refused.
 Undo. The other filter, by conditions, is only of the view and changes no file. A filter of Excel's by a condition, a colour or the ten largest is kept, and can be cleared but not changed. SUBTOTAL leaves out the rows that a filter hides. A
 filter is not applied again by itself when cells change, as in Excel.
 
+**18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change is
+protected.
+
 ## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and

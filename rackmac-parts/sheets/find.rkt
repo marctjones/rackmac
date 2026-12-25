@@ -5,16 +5,20 @@
 
 (struct finder (bar show! next! previous!))
 
-;; Goes from cell to cell, and from the sheet's end on at its start. A long sheet is searched in pieces, and the window does
-;; what else there is to do between two of them. What is typed meanwhile begins another search, which ends this one.
-;; change!: (change label) makes a change of the sheet. replaces?: whether there is Replace.
-(define (make-finder sheet-now grid-now change! #:replaces? [replaces? #t])
+;; Goes from cell to cell, and from the sheet's end on at its start, or with All sheets at that of the next one. A long sheet is searched in pieces, and the
+;; window does what else there is to do between two of them. What is typed meanwhile begins another search, which ends this one.
+;; sheets-now: a list of all sheets, as they show; number: which of them shows; go-to!: (number row column) shows a cell. change!: (change label) makes a change,
+;; and gives a string if it was refused. replaces?: whether there is Replace.
+(define (make-finder sheets-now number go-to! grid-now change! #:replaces? [replaces? #t])
+  (define (sheet-now) (list-ref (sheets-now) (number)))
+  (define several? (pair? (cdr (sheets-now))))
   (define open? (signal #f))
   (define words (signal ""))
   (define new (signal ""))
   (define case? (signal #f))
   (define whole? (signal #f))
   (define column? (signal #f))
+  (define all-sheets? (signal #f))
   (define said (signal ""))
   (define any? (signal-map (lambda (w) (not (string=? w ""))) words))
   (define search-number 0)
@@ -24,16 +28,19 @@
   (define (look! from back?)
     (set! search-number (add1 search-number))
     (define mine search-number)
-    (define-values (s grid sought column) (values (sheet-now) (grid-now) (signal-peek words) (column-now)))
-    (define (go from round?)
+    (define-values (sheets sought column all?) (values (sheets-now) (signal-peek words) (column-now) (signal-peek all-sheets?)))
+    ;; sheets-left: how many are still to be searched after this one, the first of them again from its other end
+    (define (go i from sheets-left)
       (when (= mine search-number)
+        (define s (list-ref sheets i))
         (define found (sheet-search s sought #:from from #:case? (signal-peek case?) #:whole? (signal-peek whole?) #:column column #:back? back?))
-        (cond [(vector? found) (call-soon (lambda () (go (cons (vector-ref found 0) (vector-ref found 1)) round?)))]
-              [(pair? found) (signal-set! said (sheet-place-name s (car found) (cdr found)))
-                             (sheet-grid-go! grid (car found) (cdr found))]
-              [round? (signal-set! said "No match")]
-              [else (go (if back? past-the-end '(0 . -1)) #t)])))
-    (cond [(signal-peek any?) (signal-set! said "") (go from #f)]
+        (cond [(vector? found) (call-soon (lambda () (go i (cons (vector-ref found 0) (vector-ref found 1)) sheets-left)))]
+              [(pair? found) (define place (sheet-place-name s (car found) (cdr found)))
+                             (signal-set! said (if all? (format "~a: ~a" (sheet-name s) place) place))
+                             (go-to! i (car found) (cdr found))]
+              [(zero? sheets-left) (signal-set! said "No match")]
+              [else (go (if all? (modulo ((if back? sub1 add1) i) (length sheets)) i) (if back? past-the-end '(0 . -1)) (sub1 sheets-left))])))
+    (cond [(signal-peek any?) (signal-set! said "") (go (number) from (if all? (length sheets) 1))]
           [else (signal-set! said "")]))
   (define past-the-end '(2000000 . 0))
   (define (cell-now) (or (sheet-grid-cell (grid-now)) '(0 . -1)))
@@ -42,21 +49,22 @@
   ;; As it is typed, the first match from the chosen cell on, itself too.
   (define (from-here!) (let ([c (cell-now)]) (look! (cons (car c) (sub1 (cdr c))) #f)))
 
-  ;; where: an area
-  (define (replace! where)
-    (define-values (change count) (replaced (sheet-now) where (signal-peek words) (signal-peek new) #:case? (signal-peek case?) #:whole? (signal-peek whole?)))
-    (when change (change! change "Replace"))
-    count)
+  ;; what replacing in an area of a sheet is, and in how many cells
+  (define (replacing s where) (replaced s where (signal-peek words) (signal-peek new) #:case? (signal-peek case?) #:whole? (signal-peek whole?)))
   (define (replace-one!)
     (define c (sheet-grid-cell (grid-now)))
     (when (and c (signal-peek any?))
-      (replace! (area (car c) (cdr c) (car c) (cdr c)))
-      (next!)))
+      (define-values (change _count) (replacing (sheet-now) (area (car c) (cdr c) (car c) (cdr c))))
+      (unless (and change (string? (change! change "Replace"))) (next!))))
   (define (replace-all!)
-    (define s (sheet-now))
     (define c (column-now))
-    (define count (replace! (area 0 (or c 0) (max 0 (sub1 (sheet-rows s))) (or c (max 0 (sub1 (sheet-columns s)))))))
-    (signal-set! said (case count [(0) "No match"] [(1) "Replaced in 1 cell"] [else (format "Replaced in ~a cells" count)])))
+    (define-values (changes count)
+      (for/fold ([changes '()] [count 0]) ([s (in-list (if (signal-peek all-sheets?) (sheets-now) (list (sheet-now))))])
+        (define-values (change n) (replacing s (area 0 (or c 0) (max 0 (sub1 (sheet-rows s))) (or c (max 0 (sub1 (sheet-columns s)))))))
+        (values (if change (cons (if (signal-peek all-sheets?) (list 'on (sheet-name s) change) change) changes) changes) (+ count n))))
+    ;; of all sheets it is one change, so that one Undo takes it back
+    (define refused? (and (pair? changes) (string? (change! (if (null? (cdr changes)) (car changes) (cons 'all (reverse changes))) "Replace"))))
+    (signal-set! said (cond [refused? ""] [else (case count [(0) "No match"] [(1) "Replaced in 1 cell"] [else (format "Replaced in ~a cells" count)])])))
 
   (define field
     (text-field words #:name "Find" #:placeholder "Find" #:width 200
@@ -77,6 +85,7 @@
                             (option "Match case" case?)
                             (option "Whole cell" whole?)
                             (option "This column only" column?)
+                            (if several? (option "All sheets" all-sheets?) (row))
                             (text said #:live 'polite)
                             (icon-button 'dismiss #:name "Close Find" #:action hide!))
                   (wrap-row #:gap 6 #:visible? replaces?
