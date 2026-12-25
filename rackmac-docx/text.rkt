@@ -32,6 +32,8 @@
 ;; to that; here only a signed document cannot be changed.
 ;; On a paragraph's break:
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
+;;   keep-with-next keep-together     #t, as Rally has them: no page ends between this paragraph and the next one, or inside it
+;;   word-page-before                 #t on one that its own formatting starts a page with. Where else a page starts follows from 'word-break and 'word-section
 ;;   list-level                       from 1, on one that has a number or a bullet
 ;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
 ;;   word-paragraph                   which one of the file's it is, or 'new for one made since. A break without it ends what write.rkt cannot
@@ -399,6 +401,9 @@
       (say! 'word-shading (hex (its 'shading)))
       (say! 'word-borders (let ([h (its 'borders)]) (and h (positive? (hash-count h)) h)))
       (say! 'word-line-spacing (and (its 'line) (list (its 'line) (its 'line-rule "auto"))))
+      (say! 'keep-with-next (and (its 'keep-next) #t))
+      (say! 'keep-together (and (its 'keep-lines) #t))
+      (say! 'word-page-before (and (its 'page-break-before) #t))
       (say! 'word-tabs (let ([l (its 'tabs '())]) (and (pair? l) l)))
       (cond
         [last?
@@ -445,7 +450,8 @@
          (case (x-attr e 'w:fldCharType)
            [("begin")
             (define form (x-kid e 'w:ffData))
-            (when (and form (x-kid form 'w:checkBox)) (object! '(form-checkbox . #f) #f properties around))
+            (define box (and form (x-kid form 'w:checkBox)))
+            (when box (object! '(form-checkbox . #f) (if (checked-box? box) 'checked 'empty) properties around))
             (set! fields (cons (field 'code "") fields))]
            [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
            [("end") (if (pair? fields) (set! fields (rest fields)) (set! whole? #f))])]
@@ -599,3 +605,8 @@
   (define root (part-root d part))
   (for/hash ([n (in-list (if root (x-elements root) '()))])
     (values (x-attr n 'w:id) (string-trim (blocks-text (x->blocks (x-kids n)))))))
+
+;; A form's check box: as somebody left it, or as it was at first
+(define (checked-box? box)
+  (define said (or (x-kid box 'w:checked) (x-kid box 'w:default)))
+  (and said (not (member (x-attr said 'w:val) '("0" "false" "off")))))

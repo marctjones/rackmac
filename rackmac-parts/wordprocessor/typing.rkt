@@ -5,11 +5,17 @@
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
 ;; one between two paragraphs that are not in the same cell, nor the last, nor the end of a section, which has the settings of its pages. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
-(require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "table-changes.rkt" "tracked.rkt")
+(require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "page-breaks.rkt" "table-changes.rkt" "tracked.rkt")
 (provide typed paragraph-end changeable? deletable whole-stretches ranges-in dressed)
 
-;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done.
+;; e: as a change-filter gets it -> a change, or #f when nothing of it can be done. What Undo puts back, or a file gives, says itself where pages start.
 (define (typed e document)
+  (define made (allowed-change e document))
+  (define note (edit-note e))
+  (if (and (document-change? made) (not (memq (hash-ref note 'purpose 'edit) '(undo redo))) (not (hash-ref note 'wordprocessor-read #f)))
+      (with-page-starts document made)
+      made))
+(define (allowed-change e document)
   (define change (edit-change e))
   (define asked (if (document-change? change) (document-change-edits change) '()))
   (cond

@@ -511,11 +511,14 @@
     (define old (and source (hash-ref rows (int (x-attr (cdr source) 'rtf:n)))))
     (define-values (row-entries _cells) (if old (row-definition (table-row-entries old)) (values '() '())))
     (define origin (if old (- (first (row-edges old)) (first old-shape)) 0))
+    ;; how wide the row wants to be, with the space beside it, is true for as long as its edges are where they were
+    (define (its-edges shape) (cons (first shape) (map second (third shape))))
+    (define widths (if (and old (equal? (its-edges shape) (its-edges old-shape))) '() '(trwWidth trftsWidth trwWidthA trftsWidthA trwWidthB trftsWidthB)))
     (define lined? (and (not old) (kid (kid tbl 'w:tblPr) 'w:tblBorders) #t))
     (define (kept-words entries gone) (entries->bytes bs (reverse (filter (lambda (e) (not (memq (entry-name e) gone))) entries))))
     (define old-tcs (if source (x-kids-named (cdr source) 'w:tc) '()))
     (apply bytes-append
-           (kept-words row-entries '(trowd trleft trhdr irow irowband lastrow trwWidth trftsWidth cellx))
+           (kept-words row-entries (append '(trowd trleft trhdr irow irowband lastrow cellx) widths))
            (if old #"" (word 'trgaph 108)) (word 'trleft (+ origin (first shape))) (if (second shape) (word 'trhdr) #"")
            (for/list ([c (in-list (x-kids-named w 'w:tc))] [its (in-list (third shape))] [i (in-naturals)])
              (define-values (left right merge fill borders) (apply values its))

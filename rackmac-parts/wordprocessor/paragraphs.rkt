@@ -49,7 +49,9 @@
 
 ;; ---- styles -----------------------------------------------------------------------------------------
 
-(define paragraph-keys '(align indent-start indent-end indent-first space-before space-after list-level word-number word-shading word-borders word-line-spacing word-tabs))
+;; What a paragraph says of pages. A tracked change does not record it, so what the style gave goes back with the style.
+(define page-keys '(keep-with-next keep-together word-page-before))
+(define paragraph-keys '(keep-with-next keep-together word-page-before align indent-start indent-end indent-first space-before space-after list-level word-number word-shading word-borders word-line-spacing word-tabs))
 (define (style-named looks id) (or (findf (lambda (l) (equal? (first l) id)) looks) (first looks)))
 
 ;; What the old style gave becomes what the new one gives. What differs from the old style was given by hand, and stays.
@@ -100,7 +102,7 @@
   (define new (let ([p (assq 'word-style was)]) (if p (style-named looks (cdr p)) old)))
   (define (instead key now)
     (define p (assq key was))
-    (cond [(not p) now]
+    (cond [(not p) (if (and (memq key page-keys) (equal? now (in-list-of (fourth old) key))) (in-list-of (fourth new) key) now)]
           [(and (cdr p) (eq? key 'word-number)) (in-list-of (list-look file (first (cdr p)) (second (cdr p))) key)]
           [else (cdr p)]))
   (define-values (sets removals) (if (assq 'word-style was) (styled document end old new instead kept) (only-paragraph document end instead)))

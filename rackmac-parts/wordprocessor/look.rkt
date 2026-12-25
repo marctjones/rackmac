@@ -91,6 +91,7 @@
       (case what
         [(footnote endnote) (hash-ref numbers at)]
         [(image) (picture-words value detail)]
+        [(form-checkbox) (if (eq? detail 'checked) "\u2612" "\u2610")]
         [(equation) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
         [else (bracketed (second value))]))
     (define note? (memq what '(footnote endnote)))

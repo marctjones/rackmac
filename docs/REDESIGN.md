@@ -759,7 +759,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Frozen columns (rally #478) |
 | 8 Library and ports | All of it, printing too | Previews that run a document, which are not in the plan: the sandbox (rally #414) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell (rally #481). Until then a field above the grid can stand in |
-| 10 Fuller word processor | First part | Pages (rally #436) |
+| 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF from the pages (rally #524), footnotes (rally #520), sections (rally #521) |
 | 11 Rarer formats | All of it | Nothing |
 | PDF | Nothing | The sandbox (rally #414) |
 | Other people's parts | Asking at first use, a record of where a part came from | Parts that draw: rally #411 and #412. Everything else: the sandbox (rally #414) |
@@ -782,7 +782,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.17 | Taken on 2026-12-24 (#979) | Nothing the steps wait for. The tree for screen readers (rally #399), for #967 | Whether a sheet can be changed, and a picture's file name, are now told to that tree when they change |
 | 0.18 | Taken on 2026-12-25 (#1000, #1004) | A very long line in a field, a label or a cell no longer ends the program (rally #504), the wheel over a table in a note (rally #505) | Little: cutting long texts where they are drawn went, and so did our own check of what a part gives a property |
 | 0.19 | Taken on 2026-12-25 (#980) | The sandbox (rally #414): PDF, other people's parts. What another thread tells the window is no longer lost on a Mac (rally #511) | Little: the package takes the sandbox's program along on Linux and Windows. The work is the process compartment (#911) |
-| 0.21 | Taken on 2026-12-25 | Pages in a text view, with headers and footers (rally #436), for pages in the word processor (#981); a scroll bar that goes by how high a text is (rally #467), which was to be 0.20: there is no such version. Footnotes are not in it (rally #520) | Nothing changed here. Showing .docx documents in pages is work of its own (#981) |
+| 0.21 | Taken on 2026-12-25 | Pages in a text view, with headers and footers (rally #436), for pages in the word processor (#981); a scroll bar that goes by how high a text is (rally #467), which was to be 0.20: there is no such version. Footnotes are not in it (rally #520) | .docx and .odt documents are shown in pages since 2026-12-25 (WORD-PROCESSOR.md, section 7). Printing them waits for rally #524 |
 | 0.22 | With 0.23 | Nothing the steps wait for. Tools for Claude Code (rally #441), for the Assistant (#969), which comes after pages and PDF | Not known before its design |
 | 0.23 | With 0.25 | A general picker, a window as one text, pictures decoded in a process of their own (rally #416, #446, #445) | Little |
 | 0.24 | With 0.25 | Nothing by itself: one editing core and one row viewport inside Rally (rally #469, #470) | Nothing known |

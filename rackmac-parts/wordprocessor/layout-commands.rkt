@@ -1,6 +1,6 @@
 #lang rackmac/part
-;; The Layout menu of a .docx document: paper, margins, breaks, headers and footers, and a signature block. All of it is done to the file (file.rkt), as nothing here
-;; shows pages. What is said of pages is for the sections that are selected, or the one that the caret is in.
+;; The Layout menu of a .docx document: paper, margins, breaks, headers and footers, and a signature block. All of it is done to the file (file.rkt), and the pages
+;; on the screen follow what the file says (rackmac-shell/word-pages.rkt). What is said of pages is for the sections that are selected, or the one that the caret is in.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "typing.rkt")
 (provide add-layout-commands!)
 

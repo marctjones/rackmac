@@ -25,9 +25,9 @@
 ;; ---- the text ---------------------------------------------------------------------------------------
 
 ;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
-;; names in its keys the view leaves them to the menu. Paste is left to the shell, which asks the document's kind first and then has the view do it.
+;; names in its keys the view leaves them to the menu. So is a page break, which a file has its own way to say. Paste is left to the shell, which asks the document's kind first and then has the view do it.
 (define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste))) (values key command)))
+  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste page-break))) (values key command)))
 (define moves '(left right up down page-up page-down word-back word-forward row-start row-end text-start text-end
                 caret-above caret-below select-next-match select-all-matches one-selection))
 (define deletions '(delete-back delete-forward delete-word-back delete-word-forward delete-to-row-start))
@@ -48,7 +48,7 @@
   (define forget-scroll! void)
   (define view
     (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (keymap-of p)
-               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
+               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:pages (pane-pages p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))
                                          (if (signal-ref finding?) (append its (list (signal-ref (signal-ref marks)))) its)))

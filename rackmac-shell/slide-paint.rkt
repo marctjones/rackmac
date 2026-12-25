@@ -1,10 +1,11 @@
 #lang racket/base
 ;; Draws a slide of rackmac-slides whose frames look as rackmac-pptx/main.rkt says, in points from the slide's top left.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/draw.rkt" draw-image! fill-path! fill-rect! gfx? gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient)
+         (only-in "../rally/rally/draw.rkt" call-with-clip call-with-opacity draw-image! fill-path! fill-rect! gfx? gfx-backing-scale gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient render-picture)
          "chart-paint.rkt"
-         (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows)
-         "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" "slide-text.rkt")
+         (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows text-block-content text-block?)
+         "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" (only-in "../rackmac-svg/main.rkt" matrix-at matrix-times shift scaling) (only-in "../rackmac-svg/values.rkt" turning)
+         "slide-text.rkt" "svg-pixels.rkt")
 (provide
  (contract-out
   ;; width, height: of the slide. picture-of: a name and how wide it is drawn, in points -> the picture, or #f. find: as for draw-set-text!. hints?: whether a placeholder
@@ -42,26 +43,90 @@
 
 (define (box-steps w h) (list '(move 0 0) (list 'line w 0) (list 'line w h) (list 'line 0 h) '(close)))
 (define sides '#(left top-left top top-right right bottom-right bottom bottom-left))
-(define (fill! g fill steps x y w h picture-of)
+(define (fill! g fill steps x y w h picture-of [turn #f])
   (cond
     [(or (not fill) (null? steps)) (void)]
     [(string? fill) (fill-path! g fill (path steps) x y)]
     [else
      (case (car fill)
        [(linear) (fill-path! g (linear-gradient (third fill) #:from (vector-ref sides (modulo (inexact->exact (round (/ (second fill) 45))) 8))) (path steps) x y)]
-       [(radial) (fill-path! g (radial-gradient (second fill)) (path steps) x y)]
-       [(picture) (draw-cropped! g (second fill) (third fill) x y w h picture-of)]
+       [(radial)
+        ;; as far as the corner that is farthest
+        (define middle (if (pair? (cddr fill)) (third fill) '(0.5 . 0.5)))
+        (define (far part long) (* long (max part (- 1 part))))
+        (define radius (/ (sqrt (+ (expt (far (car middle) w) 2) (expt (far (cdr middle) h) 2))) (max 1 w h)))
+        (fill-path! g (radial-gradient (second fill) #:center middle #:radius (max 0.01 radius)) (path steps) x y)]
+       [(picture) (draw-picture! g (second fill) (third fill) (if (pair? (cdddr fill)) (fourth fill) (hasheq)) steps turn x y w h picture-of)]
        [else (void)])]))
 
-(define (draw-cropped! g name crop x y w h picture-of)
+;; A picture in a box of w by h: the whole of it, or repeated, turned, and only where the outline is. Rally draws neither a turned picture nor one that an
+;; outline cuts (rally #491), so those two are done to pixels.
+(define (draw-picture! g name crop how steps turn x y w h picture-of)
+  (define (draw g x y)
+    (define opacity (hash-ref how 'opacity 1))
+    (define (its) (call-with-clip g x y w h (lambda () (if (hash-ref how 'tile #f) (draw-tiles! g name how x y w h picture-of) (draw-whole! g name crop how x y w h picture-of)))))
+    (if (< opacity 1) (call-with-opacity g opacity x y w h its) (its)))
+  (define box? (or (null? steps) (upright-box? steps w h)))
+  (cond
+    [(and (not turn) box?) (draw g x y)]
+    [else
+     (define m
+       (if turn
+           (matrix-times (shift (/ w 2) (/ h 2)) (matrix-times (turning (first turn)) (matrix-times (scaling (if (second turn) -1 1) (if (third turn) -1 1)) (shift (/ w -2) (/ h -2)))))
+           (shift 0 0)))
+     (define corners (moved-box m w h))
+     (define cover (if box? corners (box-of (append-map (lambda (s) (points-in (cdr s))) steps))))
+     (define-values (left top) (values (floor (max (first corners) (first cover))) (floor (max (second corners) (second cover)))))
+     (define-values (wide high) (values (whole-up (- (min (third corners) (third cover)) left)) (whole-up (- (min (fourth corners) (fourth cover)) top))))
+     (when (and (> wide 0) (> high 0))
+       (define scale (fineness g (max (* w h) (* wide high))))
+       (define level (render-picture (whole-up w) (whole-up h) #:scale scale (lambda (g) (draw g 0 0))))
+       (define turned (if (and (not turn) (= left 0) (= top 0) (= wide (whole-up w)) (= high (whole-up h))) level (turned-picture level m left top wide high scale)))
+       (define seen
+         (if box?
+             turned
+             (covered-picture turned (render-picture wide high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (fill-path! g "#ffffff" (path steps) (- left) (- top)))) #f)))
+       (draw-image! g seen (+ x left) (+ y top) #:size (cons wide high)))]))
+(define (points-in ns) (if (null? ns) '() (cons (list (car ns) (cadr ns)) (points-in (cddr ns)))))
+(define (box-of points) (list (apply min (map first points)) (apply min (map second points)) (apply max (map first points)) (apply max (map second points))))
+;; Left, top, right and bottom of a box of w by h that m moved.
+(define (moved-box m w h) (box-of (for*/list ([x (in-list (list 0 w))] [y (in-list (list 0 h))]) (call-with-values (lambda () (matrix-at m x y)) list))))
+(define (whole-up v) (inexact->exact (ceiling (- v 1e-6))))
+(define most-worked 4000000)          ; pixels that are worked out one by one
+(define (fineness g area) (min (gfx-backing-scale g) (sqrt (/ most-worked (max 1 area)))))
+(define (upright-box? steps w h)
+  (and (= (length steps) 5)
+       (for/and ([s (in-list steps)] [b (in-list (box-steps w h))]) (and (eq? (car s) (car b)) (andmap (lambda (p q) (< (abs (- p q)) 0.01)) (cdr s) (cdr b))))))
+
+(define (draw-whole! g name crop how x y w h picture-of)
   (define-values (left top right bottom) (if crop (apply values (map (lambda (v) (max 0 (min 0.99 v))) crop)) (values 0 0 0 0)))
   (define-values (wide high) (values (max 0.01 (- 1 left right)) (max 0.01 (- 1 top bottom))))
-  (define p (picture-of name (/ w wide)))
+  (define-values (l t r b) (apply values (hash-ref how 'into '(0 0 0 0))))
+  (define-values (to-w to-h) (values (* w (max 0.01 (- 1 l r))) (* h (max 0.01 (- 1 t b)))))
+  (define p (colored (picture-of name (/ to-w wide)) how))
   (cond
     [(not p) (fill-rect! g "#14000000" x y w h)]
     [else
      (define-values (pw ph) (picture-size p))
-     (draw-image! g p x y #:part (list (* left pw) (* top ph) (* wide pw) (* high ph)) #:size (cons w h))]))
+     (draw-image! g p (+ x (* l w)) (+ y (* t h)) #:part (list (* left pw) (* top ph) (* wide pw) (* high ph)) #:size (cons to-w to-h))]))
+
+(define most-tiles 20000)
+(define (draw-tiles! g name how x y w h picture-of)
+  (define-values (move-x move-y wide high align) (apply values (hash-ref how 'tile)))
+  ;; whole pixels, or a thin line would show between two
+  (define scale (gfx-backing-scale g))
+  (define (pixels v) (/ (max 1 (round (* v scale))) scale))
+  (define-values (tw th) (values (pixels wide) (pixels high)))
+  (define p (and (<= (* (+ 2 (/ w tw)) (+ 2 (/ h th))) most-tiles) (colored (picture-of name wide) how)))
+  (define (first-one at move one room) (+ move (case at [(before) 0] [(after) (- room one)] [else (/ (- room one) 2)])))
+  (define (start v one) (- v (* one (ceiling (/ v one)))))
+  (cond
+    [(not p) (fill-rect! g "#14000000" x y w h)]
+    [else
+     (define left (start (first-one (cond [(regexp-match? #rx"l" align) 'before] [(regexp-match? #rx"r$" align) 'after] [else 'middle]) move-x tw w) tw))
+     (define top (start (first-one (cond [(regexp-match? #rx"^t" align) 'before] [(regexp-match? #rx"^b" align) 'after] [else 'middle]) move-y th h) th))
+     (for* ([ty (in-range top h th)] [tx (in-range left w tw)]) (draw-image! g p (+ x tx) (+ y ty) #:size (cons tw th)))]))
+(define (colored p how) (let ([two (and p (hash-ref how 'colors #f))]) (if two (toned-picture p (first two) (second two)) p)))
 
 (define (dashes-of name)
   (case name
@@ -84,8 +149,8 @@
     [(its 'instead) (paint-instead! g (its 'instead) x y w h)]
     [(eq? (frame-kind f) 'table) (paint-table! g (first (flow-doc-blocks (frame-content f))) x y find)]
     [else
-     (fill! g (its 'fill) steps x y w h picture-of)
-     (when (eq? (frame-kind f) 'image) (draw-cropped! g (frame-content f) (its 'crop) x y w h picture-of))
+     (fill! g (its 'fill) steps x y w h picture-of (its 'turn))
+     (when (eq? (frame-kind f) 'image) (draw-picture! g (frame-content f) (its 'crop) (its 'how (hasheq)) steps (its 'turn) x y w h picture-of))
      (line! g (its 'line) steps x y)
      (when (and (text-frame? f) (its 'text-box)) (paint-text! g (flow-doc-blocks (frame-content f)) attrs x y find))]))
 
@@ -107,15 +172,34 @@
   (define-values (bx by bw bh) (apply values (hash-ref attrs 'text-box)))
   (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
   (define room (and (hash-ref attrs 'wrap? #t) bw))
-  (define (set-at part) (set-blocks blocks #:room room #:size (* part (vector-ref fit 0)) #:less (vector-ref fit 1)))
+  ;; lines without words at the end may hang out, so they make nothing smaller
+  (define with-words (let ([its (dropf-right blocks (lambda (b) (and (text-block? b) (null? (text-block-content b)))))]) (if (null? its) blocks its)))
+  (define (set-at part [blocks with-words]) (set-blocks blocks #:room room #:size (* part (vector-ref fit 0)) #:less (vector-ref fit 1)))
   ;; another computer's fonts may be wider than those that PowerPoint made it fit with. A box that grows with its words is not as high as PowerPoint will
   ;; make it when they were typed here.
   (define least (if (eq? (vector-ref fit 2) 'grows) 0.9 smallest))
   (define t
     (let smaller ([part 1.0] [t (set-at 1.0)])
-      (if (and (vector-ref fit 2) (> (set-text-height t) (* 1.02 bh)) (> part least)) (let ([next (* 0.95 part)]) (smaller next (set-at next))) t)))
+      (cond [(and (vector-ref fit 2) (> (set-text-height t) (* 1.02 bh)) (> part least)) (let ([next (* 0.95 part)]) (smaller next (set-at next)))]
+            [(eq? with-words blocks) t]
+            [else (set-at part blocks)])))
   (define free (- bh (set-text-height t)))
-  (draw-set-text! g t (+ x bx) (+ y by (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0])) bw #:find find))
+  (define down (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0]))
+  (define turn (hash-ref attrs 'text-turn #f))
+  (cond
+    [(not turn) (draw-set-text! g t (+ x bx) (+ y by down) bw #:find find)]
+    [else
+     ;; written level on a picture, whose pixels are turned round the middle of the room (rally #491)
+     (define beside (+ 2 (max 0 (- (set-text-width t) bw))))
+     (define-values (wide high) (values (whole-up (min 4000 (+ bw (* 2 beside)))) (whole-up (min 4000 (+ 4 (set-text-height t))))))
+     (define scale (fineness g (* wide high)))
+     (define level (render-picture wide high #:scale scale (lambda (g) (gfx-set-smoothing! g 'smoothed) (draw-set-text! g t beside 2 bw #:find find))))
+     (define-values (cx cy) (values (+ bx (/ bw 2)) (+ by (/ bh 2))))
+     (define m (matrix-times (shift cx cy) (matrix-times (turning turn) (shift (- 0 (/ bw 2) beside) (- down (/ bh 2) 2)))))
+     (define corners (moved-box m wide high))
+     (define-values (left top) (values (floor (first corners)) (floor (second corners))))
+     (define-values (w h) (values (whole-up (- (third corners) left)) (whole-up (- (fourth corners) top))))
+     (draw-image! g (turned-picture level m left top w h scale) (+ x left) (+ y top) #:size (cons w h))]))
 
 ;; ---- tables -----------------------------------------------------------------------------------------
 

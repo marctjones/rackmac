@@ -24,6 +24,7 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
+  [kind-for (-> path? document-kind?)]                      ; by the file's name; text when no kind has it
   [named-kind? (-> path? boolean?)]                         ; whether a file with this name is of a kind that Rackmac shows, other than plain text
   ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
   ;; which they are told.

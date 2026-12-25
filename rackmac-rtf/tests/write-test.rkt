@@ -1,6 +1,6 @@
 #lang racket/base
 ;; RTF files that are changed in the .docx document made of them and written back (rackmac-rtf/from-word.rkt).
-(require racket/file racket/list racket/runtime-path racket/string rackunit "../../rackmac-docx/made-of.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/sections.rkt" page page-width page-left) "../main.rkt" "editing.rkt")
+(require file/sha1 net/base64 racket/file racket/list racket/runtime-path racket/string rackunit "../../rackmac-docx/made-of.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/sections.rkt" page page-width page-left) "../main.rkt" (only-in "../words.rkt" scope-of) "editing.rkt")
 (define-runtime-path data "data")
 (define (sample name) (file->bytes (build-path data name)))
 (define me '("Me" "2026-02-02T03:04:00Z"))
@@ -125,3 +125,43 @@
   (check-false (word-original alone))
   (check-true (string-contains? (word-text-string (docx->text (open-docx alone))) "bold"))
   (refused #rx"was not read from" (lambda () (word->rtf alone))))
+
+;; Words with capitals in them are of the row too, and what is said of the file is of no paragraph: neither may come before a letter that is typed.
+(test-case "a new row says how wide it is as the one that it is like, once, and none of that is said of its letters"
+  (define widths "\\ts11\\trftsWidth3\\trwWidth6000\\trftsWidthB3\\trftsWidthA3\\trwWidthA400")
+  (define row (string-append "\\trowd\\trgaph108" widths "\\clNoWrap\\clftsWidth3\\clwWidth3000\\cellx3000\\clftsWidth3\\clwWidth3000\\cellx6000\\pard\\plain\\intbl a\\cell b\\cell\\row"))
+  (define b (string->bytes/latin-1 (string-append "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\jcompress\\grfdocevents0\\deflang1033" row "\\pard\\plain end\\par}")))
+  ;; a row like the first below it, with x and y in its cells
+  (define (with-row t)
+    (define (row-of s) (and (eq? (third s) 'word-row) (fourth s)))
+    (define its (findf row-of (word-text-settings t)))
+    (define at (second its))
+    ((lambda (t) (word-text (word-text-string t)
+                            (append (list (list (+ at 1) (+ at 2) 'ends 'cell) (list (+ at 3) (+ at 4) 'ends 'cell) (list (+ at 4) (+ at 5) 'ends 'row)
+                                          (list (+ at 1) (+ at 2) 'word-paragraph "cell-1") (list (+ at 3) (+ at 4) 'word-paragraph "cell-2")
+                                          (list (+ at 4) (+ at 5) 'word-row (append (take (row-of its) 2) '(new))))
+                                    (word-text-settings t))))
+     (word-text (string-append (substring (word-text-string t) 0 at) "x\ny\n\n" (substring (word-text-string t) at))
+                (for/list ([s (in-list (word-text-settings t))])
+                  (define (moved n) (if (or (> n at) (and (= n at) (>= (first s) at))) (+ n 5) n))
+                  (list* (moved (first s)) (moved (second s)) (cddr s))))))
+  (define new (bytes->string/latin-1 (edited b with-row)))
+  (define (times rx) (length (regexp-match* rx new)))
+  (check-equal? (times #rx"[\\]trowd") (times #rx"[\\]trwWidth6000") new)
+  (check-equal? (times #rx"[\\]trowd") (times #rx"[\\]trwWidthA400") new)
+  (check-equal? (times #rx"[\\]clwWidth") (times #rx"[\\]cellx") new)
+  (check-equal? (times #rx"[\\]clNoWrap") (times #rx"[\\]trowd"))
+  (check-equal? (times #rx"[\\]jcompress") 1)
+  (check-true (> (times #rx"[\\]trowd") 1)))
+
+(test-case "what words are about: rows with capitals, table styles, and the document"
+  (for ([w (in-list '(trwWidth trwWidthA trwWidthB trftsWidth trftsWidthA clwWidth clftsWidth clFitText clNoWrap ts tsbrdrh tscellwidthfts tsvertalt tdfrmtxtLeft))]) (check-equal? (cons w (scope-of w)) (cons w 'row)))
+  (for ([w (in-list '(jcompress grfdocevents truncex transmf themelang))]) (check-equal? (cons w (scope-of w)) (cons w 'document)))
+  (for ([w (in-list '(b fs insrsid lang tsomething))]) (check-equal? (cons w (scope-of w)) (cons w 'letters))))
+
+(define red          ; a picture that a person can see: 20 by 10 pixels
+  (base64-decode #"iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAIAAAA7N+mxAAAAFUlEQVR42mO4oKBANmIY1TyqmRACAMc11IEgBcJdAAAAAElFTkSuQmCC"))
+(test-case "a new picture has its own bytes in the file and is as large as it was put there"
+  (define b (through rich (lambda (d) (with-picture d (after "Some") red '(20 . 10) "A red one" #f))))
+  (has? b "\\pngblip" "\\picwgoal300" "\\pichgoal150")
+  (check-true (string-contains? (regexp-replace* #px"\\s" (string-downcase (bytes->string/latin-1 b)) "") (bytes->hex-string red))))

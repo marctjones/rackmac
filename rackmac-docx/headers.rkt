@@ -10,7 +10,9 @@
 (define type/c (or/c 'default 'first 'even))
 (provide (contract-out
           ;; type: which pages it is on: the first one of its section, the even ones, or all others. here?: whether its section says it itself. words: as above.
-          [struct story ([kind kind/c] [type type/c] [here? boolean?] [words string?])]
+          ;; lines: how it looks, for whoever draws it: of each line what stands at the left, in the middle and at the right, a list each of (cons what bold?). what: words,
+          ;; or 'page or 'pages. The cells of a table's row stand beside each other so too.
+          [struct story ([kind kind/c] [type type/c] [here? boolean?] [words string?] [lines (listof (list/c list? list? list?))])]
           ;; Of each section those that show, and whether its first page has its own.
           [docx-stories (-> docx? (listof (cons/c boolean? (listof story?))))]
           [docx-even-pages? (-> docx? boolean?)]         ; whether even pages have their own
@@ -31,7 +33,7 @@
           ;; As sections.rkt has them, and what stands in the middle and at the right of a header or footer goes with the margins.
           [with-pages (-> docx? (listof exact-nonnegative-integer?) (-> page? page?) docx?)]
           [without-section-break (-> docx? exact-nonnegative-integer? docx?)]))
-(struct story (kind type here? words) #:transparent)
+(struct story (kind type here? words lines) #:transparent)
 
 (define (cannot why) (raise-user-error why))
 (define (item name value) (x name (list (cons 'w:val value)) '()))
@@ -55,14 +57,14 @@
   (define elements (section-elements d))
   (define read (make-hash))
   (define (words-of id)
-    (hash-ref! read id (lambda () (let ([name (part-named d id)]) (and name (words-in (lines-in d (blocks-of d name))))))))
+    (hash-ref! read id (lambda () (let ([name (part-named d id)]) (and name (let ([lines (lines-in d (blocks-of d name))]) (cons (words-in lines) (lines-shown lines))))))))
   (for/list ([e (in-list elements)] [references (in-list (references-in-effect elements))])
     (define own (own-references e))
     (cons (on? (x-kid e 'w:titlePg))
           (for*/list ([kind (in-list '(header footer))] [type (in-list (types-of d e))]
                       [id (in-value (hash-ref references (key-of kind type) #f))] #:when id
-                      [words (in-value (words-of id))] #:when words)
-            (story kind type (hash-has-key? own (key-of kind type)) words)))))
+                      [its (in-value (words-of id))] #:when its)
+            (story kind type (hash-has-key? own (key-of kind type)) (car its) (cdr its))))))
 
 ;; ---- as lines ---------------------------------------------------------------------------------------------
 
@@ -73,16 +75,17 @@
   (read-story-blocks (opened (x-kids (xdoc-root (package-xdoc (docx-pkg d) name)))) (string-append name ":")))
 
 ;; what: a letter, or the name of what stands there. from, to: where it is in its paragraph.
-;; bold?: #f too for what has no letters.
-(struct token (what from to bold?) #:transparent)
+;; bold?: #f too for what has no letters. shown: what a field showed last.
+(struct token (what from to bold? shown) #:transparent)
 (define (has-letters? what) (not (memq what '(tab right break picture object line cell))))
 ;; 'right: the one tab of a line that has a place at the right alone, as a line without a middle is written. It is "{tab}{tab}" for the person all the same.
 (define (tab? what) (memq what '(tab right)))
 (define (paired? whats) (let ([after (memq 'tab whats)]) (and after (pair? (rest after)) (eq? (second after) 'tab) (not (memq 'tab (cddr after))))))
 (define (with-right whats) (cond [(null? whats) '()] [(eq? (first whats) 'tab) (cons 'right (cddr whats))] [else (cons (first whats) (with-right (rest whats)))]))
 (define (as-typed whats) (append-map (lambda (w) (if (eq? w 'right) '(tab tab) (list w))) whats))
-;; id: the paragraph, or #f for one that cannot be changed. in-cell?: whether it is the last one of a cell.
-(struct story-line (id tokens in-cell?) #:transparent)
+;; id: the paragraph, or #f for one that cannot be changed. in-cell?: whether it is the last one of a cell. align: as text.rkt says it. ends: what its break ends in a
+;; table; row-ends?: whether its row ends with it.
+(struct story-line (id tokens in-cell? align ends row-ends?) #:transparent)
 
 (define (lines-in d blocks)
   (define t (if (null? (filter (lambda (b) (or (para? b) (tbl? b))) blocks)) #f (docx->text (docx-with-body d blocks))))
@@ -94,11 +97,11 @@
     (for ([p (in-list (word-text-settings t))])
       (when (eq? (third p) 'bold) (for ([i (in-range (first p) (second p))]) (hash-set! bold i #t)))
       (when (eq? (third p) 'word-field) (hash-set! ranges (first p) (cons (fourth p) (second p))))
-      (when (memq (third p) '(word-paragraph word-break word-object word-tabs ends))
+      (when (memq (third p) '(word-paragraph word-break word-object word-tabs align ends))
         (for ([i (in-range (first p) (second p))]) (hash-update! said i (lambda (h) (hash-set h (third p) (fourth p))) (hasheq))))))
   (define (at i key) (hash-ref (hash-ref said i (hasheq)) key #f))
   (let loop ([i 0] [from 0] [tokens '()] [lines '()])
-    (define (one! what to) (loop to from (cons (token what (- i from) (- to from) (and (has-letters? what) (hash-ref bold i #f))) tokens) lines))
+    (define (one! what to) (loop to from (cons (token what (- i from) (- to from) (and (has-letters? what) (hash-ref bold i #f)) (substring s i to)) tokens) lines))
     (cond
       [(>= i (string-length s)) (reverse lines)]
       [(hash-ref ranges i #f) => (lambda (field) (one! (field-name (car field)) (cdr field)))]
@@ -111,8 +114,9 @@
          [(char=? c #\page) (one! 'break (add1 i))]
          [(not (char=? c #\newline)) (one! c (add1 i))]
          ;; those of rows and of the table itself are no paragraphs
-         [(memq (at i 'ends) '(row table)) (loop (add1 i) (add1 i) '() lines)]
-         [else (loop (add1 i) (add1 i) '() (cons (story-line (at i 'word-paragraph) (reverse (if (at i 'ends) tokens (right-told tokens (or (at i 'word-tabs) '())))) (eq? (at i 'ends) 'cell)) lines))])])))
+         [(memq (at i 'ends) '(row table))
+          (loop (add1 i) (add1 i) '() (if (and (pair? lines) (eq? (at i 'ends) 'row)) (cons (struct-copy story-line (first lines) [row-ends? #t]) (rest lines)) lines))]
+         [else (loop (add1 i) (add1 i) '() (cons (story-line (at i 'word-paragraph) (reverse (if (at i 'ends) tokens (right-told tokens (or (at i 'word-tabs) '())))) (eq? (at i 'ends) 'cell) (at i 'align) (at i 'ends) #f) lines))])])))
 (define (right-told tokens stops)
   (define tabs (filter (lambda (t) (eq? (token-what t) 'tab)) tokens))
   (if (and (= (length tabs) 1) (equal? (map first stops) '("right")))
@@ -124,7 +128,7 @@
 
 (define (name-of what) (cond [(char? what) (string what)] [(eq? what 'right) "{tab}{tab}"] [else (format "{~a}" what)]))
 (define (words-in lines)
-  (define end-of-line (lambda (l) (token (if (story-line-in-cell? l) 'cell 'line) 0 0 #f)))
+  (define end-of-line (lambda (l) (token (if (story-line-in-cell? l) 'cell 'line) 0 0 #f "")))
   (define all (append* (for/list ([l (in-list lines)]) (append (story-line-tokens l) (list (end-of-line l))))))
   (define-values (names _bold?)
     (for/fold ([names '()] [now #f]) ([t (in-list (if (and (pair? all) (eq? (token-what (last all)) 'line)) (drop-right all 1) all))])
@@ -133,6 +137,55 @@
       (define-values (between before) (splitf-at names (lambda (n) (member n '("{tab}" "{tab}{tab}" "{break}" "{picture}" "{object}" "{line}" "{cell}")))))
       (values (cons (name-of (token-what t)) (cond [(not turns?) names] [now (append between (cons "{plain}" before))] [else (cons "{bold}" names)])) (if turns? (not now) now))))
   (string->immutable-string (string-append* (reverse names))))
+
+;; ---- as they look
+
+;; As the contract of `story` says. A line's first tab goes to the middle and its second to the right, as those of Word's own headers do.
+(define (lines-shown lines)
+  (cond
+    [(null? lines) '()]
+    [(story-line-ends (first lines))
+     (define-values (row others)
+       (let ([before (length (takef lines (lambda (l) (not (story-line-row-ends? l)))))]) (split-at lines (min (length lines) (add1 before)))))
+     (append (row-shown row) (lines-shown others))]
+    [else (append (map (zones-of (story-line-align (first lines))) (broken (story-line-tokens (first lines)))) (lines-shown (rest lines)))]))
+;; At each line break inside a paragraph
+(define (broken tokens) (split-by (lambda (t) (eq? (token-what t) 'break)) tokens))
+(define (split-by here? tokens)
+  (define-values (one others) (splitf-at tokens (lambda (t) (not (here? t)))))
+  (if (null? others) (list one) (cons one (split-by here? (rest others)))))
+(define ((zones-of align) tokens)
+  (define parts (map stretches-shown (split-by (lambda (t) (tab? (token-what t))) tokens)))
+  (define right? (ormap (lambda (t) (eq? (token-what t) 'right)) tokens))
+  (cond
+    [(null? (rest parts)) (case align [(center) (list '() (first parts) '())] [(end) (list '() '() (first parts))] [else (list (first parts) '() '())])]
+    [right? (list (first parts) '() (append* (rest parts)))]
+    [else (list (first parts) (second parts) (append* (add-between (cddr parts) '((" " . #f)))))]))
+(define (row-shown row)
+  (define cells
+    (let loop ([row row])
+      (cond [(null? row) '()]
+            [else (define-values (its others) (splitf-at row (lambda (l) (not (story-line-in-cell? l)))))
+                  (cons (append* (map (lambda (l) (broken (story-line-tokens l))) (append its (if (pair? others) (list (first others)) '()))))
+                        (if (pair? others) (loop (rest others)) '()))])))
+  (define high (apply max 0 (map length cells)))
+  (for/list ([i (in-range high)])
+    (define these (for/list ([c (in-list cells)]) (if (< i (length c)) (stretches-shown (list-ref c i)) '())))
+    (cond [(null? (rest these)) ((zones-of (story-line-align (first row))) (let ([c (first cells)]) (list-ref c i)))]
+          [else (list (first these) (append* (add-between (filter pair? (drop-right (rest these) 1)) '((" " . #f)))) (last these))])))
+;; Letters that stand together and are all bold, or none, are one. A text box or a drawing, which often is only a line or a mark behind the text, is left out.
+(define (stretches-shown tokens)
+  (define (what-of t)
+    (define what (token-what t))
+    (cond [(char? what) (string what)] [(eq? what 'page) 'page] [(memq what '(pages sectionpages)) 'pages] [(eq? what 'picture) "[picture]"] [(eq? what 'object) ""]
+          [(tab? what) " "] [else (regexp-replace* #px"[[:cntrl:]]+" (token-shown t) " ")]))
+  (reverse
+   (for/fold ([done '()]) ([t (in-list tokens)])
+     (define what (what-of t))
+     (define bold? (and (token-bold? t) #t))
+     (if (equal? what "") done (if (and (string? what) (pair? done) (string? (car (first done))) (eq? (cdr (first done)) bold?))
+         (cons (cons (string->immutable-string (string-append (car (first done)) what)) bold?) (rest done))
+         (cons (cons (if (string? what) (string->immutable-string what) what) bold?) done))))))
 
 ;; What was typed: (cons what bold?) for each letter and name. known: names that mean something here.
 (define (typed-items words known)
