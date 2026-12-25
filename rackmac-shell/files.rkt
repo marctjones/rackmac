@@ -158,7 +158,12 @@
   (define record (view-record w view))
   (define path (and record (document-record-source record)))
   (define kind (and path (kind-for path)))
-  (and kind (source-of kind) (if (eq? (document-kind-name kind) (document-record-kind record)) 'page 'source)))
+  (cond [(not kind) #f]
+        [(source-of kind) (if (eq? (document-kind-name kind) (document-record-kind record)) 'page 'source)]
+        ;; one that is known by what is in it
+        [(source-of (kind-named (document-record-kind record))) 'page]
+        [(and (source-chosen? w view) (pair? (could-be-in path))) 'source]
+        [else #f]))
 
 ;; An ending can belong to files of quite another sort: .key is Keynote's, and that of private keys, which are text.
 (define-registry-kind text-instead
@@ -167,9 +172,22 @@
 (define (kind-of-content kind bytes)
   (or (and (words? bytes) (for/first ([e (in-list (registry-entries 'text-instead))] #:when (eq? (entry-key e) (document-kind-name kind))) (kind-named (entry-value e)))) kind))
 
+;; And an ending such as .json says only how a file is written. What it is, some words in it say.
+(define-registry-kind kind-by-words
+  #:key symbol? #:value (lambda (v) (and (pair? v) (pair? (cdr v)) (null? (cddr v)) (string? (car v)) (or (byte-regexp? (cadr v)) (byte-pregexp? (cadr v)))))
+  #:doc "For a kind of document whose files have the ending of any text file: a pattern of their names and a regular expression for bytes, which finds what only they have in them. What cannot be read as that kind opens as text.")
+(define (could-be-in path) (filter (lambda (e) (names? (list (car (entry-value e))) path)) (registry-entries 'kind-by-words)))
+(define (kind-by-its-words path bytes)
+  (for/first ([e (in-list (could-be-in path))] #:when (regexp-match? (cadr (entry-value e)) bytes)) (kind-named (entry-key e))))
+
+(define (read-content view path) (content-of (kind-in view path) (read-file path) path #:as-text? (source-chosen? (current-workspace) view)))
+(define (content-of named bytes path #:as-text? [as-text? #f])
+  (define by-words (and (eq? named text-kind) (not as-text?) (kind-by-its-words path bytes)))
+  (or (and by-words
+           (with-handlers ([exn:fail? (lambda (e) (tell! (string-append "\u201C~a\u201D is shown as text. " (regexp-replace* #rx"~" (exn-message e) "~~")) path) #f)]) (content-as by-words bytes path)))
+      (content-as named bytes path)))
 ;; A file that the kind cannot give back as it was, such as a picture opened as text, is not opened: saving it would destroy it.
-(define (read-content view path) (content-of (kind-in view path) (read-file path) path))
-(define (content-of named bytes path)
+(define (content-as named bytes path)
   (define kind (kind-of-content named bytes))
   (define recoded (and (utf-8-files? kind) (not (bytes-utf-8-length bytes)) (not (says-other-encoding? bytes path)) (old-text->utf-8 bytes)))
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
