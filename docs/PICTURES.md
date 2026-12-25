@@ -20,7 +20,7 @@ A `.png`, `.jpg`, `.gif`, `.bmp` or `.svg` opens as a document that shows the pi
 2. **Halves of the picture are kept beside it.** Rally draws a picture smaller by looking at a few pixels for each one it draws, so a large photo in a small pane would look rough. The half nearest above the size it shows
    at is drawn. They take a third more memory.
 3. **The element is Rackmac's own**, `picture-view` in `rackmac-shell/pictures.rkt`, offered to parts as `rackmac/pictures`. A canvas of Rally's that hears the pointer also takes the right click, and then the document's menu would not open.
-   It is the one shared element that #746 asks for; notes, Word files and slides can use it.
+   It is the one shared element that #746 asks for; notes, .docx files and slides can use it.
 4. **What can be seen through is on white**, as on paper, in a dark window too.
 5. **File names are compared without regard to large and small letters**, for every kind of document. Before, `IMG_1.JPG` or `Budget.XLSX` opened as text.
 
@@ -47,7 +47,7 @@ they move its right and lower side. Enter keeps what is inside, and Escape leave
 
 1. **A document keeps one change, and no pixels:** what is left of the file's picture, how many quarter turns, and which size then. Each picture that shows, and the one that is saved, is made
    from the file's pixels with it. So ten changes cost no more quality than one, and Undo back to the start saves the very bytes that were opened.
-2. **The file is written only by Save**, in the format it has inside, whatever its name says. The file as it was is kept first, once for each content, in the folder `originals` of Rackmac's own data (`keep-original!` in `rackmac-shell/files.rkt`).
+2. **The file is written only by Save**, in the format it has inside, whatever its name says. What the file was before Rackmac first wrote it is kept for good among its earlier versions (`keep-original!` in `rackmac-shell/versions.rkt`; PRODUCT.md, "earlier versions").
 3. **GIF and BMP can only be looked at**, since Rally 0.11 writes neither. The menu's commands are dim there. In an SVG drawing the things in it are changed instead ([SVG.md](SVG.md), section 5).
 4. **What a changed file loses.** A JPEG is compressed again, at Skia's quality 90, a turn too. What else the file said is left out: a photo's date, camera and place, and the movement of a moving PNG. A PNG is written with 8 bits for each colour, also one that had 16 or a palette.
    What it says of its colours stays (`rackmac-shell/picture-colors.rkt`), or a phone's photo would come out paler.

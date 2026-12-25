@@ -1,4 +1,4 @@
-# The simple Word editor: how it is built, and in which steps
+# The simple word processor: how it is built, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11 (rackmac `eeaba22`). What is decided is in [DECISIONS.md](DECISIONS.md), entries 19, 20 and 25, and in
 [FORMATS.md](FORMATS.md). The choices below are Claude's, made while reading the code; Marc can overrule any of them. **Nothing here is tested or measured yet** (section 6).
@@ -12,7 +12,7 @@ numbers and page breaks as pages belong to the fuller editor (#956). What cannot
 ## 2. The choices
 
 **1. The value is an ordinary rich text, and the file it came from is kept beside it.** The pane, Find, the status line, the session and undo all ask for a
-rich text (`document?`), so a Word document is one. The bytes of the package cannot be in it: a change gives a plain rich text again and would drop them. So
+rich text (`document?`), so a .docx document is one. The bytes of the package cannot be in it: a change gives a plain rich text again and would drop them. So
 the record of an open document gets one more field, `origin`: what decoding gave besides the value. No change touches it. `write-record!` in
 `rackmac-shell/files.rkt` has the whole record, so saving, the copies of unsaved work and recovery can all hand it to `encode`.
 
@@ -23,7 +23,7 @@ the record of an open document gets one more field, `origin`: what decoding gave
 **2. `rackmac-docx` stays a library of its own.** Its new module `text.rkt` takes an opened file to a string and a list of `(from to key value)`, and
 requires nothing of Rally. Every value is plain data, which `rackmac/text` demands: no XML structs in properties, only strings, numbers, symbols and lists.
 
-**3. The kind comes from a part, `rackmac-parts/word`.** Two doors are missing today:
+**3. The kind comes from a part, `rackmac-parts/wordprocessor`.** Two doors are missing today:
 
 - `make-text-kind` takes `#:decode` and `#:encode` for kinds whose value is a rich text and whose file is something else.
   They run as the part, with the ten seconds and the 256 MiB that loading has. Whether that is enough for a long contract is to be measured.
@@ -32,7 +32,7 @@ requires nothing of Rally. Every value is plain data, which `rackmac/text` deman
 **4. An unedited file is written back byte for byte.** The zip would be written anew otherwise (#798). The origin is the bytes as read and the value they gave, and the kernel
 compares: when text and properties are still equal to that, the bytes are the answer, and the part is not asked (`rackmac-kernel/private/document-files.rkt`). So `encode` only ever gets a document that differs, with the bytes of its file.
 
-**5. What cannot be saved cannot be typed.** A `change-filter` in the kind's scope (`rackmac-parts/word/typing.rkt`) sees every change before it is made. It gives new text the look of the
+**5. What cannot be saved cannot be typed.** A `change-filter` in the kind's scope (`rackmac-parts/wordprocessor/typing.rkt`) sees every change before it is made. It gives new text the look of the
 text round it, and leaves as they are: the breaks of tables, which only the Table menu changes, content controls, tables in cells, parts of fields, and all of a document that is signed, restricted or set to track changes (until step 6).
 
 **5a. A save changes the file's own paragraphs** (`rackmac-docx/write.rkt`). The text is compared with what the file gives when it is read, and only the difference is done, to the XML that is there. So
@@ -81,7 +81,7 @@ Each is merged by itself. The app stays usable after each.
 | 2 | `origin`, the two doors, and the part with its look | **Opens a memo or contract and reads it formatted**: styles, fonts, lists, clause numbers, alignment, links, tables, tracked changes in colour. Find and the outline work. It cannot be edited, and says so |
 | 3 | Pictures, comments beside the text, notes' words, shading and borders where Rally can draw them | The same files look close to Word |
 | 4 | Typing and Save: a changed paragraph is written new, every other as it was; bold, italic, underline, styles, headings, alignment, lists; numbers follow | **Writes and saves a memo** |
-| 5 | Links, find and replace across formatting, spacing, a new Word document | |
+| 5 | Links, find and replace across formatting, spacing, a new .docx document | |
 | 6 | Tables edited (#451), then comments answered (#499), then tracked changes made and answered (#497) | |
 
 ## 5. What Rally 0.11 does not draw
@@ -91,11 +91,11 @@ do not grow with the text's size when it is zoomed. The first three are left out
 
 ## 6. Where the work stands
 
-**Steps 1 to 5 are in `develop` and tested** (2026-12-24): the tests of `rackmac-docx`, and `rackmac-shell/tests/word-test.rkt`, which opens, edits and saves made-up files in
+**Steps 1 to 5 are in `develop` and tested** (2026-12-24): the tests of `rackmac-docx`, and `rackmac-shell/tests/wordprocessor-test.rkt`, which opens, edits and saves made-up files in
 the app without a window and compares each saved file with the screen. Nobody has looked at one in the window or opened a saved one in Word yet.
 
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
-- Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/word`.
+- Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/wordprocessor`.
 - Step 3: pictures (PNG, JPEG, GIF and BMP; others are named), shaded paragraphs, and the panel Comments (`rackmac-shell/comments.rkt`) with comments and footnotes. A part gives them as
   `text-notes`, for any kind of document. Borders round paragraphs wait for Rally (rally#477). One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
@@ -103,11 +103,11 @@ the app without a window and compares each saved file with the screen. Nobody ha
   the thread that writes the copies of unsaved work too. For a long file that is to be measured.
 - Step 4, second half: Normal Text, Title and three levels of headings, bulleted and numbered lists with their levels, and numbers counted anew after each change
   (`rackmac-docx/looks.rkt`, `paragraphs.rkt` in the part). A style or list that the file lacks is put in it at the save. Enter after a heading gives the style that the heading asks for next.
-- Until Save is tested, the file as it was read is kept in the folder `originals` of Rackmac's own data before a changed one is written over it, once for each content
-  (`keep-original!` in `rackmac-shell/files.rkt`). It is to be taken out for Word after the tests; pictures keep it (PICTURES.md). Nothing is saved when the copy cannot be made.
+- What a .docx was before Rackmac first wrote it is kept for good among its earlier versions (`keep-original!` in `rackmac-shell/versions.rkt`; PRODUCT.md, "earlier versions"), unless its versions are off. After the tests of Save
+  it can become a version like the others; pictures keep it (PICTURES.md). Nothing is saved when it cannot be kept.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
-  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New Word Document in the File menu (`rackmac-shell/window.rkt`) makes one with
+  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New .docx Document in the File menu (`rackmac-shell/window.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
   for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. Where a merged cell is in the way the command says so and does nothing. Not
@@ -147,7 +147,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   address of a link, and parts that nothing leads to, such as a picture. With any change the picture of the first page and the list of headings that Word keeps among the properties go
   too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
 - The menu Layout: page breaks, section breaks, paper, margins, upright or on its side, headers and footers, page numbers in the footer, another first page, and a
-  signature block (`rackmac-docx/sections.rkt`, `headers.rkt`, `signatures.rkt`; `rackmac-parts/word/layout-commands.rkt`). All of it is done to the file, as with footnotes.
+  signature block (`rackmac-docx/sections.rkt`, `headers.rkt`, `signatures.rkt`; `rackmac-parts/wordprocessor/layout-commands.rkt`). All of it is done to the file, as with footnotes.
   - A section's pages are said in the last paragraph of it, and the text shows a mark there (`word-section`). Typing and deleting never take that paragraph's break away, as the paper
     and the headers of the section would go with it: Remove Section Break does. Then the section before the break keeps its pages, where Word keeps those of the one behind it.
   - A header or footer is asked for as one line: `{line}` between two paragraphs, `{cell}` where a cell of a table ends, `{tab}`, and `{page}` and `{pages}` for the numbers. What else is in

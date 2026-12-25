@@ -5,11 +5,11 @@ Templates of Word and PowerPoint (`.dot`, `.pot`) are left out: files with these
 
 ## Word: what a person sees
 
-An old Word file looks as a new one does: headings, letters, lists with their numbers, tables, links, notes, comments and tracked changes, in the same
+A .doc file looks as a new one does: headings, letters, lists with their numbers, tables, links, notes, comments and tracked changes, in the same
 view, with the same outline. It cannot be changed, and Rackmac never writes to it. **Edit a Copy**, in the Edit menu and the context menu, opens a copy in
 today's format, `.docx`, which can be changed and is saved where the person says.
 
-A file that cannot be read says why: it needs a password, it is from before Word 97, it is an RTF file or a web page with the ending of a Word file, or it is
+A file that cannot be read says why: it needs a password, it is from before Word 97, it is an RTF file or a web page with the ending of a .doc file, or it is
 damaged. A `.docx` that somebody named `.doc` opens.
 
 What is not carried over, neither to the view nor to the copy: pictures and drawings (`[Picture]` and `[Drawing]` stand in their place), the size and margins
@@ -50,8 +50,8 @@ A file with a password, from before PowerPoint 97, or that is damaged says so. A
 | `ppt-text.rkt` | The words of a slide with their looks: the master's five levels, the shape's ruler, and what the text says itself |
 | `xls-formula.rkt` | A formula's steps as text, with the table of functions |
 
-`rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/old-office/` is the part. Its kind, `old-word`, is a child of
-`word`, so what is registered for Word documents is there for it. The document keeps the bytes of the old file, and those are what saving would write.
+`rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/old-office/` is the part. Its kind, `doc`, is a child of
+`docx`, so what is registered for .docx documents is there for it. The document keeps the bytes of the old file, and those are what saving would write.
 
 Excel and PowerPoint files come in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 3), as `.ods` does.
 

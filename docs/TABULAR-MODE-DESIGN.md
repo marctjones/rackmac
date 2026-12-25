@@ -697,7 +697,7 @@ What Docling stores, measured in Track 2's corpus (`tests/data/docling/` on `mai
 files have tables:
 
 - A PDF page (`2305.03393v1-pg9.json`) has a 6 × 8 table of 41 cells, 6 of them spanning.
-- A Word document (`tablecell.docx.json`) has a 3 × 3 table without spans.
+- A .docx document (`tablecell.docx.json`) has a 3 × 3 table without spans.
 
 | Docling (`tables[i]`) | Measured | In the model |
 |---|---|---|

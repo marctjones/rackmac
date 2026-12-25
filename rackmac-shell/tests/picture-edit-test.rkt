@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-down! headless-move! headless-up! make-headless press! root-focused [type! type-text!])
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) "../files.rkt" "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/private/part-kind.rkt" kind-value-data) "../files.rkt" "../pictures.rkt" "../version-store.rkt" "../versions.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
 ;; Asked before anything else, and nothing is opened to find out.
@@ -40,7 +40,11 @@
   (define-values (wide _high pixels) (picture-pixels (read-picture (file->bytes (file name)))))
   (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* y wide)))))))
 (define (near? a b) (for/and ([x a] [y b]) (< (abs (- x y)) 12)))
-(define (kept-copies) (for*/list ([p (in-list (find-files file-exists? person))] #:when (regexp-match? #rx"/originals/" (path->string p))) (file->bytes p)))
+;; What is kept for good of all files, as it was before it was first written.
+(define (kept-copies)
+  (finish-keeping!)
+  (for*/list ([path (in-list (documents-kept kept-versions))] [v (in-list (versions-of kept-versions path))] #:when (version-original? v))
+    (version-bytes kept-versions path (version-id v))))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
 (define refusals '())      ; what the tests asked for and should not get

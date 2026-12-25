@@ -1,5 +1,5 @@
 #lang racket/base
-;; Word files from 97 to 2003 ([MS-DOC]) as .docx: what Rackmac shows and changes is one format, and this makes it from the other.
+;; .doc files, of Word 97 to 2003 ([MS-DOC]) as .docx: what Rackmac shows and changes is one format, and this makes it from the other.
 ;;
 ;; The text of an old file lies in pieces, in the order that a table says. What it looks like is said by places in the file, on pages of 512 bytes, for
 ;; runs of letters and for paragraphs. A paragraph ends with a break, and a cell and a row of a table with a sign of their own; fields and
@@ -17,16 +17,16 @@
   (with-handlers ([exn:fail:user? exn-message])
     (cond
       [(regexp-match? #rx#"^PK\3\4" bs) bs]                     ; one of today's with an old name
-      [(regexp-match? #rx#"^{\\\\rtf" bs) "This is an RTF file with the name of a Word file. Give it a name that ends in .rtf, and it opens."]
-      [(regexp-match? #px#"^\\s*(?i:<(?:!doctype|html|[?]xml))" bs) "This is a web page with the name of a Word file. Give it a name that ends in .html, and it opens."]
-      [(not (compound-file? bs)) "This is not a Word document, or it is from a program older than Word 97."]
+      [(regexp-match? #rx#"^{\\\\rtf" bs) "This is an RTF file with the name of a .doc file. Give it a name that ends in .rtf, and it opens."]
+      [(regexp-match? #px#"^\\s*(?i:<(?:!doctype|html|[?]xml))" bs) "This is a web page with the name of a .doc file. Give it a name that ends in .html, and it opens."]
+      [(not (compound-file? bs)) "This is not a .doc file, or it is from a program older than Word 97."]
       [else (let ([c (open-compound bs)]) (if (string? c) c (convert c)))])))
 
 (define (convert c)
   (define document-node (node-at c '("WordDocument")))
   (cond
     [(or (node-at c '("EncryptedPackage")) (node-at c '("EncryptionInfo"))) "This document needs a password. Rackmac cannot open it."]
-    [(not document-node) "This is not a Word document, though it may be another Office file."]
+    [(not document-node) "This is not a .doc file, though it may be another Office file."]
     [else
      (define main (read-stream c document-node))
      (when (< (bytes-length main) 1024) (raise-user-error "This file is damaged."))

@@ -50,7 +50,7 @@
 (define (restore! ctx version)
   (define change (document-difference (context-value ctx) (document-of ctx version)))
   (define base (snapshot-version (call-service 'documents 'read (context-document ctx))))
-  (unless (call-service 'documents 'commit-one (context-document ctx) base change (hasheq 'label "Restore Version" 'word-structure #t))
+  (unless (call-service 'documents 'commit-one (context-document ctx) base change (hasheq 'label "Restore Version" 'wordprocessor-structure #t))
     (error "This document can be read here, and not changed.")))
 
 (define (name! ctx version name)

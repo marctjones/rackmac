@@ -298,7 +298,7 @@ shown, never focused). Before and after images are in the session notes folder, 
    always shows.
 3. **Docling's Format group had eleven buttons**; Move Up, Move Down and Show Source Page are not formatting and
    stay in the Paragraph menu and the palette (DOCLING-MODE-DESIGN §11.10).
-4. **The Outline told a Word document to "start a line with #"**: a `.docx` now registers a headings provider
+4. **The Outline told a .docx document to "start a line with #"**: a `.docx` now registers a headings provider
    (Word's outline levels, as its Navigation pane lists them), choosing a heading selects it in the view, and a
    document with none says "No headings in this document."
 5. **The Comments panel truncated each comment** while "By" took the width: the first column now takes the rest.

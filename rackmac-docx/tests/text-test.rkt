@@ -1,5 +1,5 @@
 #lang racket/base
-;; A document as a text with properties (docs/WORD-EDITOR.md, section 3).
+;; A document as a text with properties (docs/WORD-PROCESSOR.md, section 3).
 (require racket/list racket/string rackunit "../model.rkt" "../text.rkt" "build.rkt")
 
 (define (read-body body #:parts [parts '()]) (docx->text (open-docx (make-package (doc-xml body) #:parts parts))))

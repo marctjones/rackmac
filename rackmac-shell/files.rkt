@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "versions.rkt" "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" "workspace.rkt")
 (provide
  application-name
  (contract-out
@@ -139,7 +139,7 @@
 (define (check-part-is-there path)
   (define part (and (not (kind-that-names path)) (for/first ([(files part) (in-hash part-of-files)] #:when (names? files path)) part)))
   (when part
-    (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." part))))
+    (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." (part-name part)))))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 
 ;; A file can be written in a language, such as a web page, and be shown as what it says. Show as Text shows what is written, to be edited
@@ -207,7 +207,7 @@
   (define value (document-record-value record))
   (define made (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from)))
   (define keeps? (and (not (own? path)) (keeps-versions? path)))
-  ;; Such a file as it was before Rackmac first wrote it stays among its versions for good: for pictures by Marc's decision (#747), and for Word documents
+  ;; Such a file as it was before Rackmac first wrote it stays among its versions for good: for pictures by Marc's decision (#747), and for .docx documents
   ;; until saving them is tested (#900). When it cannot be kept, nothing is saved.
   (when (and from keeps? (document-kind-keeps-file? kind))
     ;; recovered work was read from its copy, and the original is still in the file

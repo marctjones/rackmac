@@ -38,7 +38,7 @@ it back and check it; the value can present itself. Because values are immutable
 versions can be compared in a test.
 
 The app registers the kind text: the rope, changes, history, markers and decorations are the text package's.
-Plain text, Markdown and code are that kind with a grammar. Tables, Word documents and task lists are kinds of their
+Plain text, Markdown and code are that kind with a grammar. Tables, .docx documents and task lists are kinds of their
 own, defined by parts.
 
 ### 2.2 Change
@@ -166,6 +166,7 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 |---|---|
 | `workspace.rkt` | What is open, as one value in a signal from which everything on screen is computed |
 | `window.rkt`, `main.rkt`, `launch.rkt`, `start.rkt` | The window, starting the kernel and the parts, safe mode |
+| `version-store.rkt`, `versions.rkt`, `version-commands.rkt` | Earlier versions of documents: the files they are in; when Save keeps one; the service `versions`, by which the part of that name shows them, and clearing |
 | `files.rkt`, `session.rkt`, `recovery.rkt`, `folders.rkt` | Open documents and saving, over Rally's document set; what was open last time; copies of unsaved work; folders with notes |
 | `menus.rkt`, `keys.rkt`, `status.rkt`, `picker.rkt`, `asker.rkt`, `panels.rkt`, `outline.rkt` | The services for what is round the text. The parts give most of them |
 | `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |

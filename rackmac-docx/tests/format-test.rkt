@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatting commands on a Word document (rd-surface-edit, #449): each command writes the right
+;; Formatting commands on a .docx document (rd-surface-edit, #449): each command writes the right
 ;; property, survives a save and a re-read, and is one undo step.
 (require racket/list racket/string rackunit
          "../xml.rkt" "../package.rkt" "../model.rkt" "../projection.rkt" "../styles.rkt"

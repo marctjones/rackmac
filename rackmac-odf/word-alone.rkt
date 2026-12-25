@@ -1,5 +1,5 @@
 #lang racket/base
-;; The Word document that as-word.rkt makes, as one for others: without the OpenDocument text in it and all that is said of that, and with what Word asks for
+;; The .docx document that as-word.rkt makes, as one for others: without the OpenDocument text in it and all that is said of that, and with what Word asks for
 ;; and Rackmac does not, so that it is a file like any other.
 (require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/package.rkt" package->bytes part part-data part-name pkg pkg-parts read-package) "../rackmac-docx/xml.rkt"
          "as-word.rkt")
@@ -40,7 +40,7 @@
           (struct-copy x fill [kids (append (x-kids fill) (list (x 'a:stretch '() (list (x 'a:fillRect '() '())))))])
           (x 'pic:spPr '() (list (x 'a:xfrm '() (list (x 'a:off '((x . "0") (y . "0")) '()) (x 'a:ext (if extent (x-attrs extent) '((cx . "914400") (cy . "914400"))) '())))
                                  (x 'a:prstGeom '((prst . "rect")) (list (x 'a:avLst '() '())))))))
-  ;; what only marks a thing of the OpenDocument text, which a Word document cannot have
+  ;; what only marks a thing of the OpenDocument text, which a .docx document cannot have
   (define (gone? k)
     (or (ours? (x-name k))
         (case (x-name k)

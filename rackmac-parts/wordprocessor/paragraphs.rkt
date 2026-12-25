@@ -1,27 +1,27 @@
 #lang rackmac/part
-;; Styles and lists of a Word document: the commands that give a paragraph one, and the numbers that show. What a style or a list looks like is
+;; Styles and lists of a .docx document: the commands that give a paragraph one, and the numbers that show. What a style or a list looks like is
 ;; in the document's file, or in rackmac-docx/looks.rkt when the file has it not. On the screen a paragraph gets all that at once, as
 ;; properties; into the file goes only the name of the style or the list.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide add-paragraph-commands! word-numbers paragraph-back file-of)
+(provide add-paragraph-commands! wordprocessor-numbers paragraph-back file-of)
 
 (define (add-paragraph-commands! here)
   (define (add! name title help run keys group order) (add-command! here name title help run keys group order))
   (define (style name title order keys)
-    (add! (string->symbol (string-append "word-" (string-replace (string-downcase name) " " "-"))) title
+    (add! (string->symbol (string-append "wordprocessor-" (string-replace (string-downcase name) " " "-"))) title
           (string-append "Gives the selected paragraphs the style " (string-titlecase name) ".") (restyle name) keys 30 order))
   (style "normal" "&Normal Text" 10 "Mod+Alt+0")
   (style "title" "&Title" 20 #f)
   (style "heading 1" "Heading &1" 30 "Mod+Alt+1")
   (style "heading 2" "Heading &2" 40 "Mod+Alt+2")
   (style "heading 3" "Heading &3" 50 "Mod+Alt+3")
-  (add! 'word-bullets "Bulleted &List" "Makes the selected paragraphs a list with bullets, or ordinary ones again." (toggle-list 'bullet) "Mod+Shift+8" 40 10)
-  (add! 'word-numbering "Num&bered List" "Numbers the selected paragraphs, or no longer." (toggle-list 'number) "Mod+Shift+7" 40 20)
-  (add! 'word-list-in "Inc&rease List Level" "Moves the selected items of a list one level in." (change-level 1) "Mod+]" 40 30)
-  (add! 'word-list-out "D&ecrease List Level" "Moves the selected items of a list one level out." (change-level -1) "Mod+[" 40 40)
-  (add! 'word-space-before "Space Be&fore" "Puts a line's space before the selected paragraphs, or takes it away." (toggle-space 'space-before "Space Before") #f 50 10)
-  (add! 'word-space-after "Space Aft&er" "Puts a line's space after the selected paragraphs, or takes it away." (toggle-space 'space-after "Space After") #f 50 20)
-  (register! 'toolbar-item 'word-bullets (toolbar-item 'word-bullets 'text-bullet-list 30 30) #:scope here))
+  (add! 'wordprocessor-bullets "Bulleted &List" "Makes the selected paragraphs a list with bullets, or ordinary ones again." (toggle-list 'bullet) "Mod+Shift+8" 40 10)
+  (add! 'wordprocessor-numbering "Num&bered List" "Numbers the selected paragraphs, or no longer." (toggle-list 'number) "Mod+Shift+7" 40 20)
+  (add! 'wordprocessor-list-in "Inc&rease List Level" "Moves the selected items of a list one level in." (change-level 1) "Mod+]" 40 30)
+  (add! 'wordprocessor-list-out "D&ecrease List Level" "Moves the selected items of a list one level out." (change-level -1) "Mod+[" 40 40)
+  (add! 'wordprocessor-space-before "Space Be&fore" "Puts a line's space before the selected paragraphs, or takes it away." (toggle-space 'space-before "Space Before") #f 50 10)
+  (add! 'wordprocessor-space-after "Space Aft&er" "Puts a line's space after the selected paragraphs, or takes it away." (toggle-space 'space-after "Space After") #f 50 20)
+  (register! 'toolbar-item 'wordprocessor-bullets (toolbar-item 'wordprocessor-bullets 'text-bullet-list 30 30) #:scope here))
 
 (define (said document at) (property-set-at (document-properties document) at))
 (define (file-of document) (hash-ref (said document (sub1 (rope-length (document-text document)))) 'word-file))
@@ -208,7 +208,7 @@
 
 ;; Counted anew after each change, as Word does, over all paragraphs that have a number or a bullet. How far one hangs out is among the
 ;; paragraph's own attributes.
-(define (word-numbers document)
+(define (wordprocessor-numbers document)
   (decoration-set
    (for/list ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
      (line-decoration (paragraph-start document (breaks-of document (first n)))

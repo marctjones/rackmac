@@ -9,7 +9,7 @@ and 0.11 (rally #363 with its "Room for pages", #405, #105, #406, #407). **Every
 
 | Question | Answer | Who decides |
 |---|---|---|
-| a) While a Word file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Decided by Marc, 2026-12-23**: yes (entry 20). It replaces a rule approved on 2026-10-17 |
+| a) While a .docx file is open, is the text the document, or a view of the file's model? | **The text is the document.** The file's package is kept beside it, and Save makes the file from both | **Decided by Marc, 2026-12-23**: yes (entry 20). It replaces a rule approved on 2026-10-17 |
 | b) Can undo record formatting? | **The kernel can. The shell passes on only the characters.** That is a gap to close and no design question | Nobody has to |
 | c) Does Track Changes turn a deletion into a mark? | **Yes, Rackmac does it, in the kernel**, for every edit whoever makes it | Nobody has to: it follows Word's rules in RICH-DOCUMENTS-DESIGN.md §3.3 |
 
@@ -26,7 +26,7 @@ text. Both were written when a text could hold only characters, and the Word vie
 - *Rally's tables only work this way.* In 0.11 a table is lines of the one text, whose breaks say what they end. A tree of blocks as the
   owner would have to be kept equal to that at every key.
 - *Speed.* The old way took about 10 ms a key at 4,000 paragraphs for the projection alone (RICH-DOCUMENTS-DESIGN.md, #448).
-- *Extensions.* An extension that works on text works in a Word document, with the same commands and changes.
+- *Extensions.* An extension that works on text works in a .docx document, with the same commands and changes.
 
 **What the text holds.**
 
@@ -82,7 +82,7 @@ Rally's report is right about the pane and not about the kernel.
 1. `edit-text` takes the edits and the property settings together, as one change, and the pane passes both. The pane also gives the view the
    change it made (`#:change`, rally #391, in the version Rackmac has pinned).
 2. **The inverse must cost what the edit touched, not the document.** `inverse-of` lists every property of the document on each edit, and where a
-   deletion took some it looks each up in the other list. A Word document has properties on every paragraph, and 200 pages have
+   deletion took some it looks each up in the other list. A .docx document has properties on every paragraph, and 200 pages have
    thousands. It is #933 for properties. Rally's text change (`rally-text/document-changes.rkt`) looks only around the edit.
 3. Take that by letting the kernel's text change *hold* a Rally document change, which knows characters, properties, inverse, rebase and
    composing. The kernel keeps its own history, transactions and `gen:change`, so entry 17 is not touched.
@@ -95,7 +95,7 @@ Word keeps deleted text, struck through, until someone accepts the deletion. So 
 `deleted`, and text put in gets `inserted`. Deleting one's own insertion removes it.
 
 **Where.** One pure function in `rackmac-docx`: a document, a change, an author and a time give the tracked change. It runs as a
-**filter of the kernel's commits** (`commit-filter`, scoped to the Word kind), so that typing, Replace All, a paste and an extension's edit are
+**filter of the kernel's commits** (`commit-filter`, scoped to the .docx kind), so that typing, Replace All, a paste and an extension's edit are
 all tracked. Rally offers a filter for its view, but that would see only what is typed there, and Rackmac's pane gives the view no
 extensions.
 
@@ -105,8 +105,8 @@ Read in `store.rkt`, and what follows from it:
   text would mark it as deleted. The rule belongs in the kernel: a filter may refuse an undo, never rewrite it.
 - Accept and Reject really remove text. The filter lets their commands through by name (`origin-command`).
 - The function gives a tracked change back unchanged, so running it twice does no harm.
-- Only trusted code may rewrite in a filter (TRUST.md). The Word kind ships with Rackmac, so it is.
-- **The caret needs care.** A deletion that became a mark moves nothing, so Backspace would stay where it is. The Word kind therefore has its own
+- Only trusted code may rewrite in a filter (TRUST.md). The .docx kind ships with Rackmac, so it is.
+- **The caret needs care.** A deletion that became a mark moves nothing, so Backspace would stay where it is. The .docx kind therefore has its own
   `edit-text`, as Markdown has for Enter, which also puts the caret on the far side of what was struck. The filter is what makes it safe
   for everyone else.
 - Track first, then keep tables whole: with Track Changes on, a deleted row is marked and no break goes.
@@ -115,27 +115,27 @@ Read in `store.rkt`, and what follows from it:
 
 Rally's view gives typed text only the styles in its own list (`in-style` asks `styled-text-property?`). Font, size and colour would be lost
 at each key, and `inserted` or `(comment . "3")` should be decided by Rackmac. Until Rally lets a program say which of its keys go on, the
-Word kind's `edit-text` adds them. Rally should know (section 6).
+.docx kind's `edit-text` adds them. Rally should know (section 6).
 
 ## 3. A document of several texts
 
 Headers, footers, footnotes and long comments are texts of their own. Rally leaves undo across them and the body to the program. In
 Rackmac that comes almost for free: history belongs to the *document*, not to a text.
 
-- The Word kind's value has a body and named **parts**, each a text value, and the package.
+- The .docx kind's value has a body and named **parts**, each a text value, and the package.
 - A change of a part wraps a text change with the part's name. It is one transaction on one document, so Undo goes through body and header
   in the order things were done.
 - A view names the part it shows, as `address` already names a place inside a value by a path.
 - **Footnotes: texts of their own**, with an object character in the body where the number stands. In the body's text, a selection from one
   paragraph to the next would take the notes with it. This is Rackmac's preference for a choice that Rally has left open.
 
-The first Word editor has only a body. The kind is made with room for parts, so they need no change of the file or of undo later.
+The first word processor has only a body. The kind is made with room for parts, so they need no change of the file or of undo later.
 
-**A Word document is a kind of its own** beside notes, with the same view, edits and commands where they mean the same. Rally recommends it too.
-Bold in a note types `**`; Bold in a Word document sets a property. They share a name, a key and a menu place, in two scopes.
+**A .docx document is a kind of its own** beside notes, with the same view, edits and commands where they mean the same. Rally recommends it too.
+Bold in a note types `**`; Bold in a .docx document sets a property. They share a name, a key and a menu place, in two scopes.
 
 **The kernel must let a kind say how it is written.** `document-encode` is a method of the value, and for every text it gives the characters.
-A Word document and a note with real tables are texts whose file is something else. `make-document-kind` needs `#:encode` beside
+A .docx document and a note with real tables are texts whose file is something else. `make-document-kind` needs `#:encode` beside
 `#:decode`; without it, today's method stands.
 
 ## 4. Tables in a Markdown note
@@ -205,9 +205,9 @@ Each step ends in something that can be judged.
 2. **`#:encode` on document kinds.**
 3. **Two spikes without a window:** the Word corpus to text and back, and the Markdown source map. They may start before 0.11, and the
    table parts wait for its model.
-4. **The Word kind for reading and light editing without tables:** styles, headings, lists, clause numbers, alignment (rally #405), pictures shown,
+4. **The .docx kind for reading and light editing without tables:** styles, headings, lists, clause numbers, alignment (rally #405), pictures shown,
    links, find and replace, Save.
-5. **Tables**, in Word documents and notes, when 0.11 has them.
+5. **Tables**, in .docx documents and notes, when 0.11 has them.
 6. **Tracked changes and comments.**
 7. **For contracts and policies:** cross-references that update, defined terms, comparing versions, footnotes, table of contents.
 8. **Pages**, if and when Rally has them.

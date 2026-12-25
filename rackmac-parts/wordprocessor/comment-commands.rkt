@@ -1,21 +1,21 @@
 #lang rackmac/part
-;; The Review menu of a Word document (change-commands.rkt has the rest of it), for comments: put on words, answered, changed, resolved and deleted. They also work on a comment in the panel
+;; The Review menu of a .docx document (change-commands.rkt has the rest of it), for comments: put on words, answered, changed, resolved and deleted. They also work on a comment in the panel
 ;; Comments, by a right click there. With none given it is the one that the caret is in.
 (require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "comment-data.rkt" "format.rkt" "typing.rkt")
 (provide add-comment-commands!)
 
 (define (add-comment-commands! here)
-  (register! 'menu 'word-review (menu-title "&Review" 29) #:scope here)
+  (register! 'menu 'wordprocessor-review (menu-title "&Review" 29) #:scope here)
   (define (add! name title help run order #:keys [keys #f] #:arguments [arguments '()])
-    (add-command! here name title help run keys 10 order #:menu 'word-review #:arguments arguments))
+    (add-command! here name title help run keys 10 order #:menu 'wordprocessor-review #:arguments arguments))
   (define note (make-argument 'note margin-note-type #:from-subject? #t #:optional? #t))
   (define (words prompt [default #f]) (make-argument 'words string-type #:prompt prompt #:default default))
-  (add! 'word-comment "New &Comment\u2026" "Puts a comment on the selected words." comment! 10 #:keys "Mod+Alt+M" #:arguments (list (words "Comment")))
-  (add! 'word-reply "Repl&y to Comment\u2026" "Answers the comment here." reply! 20 #:arguments (list note (words "Answer")))
-  (add! 'word-edit-comment "&Edit Comment\u2026" "Changes the words of the comment here, or of the last answer to it." edit! 30
+  (add! 'wordprocessor-comment "New &Comment\u2026" "Puts a comment on the selected words." comment! 10 #:keys "Mod+Alt+M" #:arguments (list (words "Comment")))
+  (add! 'wordprocessor-reply "Repl&y to Comment\u2026" "Answers the comment here." reply! 20 #:arguments (list note (words "Answer")))
+  (add! 'wordprocessor-edit-comment "&Edit Comment\u2026" "Changes the words of the comment here, or of the last answer to it." edit! 30
         #:arguments (list note (words "Comment" (lambda (ctx) (let ([c (clicked-or ctx last-at-caret)]) (and c (comment-words c)))))))
-  (add! 'word-resolve "&Resolve Comment" "Marks the comment here as dealt with, or opens it again." resolve! 40 #:arguments (list note))
-  (add! 'word-delete-comment "&Delete Comment" "Takes away the comment here, with the answers to it." delete! 50 #:arguments (list note)))
+  (add! 'wordprocessor-resolve "&Resolve Comment" "Marks the comment here as dealt with, or opens it again." resolve! 40 #:arguments (list note))
+  (add! 'wordprocessor-delete-comment "&Delete Comment" "Takes away the comment here, with the answers to it." delete! 50 #:arguments (list note)))
 
 ;; ---- which comment --------------------------------------------------------------------------------------
 

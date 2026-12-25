@@ -1,5 +1,5 @@
 #lang racket/base
-;; What the person chooses from in a Word document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
+;; What the person chooses from in a .docx document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-even-pages? docx-page-starts docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels docx?)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope-length rope->string [document? text?]))
@@ -11,7 +11,7 @@
   [definitions-of (-> bytes? any/c)]             ; of bytes that were noted
   ;; What a file says of the pages of a section: the number that its first page has, or #f where they go on; its page, whether its first page has a header and footer of its own, whether even pages have, and its headers and footers (rackmac-docx/headers.rkt).
   [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?] [starts-at (or/c #f exact-nonnegative-integer?)])]
-  [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no Word file, or whose pages cannot be read
+  [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no .docx file, or whose pages cannot be read
   [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
   ;; Its sides in twips, the short one first.
   [struct paper ([name string?] [size string?] [short exact-positive-integer?] [long exact-positive-integer?])]
@@ -29,7 +29,7 @@
 ;; stopped would leave nothing for the next: so nothing is read here later.
 (define noted (make-weak-hasheq))
 (define (note-file! bytes d) (hash-set! noted bytes (cons (docx-definitions d) (sections-of d))))
-(define (noted-of bytes) (hash-ref noted bytes (lambda () (error "rackmac: this Word file was not read with read-docx"))))
+(define (noted-of bytes) (hash-ref noted bytes (lambda () (error "rackmac: this .docx file was not read with read-docx"))))
 (define (definitions-of bytes) (car (noted-of bytes)))
 
 (struct word-section (page first-page? even-pages? stories starts-at) #:transparent)
@@ -103,7 +103,7 @@
 (define-presentation-type word-place
   #:contract word-place? #:noun "heading or numbered paragraph" #:examples (list (word-place 7 "1. Payment"))
   #:candidates (lambda (ctx) (let ([v (context-value ctx)]) (if (text? v) (places-in v) '())))
-  #:doc "A heading or a numbered paragraph of the Word document in front.")
+  #:doc "A heading or a numbered paragraph of the .docx document in front.")
 
 ;; ---- defined terms ----------------------------------------------------------------------------------------
 
@@ -127,4 +127,4 @@
 (define-presentation-type word-term
   #:contract word-term? #:noun "defined term" #:examples (list (word-term "Agreement" '((5 . 14)) '()))
   #:candidates (lambda (ctx) (let ([v (context-value ctx)]) (if (text? v) (sort (terms-in v) string-ci<? #:key word-term-words) '())))
-  #:doc "A word or a name that the Word document in front defines.")
+  #:doc "A word or a name that the .docx document in front defines.")

@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Text documents of other programs, to read: they look as a Word document does, and nothing in them can be changed.
+;; Text documents of other programs, to read: they look as a .docx document does, and nothing in them can be changed.
 (require racket/list rackmac/editor rackmac/shell rackmac/text rackmac/to-read "look.rkt")
 (provide add-texts-to-read!)
 
@@ -16,14 +16,14 @@
                                #:encode (lambda (_document file) (or file (format-to-read-empty f)))))
     (define (its what record) (hash-ref (document-record-derived record) what #f))
     (define (computed! what compute help) (register! 'derived what (derived compute 40) #:scope here #:doc help))
-    (computed! 'word-look word-look "How the document looks: fonts, sizes, colours.")
-    (computed! 'word-labels labels "The numbers and bullets of the document.")
-    (computed! 'word-pictures word-pictures "The pictures of the document.")
-    (register! 'text-decorations name (lambda (record) (filter values (for/list ([what (in-list '(word-look word-labels word-pictures))]) (its what record)))) #:scope here)
-    (computed! 'word-headings headings "The headings of the document.")
-    (register! 'text-outline name (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here)
-    (computed! 'word-notes notes "The comments, notes and tracked changes of the document.")
-    (register! 'text-notes name (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here)
+    (computed! 'wordprocessor-look wordprocessor-look "How the document looks: fonts, sizes, colours.")
+    (computed! 'wordprocessor-labels labels "The numbers and bullets of the document.")
+    (computed! 'wordprocessor-pictures wordprocessor-pictures "The pictures of the document.")
+    (register! 'text-decorations name (lambda (record) (filter values (for/list ([what (in-list '(wordprocessor-look wordprocessor-labels wordprocessor-pictures))]) (its what record)))) #:scope here)
+    (computed! 'wordprocessor-headings headings "The headings of the document.")
+    (register! 'text-outline name (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
+    (computed! 'wordprocessor-notes notes "The comments, notes and tracked changes of the document.")
+    (register! 'text-notes name (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
     (register! 'text-links name link-in #:scope here)))
 
 ;; Of 'word-label, which is on the break that ends an item's first line.

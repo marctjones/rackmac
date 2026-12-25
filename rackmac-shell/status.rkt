@@ -125,6 +125,8 @@
        (case (document-record-kind record)
          [(text) "Plain Text"]
          [(csv) "CSV"]
+         [(docx) ".docx"]
+         [(doc) ".doc"]
          [(excel) "Excel"]
          [(picture) "Picture"]
          [(powerpoint) "PowerPoint"]
