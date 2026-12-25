@@ -6,10 +6,10 @@
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. Typing never takes away the last break of a text, so it is always found.
 (define (decode bytes)
-  (define read (read-docx bytes))
+  (define file (bytes->immutable-bytes bytes))
+  (define read (read-docx file))
   (cond [(string? read) read]
-        [else (define file (bytes->immutable-bytes bytes))
-              (make-document (string->rope (car read)) (cons (list 0 (string-length (car read)) 'word-file file) (cdr read)))]))
+        [else (make-document (string->rope (car read)) (cons (list 0 (string-length (car read)) 'word-file file) (cdr read)))]))
 (define (encode document)
   (define settings (property-set->list (document-properties document)))
   (write-docx (for/first ([s (in-list settings)] #:when (eq? (third s) 'word-file)) (fourth s)) (rope->string (document-text document)) settings))

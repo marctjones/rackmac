@@ -11,7 +11,8 @@
  story-kind story-type story-here? story-words
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  (contract-out
-  ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown.
+  ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown. The part keeps these very bytes with the
+  ;; text, immutable ones: what is asked of the file later, such as style-looks and sections-in, is answered from this reading.
   [read-docx (-> bytes? (or/c string? (cons/c string? list?)))]
   ;; The document of these bytes, or a new one for #f, with its text changed to this one; or, in words for the person, why it cannot be.
   [write-docx (-> (or/c #f bytes?) string? list? (or/c string? bytes?))]
@@ -76,7 +77,9 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not a Word document.")])
-    (define t (docx->text (open-docx bytes)))
+    (define d (open-docx bytes))
+    (define t (docx->text d))
+    (note-file! bytes d)
     (cons (word-text-string t) (word-text-settings t))))
 
 ;; Changes that either of them has tracked count as accepted.

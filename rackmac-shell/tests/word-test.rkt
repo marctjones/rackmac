@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture)
          (only-in "../../rackmac-docx/main.rkt" docx-page-starts docx-pages docx-stories page-bottom page-left page-right page-top page-width story-words docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" paper-name papers word-place word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
-         (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
+         (only-in "../docx.rkt" sections-in style-looks) (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
 
 (start-shell!)
@@ -1137,6 +1137,21 @@
   (check-equal? (run! view 'word-page-start "") 'done)
   (save-and-check! view "logo.docx")
   (check-equal? (docx-page-starts (open-docx (file->bytes (file "logo.docx")))) '(#f #f))
+  (close-all!))
+
+;; Such a question has a tenth of a second, and a part whose questions take longer is turned off (#999).
+(test-case "whether a command is of use is known without reading the file again"
+  (define (file-in view) (for/first ([p (in-list (property-set->list (document-properties (document-of view))))] #:when (eq? (third p) 'word-file)) (fourth p)))
+  (define view (opened "known.docx" memo))
+  (define-values (at _to) (place view "Second thing"))
+  (command! view at at 'word-section-break)
+  (check-equal? (length (sections-in (document-of view))) 2)
+  ;; after a change that is made to the file, and when it is undone, the text has the bytes that were read
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (length (sections-in (document-of view))) 1)
+  (check-true (pair? (style-looks (file-in view))))
+  ;; other bytes with the same in them are not read for a question
+  (check-exn #rx"was not read" (lambda () (style-looks (bytes-copy (file-in view)))))
   (close-all!))
 
 (test-case "a file that declares only what it uses can be read by others after everything was put in it"

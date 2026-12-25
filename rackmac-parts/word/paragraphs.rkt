@@ -209,7 +209,6 @@
 ;; Counted anew after each change, as Word does, over all paragraphs that have a number or a bullet. How far one hangs out is among the
 ;; paragraph's own attributes.
 (define (word-numbers document)
-  ;; Also when there are none: the file's styles and lists are read here then, in the background, and not when a command first needs them.
   (decoration-set
    (for/list ([n (in-list (paragraph-numbers document))] #:unless (string=? (second n) ""))
      (line-decoration (paragraph-start document (breaks-of document (first n)))
