@@ -8,16 +8,20 @@
 
 ;; ---- what a part can write --------------------------------------------------------------------------
 
-;; name -> whether it is Rackmac's own, for what this module exports and Racket does not have.
+;; name -> whether it is Rackmac's own, for what this module exports and Racket does not have, or has as something else.
 (define (names-of file)
   (define path (in-root file))
   (parameterize ([current-namespace (make-base-namespace)])
     (dynamic-require path (void))
     (define-values (variables syntaxes) (module->exports path))
     (for*/hasheq ([group (in-list (append variables syntaxes))] #:when (eqv? (car group) 0) [e (in-list (cdr group))]
-                  #:unless (or (in-racket? (car e)) (regexp-match? #rx"^struct:" (symbol->string (car e)))))
+                  #:unless (or (and (in-racket? (car e)) (not (from-the-kernel? (cadr e)))) (regexp-match? #rx"^struct:" (symbol->string (car e)))))
       (values (car e) (not (from-rally? (cadr e)))))))
 (define (in-racket? name) (or (memq name '(require #%module-begin)) (and (identifier-binding (namespace-symbol->identifier name)) #t)))
+(define (from-the-kernel? origins)
+  (for/or ([o (in-list origins)])
+    (define-values (name _base) (module-path-index-split (if (pair? o) (car o) o)))
+    (and (string? name) (regexp-match? #rx"private/part-doors[.]rkt$" name))))
 (define (from-rally? origins)
   (for/or ([o (in-list origins)])
     (define-values (name _base) (module-path-index-split (if (pair? o) (car o) o)))

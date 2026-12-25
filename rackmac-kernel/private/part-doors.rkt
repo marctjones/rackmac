@@ -5,7 +5,7 @@
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
 (require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
-         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "text.rkt" "value.rkt")
+         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "strikes.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          make-text-kind
@@ -131,24 +131,23 @@
   (unless (string? words) (raise-argument-error who "string?" words))
   (define o (current-owner))
   (define text (if (null? values) words (apply format words values)))
-  (define nth (count-line! o))
   (define (tell! text) (report! #:keep? #f (report 'info o #f text detail)))
-  (cond [(<= nth lines-in-a-second) (tell! (string->immutable-string (if (> (string-length text) longest-line) (string-append (substring text 0 longest-line) "\u2026") text)))]
-        [(= nth (add1 lines-in-a-second)) (tell! "It wrote so much to the log that the rest of this second is left out.")])
-  (void))
+  (define nth (nth-line-now o))
+  (cond [(not nth) (void)]
+        [(<= nth lines-in-a-second) (tell! (string->immutable-string (if (> (string-length text) longest-line) (string-append (substring text 0 longest-line) "\u2026") text)))]
+        [else (tell! "It wrote so much to the log that some of it is left out.")]))
 (define part-log-info (part-logs 'logged-info 'log-info))
 (define part-log-warning (part-logs 'logged-warning 'log-warning))
 (define part-log-error (part-logs 'logged-error 'log-error))
 (define longest-line 2000)
 (define lines-in-a-second 50)
-;; How many lines the part has written in this second. The box has a second, and the count of each part that wrote in it.
-(define lines (box (cons 0 (hasheq))))
-(define (count-line! o)
-  (define old (unbox lines))
-  (define now (quotient (inexact->exact (floor (current-inexact-monotonic-milliseconds))) 1000))
-  (define counts (if (= (car old) now) (cdr old) (hasheq)))
-  (define nth (add1 (hash-ref counts o 0)))
-  (if (box-cas! lines old (cons now (hash-set counts o nth))) nth (count-line! o)))
+;; How many lines the part wrote in the last second, this one included, or #f when it is past the one that said so: those are not counted, however many they are.
+(define (nth-line-now o)
+  (define key (cons 'line (owner-id o)))
+  (define now (current-inexact-monotonic-milliseconds))
+  (define before (strikes-of key))
+  (and (not (and (> (length before) lines-in-a-second) (<= (- now (list-ref before lines-in-a-second)) 1000)))
+       (strike! key now #:within 1000)))
 
 ;; ---- commands and settings ------------------------------------------------------------------------
 
