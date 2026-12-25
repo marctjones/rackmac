@@ -353,7 +353,8 @@ bound where the person is, and gives **what every key does from there, as data**
 state and a hint for the status line. `'other` stands for all keys that type or move, so modes are possible. The window asks again when the state or
 the bindings change, and never at a key: no code of the part runs between a key and its command, and a slow part cannot make typing slow. What this
 gives up: a provider cannot decide by something that changes at each key, such as the time between two. A row of keys and a preset may name only
-commands that their owner may run, as a key binding (KERNEL.md §9.1). Without the part, the single keys work and rows of keys do not.
+commands that their owner may run, as a key binding (KERNEL.md §9.1). What the person gave to commands is the setting `keys.own`, a line for each command,
+and not entries of the person's: a line also says that a command has no key, and holds wherever the command does (`rackmac-shell/own-keys.rkt`, `shortcuts.rkt`). Without the part, the single keys work and rows of keys do not.
 
 ### 7.4 Menus
 

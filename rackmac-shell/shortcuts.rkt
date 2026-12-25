@@ -109,11 +109,11 @@
       (for ([h (in-list (offer-taken-from o))]) (take-key! (car h) (cdr h)))
       (if (equal? (usual-keys name) (list (list (offer-chord o)))) (usual-keys! name) (give-keys! name (list (offer-chord o)))))
     (close!))
-  ;; Heard before the window's buttons, so what has no modifier is theirs: Tab, Space, Enter and Escape work them.
+  ;; Heard before the window's buttons, so what has no modifier is theirs: Tab, Space and Enter work them. Stop's keys go on to stop.rkt, Escape too.
   (define (hear type key mods)
     (define chords (if (eq? type 'key-down) (pressed->chords key mods) '()))
-    (cond [(null? chords) #f]
-          [(and (eq? key 'escape) (null? mods)) (close!) #t]
+    (cond [(or (null? chords) (ormap stop-chord? chords)) #f]
+          [(and (eq? key 'escape) (null? mods)) (call-soon (lambda () (when (eq? window (keys-asking-window)) (close!)))) #f]
           [(and (types? (first chords)) (not (and (char? key) (not (char-whitespace? key))))) #f]
           [else (signal-set! now (offer-for name chords)) #t]))
   (define page

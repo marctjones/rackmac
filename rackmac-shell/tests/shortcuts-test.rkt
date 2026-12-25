@@ -3,6 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/list
          (only-in "../../rally/rally/main.rkt" shortcut->string)
          (only-in "../../rally/rally/test.rkt" click! find find-all press!)
+         (only-in "../../rally/rally/private/tree/keys.rkt" current-unshifted-key)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../keys.rkt" "../own-keys.rkt" "../palette.rkt" "../panel.rkt" "../settings.rkt" "../shortcuts.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -16,6 +17,8 @@
 (define-command (count-one) #:title "Count One" #:help "Counts." (begin (set! ones (add1 ones)) (void)))
 (define-command (count-two) #:title "Count Two" #:help "Counts." (begin (set! twos (add1 twos)) (void)))
 (define-values (ones twos) (values 0 0))
+(define waiting (make-semaphore))
+(define-command (wait-long) #:title "Wait" #:help "Waits." (begin (semaphore-post waiting) (void (sync/timeout 60 never-evt))))
 (void (register! 'key-binding (key-chord "Mod+Alt+7") (invocation-template 'count-one '())))
 (define note (open-file! (put! "a.md" "words")))
 (turns 60)
@@ -81,6 +84,23 @@
   (hear! 'escape)
   (until "it to close" (lambda () (not (keys-asking-window))))
   (check-equal? (setting-now 'keys.own) '()))
+
+(test-case "a sign that Shift makes is the key that it is on"
+  (parameterize ([current-unshifted-key #\8])
+    (check-equal? (first (pressed->chords #\* (list 'shift 'meta))) (key-chord "Mod+Shift+8")))
+  (ask! 'count-two)
+  (hear! mod 'shift #\8)
+  (check-true (says #rx"now does .Bulleted List"))
+  (choose! "Cancel"))
+
+(test-case "Stop works while the window waits for keys"
+  (for ([keys (list (list mod #\.) '(escape))])
+    (ask! 'count-two)
+    (define done (run-command-evt 'wait-long (make-context (current-workspace) #:view note)))
+    (sync waiting)
+    (apply hear! keys)
+    (check-not-false (sync/timeout 15 done) (format "~s" keys)))
+  (until "it to close" (lambda () (not (keys-asking-window)))))
 
 (test-case "a command can have no key"
   (ask! 'count-one)
