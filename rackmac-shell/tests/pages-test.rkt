@@ -17,7 +17,9 @@
   (check-equal? (all d 'bold) '(("bold" #t)))
   (check-equal? (all d 'link) '(("a link" "https://example.org/a")))
   (check-equal? (map second (all d 'align)) '(center))
-  (check-true (string-contains? (words d) "\u2022 first\n\u2022 second\n"))
+  ;; the view draws the bullets, which are not in the text
+  (check-true (string-contains? (words d) "\nfirst\nsecond\n"))
+  (check-equal? (all d 'list-level) '(("first\nsecond\n" 1)))
   (check-equal? (remove-duplicates (map second (all d 'ends))) '(cell row table))
   (check-equal? (map second (all d 'fill)) '("#ffff00"))
   (check-false (regexp-match? #rx"Tab|color|not shown" (words d))))
@@ -42,9 +44,9 @@
   (check-equal? (words (html #"<meta charset=nonsense><p>a\351")) "a\u00E9\n"))
 
 (test-case "a page past the limits is shown with less, and says so"
-  (define links (html (times 6000 "<p><a href='https://example.org/'>x</a> y</p>")))
+  (define links (html (times 21000 "<p><a href='https://example.org/'>x</a> y</p>")))
   (check-regexp-match #rx"^This file is too long to show with its formatting[.]\n" (start links))
-  (check-equal? (length (regexp-match* #rx"x y" (words links))) 6000)
+  (check-equal? (length (regexp-match* #rx"x y" (words links))) 21000)
   (check-regexp-match #rx"deep" (words (html (times 5000 "<div>") "deep")))
   (define long (html (times 300000 "<p>Some words.</p>") "end"))
   (check-regexp-match #rx"^This page is too long. Only its beginning is shown[.]\nSome words[.]" (start long))
