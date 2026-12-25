@@ -42,12 +42,12 @@ jobs:
           architecture: ${{ matrix.system == 'macos' && 'arm64' || 'x64' }}
           variant: CS
           distribution: full
-      # GTK, what Skia loads, a display, and what presses the keys and takes the pictures
+      # GTK, what Skia loads, a display with a window manager, which gives a dialog the keyboard, and what presses the keys and takes the pictures
       - name: The system's packages
         if: matrix.system == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core
       # with its setup, which is what puts the libraries where Racket looks for them
       - name: Rally, with its libraries as people install them
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
@@ -60,7 +60,7 @@ jobs:
         env:
           RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
         run: |
-          on_a_display() { if [ "${{ matrix.system }}" = linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" "$@"; else "$@"; fi; }
+          on_a_display() { if [ "${{ matrix.system }}" = linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" sh -c 'openbox & exec "$@"' sh "$@"; else "$@"; fi; }
           on_a_display raco test rackmac-shell/tests/real-window/window-test.rkt 2>&1 | tee logs/window.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}

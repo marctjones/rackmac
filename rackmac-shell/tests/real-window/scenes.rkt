@@ -1,10 +1,14 @@
 #lang racket/base
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
-(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/list racket/path
-         (only-in "../../../rally/rally/main.rkt" call-now document-set-close! document-set-ids document-set-ref document-unsaved signal-peek)
+(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved signal-peek window-root)
+         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
+                  root-element root-focused root-overlays)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
-         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "documents.rkt" "screen.rkt")
+         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt"
+         (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
 (define pictures (string->path (or (getenv "RACKMAC_TEST_PICTURES") (error "RACKMAC_TEST_PICTURES names no folder"))))
@@ -50,6 +54,40 @@
       0))
   (exit status))
 
+;; ---- what is in the window --------------------------------------------------------------------------
+
+(define mac? (eq? (system-type 'os) 'macosx))
+(define shell #f)                              ; the window, once a scene asks for it
+(define (the-shell!) (unless shell (set! shell (call-now open-shell!))) shell)
+
+;; The first thing in the window, or in a menu over it, of this role whose name fits; #f for none. The topmost comes first.
+(define (shown role name)
+  (define root (window-root shell))
+  (define (fits? n) (and (eq? (accessibility-node-role n) role) (let ([its (accessibility-node-name n)]) (and its (regexp-match? name its)))))
+  (define (look nodes) (for/or ([n (in-list nodes)]) (if (fits? n) n (look (accessibility-node-children n)))))
+  (for/or ([top (in-list (append (reverse (root-overlays root)) (list (root-element root))))]) (look (accessibility-nodes top))))
+;; Clicks in the middle of it, once it is there.
+(define (click-on! role name #:clicks [clicks 1])
+  (define at (until (format "~a ~a" role name) (lambda () (let ([n (shown role name)]) (and n (accessibility-node-bounds n))))))
+  (click! shell (+ (rect-x at) (/ (rect-w at) 2)) (+ (rect-y at) (/ (rect-h at) 2)) #:clicks clicks))
+
+(define (file-of view) (document-set-ref files view))
+(define (text-in view) (rope->string (document-text (document-record-value (view-record (current-workspace) view)))))
+(define (unsaved? view) (signal-peek (document-unsaved (file-of view))))
+(define (text-is! view expected)
+  (with-handlers ([exn:fail? (lambda (_) (error 'scene "the text is not ~s but ~s" expected (call-now (lambda () (text-in view)))))])
+    (until "the text" (lambda () (equal? (text-in view) expected)))))
+
+;; A file of the person's with this text, open and with the keyboard in it.
+(define (open-text! name text)
+  (define path (build-path person "documents" name))
+  (make-parent-directory* path)
+  (display-to-file text path #:exists 'truncate)
+  (the-shell!)
+  (define view (call-now (lambda () (open-file! path))))
+  (until "the text to have the keyboard" (lambda () (text-view? (root-focused (window-root shell)))))
+  (values path view))
+
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
 (scene show
@@ -63,3 +101,93 @@
     (look! (regexp-replace* #rx"[. ]" name "-"))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
     (call-now (lambda () (document-set-close! files view)))))
+
+;; ---- the keyboard and the mouse ---------------------------------------------------------------------
+
+(define sentence "The garden opens at nine, and tea is served until four.")
+
+(scene edit
+  (define-values (path view) (open-text! "Typing.md" ""))
+  (type! sentence)
+  (text-is! view sentence)
+  (check "typed text is not saved yet" (call-now (lambda () (unsaved? view))))
+  (key! 'enter)
+  (type! "Caf\u00E9, na\u00EFve, \u20AC5")
+  (define both (string-append sentence "\nCaf\u00E9, na\u00EFve, \u20AC5"))
+  (text-is! view both)
+  (look! "typed")
+
+  (key! "s" #:mods '(command))
+  (until "the save" (lambda () (not (unsaved? view))))
+  (check "the file has the text" (equal? (file->string path) both))
+
+  ;; how much one Undo takes back is the history's affair; in the end nothing is left, and Redo brings it all
+  (let loop ([n 0])
+    (unless (equal? "" (call-now (lambda () (text-in view))))
+      (check "Undo takes back what was typed" (< n 100))
+      (key! "z" #:mods '(command))
+      (loop (add1 n))))
+  (let loop ([n 0])
+    (unless (equal? both (call-now (lambda () (text-in view))))
+      (check "Redo brings back what was typed" (< n 100))
+      (key! "z" #:mods '(command shift))
+      (loop (add1 n))))
+
+  (key! "a" #:mods '(command))
+  (key! "c" #:mods '(command))
+  (key! 'right)
+  (key! "v" #:mods '(command))
+  (text-is! view (string-append both both))
+  (key! "a" #:mods '(command))
+  (key! "x" #:mods '(command))
+  (text-is! view "")
+  (key! "v" #:mods '(command))
+  (text-is! view (string-append both both)))
+
+;; The menu bar is the system's on macOS, where nothing of it is in the window.
+(scene menus
+  (define-values (path view) (open-text! "Menus.md" "One"))
+  (key! 'end)
+  (type! " two")
+  (text-is! view "One two")
+  (unless mac?
+    (click-on! 'menu-item #rx"^Edit$")
+    (until "the menu" (lambda () (shown 'menu-item #rx"^Undo")))
+    (sleep 0.5)
+    (look! "menu")
+    (click-on! 'menu-item #rx"^Undo")
+    (until "Undo by the menu" (lambda () (not (equal? (text-in view) "One two")))))
+  (click-on! 'button #rx"^Save")
+  (until "Save by the toolbar" (lambda () (not (unsaved? view)))))
+
+;; ---- when it ends otherwise -------------------------------------------------------------------------
+
+(define worked-on "Plans for spring. Roses by the gate.")
+;; Leaves unsaved work with a copy of it, says so, and waits to be killed by the driver.
+(scene killed
+  (define-values (path view) (open-text! "Plans.md" "Plans for spring."))
+  (key! 'end)
+  (type! " Roses by the gate.")
+  (text-is! view worked-on)
+  (until "a copy of the unsaved work" (lambda () (signal-peek (document-kept (file-of view)))))
+  (display-to-file "" (build-path person "kill-me"))
+  (sleep 300)
+  (error 'scene "nobody killed it"))
+;; The next start, which asks about that work. Return is the answer Recover.
+(scene recovered
+  (the-shell!)
+  (sleep 1)
+  (look! "recover")
+  (key! 'enter)
+  (define view (until "the work to be back" (lambda () (for/or ([v (in-list (signal-peek (document-set-ids files)))]) (and (equal? (text-in v) worked-on) v)))))
+  (check "it is unsaved" (call-now (lambda () (unsaved? view))))
+  (check "the file is as it was" (equal? (file->string (call-now (lambda () (signal-peek (document-path (file-of view)))))) "Plans for spring."))
+  (look! "recovered"))
+
+;; Ends this run in favour of one in safe mode, which the driver looks at from outside: it is Rackmac as people start it.
+(scene restart
+  (the-shell!)
+  (cond [mac? (call-now (lambda () (run! #f 'restart-in-safe-mode)))]
+        [else (click-on! 'menu-item #rx"^Tools$") (click-on! 'menu-item #rx"^Restart in Safe Mode")])
+  (sleep 60)
+  (error 'scene "it did not end"))
