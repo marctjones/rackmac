@@ -89,9 +89,9 @@
                 (and r (paper-in r w view)))
               #:equal? equal?))
   ;; On paper a text is in the lines of its document, and only its size is the person's.
-  (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (text-look-larger l)) (text-look-font l)))) #:equal? equal?))
+  (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (text-look-larger l) (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
   (define spacing (computed (lambda () (let ([p (signal-ref paper)]) (if p (paper-look-line-spacing p) (text-look-line-spacing (signal-ref look)))))))
-  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (text-look-larger (signal-ref look)))))) #:equal? eq?))
+  (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (text-look-larger (signal-ref look)) (signal-ref letters))))) #:equal? eq?))
   (define element #f)
   (define (page-moved!) (when element (note-page! view element (signal-peek paper))))
   (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)

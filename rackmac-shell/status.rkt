@@ -120,6 +120,7 @@
          [(xlsx) ".xlsx"]
          [(docling) "Docling"]
          [(open-text) ".odt"]
+         [(rtf) ".rtf"]
          [(picture) "Picture"]
          [(pptx) ".pptx"]
          [(xls) ".xls"]

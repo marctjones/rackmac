@@ -450,7 +450,8 @@
          (case (x-attr e 'w:fldCharType)
            [("begin")
             (define form (x-kid e 'w:ffData))
-            (when (and form (x-kid form 'w:checkBox)) (object! '(form-checkbox . #f) #f properties around))
+            (define box (and form (x-kid form 'w:checkBox)))
+            (when box (object! '(form-checkbox . #f) (if (checked-box? box) 'checked 'empty) properties around))
             (set! fields (cons (field 'code "") fields))]
            [("separate") (when (pair? fields) (set-field-phase! (first fields) 'result))]
            [("end") (if (pair? fields) (set! fields (rest fields)) (set! whole? #f))])]
@@ -604,3 +605,8 @@
   (define root (part-root d part))
   (for/hash ([n (in-list (if root (x-elements root) '()))])
     (values (x-attr n 'w:id) (string-trim (blocks-text (x->blocks (x-kids n)))))))
+
+;; A form's check box: as somebody left it, or as it was at first
+(define (checked-box? box)
+  (define said (or (x-kid box 'w:checked) (x-kid box 'w:default)))
+  (and said (not (member (x-attr said 'w:val) '("0" "false" "off")))))

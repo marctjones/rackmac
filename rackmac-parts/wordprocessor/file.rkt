@@ -1,10 +1,10 @@
 #lang rackmac/part
 ;; A .docx document as a file and back, and what is done to the file itself.
 (require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "page-breaks.rkt" "tracked.rkt" "typing.rkt")
-(provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-open-text encode-open-text open-docx-copy! remake! remade all-answered put-in-place! untracked! tracked place-for go-to!)
+(provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-other encode-other open-docx-copy! remake! remade all-answered put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
-;; changed since. 'word-open-text says that this file was made of an OpenDocument text. Typing never takes away the last break of a text, so it is always found.
+;; changed since. 'word-other-format says of a file in which other format this one was made, 'odt or 'rtf. Typing never takes away the last break of a text, so it is always found.
 (define (decode bytes)
   (define file (bytes->immutable-bytes bytes))
   (define read (read-docx file))
@@ -13,19 +13,20 @@
 (define (document-of file read)
   (define (of-all key value) (list 0 (string-length (car read)) key value))
   (with-its-page-starts
-   (make-document (string->rope (car read)) (cons (of-all 'word-file file) (append (if (of-open-text? file) (list (of-all 'word-open-text #t)) '()) (cdr read))))))
+   (make-document (string->rope (car read))
+                  (cons (of-all 'word-file file) (append (let ([format (made-of-format file)]) (if format (list (of-all 'word-other-format format)) '())) (cdr read))))))
 (define (encode document) (with-its-file document write-docx))
 ;; use: is given the file, the text and the settings
 (define (with-its-file document use)
   (define settings (property-set->list (document-properties document)))
   (use (for/first ([s (in-list settings)] #:when (eq? (third s) 'word-file)) (fourth s)) (rope->string (document-text document)) settings))
 
-(define (decode-open-text bytes)
-  (define file (open-text->docx bytes))
+(define ((decode-other format) bytes)
+  (define file (other-format->docx format bytes))
   (if (string? file) file (decode file)))
-(define (encode-open-text document)
+(define (encode-other document)
   (define file (encode document))
-  (if (string? file) (string-replace file "the .docx file" "this document") (docx->open-text file)))
+  (if (string? file) (string-replace file "the .docx file" "this document") (docx->other-format file)))
 (define (open-docx-copy! ctx)
   (define file (its-file ctx))
   (define left (left-out-alone file))

@@ -2,14 +2,15 @@
 ;; How the window and the text in it look, as the person's settings say: a light or dark look, and the size, lines and font of
 ;; the text.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" computed make-system-look signal? signal-ref system-look-accent system-look-font-face
+         (only-in "../rally/rally/main.rkt" call-soon computed make-system-look signal signal? signal-peek signal-ref signal-set! system-look-accent system-look-font-face
                   system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale
-                  system-look? system-theme theme?)
+                  system-look? system-theme theme-font theme?)
          (only-in "../rally/rally/editor.rkt" text-style)
          "../rackmac-kernel/main.rkt" "menus.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
 (provide bigger-text smaller-text usual-text-size
          (contract-out
           [window-theme (-> system-look? theme?)]              ; for a window's #:follow-appearance
+          [letters signal?]                                    ; the font of the window's ordinary text, of whose size every other size is a multiple
           ;; a setting and its line in the Settings window
           [add-setting! (->* (symbol? contract? any/c string? settings-item?) (#:scopes list?) void?)]
           [struct text-look ([larger (>/c 0)] [font any/c] [wrap? boolean?] [line-spacing (>=/c 1)])]
@@ -26,8 +27,13 @@
               (settings-item "Appearance" #f "Window" 10 '(choice (system . "As the system") (light . "Light") (dark . "Dark"))))
 (define appearance (setting-signal 'window.appearance))
 
+(define letters (signal (theme-font (system-theme (make-system-look))) #:equal? equal?))
 (define (window-theme look)
   (define chosen (signal-ref appearance))
+  (define theme (theme-for look chosen))
+  (unless (equal? (theme-font theme) (signal-peek letters)) (call-soon (lambda () (void (signal-set! letters (theme-font theme))))))
+  theme)
+(define (theme-for look chosen)
   (system-theme
    (if (eq? chosen 'system)
        look

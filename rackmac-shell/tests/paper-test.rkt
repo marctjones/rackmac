@@ -2,14 +2,14 @@
 ;; A document on its pages: paper and margins as the file says, where pages start while it is typed in, headers and footers, the choice between pages and one long
 ;; page, and what the status line says.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" document-save! signal-peek window-content)
-         (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single)
+         (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
+         (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/editor.rkt" page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-kernel/part/text.rkt" change-apply document-change-with document-properties document-text make-document property-set->list same-value? string->rope text-change)
-         "../entries.rkt" "../files.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
+         "../entries.rkt" "../files.rkt" "../look.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
 (define shell (open-shell!))
 (define (pane) (findf text-view? (element-descendants (window-content shell))))
@@ -45,7 +45,7 @@
   (define view (opened "a5.docx" (made (lambda (d) (with-pages d '(0) (lambda (p) (page (page-start p) 8400 12000 1500 750 1200 600)))))))
   (define p (paper-of view))
   (check-equal? (list (paper-look-width p) (paper-look-height p) (paper-look-margins p)) '(560 800 (100 40 50 80)))
-  (define s (setup-of p 2))
+  (define s (setup-of p 2 (signal-peek letters)))
   (check-equal? (list (page-setup-width s) (page-setup-height s) (page-setup-margins s)) '(1120 1600 (200 80 100 160)))
   (until "the number of pages" (lambda () (frame!) (page-words view)))
   (check-equal? (text-view-page-count (pane)) 1)
@@ -119,6 +119,19 @@
   (define-values (old _again) (change-apply back new))
   (check-true (same-value? old d)))
 
+;; The letters go by the paper, whatever size the window's own have.
+(test-case "the size of the letters goes with the paper"
+  (define view (opened "size.docx" plain))
+  (define its (font-size (theme-font (element-theme (pane)))))
+  (check-equal? (font-size (signal-peek letters)) its)
+  (define (size-now) (* its (text-style-size (property (pane) 'font))))
+  (check-= (size-now) 13 0.001)
+  (check-equal? (run! view 'bigger-text) 'done)
+  (frame!)
+  (check-= (/ (size-now) (page-setup-width (property (pane) 'pages))) (/ 13 (paper-look-width (paper-of view))) 0.0001)
+  (check-equal? (run! view 'usual-text-size) 'done)
+  (close-all!))
+
 (define (said setup-edge n count)
   (define v (setup-edge n count))
   (and v (rope->string (rich-text-rope v))))
@@ -131,7 +144,7 @@
              (with-story (with-story (with-first-page (with-story d 0 'header 'default "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second") 0 #t) 0 'header 'first "Cover") 0 'footer 'default "Below")
              0 5))))
   (define view (opened "stories.docx" bytes))
-  (define s (setup-of (paper-of view) 1))
+  (define s (setup-of (paper-of view) 1 (signal-peek letters)))
   (check-equal? (said (page-setup-header s) 1 9) "Cover\n")
   (check-equal? (map string-normalize-spaces (string-split (said (page-setup-header s) 2 9) "\n")) '("Acme Memo Page 6 of 9" "Second"))
   (check-equal? (said (page-setup-footer s) 2 9) "Below\n")
@@ -142,13 +155,13 @@
 
 (test-case "a header with more lines than its margin has room for pushes the text down"
   (define view (opened "high.docx" (made (lambda (d) (with-story d 0 'header 'default (string-join (for/list ([i 9]) "Line") "{line}"))))))
-  (check-true (> (first (page-setup-margins (setup-of (paper-of view) 1))) 100))
+  (check-true (> (first (page-setup-margins (setup-of (paper-of view) 1 (signal-peek letters)))) 100))
   (close-all!))
 
 (test-case "Page Numbers puts them in the middle"
   (define view (opened "numbers.docx" plain))
   (check-equal? (run! view 'wordprocessor-page-numbers) 'done)
-  (define footer (page-setup-footer (setup-of (paper-of view) 1)))
+  (define footer (page-setup-footer (setup-of (paper-of view) 1 (signal-peek letters))))
   (check-equal? (said footer 3 4) "Page 3 of 4\n")
   (check-equal? (aligned (footer 3 4)) '(center))
   (close-all!))

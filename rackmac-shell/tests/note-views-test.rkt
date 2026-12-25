@@ -11,7 +11,7 @@
                        #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
 
 (require "isolated.rkt" 'stand-in "support.rkt" rackunit (only-in "../../rally/rally/platform/files.rkt" file-change) racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rackmac-markdown/outline.rkt" date-add-months) (only-in "../date-words.rkt" today)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rackmac-markdown/outline.rkt" date-add-days date-add-months) (only-in "../date-words.rkt" today)
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (rename-in (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!) [find find-in])
          "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../kinds/markdown-view.rkt" "../kinds/markdown-view-commands.rkt" "../window.rkt" "../workspace.rkt")
@@ -112,6 +112,26 @@
   (until "the line" (lambda () (frame!) (bar-of? "Later")))
   (check-true (bar-of? "Item 0"))
   (check-false (bar-of? "Some day"))
+  (close-all!))
+
+(test-case "what waits for a task of another note follows that note, though its own note is the same"
+  (define first-one (write! "Draft.md" "- [ ] Draft it ^draft\n"))
+  (void (write! "Send.md" "- [ ] Send it after ^draft #chain\n- [ ] Send all after [[Draft]] #chain\n- [ ] Send on after [[Draft#^draft]] #chain\n"))
+  (tell-of-changes! (list (file-change 'added (build-path notes "Draft.md") 'file) (file-change 'added (build-path notes "Send.md") 'file)))
+  (void (open-file! (put! "Chain.md" (note "tasks where #chain and blocked"))))
+  (shows '("Send on"))
+  (tell-of-changes! (list (file-change 'modified (write! "Draft.md" "- [x] Draft it done 2027-01-01 ^draft\n") 'file)))
+  (until "nothing waits" (lambda () (frame!) (let ([a (the-answer)]) (and (answer? a) (null? (answer-groups a))))))
+  (close-all!))
+
+(test-case "habits have their days from the activity log"
+  (define day (today))
+  (void (write! "Health.md" (format "- [ ] Run every day due ~a #habit\n- [ ] Once due ~a #habit\n" day day)))
+  (void (write! "Activity.md" (format "# Activity\n\n- ~a 08:00 DONE [[Health]] Run\n- ~a 08:00 DONE [[Health]] Run\n" (date-add-days day -1) day)))
+  (tell-of-changes! (list (file-change 'added (build-path notes "Health.md") 'file) (file-change 'added (build-path notes "Activity.md") 'file)))
+  (void (open-file! (put! "Habits.md" (note "tasks where #habit" "show as habits"))))
+  (until "the streak" (lambda () (frame!) (pair? (find-all shell #:name "2 in a row, 2 in 4 weeks"))))
+  (check-equal? (titles) '("Run"))
   (close-all!))
 
 (test-case "Change beside a view is for that view, also when it is not the first"

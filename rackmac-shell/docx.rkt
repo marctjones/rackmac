@@ -1,12 +1,13 @@
 #lang racket/base
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
-;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, becomes a .docx document in memory, on which all
-;; of this works, and which goes back into it (docs/OPEN-DOCUMENT.md, section 5).
+;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
+;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-pages.rkt" "word-places.rkt"
-         "../rackmac-odf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
+         "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
+(define other-format/c (or/c 'odt 'rtf))
 (provide
  (struct-out page) pages-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
  typed-address
@@ -32,12 +33,13 @@
   [bullets-of (-> bytes? string?)]
   [new-docx (-> bytes?)]                   ; an empty document
   [text->docx (-> string? bytes?)]         ; one with a paragraph for each line
-  ;; An OpenDocument text as a .docx document, and that one back in the text: only what is different is written anew. Or, in words for the person, why not.
-  [open-text->docx (-> bytes? (or/c string? bytes?))]
-  [docx->open-text (-> bytes? (or/c string? bytes?))]
-  [of-open-text? (-> bytes? boolean?)]
-  [new-open-text (-> bytes?)]
-  ;; What docx-alone leaves out, in words, or #f: what an OpenDocument text has and a .docx document has not got.
+  ;; A file in another format as a .docx document, and that one back in the file: only what is different is written anew. Or, in words for the person, why not.
+  [other-format->docx (-> other-format/c bytes? (or/c string? bytes?))]
+  [docx->other-format (-> bytes? (or/c string? bytes?))]
+  [made-of-format (-> bytes? (or/c #f other-format/c))]         ; the format of the file that this .docx document in memory was made of
+  [format-of-file (-> bytes? (or/c #f other-format/c))]         ; by how the file begins; #f for a .docx file and all others
+  [new-in-format (-> other-format/c bytes?)]
+  ;; What docx-alone leaves out, in words, or #f: what a file in another format has and a .docx document has not got.
   [left-out-alone (-> bytes? (or/c #f string?))]
   [docx-alone (-> bytes? bytes?)]          ; such a .docx document without the text that it is of, for a file of its own
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
@@ -90,24 +92,34 @@
 
 (define (new-docx) (plain-docx-bytes ""))
 (define text->docx plain-docx-bytes)
-(define (new-open-text) (empty-odf-bytes 'text))
 (define docx-alone word-alone)
 (define (left-out-alone bytes)
   (define n (word-alone-leaves-out bytes))
   (and (positive? n) (if (= n 1) "a shape, chart or other object that a .docx file cannot have from here" (format "~a shapes, charts or other objects that a .docx file cannot have from here" n))))
-(define (of-open-text? bytes) (and (word-original bytes) #t))
-(define (open-text->docx bytes)
+;; The other formats. name: as a sentence has it. read: file -> .docx document in memory. write: that one -> file. empty: -> file
+(struct other (name read write empty) #:constructor-name make-other #:omit-define-syntaxes)
+(define others
+  (hasheq 'odt (make-other "an OpenDocument text" odt->word word->odt (lambda () (empty-odf-bytes 'text)))
+          'rtf (make-other "an .rtf file" rtf->word word->rtf empty-rtf-bytes)))
+(define (format-named format) (hash-ref others format))
+(define made-of-format original-kind)
+(define (format-of-file bytes)
+  (define start (subbytes bytes 0 (min 100 (bytes-length bytes))))
+  (cond [(regexp-match? #rx#"^PK.*mimetypeapplication/vnd.oasis.opendocument.text" start) 'odt] [(regexp-match? #px#"^\\s*\\{\\\\rtf" start) 'rtf] [else #f]))
+(define (new-in-format format) ((other-empty (format-named format))))
+(define (other-format->docx format bytes)
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
-                               (log-warning "rackmac: an .odt was not read: ~a" (exn-message e))
+                               (log-warning "rackmac: ~a was not read: ~a" (other-name (format-named format)) (exn-message e))
                                "This file cannot be read. It is damaged.")])
-    (odt->word bytes)))
-(define (docx->open-text bytes)
+    ((other-read (format-named format)) bytes)))
+(define (docx->other-format bytes)
+  (define its (format-named (original-kind bytes)))
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
-                               (log-warning "rackmac: an .odt was not written: ~a" (exn-message e))
-                               "This change cannot be saved in an OpenDocument text. Undo it, or choose Open a Copy as .docx and save that.")])
-    (word->odt bytes)))
+                               (log-warning "rackmac: ~a was not written: ~a" (other-name its) (exn-message e))
+                               (format "This change cannot be saved in ~a. Undo it, or choose Open a Copy as .docx and save that." (other-name its)))])
+    ((other-write its) bytes)))
 ;; Now, as Word writes it for a comment or a change: the time where the person is, though it ends as one of Greenwich would.
 (define (time-stamp)
   (define d (seconds->date (current-seconds)))
@@ -173,7 +185,7 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
                                "These documents cannot be compared. One of them is damaged, or it is not a .docx file.")])
-    (define (as-docx bytes) (if (regexp-match? #rx#"^PK.*mimetypeapplication/vnd.oasis.opendocument.text" (subbytes bytes 0 (min 100 (bytes-length bytes)))) (odt->word bytes) bytes))
+    (define (as-docx bytes) (let ([format (format-of-file bytes)]) (if format ((other-read (format-named format)) bytes) bytes)))
     (word-alone (docx->bytes (without-leftovers (compare-docx (as-docx earlier) later #:author author #:date (time-stamp)))))))
 
 ;; change: document -> document
@@ -181,10 +193,10 @@
   (told cannot-change sentence-of
         (lambda ()
           (define new (docx->bytes (without-leftovers (change (open-docx bytes)))))
-          (check-open-text new)
+          (check-other-format new)
           new)))
-;; What an OpenDocument text cannot have is said now, and not when it is saved.
-(define (check-open-text bytes) (when (word-original bytes) (word->odt bytes)))
+;; What a file in another format cannot have is said now, and not when it is saved.
+(define (check-other-format bytes) (let ([format (original-kind bytes)]) (when format ((other-write (format-named format)) bytes))))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
 ;; Away from the threads that the window and the commands run on, since the whole of a long document is written and read for it. Whoever asks waits, so that nothing
@@ -203,7 +215,7 @@
                        [(changes-in? written)
                         (define new (read-again (without-leftovers (with-all-answered written (if accept? 'accept 'reject)))))
                         (define bytes (bytes->immutable-bytes (docx->bytes new)))
-                        (check-open-text bytes)
+                        (check-other-format bytes)
                         (list bytes (text-of bytes new) (changes-in? new))]
                        [else "There are no tracked changes in this document."])))))))))
 ;; The document as whoever opens its file has it.

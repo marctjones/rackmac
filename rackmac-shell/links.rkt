@@ -28,6 +28,8 @@
                            (or/c (list/c 'web string?) (list/c 'heading string?) (list/c 'path path? (or/c #f string?)) (list/c 'refused string?)))]
           ;; Who knows where a note is that is not at the path of a link: proc is given the path, the link's target, and a procedure to call with where it is, or #f.
           [find-notes-with! (-> (-> path? string? (-> (or/c #f path?) any) any) void?)]
+          ;; A file that Rackmac does not show itself, for the person's own click: a document opens with the system, any other is shown in its folder.
+          [open-outside! (-> path? any)]
           [slug (-> string? string?)]                        ; a heading as a link names it
           [says-another-address? (-> string? string? boolean?)]))      ; the words that show, and the target
 
@@ -136,16 +138,11 @@
 
 (define (open-place! path heading target)
   (define name (name-of path))
-  (define (show-in-folder! _e)
-    (reveal! path)
-    (tell! (format "\u201C~a\u201D is shown in its folder. A link does not open this kind of file, since it could be a program." name)))
   (cond
     [(directory-exists? path) (reveal! path)]
     [(file-exists? path)
      (cond [(regexp-match? notes name) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
-           ;; what stands for another file has only a name of its own
-           [(and (regexp-match? documents name) (not (link-exists? path))) (with-handlers ([exn:fail? show-in-folder!]) (open-file path))]
-           [else (show-in-folder! #f)])]
+           [else (open-outside! path)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
      (find-note path target
                 (lambda (found)
@@ -153,6 +150,16 @@
                       (open-place! found heading target)
                       (ask (format "There is no note \u201C~a\u201D. Make it?" name) (format "It goes in ~a" (path->string (path-only path))) "Make Note" (lambda () (make-note! path))))))]
     [else (tell! (format "\u201C~a\u201D is not there." name))]))
+
+(define (open-outside! path)
+  (define name (name-of path))
+  (define (show-in-folder! _e)
+    (reveal! path)
+    (tell! (format "\u201C~a\u201D is shown in its folder. Rackmac does not open this kind of file, since it could be a program." name)))
+  ;; what stands for another file has only a name of its own
+  (if (and (regexp-match? documents name) (not (link-exists? path)))
+      (with-handlers ([exn:fail? show-in-folder!]) (open-file path))
+      (show-in-folder! #f)))
 
 ;; By the door, which refuses what is Rackmac's own.
 (define (make-note! path)

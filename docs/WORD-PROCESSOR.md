@@ -206,6 +206,7 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and a
   text box is left out. Headers are changed with the commands of the menu Layout, not on the page.
 - **Larger text makes the paper larger too**, so that lines break where they did. Indents and the space between paragraphs do not grow yet (rally #477).
+- **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
 - **Printing and PDF are not in it.** Rally's `paginate-text` takes a pixel for a point, so all would be a third too large on paper (rally #524).
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.

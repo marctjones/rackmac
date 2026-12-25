@@ -17,7 +17,7 @@ _On 2026-12-25 every format here but PDF opens on `develop`. The last column say
 | 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Being built (#224, [PDF.md](PDF.md)), with Excise as the reader (entry 34) |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing | Excel and PowerPoint built; PDF after its reader |
 | – | **Word, fuller** | After the other common formats. It does not wait for PDF (the plan) | Showing .docx in pages is being built (#981) |
-| 5 | **Rarer, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each | Built, sooner than the order asks. OpenDocument texts can be edited too, and editing RTF is being built |
+| 5 | **Rarer, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each | Built, sooner than the order asks. OpenDocument texts and RTF files can be edited too |
 
 **PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. Entry 26 ended that for PowerPoint; Keynote and ODP can be read since 2026-12-24.
 Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown, diagrams and charts") are not files that colleagues send, so they come after, except the slide viewer (#740) and the picture view (#746), which 2 and 3 use.
@@ -62,7 +62,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 | | Reading it well | Needs |
 |---|---|---|
 | **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox. Both since 2026-12-24 ([MAIL.md](MAIL.md)) | Saving as a note, pictures in the message |
-| **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Editing RTF, which is being built |
+| **RTF and HTML files** (#611, #612) | Web pages: text, headings, lists, tables, links, to read; no scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)). RTF: as Word, in the word processor, changed and saved since 2026-12-25 ([RTF.md](RTF.md)) | Pictures in web pages |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). All three do since 2026-12-24, and texts can be changed and saved since 2026-12-25, in the word processor | Saving spreadsheets and presentations |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. All three since 2026-12-24, to read ([OLD-OFFICE.md](OLD-OFFICE.md)) | Files that Office itself wrote, to try them on |
 | **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. All three since 2026-12-24, to read | The formulas of Numbers; files that people made, to try them on |

@@ -34,13 +34,16 @@
       (filter (lambda (t) (memq (item-line-kind (outline-item-item t) (outline-item-workflow t)) '(open in-progress))) (outline-tasks text))
       '()))
 
+(define kept-aliases (make-weak-hasheq))      ; note-text -> its other names. Only a task that has the turn uses it
+(define (aliases-of n) (or (hash-ref kept-aliases n #f) (let ([its (aliases-in (note-text-text n))]) (hash-set! kept-aliases n its) its)))
 (define (notes-index notes left-out)
-  (make-note-index (append (map (lambda (n) (cons (note-text-path n) (aliases-in (note-text-text n)))) notes) (map list left-out))))
+  (make-note-index (append (map (lambda (n) (cons (note-text-path n) (aliases-of n))) notes) (map list left-out))))
 
 (define most-bytes 2000000)       ; a larger one is no note that a person wrote
 
 ;; path -> (cons facts note-text), of files as they were read. Only a task that has the turn uses it.
 (define kept (make-hash))
+(define kept-open (make-weak-hasheq))      ; the rope of a note that is open -> note-text
 (define turn (make-semaphore 1))
 
 (define (open-texts)
@@ -56,10 +59,18 @@
      (lambda (_w)
        (call-with-semaphore turn
          (lambda ()
-           (define texts (for/list ([f (in-list files)]) (cond [(hash-ref open (path-of f) #f) => (lambda (t) (make f (rope->string t)))] [else (from-disk f)])))
+           (define texts (for/list ([f (in-list files)]) (cond [(hash-ref open (path-of f) #f) => (lambda (t) (from-screen f t))] [else (from-disk f)])))
            (define left-out (for/list ([f (in-list files)] [t (in-list texts)] #:unless t) (path-of f)))
            (define made (work (filter values texts) left-out))
            (call-soon (lambda () (done made)))))))))
+
+;; A note that is open and was not changed since is not read again either.
+(define (from-screen file rope)
+  (define had (hash-ref kept-open rope #f))
+  (cond [(and had (equal? (path-of (note-text-file had)) (path-of file))) (if (grant-live? (note-text-file had)) had (struct-copy note-text had [file file]))]
+        [else (define n (make file (rope->string rope)))
+              (hash-set! kept-open rope n)
+              n]))
 
 ;; Whether a file is as it was when it was read. This is asked of every note each time, and gives nothing that is in one, so it does not go by the door, which
 ;; looks at each folder on the way: 3,000 notes took a second and more. What is read does.

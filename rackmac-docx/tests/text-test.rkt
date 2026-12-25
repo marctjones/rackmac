@@ -64,3 +64,12 @@
   (check-equal? (said-of t "x" 'link) "#outer")
   (check-equal? (said-of t "inner" 'link) "http://example.com")
   (check-true (no-overlaps? t)))
+
+(test-case "a form's check box says whether it is checked"
+  (define (box inside) (format "<w:r><w:fldChar w:fldCharType=\"begin\"><w:ffData><w:checkBox>~a</w:checkBox></w:ffData></w:fldChar></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r>" inside))
+  (define t (read-body (p (box "") (box "<w:default w:val=\"0\"/>") (box "<w:default w:val=\"1\"/>") (box "<w:default w:val=\"1\"/><w:checked w:val=\"0\"/>") (box "<w:checked/>"))))
+  (check-equal? (for/list ([i 5]) (third (at t i 'word-object))) '(empty empty checked empty checked)))
+
+(test-case "what a paragraph asks of pages is on all its breaks"
+  (define t (read-body (string-append (p "<w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/></w:pPr>" "<w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r>") (p "<w:pPr><w:keepNext w:val=\"0\"/></w:pPr>" (r "c")))))
+  (check-equal? (for*/list ([i '(1 3 5)] [key '(keep-with-next keep-together word-page-before)]) (at t i key)) '(#t #t #t #t #t #t #f #f #f)))

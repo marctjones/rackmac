@@ -10,14 +10,15 @@
 ;; two paragraphs, does not yet (rally #477), so a page can then end elsewhere than at the usual size.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/draw.rkt" font text-size)
+         (only-in "../rally/rally/draw.rkt" font-size font-with font? text-size)
          (only-in "../rally/rally/editor.rkt" page-setup sel-range-head selection-main text-view-page-at text-view-page-count text-view-state-of text-view-state-selection)
          (only-in "../rally/rally/text.rkt" empty-property-set property-set-put rich-text string->rope)
          "../rackmac-kernel/main.rkt" "entries.rkt" "look.rkt" "menus.rkt" "settings.rkt" "workspace.rkt")
 (provide show-pages show-continuous
          (contract-out
           [paper-in (-> document-record? workspace? view-id? (or/c #f paper-look?))]        ; as the person has chosen; #f for one long page
-          [setup-of (-> paper-look? (>/c 0) any/c)]                                         ; its page-setup, with the letters so much larger than usual
+          [setup-of (-> paper-look? (>/c 0) font? any/c)]                                   ; its page-setup, with the letters so much larger than usual, and in which font
+          [paper-text-size (-> (>/c 0) font? (>/c 0))]                                      ; the size of a text view's letters on it, as a multiple of that font's
           [note-page! (-> view-id? any/c (or/c #f paper-look?) void?)]                      ; the element that shows the text; #f when it is not on pages
           [page-words (-> any/c (or/c #f string?))]))                                       ; what the status line says of a view
 
@@ -55,43 +56,46 @@
 
 ;; ---- as the text view takes it ------------------------------------------------------------------------
 
-(define usual-size 13)     ; pixels: the size of a text view's letters, of which text-look has multiples
+;; What a document says of sizes is for letters of 13 pixels (rackmac-parts/wordprocessor/look.rkt). Those of the window can be larger, as the system or the theme has them,
+;; and paper does not grow with them.
+(define usual-size 13)
+(define (paper-text-size larger letters) (/ (* usual-size larger) (font-size letters)))
 (define room-round 6)      ; above and below a header, at least
 
-(define (setup-of p larger)
+(define (setup-of p larger letters)
   (define (scaled n) (* n larger))
   (define-values (top right bottom left) (apply values (paper-look-margins p)))
-  (define high (let-values ([(_w h) (text-size "Xg" (font #:size usual-size))]) (* h (paper-look-line-spacing p))))
+  (define high (let-values ([(_w h) (text-size "Xg" (font-with letters #:size usual-size))]) (* h (paper-look-line-spacing p))))
   ;; one with more lines than its margin has room for pushes the text away
   (define (room-for side margin)
     (define lines (for/fold ([n 0]) ([e (in-list (paper-look-edges p))] #:when (eq? (page-edge-side e) side)) (max n (length (page-edge-lines e)))))
     (if (zero? lines) margin (max margin (min (/ (paper-look-height p) 3) (+ (* lines high) (* 2 room-round))))))
   (page-setup #:paper (cons (scaled (paper-look-width p)) (scaled (paper-look-height p)))
               #:margins (map scaled (list (room-for 'header top) right (room-for 'footer bottom) left))
-              #:header (edge-of p 'header larger) #:footer (edge-of p 'footer larger)))
+              #:header (edge-of p 'header larger letters) #:footer (edge-of p 'footer larger letters)))
 
 ;; What stands in a margin of page n of so many. The text view lays each out once for as long as it is given the same one, so they are kept.
 (define most-kept 100)
-(define (edge-of p side larger)
+(define (edge-of p side larger letters)
   (define wide (* larger (- (paper-look-width p) (second (paper-look-margins p)) (fourth (paper-look-margins p)))))
   (define kept (make-hash))
   (and (ormap (lambda (e) (eq? (page-edge-side e) side)) (paper-look-edges p))
        (lambda (n count)
          (when (>= (hash-count kept) most-kept) (hash-clear! kept))
-         (hash-ref! kept (cons n count) (lambda () (edge-text p side n count wide (* usual-size larger)))))))
-(define (edge-text p side n count wide size)
+         (hash-ref! kept (cons n count) (lambda () (edge-text p side n count wide (font-with letters #:size (* usual-size larger))))))))
+(define (edge-text p side n count wide letters)
   (define number (+ n (paper-look-first-number p) -1))
   (define on (cond [(and (= n 1) (paper-look-first-page? p)) 'first] [(and (even? number) (paper-look-even-pages? p)) 'even] [else 'default]))
   (define its (findf (lambda (e) (and (eq? (page-edge-side e) side) (eq? (page-edge-on e) on))) (paper-look-edges p)))
-  (and its (formatted (for/list ([line (in-list (page-edge-lines its))]) (line-of line number count wide size)))))
+  (and its (formatted (for/list ([line (in-list (page-edge-lines its))]) (line-of line number count wide letters)))))
 
 ;; A line as (cons runs align), each run (cons words bold?). A header has no tab stops (rally #521): what stands at the right is moved there by as many spaces as there is
 ;; room for.
-(define (line-of zones number count wide size)
+(define (line-of zones number count wide letters)
   (define (said zone)
     (for/list ([r (in-list zone)]) (cons (case (car r) [(page) (number->string number)] [(pages) (number->string count)] [else (car r)]) (cdr r))))
   (define-values (left middle right) (apply values (map said zones)))
-  (define (width runs) (for/sum ([r (in-list runs)]) (let-values ([(w _h) (text-size (car r) (font #:size size #:weight (if (cdr r) 'bold 'normal)))]) w)))
+  (define (width runs) (for/sum ([r (in-list runs)]) (let-values ([(w _h) (text-size (car r) (if (cdr r) (font-with letters #:weight 'bold) letters))]) w)))
   (define space (width '((" " . #f))))
   (define (gap from to) (list (cons (make-string (max 1 (exact-floor* (/ (- to from) space))) #\space) #f)))
   (cond
