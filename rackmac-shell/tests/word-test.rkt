@@ -5,7 +5,7 @@
          (only-in "../../rally/main.rkt" document-save! signal-peek) (only-in "../../rally/test.rkt" current-file-choice)
          (only-in "../../rally/editor.rkt" sel-range-from selection-main selection-single)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" word-place-type word-term-type)
+         (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" word-place word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
          (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))
 (define-runtime-path corpus "../../rackmac-docx/tests/corpus")
@@ -47,6 +47,7 @@
     (define value
       (case (third s)
         [(word-number) (list (second (fourth s)) (fourth (fourth s)))]
+        [(word-object) (if (memq (first (fourth s)) '(footnote endnote)) (list (first (fourth s)) (second (third (fourth s)))) (fourth s))]      ; its number is counted anew
         [(word-paragraph-was)      ; space chosen by hand is said twice here, and a list made here has another name in the file
          (append (take (fourth s) 2) (for/list ([was (in-list (third (fourth s)))] #:unless (eq? (car was) 'word-spacing))
                                        (if (and (eq? (car was) 'word-number) (cdr was)) (cons 'word-number (cddr was)) was)))]
@@ -949,6 +950,50 @@
   (save-and-check! other "comments.docx")
   (check-equal? (still-in "comments.docx" "InsertSecret" "NoteSecret") '())
   (close-all!))
+
+(test-case "going from change to change, notes that are counted, and cross-references that are deleted as a tracked change"
+  (define (caret view) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+  (define view (opened "steps.docx" memo))
+  (check-exn #rx"no tracked changes" (lambda () (run! view 'word-next-change)))
+  (command! view 0 0 'word-track-changes)
+  (delete! view "closes ")
+  (type! view "new " (let-values ([(from _to) (place view "Second")]) from))
+  (command-on! view "Regards" 'word-bold)
+  (define (go! name) (check-equal? (run! view name) 'done) (caret view))
+  (define its (for/list ([words '("closes" "new " "Regards")]) (let-values ([(from _to) (place view words)]) from)))
+  (choose! view 0 0)
+  (check-equal? (for/list ([_ 4]) (go! 'word-next-change)) (append its (list (first its))))
+  (check-equal? (for/list ([_ 3]) (go! 'word-previous-change)) (reverse its))
+  (check-equal? (run! view 'word-reject) 'done)
+  (check-equal? (go! 'word-next-change) (second its))
+  (close-all!)
+  ;; notes are numbered as they stand
+  (define noted (opened "counted.docx" memo))
+  (for ([words '("To all" "First" "Regards")] [note '("One" "Two" "Three")])
+    (let-values ([(_from to) (place noted words)]) (command! noted to to 'word-footnote note)))
+  (define (numbers) (map first (hash-ref (document-record-derived (view-record (current-workspace) noted)) 'word-notes '())))
+  (until "three notes" (lambda () (equal? (numbers) '("Footnote 1" "Footnote 2" "Footnote 3"))))
+  (delete! noted "To all\uFFFC")
+  (until "two notes" (lambda () (equal? (numbers) '("Footnote 1" "Footnote 2"))))
+  (save-and-check! noted "counted.docx")
+  (close-all!)
+  ;; a reference in what is deleted goes with it
+  (for ([answer '(word-accept-all word-reject-all)] [left '(0 1)])
+    (define r (opened "refers.docx" memo))
+    (command-on! r "To all" 'word-heading-1)
+    (let-values ([(_from to) (place r "closes")]) (command! r to to 'word-reference (word-place (string-length "To all staff") "To all staff")))
+    (define before (text-in r))
+    (command! r 0 0 'word-track-changes)
+    (delete! r "The office closesTo all staff at")
+    (check-equal? (marked r 'deleted) '("The office closesTo all staff at"))
+    (save-and-check! r "refers.docx")
+    (command! r 0 0 answer)
+    (check-equal? (length (marked r 'word-field)) left)
+    (check-equal? (text-in r) (if (eq? answer 'word-accept-all) (string-replace before "The office closesTo all staff at" "") before))
+    (check-true (without-changes? r))
+    (save-and-check! r "refers.docx")
+    (check-equal? (length (docx-fields (open-docx (file->bytes (file "refers.docx"))))) left)
+    (close-all!)))
 
 (test-case "a file that declares only what it uses can be read by others after everything was put in it"
   (define view (opened "bare.docx" (new-docx)))

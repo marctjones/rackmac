@@ -45,6 +45,7 @@
   (define text (document-text document))
   (define properties (document-properties document))
   (define words (rope->string text))
+  (define numbers (note-numbers document))
   (define (at place key) (hash-ref (property-set-at properties place) key #f))
 
   (define (style from to s [priority 0]) (list (style-range from to s #:priority priority)))
@@ -87,7 +88,7 @@
     (define detail (third value))
     (define said
       (case what
-        [(footnote endnote) (first detail)]
+        [(footnote endnote) (hash-ref numbers at)]
         [(image) (picture-words value detail)]
         [(equation) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
         [else (bracketed (second value))]))
@@ -180,18 +181,28 @@
     (define before (for/sum ([o (in-list (property-set->list (document-properties document)))] #:when (and (entry? o) (< (first o) (first p)) (member title (titles o)))) 1))
     (and (pair? its) (list-ref its (min before (sub1 (length its)))))))
 
+;; The number of each footnote and endnote, by its place. They are counted, as one that was read with the file is another when a note before it is gone.
+(define (note-numbers document)
+  (for*/fold ([numbers (hasheqv)] [counts (hasheq 'footnote 0 'endnote 0)] #:result numbers)
+             ([p (in-list (sort (property-set->list (document-properties document)) < #:key first))]
+              #:when (and (eq? (third p) 'word-object) (hash-has-key? counts (first (fourth p)))))
+    (define kind (first (fourth p)))
+    (define n (add1 (hash-ref counts kind)))
+    (values (hash-set numbers (first p) (note-label kind n)) (hash-set counts kind n))))
+
 ;; ---- beside the text --------------------------------------------------------------------------------
 
 ;; (list title words place name) for each comment, footnote, endnote and tracked change, in the order of their places; what answers a comment is
 ;; right after it. name: the id of a comment, else #f.
 (define (notes document)
   (define all (comments-of document))
+  (define numbers (note-numbers document))
   (define comments (append* (for/list ([c (in-list (sort all < #:key comment-from))] #:unless (comment-parent c)) (thread-of all c))))
   (define notes
     (for*/list ([p (in-list (property-set->list (document-properties document)))]
                 #:when (and (eq? (third p) 'word-object) (memq (first (fourth p)) '(footnote endnote))))
       (define detail (third (fourth p)))
-      (list (string-append (if (eq? (first (fourth p)) 'footnote) "Footnote " "Endnote ") (first detail)) (second detail) (first p) #f)))
+      (list (string-append (if (eq? (first (fourth p)) 'footnote) "Footnote " "Endnote ") (hash-ref numbers (first p))) (second detail) (first p) #f)))
   (define changes
     (for*/list ([p (in-list (property-set->list (document-properties document)))]
                 #:when (memq (third p) '(inserted deleted))
