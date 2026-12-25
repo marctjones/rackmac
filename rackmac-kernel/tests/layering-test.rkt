@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What the kernel is made of (#878, docs/KERNEL.md §1 and §2): it requires no GUI and nothing of Rackmac or Rally but the
-;; text package; its modules are in one order; and its state is in three boxes, the kept cells and the clock of each call, with no other mutation.
+;; text package; its modules are in one order; and its state is in four boxes, the kept cells and the clock of each call, with no other mutation.
 (require rackunit racket/list racket/match racket/path racket/runtime-path racket/set racket/string syntax/modcode)
 
 (define-runtime-path package-dir "..")
@@ -72,11 +72,12 @@
 
 ;; ---- state and idiom ------------------------------------------------------------------------------
 
-;; (file name count): the three boxes (the run log's, the registry's, the invoker's log) and the one in each kept cell, each
+;; (file name count): the four boxes (the run log's, the registry's, the invoker's log, the calls that the watcher looks at) and the one in each kept cell, each
 ;; with its one update. The clock of a call is written by the thread of that call alone.
 (define mutation-allowed
-  '(("ambient" box 1) ("ambient" unbox 1) ("ambient" set-box! 2)
+  '(("ambient" box 1) ("ambient" unbox 2) ("ambient" set-box! 2)
     ("cell" box 1) ("cell" unbox 5) ("cell" box-cas! 1)
+    ("compartment" box 1) ("compartment" unbox 2) ("compartment" box-cas! 2)
     ("registry" box 1) ("registry" unbox 3) ("registry" box-cas! 1)
     ("run-log" box 1) ("run-log" unbox 3) ("run-log" box-cas! 1)
     ("strikes" box 1) ("strikes" unbox 3) ("strikes" box-cas! 1)))
@@ -89,7 +90,7 @@
   (let walk ([f forms])
     (cond [(pair? f) (append (walk (car f)) (walk (cdr f)))] [(vector? f) (append-map walk (vector->list f))] [(or (symbol? f) (keyword? f)) (list f)] [else '()])))
 
-(test-case "state is in three boxes, the kept cells and the clocks, and nothing else is mutated"
+(test-case "state is in four boxes, the kept cells and the clocks, and nothing else is mutated"
   (define found
     (for*/list ([p (in-list (append privates doors))]
                 [words (in-value (words-of p))]

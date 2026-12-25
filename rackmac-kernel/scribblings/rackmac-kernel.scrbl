@@ -1691,7 +1691,7 @@ Whether a part may be handed the file at all. What is Rackmac's own, such as the
 
 For the program that has the window, and not part of @racketmodname[rackmac-kernel]. A window takes changes on its own
 thread alone, so what a part gives it runs on that thread, with the part's settings put over the ones that hold there.
-Nothing can end such a call. One that is late is reported when it returns, and the third within a minute turns the part off.
+One that is late is reported when it returns, and one that has run for two seconds is ended, and fails. The third within a minute turns the part off.
 
 @defproc[(offer-library! [name symbol?] [path path?] [namespace namespace?]
                          [#:needs needs (or/c #f known-request?) #f] [#:identity identity string?]) void?]{
