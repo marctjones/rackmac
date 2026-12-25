@@ -1,0 +1,50 @@
+Rackmac on Rally 0.11 to 0.15: a key, a start, memory; and a Word file of 200 pages
+24 December 2026, 21:08 to 21:28, macOS, Racket 9.3, no window (RALLY_HOST=headless). Load of the machine 1.1 to 2.6, nothing else at work on it.
+
+How to repeat: raco make rackmac-shell/bench/*.rkt, and also Rally's skia/backend.rkt (below); then
+  RALLY_HOST=headless HOME=$(mktemp -d) /usr/bin/time -l racket rackmac-shell/bench/start.rkt | editor.rkt | word.rkt FILE.docx
+Each number is the median of the runs' own medians; in brackets the 99% value. Milliseconds, and megabytes where it says so.
+start: 7 runs of each build, by turns. editor: 3 runs, 3 rounds of 400 keys for each text. Memory is the peak memory footprint of the process.
+
+                            Rally 0.11   0.12         0.13         0.15 (*)     0.15, develop
+Rackmac                     6e0aec6      0ece63a      be593af      7c5853e      c19e9b2
+start to the first frame    919          920          1150 (**)    1185 (**)    1007
+  its modules / its parts   812 / 96     813 / 97     1018 / 117   1048 / 126   862 / 134
+peak memory, start          451 MB       452 MB       541 MB       553 MB       609 MB
+picker: open, key, Return   6.1 2.2 1.6  6.1 2.2 1.6  6.3 2.3 1.6  6.0 2.2 1.6  6.2 2.2 1.6
+a key, empty text           1.48 (2.4)   1.52 (2.6)   1.49 (2.8)   1.45 (2.5)   1.43 (2.4)
+a key, 200 pages of text    3.27 (5.5)   3.36 (5.6)   3.74 (5.9)   3.80 (6.0)   3.72 (5.9)
+a key, a note of 100 KB     3.88 (5.3)   3.95 (5.5)   4.20 (5.9)   4.22 (6.1)   5.24 (19.7)
+peak memory, editor         709 MB       727 MB       770 MB       774 MB       2391 MB
+(*)  7c5853e was made for 0.14; here it stands on 0.15.
+(**) About 210 to 250 of these are not Rackmac's: see "The start".
+
+The note of 100 KB, three more runs of each, to tell Rally 0.15 from Rackmac's work on notes. The script is the same, and so is the number of its pauses.
+                            4ed01f3, 0.14   d5c5220, 0.15   c19e9b2, 0.15 and the new tables in notes
+a key                       4.04 (5.8)      4.03 (5.7)      5.16 (19.8)
+peak memory                 774 MB          775 MB          2402 MB
+Rally 0.15 changes nothing here. What came between d5c5220 and c19e9b2 does.
+
+The start. raco make does not compile what Rally loads with lazy-require since 0.13, its Skia code, so the builds of 0.13 and 0.15 compiled it in memory at
+every start (rally #506). Five runs of each by turns later, load 3 to 4, lowest / median to the first frame, and peak memory:
+  be593af on Rally 0.12                          1169 / 1264    468 MB
+  be593af on Rally 0.13, Skia code compiled      1080 / 1332    596 MB
+  be593af on Rally 0.13, Skia code not compiled  1289 / 1584    540 MB
+So Rally 0.13 does not make a start slower. Its higher peak is meant: it collects no garbage while modules load. In use after the start, collected, in another
+run: 284 MB in 6e0aec6, 310 in ea4cda1.
+
+The readers of formats at a start. Loading all the libraries for parts that read files (docx, sheets, slides, pictures, mail, old-office, pages, to-read) takes
+75 ms, garbage collection not counted, and 51 MB; docx, sheets, slides and pictures alone 61 and 42. So the kinds that are only read, OpenDocument, iWork, mail
+and old Office, add 14 ms and 9 MB. They are still loaded at the start: for the first four a library would have to be split from its reader, since it gives parts
+the reader's structures and contracts, and draws with them; and for the others the gain is small.
+
+A Word file of 200 pages with a table of 500 rows, 432,736 letters. 4 runs of each.
+                            068457a, 0.11   c19e9b2, 0.15
+opening it, the first       83              136
+opening it again            78              135
+a key in its middle         3.54 (5.6)      6.05 (8.2)
+Save after one key          195             214       slowest: 204, 272
+peak memory                 604 MB          710 MB
+
+Against earlier today (rally-0.11-2026-12-24.txt): Rackmac at eeaba22, also on Rally 0.11, showed its first frame after 663 ms. The 919 of 6e0aec6 are Rackmac's own
+growth in between, nearly all of it in loading modules. It was not looked into what of it.
