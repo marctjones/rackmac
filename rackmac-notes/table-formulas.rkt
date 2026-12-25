@@ -122,7 +122,7 @@
 
 (define (value-of words)      ; of a cell that somebody typed. A day counts only as it is written everywhere in a note
   (cond [(string=? words "") #f]
-        [(parse-date words) (day-number words)]
+        [(parse-date words) (iso->number words)]
         [(written-number words) => values]
         [else (string->immutable-string words)]))
 
@@ -204,7 +204,7 @@
       (when v (proc (- i (zone-top z)) (- j (zone-left z)) v))))
   (define (nothing . _) #f)
   (define a-book
-    (lambda () (book value-at each-value rows-in nothing nothing (lambda (_n p) (values #f p)) (lambda (_) (vector)) (lambda (_) '()) nothing (make-hash) #f (day-number today))))
+    (lambda () (book value-at each-value rows-in nothing nothing (lambda (_n p) (values #f p)) (lambda (_) (vector)) (lambda (_) '()) nothing (make-hash) #f (iso->number today))))
   (define (worked-out table row column r)
     (define s (vector-ref all table))
     (define last-row (sub1 (length (sheet-grid s))))
@@ -280,7 +280,7 @@
           [(symbol? v) (symbol->string v)]
           [(string? v) v]
           [format (let-values ([(s _color) (format-number (parse-number-format format) v)]) s)]
-          [(and day? (>= v 1)) (number-day (inexact->exact (floor v)))]
+          [(and day? (>= v 1)) (number->iso (inexact->exact (floor v)))]
           [(let ([was (written-number words)]) (and was (string=? (short was) (short v)))) words]
           [else (short v)]))
   (define marks (regexp-match #px"^(\\*\\*|__|\\*|_)(.*)\\1$" old))

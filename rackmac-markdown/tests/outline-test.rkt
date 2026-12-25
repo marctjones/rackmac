@@ -119,7 +119,10 @@
   (check-false (est "1h1h"))
   (check-false (est "0m"))
   (check-equal? (duration-days (item-line-field-value (parse-item-line "- [ ] x warn 1w") 'warn)) 7)
-  (check-false (item-line-field-value (parse-item-line "- [ ] x warn 3h") 'warn) "warnings count days"))
+  (define (warn s) (item-line-field-value (parse-item-line (string-append "- [ ] x warn " s)) 'warn))
+  (check-equal? (duration-minutes (warn "1h30m")) 90)
+  (check-equal? (duration-days (warn "3h")) 0)
+  (check-false (warn "1d2h") "days, or hours and minutes, but not both"))
 
 ;; ---- properties ----------------------------------------------------------------------------------------
 

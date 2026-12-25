@@ -9,7 +9,7 @@
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
          (only-in "../../rackmac-kernel/main.rkt" document-record-derived document-record-value document-record?) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
+         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-diagram.rkt" diagram-in-text-type diagram-of) (only-in "markdown-view.rkt" view-block? view-in-text-type view-words) (only-in "markdown-chart.rkt" chart-block? chart-in-text-type chart-of) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
@@ -66,6 +66,7 @@
   (define pictures (make-hash))   ; the target of a picture -> how many of them there were
   (define views (filter table-shown? blocks))
   (define charts (filter chart-block? blocks))
+  (define asked (filter view-block? blocks))
   (define diagrams            ; (cons block flowchart), of those that are understood
     (for*/list ([b (in-list blocks)] [f (in-value (diagram-of text b))] #:when f) (cons b f)))
   (define shaded '())         ; the starts of the lines of blocks of code
@@ -168,6 +169,8 @@
       [(md:thematic-break? b) (replace! from (min to (line-end from)) (make-string 24 #\u2500))]
       [(and (md:code-block? b) (memq b charts))
        (replace! from to (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
+      [(and (md:code-block? b) (memq b asked))
+       (replace! from to (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b) #:index (index-of asked b eq?))))]
       [(assq b diagrams)
        => (lambda (its) (replace! from to (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
       [(md:code-block? b)
