@@ -304,3 +304,20 @@
   (check-equal? (lines-of "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second")
                 '(((("Acme" . #t)) (("Memo" . #f)) (("Page " . #f) (page . #f) (" of " . #f) (pages . #f))) ((("Second" . #f)) () ())))
   (check-equal? (lines-of "Left{tab}{tab}Right") '(((("Left" . #f)) () (("Right" . #f))))))
+
+(test-case "a header shows what stands in its frames and text boxes"
+  (define (shown . inside)
+    (define header
+      (string-append "<w:hdr " wml-namespaces " xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\""
+                     " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">" (string-append* inside) "</w:hdr>"))
+    (define body (string-append (p "One") "<w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId1\"/></w:sectPr>"))
+    (define its (first (cdr (first (docx-stories (open-docx (make-package (doc-xml body) #:parts (list (cons "word/header1.xml" header)))))))))
+    (cons (story-words its) (story-lines its)))
+  (define (box words) (format "<w:txbxContent><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:txbxContent>" words))
+  (define (vml style words) (format "<w:pict><v:oval style=\"position:absolute;~a\"><v:textbox>~a</v:textbox></v:oval></w:pict>" style (box words)))
+  (check-equal? (cdr (shown "<w:p><w:r>" (vml "mso-position-horizontal:center" "7") "</w:r></w:p>")) '((() (("7" . #f)) ())))
+  (check-equal? (cdr (shown "<w:p><w:r><w:t>Acme</w:t></w:r></w:p><w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing><wp:anchor><wp:positionH relativeFrom=\"margin\"><wp:align>right</wp:align></wp:positionH>"
+                            (box "8") "</wp:anchor></w:drawing></mc:Choice><mc:Fallback>" (vml "" "8") "</mc:Fallback></mc:AlternateContent></w:r></w:p>"))
+                '(((("Acme" . #f)) () ()) (() () (("8" . #f)))) "a shape that is written twice is shown once")
+  (define framed (shown "<w:p><w:pPr><w:framePr w:hAnchor=\"margin\" w:xAlign=\"right\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:t>9</w:t></w:r></w:p>"))
+  (check-equal? framed '("9" (() () (("9" . #f))))))

@@ -364,8 +364,8 @@
 
   ;; ---- a paragraph
 
-  ;; ends: what its break ends in a table, or #f. on-break: more to say on it. near: which of the spaces before and after are kept.
-  (define (paragraph! p #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f] #:before? [before? #t] #:after? [after? #t])
+  ;; ends: what its break ends in a table, or #f. on-break: more to say on it. before, after: the space there, in twips.
+  (define (paragraph! p #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f] #:before [space-before 0] #:after [space-after 0])
     (define props (paragraph-props-of p table-style))
     (define (its key [default #f]) (hash-ref props key default))
     (define heading (heading-level f props))
@@ -392,8 +392,8 @@
       (when first-line?
         (define in (if (its 'ind-hanging) (- (its 'ind-hanging)) (its 'ind-first-line 0)))
         (when (or numbered? (not (zero? in))) (say! 'indent-first (pixels in)))
-        (when before? (say-length! 'space-before (its 'spacing-before))))
-      (when (and last? after?) (say-length! 'space-after (its 'spacing-after)))
+        (say-length! 'space-before space-before))
+      (when last? (say-length! 'space-after space-after))
       (when numbered? (say! 'list-level (add1 level)))
       (say! 'word-style (its 'style))
       (say! 'word-outline heading)
@@ -505,6 +505,32 @@
 
   ;; ---- blocks
 
+  ;; The space before and after a paragraph, in twips, by the one that it is next to there: #f when it is the first or the last, and in a cell of that.
+  ;; Automatic space is as web pages have it: a line's height, of which there is one between two paragraphs, none between two items of one list, and none at the
+  ;; start of the text or at either end of a cell.
+  (define (space-before p other table-style)
+    (define (its key) (hash-ref (paragraph-props-of p table-style) key #f))
+    (cond [(same-style-drops? p other table-style) 0]
+          [(not (its 'spacing-before-auto)) (or (its 'spacing-before) 0)]
+          [(or (not other) (one-list? p other table-style) (and (para? other) (hash-ref (paragraph-props-of other table-style) 'spacing-after-auto #f))) 0]
+          [else automatic-space]))
+  (define (space-after p other table-style in-cell?)
+    (define (its key) (hash-ref (paragraph-props-of p table-style) key #f))
+    (cond [(same-style-drops? p other table-style) 0]
+          [(not (its 'spacing-after-auto)) (or (its 'spacing-after) 0)]
+          [(or (one-list? p other table-style) (and in-cell? (not other))) 0]
+          [else automatic-space]))
+  (define (same-style-drops? p other table-style)
+    (define its (paragraph-props-of p table-style))
+    (and (para? other) (hash-ref its 'contextual-spacing #f) (equal? (hash-ref its 'style #f) (hash-ref (paragraph-props-of other table-style) 'style #f))))
+  (define (one-list? p other table-style)
+    (define (list-of p) (let ([id (hash-ref (paragraph-props-of p table-style) 'num-id #f)]) (and (not (equal? id "0")) id)))
+    (and (para? other) (list-of p) (equal? (list-of p) (list-of other))))
+  ;; Word's older way, which a document can ask for, has less
+  (define automatic-space
+    (let* ([settings (part-root d "settings")] [compat (and settings (x-kid settings 'w:compat))] [old (and compat (x-kid compat 'w:doNotUseHTMLParagraphAutoSpacing))])
+      (if (and old (not (member (x-attr old 'w:val) '("0" "false" "off")))) 100 280)))
+
   ;; ends-at: what the break of the last line ends, for a cell; its other lines end a paragraph of it.
   (define (lines! items #:ends [ends #f] #:on-break [on-break '()] #:table-style [table-style #f])
     (define lines (filter line-item? items))
@@ -515,12 +541,8 @@
       (define more (if last? on-break '()))
       (cond
         [(para? i)
-         (define (drops-space? other)
-           (and (para? other)
-                (hash-ref (paragraph-props-of i table-style) 'contextual-spacing #f)
-                (equal? (hash-ref (paragraph-props-of i table-style) 'style #f) (hash-ref (paragraph-props-of other table-style) 'style #f))))
          (paragraph! i #:ends line-ends #:on-break more #:table-style table-style
-                     #:before? (not (drops-space? before)) #:after? (not (drops-space? after)))
+                     #:before (space-before i before table-style) #:after (space-after i after table-style (and ends #t)))
          i]
         [(pair? i) (block-object! i line-ends more) i]
         [(tbl? i) (table! i) i]

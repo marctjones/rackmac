@@ -48,6 +48,8 @@
           [(< at (rope-length text)) (values sets (cons (list at (add1 at) 'page-break-before) removals))]
           [else (values sets removals)])))
 
+;; Whether a section that begins so begins on a new page.
+(define (new-page? how) (memq how '(next-page even-page odd-page)))
 (define (starts-page? text properties line)
   (define-values (start end) (values (rope-line->offset text line) (rope-line-end text line)))
   (define (said place key) (and (< -1 place (rope-length text)) (hash-ref (property-set-at properties place) key #f)))
@@ -57,7 +59,9 @@
   (define above (sub1 start))      ; the break of the line above
   (and (not (in-table? end))
        (or (and (said end 'word-page-before) (not (eq? (said above 'word-break) 'line)))
-           (and (memq (said above 'word-section) '(next-page even-page odd-page)) #t)
+           (and (new-page? (said above 'word-section)) #t)
+           ;; the empty paragraph that a section ends with stands for a table after it, which cannot start a page (rally #521)
+           (and (= start end) (new-page? (said end 'word-section)) next-end (in-table? next-end))
            ;; a page break alone in its line is the last thing on its page, but before a table, which cannot start one
            (and (< start end) (break-at? start) (or (> end (add1 start)) (and next-end (in-table? next-end))))
            (and (> above 0) (break-at? (sub1 above)) (not (in-table? above))))))
