@@ -37,14 +37,16 @@
                                      (when s (turn-on! s window on-again))))))
 
 ;; One of the person's is loaded as from the Parts window, which asks when what is in it was changed. Rackmac's own is loaded beside the window, since a large one takes a while.
+(define coming #f)      ; the thread that loads one of Rackmac's own: another press while it does starts no second one
 (define (turn-on! s window on-again)
   (define id (cdr s))
   (define own (findf (lambda (p) (eq? (own-part-id p) id)) (own-parts)))
   (define shipped (registry-lookup 'shipped-part id))
   (cond
     [own (load-with-approval! (own-part-path own) #:owner (window) #:on-allowed (lambda (_id) (on-again)))]
+    [(and coming (not (thread-dead? coming))) (void)]
     [shipped
-     (void
+     (set! coming
       (thread
        (lambda ()
          (with-handlers ([exn:fail? (lambda (e) (say! (format "The part \u201C~a\u201D could not be turned on. ~a" (part-name id) (exn-message e))))])

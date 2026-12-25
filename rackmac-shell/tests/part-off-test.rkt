@@ -20,6 +20,7 @@
 (copy-directory/files
  (part-folder 'loud-files '() '(require rackmac/text) '(provide start)
               '(define (start grants)
+                 (register! 'command 'never-ends (make-command 'never-ends (lambda (ctx) (let loop () (loop))) #:title "Never Ends" #:help "Never ends."))
                  (register! 'document-kind 'plain (make-text-kind 'plain #:doc "Plain text." #:files '("*.plain") #:examples '("one")))
                  (register! 'document-kind 'loud
                             (make-text-kind 'loud #:doc "Large letters." #:files '("*.loud") #:examples '("one")
@@ -70,6 +71,25 @@
   (check-false (unsaved? view))
   (close-all!))
 
+(test-case "so it is when the kernel turned the part off, which failed too often, and when what it was allowed was withdrawn"
+  (define view (open-file! (put! "c.loud" "OLD\n")))
+  (run! view 'edit-text '((0 0 "new and ")))
+  (for ([_ 3]) (check-exn #rx"stopped after 2000 ms" (lambda () (run! view 'never-ends))))
+  (until "it to be off" (lambda () (and (turned-off? 'loud-files) (not (part-on?)))))
+  (until "the bar" (lambda () (pair? (bar))))
+  (turn-on-again!)
+  (until "the part to be on" part-on?)
+  (until "the bar to go" (lambda () (null? (bar))))
+  (withdraw! 'loud-files)
+  (until "the bar again" (lambda () (pair? (bar))))
+  (turn-on-again!)
+  (check-false (part-on?) "it asks first")
+  (allow!)
+  (until "the bar to go" (lambda () (null? (bar))))
+  (save! view)
+  (check-equal? (file->string (file "c.loud")) "NEW AND OLD\n")
+  (close-all!))
+
 (test-case "Rackmac's own part comes back too, without a new start"
   (define path (file "letter.docx"))
   (call-with-output-file path (lambda (out) (write-bytes (plain-docx-bytes "Dear Jo") out)))
@@ -83,9 +103,15 @@
   (check-true (pair? (find-all shell #:name #rx"letter.docx.*Word Processor")))
   (save! view)
   (check-equal? (file->bytes path) before)
-  (turn-on-again!)
+  (define button (find shell #:role 'button #:name "Turn On Part"))
+  (click! button)
+  (click! button)                                 ; before the first has done anything
+  (turns)
   (until "the word processor" its-owner)
   (until "the bar to go" (lambda () (null? (bar))))
+  (for ([_ 20]) (sleep 0.05) (turns))
+  (check-equal? (length (filter (lambda (o) (eq? (owner-id o) 'wordprocessor)) (loaded-owners))) 1)
+  (check-equal? (length (filter (lambda (e) (eq? (entry-key e) 'docx)) (registry-entries 'document-kind))) 1)
   (save! view)
   (check-false (unsaved? view))
   (close-all!)

@@ -79,6 +79,19 @@
       (until "the part to be off" (lambda () (off? 'late-button)))
       (check-equal? (length (ended)) before "it was not broken off"))))
 
+(test-case "so is one that is late because it waits, once it took ten times as long as it may work"
+  (define before (length (ended)))
+  (with-panel 'waiting-button '(button "Wait" #:action (lambda () (sleep 0.4))) #:callback-ms 20
+    (lambda (_)
+      (until "the button" (lambda () (pair? (find-all shell #:name "Wait"))))
+      (for ([n 3])
+        (check-false (off? 'waiting-button))
+        (click! (find shell #:name "Wait"))
+        (frame!)
+        (check-true (still-works?)))
+      (until "the part to be off" (lambda () (off? 'waiting-button)))
+      (check-equal? (length (ended)) before "it was not broken off"))))
+
 (test-case "what gives a value is ended too"
   (define before (length (ended)))
   (with-panel 'stuck-value '(text (computed (lambda () (forever) "never")))
