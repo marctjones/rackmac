@@ -152,10 +152,12 @@
   (define merges (merged k store model rows columns))
   (when (> (length merges) max-merges) (note! "It has more merged cells than are shown."))
   (define s
-    (sheet name (for/vector ([r (in-list (sort (hash-keys lines) <))]) (hash-ref lines r)) rows columns (for/vector ([i (hash-count by-number)]) (hash-ref by-number i)) (sizes about-columns width->pixels) (sizes about-rows height->pixels)
-           (width->pixels (float-in model 17 98.0)) (height->pixels (float-in model 16 20.0)) (hasheqv) (hasheqv) rows columns
-           (if (true-in? model 12) (min rows head-rows) 0) (if (true-in? model 13) (min columns head-columns) 0) (vector) (vector)
-           (make-merges (if (> (length merges) max-merges) (take merges max-merges) merges)) #f (append (if (true-in? info 16) '("This is a pivot table, shown with the values that it had.") '()) (reverse said) notes) '() (hasheqv) '()))
+    (make-sheet name (for/vector ([r (in-list (sort (hash-keys lines) <))]) (hash-ref lines r)) rows columns (for/vector ([i (hash-count by-number)]) (hash-ref by-number i))
+           #:widths (sizes about-columns width->pixels) #:heights (sizes about-rows height->pixels)
+           #:width (width->pixels (float-in model 17 98.0)) #:height (height->pixels (float-in model 16 20.0))
+           #:frozen-rows (if (true-in? model 12) (min rows head-rows) 0) #:frozen-columns (if (true-in? model 13) (min columns head-columns) 0)
+           #:merges (make-merges (if (> (length merges) max-merges) (take merges max-merges) merges))
+           #:notes (append (if (true-in? info 16) '("This is a pivot table, shown with the values that it had.") '()) (reverse said) notes)))
   (without-columns (without-rows s (hidden about-rows)) (hidden about-columns)))
 
 ;; Sixteen bytes: 113 bits of digits, a power of ten, and the sign.

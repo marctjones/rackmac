@@ -299,12 +299,12 @@
   (define heights (for*/hasheqv ([h (in-list (draft-heights d))] #:unless (= (third h) usual) [r (in-range (first h) (second h))]) (values r (third h))))
   (define-values (charts unknown) (charts-of d f))
   (define s
-    (sheet (draft-name d) lines rows columns looks (by-column (draft-widths d)) heights usual-width usual (draft-row-looks d) (by-column (draft-column-looks d))
-           (max rows (or (draft-rest d) last-row)) last-column (min (car frozen) rows) (cdr frozen) (vector) (vector) (make-merges merges) #f
-           (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
+    (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
+           #:row-looks (draft-row-looks d) #:column-looks (by-column (draft-column-looks d)) #:most-rows (max rows (or (draft-rest d) last-row)) #:most-columns last-column
+           #:frozen-rows (min (car frozen) rows) #:frozen-columns (cdr frozen) #:merges (make-merges merges) #:charts charts
+           #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
-                   (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))
-           charts (hasheqv) '() '() #f))
+                   (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))
   (without-columns (without-rows s hidden-rows) (reverse (draft-hidden-columns d))))
 
 (define (charts-of d f)
