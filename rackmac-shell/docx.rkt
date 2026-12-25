@@ -275,16 +275,18 @@
   (string-append (string-upcase (substring s 0 (min 1 (string-length s)))) (substring s (min 1 (string-length s))) (if (regexp-match? #rx"[.]$" s) "" ".")))
 
 (define most-pixels 40000000)      ; four bytes each while it is read
+;; A picture has a whole number of pixels, and what a document says of its size need not be one.
+(define (whole v) (max 1 (inexact->exact (round v))))
 ;; As the kernel, since a large photo takes more memory for a moment than a part has.
 (define picture-shown
   (kernels-own
    (lambda (bytes width height scale)
      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a picture was not read: ~a" (exn-message e)) #f)])
        (cond
-         [(looks-like-svg? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
+         [(looks-like-svg? bytes) (let ([shown (read-shown bytes)]) (render-picture (whole width) (whole height) #:scale scale (lambda (g) (draw-shown! g shown 0 0 (whole width) (whole height)))))]
          [else
-          (define whole (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
-          (and whole (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g whole 0 0 width height))))])))))
+          (define its (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
+          (and its (render-picture (whole width) (whole height) #:scale scale (lambda (g) (draw-image-scaled! g its 0 0 (whole width) (whole height)))))])))))
 ;; What cannot be drawn keeps its name in the text.
 (define drawing-shown
   (kernels-own
@@ -298,5 +300,5 @@
   (kernels-own
    (lambda (chart theme own width height scale unit)
      (define its (chart-of-bytes chart theme own))
-     (cons (and (not (string? its)) (render-picture width height #:scale scale (lambda (g) (paint-chart! g its 0 0 width height #:unit unit #:ground "#ffffff"))))
+     (cons (and (not (string? its)) (render-picture (whole width) (whole height) #:scale scale (lambda (g) (paint-chart! g its 0 0 (whole width) (whole height) #:unit unit #:ground "#ffffff"))))
            (chart-words its)))))
