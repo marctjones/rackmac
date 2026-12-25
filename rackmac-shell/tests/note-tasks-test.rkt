@@ -48,6 +48,12 @@
     (check-equal? (run! view 'undo) 'done)
     (check-equal? (text-in view) before)
     (close-all!)))
+(test-case "the box that was clicked, and not the task at the caret; the caret goes after it"
+  (define view (open-file! (put! "click.md" "- [ ] One\n- [ ] Two\n")))
+  (run! view 'mark-done 13)
+  (check-equal? (text-in view) (format "- [ ] One\n- [x] Two done ~a\n" day))
+  (check-equal? (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))) 15)
+  (close-all!))
 (test-case "a due date in words and a priority; none takes them away; no task says so"
   (define view (open-file! (put! "due.md" "- [ ] One #a\n\nText\n")))
   (update-view! view #:selection (selection-cursor 8)) (turns)

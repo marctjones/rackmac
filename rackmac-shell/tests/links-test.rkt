@@ -8,7 +8,7 @@
          (only-in "../../rally/rally/main.rkt" window-content window-root)
          (only-in "../../rally/rally/test.rkt" root-pointer! window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" test-files-calls)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../links.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../date-words.rkt" "../files.rkt" "../links.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 
@@ -154,7 +154,7 @@
   (define text (text-shown))
   (define (caret) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
   (click-on! text 0 5)
-  (check-equal? (text-in view) "- [x] milk\n- [x] tea\n")
+  (check-equal? (text-in view) (format "- [x] milk done ~a\n- [x] tea\n" (today)))
   (check-equal? (caret) 5)
   (check-equal? (run! view 'undo) 'done)
   (check-equal? (text-in view) "- [ ] milk\n- [x] tea\n")
