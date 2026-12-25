@@ -4,7 +4,7 @@
 ;;
 ;; Every number is somebody else's. A place outside the file raises exn:fail:user, and a sheet ends where there are too many cells.
 (require racket/contract/base racket/list racket/string "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "../rackmac-sheets/main.rkt"
-         "../rackmac-sheets/formula.rkt" "xls-formula.rkt")
+         "../rackmac-sheets/formula.rkt" (only-in "../rackmac-sheets/sheet.rkt" width->pixels height->pixels) "xls-formula.rkt")
 (provide (contract-out
           [check-xls (-> bytes? any)]                                                                 ; quick; exn:fail:user says for the person why it cannot be opened
           [read-xls (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]            ; those that show; or exn:fail:user
@@ -203,10 +203,6 @@
 (define (seen? l) (or (look-fill l) (pair? (look-borders l))))
 
 ;; ---- a sheet --------------------------------------------------------------------------------------------
-
-;; As for a .xlsx file of today (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
-(define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
-(define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 ;; And how many cells it has: one more than most when not all were read.
 (define (read-sheet bs t g most)

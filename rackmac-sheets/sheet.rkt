@@ -22,6 +22,9 @@
   [no-merges merges?]
   [merges? (-> any/c boolean?)]
   [merges-in (-> merges? index/c index/c index/c index/c (listof merge?))]     ; those that touch top left bottom right
+  [width->pixels (-> real? real?)]                                            ; of a column's width as Excel's files say it, in characters
+  [pixels->width (-> real? inexact-real?)]
+  [height->pixels (-> real? real?)]                                           ; of a row's, in points
   [cell-at (-> sheet? index/c index/c (or/c #f cell?))]
   [for-cells (-> sheet? index/c index/c index/c index/c (-> index/c cell? any) void?)]      ; those that are in top left bottom right, each with its row, in order
   [look-of (-> sheet? (or/c #f cell?) look?)]
@@ -78,6 +81,18 @@
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.
 (struct placed-chart (chart row column width height id) #:transparent)
+
+;; ---- sizes -------------------------------------------------------------------------------------------
+
+;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher. A width's characters come with a margin that is the same for
+;; every width: without it five digits are cut where Excel shows them, and what is left reads as another number. Under one character it shrinks to nothing.
+(define-values (character-pixels margin-pixels narrowest) (values 8 8 4))
+(define (width->pixels w)
+  (max narrowest (min 2000 (inexact->exact (round (if (< w 1) (* w (+ character-pixels margin-pixels)) (+ (* w character-pixels) margin-pixels)))))))
+(define (pixels->width p)
+  (define one (+ character-pixels margin-pixels))
+  (exact->inexact (if (< p one) (/ p one) (/ (- p margin-pixels) character-pixels))))
+(define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 ;; ---- merged ranges -----------------------------------------------------------------------------------
 
@@ -174,7 +189,7 @@
   (struct-copy sheet s
                [lines (for/vector ([l (in-vector (sheet-lines s))] #:unless (gone? (line-row l))) (line (now (line-row l)) (line-cells l)))]
                [rows (now (sheet-rows s))] [heights (by-row (sheet-heights s))] [row-looks (by-row (sheet-row-looks s))]
-               [most-rows (- (sheet-most-rows s) (- (vector-length away) (vector-length (sheet-hidden-rows s))))]
+               [most-rows (now (sheet-most-rows s))]
                [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
 
@@ -204,7 +219,7 @@
                                     #:when (positive? (vector-length cells)))
                         (line (line-row l) cells))]
                [columns (now (sheet-columns s))] [widths (by-column (sheet-widths s))] [column-looks (by-column (sheet-column-looks s))] [kinds (by-column (sheet-kinds s))]
-               [most-columns (- (sheet-most-columns s) (- (vector-length away) (vector-length (sheet-hidden-columns s))))]
+               [most-columns (now (sheet-most-columns s))]
                [frozen-columns (now (sheet-frozen-columns s))] [hidden-columns away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [column (now (placed-chart-column c))]))]))
 
