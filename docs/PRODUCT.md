@@ -192,6 +192,9 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
   `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
+- **A table shows as a table and is edited in place.** Tab goes to the next cell and from the last one into a new row; Return goes to the cell below, and Escape or an arrow at the edge leaves the table. Only the characters
+  of a cell that was changed change in the file. A new column, or one taken away, writes the table's lines anew. The Table menu puts in a table, rows and columns, takes them away and aligns a column, in Source too. A table in a list or a
+  quote, or one of more than 1,200 cells, shows as it was typed.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour
