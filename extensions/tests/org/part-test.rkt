@@ -44,7 +44,6 @@
 (define (call-outline view)
   (append* (for/list ([e (in-list (registry-entries 'text-outline))] #:when (eq? (entry-key e) 'org)) ((entry-value e) (record-of view)))))
 
-(define (current-document view) (context-document (make-context (current-workspace) #:view view)))
 (define (selection-place view) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
 
 (test-case "how a file shows, and what shows at the caret"
@@ -101,7 +100,7 @@
       (define bytes (file->bytes path))
       (define view (open-file! path))
       (at! view (place-of view (first step)))
-      (check-equal? (apply run! view (second step) (current-document view) (cdddr step)) 'done (format "~a ~a" (second step) (messages)))
+      (check-equal? (apply run! view (second step) '#:document (cdddr step)) 'done (format "~a ~a" (second step) (messages)))
       (turns)
       (check-true (string-contains? (text-in view) (string-replace (third step) "\n" (if (string-contains? (text-in view) "\r\n") "\r\n" "\n"))) (format "~s: ~s" step (text-in view)))
       (when (memq (second step) '(org-move-down org-move-up)) (check-equal? (selection-place view) (place-of view (first step)) "the caret goes with it"))
@@ -117,9 +116,9 @@
   (for ([step (in-list '(("text" org-next-state "no heading") ("One" org-move-up "above it") ("One" org-higher "first level") ("- a" org-deeper "first item") ("text" org-tick "no box") ("1 |" org-row-below "formulas")
                          ("One" org-set-tags "cannot be a tag" "a-b") ("One" org-schedule "not a day" "someday")))])
     (at! view (place-of view (first step)))
-    (apply run! view (second step) (current-document view) (cdddr step))
+    (define said (with-handlers ([exn:fail? exn-message]) (format "~a" (apply run! view (second step) '#:document (cdddr step)))))
     (turns)
-    (check-true (ormap (lambda (m) (string-contains? m (third step))) (messages)) (format "~s: ~s" step (messages)))
+    (check-true (string-contains? said (third step)) (format "~s: ~s" step said))
     (check-equal? (text-in view) s))
   (close-all!))
 
@@ -177,6 +176,8 @@
   (check-equal? (length (test-files-calls system)) calls-before "nothing went to the system")
   (tcp-close listener))
 
+;; Measures speed, so only when it is asked for: TIMES=1 raco test part-test.rkt
+(when (getenv "TIMES")
 (test-case "two files that are open are each read by their edits (times are printed)"
   (define (note n)
     (define out (open-output-string))
@@ -198,4 +199,4 @@
     (define caret (for/list ([i 8]) (ms (lambda () (selection-decorations-for (record-of view) (current-workspace) view (selection-single (+ middle i) (+ middle i)))))))
     (printf "~a KB, in the background after a key: headings ~a ms, looks ~a ms; when the caret moves: ~a ms\n" (quotient n 1000) (median headings) (median all) (median caret))
     (check-equal? (run! view 'undo) 'done))
-  (close-all!))
+  (close-all!)))

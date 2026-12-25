@@ -10,8 +10,8 @@
 (define (cell-at table place) (for/first ([c (in-list (nodes-of table 'table-cell))] #:when (at-place? c place)) c))
 (define (words-of s c) (substring s (node-inside c) (node-inside-end c)))
 (define (cell-text d place) (let* ([t (table-at d place)] [c (and t (cell-at t place))]) (and c (words-of (org-text-text d) c))))
-;; Its rows: a list of texts, or 'rule.
-(define (rows-of s table) (for/list ([r (in-list (node-children table))]) (if (eq? (car (node-facts r)) 'rule) 'rule (for/list ([c (in-list (node-children r))]) (words-of s c)))))
+;; Its rows: a list of texts, or for a line drawn across it how many columns that line has.
+(define (rows-of s table) (for/list ([r (in-list (node-children table))]) (if (eq? (car (node-facts r)) 'rule) (add1 (length (regexp-match* #rx"[+]" s (node-begin r) (node-end r)))) (for/list ([c (in-list (node-children r))]) (words-of s c)))))
 (define (row-at table place) (index-where (node-children table) (lambda (r) (at-place? r place))))
 (define (column-at table place)        ; of the cell at the place, or of the nearest one before it
   (define row (list-ref (node-children table) (row-at table place)))
@@ -21,10 +21,10 @@
 
 ;; As it shows: of a link its words. Chinese, Japanese and Korean characters take two places, and marks on a letter none.
 (define (width s)
-  (for/sum ([c (in-string (regexp-replace* #px"\\[\\[([^]]*)\\](?:\\[([^]]+)\\])?\\]" s (lambda (_all address words) (or words address))))])
+  (define shown (regexp-replace* #px"\\[\\[([^]]*)\\](?:\\[([^]]+)\\])?\\]" s (lambda (_all address words) (or words address))))
+  (for/sum ([c (in-string (regexp-replace* #px"\\p{Mn}|\\p{Me}|\\p{Cf}" shown ""))])
     (define n (char->integer c))
-    (cond [(or (memq (char-general-category c) '(mn me cf))) 0]
-          [(or (<= #x1100 n #x115F) (<= #x2E80 n #x303E) (<= #x3041 n #xA4CF) (<= #xAC00 n #xD7A3) (<= #xF900 n #xFAFF) (<= #xFE30 n #xFE6F) (<= #xFF00 n #xFF60) (<= #xFFE0 n #xFFE6) (<= #x1F300 n #x1F64F) (<= #x1F900 n #x1F9FF) (<= #x20000 n #x3FFFD)) 2]
+    (cond [(or (<= #x1100 n #x115F) (<= #x2E80 n #x303E) (<= #x3041 n #xA4CF) (<= #xAC00 n #xD7A3) (<= #xF900 n #xFAFF) (<= #xFE30 n #xFE6F) (<= #xFF00 n #xFF60) (<= #xFFE0 n #xFFE6) (<= #x1F300 n #x1F64F) (<= #x1F900 n #x1F9FF) (<= #x20000 n #x3FFFD)) 2]
           [else 1])))
 (define number-rx #px"^(?:[<>]?[-+^.0-9]*[0-9][-+^.0-9eEdDx()%:]*|[<>]?[-+]?0[xX][0-9a-fA-F.]+|nan|[-+u]?inf)$")
 (define cookie-rx #px"^<([lrc]?)([0-9]*)>$")
@@ -37,13 +37,17 @@
     (cond [said (case said [("l") 'left] [("r") 'right] [else 'center])]
           [(and (pair? filled) (>= (* 2 (count (lambda (c) (regexp-match? number-rx c)) filled)) (length filled))) 'right]
           [else 'left])))
+;; Lines alone, with no cells left between them, say by their crosses how many columns there were.
+(define (columns-of rows)
+  (define cells (filter pair? rows))
+  (apply max 1 (if (null? cells) (filter number? rows) (map length cells))))
 ;; -> the lines of the table, without what is before and after them.
 (define (lines-of rows)
-  (define columns (apply max 1 (map (lambda (r) (if (pair? r) (length r) 0)) rows)))
+  (define columns (columns-of rows))
   (define widths (for/list ([k (in-range columns)]) (for/fold ([w 1]) ([r (in-list rows)] #:when (and (pair? r) (< k (length r)))) (max w (width (list-ref r k))))))
   (define all-sides (sides rows columns))
   (for/list ([r (in-list rows)])
-    (if (eq? r 'rule)
+    (if (number? r)
         (string-append "|" (string-join (for/list ([w (in-list widths)]) (make-string (+ w 2) #\-)) "+") "|")
         (string-append* "|" (for/list ([w (in-list widths)] [side (in-list all-sides)] [k (in-naturals)])
                               (define x (if (< k (length r)) (list-ref r k) ""))
@@ -94,13 +98,15 @@
      (cond [(string? rows) rows] [(null? rows) (list (list (node-inside table) (node-inside-end table) ""))] [else (written s table rows row column)])]))
 
 (define align-table (changing #:formulas? #t (lambda (rows row column) (values rows row column))))
-(define (columns-in rows) (apply max 1 (map (lambda (r) (if (pair? (car r)) (length (car r)) 0)) rows)))
+(define (columns-in rows) (columns-of (map car rows)))
+(define (no-cells? rows) (not (ormap (lambda (r) (pair? (car r))) rows)))
+(define no-cells "This table has no cells.")
 (define (put-in l k x) (append (take l k) (list x) (drop l k)))
 (define (insert-row above?)
   (changing (lambda (rows row column)
               (define at (if above? row (add1 row)))
               (values (put-in rows at (cons (make-list (columns-in rows) "") #f)) at column))))
-(define insert-rule (changing (lambda (rows row column) (values (put-in rows (add1 row) (cons 'rule #f)) row column))))
+(define insert-rule (changing (lambda (rows row column) (values (put-in rows (add1 row) (cons 1 #f)) row column))))
 (define delete-row
   (changing (lambda (rows row column)
               (values (append (take rows row) (drop rows (add1 row))) (min row (max 0 (- (length rows) 2))) column))))
@@ -108,11 +114,14 @@
   (define columns (columns-in rows))
   (for/list ([r (in-list rows)]) (if (pair? (car r)) (cons (change (append (car r) (make-list (- columns (length (car r))) ""))) (cdr r)) r)))
 (define (insert-column left?)
-  (changing (lambda (rows row column) (define at (if left? column (add1 column))) (values ((on-cells (lambda (l) (put-in l at ""))) rows) row at))))
+  (changing (lambda (rows row column)
+              (define at (if left? column (add1 column)))
+              (if (no-cells? rows) (values no-cells 0 0) (values ((on-cells (lambda (l) (put-in l at ""))) rows) row at)))))
 (define delete-column
   (changing (lambda (rows row column)
-              (if (= (columns-in rows) 1) (values "This is the only column of the table." 0 0)
-                  (values ((on-cells (lambda (l) (append (take l column) (drop l (add1 column))))) rows) row (max 0 (min column (- (columns-in rows) 2))))))))
+              (cond [(no-cells? rows) (values no-cells 0 0)]
+                    [(= (columns-in rows) 1) (values "This is the only column of the table." 0 0)]
+                    [else (values ((on-cells (lambda (l) (append (take l column) (drop l (add1 column))))) rows) row (max 0 (min column (- (columns-in rows) 2))))]))))
 
 ;; The cell at `place` says `new`. It keeps its width when the text fits; otherwise the columns of that table are set again.
 (define (set-cell d place new)
@@ -137,15 +146,16 @@
        [else
         (define rows
           (for/list ([r (in-list (node-children table))] [t (in-list (rows-of s table))])
-            (cons (if (eq? t 'rule) t (for/list ([c (in-list (node-children r))] [x (in-list t)]) (if (eq? c cell) text x))) r)))
+            (cons (if (number? t) t (for/list ([c (in-list (node-children r))] [x (in-list t)]) (if (eq? c cell) text x))) r)))
         (written s table rows (row-at table place) (column-at table place))])]))
 
 ;; A table with this many columns, on lines of its own at `place`.
 (define (new-table d place columns)
   (define s (org-text-text d))
-  (define end (line-end s place (string-length s)))
+  (define end (words-end s place))
+  (define newline (newline-at s place))
   (define empty? (= (blank-from s (line-start s place)) end))
-  (define rows (list (make-list columns "") 'rule (make-list columns "")))
-  (define text (string-join (lines-of (map (lambda (r) (if (pair? r) (map (lambda (_) "") r) r)) rows)) "\n"))
+  (define rows (list (make-list columns "") 1 (make-list columns "")))
+  (define text (string-join (lines-of (map (lambda (r) (if (pair? r) (map (lambda (_) "") r) r)) rows)) newline))
   (define at (if empty? (line-start s place) end))
-  (moved (list (list at end (string-append (if empty? "" "\n") text))) (+ at (if empty? 2 3))))
+  (moved (list (list at end (string-append (if empty? "" newline) text))) (+ at 2 (if empty? 0 (string-length newline)))))

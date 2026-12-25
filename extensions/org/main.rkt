@@ -144,8 +144,8 @@
   (add-edit! 'org-set-tags "Ta&gs\u2026" "Says which tags the heading at the caret has." no-heading '(org-format 25 50)
              (lambda (d place words)
                (define tags (string-split words #px"[\\s:,]+"))
-               (define wrong (findf (lambda (t) (not (regexp-match? #px"^[\\p{L}\\p{N}_@#%]+$" t))) tags))
-               (if wrong (format "\u201C~a\u201D cannot be a tag. Tags have letters, digits, _, @, # and %%." wrong) (set-tags d place tags)))
+               (define wrong (findf (lambda (t) (not (regexp-match? #px"^(?:\\p{L}|\\p{N}|[_@#%])+$" t))) tags))
+               (if wrong (format "\u201C~a\u201D cannot be a tag. Tags have letters, digits, _, @, # and %." wrong) (set-tags d place tags)))
              (make-argument 'tags string-type #:prompt "Tags, with spaces between them" #:default (now-there (lambda (d place) (string-join (tags-at d place) " "))))))
 
 ;; ---- tasks --------------------------------------------------------------------------------------------

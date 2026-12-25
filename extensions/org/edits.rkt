@@ -3,7 +3,7 @@
 ;; and with places in the text as it was, or those in a `moved`, or #f when it does not apply. A change covers no more than it has to.
 (require racket/list racket/string "parser.rkt")
 (provide (struct-out moved) heading-at set-state next-state set-priority priority-at set-tags tags-at move-heading-down move-heading-up
-         demote-heading promote-heading set-heading-level toggle-mark apply-changes headings-of nodes-of at-place? path-to blank-from line-start)
+         demote-heading promote-heading set-heading-level toggle-mark apply-changes headings-of nodes-of at-place? path-to blank-from line-start words-end newline-at)
 
 (define (apply-changes s changes)
   (define-values (parts at)
@@ -32,7 +32,7 @@
        (let* ([s (org-text-text d)] [h (last path)] [stars (+ (node-begin h) (car (node-facts h)))] [old (cadr (node-facts h))] [i (blank-from s stars)])
          (cond [(equal? old word) '()]
                [(and old word) (list (list i (+ i (string-length old)) word))]
-               [word (list (list i i (string-append (if (= i stars) " " "") word (if (= i (line-end s i (string-length s))) "" " "))))]
+               [word (list (list i i (string-append (if (= i stars) " " "") word (if (= i (words-end s i)) "" " "))))]
                [else (list (list i (blank-from s (+ i (string-length old))) ""))]))))
 ;; -> the word of the next one, #f for none, or 'nowhere where there is no heading. Emacs goes from a state of #+TYP_TODO to the done one at
 ;; once unless the command is repeated; here each goes to the one after it.
@@ -53,7 +53,7 @@
   (define h (heading-at d place))
   (and h
        (let* ([s (org-text-text d)]
-              [line (line-end s (node-begin h) (string-length s))]
+              [line (words-end s (node-begin h))]
               [old (regexp-match-positions #px"\\[#[A-Za-z0-9]+\\][ ]?" s (after-state s h) line)])
          (cond [(and old new) (define inside (+ 2 (caar old)))
                               (define end (caar (regexp-match-positions #rx"\\]" s inside)))
@@ -76,7 +76,7 @@
   (define h (heading-at d place))
   (and h
        (let* ([s (org-text-text d)]
-              [line (let ([e (line-end s (node-begin h) (string-length s))]) (if (and (> e 0) (char=? (string-ref s (sub1 e)) #\return)) (sub1 e) e))]
+              [line (words-end s (node-begin h))]
               [old (and (pair? (cadddr (node-facts h))) (regexp-match-positions #px"[ \t]*(:[^ \t]+:)[ \t]*$" s (node-begin h) line))]
               [new (if (null? tags) "" (string-append ":" (string-join tags ":") ":"))])
          (cond [(equal? tags (cadddr (node-facts h))) '()]
@@ -130,10 +130,15 @@
   (let loop ([i (line-start s from)] [changes '()])
     (define e (line-end s i n))
     (define stars (cdar (regexp-match-positions #px"^(?:\\*+[ \t]+)?" s i e)))
-    (define blank? (= (blank-from s i) e))
+    (define blank? (= (blank-from s i) (words-end s i)))
     (define new (if (zero? level) "" (string-append (make-string level #\*) " ")))
     (define all (if (or (and blank? (not (= from to))) (string=? new (substring s i stars))) changes (cons (list i stars new) changes)))
     (if (and (< e to) (< e n)) (loop (add1 e) all) (reverse all))))
+;; Where the line of i ends, before its line end, which in a file from Windows is two characters; and what its line end is, or that of the file.
+(define (words-end s i) (let ([e (line-end s i (string-length s))]) (if (and (> e i) (char=? (string-ref s (sub1 e)) #\return)) (sub1 e) e)))
+(define (newline-at s i)
+  (define last? (= (line-end s i (string-length s)) (string-length s)))
+  (if (if last? (regexp-match? #rx"\r\n" s) (regexp-match? #rx"^[^\n]*\r\n" s i)) "\r\n" "\n"))
 (define (line-start s i) (if (or (= i 0) (char=? (string-ref s (sub1 i)) #\newline)) i (line-start s (sub1 i))))
 
 ;; ------------------------------------------------------------------------------------------------ marks

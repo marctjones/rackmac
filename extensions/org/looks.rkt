@@ -72,7 +72,7 @@
       (style! words state-end (if done? 'dim 'keyword))
       (when done? (style! state-end to 'dim)))
     (when (pair? (cadddr facts))
-      (define tags (regexp-match-positions #px":[^ \t]+:[ \t]*$" s from to))
+      (define tags (regexp-match-positions #px":[^ \t]+:[ \t]*\r?$" s from to))
       (when tags (style! (caar tags) (cdar tags) 'dim)))
     (children! x))
 

@@ -106,7 +106,7 @@
 (define bullet-rx #px"^[ \t]*([-+*]|([0-9]+)([.)]))([ \t]+|$)(?:\\[@(?:start:)?([0-9]+)\\])?")
 (define (bullet-of s item)             ; -> (list begin end number-or-#f mark start-or-#f width)
   (define line (line-start s (node-begin item)))
-  (define m (regexp-match-positions bullet-rx s line (line-end s line (string-length s))))
+  (define m (regexp-match-positions bullet-rx s line (words-end s line)))
   (and m (let ([b (second m)] [n (third m)])
            (list (car b) (cdr b) (and n (string->number (substring s (car n) (cdr n)))) (if n (substring s (car (fourth m)) (cdr (fourth m))) (substring s (car b) (cdr b)))
                  (let ([g (sixth m)]) (and g (string->number (substring s (car g) (cdr g)))))
@@ -145,7 +145,7 @@
               [after (cdr (memq item (node-children list-of-it)))]
               [end (text-end s item)]
               [gap (if (and (pair? after) (> (node-blank item) 0)) 2 1)]
-              [newline (if (regexp-match? #rx"\r\n" s (node-begin item) (min (string-length s) (+ 2 (line-end s (node-begin item) (string-length s))))) "\r\n" "\n")]
+              [newline (newline-at s (node-begin item))]
               [line (line-start s (node-begin item))]
               [numbers (numbered s (node-children list-of-it) (first-number s (node-children list-of-it)))]
               [mine (assq item numbers)]

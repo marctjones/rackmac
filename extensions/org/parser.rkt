@@ -101,6 +101,8 @@
             [else (loop (add1 i) acc)])))
   (list->vector (reverse (if (= (car starts) n) starts (cons n starts)))))
 
+;; A text as it is read: a line that ends as in Windows ends with a space instead, which means nothing there. So every place stays the same.
+(define (as-read s) (if (regexp-match? #rx"\r\n" s) (string-replace s "\r\n" " \n") s))
 ;; What reading a chunk goes by. hints: for a kind of ending, the first line from which on there is none.
 (struct source (s starts settings hints reach))   ; reach: a box, the last line that was looked at
 (define (start-of src k) (vector-ref (source-starts src) k))
@@ -460,7 +462,7 @@
           [else (loop start level next acc)])))
 
 (define (read-chunk level s the-settings)
-  (define src (source s (line-starts s) the-settings (make-hash) (box 0)))
+  (define src (source (as-read s) (line-starts s) the-settings (make-hash) (box 0)))
   (define hi (sub1 (vector-length (source-starts src))))
   (define-values (head next) (if (= level 0) (zeroth src hi) (heading src level hi)))
   (chunk s level head (start-of src next) (pieces src next hi) (regexp-match? #rx"<<<" s)))
@@ -496,7 +498,7 @@
       (let loop ([ps rest] [at from]) (if (and (pair? ps) (< at (+ b more))) (loop (cdr ps) (+ at (piece-size (car ps)))) (values at ps))))
     (define all? (= end n))
     (define window (substring text from (+ end by)))
-    (define src (source window (line-starts window) the-settings (make-hash) (box 0)))
+    (define src (source (as-read window) (line-starts window) the-settings (make-hash) (box 0)))
     (define hi (sub1 (vector-length (source-starts src))))
     (let loop ([k 0] [found '()] [old rest] [old-at from])
       (define place (+ from (start-of src k)))           ; in the new text

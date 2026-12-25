@@ -46,7 +46,6 @@
   (define m (and h (its-stamp (org-text-text d) h word)))
   (and m (let ([t (regexp-match stamp-rx (org-text-text d) (car (second m)))]) (and t (third t)))))
 
-(define (newline-after s i) (if (regexp-match? #rx"^[^\n]*\r\n" s i) "\r\n" "\n"))
 ;; word: "SCHEDULED" or "DEADLINE". The task at `place` has this day there, or none for #f. Its repeats stay, and its time does, which
 ;; Emacs drops. A task with a day to come is not closed any more.
 (define (set-planning d place word day)
@@ -88,8 +87,8 @@
      (define end (line-end s (node-begin h) (string-length s)))
      (define text (string-append word ": " (stamp day #f "")))
      (if (= end (string-length s))
-         (list (list end end (string-append "\n" text)))
-         (list (list (add1 end) (add1 end) (string-append text (newline-after s (node-begin h))))))]))
+         (list (list end end (string-append (newline-at s end) text)))
+         (list (list (add1 end) (add1 end) (string-append text (newline-at s (node-begin h))))))]))
 
 ;; ------------------------------------------------------------------------------------------------ repeats
 
@@ -146,7 +145,7 @@
      (define words (settings-states (org-text-settings d)))
      (define its (or (findf (lambda (q) (member word (second q))) words) (first words)))
      (define open-word (or (property s h "REPEAT_TO_STATE") (and (pair? (first its)) (first (first its))) old word))
-     (define newline (newline-after s (node-begin h)))
+     (define newline (newline-at s (node-begin h)))
      (define moment (string-append "[" (named today) " " now "]"))
      (define (padded w) (let ([q (format "\"~a\"" w)]) (string-append q (make-string (max 0 (- 12 (string-length q))) #\space))))
      (define log (string-append "- State " (padded word) " from " (padded (or old "")) " " moment newline))

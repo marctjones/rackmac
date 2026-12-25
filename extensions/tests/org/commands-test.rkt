@@ -64,7 +64,7 @@
         (define after (changed c))
         (check-equal? (without-boxes after) (without-boxes s) "only boxes and their counts change")
         (define line (line-of s (node-begin i)))
-        (check-equal? (box-in (list-ref (lines after) line)) (if (member (box-in (list-ref (lines s) line)) '("X" "x")) " " "X"))
+        (check-equal? (box-in (list-ref (lines after) line)) (if (member (box-in (list-ref (lines s) line)) '("X")) " " "X"))   ; [x] becomes [X], as in Emacs
         (define place (for/sum ([l (in-list (take (lines after) (line-of s (node-begin i))))]) (string-length l)))
         (define c2 (toggle-checkbox (read-document after) place))
         (check-true (and c2 #t))))

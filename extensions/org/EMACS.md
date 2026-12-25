@@ -40,3 +40,9 @@ Where ours differ on purpose:
 - Emacs gives a whole list one kind of bullet and one indentation when an item moves in or out; ours changes the lines that move, and the numbers after them.
 - Emacs goes from a state of `#+TYP_TODO` to the done one at once; ours goes to the next.
 - Tags stay lined up at the right where they were.
+- Emacs gives every row of a table the indentation of the first; ours leaves each row where it begins.
+- Ours refuses to add or take away rows and columns where a table has formulas, and to take away its only column.
+- Emacs moves a whole list out when its first item is; ours only moves an item out from under another one.
+- What a state asks to have noted, as in `WAIT(w@)`, is not noted.
+
+**Line ends.** Emacs turns the line ends of Windows into its own as it opens a file, so it could not be asked about them. Here they stay as they are in the file, and `line-ends-test.rkt` checks that every command does the same with both.
