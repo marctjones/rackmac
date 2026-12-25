@@ -488,7 +488,7 @@ offers both.
 ## 10. Not in version 1
 
 Named cuts from Org (decision 15): tangle, code-block sessions, encrypted sections and macros. Also not
-yet: ordinal weekdays in repeats, views in what is exported (#769), export rendering of tasks in Word and PDF (#759).
+yet: ordinal weekdays in repeats, export rendering of tasks in Word and PDF (#759).
 
 ## 11. Stability
 
@@ -721,6 +721,13 @@ show as table with title, open tasks, done tasks, estimate
 
 Freeze Results puts the answer into the note in the view's place, as a plain table with days written as dates.
 From then on it is the note's own text and follows nothing.
+
+Nobody has to know these words. Insert View and Change View show a form: what to show, which, a tag, a person, a note, how to group,
+sort and show it, with the words that the choices make and what they find now. A question that says more than the form can is
+changed in its words there.
+
+Save a Copy with Results writes the whole note that way into another file, for somebody who does not have the notes, and leaves
+the note as it is. Whatever writes a note in another format shows the results too, not the question.
 
 ## 15. Results of code
 
