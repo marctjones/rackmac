@@ -976,9 +976,10 @@ A row for a side panel. @tt{cells} are its words, the title first. @tt{value} is
 What @tt{panels} is asked to draw. @tt{rows}, @tt{source}, @tt{at}, @tt{chosen} and @tt{finding?} are signals. The view sets @tt{at}, the key of the row the keyboard is at, and @tt{chosen}, the set of the chosen rows' keys.
 @tt{open} does what opening the row with a key does. @tt{tick!} does what ticking its box does, or is @tt{#f} in a panel without boxes, and @tt{ticked} is a signal of the set of the keys whose box was just ticked.}
 @defstruct*[pane ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c] [scroll (-> any/c)] [edit! (-> list? any)]
-                                    [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
+                                    [replace! (-> list? any)] [list! (-> string? list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)] [zoom! (-> real? any)] [attach! (-> any/c any)]
                                     [key-did! (-> symbol? boolean? any)])]{
 What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-only?} they are signals. The procedures say what the person did: @tt{edit!} and @tt{replace!} take a list of edits, and the second makes a step of undo of its own.
+@tt{list!} takes what was looked for and the places that have it, pairs of from and to, and lists them in the panel of the searches.
 @tt{attach!} is given the element that has the text, once. @tt{key-did!} is told when a key moved the caret or deleted something, by the name in @tt{text-commands}, and whether it selected on the way; without that a
 recording does not have it.}
 @defstruct*[place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{

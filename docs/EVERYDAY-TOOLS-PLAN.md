@@ -1,6 +1,6 @@
 # What Emacs has built in, and what Rackmac should have of it
 
-_Proposal, 2026-12-25, written by Claude for Marc. **Nothing here is built or decided.** Marc asked for a review of the features in a stock Emacs on a Mac, and a plan to have
+_Proposal, 2026-12-25, written by Claude for Marc. Marc has answered its questions, and the pieces are being built in their order; the issues say how far each is. Marc asked for a review of the features in a stock Emacs on a Mac, and a plan to have
 comparable ones in Rackmac that feel like Rackmac and not like a port of Emacs._
 
 _How it was made: Emacs from its manual and its NEWS file for 31.1, Rackmac from its code and documents on `develop` (1564a10). Emacs was not installed on this Mac and nothing was run in
@@ -10,9 +10,9 @@ either program. Where this page says that Rackmac lacks something, the code was 
 
 - **Rackmac already covers much of what an office worker would use Emacs for,** and goes past it in Word, Excel, PowerPoint, spelling and version history.
 - **The largest gaps are plain ones:** no Go to Line, no word count, no patterns in Find, no printing, no way for a note to leave as PDF or Word, no colours or line numbers for code, no comparing of two texts, no panel that shows all the files of a folder.
-- **Recommended: twelve pieces.** Six had an issue already, five have a new one, and the one for Git waits for Marc's answer. The first three are finishing Find and the small text commands, renaming many files at once, and code that reads well.
+- **Recommended: twelve pieces.** Eleven have an issue, and the one for Git gets it when its turn comes. The first three are finishing Find and the small text commands, renaming many files at once, and code that reads well.
 - **Left out on purpose:** mail and news, chat, a web browser, a terminal, games, and everything that exists because Emacs began on a text terminal.
-- **Four choices are Marc's:** Git, a terminal, files on other computers, and patterns in Find. They are at the end.
+- **Marc's four choices** on Git, a terminal, files on other computers, and patterns in Find are at the end.
 
 ## What "stock Emacs on a Mac" is
 
@@ -103,7 +103,7 @@ Every piece has to work on macOS, Windows and Linux. The Mac is only where Emacs
 
 **Wanted:** by the developer in the audience, now and then. An office worker's remote files come through a synced folder. Opening files over SSH means passwords, keys, slow and broken connections, and saving safely at a distance.
 
-*Recommended: not now. If Marc wants it, an extension that opens and saves single files with the system's own `sftp`, L, after parts can keep a program running (see "What parts cannot do yet"). Never editing as an administrator.*
+*Left out (DECISIONS.md, entry 35).*
 
 ### 7. Versions and version control
 
@@ -312,7 +312,7 @@ The Clause Library of [PROFESSIONAL-TOOLS-DESIGN.md](PROFESSIONAL-TOOLS-DESIGN.m
 | 9 | **Work Out, and sums in the status line** | Small sums without a spreadsheet | Built-in part | S to M | #1007 |
 | 10 | **Programs that keep running, for parts** | What 11 needs, and consoles and language servers later | Kernel's doors | M | #1021 |
 | 11 | **See what a script says while it runs** | Live output, Stop, errors that lead to the line | Developer Tools | M | #684 |
-| 12 | **Changes, for Git** | Commit a part without leaving Rackmac | Developer Tools | L | none until Marc says yes |
+| 12 | **Changes, for Git** | Commit a part without leaving Rackmac | Developer Tools | L | none yet |
 
 ## What parts cannot do yet
 
@@ -345,16 +345,16 @@ It fits [REDESIGN.md](REDESIGN.md), section 11, and moves none of its steps.
 Each serves a job in PRODUCT.md, needs nothing new from Rally as far as was read, and stays out of the files that other threads work on now. Colours for code blocks in notes come after "Finish planned notes and tasks" is done with them.
 Print and export would come first by value. It is larger and touches how every document is laid out, so it is fourth.
 
-## What Marc decides
+## What Marc decided
 
-| | Question | Recommended |
+On 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 35):
+
+| | Question | Decided |
 |---|---|---|
-| 1 | **Git:** does Rackmac get a panel for it? | Yes, in Developer Tools, off by default, as the last of the twelve. Office workers have Version History and never see it |
-| 2 | **A terminal inside Rackmac?** | No. Run for Racket scripts, and the system's own terminal for the rest |
-| 3 | **Files on other computers over SSH?** | Not now. Synced folders and network drives cover the office. An extension later, if you miss it |
-| 4 | **Patterns (regular expressions) in Find:** for everyone, or only when turned on? | Only when turned on, so that Find stays simple |
-
-Without an answer, work can start on the first three pieces with the recommendations as they are.
+| 1 | **Git:** does Rackmac get a panel for it? | Yes, in Developer Tools, off by default, as the last of the twelve |
+| 2 | **A terminal inside Rackmac?** | No. Run, a panel with what a script says, and Open in Terminal |
+| 3 | **Files on other computers over SSH?** | No |
+| 4 | **Patterns (regular expressions) in Find** | Only for who turns them on |
 
 ## Sources
 

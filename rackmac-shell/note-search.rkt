@@ -66,9 +66,9 @@
 (define most-lines 8)
 (define (note-row n places) (text-row (note-text-file n) (note-text-file n) (path->string (note-text-path n)) (name-of (note-text-path n)) (note-text-text n) places))
 ;; value: what the row of the text itself stands for, or #f.
-(define (text-row where value key name text places)
+(define (text-row where value key name text places #:most [most most-lines])
   (define lines (for/list ([l (in-list (lines-with text places))]) (note-place where (first l) (second l) (third l))))
-  (places-row value key name (for/list ([p (in-list (up-to most-lines lines))]) (panel-item (note-place-from p) (list (note-place-line p)) p '() #f)) (length lines)))
+  (places-row value key name (for/list ([p (in-list (up-to most lines))]) (panel-item (note-place-from p) (list (note-place-line p)) p '() #f)) (length lines)))
 ;; Each line that has a place, as it shows, with the first place in it.
 (define (lines-with text places)
   (let loop ([places places] [past -1] [found '()])
@@ -208,6 +208,23 @@
      (define places (places-of text words name))
      (and (or (pair? places) (pair? (places-of name words))) (text-row view #f view name text places))]
     [else #f]))
+
+;; List All in Find, which has found the places already.
+(define most-listed 1000)
+(define-presentation-type text-places
+  #:contract (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))
+  #:noun "places in a text" #:parent #f #:examples (list '((0 . 1))) #:doc "Where something is in a text: from and to of each.")
+(define-command (list-found [words string-type] [places text-places-type])
+  #:title "List What Was Found" #:help "Lists the lines of this document that have what Find looks for." #:repeatable? #f
+  #:applies (lambda (ctx) (document? (context-value ctx)))
+  (let ([view (context-view ctx)] [text (rope->string (document-text (context-value ctx)))])
+    (call-soon
+     (lambda ()
+       (define this (start-looking!))
+       (define here (filter (lambda (p) (<= (car p) (cdr p) (string-length text))) places))
+       (define name (signal-peek (document-title (document-set-ref files view))))
+       (show! this (cons (said 'said (format "~a for ~a" (counted (length here) "place") words))
+                         (if (null? here) '() (list (text-row view #f view name text here #:most most-listed)))))))))
 
 (define-command (search-folder [words string-type #:prompt "Search a folder for" #:default (lambda (_ctx) last-search)])
   #:title "Search a Fo&lder\u2026" #:repeatable? #f
