@@ -172,6 +172,7 @@ The state of the work is the GitHub milestones, one for each step of REDESIGN.md
 | `text-pane.rkt`, `look.rkt`, `decorations.rkt`, `derived.rkt` | A text on screen: its pane, its look, and what is worked out from it beside the typing |
 | `kinds/` | The kinds of document of the shell's own: text and Markdown |
 | `settings.rkt`, `settings-window.rkt`, `approvals.rkt`, `parts-window.rkt`, `own-command.rkt`, `what-does-this.rkt` | Settings, the question before a part is turned on, the Parts window, New Command and Customize a Copy, What Does This Do? |
+| `derive-again.rkt` | How a part has a `derived` value worked out again |
 | `spelling.rkt` | The system's spelling checker for parts, and which text of which kinds is prose |
 | `copied.rkt` | Tells parts of each text that is copied in Rackmac |
 | `at-caret.rkt`, `recording.rkt` | Typing, pasting, moving and deleting at the caret as commands; Record, Stop, Play and a recording as a command |

@@ -3,11 +3,11 @@
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
-         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value) "time-words.rkt")
+         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value) "derive-again.rkt" "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, the documents that are open, every panel, or editing commands that Rally has.
-(define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'open-documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
+(define menu-content/c (or/c symbol? (list/c 'choices symbol?) (list/c 'when-it-applies symbol?) (list/c 'documents) (list/c 'open-documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
 ;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or of those that a
@@ -44,6 +44,7 @@
   [derived? (-> any/c boolean?)]
   [derived-compute (-> derived? (-> any/c any/c))]
   [derived-pause (-> derived? exact-nonnegative-integer?)]
+  [derive-again! (-> symbol? void?)]
   [derived-of (-> derived? (or/c 'value 'record))]
   [derived-when (-> derived? (or/c #f symbol?))]
   [struct pane
@@ -108,7 +109,9 @@
 
 ;; A menu of the menu bar, which the entry names. label: with & before its letter.
 (struct menu-title (label order) #:transparent)
-;; menu: the name of one, or 'context for what a right click in a document shows.
+;; menu: the name of one, or 'context for what a right click in a document shows. what: a command's name. There, where it is asked at the click, it can
+;; also be (list 'choices name), which shows an item for each value that the command's first argument could have, and
+;; (list 'when-it-applies name), which shows the command only then, and does not leave it grey.
 (struct menu-item (what menu group order) #:transparent)
 (struct toolbar-item (what icon group order) #:transparent)
 ;; text: asked after each change, with the context of the document in front; #f shows nothing. command: what a click runs, or #f.
@@ -206,6 +209,8 @@
 ;; of: 'record for one that is given the document's record instead, which also says its kind and its file. when: a setting that is on or off, and
 ;; where it is off nothing is computed or kept.
 (struct derived (compute pause of when) #:transparent)
+;; derive-again!: for one that rests on something beside the document, such as a dictionary, when that is another. What the entries of this name
+;; give is worked out again in every document.
 (define (make-derived compute pause #:of [of 'value] #:when [when #f]) (derived compute pause of when))
 
 ;; ---- the session --------------------------------------------------------------------------------------

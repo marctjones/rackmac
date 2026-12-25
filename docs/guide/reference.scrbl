@@ -816,7 +816,9 @@ another name. F2 runs it, and when a name is all that it still asks for, that is
               @defproc[(panel-renames [p panel?]) (or/c #f symbol?)])]{What a panel was made with.}
 @defstruct*[menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
-A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.}
+A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.
+There it is asked at the click, and @tt{what} can also be @racket['(choices correct-word)], an item for each of the first six values that the command's first argument could have there,
+or @racket['(when-it-applies learn-word)], the command only where it applies, in place of a grey item.}
 @defstruct*[toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
 @defstruct*[command-group ([title string?] [commands (listof symbol?)])]{
 Commands that one key shows together, each with a letter. An argument with a few values to pick from, such as one of @racket[one-of-type] or @racket[boolean-type], is a choice in that menu, changed with a digit;
@@ -939,9 +941,11 @@ Something for the status line, by the name it was registered with. What it says 
               @defproc[(derived-compute [d derived?]) (-> any/c any/c)]
               @defproc[(derived-pause [d derived?]) exact-nonnegative-integer?]
               @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
-              @defproc[(derived-when [d derived?]) (or/c #f symbol?)])]{
+              @defproc[(derived-when [d derived?]) (or/c #f symbol?)]
+              @defproc[(derive-again! [name symbol?]) void?])]{
 Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.
-With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out.}
+With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out. @racket[derive-again!] has what the entries of
+that name give worked out again in every document, for one that rests on something else too, such as a list of words that has a new one.}
 
 @example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'derived 'length (derived (lambda (document) (rope-length (document-text document))) 200))
@@ -950,6 +954,7 @@ With @racket[#:of] @racket['record] the procedure is given the document's record
 (define (marks record)
   (if (long? record) (list) '()))
 (register! 'text-decorations 'long marks)
+(derive-again! 'length)
 (define lines (derived (lambda (record) 1) 200 #:of 'record))
 (list (derived? lines) (derived-of lines) (derived-when lines) (derived-pause lines) ((derived-compute lines) (hash)))
 }|

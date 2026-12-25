@@ -36,8 +36,12 @@
 
 ;; Only a command by name can be another's. The rest is the window's own, under its own titles.
 (define ((access-by what) r e)
-  (define name (what (entry-value e)))
-  (if (symbol? name) (access-to-run r (list name) (entry-owner e)) 'anyone))
+  (define name (command-in (what (entry-value e))))
+  (if name (access-to-run r (list name) (entry-owner e)) 'anyone))
+(define (command-in what)
+  (cond [(symbol? what) what]
+        [(memq (first what) '(choices when-it-applies)) (second what)]
+        [else #f]))
 (define-registry-kind menu #:key symbol? #:value menu-title? #:doc "A menu of the menu bar.")
 (define-registry-kind menu-item #:key symbol? #:value menu-item? #:access (access-by menu-item-what) #:doc "Something a menu shows.")
 (define-registry-kind toolbar-item 
@@ -123,21 +127,38 @@
         [(shown-panel? thing) (values 'panel (shown-panel-name thing) (shown-panel-title thing))]
         [(standard? thing) (values 'edit (standard-command thing) (standard-title thing))]
         [(action? thing) (values 'document (action-id thing) (action-title thing))]
+        [(chosen-value? thing) (values 'command (chosen-value-command thing) (chosen-value-title thing))]
         [else (values 'document 'more "")]))   ; a menu that changes by itself, such as that of the recent files
 
-(define (menu-offers entries documents tabs chain chords)
+(define (menu-offers entries documents tabs chain chords [at-click #f])
   (for*/list ([e (in-list (sort entries symbol<? #:key entry-key))]
               [item (in-value (entry-value e))]
-              [(group part) (in-indexed (things-of (menu-item-what item) documents tabs chain chords))]
+              [(group part) (in-indexed (things-of (menu-item-what item) documents tabs chain chords at-click))]
               [thing (in-list group)])
     ;; the lines in the window's own entries make groups inside the item's
     (list (menu-item-menu item) (+ (menu-item-group item) (/ part 100)) (menu-item-order item) thing)))
-(define (things-of what documents tabs chain chords)
+;; at-click: the context of a right click, or #f for a menu that is always there.
+(define (things-of what documents tabs chain chords at-click)
   (cond [(symbol? what) (list (filter values (list (shown-command what chain chords))))]
         [(equal? what '(panels)) (list (shown-panels chain))]
         [(equal? what '(documents)) (between-lines documents)]
         [(equal? what '(open-documents)) (if tabs (list (list tabs)) '())]
-        [else (standard-groups (cdr what))]))
+        [(eq? (first what) 'standard) (standard-groups (cdr what))]
+        [(not at-click) '()]
+        [else
+         (define found (resolve 'command (second what) chain))
+         (define c (and found (entry-value found)))
+         (cond [(not (and c ((commands-apply at-click) c))) '()]
+               [(eq? (first what) 'choices) (list (chosen-values c at-click))]
+               [else (list (list (shown-command (second what) chain chords)))])]))
+;; The command with each value that its first argument could have here, the first few.
+(struct chosen-value (command place title value) #:transparent)
+(define most-choices 6)
+(define (chosen-values c ctx)
+  (define candidates (and (pair? (command-arguments c)) (presentation-type-candidates (argument-type (first (command-arguments c))))))
+  (for/list ([given (if candidates (candidates ctx) '())] [place (in-range most-choices)])
+    (define v (if (presented? given) (presented-value given) given))
+    (chosen-value (command-name c) place (present-title v) v)))
 
 (define (menu-plan chain documents tabs)
   (define titles (sort (applying 'menu chain) < #:key (lambda (e) (menu-title-order (entry-value e)))))
@@ -241,6 +262,9 @@
   (cond [(shown? thing) (command-action thing source now #:target target #:subject subject)]
         [(shown-panel? thing) (panel-action thing source)]
         [(standard? thing) (standard-action thing #:subject subject)]
+        [(chosen-value? thing)
+         (action (string->symbol (format "~a-~a" (chosen-value-command thing) (chosen-value-place thing))) (chosen-value-title thing)
+                 #:run (lambda () (run-in-focus! (target) (chosen-value-command thing) #:source source #:subject (signal-peek subject) (chosen-value-value thing))))]
         [(tool? thing)
          (define what (tool-what thing))
          (if (shown? what)
@@ -305,7 +329,8 @@
   (define items (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) 'context)) (applying 'menu-item chain)))
   (define (target) view)
   (define applies (applying-now #:target target))
-  (context-entries chain (menu-offers items '() #f chain (bound-chords chain)) (lambda (t) (drawn t 'context-menu applies #:target target))))
+  (context-entries chain (menu-offers items '() #f chain (bound-chords chain) (make-context (signal-peek workspace-signal) #:view view #:source 'context-menu))
+                   (lambda (t) (drawn t 'context-menu applies #:target target))))
 (define (context-entries chain found draw)
   (define p (make-plan '() found #f))
   (as-entries ((hash-ref (service-ref 'menus chain) 'context-menu) (plan-offers p)) (plan-things p) draw))

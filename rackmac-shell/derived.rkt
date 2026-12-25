@@ -7,7 +7,7 @@
 ;; record's `derived` under the entry's name. It is no part of the document: nobody undoes or saves it. A decoration set there
 ;; moves with each edit until the next one is computed.
 (require racket/contract/base racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "derive-again.rkt" on-derive-again!) "entries.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide derived derived? derived-compute derived-pause derived-of derived-when)
 
 (define-registry-kind derived
@@ -31,7 +31,7 @@
     (look-again! w r)))
 (define (look-again! w r)
   (define wanted
-    (for*/hash ([number (in-treelist (workspace-order w))] [chain (in-value (root-scope-chain w r number))] [e (in-list (resolve-every 'derived chain))]
+    (for*/hash ([number (in-treelist (workspace-order w))] [chain (in-value (root-scope-chain w r number))] [e (in-list (reverse (resolve-every 'derived chain)))]     ; of those with one name the nearest is what is left
                 #:when (let ([setting (derived-when (entry-value e))]) (or (not setting) (setting-ref setting chain))))
       (values (cons number (entry-key e)) e)))
   ;; whoever registered it is gone, or it no longer applies here
@@ -72,5 +72,10 @@
     (set-job! key (struct-copy job j [computing? #f]))
     (unless (asked? j computed e) (compute-after-pause! key (job-entry j) (job-asked j)))))
 
+(define (again! name)
+  (set! jobs (for/hash ([(key j) (in-hash jobs)]) (values key (if (eq? (cdr key) name) (struct-copy job j [asked #f]) j))))
+  (look-again! (signal-peek workspace-signal) (current-registry)))
+
 (void (signal-observe! workspace-signal look-at!)
+      (on-derive-again! (lambda (name) (call-soon (lambda () (again! name)))))
       (signal-observe! (registry-signal) (lambda (_) (look-at! (signal-peek workspace-signal)))))
