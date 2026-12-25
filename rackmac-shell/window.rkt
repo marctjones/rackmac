@@ -127,7 +127,7 @@
      (set! the-dock (new-dock))
      (set! shell
            (open-document-set-window files (hear-stop! (tell-input-observers!
-                                            (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
+                                            (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) (refused-bar) the-dock (status-view)
                                                     (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260

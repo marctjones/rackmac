@@ -2,7 +2,7 @@
 ;; Libraries that the program with the window offers to parts (docs/ELEMENTS.md): the kernel requires nothing of Rally's window,
 ;; so what a part draws with comes from outside it. A part gets the program's own copy, and only when its source names it.
 (require racket/list "ambient.rkt" "errors.rkt" "register.rkt" "registry.rkt")
-(provide offer-library! offered-for library-identities attach-libraries! alias-module)
+(provide offer-library! offered-for library-identities attach-libraries! alias-module offered-names exported)
 
 ;; path: the module's file, declared and running in the namespace. needs: the request that a part has to have been given, or #f.
 ;; identity: which build it is, for the forms of parts that are kept compiled. alias: a compiled module with the library's name
@@ -36,6 +36,16 @@
     (values (entry-key e) l)))
 (define (library-identities libraries)
   (sort (for/list ([(name l) (in-hash libraries)]) (list name (library-identity l))) symbol<? #:key first))
+
+;; Library -> the names it exports, for those that are offered.
+(define (offered-names)
+  (for/hasheq ([e (in-list (entries-of (current-registry) 'part-library))])
+    (define l (entry-value e))
+    (values (entry-key e) (parameterize ([current-namespace (library-namespace l)]) (exported (library-path l))))))
+;; What a module that is declared in the current namespace exports.
+(define (exported path)
+  (define-values (variables syntaxes) (module->exports path))
+  (for*/list ([group (in-list (append variables syntaxes))] #:when (eqv? (car group) 0) [e (in-list (cdr group))]) (car e)))
 
 (define (attach-libraries! libraries fresh)
   (for ([l (in-hash-values libraries)])

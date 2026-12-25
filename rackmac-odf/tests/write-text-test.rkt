@@ -1,6 +1,6 @@
 #lang racket/base
 ;; OpenDocument texts that are changed in the .docx document made of them and written back (rackmac-odf/from-word.rkt).
-(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
+(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part-names) "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
 
 (define (p s [style #f]) (if style (format "<text:p text:style-name=\"~a\">~a</text:p>" style s) (format "<text:p>~a</text:p>" s)))
 (define (item . s) (format "<text:list-item>~a</text:list-item>" (string-append* s)))
@@ -65,6 +65,13 @@
   (check-equal? (bytes->list (subbytes b 8 10)) '(0 0) "stored")
   (check-equal? (subbytes b 28 77) (bytes-append #"\0\0mimetype" #"application/vnd.oasis.opendocument.text"))
   (check-equal? (part-text b "Thumbnails/thumbnail.png") #f)
+  ;; LibreOffice does not open a file whose list of parts is missing
+  (for ([file (in-list (list b (edited (sample "report.odt") (typed 0 0 "x")) (edited (empty-odf-bytes 'text) (typed 0 0 "x"))))])
+    (define listed (map cadr (regexp-match* #rx"manifest:full-path=\"([^\"]*)\"" (or (part-text file "META-INF/manifest.xml") "") #:match-select values)))
+    (define there (filter (lambda (n) (not (or (string=? n "mimetype") (string-prefix? n "META-INF/")))) (office-part-names (open-odf file 'text))))
+    (check-false (check-duplicates listed))
+    (check-equal? (sort (filter (lambda (n) (not (string-suffix? n "/"))) listed) string<?) (sort there string<?))
+    (check-not-false (member "/" listed)))
   (check-true (string? (part-text b "styles.xml")))
   (define xml-ids (map cadr (regexp-match* #rx"xml:id=\"([^\"]*)\"" (content b) #:match-select values)))
   (check-false (check-duplicates xml-ids)))
@@ -155,3 +162,21 @@
   ;; but for what Word has nothing of: a shape and an object without a picture
   (check-equal? (word-text-string (docx->text (open-docx alone))) (string-replace (words rich) "abq\uFFFCc\uFFFC" "abqc"))
   (refused #rx"was not read from" (lambda () (word->odt alone))))
+
+(test-case "what files of others have: a heading's style based on another, usual letters under a span, rows with fewer cells"
+  (define (style name parent more) (format "<style:style style:name=\"~a\" style:family=\"paragraph\" style:parent-style-name=\"~a\"~a/>" name parent more))
+  (define headed
+    (odf 'text "<text:h text:style-name=\"Mine\" text:outline-level=\"3\">Terms</text:h><text:p>End</text:p>"
+         #:common (string-append (style "Heading_20_3" "Standard" " style:display-name=\"Heading 3\" style:default-outline-level=\"3\"") (style "Mine" "Heading_20_3" ""))))
+  (has? (edited headed (typed 5 5 "x")) "<text:h text:style-name=\"Mine\" text:outline-level=\"3\">Termsx</text:h>")
+  (define usual
+    (odf 'text "<text:p><text:span text:style-name=\"T\">Ab<text:line-break/></text:span></text:p>"
+         #:common "<style:default-style style:family=\"paragraph\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\"/></style:default-style>"
+         #:automatic "<style:style style:name=\"T\" style:family=\"text\"><style:text-properties fo:font-family=\"Times\" fo:font-size=\"12pt\"/></style:style>"))
+  (check-equal? (words (edited usual (typed 3 3 "x"))) "Ab\nx\n")
+  (define (row . cells) (format "<table:table-row>~a</table:table-row>" (string-append* (for/list ([c cells]) (format "<table:table-cell><text:p>~a</text:p></table:table-cell>" c)))))
+  (define short (odf 'text (string-append "<table:table><table:table-column table:number-columns-repeated=\"3\"/>" (row "a" "b" "c") (row "d") "</table:table><text:p>End</text:p>")))
+  (check-equal? (words short) "a\nb\nc\n\nd\n\n\n\n\nEnd\n")
+  (define filled (edited short (typed 9 9 "x")))
+  (check-equal? (words filled) "a\nb\nc\n\nd\nx\n\n\n\nEnd\n")
+  (has? filled "<text:p>d</text:p></table:table-cell><table:table-cell><text:p>x</text:p></table:table-cell></table:table-row>"))

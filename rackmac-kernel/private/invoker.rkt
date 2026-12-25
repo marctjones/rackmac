@@ -8,7 +8,7 @@
 (require "ambient.rkt" "cell.rkt" "errors.rkt" "grant.rkt" "log.rkt" "narrow.rkt" "registry.rkt" "resolve.rkt"
          "service.rkt" "strikes.rkt")
 (provide kernel-setting call-as-owner (struct-out owned) own crossing takes? watch-call
-         failure ended-early report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-providers! turned-off? turn-on!)
+         failure ended-early report! now-ms service-ref call-service call-operation set-provider-aside! unload! bring-in-place-of! bring-providers! turned-off? turn-on!)
 
 ;; ---- owned procedures -----------------------------------------------------------------------------
 
@@ -196,7 +196,7 @@
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
     (unload! o)
     (report! (report 'error o subject (format "~a was turned off" (owner-id o)) 'turned-off))
-    (unless (replaying?) (bring-providers!)))   ; one that fails while it is brought is not brought again and again
+    (unless (replaying?) (bring-in-place-of! o)))   ; one that fails while it is brought is not brought again and again
   (raise e))
 ;; Whether the kernel turned the part off in this session. It stays off until the person turns it on again.
 (define (turned-off? id) (pair? (strikes-of (list 'off id))))
@@ -266,6 +266,15 @@
 ;; At once for all that lack one, and without waiting. Nobody may ever call a service whose part had the only commands that do, as Undo is.
 (define (bring-providers!)
   (for ([e (in-list (entries-of (current-registry) 'shipped-provider))]) (start-bringing (entry-key e))))
+;; After the kernel ended o: when that was the person's copy of a shipped part, that part is back, and what else nobody provides now.
+(define (bring-in-place-of! o)
+  (define e (and (not (eq? (owner-from o) 'shipped)) (newest-entry (current-registry) 'shipped-part (owner-id o))))
+  (define (bring)
+    (parameterize ([current-provenance (provenance 'kernel #f (current-inexact-milliseconds) #t)])
+      (with-handlers ([exn:fail? (lambda (x) (report! (report 'error kernel-owner (owner-id o) (format "Rackmac's own part could not take over: ~a" (exn-message x)) x)))])
+        ((entry-value e)))))
+  (when e (void (call-in-kernel (lambda () (thread (lambda () (call-with-semaphore bringing bring)))))))
+  (bring-providers!))
 ;; The thread that does it, or #f when Rackmac ships none.
 (define (start-bringing name)
   (define e (newest-entry (current-registry) 'shipped-provider name))

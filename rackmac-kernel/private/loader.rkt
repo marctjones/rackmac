@@ -2,7 +2,7 @@
 ;; Loading a part (docs/REDESIGN.md §3.3): its manifest is read as data, its compartment and grants are made, and only then
 ;; is anything of it compiled or run.
 (require racket/match
-         "ambient.rkt" "compartment.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt")
+         "ambient.rkt" "compartment.rkt" "errors.rkt" "grant.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "log.rkt" "part.rkt" "places.rkt" "register.rkt")
 (provide load-part! load-source! part? part-declaration part-hash part-owner part-started part-ended? call-part end-part!)
 
 ;; written: its manifest and modules, as they were read. started: what the part's `start` returned. A procedure in that is
@@ -42,7 +42,6 @@
   (define folder (or kept-in (let ([h (current-home)]) (and h (home-kept h)))))
   (define manifest (part-source-manifest written))
   (define id (part-manifest-id manifest))
-  (check-name-is-free id path from)
   (when (turned-off? id) (raise-refused "~a is turned off, because it failed too often" id))
   (unless (eq? (part-manifest-compartment manifest) 'language)
     (raise-refused "~a asks for a ~a compartment, and there is only the language one yet" id (part-manifest-compartment manifest)))
@@ -54,6 +53,7 @@
                          [(and (eq? from 'shipped) (current-home)) asked]
                          [else '()]))
   (define given (filter (lambda (q) (member q approved)) asked))
+  (check-name-is-free manifest path from given)
   (define libraries (part-libraries written given))
   ;; Only with the grant (full) may a part be written in another language than the part language, which is what holds it to its list.
   (define ordinary? (and (member '(full) given) (ordinary-part? written)))
@@ -73,11 +73,19 @@
     (part written c (call-in-compartment c start #:deadline-ms load-ms #:subject 'start))))
 
 ;; What an owner may do goes by its id, so nobody else's part takes the name of a shipped one, or of one from another place that is loaded.
-(define (check-name-is-free id path from)
+;; The person's copy of a shipped part is that part for all others, when the person allowed it to take its place.
+(define (check-name-is-free manifest path from given)
+  (define id (part-manifest-id manifest))
+  (define standing-in (stand-in-request id))
   (define h (current-home))
-  (when (and h (not (eq? from 'shipped)) (directory-exists? (build-path (home-shipped h) (symbol->string id))))
-    (raise-refused "~a is the name of a part of Rackmac's own: give yours another id in part.rktd" id))
-  (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (not (equal? (owner-source o) path))))
+  (define may? (and (member standing-in given) #t))
+  (when (and h (not (eq? from 'shipped)) (not may?) (directory-exists? (build-path (home-shipped h) (symbol->string id))))
+    (if (part-manifest-copy-of manifest)
+        (raise-refused "~a is a copy of Rackmac's own part, and was not allowed to take its place" id)
+        (raise-refused "~a is the name of a part of Rackmac's own: give yours another id in part.rktd" id)))
+  (define (one-for-the-other? o)
+    (if (eq? from 'shipped) (stands-in? o) (and may? (eq? (owner-from o) 'shipped))))
+  (for ([o (in-list (loaded-owners))] #:when (and (eq? (owner-id o) id) (not (equal? (owner-source o) path)) (not (one-for-the-other? o))))
     (raise-refused "a part named ~a is loaded already, from ~a" id (owner-source o))))
 
 ;; A part that cannot be kept is only slower to load next time.
