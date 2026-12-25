@@ -113,6 +113,11 @@
   (check-equal? (hash-ref (hash-ref (deck-meta (deck-of (picture "Pictures/a.png"))) 'pictures) "Pictures/a.png") png)
   (check-false (attr (first-frame (picture "Pictures/a.png" "fo:clip=\"rect(0cm, 0cm, 0cm, 0cm)\"")) 'crop))
   (check-regexp-match #rx"SVM" (first (losses (picture "Pictures/b.svm"))))
+  (define pattern
+    (odf 'slides (page (format "<draw:rect draw:style-name=\"g\" ~a/>" box)) #:automatic (graphic "g" "draw:fill=\"bitmap\" draw:fill-image-name=\"B\" draw:fill-color=\"#729fcf\"")
+         #:common "<draw:fill-image draw:name=\"B\" xlink:href=\"Pictures/c.png\"/>" #:more (list (cons "Pictures/c.png" (bytes-append (subbytes png 0 16) (bytes 0 0 0 8 0 0 0 8) #"\b\2\0\0\0")))))
+  (check-equal? (attr (first-frame pattern) 'fill) "#d0d0d0")
+  (check-regexp-match #rx"pattern" (first (losses pattern)))
   (check-equal? (losses (picture "https://example.com/a.png")) '("A picture is missing from the file.")))
 
 (test-case "places: turned, in groups, lines and connectors"
@@ -140,6 +145,7 @@
   (check-near (map cdr (custom 200 100 "M ?f0 0 L ?f1 50 $0 100 Z N" #:more "draw:modifiers=\"25\"" "$0 *2" "min(?f0, 3+2*(4-1)) - -1")) '((100.0 0.0) (20.0 50.0) (50.0 100.0) ()))
   (check-near (map cdr (custom 200 100 "M 0 0 L 100 100 N" #:more "draw:mirror-horizontal=\"true\"")) '((200.0 0.0) (0.0 100.0)))
   (check-near (map cdr (custom 200 100 "M 0 0 L logwidth logheight N" #:view "0 0 0 0")) '((0.0 0.0) (200.0 100.0)))
+  (check-near (map cdr (custom 100 100 "M ?f0 0 L ?f1 100 N" "right-10" "?f0-$0*2-width/4" #:more "draw:modifiers=\"5\"")) '((90.0 0.0) (55.0 100.0)))
   (check-near (map cdr (custom 10 10 "M ?f0 0 L ?f1 10 N" "?f1" "?f0")) '((0.0 0.0) (0.0 1.0)))
   ;; round, and back where it began
   (define round (custom 100 100 "U 50 50 50 50 0 360 Z N"))
@@ -191,6 +197,8 @@
   (check-regexp-match #rx"too much" (first (losses (odf 'slides (page (many 100001 rect))))))
   (define repeats (format "<draw:frame ~a><table:table><table:table-column table:number-columns-repeated=\"1000\"/><table:table-row table:number-rows-repeated=\"1000\"><table:table-cell table:number-columns-repeated=\"1000\"/></table:table-row></table:table></draw:frame>" box))
   (check-regexp-match #rx"too large" (first (losses (odf 'slides (page (many 100 repeats))))))
+  (define empty-rows (format "<draw:frame ~a><table:table><table:table-column/><table:table-row table:number-rows-repeated=\"1000\"/></table:table></draw:frame>" box))
+  (check-regexp-match #rx"too large" (first (losses (odf 'slides (page (many 300 empty-rows))))) "a table is not left out without a word")
   (define slides (deck-slides (deck-of (odf 'slides (many 300 (page)) #:masters (master (many 2000 rect))))))
   (check-true (eq? (hash-ref (slide-attrs (first slides)) 'under) (hash-ref (slide-attrs (last slides)) 'under)) "a master's shapes are made once"))
 (test-case "formulas that go round or very deep, and nests without end"
