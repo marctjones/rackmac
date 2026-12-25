@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" call-soon computed signal signal-observe! signal-peek signal-ref signal-set!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" outline-item-pos)
-         "../rackmac-notes/records.rkt" "../rackmac-notes/view-query.rkt"
+         "../rackmac-notes/habits.rkt" "../rackmac-notes/records.rkt" "../rackmac-notes/view-query.rkt"
          "date-words.rkt" "entries.rkt" "folders.rkt" "formula-functions.rkt" "note-tasks.rkt" "note-texts.rkt" "note-waits.rkt" "workspace.rkt")
 (provide (contract-out
           ;; A record's source: a note-task, or where in a note: (cons path position).
@@ -35,14 +35,18 @@
 (define kept (make-weak-hasheq))      ; note-text -> read-note. Only the thread that reads the notes uses it
 (define (read-of n) (or (hash-ref kept n #f) (let ([r (note-read (note-text-text n))]) (hash-set! kept n r) r)))
 
+(define kept-log (make-weak-hasheq))
+(define (log-of n) (or (hash-ref kept-log n #f) (let ([l (log-entries (note-text-text n))]) (hash-set! kept-log n l) l)))
+
 (define (records-of notes left-out)
   (define now (today))
   (define waits (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n)))))
+  (define log (or (for/first ([n (in-list notes)] #:when (string=? "Activity" (stem-of-path (note-text-path n)))) (log-of n)) (hash)))
   (append*
    (for/list ([n (in-list notes)])
      (define path (note-text-path n))
      (define open (note-text-tasks n))
-     (note-records (read-of n) #:title (stem-of-path path) #:folder (folder-of path) #:modified (day-of path) #:today now
+     (note-records (read-of n) #:title (stem-of-path path) #:folder (folder-of path) #:modified (day-of path) #:today now #:log log
                    ;; what waits is found by the line, since the two were read apart
                    #:waits (lambda (i) (let ([its (findf (lambda (t) (= (outline-item-pos t) (outline-item-pos i))) open)]) (if its (waits path its) '())))
                    #:source (lambda (i) (cond [(not i) (cons path 0)] [(task-in (note-text-file n) i)] [else (cons path (outline-item-pos i))]))))))
