@@ -78,7 +78,9 @@
   (define gone (take (drop places before) (- (string-length old) before after)))
   (define put (substring new before (- (string-length new) after)))
   (cond
-    [(null? gone) (define at (if (zero? before) (first places) (add1 (list-ref places (sub1 before))))) (list (list at at put))]
+    ;; a letter that is missing at the start looks like the one after it, and not like what is before the word
+    [(and (null? gone) (zero? before)) (define at (first places)) (list (list at (add1 at) (string-append put (substring old 0 1))))]
+    [(null? gone) (define at (add1 (list-ref places (sub1 before)))) (list (list at at put))]
     [else (for/list ([p (in-list gone)] [i (in-naturals)]) (list p (add1 p) (if (zero? i) put "")))]))
 
 (define (accept ctx take!)

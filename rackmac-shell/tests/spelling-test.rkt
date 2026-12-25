@@ -53,6 +53,13 @@
                                                       "```racket\n(blck)\n```\n\nhttps://adrs.example and **mzt**\n"))))
   (marks-are view "Hedding" "caat" "lnk" "mzt"))
 
+(test-case "in a long note too, which is asked for a part at a time"
+  (define prose (string-append* (make-list 1200 "the cat sat on the mat\n")))
+  (define view (open-file! (put! "long.md" (string-append prose "\n`mzt` caat **xq**\n\n```\nmzt\n" (string-append* (make-list 900 "mzt mzt mzt mzt mzt mzt\n")) "```\n\nmzt\n"))))
+  (define all (misspellings-of (record-of view)))
+  (check-equal? (map misspelled-word all) '("caat" "xq" "mzt"))
+  (check-equal? (for/list ([m (in-list all)]) (substring (text-in view) (misspelled-from m) (misspelled-to m))) '("caat" "xq" "mzt")))
+
 (test-case "a program's file is not prose, though it opens as text, and one without an ending is"
   (define program (open-file! (put! "d.py" "dfe caat\n")))
   (check-equal? (misspellings-of (record-of program)) '())

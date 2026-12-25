@@ -82,6 +82,21 @@
   (run! view 'undo)
   (check-equal? (text-in view) "the cat sat\non maat and\n" "one step of undo each"))
 
+(test-case "a letter that is missing at the start or the end of a bold word is bold too, and a comment stays on the word"
+  (define comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"0\" w:author=\"Ann\"><w:p><w:r><w:t>Which?</w:t></w:r></w:p></w:comment></w:comments>"))
+  (define view
+    (open-file! (put! "ends.docx" (docx-bytes (p (r "the ") (r "at" "<w:b/>") (r " ") (r "th" "<w:b/>") (r " ") "<w:commentRangeStart w:id=\"0\"/>" (r "maat")
+                                                 "<w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r>" (r " sat"))
+                                              #:parts (list (cons "word/comments.xml" comments))))))
+  (correct! view 5 "cat")
+  (correct! view 9 "the")
+  (correct! view 14 "mat")
+  (check-equal? (text-in view) "the cat the mat sat\n")
+  (check-equal? (list->string (for/list ([i (in-range 19)]) (if (said view i 'bold) #\b #\-))) "----bbb-bbb--------")
+  (define its (for/list ([s (in-list (property-set->list (document-properties (document-record-value (record-of view)))))] #:when (pair? (third s))) (take s 2)))
+  (check-equal? its '((12 15)))
+  (check-saved view "ends.docx" 'bold 'comment))
+
 (test-case "a correction is a tracked change when changes are tracked"
   (define view (opened "tracked.docx" (p (r "the mzt sat"))))
   (check-equal? (run! view 'wordprocessor-track-changes) 'done (format "~a" (messages)))
