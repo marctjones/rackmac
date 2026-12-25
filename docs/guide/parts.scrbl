@@ -362,6 +362,7 @@ Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it i
 
 What fails while a part runs also shows in the Activity Log: @menu{View > Activity Log}. The newest is first, with the part, how serious it is and
 the time. What took too long or was refused is there too, for your own parts. A double-click shows all of it, and can turn the part off.
+Your part writes there too: @racket[(log-info "~a files" n)], and @tt{log-warning} and @tt{log-error}, which Racket's own log also gets.
 
 @bold{First mistakes.}
 

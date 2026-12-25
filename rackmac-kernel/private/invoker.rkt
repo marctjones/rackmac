@@ -400,8 +400,9 @@
 
 ;; Tells the reporter. A reporter that fails, or a report made while reporting, goes to the kernel's log. It is the kernel
 ;; that tells, whoever was running.
-(define (report! r)
-  (keep-report! r)
+;; keep?: whether recent-reports has it, where what went wrong in a part is looked up.
+(define (report! r #:keep? [keep? #t])
+  (when keep? (keep-report! r))
   (cond
     [(or (in-report?) (not (newest-entry (current-registry) 'service-slot 'reporter))) (log-report r)]
     [else

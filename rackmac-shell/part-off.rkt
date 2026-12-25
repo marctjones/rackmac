@@ -9,7 +9,10 @@
  (contract-out
   ; Shown while a document has unsaved work and its part is off. The first gives the window, for its questions. The second is called when the part is
   ; on again: the button with the keyboard goes.
-  [part-off-bar (-> (-> window?) (-> any) element?)]))
+  [part-off-bar (-> (-> window?) (-> any) element?)]
+  [stranded-part (-> (or/c #f symbol?))]            ; the part that the bar speaks of; reads signals
+  ;; The view is in front, or #f. The last is called when the part is on again.
+  [turn-part-on! (-> symbol? (or/c #f view-id?) (-> window?) (-> any) any)]))
 
 ;; (cons view part) for the first such document, or #f
 (define stranded
@@ -21,6 +24,7 @@
                            #:when part)
                 (cons view part)))
             #:equal? equal?))
+(define (stranded-part) (let ([s (signal-ref stranded)]) (and s (cdr s))))
 (define message
   (computed (lambda ()
               (define s (signal-ref stranded))
@@ -33,7 +37,7 @@
   (define (doing do!) (lambda () (let ([s (signal-peek stranded)]) (when s (do! s)))))
   (row #:gap 8 #:align 'center #:visible? (signal-map (lambda (s) (and s #t)) stranded)
        (info-bar message #:kind 'caution #:grow 1
-                 #:action (action 'turn-on-missing-part "Turn On Part" #:run (doing (lambda (s) (turn-on! s window on-again)))))
+                 #:action (action 'turn-on-missing-part "Turn On Part" #:run (doing (lambda (s) (turn-part-on! (cdr s) (car s) window on-again)))))
        (button "Save Text Only\u2026" #:visible? (signal-map (lambda (s) (and s (words-in (car s)) #t)) stranded)
                #:action (doing (lambda (s) (save-text! (car s) window))))))
 
@@ -51,8 +55,7 @@
 
 ;; One of the person's is loaded as from the Parts window, which asks when what is in it was changed. Rackmac's own is loaded beside the window, since a large one takes a while.
 (define coming #f)      ; the thread that loads one of Rackmac's own: another press while it does starts no second one
-(define (turn-on! s window on-again)
-  (define id (cdr s))
+(define (turn-part-on! id view window on-again)
   (define own (findf (lambda (p) (eq? (own-part-id p) id)) (own-parts)))
   (define shipped (registry-lookup 'shipped-part id))
   (cond
@@ -65,5 +68,5 @@
          (with-handlers ([exn:fail? (lambda (e) (say! (format "The part \u201C~a\u201D could not be turned on. ~a" (part-name id) (exn-message e))))])
            ((entry-value shipped))
            (call-soon on-again)))))]
-    [else (void (run-from-window! (car s) 'show-parts))]))
+    [else (void (run-from-window! view 'show-parts))]))
 (define (say! words) (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning))))))

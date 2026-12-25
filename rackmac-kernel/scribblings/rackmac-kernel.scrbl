@@ -838,7 +838,7 @@ given the value: after a trial the one from before, with the calls played again,
             #:omit-constructor]
 @defproc[(recent-reports [n exact-nonnegative-integer?]) (listof report?)]
 )]{
-What went wrong, and in whose code, newest first. The service @racketidfont{reporter} is told of each.
+What went wrong, and in whose code, newest first. The service @racketidfont{reporter} is told of each. It is also told of what a part writes to the log itself, which is not here: the level is @racket['info], and the detail @racket['logged-info], @racket['logged-warning] or @racket['logged-error].
 
 @examples[#:eval ev
 (define failing (register! 'change-listener 'failing (lambda (commit) (error "no idea"))))

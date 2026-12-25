@@ -65,6 +65,16 @@ ready when the work has ended. Stop ends the work while the command that started
 }|
 
 @; ------------------------------------------------------------------------------------------------
+@defproc*[([(log-info [words string?] [value any/c] ...) void?] [(log-warning [words string?] [value any/c] ...) void?] [(log-error [words string?] [value any/c] ...) void?])]{
+Writes a line to the Activity Log, as a note, a warning or an error of the part. With values, @tt{words} is a pattern as for @tt{format}. Racket's own log gets it too, with the part's id as its topic.
+They are procedures, not the macros that Racket has under these names. A line ends after 2000 characters, and only the first 50 of a second are written. Write no words of a document: the log is there to be shown to others.}
+
+@example|{
+(log-info "~a files read" 3)
+(log-warning "The list is old.")
+(log-error "~s is not a date." "yesterday")
+}|
+
 @section[#:tag "grants"]{Grants}
 @declare-exporting[rackmac-kernel/part/language]
 

@@ -9,7 +9,7 @@
                   open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
-         "part-off.rkt" "picker.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
+         "part-off.rkt" "trouble-bar.rkt" "picker.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -156,7 +156,7 @@
      (set! the-dock (new-dock))
      (set! shell
            (open-document-set-window files (hear-stop! (tell-input-observers!
-                                            (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) (refused-bar) (part-off-bar (lambda () shell) focus-document!) (held-bar) the-dock (status-view)
+                                            (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) (refused-bar) (part-off-bar (lambda () shell) focus-document!) (trouble-bar (lambda () shell) focus-document!) (held-bar) the-dock (status-view)
                                                     (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
