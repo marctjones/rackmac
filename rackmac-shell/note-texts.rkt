@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/promise
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          "note-links.rkt" "workspace.rkt")
 (provide (contract-out
           [struct note-text ([file grant?] [text string?] [the-links promise?])]
@@ -52,11 +52,15 @@
            (define made (work those (- (length texts) (length those))))
            (call-soon (lambda () (done made)))))))))
 
+;; Whether a file is as it was when it was read. This is asked of every note each time, and gives nothing that is in one, so it does not go by the door, which
+;; looks at each folder on the way: 3,000 notes took a second and more. What is read does.
+(define (facts-of path) (and (file-exists? path) (hasheq 'size (file-size path) 'modified (file-or-directory-modify-seconds path))))
+
 ;; #f for one that is gone, too large, no text, or only in the cloud: reading that would fetch it.
 (define (from-disk file)
   (define path (path-of file))
   (with-handlers ([exn:fail? (lambda (_) #f)])
-    (define facts (file-facts file))
+    (define facts (facts-of path))
     (define had (hash-ref kept path #f))
     (cond
       [(not facts) (hash-remove! kept path) #f]
