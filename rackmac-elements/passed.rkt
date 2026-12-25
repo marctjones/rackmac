@@ -5,8 +5,10 @@
 (require (for-syntax racket/base))
 (provide provide-through without-files)
 
-;; (provide-through through name ...): each name stands for (through name), made once for each place that uses it. `through` gets the
-;; procedure under the name that a part knows, which is not always the one it was defined with, and gives what it makes that name too.
+;; (provide-through through name ...): each name stands for (through name), made anew at each use. `through` gets the procedure under the
+;; name that a part knows, which is not always the one it was defined with, and gives what it makes that name too. It is not lifted out
+;; of the use to be made once: racket/contract lifts what its names share, in the order in which they are expanded, and a second
+;; lifting between those can come before what it needs.
 (define-syntax (provide-through stx)
   (syntax-case stx ()
     [(_ through name ...)
@@ -15,8 +17,8 @@
 
 (define-for-syntax ((written-out made) stx)
   (syntax-case stx ()
-    [(_ . arguments) (datum->syntax stx (cons (syntax-local-lift-expression made) #'arguments) stx stx)]
-    [_ (syntax-local-lift-expression made)]))
+    [(_ . arguments) (datum->syntax stx (cons made #'arguments) stx stx)]
+    [_ made]))
 
 ;; What is dragged out of the window is read by the program it is dropped on, and a part has no such way to a file.
 (define (without-files f)

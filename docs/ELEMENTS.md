@@ -189,7 +189,7 @@ The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one v
 
 ## 7. What is not known
 
-- That a grant taken back ends a view's threads is settled by reading only. The picker's elements work inside Rally's layout, without a window on the screen. A call of Rally's by a part costs about 1.2 µs, and 4.3 µs when Rally calls the part back (`rackmac-shell/bench/wrapping.rkt`).
+- That a grant taken back ends a view's threads is settled by reading only. The picker's elements work inside Rally's layout, without a window on the screen. A call of Rally's by a part costs about 1.5 µs, and 4.4 µs when Rally calls the part back (`rackmac-shell/bench/wrapping.rkt`). It was 1.2 and 4.3 before the part was the one to blame (#950).
 - A layout or paint procedure that raises, such as `canvas`'s, may reach Rally without going through its handler for callbacks.
 - A description that is malformed is reported by Rally's log, without the part's name.
 - A part that writes a description's value as a prefab structure can put a file's path into a drag. Then the program it is dropped on reads that file, if the person drags it there.

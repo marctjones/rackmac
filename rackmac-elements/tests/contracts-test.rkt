@@ -84,6 +84,15 @@
     (check-exn #rx"^wrong-again: signal-set!: .*blaming: main[.]rkt" (part-started p))
     (end-part! p)))
 
+;; racket/contract makes some definitions in the module that uses its names, which have to come before every use.
+(test-case "names that are handed over and names that are passed on stand in one procedure"
+  (define p (load-approved! (part-folder 'both-kinds '((needs (view elements))) '(require rackmac/elements) '(provide start)
+                                         '(define (start grants)
+                                            (define words (signal "a"))
+                                            (lambda () (list (signal-peek words) (rect-w (rect 1 2 3 4)) (map signal-peek (map signal '(5)))))))))
+  (check-equal? ((part-started p)) '("a" 3 (5)))
+  (end-part! p))
+
 ;; ---- what is exported -------------------------------------------------------------------------------
 
 ;; The names that a module exports, as variables and as syntax.
