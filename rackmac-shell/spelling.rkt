@@ -13,7 +13,7 @@
 ;; Which kinds are prose, and what in them is not, their own `prose` entries say: code, links and tags in a note, or a whole file of a program. So they do of the
 ;; language that text is in, and of what is there and no longer part of the words, as tracked text that was deleted.
 (require racket/contract/base racket/list racket/match racket/string
-         (only-in "../rally/rally/platform/spelling.rkt" check-spelling learn-word! spelling-languages misspelling-end misspelling-kind misspelling-start misspelling-suggestions)
+         (only-in "../rally/rally/platform/spelling.rkt" check-spelling current-spelling-backend learn-word! spelling-languages system-spelling-backend misspelling-end misspelling-kind misspelling-start misspelling-suggestions)
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main)
          "../rackmac-kernel/main.rkt" "workspace.rkt" (only-in "../rackmac-kernel/part/text.rkt" document? document-text rope-length rope-line->offset rope-line-end rope-offset->line rope-ref-string))
 (provide learn-word
@@ -123,12 +123,22 @@
                  (cons (cons (car (first found)) (add1 p)) (rest found))
                  (cons (cons p (add1 p)) found)))))
 
+;; Rally loads the system's checker when it is first asked, and that is in a part's call, which may read no file and can be ended in the middle. So a
+;; thread that nobody ends loads it then, begun here, where there is no part yet. What is wrong with it shows when it is used.
+(define first-asked (make-semaphore 0))
+(define loader (thread (lambda () (sync first-asked) (with-handlers ([exn:fail? void]) (system-spelling-backend)))))
+(define (load-checker!)
+  (unless (current-spelling-backend)      ; a test's
+    (semaphore-post first-asked)
+    (void (sync (thread-dead-evt loader)))))
+
 (define (checked piece language)
   (define key (cons language piece))
   (cond
     [(or (spelling-problem) (string=? (string-trim piece) "")) '()]
     [(hash-ref (unbox kept) key #f)]
     [else
+     (load-checker!)
      (define found
        (with-handlers ([exn:fail:unsupported? (lambda (e) (cond [language '()] [else (set-box! problem (string->immutable-string (exn-message e))) #f]))])
          (for/list ([m (in-list (check-spelling piece #:language language))] #:when (eq? (misspelling-kind m) 'misspelled))
@@ -168,7 +178,7 @@
 (define (dictionary-for tag)
   (define have
     (or (unbox dictionaries)
-        (let ([found (with-handlers ([exn:fail:unsupported? (lambda (_) '())]) (spelling-languages))]) (set-box! dictionaries found) found)))
+        (let ([found (with-handlers ([exn:fail:unsupported? (lambda (_) '())]) (load-checker!) (spelling-languages))]) (set-box! dictionaries found) found)))
   (cond
     [(or (not tag) (null? have)) #f]
     [else
