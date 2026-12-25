@@ -17,7 +17,7 @@
          (only-in "../rally/rally/editor.rkt" caret change-map-selection changes changes-map-pos make-selection sel-range sel-range-anchor sel-range-empty? sel-range-from sel-range-head sel-range-to selection-main-index selection-ranges
                   decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
-         (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text rope-length)
+         (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text document? rope-length)
          "waiting.rkt")
 (provide
  (contract-out
@@ -57,8 +57,9 @@
   [source-change (-> document-number? (or/c #f path?) step/c)]
   [mode-change (-> view-id? symbol? boolean? step/c)]
   [derived-change (-> document-number? exact-nonnegative-integer? symbol? any/c step/c)]   ; computed from this version of it; #f for none
-  [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c) void?)]
-  [with-view (->* (view-state?) (#:selection any/c #:scroll any/c #:modes (listof symbol?)) view-state?)]
+  [update-view! (->* (view-id?) (#:selection any/c #:scroll any/c #:opens (listof exact-positive-integer?)) void?)]   ; opens: the ids of folds
+  [with-view (->* (view-state?) (#:selection any/c #:scroll any/c #:modes (listof symbol?) #:folds (listof fold?)) view-state?)]
+  [struct fold ([id exact-positive-integer?] [from exact-nonnegative-integer?] [to exact-nonnegative-integer?])]
   [view-of (-> workspace? view-id? (or/c #f view-state?))]
   [view-record (-> workspace? view-id? (or/c #f document-record?))]
   [shown-layout (-> workspace? dock-layout?)]
@@ -119,7 +120,7 @@
   (define with-its (struct-copy kept k [workspace (struct-copy workspace w [documents (hash-set (workspace-documents w) number record)])]))
   (if missed
       (for/fold ([k with-its]) ([c (in-list missed)])
-        (define moved (carets-back (select-in (run-begun k number c) number (lambda (selection) (moved-selection selection c))) number c))
+        (define moved (carets-back (select-in (run-begun k number c) number (lambda (selection) (moved-selection selection c)) (lambda (folds) (moved-folds folds (commit-change c) (commit-before c)))) number c))
         (define q (queue-of k number))
         (if (queue-empty? q)
             (seen-change moved number (list (commit-change c)))
@@ -128,13 +129,13 @@
       (let ([k (select-in with-its number (lambda (selection) (and selection (selection-cursor 0))))])
         (if (queue-empty? (queue-of k number)) (seen-change k number #f) (with-queue k number #f #f)))))
 
-;; move: from the selection of each view of the document to the next one.
-(define (select-in k number move)
+;; move: from the selection of each view of the document to the next one; and so with what it folds, which is all shown again by itself.
+(define (select-in k number move [move-folds (lambda (_folds) '())])
   (define w (kept-workspace k))
   (struct-copy kept k
                [workspace (struct-copy workspace w
                                        [views (for/hash ([(id v) (in-hash (workspace-views w))])
-                                                (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v))) v)))])]))
+                                                (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v)) #:folds (move-folds (view-state-folds v))) v)))])]))
 
 ;; A command that is stopped or fails is changed back, commit by commit. Once the document is what it was before the first, so are the carets that nobody
 ;; moved meanwhile. What the command did to tabs, panels and messages stays.
@@ -340,10 +341,14 @@
     (define (selection-of id v)
       (hash-ref (queue-selections q) id
                 (lambda () (for/fold ([s (view-state-selection v)]) ([change (in-list changes)]) (and s (change-map-selection change s))))))
+    (define (folds-of v)
+      (for/fold ([folds (view-state-folds v)] [before (document-record-value r)] #:result folds) ([change (in-list changes)] #:break (null? folds))
+        (define-values (after _back) (change-apply change before))
+        (values (moved-folds folds change before) after)))
     (struct-copy workspace (with-record w (struct-copy document-record r [value value] [derived derived]
                                                        [content-version (queue-content-version q (document-record-version r))]))
                  [views (for/hash ([(id v) (in-hash (workspace-views w))])
-                          (values id (if (= (view-state-ref v) number) (with-view v #:selection (selection-of id v)) v)))])))
+                          (values id (if (= (view-state-ref v) number) (with-view v #:selection (selection-of id v) #:folds (folds-of v)) v)))])))
 
 ;; ---- what waits for its turn --------------------------------------------------------------------------
 
@@ -479,19 +484,40 @@
      (define own (hash-ref (signal-peek done-by-focus) name #f))
      (if own (own) (keyword-apply run-from-window! keywords values view name arguments)))))
 
-;; The view's state with another selection, scroll or modes.
-(define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)] #:modes [modes (view-state-modes v)])
+;; Text of the document that a view does not show (folding.rkt). The document knows nothing of it. id: the same however it moves.
+(struct fold (id from to) #:transparent)
+;; A fold moves with the text round it. What is typed at its end belongs to it.
+(define (moved-folds folds change before)
+  (cond [(null? folds) '()]
+        [(and (document-change? change) (document? before))
+         (define all (changes (rope-length (document-text before)) (document-change-edits change)))
+         (for*/list ([f (in-list folds)]
+                     [from (in-value (changes-map-pos all (fold-from f) #:side 'after))] [to (in-value (changes-map-pos all (fold-to f) #:side 'after))]
+                     #:when (< from to))
+           (fold (fold-id f) from to))]
+        [else '()]))
+;; Those that a caret or a selection does not begin or end in: whoever puts it there wants to see it.
+(define (still-folded folds selection)
+  (define (in? f place) (< (fold-from f) place (fold-to f)))
+  (if (or (null? folds) (not selection))
+      folds
+      (filter (lambda (f) (not (for/or ([r (in-list (selection-ranges selection))]) (or (in? f (sel-range-from r)) (in? f (sel-range-to r)))))) folds)))
+
+;; The view's state with another selection, scroll, modes or folds.
+(define (with-view v #:selection [selection (view-state-selection v)] #:scroll [scroll (view-state-scroll v)] #:modes [modes (view-state-modes v)]
+                   #:folds [folds (view-state-folds v)])
   (make-view-state (view-state-ref v) #:presentation (view-state-presentation v) #:selection selection #:scroll scroll
-                   #:modes modes))
+                   #:modes modes #:folds (still-folded folds selection)))
 ;; Records what a person did to the view itself. A view that has closed, or is so already, changes nothing.
 ;; While something waits, what is selected is in a text that only the window has, and is kept with that.
-(define (update-view! view #:selection [selection #f] #:scroll [scroll #f])
+(define (update-view! view #:selection [selection #f] #:scroll [scroll #f] #:opens [opens '()])
   (update-kept!
    (lambda (k)
      (define now (view-of (kept-workspace k) view))
      (define q (if (and now (not for-a-command?)) (queue-of k (view-state-ref now)) no-queue))
      (define here (and selection (queue-empty? q) selection))
-     (define new (and now (with-view now #:selection (or here (view-state-selection now)) #:scroll (or scroll (view-state-scroll now)))))
+     (define new (and now (with-view now #:selection (or here (view-state-selection now)) #:scroll (or scroll (view-state-scroll now))
+                                     #:folds (filter (lambda (f) (not (memv (fold-id f) opens))) (view-state-folds now)))))
      (define moved (if (and now selection (not (equal? selection (view-state-selection now)))) (moved-by-the-person k (view-state-ref now) view) k))
      (define updated (if (equal? new now) moved (struct-copy kept moved [workspace ((view-change view new) (kept-workspace k))])))
      (if (and selection (not here))

@@ -38,9 +38,9 @@
   [current-workspace (-> workspace?)]
   [open-documents (-> (and/c hash? immutable?))]
   [struct view-state
-    ([ref document-number?] [presentation symbol?] [selection any/c] [scroll any/c] [modes (listof symbol?)])
+    ([ref document-number?] [presentation symbol?] [selection any/c] [scroll any/c] [modes (listof symbol?)] [folds list?])
     #:omit-constructor]
-  [make-view-state (->* (document-number?) (#:presentation symbol? #:selection any/c #:scroll any/c #:modes (listof symbol?)) view-state?)]
+  [make-view-state (->* (document-number?) (#:presentation symbol? #:selection any/c #:scroll any/c #:modes (listof symbol?) #:folds list?) view-state?)]
   [view-id? (-> any/c boolean?)]
   [struct message ([text string?] [level (or/c 'info 'warning 'error)] [owner owner?]) #:omit-constructor]
   [make-message (->* (string?) (#:level (or/c 'info 'warning 'error)) message?)]

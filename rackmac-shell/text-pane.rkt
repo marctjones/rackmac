@@ -12,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "folding.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -100,6 +100,7 @@
   ;; What a recording needs is where the edit is beside the caret, as it was before.
   (define (typed! edits)
     (define before (state))
+    (open-where-edited! (signal-peek shown-signal) view edits)
     (send-edits! view 'edit-text edits (lambda () (note-typed! edits (and before (view-state-selection before))))))
   (define looks
     (computed (lambda ()
@@ -110,6 +111,8 @@
     (computed (lambda ()
                 (signal-ref modes)
                 (selection-decorations-for (signal-ref record) (signal-peek shown-signal) view (signal-ref selection)))))
+  (define folds (signal-map (lambda (w) (let ([v (view-of w view)]) (if v (view-state-folds v) '()))) shown-signal))
+  (define folded (signal-map (lambda (_folds) (let ([v (state)]) (if v (fold-looks v) '()))) folds))
   (pane view
         (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
         (signal-map (lambda (w)
@@ -117,7 +120,7 @@
                       (unless (inside? view) (set! its-own (and v (view-state-selection v))))
                       its-own)
                     shown-signal)
-        (computed (lambda () (append (signal-ref looks) (signal-ref selection-looks))))
+        (computed (lambda () (append (signal-ref looks) (signal-ref selection-looks) (signal-ref folded))))
         font (signal-map text-look-wrap? look) spacing pages
         (computed (lambda () (read-only-document? (signal-ref record))))
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))

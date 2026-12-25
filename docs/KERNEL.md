@@ -160,7 +160,7 @@ bytes shows the same text and, unless the kind is lossy, encodes to the same byt
 ### 3.5 The workspace
 
 One immutable value: `documents` (number to record), `order` (those with a tab), `layout`, `focus`, `views` (view id to `view-state`), `messages` and
-`version`. A `view-state` names the document shown, how it is shown (`'text`, `'formatted`, ...), the selection, the scroll position and the modes on in
+`version`. A `view-state` names the document shown, how it is shown (`'text`, `'formatted`, ...), the selection, the scroll position, what is folded and the modes on in
 that view.
 
 **Whoever has the window makes it.** The program with the window registers a procedure as the kernel's kind `workspace-source`, and

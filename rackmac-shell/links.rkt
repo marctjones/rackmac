@@ -17,7 +17,7 @@
          (only-in "../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (only-in "../rally/rally/platform/files.rkt" open-file open-url reveal!)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write!)
-         "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "file-names.rkt" "files.rkt" (only-in "folding.rkt" fold-link) "menus.rkt" "outline.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide open-link (struct-out document-link)
          (contract-out
           [follow-click! (-> view-id? exact-nonnegative-integer? any)]       ; the link at this place was clicked
@@ -40,7 +40,8 @@
 ;; Of entries with one name, the one in the nearest scope counts, so a mode can take a kind's away.
 (define (link-in-view w view position)
   (define record (view-record w view))
-  (for/or ([e (in-list (if record (remove-duplicates (resolve-every 'text-links (chain-at w view)) eq? #:key entry-key) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link))))
+  (or (fold-link w view position)
+      (for/or ([e (in-list (if record (remove-duplicates (resolve-every 'text-links (chain-at w view)) eq? #:key entry-key) '()))]) (let ([link ((entry-value e) record position)]) (and link (own-command? link e w view) link)))))
 ;; A command that a link names is run as if the person had chosen it, so it can only be one of the part that found the link.
 (define (own-command? link e w view)
   (or (not (command-link? link))

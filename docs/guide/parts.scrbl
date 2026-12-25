@@ -187,7 +187,7 @@ new in the list.
        work without another line from you.}
  @item{@racket[(in-kind 'task-list)] is where something holds. With @tt{#:scope here}, the command and its key are there in these
        files and nowhere else, so the key can mean something different in your notes.}
- @item{@tt{text-outline} gives the headings, each as @tt{(outline-entry level title position)}. It is asked at every key while the
+ @item{@tt{text-outline} gives the headings, each as @tt{(outline-entry level title position)}. From them Rackmac also collapses a section of a text to its heading. It is asked at every key while the
        outline shows, so it should be quick.}]
 
 For something that takes longer to work out, such as colours for a long text, a part registers a @tt{derived} value, which

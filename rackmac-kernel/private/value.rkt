@@ -72,10 +72,11 @@
 (define (document-modified? r)
   (not (eqv? (document-record-content-version r) (document-record-saved-version r))))
 
-(struct view-state (ref presentation selection scroll modes) #:transparent)
+;; folds: what of the text is not shown, as the shell keeps it.
+(struct view-state (ref presentation selection scroll modes folds) #:transparent)
 (define (make-view-state ref #:presentation [presentation 'text] #:selection [selection #f] #:scroll [scroll #f]
-                         #:modes [modes '()])
-  (view-state ref presentation selection scroll modes))
+                         #:modes [modes '()] #:folds [folds '()])
+  (view-state ref presentation selection scroll modes folds))
 (define (view-id? v) (or (symbol? v) (exact-nonnegative-integer? v)))
 
 (struct message (text level owner)
