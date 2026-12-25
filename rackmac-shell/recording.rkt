@@ -81,7 +81,7 @@
     [(_ _) (with-step t step)]))
 
 ;; Every other command that a person ran. Undo is not: playing it would take back what the steps before it did.
-(define not-recorded '(edit-text undo redo start-recording stop-recording play-recording play-recording-times save-recording))
+(define not-recorded '(take-turn edit-text undo redo start-recording stop-recording play-recording play-recording-times save-recording))
 (add-hook! 'after-command
            (lambda (r)
              (define inv (run-invocation r))

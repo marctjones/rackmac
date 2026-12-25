@@ -2,7 +2,8 @@
 ;; Recording what is typed and done, and playing it (rackmac #839), with the keys as a person presses them.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
-         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main text-view-run! text-view-select! text-view?)
+         (only-in "../../rally/rally/editor.rkt" editor-state-text sel-range-from sel-range-to selection-main text-view-document text-view-run! text-view-select! text-view?)
+         (only-in "../../rackmac-kernel/part/text.rkt" rope->string)
          (only-in "../../rally/rally/element.rkt" element-descendants)
          (only-in "../../rally/rally/test.rkt" press! root-text-input! window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../own-command.rkt" "../recording.rkt" "../window.rkt" "../workspace.rkt")
@@ -23,6 +24,7 @@
 (define (caret! at [to at]) (text-view-select! (pane) at to) (frame!))
 (define (choose! view name . arguments) (begin0 (apply run-from-window! view name arguments) (frame!)))
 (define (record! view . ks) (choose! view 'start-recording) (apply keys! ks) (choose! view 'stop-recording))
+(define (shown-text) (rope->string (editor-state-text (text-view-document (pane)))))
 (define (selected view) (let ([m (selection-main (view-state-selection (view-of (current-workspace) view)))]) (list (sel-range-from m) (sel-range-to m))))
 
 (test-case "typing and moves are played again further down, and one Undo takes back all of it"
@@ -87,14 +89,17 @@
   (check-equal? (recorded-steps) '((run type-at-caret "b")))
   (check-pred pair? (filter (lambda (m) (regexp-match? #rx"not in the recording" m)) (messages))))
 
-(test-case "a key pressed while it plays waits, and the two do not wait for each other"
+(test-case "a key pressed while it plays is seen at once, and the two do not wait for each other"
   (define view (open-text! (string-append* (for/list ([_ 400]) "line\n"))))
   (caret! 0)
   (record! view '(meta left) "- " 'down)
   (check-equal? (choose! view 'play-recording-times 390) 'running)
   (keys! "z")
-  (until "all of it" (lambda () (= 391 (length (regexp-match* #rx"-[ z]* *[linez]*\n" (text-in view))))))
-  (check-true (string-contains? (text-in view) "z")))
+  (check-true (string-contains? (shown-text) "z"))
+  (check-false (string-contains? (text-in view) "z") "it is not its turn yet")
+  (until "all of it" (lambda () (string-contains? (text-in view) "z")))
+  (check-equal? (length (regexp-match* #rx"(?m:^z?- z?l)" (text-in view))) 391 "the one that was recorded, and 390")
+  (check-equal? (shown-text) (text-in view)))
 
 (test-case "a recording saved as a command is a part with a grant for each command that it runs"
   (define view (open-text! "one\ntwo\nthree\n"))
