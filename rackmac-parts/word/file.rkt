@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A Word document as a file and back, and what is done to the file itself.
-(require racket/list rackmac/docx rackmac/text "format.rkt")
-(provide decode encode remake! remade put-in-place!)
+(require racket/list rackmac/docx rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
+(provide decode encode remake! remade put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. Typing never takes away the last break of a text, so it is always found.
@@ -33,3 +33,18 @@
   (define keys (remove-duplicates (map third (property-set->list (document-properties document)))))
   (commit-structure! ctx label
     (text-change document edits #:set (property-set->list (document-properties new)) #:remove (for/list ([key (in-list keys)]) (list 0 (string-length b) key)))))
+
+;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.
+(define (untracked! ctx) (when (tracking? (context-value ctx)) (error "This cannot be tracked. Turn off Track Changes to do it.")))
+
+(define (tracked ctx) (and (tracking? (context-value ctx)) (stamp ctx)))
+
+;; Where something is put in: the caret, or the end of what is selected, when words could be typed there.
+(define (place-for ctx)
+  (define document (context-value ctx))
+  (define at (second (context-selection ctx)))
+  (define end (paragraph-end document at))
+  (unless (and (changeable? document end) (null? (filter (lambda (f) (and (memq (third f) '(word-field deleted)) (< (first f) at (second f)))) (property-set-in (document-properties document) (max 0 (sub1 at)) (add1 at)))))
+    (error "Nothing can be put in here."))
+  at)
+(define (go-to! ctx title place) (void (run-named-command 'go-to-heading ctx (outline-entry 1 title place))))

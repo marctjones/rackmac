@@ -3,7 +3,7 @@
 ;; the one it came from, and what cannot be written back into the file stays as it is: so nobody finds out at Save that something is lost.
 ;;
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
-;; one between two paragraphs that are not in the same cell, nor the last. Neither is part of a field: all of it or none. Nothing
+;; one between two paragraphs that are not in the same cell, nor the last, nor the end of a section, which has the settings of its pages. Neither is part of a field: all of it or none. Nothing
 ;; is typed in a field, or in words that a tracked change has deleted. While changes are tracked, tracked.rkt says what becomes of an edit.
 (require racket/list racket/string rackmac/documents rackmac/docx rackmac/text "table-changes.rkt" "tracked.rkt")
 (provide typed paragraph-end changeable? deletable whole-stretches ranges-in dressed)
@@ -66,7 +66,7 @@
 (define (joins? document end)
   (define next (and (< (add1 end) (size document)) (paragraph-end document (add1 end))))
   (define (ends place) (hash-ref (said-at document place) 'ends #f))
-  (and next (changeable? document end) (changeable? document next)
+  (and next (changeable? document end) (changeable? document next) (not (hash-ref (said-at document end) 'word-section #f))
        (if (ends end)
            (and (eq? (ends end) 'cell-paragraph) (memq (ends next) '(cell-paragraph cell)) #t)
            (not (ends next)))))

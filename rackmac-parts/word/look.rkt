@@ -78,6 +78,7 @@
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
       [(word-object) (if (shows-picture? value) '() (object from value))]     ; word-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
+      [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
       [else (if (and (pair? key) (not (resolved? value))) (style from to commented 2) '())]))      ; (comment . id)
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
@@ -100,6 +101,8 @@
    (append* (for/list ([p (in-list (property-set->list properties))])
               (look-of (first p) (second p) (third p) (fourth p))))))
 
+(define (section-break-words start)
+  (string-append "\u2014\u2009section break" (case start [(continuous) ", same page"] [(even-page) ", even page"] [(odd-page) ", odd page"] [(column) ", next column"] [else ", next page"]) "\u2009\u2014"))
 (define (bracketed s) (string-append "[" s "]"))
 (define (picture-words value detail)
   (define about (and (list? detail) (= (length detail) 5) (fourth detail)))
@@ -240,12 +243,27 @@
       (list (change-title (if (eq? (second column) 'cell-inserted) "Inserted column: " "Deleted column: ") (hash-ref (text-table-cell-properties (first cells)) (second column)))
             (string-normalize-spaces (string-join (for/list ([cell (in-list cells)]) (change-words (document-text document) (text-table-cell-from cell) (text-table-cell-break cell))) " "))
             (text-table-cell-break (first cells)) #f)))
+  ;; headers and footers where their section begins; with several sections also what the pages of each are
+  (define sections (sections-in document))
+  (define starts (cons 0 (for*/list ([p (in-list (of-key 'word-section))] [at (in-range (first p) (second p))]) (add1 at))))
+  (define pages
+    (for/list ([(s i) (in-indexed sections)] [at (in-list starts)])
+      (define of-section (if (null? (rest sections)) "" (format ", section ~a" (add1 i))))
+      (append (if (null? (rest sections)) '() (list (list (format "Section ~a" (add1 i)) (page-words (word-section-page s)) at #f)))
+              (for/list ([o (in-list (word-section-stories s))] #:when (and (story-here? o) (not (string=? (story-words o) ""))))
+                (list (string-append (if (eq? (story-kind o) 'header) "Header" "Footer") (case (story-type o) [(first) " of the first page"] [(even) " of even pages"] [else ""]) of-section)
+                      (string-normalize-spaces (regexp-replace* #rx"({line}|{cell})+" (regexp-replace* #rx"{tab}" (story-words o) " ") " / ")) at #f)))))
   ;; an answer has the place of its comment, and the sort leaves it after that
   (define places (for/hash ([c (in-list comments)]) (values (comment-id c) (comment-from c))))
   (sort (append (for/list ([c (in-list comments)])
                   (list (title-of c) (comment-words c) (hash-ref places (or (comment-parent c) (comment-id c))) (comment-id c)))
-                notes changes formatted reformatted rows columns)
+                (append* pages) notes changes formatted reformatted rows columns)
         < #:key third))
+;; Such as "A4, landscape".
+(define (page-words p)
+  (define-values (short long) (values (min (page-width p) (page-height p)) (max (page-width p) (page-height p))))
+  (define its (findf (lambda (o) (and (< (abs (- (paper-short o) short)) 20) (< (abs (- (paper-long o) long)) 20))) papers))
+  (string-append (if its (paper-name its) "Other paper") (if (> (page-width p) (page-height p)) ", landscape" ", portrait")))
 (define most-words 120)        ; characters of a change that are shown
 (define (change-words text from to)
   (define s (rope-ref-string text from (min to (+ from most-words))))
