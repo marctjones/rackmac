@@ -7,12 +7,11 @@
 ;; kernel's limits for a callback, and one that fails is reported and left out. command: what a click runs, or #f. In what
 ;; order they stand is said by the service 'status, a part (rackmac-parts/menus), which is given their names.
 (require racket/contract/base racket/list racket/string racket/treelist
-         (only-in "../rally/rally/main.rkt" action call-after call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text toolbar)
-         (only-in "../rally/rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
+         (only-in "../rally/rally/main.rkt" button call-after call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text toolbar)
+         "../rackmac-kernel/main.rkt"
          (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
                   status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         (only-in "activity.rkt") "document-pane.rkt" "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
+         (only-in "activity.rkt") "keys.rkt" (only-in "panel.rkt" panel-in-front?) (only-in "recording.rkt" recording?) "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now. command: what a click runs, or #f.
 (struct shown-segment (name text command) #:transparent)
@@ -87,9 +86,9 @@
                 (signal-ref message-shown)
                 (segments (signal-ref workspace-signal)))
               #:equal? equal?))
-  ;; the words of a button are its title, which does not change while it is there
+  ;; without the words, which change while a segment is there
   (define what
-    (signal-map (lambda (now) (for/list ([s (in-list now)]) (if (shown-segment-command s) s (struct-copy shown-segment s [text ""])))) shown))
+    (signal-map (lambda (now) (for/list ([s (in-list now)]) (struct-copy shown-segment s [text ""]))) shown))
   (define provider (following (lambda (chain) (provider-of 'status chain)) active-view))
   (define (drawn s)
     (define name (shown-segment-name s))
@@ -97,8 +96,9 @@
     (define words
       (signal-map (lambda (now) (let ([s (findf (lambda (s) (eq? (shown-segment-name s) name)) now)]) (if s (shown-segment-text s) ""))) shown))
     (cond [(eq? name 'message) (text words #:grow 1 #:live 'polite #:tooltip (signal-map (lambda (s) (and (non-empty-string? s) s)) words))]
-          [command (action name (shown-segment-text s)
-                           #:run (lambda () (run-from-window! (active-view (signal-peek workspace-signal)) command #:source 'menu)))]
+          ;; no action, whose title cannot change
+          [command (button words #:style-class 'subtle #:min-width 0 #:focus-on-press? #f
+                           #:action (lambda () (run-from-window! (active-view (signal-peek workspace-signal)) command #:source 'menu)))]
           [else (text words)]))
   (signal-view (computed (lambda () (list (signal-ref what) (signal-ref provider))) #:equal? equal?)
                (lambda (now)
@@ -108,17 +108,6 @@
                           #:name "Status" #:style-class 'status))))
 
 ;; ---- the shell's own segments -----------------------------------------------------------------------
-
-;; Where the caret is, in a text.
-(define (caret-place ctx)
-  (define view (context-view ctx))
-  (define value (context-value ctx))
-  (define selection (and view (view-state-selection (hash-ref (workspace-views (context-workspace ctx)) view))))
-  (and selection (text? value) (not (shows-own-view? (context-workspace ctx) view))
-       (let* ([t (document-text value)]
-              [head (sel-range-head (selection-main selection))]
-              [line (rope-offset->line t head)])
-         (format "Ln ~a, Col ~a" line (add1 (- head (rope-line->offset t line)))))))
 
 (define (kind-name ctx)
   (define record (context-record ctx))
@@ -148,7 +137,6 @@
            (status-segment (lambda (_) (let ([m (signal-peek message-shown)]) (and m (not (eq? (message-level m) 'info)) "Details"))) 'show-activity -10))
 (register! 'status-segment 'keys (status-segment (lambda (_) (pending-hint)) #f 0))
 (register! 'status-segment 'recording (status-segment (lambda (_) (and (recording?) "Recording")) 'stop-recording 5))
-(register! 'status-segment 'place (status-segment caret-place #f 10))
 (register! 'status-segment 'kind (status-segment kind-name #f 20))
 (register! 'status-segment 'source
            (status-segment (lambda (ctx) (and (context-record ctx) (eq? (document-record-kind (context-record ctx)) 'markdown)

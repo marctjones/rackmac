@@ -185,11 +185,15 @@
        (can-be-copied? t (sub1 (row-count t)))
        (row-put document t (row-count t) (sub1 (row-count t)) state)))
 
+;; One merged cell that goes over the whole table, such as a title, is not all of its rows or columns to a person, who would lose the table.
+(define (check-meant! a b count what way)
+  (when (and (> count 1) (eq? a b))
+    (error (format "This cell goes ~a the whole table, so all of it would go. Put the caret in a cell of the ~a that is to go, or use Delete Table." way what))))
 (define (rows-deleted document selection)
   (define-values (t a b) (table-of document selection))
   (define-values (from to) (chosen-rows a b))
   (cond
-    [(= (- to from) (row-count t)) (table-deleted document selection)]
+    [(= (- to from) (row-count t)) (check-meant! a b (row-count t) "row" "down") (table-deleted document selection)]
     [else
      (define break-at (breaks-in document t))
      ;; a merged cell that begins here and goes on below does so in its next row
@@ -297,7 +301,7 @@
   (define (among cell) (max 0 (- (min to (column-stop cell)) (max from (text-table-cell-column cell)))))     ; how many of its columns go
   (define (goes-on? cell) (and (<= from (text-table-cell-column cell) (sub1 to)) (> (column-stop cell) to)))
   (cond
-    [(= (- to from) (text-table-column-count t)) (table-deleted document selection)]
+    [(= (- to from) (text-table-column-count t)) (check-meant! a b (text-table-column-count t) "column" "across") (table-deleted document selection)]
     [(for/or ([cell (in-list (all-cells t))]) (and (> (among cell) 0) (not (own? cell)) (not (none? cell)))) (error cannot)]
     [else
      (define break-at (breaks-in document t))

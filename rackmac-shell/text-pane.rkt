@@ -109,6 +109,7 @@
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
+        (handed (lambda (words places) (run-from-window! view 'list-found words places)))
         ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
         (handed (lambda (selection)
                   (cond [(not (inside? view)) (let ([size (record-length)]) (after-typing! (lambda () (note-selected! selection size)))) (update-view! view #:selection selection)]
