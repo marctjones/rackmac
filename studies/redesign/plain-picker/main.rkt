@@ -1,15 +1,13 @@
 #lang rackmac/part
 ;; Another picker, to stand in for Rackmac's: described as data, so all it asks for is to be the picker. With the setting
 ;; services.picker at plain-picker it is the one that shows, and Rackmac's takes over when it fails.
-(require rackmac/views rackmac/shell racket/string)
+(require rackmac/views rackmac/shell)
 (provide start)
 
 (define (start _grants) (provide-service! 'picker choose))
 (define (choose request answer)
   (define typed "")
-  (define (found)
-    (define sought (string-foldcase typed))
-    (for/list ([c (in-list (pick-request-candidates request))] #:when (string-contains? (string-foldcase (candidate-title c)) sought)) c))
+  (define (found) ((picking-find request) typed))   ; the window knows how the person wants words to be found
   (described-view (pick-request-title request)
                   (lambda ()
                     (column/data #:gap 6 #:grow 1

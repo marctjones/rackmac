@@ -50,8 +50,9 @@
     [(eq? (first its) 'number)
      (number-field (signal-map exact-round (setting-signal name)) #:name label #:width 90 #:min (second its) #:max (third its)
                    #:on-change (lambda (n) (choose! (exact-round n))))]
-    [(eq? (first its) 'choice)
-     (define options (map car (rest its)))
-     (choice (map cdr (rest its)) #:name label #:selection (signal-map (lambda (v) (index-of options v)) (setting-signal name))
+    [(memq (first its) '(choice choice-of))
+     (define all (if (eq? (first its) 'choice) (rest its) ((second its))))
+     (define options (map car all))
+     (choice (map cdr all) #:name label #:selection (signal-map (lambda (v) (index-of options v)) (setting-signal name))
              #:on-change (lambda (i) (choose! (list-ref options i))))]
     [else (button (second its) #:name (string-append label ": " (second its)) #:action (lambda () ((third its) shown)))]))
