@@ -1,5 +1,5 @@
 #lang racket/base
-;; The messages between Rackmac and the program that reads PDF files (docs/PDF.md, section 3), as they go through its pipes. Any language can speak them:
+;; The messages between Rackmac and the program that reads PDF files (docs/PDF.md, section 2), as they go through its pipes. Any language can speak them:
 ;;
 ;;   4 bytes    how many bytes of JSON follow, the least significant first
 ;;   4 bytes    how many other bytes follow that, likewise

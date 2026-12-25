@@ -3,7 +3,7 @@
 Rackmac shows PDF files, to read (#224). The pages are drawn by a separate program made from **Excise** ([DECISIONS.md](DECISIONS.md), entry 34). Rackmac starts it in the system's
 sandbox, sends it a file and asks for what it needs. Section 2 is for whoever writes that program, in any language.
 
-**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is being built. The program is not there yet.
+**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is written and tested the same way, and is not in the app yet, since the program is not there.
 
 ## 1. How it is run
 
@@ -42,7 +42,10 @@ Flush after each answer. Names that are not known in a question are ignored, so 
 - **Pages** count from 0.
 - **Places** are in points, 72 to an inch, from the **top left** corner of the page **as it shows**: after its crop box and its rotation. x grows to the right and y **down**. A page of 612 by 792 that the
   file turns by 90 degrees is 792 wide and 612 high, and everything is measured on that.
-- **Numbers** are ordinary JSON numbers. NaN and infinity are not allowed anywhere, in the rest either.
+- **Numbers** are ordinary JSON numbers, between -1,000,000,000 and 1,000,000,000. NaN and infinity are not allowed anywhere, in the rest either.
+- **`page` and `level`** are whole numbers and are written without a decimal point: `4` and not `4.0`.
+- **What is not there** can be left out or be `null`.
+- **Text** has to be proper Unicode. A PDF file can give half of a surrogate pair; write U+FFFD, the replacement character, in its place. A lone `\ud800` makes the whole answer unreadable.
 
 ### 2.3 The questions
 
@@ -126,11 +129,14 @@ The program reads files from strangers, so Rackmac trusts none of its answers. I
 | | At most |
 |---|---|
 | JSON of one answer | 16 MiB |
-| Pages of a file | 20,000, each side over 0 and under 200,000 points |
+| The rest of one answer | 64,000,000 bytes, and exactly as many as 2.3 says |
+| Pages of a file | 20,000 and at least one, each side over 0 and under 200,000 points |
 | Characters of a page | 2,000,000 |
-| Links of a page | 20,000 |
+| Links of a page | 20,000, each with up to 1,000 boxes |
 | Headings | 50,000; of a title the first 500 characters show |
 | An address | 4,000 characters; a longer one counts as no address |
+
+A page that the file does not have, in a link or a heading, is no fault: that link or heading leads nowhere. After the program had to be ended 12 times for one file, Rackmac asks nothing more about it.
 
 ### 2.6 What it takes to be good
 

@@ -1,5 +1,5 @@
 #lang racket/base
-;; What the program that reads PDF files answered, made into values (docs/PDF.md, section 3). Its answers are not to be trusted, so each is looked at whole: what
+;; What the program that reads PDF files answered, made into values (docs/PDF.md, section 2). Its answers are not to be trusted, so each is looked at whole: what
 ;; is not as it has to be gives #f, and whoever asked ends the program.
 ;;
 ;; Every place is in points, a 72nd of an inch, from the left and the top of the page as it shows, turned and cut as the file says.

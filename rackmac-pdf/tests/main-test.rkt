@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What is said to a program that reads PDF, and what becomes of it when it crashes, hangs or lies. The program is stand-in.rkt, and here in no sandbox:
 ;; rackmac-shell/tests/pdf-program-test.rkt starts it in one.
-(require rackunit compiler/find-exe racket/file "../main.rkt" "../wire.rkt" "stand-in.rkt")
+(require rackunit compiler/find-exe json racket/file racket/list racket/runtime-path "../main.rkt" "../wire.rkt" "stand-in.rkt")
 
 (define started 0)
 (define (start)
@@ -15,6 +15,33 @@
   (pdf-file-draw! f areas (lambda (a pixels) (thread (lambda () (channel-put got (cons a pixels))))))
   (for/list ([_ (in-list areas)]) (sync/timeout 60 got)))
 (define (area page [w 4] [h 4] #:scale [scale 1]) (pdf-area page scale 0 0 w h))
+
+;; The answers that docs/PDF.md gives as examples, under the name of the question: whoever writes the program goes by them.
+(define-runtime-path document "../../docs/PDF.md")
+(define (example name)
+  (define after (cadr (regexp-match (pregexp (format "(?s:question  \\{\"ask\":\"~a\".*?\nanswer    (.*))" name)) (file->string document))))
+  (read-json (open-input-string after)))
+(test-case "the examples of the document are taken as it says"
+  (check-equal? (answer->pages (example "open")) (vector-immutable '(612 . 792) '(792 . 612)))
+  (define text (hash-ref (example "words") 'text))
+  (check-equal? (pdf-words-text (answer->words (example "words") (make-bytes (* 16 (string-length text))))) "Hello\nworld")
+  (check-equal? (answer->links (example "links") 5)
+                (list (pdf-link '((72 100 180 114)) '(place 4 320.5)) (pdf-link '((72 130 200 144) (72 146 110 160)) '(address "https://example.com/")) (pdf-link '((72 170 90 184)) 'other)))
+  (check-equal? (answer->outline (example "outline") 5) (list (pdf-heading 1 "Summary" 0 #f) (pdf-heading 2 "Costs" 3 96)))
+  (check-equal? (answer->outline (hasheq 'outline '()) 5) '()))
+(test-case "what the document says of what is left out, too long or not whole"
+  (define (links . l) (answer->links (hasheq 'links l) 5))
+  (define (outline . l) (answer->outline (hasheq 'outline l) 5))
+  (define box '((1 2 3 4)))
+  (check-equal? (links (hasheq 'boxes box 'page 4 'top (json-null))) (links (hasheq 'boxes box 'page 4)))
+  (check-equal? (links (hasheq 'boxes box 'page 5)) (list (pdf-link box 'other)))
+  (check-equal? (links (hasheq 'boxes box 'address (make-string 4001 #\a))) (list (pdf-link box 'other)))
+  (check-false (links (hasheq 'boxes (make-list 1001 '(1 2 3 4)))))
+  (check-equal? (outline (hasheq 'level 1 'title "Nowhere") (hasheq 'level 2 'title "Costs" 'page 3)) (list (pdf-heading 2 "Costs" 3 #f)))
+  (check-equal? (string-length (pdf-heading-title (first (outline (hasheq 'level 1 'title (make-string 501 #\a) 'page 0))))) 500)
+  (check-false (outline (hasheq 'level 1.0 'title "Not whole" 'page 0)))
+  (check-false (answer->pages (hasheq 'pages '())))
+  (check-exn exn:fail? (lambda () (read-message (let ([json #"{\"text\":\"\\ud800\"}"]) (open-input-bytes (bytes-append (bytes (bytes-length json) 0 0 0 0 0 0 0) json))) #:json 100 #:rest 0))))
 
 (test-case "messages"
   (define-values (in out) (make-pipe))
