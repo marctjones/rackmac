@@ -11,7 +11,10 @@
   [presentation-slides (-> presentation? (listof string?))]                       ; their names, in order
   [same-name? (-> string? string? boolean?)]
   [place-of (-> presentation? string? exact-nonnegative-integer?)]                ; of a slide, from 0; or exn:fail:user
-  [in-turn (->* (presentation?) #:rest (listof change/c) presentation?)]          ; several changes, each looking at what the one before it made
+  ;; Several changes, each looking at what the one before it made. The small picture of the first slide goes too: it shows what was there before.
+  [in-turn (->* (presentation?) #:rest (listof change/c) presentation?)]
+  ;; The same for changes in one part, which is named first. What only the part's old letters and objects led to is no longer in the file: a link's address, a picture.
+  [in-turn-within (->* (presentation? string?) #:rest (listof change/c) presentation?)]
   [most-tree exact-positive-integer?]                    ; bytes of a part that is read as a tree
   [root-of (-> office-file? string? (or/c #f x?))]
   [changed (-> office-file? string? tree-change/c bytes?)]                        ; the part with another root
@@ -21,7 +24,7 @@
   [named-by (-> string? x? string?)]                                              ; the part that a relationship of this one leads to
   [relationship-to (-> office-file? string? string? (or/c #f x?))]
   [relationship-of-type (-> office-file? string? string? (or/c #f x?))]
-  [without-summary change/c] [without-thumbnail change/c]
+  [without-summary change/c]
   [without-elements (-> x? (-> x? any/c) x?)]
   [with-elements (-> x? (-> x? (listof x?)) x?)]
   [swap (-> list? any/c any/c list?)]                                             ; kids with one of them another
@@ -60,7 +63,24 @@
 (define (named-by name r) (resolve-target name (x-attr r 'Target "")))
 (define (relationship-to f name target) (findf (lambda (r) (and (not (outside? r)) (same-name? (named-by name r) target))) (relationships f name)))
 
-(define (in-turn p . changes) (for/fold ([p p]) ([change (in-list changes)]) (presentation-with p (change (presentation-office p)))))
+(define (in-turn p . changes)
+  (for/fold ([p p]) ([change (in-list (append changes (list without-thumbnail)))])
+    (define parts (change (presentation-office p)))
+    (if (hash-empty? parts) p (presentation-with p parts))))
+(define (in-turn-within p name . changes)
+  (define old (used-in (root-of (presentation-office p) name)))
+  (define new (apply in-turn p changes))
+  (define f (presentation-office new))
+  (define gone (remove* (used-in (root-of f name)) old))
+  (define rs (filter (lambda (r) (member (x-attr r 'Id) gone)) (relationships f name)))
+  (cond
+    [(null? rs) new]
+    [else
+     (define (without-them f) (hash (relations-name name) (changed f (relations-name name) (lambda (root) (without-elements root (lambda (k) (member (x-attr k 'Id) gone)))))))
+     (apply in-turn new without-them (map without-what-only (remove-duplicates (for/list ([r (in-list rs)] #:unless (outside? r)) (without-fragment (named-by name r))))))]))
+;; The ids of the relationships that an element and all in it name.
+(define (used-in e)
+  (if e (append (for/list ([a (in-list (x-attrs e))] #:when (regexp-match? #rx"^r:" (symbol->string (car a)))) (cdr a)) (append-map used-in (x-elements e))) '()))
 
 (define (without-elements e gone?)
   (struct-copy x e [kids (for/list ([k (in-list (x-kids e))] #:unless (and (x? k) (gone? k))) (if (x? k) (without-elements k gone?) k))]))

@@ -151,11 +151,53 @@
   (check-equal? (presentation-count (saved none)) 0)
   (check-whole (saved none) "without slides"))
 
+(define (link-run s id) (format "<a:r><a:rPr><a:hlinkClick r:id=\"~a\"/></a:rPr><a:t>~a</a:t></a:r>" id s))
+;; Slide 3 with a comment, words behind a program's tag, two links, a picture and a chart with its workbook, none of them anywhere else, and notes with a link.
+(define full
+  (presentation-with
+   p
+   (hash (slide-name 3)
+         (string->bytes/utf-8
+          (sld (title "Third") (shape #:body (string-append "<a:bodyPr/><a:p><a:r><a:t>See </a:t></a:r>" (link-run "here" "l") "<a:r><a:t> or </a:t></a:r>" (link-run "there" "m") "</a:p>"))
+               (string-append "<p:pic><p:nvPicPr><p:cNvPr id=\"7\" name=\"P\" descr=\"SECRETALT\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"q\"/></p:blipFill><p:spPr>" (box 0 0 50 50) "</p:spPr></p:pic>")
+               chart-frame))
+         "ppt/slides/_rels/slide3.xml.rels"
+         (string->bytes/utf-8 (relations '("rId1" "slideLayout" "../slideLayouts/slideLayout1.xml") '("l" "hyperlink" "http://example.org/SECRETLINK" #t) '("m" "hyperlink" "http://example.org/kept" #t)
+                                         '("q" "image" "../media/image7.png") '("c" "chart" "../charts/chart7.xml") '("k" "comments" "../comments/comment1.xml") '("t" "tags" "../tags/tag1.xml")
+                                         '("n" "notesSlide" "../notesSlides/notesSlide7.xml")))
+         "ppt/media/image7.png" #"SECRETPICTURE"
+         "ppt/charts/chart7.xml" #"<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:v>SECRETNUMBER</c:v></c:chartSpace>"
+         "ppt/charts/_rels/chart7.xml.rels" (string->bytes/utf-8 (relations '("rId1" "package" "../embeddings/book7.xlsx") '("rId2" "chartStyle" "style7.xml")))
+         "ppt/charts/style7.xml" #"<s>SECRETSTYLE</s>"
+         "ppt/embeddings/book7.xlsx" #"SECRETBOOK"
+         "ppt/comments/comment1.xml" #"<p:cmLst xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:text>SECRETCOMMENT</p:text></p:cmLst>"
+         "ppt/tags/tag1.xml" #"<t>SECRETTAG</t>"
+         "ppt/notesSlides/notesSlide7.xml" (string->bytes/utf-8 (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body (string-append "<a:bodyPr/><a:p>" (link-run "SECRETNOTE" "w") "</a:p>"))))
+         "ppt/notesSlides/_rels/notesSlide7.xml.rels" (string->bytes/utf-8 (relations '("rId1" "notesMaster" "../notesMasters/notesMaster1.xml") '("rId2" "slide" "../slides/slide3.xml") '("w" "hyperlink" "http://example.org/SECRETNOTELINK" #t))))))
+(define (secrets q) (for/list ([word '("SECRETALT" "SECRETLINK" "SECRETPICTURE" "SECRETNUMBER" "SECRETSTYLE" "SECRETBOOK" "SECRETCOMMENT" "SECRETTAG" "SECRETNOTE" "SECRETNOTELINK")] #:when (says? (saved q) word)) word))
+(test-case "nothing that was deleted can still be read in the file"
+  (check-equal? (length (secrets full)) 10)
+  (check-equal? (secrets (without-slide full (slide-name 3))) '())
+  (check-false (says? (saved (without-slide full (slide-name 3))) "Third"))
+  (check-equal? (secrets (without-slide (with-slide-moved full (slide-name 3) 0) (slide-name 3))) '())
+  (define words (with-slide-words full (slide-name 3) '(3) "See here or there" "See there"))
+  (check-false (member "SECRETLINK" (secrets words)))
+  (check-true (says? (saved words) "example.org/kept") "the other link stays")
+  (check-equal? (remove* (secrets (with-slide-notes full (slide-name 3) "SECRETNOTE" "")) (secrets full)) '("SECRETNOTE" "SECRETNOTELINK"))
+  (define copied (with-slide-copied full (slide-name 3)))
+  (check-equal? (secrets (without-slide (without-slide copied (slide-name 4)) (slide-name 3))) '()))
+(test-case "the small picture of the first slide does not show what was there before a change"
+  (define pictured (presentation-with p (hash "docProps/thumbnail.png" #"SECRETVIEW")))
+  (check-true (says? pictured "SECRETVIEW"))
+  (for ([q (list (with-slide-words pictured (slide-name 1) '(2) "First" "Other") (with-slide-moved pictured (slide-name 1) 2) (without-slide pictured (slide-name 1)))])
+    (check-false (says? (saved q) "SECRETVIEW"))
+    (check-whole (saved q) "without the small picture")))
+
 ;; ---- Undo, and what is not touched ------------------------------------------------------------------------
 
 (test-case "what was not changed is as it was, and taking the change back gives the file itself"
   (define q (with-text "Other"))
-  (for ([name (in-list (names p))] #:unless (member name (list (slide-name 1) "docProps/app.xml"))) (check-equal? (bytes-of (saved q) name) (bytes-of p name) name))
+  (for ([name (in-list (names p))] #:unless (member name (list (slide-name 1) "docProps/app.xml" "docProps/thumbnail.png" "_rels/.rels"))) (check-equal? (bytes-of (saved q) name) (bytes-of p name) name))
   (check-equal? (presentation-bytes p) deck-bytes)
   (define-values (done back) (presentation-apply (presentation-difference p q) p))
   (check-equal? done q)
