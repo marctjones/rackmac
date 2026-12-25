@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts beside it, and the sheets' tabs below. Bars above it are for
+;; Sheets in a pane: a line with the whole content of the chosen cell, the table with its charts and pictures beside it, and the sheets' tabs below. Bars above it are for
 ;; finding, sorting and the filter. The pane stays as it is while cells change, so that the table keeps its place and the keyboard.
 (require racket/list racket/string rackmac/elements rackmac/sheets rackmac/shell "bars.rkt" "find.rkt")
 (provide table-view)
@@ -26,8 +26,8 @@
   (define places (make-hash))         ; the name of a sheet -> its chosen cell, for when the pane is made again
   (define shown (signal 0))           ; each pane has its own, as the one of before still follows its sheets for a moment
   (define names #f)
-  ;; made again only when there are other sheets than before, or one has its first chart
-  (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-charts s)) (and (pair? (sheet-charts s)) (sheet-empty? s)))) (shown-now-sheets r)) r)) read)
+  ;; made again only when there are other sheets than before, or one has its first chart or picture
+  (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-drawings s)) (only-charts? s))) (shown-now-sheets r)) r)) read)
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the file\u2026")]
                        [(string? now) (said-instead now)]
@@ -236,17 +236,17 @@
               (action 'delete "Delete Column" #:run (run 'sheet-delete-columns)))))))
 
   (define (delete-chart! p) (change! (list 'delete-chart (placed-chart-id p)) "Delete Chart"))
-  ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
+  ;; The table, and the sheet's charts and pictures at its right; a sheet that is only charts has no table. Pictures alone, such as a logo, take less of the room.
   (define panes (make-hasheqv))
   (define charts? (signal #t))
   (define (pane-of i)
     (or (hash-ref panes i #f)
-        (let* ([s (signal-peek (list-ref whole i))] [charts (sheet-charts s)]
-               [its (signal-view #:grow 1 (signal-map sheet-charts (list-ref showing i)) (lambda (charts) (charts-pane (signal-peek (list-ref showing i)) charts delete-chart!)))]
-               [made (cond [(null? charts) (grid-of i)]
-                           [(sheet-empty? s) its]
+        (let* ([s (signal-peek (list-ref whole i))] [drawings (sheet-drawings s)]
+               [its (signal-view #:grow 1 (signal-map sheet-drawings (list-ref showing i)) (lambda (drawings) (drawings-pane (signal-peek (list-ref showing i)) drawings delete-chart!)))]
+               [made (cond [(null? drawings) (grid-of i)]
+                           [(only-charts? s) its]
                            [else (row #:grow 1 #:align 'stretch
-                                      (column #:grow 3 #:align 'stretch (grid-of i))
+                                      (column #:grow (if (null? (sheet-charts s)) 6 3) #:align 'stretch (grid-of i))
                                       (column #:grow 2 #:align 'stretch #:visible? charts? its))])])
           (hash-set! panes i made)
           made)))
@@ -291,8 +291,8 @@
                  (text counted #:foreground 'text-2)
                  (button (signal-map (lambda (n) (if (= n 1) "1 Comment" (format "~a Comments" n))) commented) #:action next-comment! #:visible? (signal-map positive? commented)
                          #:tooltip "Goes to the next cell with a comment")
-                 (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
-                         #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s)))))) shown sheets)))
+                 (button (signal-map (lambda (on? i all) (string-append (if on? "Hide " "Show ") (if (< i (length all)) (drawings-words (list-ref all i)) "Charts"))) charts? shown sheets) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
+                         #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-drawings s)) (not (only-charts? s)))))) shown sheets)))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) prompt) #:padding 6 (text prompt #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
@@ -323,23 +323,25 @@
       (filtered s (filtering-first f) (for/list ([p (in-list (filtering-pickeds f))]) (condition (picked-column p) (picked-test p) (picked-words p))))
       s))
 
-;; Each under the name of the cell that it begins in. One that fills its sheet has all the room.
-(define (charts-pane s charts delete!)
-  (define alone? (and (sheet-empty? s) (null? (cdr charts))))
+(define (only-charts? s) (and (sheet-empty? s) (pair? (sheet-charts s)) (null? (sheet-pictures s))))
+(define (drawings-words s) (cond [(null? (sheet-pictures s)) "Charts"] [(null? (sheet-charts s)) "Pictures"] [else "Charts and Pictures"]))
+;; Each under the name of the cell that it begins in. A chart that fills its sheet has all the room.
+(define (drawings-pane s drawings delete!)
+  (define alone? (and (only-charts? s) (null? (cdr drawings))))
   (define (shown p height)
-    (if (placed-chart-missing p)
-        (text (placed-chart-missing p) #:wrap? #t)
-        (chart-picture p #:height height)))
+    (cond [(drawing-missing p) => (lambda (why) (text why #:wrap? #t))]
+          [(placed-picture? p) (sheet-picture p #:height height)]
+          [else (chart-picture p #:height height)]))
   (if alone?
-      (column #:grow 1 #:align 'stretch #:padding 12 (shown (car charts) #f))
+      (column #:grow 1 #:align 'stretch #:padding 12 (shown (car drawings) #f))
       (scroll-area #:grow 1
                    (apply column #:align 'stretch #:padding 12 #:gap 12
-                          (for/list ([p (in-list charts)])
-                            (define name (string-append "Chart at " (placed-chart-place s p)))
+                          (for/list ([p (in-list drawings)])
+                            (define name (string-append (if (placed-picture? p) "Picture at " "Chart at ") (drawing-place s p)))
                             (column #:align 'stretch #:gap 4
                                     (row #:align 'center
                                          (text name #:grow 1)
-                                         (if (placed-chart-id p) (icon-button 'delete #:name (string-append "Delete " name) #:action (lambda () (delete! p))) (row)))
+                                         (if (and (placed-chart? p) (placed-chart-id p)) (icon-button 'delete #:name (string-append "Delete " name) #:action (lambda () (delete! p))) (row)))
                                     (shown p 420)))))))
 
 (define longest 2000)     ; characters of a cell in the line above the table

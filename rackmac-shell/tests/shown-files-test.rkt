@@ -7,9 +7,9 @@
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
-         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! headless-picture make-headless press! root-focused [type! type-text!])
+         (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-picture placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts picture-parts chart-xml workbook-of)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" (only-in "../sheets.rkt" sheet-picture) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (start-shell!)
@@ -119,6 +119,34 @@
   (check-equal? (elements drawn-chart?) '())
   (check-room (shown grid-view?))
   (close-all!))
+
+(test-case "the pictures of a sheet show beside its table"
+  (define red (write-picture (render-picture 400 200 (lambda (g) (fill-rect! g "#ff0000" 0 0 400 200)))))
+  (define view (opened "pictures.xlsx" (workbook-of (list (list "Data" "visible" rent)) #:more (picture-parts (list "a.png" red 0 "Our logo") (list "b.wmf" #"none" 5 "") (list "c.png" #"\211PNG" 9 "")))))
+  (void (computed view 'xlsx-sheets))
+  (check-room (shown grid-view?))
+  (for ([words '(#rx"^Picture at B1$" #rx"^Our logo$" #rx"^Rackmac cannot show pictures of the kind .wmf" #rx"^Picture at B10$")]) (check-true (says? words) (object-name words)))
+  (define el (shown (lambda (e) (and (canvas? e) (< 100 (size-w (element-size e)))))))
+  (check-true (<= 20 (size-h (element-size el)) 30))
+  (click! (find shell #:role 'button #:name "Hide Pictures"))
+  (check-false (says? #rx"^Our logo$"))
+  (close-all!))
+
+(test-case "a sheet's picture is drawn in its own shape, once it is decoded, and a damaged one is said to be"
+  (define red (write-picture (render-picture 400 200 (lambda (g) (fill-rect! g "#ff0000" 0 0 400 200)))))
+  (define (drawn-as bytes)
+    (define host (make-headless (sheet-picture (placed-picture bytes "" 0 0 100 50) #:height 420) #:width 200 #:height 50))
+    (lambda (x y)
+      (headless-frame! host)
+      (define-values (wide _high pixels) (picture-pixels (headless-picture host)))
+      (for/list ([i 3]) (bytes-ref pixels (+ i (* 4 (+ x (* y wide))))))))
+  (define at (drawn-as red))
+  (until "the picture" (lambda () (turns) (near? (at 50 25) '(255 0 0))))
+  (check-colour at 97 47 '(255 0 0))
+  (check-false (near? (at 103 25) '(255 0 0)))
+  (define damaged (drawn-as #"\211PNG"))
+  (define (words?) (for/or ([x (in-range 0 200)]) (not (equal? (damaged x 25) (damaged 199 1)))))
+  (until "words" (lambda () (turns) (words?))))
 
 (test-case "a sheet with nothing but a chart shows it as large as the pane"
   (define view (opened "chart.xlsx" (book-with "<sheetData/>" columns)))

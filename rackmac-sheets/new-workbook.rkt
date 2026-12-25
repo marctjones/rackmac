@@ -134,10 +134,13 @@
        (cons "xl/_rels/workbook.xml.rels" (apply relations (append (for/list ([i (in-range 1 (add1 (length sheets)))]) (cons "worksheet" (format "worksheets/sheet~a.xml" i))) '(("styles" . "styles.xml")))))
        (cons "xl/styles.xml" (styles)))
       (for/list ([p (in-list parts)] [i (in-naturals 1)]) (cons (format "xl/worksheets/sheet~a.xml" i) p)))))
-  (define charts (for/sum ([s (in-list shown)]) (length (sheet-charts s))))
+  (define (left-out of noun)
+    (define n (for/sum ([s (in-list shown)]) (length (of s))))
+    (and (positive? n) (string-append (counted n noun) (if (= n 1) " is" " are") " not in it.")))
   (define missing
     (filter values
-            (list (and (positive? charts) (string-append (counted charts "chart") (if (= charts 1) " is" " are") " not in it."))
+            (list (left-out sheet-charts "chart")
+                  (left-out sheet-pictures "picture")
                   (and (positive? lost-formulas) (if (= lost-formulas 1)
                            "1 formula is there as its value, since it uses a name or something else that cannot be taken along."
                            (format "~a formulas are there as their values, since they use names or other things that cannot be taken along." lost-formulas)))

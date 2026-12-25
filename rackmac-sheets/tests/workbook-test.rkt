@@ -886,3 +886,63 @@
   (check-saved now)
   (check-exn #rx"cell B1 is locked" (lambda () (after w '(cells ((0 0 "5") (0 1 "5"))))))
   (check-exn #rx"protected" (lambda () (after w '(look ((0 0 0 0)) (bold #t))))))
+
+(test-case "pictures: their files, places and words, the same ones after a change, and why one is not shown"
+  (define png #"\211PNG\r\n\32\nsome picture")
+  (define cells "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\" hidden=\"1\"><c r=\"A2\"><v>2</v></c></row><row r=\"9\"><c r=\"A9\"><v>9</v></c></row></sheetData>")
+  (define w (open-workbook (workbook-of (list (list "Goods" "visible" cells)) #:more (picture-parts (list "a.wmf" #"\327\315\306\232" 6 "") (list "b.png" png 4 "Our logo") (list "gone.png" #f 7 "")))))
+  (define (its w) (sheet-pictures (sheet-named w "Goods")))
+  (check-equal? (map placed-picture-row (its w)) '(3 5 6) "as they show, below a hidden row")
+  (define logo (car (its w)))
+  (check-equal? logo (placed-picture png "Our logo" 3 1 53 27))
+  (check-equal? (map placed-picture-picture (cdr (its w))) '("Rackmac cannot show pictures of the kind .wmf. It stays in the file." "This picture is missing from the file."))
+  (check-equal? (sheet-notes (sheet-named w "Goods")) '())
+  (define typed (after w '(cells ((0 0 "5")))))
+  (check-eq? (placed-picture-picture (car (its typed))) (placed-picture-picture logo) "not unpacked again")
+  (define lower (after w '(insert-rows 0 2)))
+  (check-equal? (map placed-picture-row (its lower)) '(5 7 8))
+  (check-equal? (part-of lower "xl/media/b.png") png))
+
+;; A title right above an Excel table with a total row, in the columns B and C of the rows 1 to 6.
+(define (titled #:totals? [totals? #t] #:tail [tail ""])
+  (define table-xml (format "<table xmlns=\"~a\" id=\"1\" name=\"Costs\" displayName=\"Costs\" ref=\"B2:C6\"~a><tableColumns count=\"2\"><tableColumn id=\"1\" name=\"Item\"/><tableColumn id=\"2\" name=\"Amount\"/></tableColumns></table>"
+                            main (if totals? " totalsRowCount=\"1\"" "")))
+  (book (string-append (rows (list (c "B1" "Monthly expenses")) (list (c "B2" "Item") (c "C2" "Amount")) (list (c "B3" "Rent") (c "C3" 800)) (list (c "B4" "Food") (c "C4" 300))
+                             (list (c "B5" "Bus") (c "C5" 90)) (list (c "B6" "Total") (c "C6" 1190)))
+                       tail "<tableParts count=\"1\"><tablePart/></tableParts>")
+        #:more (list (cons "xl/worksheets/_rels/s0.xml.rels" (relations '("t" "table" "../tables/table1.xml"))) (cons "xl/tables/table1.xml" table-xml))))
+(define (sorted-at w row column down?)
+  (define s (sheet-named w "Goods"))
+  (define-values (where headings?) (rows-to-order s (area row column row column) (cons row column)))
+  (values where headings? (sorted s where (list (cons column down?)))))
+
+(test-case "a sort stays among the rows of an Excel table: its title, headings and totals keep their places"
+  (define w (titled))
+  (define-values (where headings? change) (sorted-at w 3 2 #f))
+  (check-equal? where (area 2 1 4 2))
+  (check-true headings?)
+  (define now (sheet-named (after w change) "Goods"))
+  (check-equal? (for/list ([r 6]) (cell-text now r 1)) '("Monthly expenses" "Item" "Bus" "Food" "Rent" "Total"))
+  (define-values (all _h _c) (sorted-at (titled #:totals? #f) 3 2 #f))
+  (check-equal? all (area 2 1 5 2))
+  (for ([change '((order-rows 0 #(1 0) 0 3) (order-rows 1 #(2 1) 1 2) (order-rows 4 #(5 4) 1 2) (order-rows 5 #(6 5) 0 3))] [rx (list #rx"headings of an Excel table" #rx"headings of an Excel table" #rx"totals of an Excel table" #rx"totals of an Excel table")])
+    (check-exn rx (lambda () (after w change))))
+  (check-exn #rx"rows outside" (lambda () (after (titled #:totals? #f) '(order-rows 5 #(6 5) 0 3))))
+  (check-not-exn (lambda () (after w '(order-rows 2 #(3 2) 0 3))))
+  (check-not-exn (lambda () (after w '(order-rows 0 #(1 0) 4 5))) "columns beside the table"))
+
+(test-case "a sort stays below the headings of a filter, also under a title"
+  (define w (book (string-append (rows (list (c "A1" "Stock")) (list (c "A2" "Name") (c "B2" "Price")) (list (c "A3" "Tea") (c "B3" 9)) (list (c "A4" "Bun") (c "B4" 2))) "<autoFilter ref=\"A2:B4\"/>")))
+  (define-values (where _headings? change) (sorted-at w 2 1 #f))
+  (check-equal? where (area 2 0 3 1))
+  (check-equal? (table-of (after w change)) '(("Stock" "") ("Name" "Price") ("Bun" "2") ("Tea" "9")))
+  (check-exn #rx"headings of a filter" (lambda () (after w '(order-rows 0 #(1 0) 0 3)))))
+
+(test-case "a last row that adds up the ones above it stays last; a running total does not count as one"
+  (define (rows-of . last-ones) (book (apply rows (list (c "A1" "Name") (c "B1" "Price") (c "C1" "So far")) (list (c "A2" "Tea") (c "B2" 9)) (list (c "A3" "Bun") (c "B3" 2)) last-ones)))
+  (define (where w) (define-values (a _headings? _change) (sorted-at w 1 1 #f)) a)
+  (check-equal? (where (rows-of (list (c "A4" "Total") (c "B4" 11 #:f "SUM(B2:B3)")))) (area 1 0 2 2))
+  (check-equal? (where (rows-of (list (c "A4" "Total") (c "B4" 11 #:f "B2+B3")))) (area 1 0 2 2))
+  (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3 #:f "Sums!B2+Sums!B3")))) (area 1 0 3 2))
+  (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3) (c "C4" 14 #:f "SUM(B$2:B4)")))) (area 1 0 3 2))
+  (check-equal? (where (rows-of (list (c "A4" "Cup") (c "B4" 3) (c "C4" 11 #:f "SUM(B$2:B3)")) (list (c "A5" "Pot") (c "B5" 5) (c "C5" 14 #:f "SUM(B$2:B4)")))) (area 1 0 4 2)))

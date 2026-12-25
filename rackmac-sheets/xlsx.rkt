@@ -4,7 +4,7 @@
 ;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "pictures.rkt" "scan.rkt" "sheet.rkt")
 (provide
  max-large plain-characters
  (contract-out
@@ -22,7 +22,8 @@
   [asked-of (-> book-file? contents? string? (or/c 'value 'range) place? any/c)]      ; what a formula of no cell comes to; see calculate.rkt
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
-  [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
+  ;; Those that show, without what is hidden, and with their charts and pictures. The bytes: the whole workbook's (pictures.rkt).
+  [shown-sheets (-> book-file? contents? bytes? (listof sheet?))]
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
   [parse-place (-> string? (or/c #f pair?))]))                                                   ; "BC23" -> (cons 22 54)
 
@@ -140,30 +141,30 @@
                                     (values c (cell c v (if old (cell-style old) 0) (and old (cell-formula old))))))))
         s)))
 
-(define (shown-sheets b c)
+(define (shown-sheets b c bytes)
   (define all
     (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets c))] [h (in-vector (contents-hidden c))])
       (define rows (if (zero? (vector-length (car h))) s (without-rows s (vector->list (car h)))))
       (cons t (if (zero? (vector-length (cdr h))) rows (without-columns rows (vector->list (cdr h)))))))
   ;; a chart may show cells of a sheet that is hidden
-  (define with (with-charts (book-file-file b) (office-tree (book-file-file b) (relation-target (book-file-relations b) "theme")) (book-file-date1904? b) (map car all) (map cdr all)))
+  (define with (with-drawings (book-file-file b) (picture-reader bytes (book-file-file b)) (office-tree (book-file-file b) (relation-target (book-file-relations b) "theme")) (book-file-date1904? b) (map car all) (map cdr all)))
   (for/list ([t (in-list (map car all))] [s (in-list with)] #:when (tab-shown? t))
     (if (for*/or ([l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?))
         (struct-copy sheet s [notes (append (sheet-notes s) (list unknown-words))])
         s)))
 (define unknown-words "Rackmac cannot work out the formulas that show ?. Excel does when it opens the file.")
 
-;; ---- charts -----------------------------------------------------------------------------------------
+;; ---- charts and pictures ----------------------------------------------------------------------------
 
-(define max-charts 200)      ; of a sheet
+(define-values (max-charts max-pictures) (values 200 200))      ; of a sheet
 
-;; The sheets with the charts that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
-(define (with-charts p theme-tree date1904? tabs sheets)
+;; The sheets with the charts and pictures that lie on them. After the sheets, since a file may have a chart without the values that it shows: they are in the cells.
+(define (with-drawings p picture-at theme-tree date1904? tabs sheets)
   (define colors (palette (read-theme theme-tree) (read-color-map #f) #f))
   (define values-at (values-in sheets))
   (for/list ([s (in-list sheets)] [t (in-list tabs)])
     (with-handlers ([exn:fail? (lambda (e)
-                                (log-warning "rackmac: the charts of a sheet were not read: ~a" (exn-message e))
+                                (log-warning "rackmac: what lies on a sheet was not read: ~a" (exn-message e))
                                 (struct-copy sheet s [notes (append (sheet-notes s) '("Charts and pictures on this sheet cannot be shown."))]))])
       (define path (and (tab-path t) (relation-target (office-relations p (tab-path t)) "drawing")))
       (define tree (office-tree p path))
@@ -171,15 +172,21 @@
         [(not tree) (if (eq? (tab-kind t) 'chart) (struct-copy sheet s [notes '("The chart of this sheet is missing from the file.")]) s)]
         [else
          (define relations (office-relations p path))
-         (define-values (charts others?)
-           (for*/fold ([charts '()] [others? #f]) ([(anchor i) (in-indexed (x-elements tree))] [all (in-value (drawn-in anchor))] [e (in-list all)])
+         (define-values (charts pictures others?)
+           (for*/fold ([charts '()] [pictures '()] [others? #f]) ([(anchor i) (in-indexed (x-elements tree))] [all (in-value (drawn-in anchor))] [e (in-list all)])
              (define data (and (string=? (local-name e) "graphicFrame") (first-named (first-named e "graphic") "graphicData")))
              (define c (and data (< (length charts) max-charts) (chart-in-frame p data relations colors #:values-at values-at #:date1904? date1904?)))
-             (if c (values (cons (place-chart s anchor c (and (null? (cdr all)) i)) charts) others?) (values charts #t))))
+             (define its (and (string=? (local-name e) "pic") (< (length pictures) max-pictures) (picture-in e relations picture-at)))
+             (cond [c (values (cons (place-chart s anchor c (and (null? (cdr all)) i)) charts) pictures others?)]
+                   [its (define placed (place-picture s anchor e (car its) (cdr its))) (values charts (if placed (cons placed pictures) pictures) others?)]
+                   [else (values charts pictures #t)])))
          (struct-copy sheet s
                       [charts (sort (reverse charts) (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b))
                                                                        (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))]
-                      [notes (append (sheet-notes s) (if others? '("Pictures and shapes on this sheet are not shown. They stay in the file.") '()))])]))))
+                      [pictures (sort (remove-duplicates (reverse pictures))       ; some files have one twice at the same place
+                                      (lambda (a b) (or (< (placed-picture-row a) (placed-picture-row b))
+                                                        (and (= (placed-picture-row a) (placed-picture-row b)) (< (placed-picture-column a) (placed-picture-column b))))))]
+                      [notes (append (sheet-notes s) (if others? '("Shapes on this sheet are not shown. They stay in the file.") '()))])]))))
 
 ;; The frames and shapes that an anchor has, those in groups too. Of what is there for newer programs and again for older ones, the chart is the first.
 (define (drawn-in e)
@@ -191,6 +198,20 @@
                [else '()]))))
 
 (define (place-chart s anchor c id)
+  (define-values (row column width height) (place-of-anchor s anchor))
+  (define (held v usual) (if (and v (> v 40)) (whole-pixels v) usual))
+  (placed-chart c row column (held width 480) (held height 288) id))
+;; A picture says its own size, which is not Rackmac's cells'. #f for one without width or height, as is left where columns were deleted: nobody sees it.
+(define (place-picture s anchor e picture words)
+  (define-values (row column width height) (place-of-anchor s anchor))
+  (define own (first-named (first-named (first-named e "spPr") "xfrm") "ext"))
+  (define (size name otherwise) (let ([v (and own (emu own name))]) (if (and v (positive? v)) (whole-pixels (* 4/3 v)) (if (and otherwise (positive? otherwise)) (whole-pixels otherwise) 100))))
+  (define (nothing? name otherwise) (and own (eqv? (emu own name) 0) (or (not otherwise) (zero? otherwise))))
+  (and (not (nothing? 'cx width)) (not (nothing? 'cy height))
+       (placed-picture picture words row column (size 'cx width) (size 'cy height))))
+(define (whole-pixels v) (inexact->exact (round (max 8 (min v 4000)))))
+;; The row and column that it begins in, and its width and height in pixels, each #f when they are not said.
+(define (place-of-anchor s anchor)
   (define (index e name) (let* ([k (and e (first-named e name))] [n (and k (read-number (string-trim (x-text k))))]) (if (exact-nonnegative-integer? n) n 0)))
   (define-values (from to) (values (first-named anchor "from") (first-named anchor "to")))
   (define (place e name hidden) (visible-index hidden (index e name)))
@@ -199,10 +220,9 @@
   (define (span first name hidden sizes usual) (for/sum ([i (in-range first (min (place to name hidden) (+ first 200)))]) (hash-ref sizes i usual)))
   (define size (first-named anchor "ext"))
   (define (said name) (let ([v (and size (emu size name))]) (and v (* 4/3 v))))
-  (define (held v usual) (inexact->exact (round (if (and v (> v 40)) (min v 4000) usual))))
-  (placed-chart c row column
-                (held (if to (span column "col" (sheet-hidden-columns s) (sheet-widths s) (sheet-width s)) (said 'cx)) 480)
-                (held (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy)) 288) id))
+  (values row column
+          (if to (span column "col" (sheet-hidden-columns s) (sheet-widths s) (sheet-width s)) (said 'cx))
+          (if to (span row "row" (sheet-hidden-rows s) (sheet-heights s) (sheet-height s)) (said 'cy))))
 
 ;; What cells hold, by a reference as Sheet1!$B$2:$B$7 or 'My sheet'!$A$1; #f for one that is not such a part of a row or a column. Hidden ones are left
 ;; out, as Excel does.
