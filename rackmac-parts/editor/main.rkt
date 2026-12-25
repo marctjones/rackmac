@@ -1,10 +1,13 @@
 #lang rackmac/part
 ;; Rackmac's editor: a text in a pane, and Find in it. The document is not here: the view shows what the pane's signals say, and what
 ;; a person does goes back through the pane (rackmac/shell).
-(require rackmac/elements rackmac/editor rackmac/shell rackmac/text)
+(require rackmac/elements rackmac/editor rackmac/shell rackmac/text racket/list)
 (provide start)
 
 (define (start _grants)
+  (register! 'setting 'find.patterns (make-setting-spec 'find.patterns boolean? #f #:doc "Whether Find can look for a pattern (a regular expression)." #:scopes '(everywhere)))
+  (register! 'settings-item 'find.patterns
+             (settings-item "Patterns in Find" "Find gets a box for patterns, also called regular expressions, such as \\d+ for any number." "Text" 40 'switch))
   (provide-service! 'editor (lambda (p) (element-view "Document" (lambda () (editor p)))))
   (add-command! 'find-in-text "&Find and Replace\u2026" "Looks for words in the text, and replaces them." "Mod+F" finder-show!)
   (add-command! 'find-next "Find &Next" "Goes to the next place with what was looked for." "Mod+G" finder-next!)
@@ -14,7 +17,8 @@
 (define (add-command! name title help chord its-procedure)
   (define (run ctx)
     (define view (context-view ctx))
-    (call-soon (lambda () (let ([f (hash-ref finders view #f)]) (when f ((its-procedure f)))))))
+    (define patterns? (context-setting ctx 'find.patterns))
+    (call-soon (lambda () (let ([f (hash-ref finders view #f)]) (when f ((finder-offer-patterns! f) patterns?) ((its-procedure f)))))))
   (register! 'command name (make-command name run #:title title #:help help))
   (register! 'key-binding (key-chord chord) (invocation-template name '())))
 
@@ -40,13 +44,14 @@
 (define (editor p)
   (define finding? (signal #f))
   (define search (signal (text-search "")))
+  (define marks (signal no-marks #:equal? eq?))      ; a signal: the finder's marks, once there is one
   (define forget-scroll! void)
   (define view
     (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (keymap-of p)
                #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:pages (pane-pages p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))
-                                         (if (signal-ref finding?) (append its (list (search-source (signal-ref search)))) its)))
+                                         (if (signal-ref finding?) (append its (list (signal-ref (signal-ref marks)))) its)))
                #:on-change (lambda (_state edit) ((pane-edit! p) (changes-replacements (transaction-changes edit))))
                #:on-selection (lambda (_from _to) ((pane-selected! p) (selected view)))
                #:on-scroll (lambda (position)
@@ -60,26 +65,40 @@
   (while-attached! view (lambda () (signal-observe! (pane-selection p) select!)))
   ((pane-attach! p) view)
   (define find (make-finder p view finding? search))
+  (signal-set! marks (finder-marks find))
   (define whole (column #:grow 1 #:align 'stretch (finder-bar find) view))
   (while-attached! whole
     (lambda ()
       (set! finders (hash-set finders (pane-view p) find))
-      (lambda () (when (eq? (hash-ref finders (pane-view p) #f) find) (set! finders (hash-remove finders (pane-view p)))))))
+      (define stop-following (signal-observe! (pane-text p) (finder-text-changed! find)))
+      (lambda ()
+        (stop-following)
+        ((finder-end! find))
+        (when (eq? (hash-ref finders (pane-view p) #f) find) (set! finders (hash-remove finders (pane-view p)))))))
   whole)
 (define (selected view) (text-view-state-selection (text-view-state-of view)))
+
+;; Before there is a finder.
+(define no-marks (signal empty-decoration-set))
 
 ;; ---- Find -------------------------------------------------------------------------------------------
 
 ;; Of a view that is in the window: its bar, and what the three commands do there.
-(struct finder (bar show! next! previous!))
+(struct finder (bar marks text-changed! offer-patterns! show! next! previous! end!))
 (define finders (hash))   ; the view's name -> its finder; only the window's thread changes it
+
+;; search: a text-search. with: what replaces it. hits: every place of it in the text.
+(struct looked-for (search text with hits))
 
 (define longest-taken 200)   ; characters of a selection that Find starts with
 
 (define (make-finder p view finding? search)
   (define query (signal ""))
   (define replacement (signal ""))
-  (define case? (signal #f))
+  (define-values (case? whole? pattern?) (values (signal #f) (signal #f) (signal #f)))
+  (define patterns? (signal #f))   ; whether the box for them is there
+  (define looked (signal #f #:equal? eq?))     ; the last looked-for
+  (define looking? (signal #f))
   (define said (signal ""))        ; what came of the last thing done
   (define searching? (signal-map (lambda (q) (not (string=? q ""))) query))
   (define (text-now) (editor-state-text (signal-peek (pane-text p))))
@@ -87,39 +106,95 @@
   (define (look-for! q)
     (with-transaction
       (signal-set! query q)
-      (signal-set! search (text-search q #:case? (signal-peek case?)))
+      (signal-set! search (text-search q #:case? (signal-peek case?) #:whole-word? (signal-peek whole?) #:regexp? (signal-peek pattern?)))
       (signal-set! said "")))
 
-  (define (go-to! match)
-    (define s (signal-peek search))
-    (define all (text-now))
-    (signal-set! said (cond [match (format "~a of ~a" (search-count s all #:to (cdr match)) (search-count s all))]
-                            [(signal-peek searching?) "No match"]
-                            [else ""]))
-    (when match (text-view-select! view (car match) (cdr match))))
-  (define (next-from! place) (go-to! (search-next (signal-peek search) (text-now) place)))
+  (define (set-option! option on?)
+    (signal-set! option on?)
+    (look-for! (signal-peek query)))
+  (define (offer-patterns! on?)
+    (unless (eq? on? (signal-peek patterns?))
+      (signal-set! patterns? on?)
+      (unless on? (set-option! pattern? #f))))
+  (define (nothing-found) (if (search-error (signal-peek search)) "This pattern is not finished, or has a mistake" "No match"))
+
+  ;; What is looked for is found all at once, and a pattern by a task, since it can take longer than anybody waits. k: is given the places, each
+  ;; (list from to words), with the words that Replace puts there; at once, unless it is a pattern that was not looked for in this text yet.
+  (define end-search! void)
+  (define (stop-looking!)
+    (end-search!)
+    (set! end-search! void)
+    (signal-set! looking? #f))
+  (define (look! k)
+    (define-values (s t with) (values (signal-peek search) (text-now) (signal-peek replacement)))
+    (define had (signal-peek looked))
+    (define (keep! hits)
+      (signal-set! looked (looked-for s t with hits))
+      (k hits))
+    (stop-looking!)
+    (cond
+      [(and had (eq? (looked-for-search had) s) (eq? (looked-for-text had) t) (string=? (looked-for-with had) with)) (k (looked-for-hits had))]
+      [(signal-peek pattern?)
+       (signal-set! looking? #t)
+       (set! end-search!
+             ((pane-find-apart! p) s t with
+              (lambda (answer)
+                (signal-set! looking? #f)
+                (cond [(eq? answer 'stopped) (signal-set! said "Stopped")]
+                      [(eq? answer 'late) (signal-set! said "This pattern takes too long here")]
+                      [(eq? t (text-now)) (keep! answer)]
+                      [else (look! k)]))))]        ; the text changed meanwhile
+      [else (keep! (search-replacements s t with))]))
+  ;; A pattern's marks are from what was found, and go with the text they were found in.
+  (define marks
+    (computed (lambda ()
+                (define had (signal-ref looked))
+                (cond [(not (signal-ref pattern?)) (search-source (signal-ref search))]
+                      [(and had (eq? (looked-for-search had) (signal-ref search)) (eq? (looked-for-text had) (editor-state-text (signal-ref (pane-text p)))))
+                       (decoration-set (for/list ([h (in-list (looked-for-hits had))]) (style-range (first h) (second h) 'match #:priority 1)))]
+                      [else empty-decoration-set]))))
+  ;; So they are looked for again once the text stays as it is for a moment.
+  (define forget-change! void)
+  (define (text-changed! _state)
+    (forget-change!)
+    (when (and (signal-peek finding?) (signal-peek pattern?) (signal-peek searching?) (not (signal-peek looking?)))
+      (set! forget-change! (call-after 300 (lambda () (when (and (signal-peek finding?) (not (signal-peek looking?))) (look! void)))))))
+
+  ;; choose: is given the places, and says which of them to select.
+  (define (go-to! choose)
+    (look! (lambda (hits)
+             (define hit (and (pair? hits) (choose hits)))
+             (signal-set! said (cond [hit (format "~a of ~a" (add1 (index-of hits hit eq?)) (length hits))]
+                                     [(signal-peek searching?) (nothing-found)]
+                                     [else ""]))
+             (when hit (text-view-select! view (first hit) (second hit))))))
+  (define (next-from! place) (go-to! (lambda (hits) (or (findf (lambda (h) (>= (first h) place)) hits) (first hits)))))
   (define (next!) (if (signal-peek searching?) (next-from! (sel-range-to (chosen))) (show!)))
   (define (previous!)
-    (if (signal-peek searching?) (go-to! (search-previous (signal-peek search) (text-now) (sel-range-from (chosen)))) (show!)))
+    (define place (sel-range-from (chosen)))
+    (if (signal-peek searching?) (go-to! (lambda (hits) (or (findf (lambda (h) (<= (second h) place)) (reverse hits)) (last hits)))) (show!)))
   ;; As it is typed, the first match from where the selection starts.
   (define (typed! q)
     (look-for! q)
     (next-from! (sel-range-from (chosen))))
 
   (define (replace!)
-    (define at (chosen))
-    (define-values (from to) (values (sel-range-from at) (sel-range-to at)))
-    (define change
-      (and (search-match? (signal-peek search) (text-now) from to)
-           (search-replacements (signal-peek search) (text-now) (signal-peek replacement) #:from from #:to to)))
-    (cond [(pair? change)
-           ((pane-replace! p) change)
-           (next-from! (+ from (string-length (caddr (car change)))))]
-          [else (next!)]))
+    (look! (lambda (hits)
+             (define-values (from to) (values (sel-range-from (chosen)) (sel-range-to (chosen))))
+             (define hit (findf (lambda (h) (and (= (first h) from) (= (second h) to))) hits))
+             (cond [hit ((pane-replace! p) (list hit))
+                        (next-from! (+ from (string-length (third hit))))]
+                   [else (next!)]))))
   (define (replace-all!)
-    (define changes (search-replacements (signal-peek search) (text-now) (signal-peek replacement)))
-    (when (pair? changes) ((pane-replace! p) changes))
-    (signal-set! said (if (null? changes) "No match" (format "~a replaced" (length changes)))))
+    (look! (lambda (hits)
+             (when (pair? hits) ((pane-replace! p) hits))
+             (signal-set! said (if (null? hits) (nothing-found) (format "~a replaced" (length hits)))))))
+
+  (define (list-all!)
+    (look! (lambda (hits)
+             (if (null? hits)
+                 (signal-set! said (nothing-found))
+                 ((pane-list! p) (signal-peek query) (for/list ([h (in-list hits)]) (cons (first h) (second h))))))))
 
   (define (show!)
     (define at (chosen))
@@ -131,6 +206,7 @@
     (focus! field)
     (text-field-select-all! field))
   (define (hide!)
+    (stop-looking!)
     (signal-set! finding? #f)
     (focus! view))
 
@@ -144,14 +220,20 @@
             ;; rows that go on below, since a pane may be narrow
             (wrap-row #:gap 6
                       field
-                      (button "Previous" #:enabled? searching? #:action previous!)
-                      (button "Next" #:enabled? searching? #:action next!)
+                      (icon-button 'chevron-up #:name "Previous" #:enabled? searching? #:action previous!)
+                      (icon-button 'chevron-down #:name "Next" #:enabled? searching? #:action next!)
                       (checkbox "Match case" #:checked? case?
-                                #:on-change (lambda (on?) (signal-set! case? on?) (look-for! (signal-peek query))))
+                                #:on-change (lambda (on?) (set-option! case? on?)))
+                      (checkbox "Whole words" #:checked? whole? #:on-change (lambda (on?) (set-option! whole? on?)))
+                      (checkbox "Pattern" #:checked? pattern? #:visible? patterns? #:on-change (lambda (on?) (set-option! pattern? on?))
+                                #:tooltip "\\d+ is any number, ^To: a line that starts with To:, and (cat|dog) either word. In the replacement, \\1 is what the first ( ) found.")
+                      (button "List All" #:enabled? searching? #:action list-all!)
                       (text said #:live 'polite)
+                      (button "Stop" #:visible? looking? #:action (lambda () (stop-looking!) (signal-set! said "Stopped")))
                       (icon-button 'dismiss #:name "Close Find" #:action hide!))
             (wrap-row #:gap 6 #:visible? (signal-map not (pane-read-only? p))
                       with-field
                       (button "Replace" #:enabled? searching? #:action replace!)
-                      (button "Replace All" #:enabled? searching? #:action replace-all!))))
-  (finder bar show! next! previous!))
+                      ;; short, so that the bar fits a small window
+                      (button "All" #:name "Replace All" #:tooltip "Replace All" #:enabled? searching? #:action replace-all!))))
+  (finder bar marks text-changed! offer-patterns! show! next! previous! stop-looking!))

@@ -3,7 +3,7 @@
 ;; says it of itself ('word-page-before), a page break stands in the text as a letter, or a section ends that the next one follows on a new page. So it is never
 ;; said by hand, but follows from these: for all of a document when it is read, and after a change for the lines round what changed.
 ;;
-;; A page starts between two lines only. A page break with words at both sides of it in one line is shown and starts none (rackmac #993).
+;; A page starts between two lines only. A page break with words at both sides of it in one line is shown and starts none (rackmac #1025).
 (require racket/list rackmac/text)
 (provide with-page-starts with-its-page-starts)
 

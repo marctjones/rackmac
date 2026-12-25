@@ -65,6 +65,20 @@
                 (string-replace (string-replace note "bbbb cccc" "bbbb\ncccc") "eeee ffff" "eeee\nffff"))
   (check-exn #rx"10 to 1000 letters" (lambda () (after 'wrap-lines "aa" '(0 0) 3))))
 
+(test-case "lines that are there twice, that have some words, and numbers before them (#897)"
+  (check-equal? (after 'remove-duplicate-lines "b\na\n\nb\n\na\nc\nb" '(0 0)) "b\na\n\n\nc")
+  (check-equal? (after 'remove-duplicate-lines "a\na\na\n" "a\na\n") "a\na\n" "only what is selected")
+  (check-equal? (after 'keep-lines-with "Tea\nwater\ngreen tea\n" '(0 0) "tea") "Tea\ngreen tea\n")
+  (run! view 'undo)
+  (check-equal? (text-in view) "Tea\nwater\ngreen tea\n" "one step")
+  (check-equal? (again 'remove-lines-with '(0 0) "TEA") "water\n")
+  (check-equal? (after 'remove-lines-with "a x\nb x" '(0 0) "x") "")
+  (check-equal? (after 'remove-lines-with "a\nb x\nc x" '(0 0) "x") "a")
+  (check-exn #rx"No line has" (lambda () (after 'keep-lines-with "a\nb" '(0 0) "x")))
+  (check-equal? (text-in view) "a\nb")
+  (check-equal? (after 'number-lines "one\n\ntwo\nthree" "one\n\ntwo\n" 9) "9. one\n\n10. two\nthree")
+  (check-exn #rx"Select the lines" (lambda () (after 'number-lines "a" '(0 0) 1))))
+
 (test-case "swapping"
   (check-equal? (after 'swap-words "one, two three" '(4 4)) "two, one three")
   (check-equal? (after 'swap-words "one two" '(1 1)) "two one")

@@ -55,7 +55,7 @@
   [struct page-edge ([side (or/c 'header 'footer)] [on (or/c 'default 'first 'even)] [lines (listof (list/c zone/c zone/c zone/c))])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [pages any/c] [read-only? any/c]
-     [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
+     [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [find-apart! procedure?] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [counted! (-> exact-positive-integer? any)] [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
@@ -198,7 +198,8 @@
 ;;
 ;; view: its name, which a command finds as context-view. The next eight are signals: text, an editor state without a history; selection, or #f;
 ;; decorations, a list; font; wrap?; line-spacing; pages, a page-setup (rackmac/editor) or #f; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
-;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
+;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. find-apart!: looks for a
+;; pattern without holding the window up (pattern-search.rkt). list!: what was looked for, and the places that have it, to be listed in a panel. selected!: a selection.
 ;; scrolled!: a place. counted!: how many pages there are. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
 ;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
@@ -207,7 +208,7 @@
 (struct paper-look (width height margins line-spacing first-number first-page? even-pages? edges note) #:transparent)
 ;; A header or a footer. on: which pages it is on, 'default for all the others. lines: of each what stands at the left, in the middle and at the right.
 (struct page-edge (side on lines) #:transparent)
-(struct pane (view text selection decorations font wrap? line-spacing pages read-only? scroll edit! replace! selected! scrolled! counted! zoom! attach! key-did!))
+(struct pane (view text selection decorations font wrap? line-spacing pages read-only? scroll edit! replace! find-apart! list! selected! scrolled! counted! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy

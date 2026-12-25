@@ -21,6 +21,7 @@
 (provide open-link (struct-out document-link)
          (contract-out
           [follow-click! (-> view-id? exact-nonnegative-integer? any)]       ; the link at this place was clicked
+          [follow-target! (-> view-id? document-link? void?)]                ; for a view that finds its links itself; a click only
           [link-in-view (-> workspace? view-id? exact-nonnegative-integer? (or/c #f document-link?))]
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))

@@ -44,7 +44,7 @@ Then open `../rackmac-guide/parts.html`. `rackmac.html` beside it is the guide t
 | `rackmac-elements` | What parts draw with |
 | `rackmac-kernel` | Names, commands, grants, loading parts, Stop |
 | `rally` | The toolkit, a repository of its own |
-| `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens` | File formats, for any Racket program |
+| `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-pdf`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens` | File formats, for any Racket program |
 | `docs` | The guides, the design and Marc's decisions |
 
 The old core (`rackmac`, `main.rkt`, most of `tests` and `tools`) is frozen and does not compile here. It runs from the tag `old-core`, whose README describes it:

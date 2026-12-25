@@ -11,7 +11,7 @@
                        #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
 
 (require "isolated.rkt" 'stand-in "support.rkt" rackunit (only-in "../../rally/rally/platform/files.rkt" file-change) racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants) (only-in "../../rackmac-markdown/outline.rkt" date-add-months) (only-in "../date-words.rkt" today)
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (rename-in (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!) [find find-in])
          "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../kinds/markdown-view.rkt" "../kinds/markdown-view-commands.rkt" "../window.rkt" "../workspace.rkt")
@@ -85,6 +85,33 @@
   (void (run! #f 'open-views-note))
   (turns)
   (check-equal? (file->string path) "mine\n")
+  (close-all!))
+
+(test-case "a calendar has its month, and a timeline its bars"
+  (define day (today))
+  (define month (substring day 0 7))
+  (define next (date-add-months (string-append month "-01") 1))
+  (void (write! "Plan.md" (string-append (apply string-append (for/list ([i 6]) (format "- [ ] Item ~a due ~a at 0~a:00 #plan\n" i day (- 9 i)))) (format "- [ ] Later start ~a due ~a #plan\n- [ ] Some day #plan\n" day next))))
+  (tell-of-changes! (list (file-change 'added (build-path notes "Plan.md") 'file)))
+  (define (there? name) (pair? (find-all shell #:role 'link #:name name)))
+  (define (bar-of? name) (pair? (find-all shell #:role 'button #:name name)))
+  (void (open-file! (put! "Cal.md" (note "tasks where #plan" "show as calendar"))))
+  (until "the month" (lambda () (frame!) (there? "04:00 Item 5")))
+  (check-true (there? "06:00 Item 3"))
+  (check-false (there? "07:00 Item 2"))
+  (check-false (there? "Later"))
+  (click! (find-in shell #:role 'link #:name "3 more")) (frame!)
+  (check-true (there? "09:00 Item 0"))
+  (click! (find-in shell #:role 'button #:name "Next Month")) (frame!)
+  (check-true (there? "Later"))
+  (check-false (there? "09:00 Item 0"))
+  (click! (find-in shell #:role 'button #:name "Previous Month")) (frame!)
+  (check-true (there? "04:00 Item 5"))
+  (close-all!)
+  (void (open-file! (put! "Line.md" (note "tasks where #plan" "show as timeline"))))
+  (until "the line" (lambda () (frame!) (bar-of? "Later")))
+  (check-true (bar-of? "Item 0"))
+  (check-false (bar-of? "Some day"))
   (close-all!))
 
 (test-case "Change beside a view is for that view, also when it is not the first"
