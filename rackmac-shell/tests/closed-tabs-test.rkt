@@ -1,0 +1,76 @@
+#lang racket/base
+;; Reopen Closed Tab (rackmac #941): the file, its place among the tabs and the caret come back, and what is gone is passed over.
+(require "isolated.rkt" "support.rkt" rackunit racket/file
+         (only-in "../../rally/rally/main.rkt" dock-apply dock-move-tab-edit dock-node-at dock-split-edit dock-tabs-panes document-set-close!)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-single)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../window.rkt" "../workspace.rkt")
+
+(start-shell!)
+(void (open-shell!))
+(turns)
+(define (opened name [text name]) (open-file! (put! name text)))
+(define (close! view [answer "Don\u2019t Save"]) (answering answer (document-set-close! files view)))
+(define (reopen!) (begin0 (run! #f 'reopen-closed-tab) (turns)))
+(define (tabs [path '(center)]) (for/list ([v (in-list (dock-tabs-panes (dock-node-at (shown-layout (current-workspace)) path)))]) (and (view-of (current-workspace) v) (text-in v))))
+(define (chosen view) (let ([r (selection-main (view-state-selection (view-of (current-workspace) view)))]) (list (sel-range-from r) (sel-range-to r))))
+(define (front) (active-view (current-workspace)))
+
+(test-case "nothing was closed yet"
+  (check-equal? (reopen!) 'not-applicable))
+
+(test-case "the tabs come back in the order they went, each to its place, with what was chosen in it"
+  (define-values (a b c) (values (opened "a" "text a") (opened "b" "text b") (opened "c" "text c")))
+  (update-view! b #:selection (selection-single 1 3))
+  (close! b)
+  (close! a)
+  (check-equal? (tabs) '("text c"))
+  (check-equal? (reopen!) 'done)
+  (check-equal? (tabs) '("text a" "text c"))
+  (check-equal? (text-in (front)) "text a")
+  (reopen!)
+  (check-equal? (tabs) '("text a" "text b" "text c"))
+  (check-equal? (chosen (front)) '(1 3))
+  (check-equal? (reopen!) 'not-applicable)
+  (close-all!))
+
+(test-case "it is the file that comes back, as it is now; a place that it no longer has is not looked for"
+  (define a (opened "a" "a long text"))
+  (update-view! a #:selection (selection-single 8 11))
+  (type! a "never saved ")
+  (close! a)
+  (put! "a" "short")
+  (reopen!)
+  (check-equal? (list (text-in (front)) (chosen (front)) (unsaved? (front))) '("short" (0 0) #f))
+  (close-all!))
+
+(test-case "a file that is gone or is open again is passed over, and one without a file is not remembered"
+  (define-values (a b c) (values (opened "a") (opened "b") (opened "c")))
+  (for-each close! (list a b c))
+  (delete-file (file "c"))
+  (void (open-file! (file "b")))
+  (define new (new-file!))
+  (type! new "words")
+  (close! new)
+  (reopen!)
+  (check-equal? (tabs) '("a" "b"))
+  (close-all!)
+  (for ([name '("a" "b")]) (delete-file (file name)))
+  (check-equal? (reopen!) 'done)
+  (check-true (and (member "There is no closed tab whose file is still there." (messages)) #t))
+  (check-equal? (reopen!) 'not-applicable))
+
+(test-case "a tab goes back to its side of a split, and to the first tabs when the split is gone"
+  (define-values (a b c d) (values (opened "a") (opened "b") (opened "c") (opened "d")))
+  (define (split! view path edge) (change-workspace! (layout-change (dock-apply (shown-layout (current-workspace)) (dock-split-edit view path edge)))))
+  (split! c '(center) 'end)
+  (change-workspace! (layout-change (dock-apply (shown-layout (current-workspace)) (dock-move-tab-edit d '(center 1) 0))))
+  (check-equal? (list (tabs '(center 0)) (tabs '(center 1))) '(("a" "b") ("d" "c")))
+  (close! d)
+  (reopen!)
+  (check-equal? (list (tabs '(center 0)) (tabs '(center 1))) '(("a" "b") ("d" "c")))
+  (close! c)
+  (close! (front))
+  (check-equal? (tabs) '("a" "b"))
+  (reopen!)
+  (check-equal? (length (tabs)) 3)
+  (close-all!))

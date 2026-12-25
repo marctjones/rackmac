@@ -44,13 +44,13 @@
 ;; ---- the person -------------------------------------------------------------------------------------
 
 (define (turns [n 12]) (for ([_ (in-range n)]) (run-host-step!)))
-;; Turns the loop until ok? gives something, which it returns, and has the window show what is there then: a command may have made it since the
+;; Turns the loop until ok? gives something, which it returns after some more turns: a command may have made it since the
 ;; window's last turn, and Save writes what the window shows. The minute is for a machine that hangs, not a limit on speed.
 (define (until what ok?)
   (define end (+ (current-inexact-monotonic-milliseconds) 60000))
   (let loop ()
     (run-host-step! #:timeout 0.01)
-    (cond [(ok?) => (lambda (it) (show-latest!) it)]
+    (cond [(ok?) => (lambda (it) (turns) it)]
           [(> (current-inexact-monotonic-milliseconds) end) (fail (format "waited in vain for ~a" what))]
           [else (loop)])))
 

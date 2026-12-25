@@ -67,9 +67,12 @@
 ;; ---- what is kept ---------------------------------------------------------------------------------
 
 ;; table: the documents service's, up to which the workspace has followed. queues: document -> what waits for its turn there, if something does.
+;; runs: document -> the run that changed it last, and where the carets were before (begun).
 ;; since: document -> what changed in the text that a person sees there since the window last showed it, newest first, or #f when that is not known.
-(struct kept (table workspace queues since) #:authentic)
-(define the-kept (box (kept (open-documents) empty-workspace (hasheqv) (hasheqv))))
+(struct kept (table workspace queues since runs) #:authentic)
+;; version: of the run's first commit. value: the document before it. selections: view -> selection, of those that the person has not moved since.
+(struct begun (run version value selections) #:authentic)
+(define the-kept (box (kept (open-documents) empty-workspace (hasheqv) (hasheqv) (hasheqv))))
 
 ;; f: from what is kept, which has followed the documents, to what is to be. It runs again when another change came first. Every workspace that differs
 ;; has a number of its own.
@@ -99,7 +102,7 @@
       (for/fold ([k (struct-copy kept k [table table])]) ([(number r) (in-hash (workspace-documents (kept-workspace k)))])
         (define its (hash-ref table number #f))
         (cond [(not its)
-               (kept table ((close-change number) (kept-workspace k)) (hash-remove (kept-queues k) number) (hash-remove (kept-since k) number))]
+               (kept table ((close-change number) (kept-workspace k)) (hash-remove (kept-queues k) number) (hash-remove (kept-since k) number) (hash-remove (kept-runs k) number))]
               [(and (eq? (record-value its) (document-record-value r)) (= (record-version its) (document-record-version r))) k]
               [else (follow-document k r its)]))))
 
@@ -114,7 +117,7 @@
   (define with-its (struct-copy kept k [workspace (struct-copy workspace w [documents (hash-set (workspace-documents w) number record)])]))
   (if missed
       (for/fold ([k with-its]) ([c (in-list missed)])
-        (define moved (select-in k number (lambda (selection) (moved-selection selection c))))
+        (define moved (carets-back (select-in (run-begun k number c) number (lambda (selection) (moved-selection selection c))) number c))
         (define q (queue-of k number))
         (if (queue-empty? q)
             (seen-change moved number (list (commit-change c)))
@@ -130,6 +133,35 @@
                [workspace (struct-copy workspace w
                                        [views (for/hash ([(id v) (in-hash (workspace-views w))])
                                                 (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v))) v)))])]))
+
+;; A command that is stopped or fails is changed back, commit by commit. Once the document is what it was before the first, so are the carets that nobody
+;; moved meanwhile. What the command did to tabs, panels and messages stays.
+(define (takes-back c) (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)))   ; (cons run version), and nobody else's note counts
+(define (run-begun k number c)
+  (define known (hash-ref (kept-runs k) number #f))
+  (define run (commit-run c))
+  (if (or (not run) (takes-back c) (and known (eqv? run (begun-run known))))
+      k
+      (struct-copy kept k [runs (hash-set (kept-runs k) number
+                                          (begun run (commit-version c) (commit-before c)
+                                                 (for/hash ([(id v) (in-hash (workspace-views (kept-workspace k)))] #:when (= (view-state-ref v) number))
+                                                   (values id (view-state-selection v)))))])))
+(define (carets-back k number c)
+  (define its (takes-back c))
+  (define known (and its (hash-ref (kept-runs k) number #f)))
+  (if (and known (equal? its (cons (begun-run known) (begun-version known))) (same-value? (commit-after c) (begun-value known)))
+      (let ([w (kept-workspace k)])
+        (struct-copy kept k [runs (hash-remove (kept-runs k) number)]
+                     [workspace (struct-copy workspace w
+                                             [views (for/fold ([views (workspace-views w)]) ([(id selection) (in-hash (begun-selections known))])
+                                                      (define v (hash-ref views id #f))
+                                                      (if v (hash-set views id (with-view v #:selection selection)) views))])]))
+      k))
+(define (moved-by-the-person k number view)
+  (define known (hash-ref (kept-runs k) number #f))
+  (if known
+      (struct-copy kept k [runs (hash-set (kept-runs k) number (struct-copy begun known [selections (hash-remove (begun-selections known) view)]))])
+      k))
 
 ;; What was saved while it waited is in the document now, under a version of its own.
 (define (saved-as-made k number q c)
@@ -180,7 +212,7 @@
       [(null? log) (cond [(= (record-logged its) (record-version its)) 0] [else (or known (record-version its))])]
       [else
        (define c (first log))
-       (define takes (and (eq? (commit-by c) 'kernel) (hash-ref (commit-note c) 'takes-back #f)))   ; (cons run version), and nobody else's note counts
+       (define takes (takes-back c))
        (cond [takes (loop (rest log) (cons (cdr takes) taken))]
              [(or (eq? (purpose-of c) 'background) (memv (commit-version c) taken)) (loop (rest log) taken)]
              [(and saved (memq (purpose-of c) '(undo redo)) (same-value? (commit-after c) (value-at its saved))) saved]
@@ -437,7 +469,8 @@
      (define q (if (and now (not for-a-command?)) (queue-of k (view-state-ref now)) no-queue))
      (define here (and selection (queue-empty? q) selection))
      (define new (and now (with-view now #:selection (or here (view-state-selection now)) #:scroll (or scroll (view-state-scroll now)))))
-     (define updated (if (equal? new now) k (struct-copy kept k [workspace ((view-change view new) (kept-workspace k))])))
+     (define moved (if (and now selection (not (equal? selection (view-state-selection now)))) (moved-by-the-person k (view-state-ref now) view) k))
+     (define updated (if (equal? new now) moved (struct-copy kept moved [workspace ((view-change view new) (kept-workspace k))])))
      (if (and selection (not here))
          (struct-copy kept updated [queues (hash-set (kept-queues updated) (view-state-ref now) (queue-select q view selection))])
          updated)))

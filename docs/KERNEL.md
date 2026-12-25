@@ -1080,9 +1080,10 @@ Stop is a person's act to get control back. It always works.
   (`cell-fence!`), so that whoever read it before loses the swap.
 - The 250 ms are measured on the clock that setting the computer's time does not move.
 - **What the run changed in documents is taken back.** The loop asks `documents` to `take-back` the run, which commits the opposite of each of its changes, newest first. A run whose body
-  raises is taken back the same way. If the provider fails at this too, it is ended, and the shipped one takes the cell over and is asked again. Undo then passes over the
-  step, since nothing of it is left. The document is as it was, and counts as unmodified if it was. **Not put back:** what could be redone before the run, and what the command
-  did to tabs, carets and messages, which are the window's.
+  raises is taken back the same way. If the provider fails at this too, it is ended, and the shipped one takes the cell over and is asked again. The document is as it was, and counts as unmodified if it was. So is its
+  past: the history part keeps what it had before the run's first commit, and has it again once the document has the value of then, with what could be redone. The window does the same for the
+  carets in that document that the person has not moved since. When something else changed the document during the run, Undo passes over the step instead, since nothing of it is left. **Not put back:**
+  what the command did to tabs, panels and messages, which are the window's.
 - The reporter says what was stopped, and its owner.
 
 ### 10.4 Tasks, and what is derived from a document

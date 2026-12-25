@@ -9,8 +9,8 @@
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob
          (only-in "../rally/rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
-                  document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit
-                  dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
+                  document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit dock-find
+                  dock-first-group dock-insert dock-node-at dock-panes dock-tabs-panes dock-tabs? dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
@@ -38,6 +38,9 @@
   [source-or-page (-> workspace? view-id? (or/c #f 'page 'source))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
   [show-view! (-> view-id? any)]                              ; brings its tab to the front, with the focus
+  ;; Opens the file whose tab was closed last and that is still there, where the tab was, with the caret and the scroll it had. #f when there is none.
+  [reopen-closed! (-> (or/c #f view-id?))]
+  [closed-any? (-> boolean?)]
   [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
@@ -283,9 +286,13 @@
 ;; Brings the view's tab to the front, or gives it one, and the focus with it.
 (define (show-view! view)
   (define layout (shown-layout (current-workspace)))
+  (define was (tab-place))             ; of one that is opened again. Its tabs may be gone since, or fewer
+  (define there (and was (dock-node-at layout (car was))))
   (change-workspace!
    (layout-change
-    (cond [(not (memv view (dock-panes layout))) (dock-insert layout view (or (dock-first-group layout 'center) '(center)))]
+    (cond [(and (dock-tabs? there) (not (memv view (dock-panes layout))))
+           (dock-insert layout view (car was) #:index (min (cdr was) (length (dock-tabs-panes there))))]
+          [(not (memv view (dock-panes layout))) (dock-insert layout view (or (dock-first-group layout 'center) '(center)))]
           [(dock-selected? layout view) layout]
           [else (dock-apply layout (dock-select-edit view))]))
    (focus-change view)))
@@ -299,10 +306,41 @@
         (findf (lambda (v) (and (view-of w v) (dock-selected? layout v))) (dock-panes layout))
         (workspace-focus w)))
   (define number (document-record-ref (view-record w view)))
+  (remember-closed! w view)
   (hash-remove! copy-names view)
   (change-workspace! (layout-change layout) (close-change number) (focus-change next))
   (no-longer-only-to-read! number)
   (call-service 'documents 'close number))
+
+;; path: the file. state: the view's, with its caret and scroll. tab: (cons path index) in the layout, or #f.
+(struct closed (path state tab))
+(define closed-tabs '())             ; the newest first; only the window's thread changes it
+(define most-closed 25)
+(define tab-place (make-parameter #f))
+(define (closed-any?) (pair? closed-tabs))
+(define (remember-closed! w view)
+  (define path (document-record-source (view-record w view)))
+  (define layout (shown-layout w))
+  (define group (dock-find layout view))
+  (when path
+    (define others (filter (lambda (c) (not (equal? (closed-path c) path))) closed-tabs))
+    (define tab (and group (cons group (index-of (dock-tabs-panes (dock-node-at layout group)) view))))
+    (set! closed-tabs (cons (closed path (view-of w view) tab) (take others (min (sub1 most-closed) (length others)))))))
+(define (reopen-closed!)
+  (cond
+    [(null? closed-tabs) #f]
+    [else
+     (define c (first closed-tabs))
+     (set! closed-tabs (rest closed-tabs))
+     (define path (closed-path c))
+     (cond
+       [(or (not (file-exists? path)) (view-of-file path)) (reopen-closed!)]
+       [else
+        (define view (parameterize ([tab-place (closed-tab c)]) (open-file! path)))
+        (when view
+          (define value (document-record-value (view-record (current-workspace) view)))
+          (update-view! view #:selection (selection-for value (closed-state c)) #:scroll (view-state-scroll (closed-state c))))
+        view])]))
 
 ;; ---- the documents ----------------------------------------------------------------------------------
 

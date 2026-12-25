@@ -12,5 +12,6 @@
          (struct-out past))
 
 ;; What a history part keeps for each document. version: of the document, up to which it is recorded. group: what the last
-;; step is grouped by. last: the commit that made it (documents.rkt), which the next typing may join, or #f.
-(struct past (version history group last) #:authentic #:sealed)
+;; step is grouped by. last: the commit that made it (documents.rkt), which the next typing may join, or #f. before: what was kept before the
+;; run that committed last, for when that run is taken back, or #f.
+(struct past (version history group last before) #:authentic #:sealed)

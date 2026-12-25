@@ -243,7 +243,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Office words.** Document, tab, note, folder, cut, paste. Nothing named after Emacs, and no "buffer", "mode", "kill" or "yank" in a title, help or message. What a person adds is a *part*.
 - **Say what happened and what to do**, in a sentence, with the name of the file. No codes, no blame, no exclamation marks.
 - **Messages** go to the status line and stay in the Activity Log until Rackmac ends, newest first, each with its part, kind and time. A question that has to be answered before going on is a dialog. Its buttons say what they do ("Delete", "Cancel"), and what loses something is never the one that Return presses.
-- **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. Every command is one step of Undo.
+- **Nothing is lost quietly.** Unsaved work is kept as it is typed and offered back after a crash. A file that changed on disk is asked about. Every command is one step of Undo. One that fails or is stopped leaves the text, what is selected and what can be undone or redone as they were.
+- **Reopen Closed Tab (File, ⇧⌘T)** opens the file whose tab was closed last, where the tab was, with the caret and the scroll it had, and then the one before it. It is the file as it is now: what was not saved, and what Undo knew, is gone. It goes back as far as this start of Rackmac.
 - **Typing never waits.** What takes long is done beside it, and Stop ends it.
 - **Everything works from the keyboard**, with the focus seen by its shape and not only its colour.
 - **What Rackmac cannot show or edit in a file stays in it, and it says so** (owner, 2026-12-24).
@@ -264,7 +265,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Open Recent, Reopen Closed Tab, Import, Print, Word Count, Keyboard Shortcuts, About.
+- **More of the usual menus:** Import, Print, Word Count, Keyboard Shortcuts, About.
 - **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.

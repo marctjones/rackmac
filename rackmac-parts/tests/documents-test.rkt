@@ -168,3 +168,55 @@
   (check-true (> next d))
   (check-equal? (undo-steps next) '())
   (check-exn #rx"not open" (lambda () (insert! d 0 "b "))))
+
+;; ---- a run that is taken back ---------------------------------------------------------------------
+
+(define-command (edit-then-fail [edits value-type]) #:title "Fail" #:help "Makes each edit a change, then fails."
+  (for ([e (in-list edits)]) (insert! (context-document ctx) 0 e))
+  (error "on purpose"))
+(define-command (undo-then-fail) #:title "Fail" #:help "Undoes, then fails."
+  (undo! (context-document ctx))
+  (error "on purpose"))
+(define (fails! name d . arguments) (check-exn #rx"on purpose" (lambda () (run-command name (context-on d) #:arguments arguments))))
+
+(test-case "a command that fails leaves what could be undone and redone as it was"
+  (define d (open! "abc"))
+  (insert! d 0 "1")
+  (insert! d 0 "2")
+  (undo! d)
+  (fails! 'edit-then-fail d '("x" "y" "z"))
+  (check-equal? (text-now d) "1abc")
+  (check-equal? (length (undo-steps d)) 1 "nothing of the command is a step")
+  (redo! d)
+  (check-equal? (text-now d) "21abc")
+  (fails! 'undo-then-fail d)
+  (check-equal? (text-now d) "21abc")
+  (check-false (redo! d) "the undo that was taken back is no step to redo")
+  (undo! d)
+  (undo! d)
+  (check-equal? (text-now d) "abc"))
+
+(test-case "typing goes on in the same step after a command that failed"
+  (define d (open! ""))
+  (type-at! d 0 "a")
+  (fails! 'edit-then-fail d '("x"))
+  (type-at! d 1 "b")
+  (undo! d)
+  (check-equal? (text-now d) ""))
+
+(test-case "after runs that fail among edits, undos and redos, undo and redo are those of a document that never had them"
+  (check-property
+   (make-config #:tests 100)
+   (property ([ops (gen:list (gen:choice (gen:const 'undo) (gen:const 'redo) (gen:const 'fail) (gen:const 'fail-undoing) (gen:one-of '("a" "bc"))) #:max-length 14)])
+     (define-values (d plain) (values (open! "start") (open! "start")))
+     (for ([op (in-list ops)])
+       (case op
+         [(undo) (check-equal? (and (undo! d) #t) (and (undo! plain) #t))]
+         [(redo) (check-equal? (and (redo! d) #t) (and (redo! plain) #t))]
+         [(fail) (fails! 'edit-then-fail d '("x" "yy"))]
+         [(fail-undoing) (fails! 'undo-then-fail d)]
+         [else (insert! d 0 op) (insert! plain 0 op)])
+       (check-equal? (text-now d) (text-now plain))
+       (check-equal? (undo-steps d) (undo-steps plain)))
+     (close! d)
+     (close! plain))))

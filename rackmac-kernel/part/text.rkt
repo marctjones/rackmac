@@ -45,11 +45,21 @@
  text-table-cell-from text-table-cell-to text-table-cell-break text-table-cell-properties
  (contract-out
   [plain-data? (-> any/c boolean?)]
+  [same-value? (-> any/c any/c boolean?)]
   [make-document (->* (rope?) ((listof setting/c)) document?)]
   [text-change (->* (document? (listof edit/c)) (#:set (listof setting/c) #:remove (listof removal/c)) document-change?)]
   [document-difference (-> document? document? document-change?)]
   [document-change-edits (-> document-change? (listof edit/c))]
   [change-places (-> document-change? (listof (cons/c position/c position/c)))]))
+
+;; Whether two values of a document are the same content, also when it was changed and changed back.
+(define (same-value? a b)
+  (or (eq? a b)
+      (if (and (document? a) (document? b))
+          (and (= (rope-length (document-text a)) (rope-length (document-text b)))
+               (equal? (property-set->list (document-properties a)) (property-set->list (document-properties b)))
+               (equal? (rope->bytes (document-text a)) (rope->bytes (document-text b))))
+          (equal? a b))))
 
 (define (make-document text [settings '()])
   (rich-text text (for/fold ([ps empty-property-set]) ([s (in-list settings)]) (apply property-set-put ps s))))
