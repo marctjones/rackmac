@@ -287,5 +287,5 @@
         (define recent (count (lambda (d) (< (- now days-shown) (iso->number d) (add1 now))) days))
         (row #:gap 8 #:align 'center
              (column #:width title-width #:align 'stretch (first-cell r (row-words r)))
-             (row #:gap 2 (for/list ([d (in-range (- now days-shown -1) (add1 now))]) (time-bar #:width 8 #:color (if (member (number->iso d) days) 'accent 'border))))
+             (row #:gap 2 (for/list ([d (in-range (- now days-shown -1) (add1 now))]) (time-bar #:width 8 #:color (if (member (number->iso d) days) 'accent 'divider))))
              (text (format "~a in a row, ~a in 4 weeks" in-a-row recent) #:font 'caption #:foreground 'text-2)))))))
