@@ -13,7 +13,7 @@
 (define max-sheets 1000)
 (define max-merges 50000)
 (define max-text 1000000)            ; characters of one cell
-(define max-charts 200)
+(define-values (max-charts max-pictures) (values 200 200))
 (define many 1000)                   ; a cell or a row that is there so often is the look of all that is left, and no cells
 ;; As for a .xlsx file (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
 (define (width->pixels p) (max 16 (min 2000 (round (* 1.42 p)))))
@@ -93,9 +93,9 @@
 ;; ---- one pass over the file -------------------------------------------------------------------------
 
 ;; What a sheet is while it is read. lines: (cons row cells), the last first, with cells as sheet.rkt has them. heights: (list from to pixels). cut: the row
-;; where there were too many cells, or #f. charts: (list folder row column width height). rest: where rows are hidden down to the end, or #f.
+;; where there were too many cells, or #f. charts: (list folder row column width height), and pictures the same with a file. rest: where rows are hidden down to the end, or #f.
 (struct draft (name shown? [lines #:mutable] [widths #:mutable] [heights #:mutable] [row-looks #:mutable] [column-looks #:mutable] [hidden-rows #:mutable]
-                    [hidden-columns #:mutable] [merges #:mutable] [charts #:mutable] [notes #:mutable] [cut #:mutable] [rest #:mutable]))
+                    [hidden-columns #:mutable] [merges #:mutable] [charts #:mutable] [pictures #:mutable] [notes #:mutable] [cut #:mutable] [rest #:mutable]))
 
 (define (scan-sheets bs st looks most)
   (define sheets '())
@@ -111,6 +111,7 @@
   (define-values (cell-times covered? style value kind formula pieces characters paragraphs spans) (values 1 #f #f #f #f #f '() 0 0 #f))
   (define-values (in-cell? in-paragraph? skipped) (values #f #f 0))      ; skipped: how many elements deep in one that is not read
   (define frame #f)                  ; (list width height) of a frame in a cell or on the sheet
+  (define frame-shows? #f)           ; whether something of it is shown: what comes after that is there for programs that cannot show the first
 
   (define (note! words) (unless (member words (draft-notes d)) (set-draft-notes! d (cons words (draft-notes d)))))
   (define (times from to name most) (max 1 (count-of (attribute bs from to name) 1 most)))
@@ -126,7 +127,7 @@
   (define (open-sheet! from to)
     (define name (or (attribute bs from to #"table:name") "Sheet"))
     (define shown? (not (equal? (said (style-look st "table" (attribute bs from to #"table:style-name")) 'style:table-properties 'table:display) "false")))
-    (set! d (draft (string->immutable-string name) shown? '() (hasheqv) '() (hasheqv) (hasheqv) '() '() '() '() '() #f #f))
+    (set! d (draft (string->immutable-string name) shown? '() (hasheqv) '() (hasheqv) (hasheqv) '() '() '() '() '() '() #f #f))
     (set!-values (row column) (values 0 0))
     (set! merge-count 0)
     (set! column-defaults '())
@@ -234,7 +235,14 @@
 
   (define (skip!) (set! skipped 1))
   (define (frame-size from to) (list (points (attribute bs from to #"svg:width")) (points (attribute bs from to #"svg:height"))))
+  (define (open-frame! from to) (set! frame (frame-size from to)) (set! frame-shows? #f))
+  (define (open-image! from to)
+    (define file (regexp-replace #rx"^[.]/" (or (attribute bs from to #"xlink:href") "") ""))
+    (unless (or frame-shows? (string=? file "") (>= (length (draft-pictures d)) max-pictures))
+      (set! frame-shows? #t)
+      (set-draft-pictures! d (cons (list* file row column (or frame (list #f #f))) (draft-pictures d)))))
   (define (open-object! from to)
+    (set! frame-shows? #t)
     (define folder (attribute bs from to #"xlink:href"))
     (when (and folder (< (length (draft-charts d)) max-charts))
       (set-draft-charts! d (cons (list* (regexp-replace #rx"^[.]?/" folder "") row column (or frame (list #f #f))) (draft-charts d)))))
@@ -245,7 +253,8 @@
                  (set! skipped (add1 skipped))
                  (when d
                    (case name
-                     [(#"frame") (set! frame (frame-size from to))]
+                     [(#"frame") (open-frame! from to)]
+                     [(#"image") (open-image! from to)]
                      [(#"object") (open-object! from to)]))]
                 [(not d) (when (equal? name #"table") (open-sheet! from to))]
                 [in-cell?
@@ -257,7 +266,7 @@
                    [(#"a" #"span" #"ruby" #"ruby-base" #"sheet-name" #"date" #"time" #"title") (void)]
                    [(#"annotation") (note! "Comments on cells are not shown.") (skip!)]
                    [(#"detective") (skip!)]
-                   [(#"frame") (set! frame (frame-size from to)) (skip!)]
+                   [(#"frame") (open-frame! from to) (skip!)]
                    [(#"object") (skip!) (open-object! from to)]
                    [else (unless (member name '(#"ruby-text" #"cell-range-source")) (note! others)) (skip!)])]
                 [else
@@ -282,7 +291,7 @@
                    [else (void)])]))
             (lambda (from to raw?) (when (and in-paragraph? (zero? skipped)) (add-text! (text-between bs from to raw?)))))
   (reverse sheets))
-(define others "Pictures and shapes on this sheet are not shown. They stay in the file.")
+(define others "Shapes on this sheet are not shown. They stay in the file.")
 (define (finite v) (and v (< -1e300 v 1e300) v))
 (define (error-in words formula) (and formula (regexp-match? #px"^(?:#(?:N/A|DIV/0!|VALUE!|REF!|NAME[?]|NUM!|NULL!)|Err:[0-9]{3})$" words) (string->symbol words)))
 
@@ -306,22 +315,35 @@
   (define s
     (make-sheet (draft-name d) lines rows columns looks #:widths (by-column (draft-widths d)) #:heights heights #:width usual-width #:height usual
            #:row-looks (draft-row-looks d) #:column-looks (by-column (draft-column-looks d)) #:most-rows (max rows (or (draft-rest d) last-row)) #:most-columns last-column
-           #:frozen-rows (min (car frozen) rows) #:frozen-columns (cdr frozen) #:merges (make-merges merges) #:charts charts
+           #:frozen-rows (min (car frozen) rows) #:frozen-columns (cdr frozen) #:merges (make-merges merges) #:charts charts #:pictures (pictures-of d f)
            #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))
   (with-hidden s hidden-rows (reverse (draft-hidden-columns d))))
 
+(define most-picture-bytes (* 128 1024 1024))      ; of all pictures of a sheet
+(define (pixels v usual) (inexact->exact (round (if (and v (> v 0)) (max 8 (min 4000 (* 4/3 v))) usual))))
+(define (pictures-of d f)
+  (define-values (pictures _left)
+    (for/fold ([pictures '()] [left most-picture-bytes]) ([p (in-list (reverse (draft-pictures d)))])
+      (define-values (file row column width height) (apply values p))
+      (define bs (with-handlers ([exn:fail:user? (lambda (_) 'large)]) (office-part f file left)))
+      (define picture
+        (cond [(eq? bs 'large) "This picture is too large to be shown."]
+              [(not bs) "This picture is missing from the file."]
+              [(regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM|(?:\357\273\277)?[ \t\r\n]*<(?:[?]xml|svg|!))" bs) bs]
+              [else "Rackmac cannot show this kind of picture. It stays in the file."]))
+      (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100)) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
+  (reverse pictures))
 (define (charts-of d f)
   (define names (office-part-names f))
   (define-values (charts others?)
     (for/fold ([charts '()] [others? #f]) ([c (in-list (draft-charts d))])
       (define-values (folder row column width height) (apply values c))
-      (define (pixels v usual) (inexact->exact (round (if (and v (> v 30)) (min 4000 (* 4/3 v)) usual))))
       ;; an object of another kind, such as a formula, has no chart in it
       (define chart? (let ([b (and (member (string-append folder "/content.xml") names) (office-part f (string-append folder "/content.xml") (* 32 1024 1024)))]) (and b (regexp-match? #rx#"<chart:chart[ >]" b))))
       (if chart?
-          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels width 480) (pixels height 288) #f) charts) others?)
+          (values (cons (placed-chart (read-odf-chart f folder) row column (pixels (and width (> width 30) width) 480) (pixels (and height (> height 30) height) 288) #f) charts) others?)
           (values charts #t))))
   (values (sort charts (lambda (a b) (or (< (placed-chart-row a) (placed-chart-row b)) (and (= (placed-chart-row a) (placed-chart-row b)) (< (placed-chart-column a) (placed-chart-column b))))))
           (if (and others? (not (member others (draft-notes d)))) (list others) '())))
