@@ -134,7 +134,7 @@
 (define (moved-folder d)
   (define file (done-file d))
   (define-values (was is) (if file (values (path-only (string->path (first file))) (path-only (string->path (second file)))) (values #f #f)))
-  (and file (not (equal? was is)) (name-of was)))
+  (and file (not (equal? was is)) (path->string (last (explode-path was)))))
 (define (question-of d)
   (if (moved-folder d)
       (format "Move \u201C~a\u201D back to \u201C~a\u201D?" (name-of (string->path (second (done-file d)))) (moved-folder d))
