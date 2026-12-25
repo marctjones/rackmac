@@ -1,8 +1,18 @@
 #lang racket/base
 ;; Views in notes, over all the notes of a folder (rackmac #769).
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" window-content) (only-in "../../rally/rally/element.rkt" element-descendants)
-         (only-in "../../rally/rally/editor.rkt" selection-cursor)
+;; The system tells of changes in a folder only where there is a host, so the test does (as in folders-test.rkt).
+(module stand-in racket/base
+  (require "isolated.rkt" (only-in "../../rally/rally/platform/files.rkt" current-files-backend make-files-backend))
+  (provide tell-of-changes!)
+  (define watched (make-hash))
+  (define (tell-of-changes! changes) (for ([tell! (in-hash-values watched)]) (tell! changes)))
+  (current-files-backend
+   (make-files-backend #:name 'test #:trash! void #:reveal! void #:open-file void #:open-url void #:cloud-only? (lambda (_) #f)
+                       #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
+
+(require "isolated.rkt" 'stand-in "support.rkt" rackunit (only-in "../../rally/rally/platform/files.rkt" file-change) racket/file racket/list racket/string
+         (only-in "../../rally/rally/main.rkt" signal-peek window-content) (only-in "../../rally/rally/element.rkt" element-descendants)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          (rename-in (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!) [find find-in])
          "../../rackmac-kernel/main.rkt" "../../rackmac-notes/view-query.rkt" "../files.rkt" "../folders.rkt" "../kinds/markdown-view.rkt" "../kinds/markdown-view-commands.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -27,12 +37,16 @@
   (define view (open-file! path))
   (shows '("Call Bob" "Count" "Pack" "Sign"))
   (check-equal? (text-in view) text)
-  (void (write! "Trip.md" "- [ ] Pack\n- [ ] Book\n"))
+  (tell-of-changes! (list (file-change 'modified (write! "Trip.md" "- [ ] Pack\n- [ ] Book\n") 'file)))
   (shows '("Book" "Call Bob" "Count" "Pack" "Sign"))
   (click! (find-in shell #:role 'checkbox #:name "Done: Call Bob"))
+  (until "the tick" (lambda () (turns) (regexp-match? #rx"\\[x\\] Call Bob" (file->string lease))))
+  (tell-of-changes! (list (file-change 'modified lease 'file)))
   (shows '("Book" "Count" "Pack" "Sign"))
   (check-regexp-match #px"- \\[x\\] Call Bob due 2020-01-08 !high done \\d{4}-" (file->string lease))
   (check-equal? (text-in view) text)
+  (click! (find-in shell #:role 'button #:name "Count"))     ; and a row goes to its place
+  (until "the note" (lambda () (frame!) (equal? (document-record-source (view-record (signal-peek workspace-signal) (active-view (signal-peek workspace-signal)))) lease)))
   (close-all!))
 
 (test-case "tasks that wait, notes, a table and a board; what cannot be read is said"
@@ -71,4 +85,14 @@
   (void (run! #f 'open-views-note))
   (turns)
   (check-equal? (file->string path) "mine\n")
+  (close-all!))
+
+(test-case "Change beside a view is for that view, also when it is not the first"
+  (define words (string-append (note "tasks where title is \"Pack\"") "\n" (note "tasks where title is \"Book\"")))
+  (define view (open-file! (put! "Two.md" words)))
+  (until "both" (lambda () (frame!) (= 2 (length (find-all shell #:role 'button #:name "Change View")))))
+  (click! (second (find-all shell #:role 'button #:name "Change View")))
+  (turns)
+  (define caret (sel-range-from (selection-main (view-state-selection (view-of (signal-peek workspace-signal) view)))))
+  (check-equal? caret (caar (regexp-match-positions #rx"```view\ntasks where title is \"Book\"" words)))
   (close-all!))

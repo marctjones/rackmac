@@ -8,8 +8,8 @@
                   set-children! while-attached!)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (except-in "../../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../../rackmac-notes/view-query.rkt" row-record row-cells))
-         (only-in "../../rackmac-kernel/main.rkt" document-record-source) (only-in "markdown-chart.rkt" closed-block-of?)
-         "../date-words.rkt" (only-in "../files.rkt" open-file!) "../link-layer.rkt" "../note-tasks.rkt" "../note-views.rkt" "../workspace.rkt")
+         (only-in "../../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
+         "../date-words.rkt" (only-in "../workspace.rkt" chosen-subject) (only-in "../files.rkt" open-file!) "../link-layer.rkt" "../note-tasks.rkt" "../note-views.rkt" "../workspace.rkt")
 (provide (contract-out
           [view-block? (-> any/c boolean?)]
           [view-words (-> string? md:block? string?)]            ; the note's text and the block: what it asks, on one line
@@ -29,8 +29,10 @@
 (define (put! el key v) (hash-set! (element-data el) key v))
 (define (view-in-text-answer el) (let ([s (its el 'state)]) (and s (signal-peek s))))
 
+;; query: what it asks. index: which of the note's views it is, from 0.
 (define-element view-in-text
-  #:properties (append look-properties (properties [query "" measure paint accessibility #:contract string?]))
+  #:properties (append look-properties (properties [query "" measure paint accessibility #:contract string?]
+                                                   [index 0 #:contract exact-nonnegative-integer?]))
   #:intrinsic (lambda (_el) (size 560 60))
   #:layout (lambda (el c)
              (unless (its el 'state) (follow! el))
@@ -90,13 +92,20 @@
   (call-soon
    (lambda ()
      (cond [(pair? source) (define view (open-file! (car source))) (when view (update-view! view #:selection (selection-cursor (cdr source))))]
-           [else (run-from-window! (active-view (signal-peek workspace-signal)) 'open-the-task source)]))))
+           [else (run-on-task! 'open-the-task source)]))))
+;; The task is what the command is about, as it is in the panel Today.
+(define (run-on-task! command task)
+  (define w (signal-peek workspace-signal))
+  (void (run-from-window! (active-view w) command #:subject (chosen-subject (list (presented task (address 'workspace '(note-view)) (workspace-version w) 'note-task))))))
 (define (change! el)
   (define view (view-round el))
-  (define range (its el 'text-range))
-  (when (and view range)
-    (call-soon (lambda () (update-view! view #:selection (selection-cursor (car range))) (run-from-window! view 'change-view)))))
-(define (tick! source) (call-soon (lambda () (run-from-window! (active-view (signal-peek workspace-signal)) 'finish-the-task source))))
+  (define record (and view (view-record (signal-peek workspace-signal) view)))
+  (define blocks (if record (filter view-block? (md:document-children (parsed (document-record-value record)))) '()))
+  (define index (property el 'index))
+  (when (< index (length blocks))
+    (define at (md:block-start (list-ref blocks index)))
+    (call-soon (lambda () (update-view! view #:selection (selection-cursor at)) (run-from-window! view 'change-view)))))
+(define (tick! source) (call-soon (lambda () (run-on-task! 'finish-the-task source))))
 
 ;; The first column is what is pressed to go there, after the box of a task that is left to do.
 (define (first-cell r words #:width [width #f] #:grow [grow 0])

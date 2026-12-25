@@ -170,7 +170,7 @@
       [(and (md:code-block? b) (memq b charts))
        (replace! from to (inline-view (inputs chart-in-text-type #:key (list 'chart (index-of charts b eq?)) #:chart (chart-of text blocks b))))]
       [(and (md:code-block? b) (memq b asked))
-       (replace! from to (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b))))]
+       (replace! from to (inline-view (inputs view-in-text-type #:key (list 'view (index-of asked b eq?) (view-words text b)) #:query (view-words text b) #:index (index-of asked b eq?))))]
       [(assq b diagrams)
        => (lambda (its) (replace! from to (inline-view (inputs diagram-in-text-type #:key (list 'diagram (index-of diagrams its eq?)) #:flowchart (cdr its)))))]
       [(md:code-block? b)
