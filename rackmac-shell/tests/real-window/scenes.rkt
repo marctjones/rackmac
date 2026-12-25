@@ -113,32 +113,34 @@
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
     (call-now (lambda () (document-set-close! files view)))))
 
-;; What another thread finished reaches the window (marctjones/rally#511). The workspace has it before the window hears of it, and the window shows
-;; only what it heard. Said first: how many posts of a plain and of a parallel thread arrive, and whether one more post brings what was missed.
+;; What another thread finished reaches the window, also after a pause, which is when a computation in the background is done
+;; (marctjones/rally#511). The workspace has it before the window hears of it, and the window shows only what it heard. Said beside it: how often a
+;; box-cas! fails here with nobody else at the box.
 (scene news
-  (the-shell!)
-  (define (arrived-of n start)
-    (for/sum ([i (in-range 1 (add1 n))])
-      (define s (signal 0))
-      (start (lambda () (signal-post! s i)))
-      (let wait ([tries 40]) (cond [(eqv? i (call-now (lambda () (signal-peek s)))) 1] [(zero? tries) 0] [else (sleep 0.005) (wait (sub1 tries))]))))
-  (define (in-parallel thunk) (thread #:pool 'own thunk))
-  (define (counts when) (printf "~a: of 200 posts ~a of a plain thread arrive, ~a of a parallel one\n" when (arrived-of 200 thread) (arrived-of 200 in-parallel)))
-  (counts "at the start")
   (define-values (_path view) (open-text! "News.md" "# A heading\n\nand **bold** words\n"))
   (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
   (sleep 2)
-  (define (told?) (call-now (lambda () (formatted? (signal-peek workspace-signal) view))))
-  (define at-once? (told?))
-  (define waiting? (and (sync/timeout 0 signals-posted-evt) #t))
+  (define told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view))))
   (look! "news")
-  (define s (signal #f))
-  (void (thread (lambda () (signal-post! s #t))))
-  (sleep 1)
-  (printf "told of the look: ~a; a post was waiting: ~a; one more post arrives: ~a, and then it is told: ~a\n"
-          at-once? waiting? (call-now (lambda () (signal-peek s))) (told?))
-  (counts "after the note")
-  (check "the window was told how the note looks" at-once?))
+  (define times 60)
+  (define pause 0.4)
+  (define (lost-of start)
+    (for/sum ([i (in-range times)])
+      (define s (signal #f))
+      (sleep pause)
+      (start (lambda () (signal-post! s #t)))
+      (sleep 0.1)
+      (define waits? (and (sync/timeout 0 signals-posted-evt) #t))
+      (cond [(call-now (lambda () (signal-peek s))) 0]
+            [else (printf "post ~a was lost; it still waits to be looked at: ~a\n" i waits?) 1])))
+  (define plain (lost-of thread))
+  (define parallel (lost-of (lambda (thunk) (thread #:pool 'own thunk))))
+  (define b (box #f))
+  (define failed (for/sum ([_ (in-range times)]) (sleep pause) (begin0 (if (box-cas! b #f #t) 0 1) (set-box! b #f))))
+  (printf "the note's look was told: ~a; of ~a posts after a pause ~a of a plain thread and ~a of a parallel one were lost; of as many box-cas! ~a failed\n"
+          told? times plain parallel failed)
+  (check "the window was told how the note looks" told?)
+  (check "every post arrived" (zero? (+ plain parallel))))
 
 ;; ---- the keyboard and the mouse ---------------------------------------------------------------------
 
