@@ -37,7 +37,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 ## Build
 
 - Once after cloning, and after a pull that moves `rally/`: `git submodule update --init`, then `cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml`.
-- Compile what you changed: `nice raco make -j 2 <files>`. `raco make rackmac-shell/main.rkt` compiles the app.
+- Compile what you changed: `nice raco make -j 2 <files>`. `raco make rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt` compiles the app. Rally loads the second one only when it first draws, so the first does not compile it, and each start would then take about 0.2 s longer (rally #506).
 - **A part is not compiled by `raco make`.** The loader does that when Rackmac starts, so a mistake in one shows only then.
 - The guides and the reference for parts: `raco scribble ++main-xref-in --dest DIR docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl`. The programs in them are files in `docs/guide/parts/`, read when the page is built.
 - The kernel's manual: `racket -S . -l- raco scribble ++main-xref-in --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`. Compile first, with `raco make rackmac-kernel/main.rkt rackmac-kernel/window.rkt rackmac-kernel/part/*.rkt`. `-S .` finds the packages in the checkout, which need not be linked, and `++main-xref-in` the links to Racket's own manual. The format libraries have manuals in their `scribblings/`.
