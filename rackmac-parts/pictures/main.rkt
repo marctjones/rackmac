@@ -10,9 +10,9 @@
 (define here (in-kind 'picture))
 (define (start _grants)
   (register! 'document-kind 'picture
-             (make-document-kind 'picture #:files '("*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.svg") #:doc "A picture: PNG, JPEG, GIF, BMP or SVG."
+             (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp") #:doc "A picture: PNG, JPEG, GIF, BMP or SVG."
                                  #:keeps-file? #t
-                                 #:empty (list one-pixel no-change)
+                                 #:empty (list empty-drawing no-change)
                                  #:present (lambda (_data) "Picture")
                                  #:apply change-applied
                                  #:decode (lambda (bytes)
@@ -41,10 +41,6 @@
                (make-argument 'width number-type #:prompt "New width in pixels. The height follows." #:default current-width))
   (add-drawing-commands! here)
   (register! 'toolbar-item 'turn-picture-right (toolbar-item 'turn-picture-right 'arrow-clockwise 30 10) #:scope here))
-
-;; A GIF of one pixel that can be seen through: a kind has an empty value, though nobody makes a new picture here.
-(define one-pixel
-  (bytes-append #"GIF89a\1\0\1\0\200\0\0\0\0\0\377\377\377" #"!\371\4\1\0\0\0\0" #",\0\0\0\0\1\0\1\0\0\2\2D\1\0;"))
 
 ;; ---- looking ----------------------------------------------------------------------------------------
 
@@ -131,12 +127,12 @@
 ;; again: for a drawing whose things can be changed, a signal with what was read of it last.
 (define (shown-pane p change shown [again #f])
   (define things (and again (signal (third (signal-peek again)))))
-  (define-values (on-choose on-put on-words on-delete said commands read-again!)
-    (if again (drawing-hearers p (lambda () view) (lambda () (signal-peek things))) (values #f #f #f #f (signal "") (hasheq) void)))
+  (define its (and again (drawing-hearers p (lambda () view) (lambda () (signal-peek things)))))
   (define missing (shown-picture-missing shown))
   (define zoom (signal 'fit))
   (define frame (signal #f))
-  (define facts (pixels (shown-picture-width shown) (shown-picture-height shown)))
+  (define (facts-of shown) (pixels (shown-picture-width shown) (shown-picture-height shown)))
+  (define facts (facts-of shown))
   (define number #f)      ; of the document, while there is a frame
   ;; The frame is one of the picture that shows here. When the document has moved on, another is on its way.
   (define (crop!)
@@ -150,13 +146,17 @@
   (define view
     (picture-view shown #:grow 1 #:name (string-append "Picture, " facts)
                   #:on-zoom (lambda (z) (signal-set! zoom z)) #:on-frame (lambda (f) (signal-set! frame f)) #:on-accept crop!
-                  #:things (and things (signal-peek things)) #:on-choose on-choose #:on-put on-put #:on-words on-words #:on-delete on-delete))
+                  #:things (and things (signal-peek things)) 
+                  #:on-choose (and its (hearers-on-choose its)) #:on-put (and its (hearers-on-put its))
+                  #:on-words (and its (hearers-on-words its)) #:on-delete (and its (hearers-on-delete its))))
   ((document-pane-attach! p) view)
   (define (to z) (lambda () (picture-view-zoom! view z)))
   (define (looking)
     (wrap-row #:padding 6 #:gap 6
-              (text (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") ".")) #:wrap? #t)
-              (text said #:live 'polite)
+              (text (signal-map (lambda (now) (let ([facts (facts-of (if now (second now) shown))]) (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") "."))))
+                                (or again (signal #f)))
+                    #:wrap? #t)
+              (text (if its (hearers-said its) "") #:live 'polite)
               (icon-button 'zoom-out #:name "Zoom Out" #:action (to 'out))
               (text (signal-map (lambda (z) (if (eq? z 'fit) "Fit" (format "~a%" (inexact->exact (round (* 100 z)))))) zoom) #:width 48 #:align 'center)
               (icon-button 'zoom-in #:name "Zoom In" #:action (to 'in))
@@ -182,16 +182,16 @@
       (set! views (hash-set views name mine))
       (define stop
         (cond [again
-               ((document-pane-commands! p) commands)
-               (on-choose #f)
+               ((document-pane-commands! p) (hearers-commands its))
+               ((hearers-on-choose its) '())
                (signal-observe! again (lambda (now)
                                          (define old (signal-peek things))
                                          (when (and now (third now) (not (eq? (third now) old)))
                                            (signal-set! things (third now))
-                                           (read-again! old (second now) (third now)))))]
+                                           ((hearers-read-again! its) old (second now) (third now)))))]
               [else void]))
       (lambda ()
-        (when again (thing-told! view))
+        (when again (things-told! view))
         (stop)
         (when (eq? (hash-ref views name #f) mine) (set! views (hash-remove views name))))))
   pane)

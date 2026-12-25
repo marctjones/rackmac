@@ -189,6 +189,7 @@
 (define (words-of-shape? v place) (and (> (length place) 1) (= (last place) 1) (shape-in v (drop-right place 1)) #t))
 (define (raw s name) (let ([a (assoc name (spot-attrs s))]) (and a (fourth a))))
 (define (prefix-of v) (let ([m (regexp-match #rx"^(.*:)" (spot-name (things-root v)))]) (if m (second m) "")))
+(define (drawing-page v) (let ([d (things-drawing v)]) (list 0.0 0.0 (drawing-width d) (drawing-height d))))
 ;; From the root's units to the drawing's: what the things right in it have.
 (define (things-units v) (part-matrix (named v '())))
 

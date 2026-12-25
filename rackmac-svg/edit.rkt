@@ -43,6 +43,7 @@
   [things-with-pasted (-> things? things? (listof place/c) (values result/c (listof place/c)))]
   [things-alone (-> things? (listof place/c) result/c)]                       ; a drawing of only these, as large as they are
   [things-with-page-fitted (-> things? result/c)]
+  [drawing-page (-> things? sides/c)]                                         ; the box of all of the drawing
   [things-bytes (-> things? bytes?)]
   [empty-drawing bytes?]
   ;; For Undo: what leads from one file to another, and that done, with what leads back.
