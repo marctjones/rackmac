@@ -134,3 +134,9 @@
   (define d (open-docx (make-package (doc-xml (string-append table (p (r "After")))) #:parts (list (cons "word/settings.xml" settings)))))
   (check-regexp-match #rx"Cell" (words d))
   (check-eq? (docx-with-text d (docx->text d)) d))
+
+(test-case "a document with several bodies is read whole, and written with one"
+  (define d (open-docx (make-package (regexp-replace #rx"</w:body>" (doc-xml (p (r "One"))) (string-append "</w:body><w:body>" (p (r "Two")) "</w:body>")))))
+  (check-equal? (words d) "One\nTwo\n")
+  (define again (open-docx (docx->bytes (typed d 3 3 " more"))))
+  (check-equal? (words again) "One more\nTwo\n"))

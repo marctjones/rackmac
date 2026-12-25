@@ -1082,7 +1082,7 @@
      (define p (read-package (workbook-file w)))
      (define book-path (book-file-path b))
      (define changed (for/fold ([p p]) ([(name bytes) (in-hash cleaned)]) (if bytes (package-set p name bytes) (package-without p name))))
-     (define calculated (package-set changed book-path (calculated-on-opening (package-ref changed book-path))))
+     (define calculated (if (kept-values-count? b (state-contents st)) changed (package-set changed book-path (calculated-on-opening (package-ref changed book-path)))))
      (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
 
 ;; The parts that are changed, those of the sheets too.
@@ -1096,6 +1096,11 @@
   (struct-copy sheet-xml sx [head (regexp-replace #px#"(<(?:[^:<> /]+:)?dimension\\s[^>]*?\\bref=)\"[^\"]*\"" (sheet-xml-head sx)
                                                   (lambda (_all before) (bytes-append before #"\"A1:" (string->bytes/latin-1 last-cell) #"\"")))]))
 
+;; Whether a program that opens the file had better not work it out: the workbook reads another one, which that program may not have, and every value is known.
+(define (kept-values-count? b c)
+  (and (for/or ([r (in-hash-values (book-file-relations b))]) (string=? (car r) "externalLink"))
+       (contents-whole? c)
+       (not (for*/or ([s (in-vector (contents-sheets c))] [l (in-vector (sheet-lines s))] [cell (in-vector (line-cells l))]) (eq? (cell-value cell) '?)))))
 ;; Excel works everything out when it opens the file, so that what is not known here is right there.
 (define (calculated-on-opening bs)
   (define has #px#"<((?:[^:<> /]+:)?)calcPr(?=[\\s/>])([^>]*?)(/?)>")

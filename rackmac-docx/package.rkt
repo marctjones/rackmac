@@ -43,10 +43,14 @@
   (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name))
     (part-data pt)))
 
+;; The bytes of a part -> its tree, for as long as somebody has them. Styles are asked for many times, and a document can have megabytes of them.
+(define trees (make-weak-hasheq))
 (define (package-xdoc p name)
   (define bs (package-ref p name))
-  (define xd (and bs (bytes->xdoc bs)))
-  (and xd (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))])))
+  (define (read)
+    (define xd (bytes->xdoc bs))
+    (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))]))
+  (and bs (or (hash-ref trees bs #f) (let ([made (read)]) (hash-set! trees bs made) made))))
 
 ;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
 (define (package-set p name data)
