@@ -167,6 +167,11 @@
   (register! 'toolbar-item 'slide-italic (toolbar-item 'slide-italic 'text-italic 30 20) #:scope here)
   (register! 'toolbar-item 'slide-bullets (toolbar-item 'slide-bullets 'text-bullet-list 30 30) #:scope here)
 
+  ;; Paste is the pane's, which knows what is on the clipboard.
+  (register! 'command 'slide-paste
+             (make-command 'slide-paste (lambda (ctx v pasted) (commit! ctx "Paste" (lambda (p) (slide-file-with-pasted p (named v) pasted))))
+                           #:title "Paste on a Slide" #:help "Puts what was copied on the slide." #:arguments (list slide (make-argument 'pasted value-type #:prompt "What to paste")))
+             #:scope here)
   ;; What the pane does as a person drags a slide or types.
   (define (from-pane! name title help arguments run) (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here))
   (define (string-argument name prompt) (make-argument name string-type #:prompt prompt))

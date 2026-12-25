@@ -2,11 +2,11 @@
 ;; How a run of Rackmac begins, and how it is started again (docs/REDESIGN.md §3.7). In safe mode only Rackmac's own parts are loaded, and none that
 ;; the person approved or chose. It is entered with --safe, with the command Restart in Safe Mode, or by itself after a start that did not
 ;; finish: a part that stops the window from opening leaves no other way back.
-(require racket/contract/base racket/file racket/runtime-path (only-in compiler/find-exe find-exe)
+(require racket/contract/base racket/file
          (only-in "../rally/rally/main.rkt" action ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") "window.rkt")
+         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -45,7 +45,6 @@
 ;; ---- starting again ---------------------------------------------------------------------------------
 
 (define next-run #f)    ; the arguments of the run to start when this one has ended, or #f
-(define-runtime-path main "main.rkt")
 
 ;; As when the window is closed, but that what is asked about unsaved work is asked before anything is given up.
 (define (restart! . arguments)
@@ -64,7 +63,7 @@
   (when next-run
     (define (given port) (and (file-stream-port? port) port))
     (define-values (_program out in errors)
-      (apply subprocess (given (current-output-port)) (given (current-input-port)) (given (current-error-port)) (find-exe) main next-run))
+      (apply subprocess (given (current-output-port)) (given (current-input-port)) (given (current-error-port)) (append (program-and-arguments) next-run)))
     (when out (close-input-port out))
     (when in (close-output-port in))
     (when errors (close-input-port errors))))

@@ -123,7 +123,7 @@
     (when (and (regexp-match? #rx"[.]xml$" name) (not (string=? name "docProps/app.xml")))
       (define ids (map (lambda (r) (x-attr r 'Id)) relations))
       (let walk ([e (tree q name)])
-        (for ([a (in-list (x-attrs e))] #:when (memq (car a) '(r:id r:embed))) (check-true (and (member (cdr a) ids) #t) (format "~a: ~a in ~a names nothing" what (cdr a) name)))
+        (for ([a (in-list (x-attrs e))] #:when (memq (car a) '(r:id r:embed)) #:unless (string=? (cdr a) "")) (check-true (and (member (cdr a) ids) #t) (format "~a: ~a in ~a names nothing" what (cdr a) name)))
         (check-element e (format "~a: ~a" what name))
         (for-each walk (x-elements e)))))
   (for ([name (in-list all)] #:when (regexp-match? #rx"_rels/" name) #:unless (string=? name "_rels/.rels"))

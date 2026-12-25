@@ -252,13 +252,15 @@
 ;; by name, and takes the place of what was said before.
 (define done-by-focus (signal (hasheq)))
 (define (focus-commands its) (void (signal-set! done-by-focus its)))
-;; Copy, Cut and Paste are Rally's and no commands; what has the keyboard may do them itself too. Paste is given the clipboard's text.
+;; Copy, Cut and Paste are Rally's and no commands; what has the keyboard may do them itself too. Paste is given the clipboard's text; where there is a
+;; command 'paste-forms too, that says which forms are wanted, best first, and Paste is given the form that there is and what is in it.
 (define (focus-does? name) (signal-map (lambda (its) (hash-has-key? its name)) done-by-focus))
 (define (do-in-focus! name)
   (define own (hash-ref (signal-peek done-by-focus) name #f))
   (when own
     (if (eq? name 'paste)
-        (request-clipboard '(text) (lambda (form text) (when form (own text))))
+        (let ([forms (hash-ref (signal-peek done-by-focus) 'paste-forms #f)])
+          (request-clipboard (if forms (forms) '(text)) (lambda (form value) (when form (if forms (own form value) (own value))))))
         (own)))
   (and own #t))
 (define run-in-focus!

@@ -1,0 +1,147 @@
+#lang racket/base
+;; Makes the application people install, for the system this runs on (rackmac #939): Rackmac.app and a disk image, a .deb and a Flatpak, or an
+;; installer. It opens no window.
+;;
+;;   racket tools/package/main.rkt [-o dist] [--no-installer]
+;;
+;; 1. Puts in one folder: Racket's own libraries, and every package of this repository and of Rally that rackmac-shell/main.rkt requires, with the
+;;    shipped parts, all compiled. Which packages those are is read from the compiled modules, so there is no list to keep.
+;; 2. Has raco rally-bundle make an application of start.rkt with that folder beside it.
+(require racket/cmdline racket/file racket/list racket/path racket/runtime-path racket/set racket/string racket/system
+         setup/dirs syntax/modcode compiler/cm "../app-icon.rkt" (only-in "../../rackmac/version.rkt" app-version))
+
+(define-runtime-path root-given "../..")
+(define-runtime-path start "start.rkt")
+(define root (simple-form-path root-given))
+(define main (build-path root "rackmac-shell" "main.rkt"))
+
+(define (description icons)
+  `((program "start.rkt")
+    (name "Rackmac")
+    (identifier "cl.skpt.rackmac")
+    (version ,app-version)
+    (summary "Write notes, documents and tables")
+    ,@(if (null? icons) '() `((icon ,@icons)))
+    (file-type "Markdown document" "text/markdown" "md" "markdown")
+    (file-type "Plain text" "text/plain" "txt")
+    (file-type "Word document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
+    (file-type "Excel workbook" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx")
+    (file-type "Table" "text/csv" "csv")))
+
+;; ---- what goes in ---------------------------------------------------------------------------------
+
+;; The files of the modules that this one requires, at every phase, itself included. Of its submodules, not those of tests and manuals.
+(define (modules-of file)
+  (define seen (mutable-set))
+  (define (with-submodules code)
+    (cons code (append-map with-submodules
+                           (filter (lambda (c) (not (memq (last (module-compiled-name c)) '(test doc srcdoc))))
+                                   (append (module-compiled-submodules code #t) (module-compiled-submodules code #f))))))
+  (define (named-by index from)
+    (define-values (name base) (module-path-index-split index))
+    (cond [(or (not name) (and (pair? name) (eq? (car name) 'submod) (member (cadr name) '("." "..")))) from]
+          [else
+           (define name-of (resolved-module-path-name (module-path-index-resolve (module-path-index-join name (make-resolved-module-path (if (module-path-index? base) (named-by base from) from))))))
+           (if (pair? name-of) (car name-of) name-of)]))
+  (let visit ([file (simple-form-path file)])
+    (unless (set-member? seen file)
+      (set-add! seen file)
+      (for* ([code (in-list (with-submodules (get-module-code file)))] [phase (in-list (module-compiled-imports code))] [index (in-list (cdr phase))])
+        (define next (named-by index file))
+        (when (path? next) (visit (simple-form-path next))))))
+  (set->list seen))
+
+(define (inside? file folder) (string-prefix? (path->string file) (path->string (path->directory-path folder))))
+(define (git-files repository)
+  (define out (open-output-string))
+  (parameterize ([current-output-port out] [current-directory repository])
+    (unless (system* (find-executable-path "git") "ls-files" "-z") (error 'package "git ls-files failed in ~a" repository)))
+  (filter non-empty-string? (string-split (get-output-string out) "\0")))
+
+(define not-shipped '("tests" "bench" "scribblings" "tools"))
+;; Every file of the packages, and not of the modules alone: a module may read a file beside it, and a part of the person's may require what
+;; no module of Rackmac's does.
+(define (copy-packages! repository modules to)
+  (define packages (remove-duplicates (for/list ([m (in-list modules)]) (path->string (car (explode-path (find-relative-path repository m)))))))
+  (for ([file (in-list (git-files repository))])
+    (define folders (map path->string (explode-path file)))
+    (when (and (member (car folders) packages) (null? (set-intersect folders not-shipped)) (file-exists? (build-path repository file)))
+      (copy! (build-path repository file) (build-path to file)))))
+(define (copy! from to)
+  (make-parent-directory* to)
+  (copy-file from to #t))
+
+;; Rally's own libraries, where cargo has built them: Rally looks for them at the same place.
+(define (copy-native! rally to)
+  (define suffix (bytes->string/utf-8 (system-type 'so-suffix)))
+  (for* ([library (in-list '("rally-skia" "rally-accesskit"))])
+    (define folder (build-path "native" library "target" "release"))
+    (when (directory-exists? (build-path rally folder))
+      (for ([file (in-list (directory-list (build-path rally folder)))] #:when (string-suffix? (path->string file) suffix))
+        (copy! (build-path rally folder file) (build-path to folder file))))))
+
+;; Racket's libraries for TLS, where it comes with its own (start.rkt loads them).
+(define (copy-tls! app)
+  (define lib (find-lib-dir))
+  (define to (build-path app "lib"))
+  (make-directory* to)
+  (for ([file (in-list (if lib (directory-list lib) '()))] #:when (regexp-match? #rx"^(libssl|libcrypto|ssleay|libeay)" (path->string file)))
+    (copy! (build-path lib file) (build-path to file))))
+
+;; Compiled where they are now. The parts are data here: the kernel compiles each when it loads it, and keeps the result in the person's cache.
+(define (compile-all! folder)
+  (define compile (make-compilation-manager-load/use-compiled-handler))
+  (parameterize ([current-load/use-compiled compile] [current-namespace (make-base-empty-namespace)])
+    (for ([file (in-directory folder (lambda (d) (not (equal? (file-name-from-path d) (string->path "rackmac-parts")))))]
+          #:when (path-has-extension? file #".rkt"))
+      (managed-compile-zo file))))
+
+(define (fill! app)
+  (define modules (modules-of main))
+  (define rally (build-path root "rally"))
+  (define-values (rallys others) (partition (lambda (m) (inside? m rally)) modules))
+  (define-values (ours outside) (partition (lambda (m) (inside? m root)) others))
+  (define collects (find-collects-dir))
+  (define strangers (filter (lambda (m) (not (inside? m collects))) outside))
+  (unless (null? strangers) (error 'package "Rackmac requires what is neither in it nor in Racket's own libraries: ~a" strangers))
+  (make-directory* app)
+  (copy-directory/files collects (build-path app "collects") #:keep-modify-seconds? #t)
+  (copy-packages! root (cons (build-path root "rackmac-parts" "info.rkt") ours) app)
+  (copy-packages! rally rallys (build-path app "rally"))
+  (copy-native! rally (build-path app "rally"))
+  (copy-tls! app)
+  (compile-all! app))
+
+;; ---- the icon --------------------------------------------------------------------------------------
+
+;; The icon files in the folder, by name.
+(define (icons! folder)
+  (copy-file (build-path root "assets" "icon" "rackmac-mark.svg") (build-path folder "rackmac.svg"))
+  (cond [(eq? (system-type 'os) 'macosx)
+         (define set (build-path folder "rackmac.iconset"))
+         (write-iconset! set)
+         (unless (system* "/usr/bin/iconutil" "-c" "icns" "-o" (build-path folder "rackmac.icns") set) (error 'package "iconutil failed"))
+         '("rackmac.icns" "rackmac.svg")]
+        [else '("rackmac.svg")]))
+
+(module+ main
+  (define options
+    (command-line
+     #:program "package"
+     #:once-each
+     [("-o" "--output") folder "Folder to write into (default: dist)" (output folder)]
+     [("--no-installer") "Make the application only" (flags '("--no-installer"))]
+     #:args () (append (list "-o" (path->string (path->complete-path (output)))) (flags))))
+  (define work (make-temporary-directory "rackmac-package~a"))
+  (dynamic-wind
+   void
+   (lambda ()
+     (fill! (build-path work "app"))
+     (copy-file start (build-path work "start.rkt"))
+     (define file (build-path work "rackmac.rktd"))
+     (call-with-output-file file (lambda (out) (write (description (icons! work)) out)))
+     (parameterize ([current-command-line-arguments (list->vector (append options (list (path->string file))))])
+       (dynamic-require `(submod ,(build-path root "rally" "rally-bundle" "command.rkt") run) #f)))
+   (lambda () (delete-directory/files work #:must-exist? #f))))
+(define output (make-parameter "dist"))
+(define flags (make-parameter '()))

@@ -10,6 +10,8 @@
   [with-slide-look (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f string?) range/c look-change/c presentation?)]
   ;; The same words made a link to an address, or no longer one with #f. Where nothing is selected and the caret is in a link, it is that link.
   [with-slide-link (-> presentation? string? (listof exact-nonnegative-integer?) string? range/c (or/c #f string?) presentation?)]
+  ;; A txBody whose words say themselves how they look, and no longer have it from a layout or a master. For paste.rkt.
+  [body-with-own-looks (-> x? (listof paragraph-look?) x?)]
   [look-change/c flat-contract?]
   [text-sizes (listof real?)]))
 
@@ -100,10 +102,7 @@
   (define chosen
     (let ([its (for/list ([s (in-list stretches)] #:when (and (< (first s) to) (> (second s) from))) (third s))])
       (if (pair? its) its (for/list ([l (in-list looks)] #:when (<= from (paragraph-look-from l) to)) (paragraph-look-end l)))))
-  (define (marks-at at)
-    (or (for/first ([s (in-list stretches)] #:when (and (<= (first s) at) (< at (second s)))) (third s))
-        (for/first ([l (in-list looks)] #:when (<= (paragraph-look-from l) at (paragraph-look-to l))) (paragraph-look-end l))
-        (hasheq)))
+  (define (marks-at at) (marks-in looks stretches at))
   (define (toggled key) (not (andmap (lambda (m) (hash-ref m key #f)) chosen)))
   (define (yes key) (if (toggled key) "1" "0"))
   (define relook
@@ -116,6 +115,36 @@
       [(cons 'size n) (lambda (look _at) (sized look n))]
       [(cons 'color c) (lambda (look _at) (colored look (substring c 1)))]))
   (body-with-looks body from to #:letters relook))
+
+(define (marks-in looks stretches at)
+  (or (for/first ([s (in-list stretches)] #:when (and (<= (first s) at) (< at (second s)))) (third s))
+      (for/first ([l (in-list looks)] #:when (<= (paragraph-look-from l) at (paragraph-look-to l))) (paragraph-look-end l))
+      (hasheq)))
+
+(define (body-with-own-looks body looks)
+  (define stretches (append-map paragraph-look-stretches looks))
+  (define (own look at)
+    (define marks (marks-in looks stretches at))
+    (define (also look key yes) (if (or (x-attr look key) (not yes)) look (x-set-attr look key yes)))
+    (define marked (also (also (also look 'sz (let ([n (hash-ref marks 'size #f)]) (and n (x-attr (sized look n) 'sz)))) 'b (and (hash-ref marks 'bold #f) "1")) 'i (and (hash-ref marks 'italic #f) "1")))
+    (define color (hash-ref marks 'color #f))
+    (define in-color (if (and (string? color) (= (string-length color) 7) (not (ormap (kid-named? fills) (x-kids marked)))) (colored marked (substring color 1)) marked))
+    (define font (hash-ref marks 'font #f))
+    (cond
+      [(and font (not (first-named in-color "latin")))
+       (define-values (before after) (splitf-at (x-kids in-color) (lambda (k) (not ((kid-named? '("ea" "cs" "sym" "hlinkClick" "hlinkMouseOver" "rtl" "extLst")) k)))))
+       (struct-copy x in-color [kids (append before (list (x (sibling-name look "latin") (list (cons 'typeface font)) '())) after)])]
+      [else in-color]))
+  (define end (if (null? looks) 0 (paragraph-look-to (last looks))))
+  (define (own-paragraph said i)
+    (define now (list-ref looks i))
+    (define aligned (if (x-attr said 'algn) said (x-set-attr said 'algn (case (paragraph-look-align now) [(center) "ctr"] [(right) "r"] [(justify) "just"] [else "l"]))))
+    (cond [(ormap (kid-named? '("buNone" "buChar" "buAutoNum" "buBlip")) (x-kids said)) aligned]
+          [(paragraph-look-bullet now)
+           (define placed (x-set-attr (x-set-attr aligned 'marL (in-units (paragraph-look-margin now))) 'indent (in-units (paragraph-look-indent now))))
+           (listed placed now (paragraph-look-bullet now))]
+          [else (listed aligned now #f)]))
+  (body-with-looks (body-with-looks body 0 end #:letters own) 0 end #:paragraph own-paragraph))
 
 (define (sized look n) (x-set-attr look 'sz (number->string (inexact->exact (round (* 100 n))))))
 (define most-size 4000)

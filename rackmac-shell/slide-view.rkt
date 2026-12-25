@@ -7,7 +7,8 @@
          (only-in "../rally/rally/main.rkt" call-after call-soon set-property! while-attached!)
          (only-in "../rally/rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] draw-image-scaled! fill-rect! gfx-backing-scale render-picture size stroke-rect!)
          (only-in "../rally/rally/element.rkt" define-element element-bounds element-data event-mods event-time event-type event-x event-y has-state? invalidate! key-event-key key-event? pointer-event-button
-                  pointer-event? properties property run-callback! takes/c wheel-event-dx wheel-event-dy wheel-event? wheel-step)
+                  pointer-event? properties property run-callback! shortcut? takes/c wheel-event-dx wheel-event-dy wheel-event? wheel-step)
+         (only-in "workspace.rkt" do-in-focus!)
          (only-in "../rackmac-flow/main.rkt" cell-attrs cell-children make-flow-doc flow-loss-node flow-loss-what flow-loss-detail flow-text)
          "../rackmac-slides/main.rkt" "../rackmac-pptx/main.rkt"
          "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
@@ -390,6 +391,9 @@
     [(key-event? e)
      (and (eq? (event-type e) 'key-down)
           (or (and (slide-view-chosen el) (not (property el 'ground)) (on-chosen-key el (key-event-key e) (event-mods e)))
+              ;; as the menu does them, where that does not get the keys first
+              (and (shortcut? e) (not (property el 'ground))
+                   (case (key-event-key e) [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f]))
               (and (null? (event-mods e)) (eq? (key-event-key e) 'enter) (property el 'on-choose) (not (property el 'ground)) (choose-next! el #f))
               (and (null? (event-mods e))
                    (case (key-event-key e)

@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
-(require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
 (provide slides-in-pane add-show-commands! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
@@ -56,6 +56,10 @@
 (define thing-commands
   '(slide-to-front slide-to-back slide-forward slide-backward slide-remove-thing slide-row-above slide-row-below slide-column-left slide-column-right slide-delete-row slide-delete-column
     slide-fill-color slide-line-color slide-line-width))
+
+;; What was copied last, in whichever pane, with the mark that is on the clipboard as long as nothing else was copied since.
+(define own-form "org.rackmac.slide-thing")
+(define last-copied #f)
 
 (define thumb-width 144)
 (define (slides-pane p read at to-read?)
@@ -126,6 +130,29 @@
     (define outcome ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large))))
     (when (eq? name 'slide-remove-thing) (choose! #f))
     outcome)
+  ;; Copy and Cut are about what is chosen, with its words for other programs; with nothing chosen Copy takes the words on the slide.
+  (define (copy!)
+    (flush-all!)
+    (define chosen (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large)))
+    (define words (or (slide-selection-words chosen) (if (slide-view-chosen large) "" (shown-slide-text (now) (signal-peek at)))))
+    (define its (slide-copied (kind-value-data (signal-peek (document-pane-value p))) chosen))
+    (cond [its
+           (define mark (string->bytes/utf-8 (format "~a-~a" (current-inexact-milliseconds) (random 1000000000))))
+           (set! last-copied (cons mark its))
+           (set-clipboard! (if (string=? words "") (clip (as-own own-form mark)) (clip (as-own own-form mark) (as-text words))))]
+          [else (set-clipboard-text! words)])
+    (and its #t))
+  (define (cut!) (when (copy!) ((on-thing 'slide-remove-thing))))
+  (define (paste! form value)
+    (define what
+      (cond [(not (equal? form own-form)) (and (not (equal? value "")) value)]
+            [(and last-copied (equal? (car last-copied) value)) (cdr last-copied)]
+            [else #f]))
+    (when what
+      (flush-all!)
+      (close-shape!)
+      (tell-chosen!)
+      ((document-pane-run! p) 'slide-paste (name-now) (slide-pasted what))))
   (define (choose! place) (slide-view-choose! large place) (tell-chosen!))
   (define (choose-frame! place) (close-shape!) (choose! place))
   ;; What commands are about: the slide, what is chosen on it, and while its words are typed in, which of them.
@@ -249,7 +276,8 @@
       ;; what was typed is in the document first, and then these are about the letters that are selected now
       (define ((on-words name)) (flush-all!) (tell-chosen!) ((document-pane-run! p) name))
       ((document-pane-commands! p)
-       (for/fold ([its (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
+       (for/fold ([its (let ([finds (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
+                         (if to-read? finds (hash-set* finds 'copy copy! 'cut cut! 'paste paste! 'paste-forms (lambda () (list own-form 'text 'picture)))))])
                  ([name (in-list (if to-read? '() (append look-commands add-commands thing-commands)))])
          (hash-set its name
                    (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))
