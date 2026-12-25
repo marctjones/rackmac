@@ -22,9 +22,12 @@
   (define file (encode document))
   (if (string? file) (string-replace file "the .docx file" "this document") (docx->open-text file)))
 (define (open-docx-copy! ctx)
-  (define file (encode (context-value ctx)))
-  (when (string? file) (error file))
-  (void (run-named-command 'open-copy ctx (copy-name ctx ".docx") (docx-alone file))))
+  (define file (its-file ctx))
+  (define left (left-out-alone file))
+  (define-values (name copy) (values (copy-name ctx ".docx") (docx-alone file)))
+  (void (if left
+            (run-named-command 'open-copy ctx name copy #f (string->immutable-string (format "This copy is without ~a." left)))
+            (run-named-command 'open-copy ctx name copy))))
 
 ;; A copy for somebody else.
 
@@ -38,6 +41,7 @@
   (define-values (gone left) (values (second made) (third made)))
   (define words
     (string-append (if (null? gone) "There was nothing to take out." (format "This copy is without ~a." (listed gone)))
+                   (let ([lost (left-out-alone file)]) (if lost (format " It is also without ~a." lost) ""))
                    (if (null? left) "" (format " Still in it: ~a." (string-join left "; ")))
                    " Save it, and send that file."))
   (void (run-named-command 'open-copy ctx (copy-name ctx " to send.docx") (first made) #f (string->immutable-string words))))

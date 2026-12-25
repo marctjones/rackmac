@@ -4,7 +4,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
-         (only-in "../../rackmac-docx/main.rkt" docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
+         (only-in "../../rackmac-docx/main.rkt" docx-story-picture docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../workspace.rkt" "../window.rkt")
@@ -235,6 +235,30 @@
   (define its (first (docx-pages d)))
   (check-true (> (page-width its) (page-height its)))
   (check-equal? (map (lambda (f) (f its)) (list page-top page-bottom page-left page-right)) '(1701 1701 1701 1701))
+  (close-all!))
+
+(test-case "a logo in the header of a LibreOffice document gets a size and a description"
+  (define view (opened "logo.odt" memo))
+  (command! view 0 0 'wordprocessor-header "Acme")
+  (define picture (put! "logo.png" (write-picture (render-picture 400 100 (lambda (g) (fill-rect! g "#0000ff" 0 0 400 100))))))
+  (parameterize ([current-file-choice (lambda _ (list (path->string picture)))]) (run! view 'wordprocessor-header-picture) (turns))
+  (define (its-logo) (docx-story-picture (open-docx (odt->word (file->bytes (file "logo.odt")))) 0 'header 'default))
+  (until "the logo" (lambda () (regexp-match? #rx"picture" (format "~a" (hash-ref (document-record-derived (view-record (current-workspace) view)) 'wordprocessor-notes "")))))
+  (command! view 0 0 'wordprocessor-logo-width "1 in")
+  (command! view 0 0 'wordprocessor-logo-description "The mark of Acme")
+  (save-and-check! view "logo.odt")
+  (define its (its-logo))
+  (check-equal? (map round (take its 2)) '(96 24))
+  (check-equal? (third its) "The mark of Acme")
+  (close-all!))
+
+(test-case "a copy as a .docx document says what it is without"
+  (define shape "<draw:custom-shape text:anchor-type=\"as-char\" svg:width=\"2cm\" svg:height=\"2cm\"><draw:enhanced-geometry draw:type=\"rectangle\"/></draw:custom-shape>")
+  (define view (opened "shape.odt" (odf 'text (p (string-append "A shape " shape)))))
+  (define before (open-views))
+  (command! view 0 0 'wordprocessor-copy-as-docx)
+  (until "the copy" (lambda () (> (length (open-views)) (length before))))
+  (until "what is said" (lambda () (member "This copy is without a shape, chart or other object that a .docx file cannot have from here." (messages))))
   (close-all!))
 
 (test-case "a picture from a file"

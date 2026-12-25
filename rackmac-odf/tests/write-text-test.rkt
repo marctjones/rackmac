@@ -180,3 +180,6 @@
   (define filled (edited short (typed 9 9 "x")))
   (check-equal? (words filled) "a\nb\nc\n\nd\nx\n\n\n\nEnd\n")
   (has? filled "<text:p>d</text:p></table:table-cell><table:table-cell><text:p>x</text:p></table:table-cell></table:table-row>"))
+
+(test-case "a template that has only styles is not called damaged"
+  (refused #rx"only styles" (lambda () (odt->word (odf-bytes 'text (list (cons "styles.xml" "<x/>")) #:type #"application/vnd.oasis.opendocument.text-template")))))

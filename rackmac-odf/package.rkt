@@ -35,7 +35,8 @@
     [(and type (not (string=? type (type-of kind)))) (refuse-file (format "it is an OpenDocument ~a file, and its name says that it is a ~a." type (type-of kind)))])
   (define manifest (office-part f "META-INF/manifest.xml" (* 16 1024 1024)))
   (when (and manifest (regexp-match? #rx#"<([a-z]+:)?encryption-data[ >/]" manifest)) (raise-user-error password))
-  (unless (member "content.xml" (office-part-names f)) (refuse-file not-one))
+  (unless (member "content.xml" (office-part-names f))
+    (refuse-file (if (and type (member "styles.xml" (office-part-names f))) "it is a template that has only styles, and nothing to show." not-one)))
   f)
 
 (define (pixels-first images)

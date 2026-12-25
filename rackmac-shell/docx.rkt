@@ -34,6 +34,8 @@
   [docx->open-text (-> bytes? (or/c string? bytes?))]
   [of-open-text? (-> bytes? boolean?)]
   [new-open-text (-> bytes?)]
+  ;; What docx-alone leaves out, in words, or #f: what an OpenDocument text has and a .docx document has not got.
+  [left-out-alone (-> bytes? (or/c #f string?))]
   [docx-alone (-> bytes? bytes?)]          ; such a .docx document without the text that it is of, for a file of its own
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
   [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
@@ -62,6 +64,10 @@
   [picture-description-changed (-> bytes? exact-nonnegative-integer? string? (or/c string? bytes?))]
   ;; A picture from a file's bytes, such as a logo, before the words of a header or footer.
   [story-picture-added (-> bytes? section/c symbol? symbol? bytes? (or/c string? bytes?))]
+  ;; The one there: (list width height words), in pixels, each or #f. And as for a picture in the text.
+  [story-picture (-> bytes? section/c symbol? symbol? (or/c #f list?))]
+  [story-picture-width-changed (-> bytes? section/c symbol? symbol? (and/c rational? (>/c 0)) (or/c string? bytes?))]
+  [story-picture-description-changed (-> bytes? section/c symbol? symbol? string? (or/c string? bytes?))]
   ;; The number that the first page of a section has. #f: they go on from the section before.
   [page-start-changed (-> bytes? section/c (or/c #f exact-nonnegative-integer?) (or/c string? bytes?))]
   [page-numbers-added (-> bytes? section/c (or/c string? bytes?))]
@@ -79,6 +85,9 @@
 (define text->docx plain-docx-bytes)
 (define (new-open-text) (empty-odf-bytes 'text))
 (define docx-alone word-alone)
+(define (left-out-alone bytes)
+  (define n (word-alone-leaves-out bytes))
+  (and (positive? n) (if (= n 1) "a shape, chart or other object that a .docx file cannot have from here" (format "~a shapes, charts or other objects that a .docx file cannot have from here" n))))
 (define (of-open-text? bytes) (and (word-original bytes) #t))
 (define (open-text->docx bytes)
   (with-handlers ([exn:fail:user? exn-message]
@@ -188,6 +197,9 @@
         [(string? extent) extent]
         [(not extent) "This file is not a picture that Rackmac can put in a document: PNG, JPEG, GIF or BMP."]
         [else (remade bytes (lambda (d) (change d upright extent)))]))
+(define (story-picture bytes section kind type) (docx-story-picture (open-docx bytes) section kind type))
+(define (story-picture-width-changed bytes section kind type wide) (remade bytes (lambda (d) (with-story-picture-width d section kind type wide))))
+(define (story-picture-description-changed bytes section kind type about) (remade bytes (lambda (d) (with-story-picture-description d section kind type about))))
 (define (page-start-changed bytes section n) (remade bytes (lambda (d) (with-page-start d section n))))
 (define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))
 (define (signatures-added bytes at parties track) (remade bytes (lambda (d) (with-signatures d at parties track))))

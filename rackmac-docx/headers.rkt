@@ -23,6 +23,11 @@
           [with-page-numbers (-> docx? exact-nonnegative-integer? docx?)]
           ;; A picture from a file's bytes, such as a logo, before the words, or for the one that stands there. pixels: how wide and high it is. It is not made larger.
           [with-story-picture (-> docx? exact-nonnegative-integer? kind/c type/c bytes? (cons/c exact-positive-integer? exact-positive-integer?) docx?)]
+          ;; That picture, the first in the first line: how wide and high it is, in pixels, and what it says of itself, each or #f; #f when there is none. And it with
+          ;; another width, in pixels, by which it keeps its shape, or with other words, "" for none.
+          [docx-story-picture (-> docx? exact-nonnegative-integer? kind/c type/c (or/c #f (list/c (or/c #f real?) (or/c #f real?) (or/c #f string?))))]
+          [with-story-picture-width (-> docx? exact-nonnegative-integer? kind/c type/c (and/c rational? (>/c 0)) docx?)]
+          [with-story-picture-description (-> docx? exact-nonnegative-integer? kind/c type/c string? docx?)]
           ;; As sections.rkt has them, and what stands in the middle and at the right of a header or footer goes with the margins.
           [with-pages (-> docx? (listof exact-nonnegative-integer?) (-> page? page?) docx?)]
           [without-section-break (-> docx? exact-nonnegative-integer? docx?)]))
@@ -496,3 +501,21 @@
         (struct-copy para p [kids (append left (list (picture-run relation pixels #:most-wide most-wide #:most-high 1080)) right)]))
       (define width (hash-ref (widths-in new) name))
       (with-width new name width width #:lines (list (story-line-id line)) #:change with-it))))
+
+;; The first line's paragraph with the picture in it, by its part; two of #f when there is none.
+(define (pictured d section kind type)
+  (define name (part-in-effect d section kind type))
+  (define line (and name (let ([lines (lines-in d (blocks-of d name))]) (and (pair? lines) (first lines)))))
+  (define its (and line (story-line-id line) (findf (lambda (b) (and (para? b) (equal? (para-id b) (story-line-id line)))) (blocks-of d name))))
+  (if (and its (picture-of its)) (values name its) (values #f #f)))
+(define (docx-story-picture d section kind type)
+  (define-values (_name its) (pictured d section kind type))
+  (and its (rest (picture-of its))))
+(define (with-story-picture-changed d section kind type change)
+  (define-values (name its) (pictured d section kind type))
+  (unless its (cannot "There is no picture here that can be changed."))
+  (define width (hash-ref (widths-in d) name))
+  ;; what stands in the middle and at the right goes by how wide the picture is
+  (with-width d name width width #:lines (list (para-id its)) #:change (lambda (p) (with-picture-of p change))))
+(define (with-story-picture-width d section kind type wide) (with-story-picture-changed d section kind type (given-width wide)))
+(define (with-story-picture-description d section kind type about) (with-story-picture-changed d section kind type (given-description about)))
