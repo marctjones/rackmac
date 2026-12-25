@@ -9,7 +9,7 @@
 ;;
 ;; Here it is a value; reading and writing take the path. A part on trial is not written as a provider before the person
 ;; accepts it, so that a start after a crash has the provider from before.
-(require racket/file racket/list racket/match "data-reader.rkt")
+(require racket/file racket/list racket/match "data-reader.rkt" "whole-file.rkt")
 (provide make-approval approval? approval-hash approval-part approval-grants
          kernel-file? empty-kernel-file kernel-file-approval all-approvals kernel-file-approve kernel-file-withdraw
          kernel-file-provider kernel-file-provide kernel-file-off? kernel-file-turn-off kernel-file-turn-on
@@ -63,7 +63,7 @@
                 empty-kernel-file)
             #f)))
 
-;; Written beside it and renamed, so that the file is always the old one or the new one. One that cannot be read is
+;; The file is always the old one or the new one, also after the power fails (whole-file.rkt). One that cannot be read is
 ;; moved aside first and not written over: it may be all that is left of the person's approvals, or of a newer Rackmac.
 (define (write-kernel-file! path f)
   (define content (kernel-file->bytes f))
@@ -72,8 +72,7 @@
   (define-values (_now problem) (read-kernel-file path))
   (when problem (rename-file-or-directory path (path-add-extension path #".damaged" #".") #t))
   (make-parent-directory* path)   ; the first start on a machine has no folder yet
-  (call-with-atomic-output-file path (lambda (out _temporary) (write-bytes content out)))
-  (void))
+  (write-whole-file! path content))
 
 (define (kernel-file->bytes f)
   (define out (open-output-bytes))
