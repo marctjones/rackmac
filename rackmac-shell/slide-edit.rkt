@@ -9,8 +9,9 @@
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
-(provide slide-editor slide-editor-show! slide-editor-select! slide-editor-relook! slide-editor-range leaving
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/paint.rkt" "../rackmac-pptx/paste.rkt" "../rackmac-pptx/table-edit.rkt" "../rackmac-pptx/things.rkt" "color-choice.rkt" "photo.rkt" "typed-address.rkt" "shown-picture.rkt" "slide-view.rkt")
+(provide slide-paint-type slide-paint-code slide-color-type slide-color-code      ; an argument's, and what was picked: color-choice.rkt
+         slide-editor slide-editor-show! slide-editor-select! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
           [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
@@ -22,10 +23,6 @@
           ;; The chosen words a link to an address, as a person types it, or with #f no longer one.
           [slide-file-with-link (-> presentation? any/c (or/c #f string?) (or/c string? presentation?))]
           [slide-selection-link (-> any/c (or/c #f string?))]   ; the address of the link that something is chosen of
-          [slide-paint-type any/c]                              ; an argument's: a colour or none, whose slide-paint-code is as '#rrggbb or 'none
-          [slide-paint-code (-> any/c (or/c 'none string?))]
-          [slide-color-type any/c]                              ; an argument's: a colour for text, whose slide-color-code is as '#rrggbb
-          [slide-color-code (-> any/c string?)]
           ;; Something new on that slide, in the middle and on top: 'text-box, 'line, (cons 'shape form) or (list 'table columns rows); or a picture from a file's
           ;; bytes. What is chosen taken out, or put on top of the others: to is 'front, 'back, 'forward or 'backward.
           [slide-file-with-thing (-> presentation? string? any/c (or/c string? presentation?))]
@@ -163,27 +160,6 @@
   #:contract offered-layout? #:noun "layout" #:examples (list (offered-layout "ppt/slideLayouts/slideLayout1.xml" "Title Slide"))
   #:candidates (lambda (ctx) (offered-layouts (context-value ctx)))
   #:doc "A layout that a slide of the presentation in front can be made from.")
-
-(struct slide-color (name code) #:transparent
-  #:methods gen:presentable
-  [(define (present-title c) (slide-color-name c))
-   (define (present-text c) (slide-color-name c))])
-(define colors
-  (for/list ([c (in-list '(("Black" "#000000") ("White" "#ffffff") ("Gray" "#7f7f7f") ("Dark Red" "#c00000") ("Red" "#ff0000") ("Orange" "#ffc000") ("Yellow" "#ffff00") ("Light Green" "#92d050")
-                           ("Green" "#00b050") ("Light Blue" "#00b0f0") ("Blue" "#0070c0") ("Dark Blue" "#002060") ("Purple" "#7030a0")))])
-    (slide-color (car c) (cadr c))))
-(define-presentation-type slide-color
-  #:contract slide-color? #:noun "color" #:examples (list (car colors)) #:candidates (lambda (_ctx) colors)
-  #:doc "A color for the words on a slide.")
-
-(struct slide-paint (name code) #:transparent
-  #:methods gen:presentable
-  [(define (present-title c) (slide-paint-name c))
-   (define (present-text c) (slide-paint-name c))])
-(define paints (cons (slide-paint "None" 'none) (for/list ([c (in-list colors)]) (slide-paint (slide-color-name c) (slide-color-code c)))))
-(define-presentation-type slide-paint
-  #:contract slide-paint? #:noun "color" #:examples (list (cadr paints)) #:candidates (lambda (_ctx) paints)
-  #:doc "A color for a shape on a slide or its line, or none.")
 
 (struct slide-shape (name form) #:transparent
   #:methods gen:presentable

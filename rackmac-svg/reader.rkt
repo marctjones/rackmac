@@ -3,7 +3,15 @@
 ;; to a picture inside it. The work is bounded by how many elements are drawn, each use of one again counted, and by how many steps that makes.
 (require racket/contract/base racket/list racket/match racket/string file/gunzip net/base64
          "bounds.rkt" "css.rkt" "drawing.rkt" "effects.rkt" "outline.rkt" "steps.rkt" "style.rkt" "tree.rkt" "values.rkt")
-(provide (contract-out [read-svg (-> bytes? drawing?)]))      ; exn:fail:user says why it cannot be shown
+(provide
+ (contract-out
+  [read-svg (-> bytes? drawing?)]                                             ; exn:fail:user says why it cannot be shown
+  ;; The same, with a part for the root and each element that is drawn where it stands, none before what it is in; and the file's tree.
+  [read-svg-parts (-> bytes? (values drawing? (listof part?) node?))]
+  ;; place: the numbers of the elements that lead to it from the root, from 0. matrix: from the units round it to the drawing's; own: from its own to those round it.
+  ;; ops: what is drawn of it. ruled: what the file's rules say of it, a property's name -> #t, or 'must for what is !important.
+  [struct part ([place (listof exact-nonnegative-integer?)] [name string?] [node node?] [matrix matrix/c] [own matrix/c] [ops list?] [style style/c] [ruled hash?])]))
+(struct part (place name node matrix own ops style ruled))
 
 (define most-elements 200000)
 (define most-steps 1500000)
@@ -13,8 +21,8 @@
 ;; ids: id -> node. wide, high: of what a percentage is. near: how far a curve may be from its place. chain: the ids that are being drawn, so that
 ;; none is drawn inside itself. within: the elements round, as css.rkt has them. left, steps: boxes, what may still be drawn. missing: a mutable set.
 ;; pictures: a mutable table, node -> the bytes in it, so that one that is used again is read once. parents: node -> what it is in. looks: node -> its style and
-;; what it is in as css.rkt has it, for what is drawn by its name and looks as where it stands.
-(struct around (ids rules wide high near chain within left steps made missing pictures parents looks))
+;; what it is in as css.rkt has it, for what is drawn by its name and looks as where it stands. seen: #f, or a box for the parts, with places: node -> its place.
+(struct around (ids rules wide high near chain within left steps made missing pictures parents looks seen places))
 (define (note! a what) (hash-set! (around-missing a) what #t))
 (define (spend! a)
   (define left (around-left a))
@@ -36,17 +44,23 @@
   (set-box! (around-made a) all))
 (define (deeper a n) (struct-copy around a [within (cons (element-key n) (around-within a))]))
 
-(define (read-svg bytes)
+(define (read-svg bytes) (read-all (tree-of bytes) #f))
+(define (read-svg-parts bytes)
+  (define seen (box '()))
+  (define tree (tree-of bytes))
+  (define d (read-all tree seen))
+  (values d (reverse (unbox seen)) tree))
+(define (read-all tree seen)
   (define missing (make-hash))
   (define-values (steps made) (values (box 0) (box 0)))
-  (define-values (w h title ops) (drawing-in (tree-of bytes) (box most-elements) steps made missing '() (lambda (w h) (values w h (min 1.0 (/ most-side (max w h)))))))
+  (define-values (w h title ops) (drawing-in tree (box most-elements) steps made missing '() (lambda (w h) (values w h (min 1.0 (/ most-side (max w h))))) seen))
   (drawing w h title ops (sort (hash-keys missing) string<?) (unbox steps)))
 (define (tree-of bytes)
   (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e)))) (lambda (_) (raise-user-error "This drawing cannot be shown. The file is damaged."))])
     (read-tree bytes)))
 
 ;; What is drawn of a file, whose root this is. sized: takes the size it asks for, and gives how wide and high it may be, and how many times as large all of it is.
-(define (drawing-in root left steps made missing within sized)
+(define (drawing-in root left steps made missing within sized [seen #f])
   (define ids (make-hash))
   (define parents (make-hasheq))
   (define css (open-output-string))
@@ -66,9 +80,10 @@
           [else (values (or asked-wide 300.0) (or asked-high 150.0))]))
   (define-values (may-wide may-high k) (sized wide high))
   (define-values (w h) (values (max 1e-3 (* k may-wide)) (max 1e-3 (* k may-high))))
-  (define a (around ids (read-rules (get-output-string css)) (if view (third view) wide) (if view (fourth view) high) (/ (max w h) 20000) '() within left steps made missing (make-hasheq) parents (make-hasheq)))
+  (define a (around ids (read-rules (get-output-string css)) (if view (third view) wide) (if view (fourth view) high) (/ (max w h) 20000) '() within left steps made missing (make-hasheq) parents (make-hasheq) seen (if seen (places-in root) (hasheq))))
   (define style (style-of root first-style (around-rules a) '()))
   (define fit (matrix-times (scaling k k) (matrix-times (moved-by style 'transform (struct-copy around a [wide wide] [high high])) (if view (view-matrix view 0.0 0.0 wide high (node-attr root 'preserveAspectRatio "")) unmoved))))
+  (when seen (set-box! seen (list (part '() "svg" root fit unmoved '() style (hasheq)))))
   (define ops (as-one root style fit a (inside root style fit a)))
   ;; a file that says nothing of its size is as large as what is in it
   (define its (and (not asked-wide) (not asked-high) (not view) (ops-box ops #:guess? #t)))
@@ -77,6 +92,24 @@
   (values all-wide all-high (and title (not (string=? title "")) title)
           (if (and ground (> (fourth ground) 0)) (cons (fill ground (box-steps 0.0 0.0 all-wide all-high)) ops) ops)))
 (define (->fl v) (real->double-flonum v))
+(define (places-in root)
+  (define places (make-hasheq))
+  (let look ([n root] [back '()])
+    (hash-set! places n (reverse back))
+    (for ([k (in-list (node-elements n))] [i (in-naturals)]) (look k (cons i back))))
+  places)
+;; Kept before what is in it is, so that they are in the file's order. What is drawn by its name does not stand there.
+(define (keep-part! n name style m own a draw)
+  (define seen (around-seen a))
+  (define place (and seen (null? (around-chain a)) (hash-ref (around-places a) n #f)))
+  (cond
+    [place
+     (define before (unbox seen))
+     (define ops (draw))
+     (define inner (let take ([l (unbox seen)] [out '()]) (if (eq? l before) (reverse out) (take (cdr l) (cons (car l) out)))))
+     (unless (null? ops) (set-box! seen (append inner (cons (part place name n m own ops style (ruled-by n (around-rules a) (around-within a))) before))))
+     ops]
+    [else (draw)]))
 
 ;; How something looks that is not drawn where it stands: as it would there. -> its style, and what it is in.
 (define (look-of n a)
@@ -154,9 +187,9 @@
      (cond
        [(or (equal? (style-ref style 'display) "none") (not (speaks? n))) '()]
        [else
-        (define here (matrix-times m (moved-by style 'transform a)))
-        (define ops (drawn n name style here a))
-        (if (null? ops) '() (as-one n style here a ops))])]))
+        (define own (moved-by style 'transform a))
+        (define here (matrix-times m own))
+        (keep-part! n name style m own a (lambda () (let ([ops (drawn n name style here a)]) (if (null? ops) '() (as-one n style here a ops)))))])]))
 
 (define (speaks? n) (regexp-match? #px"^\\s*$|(?i:\\ben)" (node-attr n 'systemLanguage "")))
 ;; What programs write for those who cannot show a web page's words, or what is there of them.

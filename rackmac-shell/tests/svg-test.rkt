@@ -149,7 +149,7 @@
 (define logo (svg #:attrs "width='40' height='20'" "<rect width='40' height='20' fill='red'/><script>alert(1)</script>"))
 (define (computed view key) (until key (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) key #f))))
 
-(test-case "a drawing opens as a picture, says what does not show, and cannot be changed"
+(test-case "a drawing opens as a picture, says what does not show, and is not cropped"
   (define view (open-file! (put! "Logo.svg" logo)))
   (check-true (shown-picture? (second (computed view 'picture-shown))))
   (frame!)

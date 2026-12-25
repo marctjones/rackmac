@@ -7,6 +7,8 @@
   [first-style style/c]
   [element-key (-> node? vector?)]                                            ; as css.rkt has an element
   [style-of (-> node? style/c hash? (listof vector?) style/c)]       ; the style round it, the file's rules, what it is in
+  ;; What the file's rules say of it: a property's name -> #t, or 'must for what is !important.
+  [ruled-by (-> node? hash? (listof vector?) hash?)]
   [style-ref (->* (style/c symbol?) (any/c) any/c)]
   [style-size (-> style/c flonum?)]                                           ; of its words, in units
   [style-color (-> style/c symbol? (or/c #f rgba/c))]                         ; currentColor too
@@ -50,6 +52,10 @@
   (define-values (says must) (read-declarations (node-attr n 'style "")))
   (define usual (put-all (for/fold ([s with-attrs]) ([r (in-list its)]) (put-all s (rule-says r))) says))
   (put-all (for/fold ([s usual]) ([r (in-list its)]) (put-all s (rule-must r))) must))
+(define (ruled-by n rules within)
+  (define its (if (hash-empty? rules) '() (rules-for rules (element-key n) within)))
+  (define says (for*/hasheq ([r (in-list its)] [d (in-list (rule-says r))]) (values (car d) #t)))
+  (for*/fold ([all says]) ([r (in-list its)] [d (in-list (rule-must r))]) (hash-set all (car d) 'must)))
 (define (paint? v) (or (regexp-match? #px"^(?i:none|currentcolor|context-fill|context-stroke|url\\s*\\()" v) (and (color-in v) #t)))
 
 (define (style-size s) (or (number-in (hash-ref s 'font-size "16")) 16.0))
