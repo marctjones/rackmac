@@ -92,7 +92,7 @@
           (and (memq kind '(line scatter)) (or (and symbol (not (string=? symbol "none"))) (not line?)) #t) color
           (and (its l 'chart:interpolation) (not (equal? (its l 'chart:interpolation) "none")) #t)
           (append (case labels [("value") '(value)] [("percentage") '(percent)] [("value-and-percentage") '(value percent)] [else '()]) (if (equal? (its l 'chart:data-label-text) "true") '(category) '()))
-          general-format))
+          general-format #f))
 
 (define (title-in e)
   (define s (and e (string-trim (string-join (for/list ([p (in-list (x-elements e))] #:when (eq? (x-name p) 'text:p)) (x-text p)) " "))))
