@@ -12,9 +12,11 @@ today's format, `.docx`, which can be changed and is saved where the person says
 A file that cannot be read says why: it needs a password, it is from before Word 97, it is an RTF file or a web page with the ending of a .doc file, or it is
 damaged. A `.docx` that somebody named `.doc` opens.
 
-What is not carried over, neither to the view nor to the copy: pictures and drawings (`[Picture]` and `[Drawing]` stand in their place), the size and margins
-of the page, columns, tab stops, colours and lines of table cells, text boxes, tables inside a cell (their words are there), macros, and headers and
-footers other than the ordinary ones of the first section.
+Each section keeps its own paper, margins, columns, headers and footers, and pictures, text boxes, check boxes and tab stops come over too. The view draws them as far as it does
+those of a new file: all pages have the paper and headers of the first section, and a text box is named in its place.
+
+What is not carried over, neither to the view nor to the copy: other drawings and pictures in Windows' or the Mac's own formats (`[Drawing]` and `[Picture]` stand in their place),
+the lines and colours of paragraphs and table cells, frames, tables inside a cell (their words are there), and macros.
 
 ## Excel: what a person sees
 
@@ -30,8 +32,8 @@ lie beside the table, as those of a .xlsx file do. Charts, conditional formattin
 A .ppt file shows as slides, as a new one does ([SLIDES.md](SLIDES.md)): the small slides, the large one, the notes, Find, Copy and the slide show. Text has its fonts, sizes, colours, levels,
 bullets, numbers and web links; pictures, shapes, groups, backgrounds and what the master has on every slide are there, and hidden slides are left out of a show. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
-A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, and shapes shown
-as plain boxes. Freehand drawings, turned and mirrored shapes and groups, turned text, and gradients with any number of colours are drawn. **Not shown and not said:** animations, sound, film, comments, shadows, and tab stops. An embedded object, such as a chart, is the picture that the file has of it, which is mostly a Windows drawing: then a box stands in its place. A table is cells beside each other, as the file keeps it.
+A line above the slide says what is missing: pictures in the Mac's old format (PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, and shapes shown
+as plain boxes. Freehand drawings, turned and mirrored shapes and groups, turned text, and gradients with any number of colours are drawn. **Not shown and not said:** animations, sound, film, comments, shadows, and tab stops. An embedded object, such as a chart, is the picture that the file has of it. A table is cells beside each other, as the file keeps it.
 
 A file with a password, from before PowerPoint 97, or that is damaged says so. A `.pptx` that somebody named `.ppt` opens.
 
@@ -43,16 +45,17 @@ A file with a password, from before PowerPoint 97, or that is damaged says so. A
 |---|---|
 | `doc.rkt` | `doc->docx`: which file it is, then its text by the table of pieces, cut into paragraphs |
 | `doc-parts.rkt` | Where the text lies, what letters and paragraphs look like, styles, lists, fonts, comments |
-| `settings.rkt` | The single settings of letters, paragraphs and table rows, by their numbers in [MS-DOC] |
+| `doc-drawings.rkt` | The pictures and boxes of a .doc file, in a line and beside the text |
+| `settings.rkt` | The single settings of letters, paragraphs, table rows and sections, by their numbers in [MS-DOC] |
 | `write-docx.rkt` | The parts of the `.docx` |
 | `xls.rkt` | The records of a .xls file, straight into the sheets of `rackmac-sheets` |
 | `ppt.rkt` | The records of a .ppt file, straight into a deck of `rackmac-slides`: where each part is after the last save, masters, shapes, pictures, notes |
 | `ppt-text.rkt` | The words of a slide with their looks: the master's five levels, the shape's ruler, and what the text says itself |
-| `drawing-records.rkt` | The records of drawings and the store of pictures, for .ppt and .xls files alike |
+| `drawing-records.rkt` | The records of drawings and the store of pictures, for .doc, .ppt and .xls files alike |
 | `drawn-outline.rkt` | The outline of a freehand drawing from its points and steps, and the formulas in it |
 | `xls-formula.rkt` | A formula's steps as text, with the table of functions |
 
-`rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/old-office/` is the part. Its kind, `doc`, is a child of
+`rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/wordprocessor/old-word.rkt` has its kind, `doc`, a child of
 `docx`, so what is registered for .docx documents is there for it. The document keeps the bytes of the old file, and those are what saving would write.
 
 .xls and .ppt files come in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 3), as `.ods` does.
@@ -74,5 +77,6 @@ and their sheets compared by eye with LibreOffice's pictures of them, not with E
 **Word:**
 
 `rackmac-old-office/tests/doc-test.rkt`, and one case in `rackmac-shell/tests/shown-files-test.rkt`. The samples are made up: one by macOS's textutil, the others
-by LibreOffice 24.2 from `.docx` files, with which they were compared: text and formatting are the same but for the picture and how a page break is said. **No
-file written by Word itself was tried**, none from Word 97 to 2003, and none with a nested table, a drawing, or text in a code page other than Western.
+by LibreOffice 24.2 from `.docx` files, with which they were compared: text and formatting are the same but for how a page break is said.
+On 25 December 2026 all 159 .doc files among the test files of Apache POI, many of them written by Word, were turned into .docx: each gave a document or a sentence that says why not.
+The first pages of 23 were compared by eye with LibreOffice's pictures of them, not with Word's.

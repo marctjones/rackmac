@@ -138,7 +138,8 @@
          (case (key-event-key e) [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f])))
   (define grid
     (grid-view #:source (source-of now changes?) #:name name #:grow 1 #:empty "Nothing in it"
-               #:frozen-rows (signal-map sheet-frozen-rows now)
+               #:frozen-rows (signal-map sheet-frozen-rows now) #:frozen-columns (signal-map columns-held now)
+               #:copy #f                 ; the workspace's, which knows formulas and looks
                #:column-width (sheet-width first-one)
                #:column-widths (computed (lambda ()
                                            (define s (signal-ref now))
@@ -162,6 +163,13 @@
       (invalidate! grid '(accessibility))
       (signal-observe! changes? (lambda (_) (invalidate! grid '(accessibility))))))
   grid)
+;; How many of the first columns stay while the others scroll: those that the file has frozen, as long as they leave room for the others.
+(define most-held 600)       ; pixels
+(define (columns-held s)
+  (for/fold ([n 0] [wide 0] #:result n) ([c (in-range (sheet-frozen-columns s))])
+    (define now (+ wide (hash-ref (sheet-widths s) c (sheet-width s))))
+    #:break (> now most-held)
+    (values (add1 n) now)))
 (define (sheet-grid-go! grid row column)
   (grid-view-select! grid (list 'cell row column))
   (grid-view-scroll-to! grid row column))

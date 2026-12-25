@@ -39,7 +39,7 @@
   (> (+ (drawing-steps d) pixels) heavy))
 
 (define (read-svg-picture bytes read-levels)
-  (define d (read-svg bytes))
+  (define d (read-drawing bytes))
   (define pictures (make-hasheq))
   (let look ([ops (drawing-ops d)])
     (for ([o (in-list ops)])

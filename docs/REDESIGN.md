@@ -753,10 +753,10 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | Step | On Rally 0.11 | What waits |
 |---|---|---|
 | 3 MVP | All of it | Nothing |
-| 4 Simple word processor | All of it, tables too. Clause and list numbers are counted by Rackmac | Drawing the line spacing of one paragraph, tab stops and paragraph borders (rally #477) |
+| 4 Simple word processor | All of it, tables too. Clause and list numbers are counted by Rackmac | Nothing |
 | 5 Text everywhere | All of it, with row text of our own | Nothing. Rally plans parts that would make it simpler (rally #409, #416, #446) |
 | 6 Changing it live | All of it. The kernel has its own loader | Nothing |
-| 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Frozen columns (rally #478) |
+| 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
 | 8 Library and ports | All of it, printing too | Previews that run a document, which are not in the plan: the sandbox (rally #414) |
 | 9 Formats, to edit | Excel, pictures, PowerPoint | Editing a formula in its cell (rally #481). Until then a field above the grid can stand in |
 | 10 Fuller word processor | First part, and pages on the screen (2026-12-25) | Printing and PDF from the pages (rally #524), footnotes (rally #520), sections (rally #521) |
@@ -783,10 +783,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.18 | Taken on 2026-12-25 (#1000, #1004) | A very long line in a field, a label or a cell no longer ends the program (rally #504), the wheel over a table in a note (rally #505) | Little: cutting long texts where they are drawn went, and so did our own check of what a part gives a property |
 | 0.19 | Taken on 2026-12-25 (#980) | The sandbox (rally #414): PDF, other people's parts. What another thread tells the window is no longer lost on a Mac (rally #511) | Little: the package takes the sandbox's program along on Linux and Windows. The work is the process compartment (#911) |
 | 0.21 | Taken on 2026-12-25 | Pages in a text view, with headers and footers (rally #436), for pages in the word processor (#981); a scroll bar that goes by how high a text is (rally #467), which was to be 0.20: there is no such version. Footnotes are not in it (rally #520) | .docx and .odt documents are shown in pages since 2026-12-25 (WORD-PROCESSOR.md, section 7). Printing them waits for rally #524 |
-| 0.22 | With 0.23 | Nothing the steps wait for. Tools for Claude Code (rally #441), for the Assistant (#969), which comes after pages and PDF | Not known before its design |
-| 0.23 | With 0.25 | A general picker, a window as one text, pictures decoded in a process of their own (rally #416, #446, #445) | Little |
-| 0.24 | With 0.25 | Nothing by itself: one editing core and one row viewport inside Rally (rally #469, #470) | Nothing known |
-| 0.25 | Once the simple word processor is in use (#985) | Line spacing, tab stops and borders of a paragraph (rally #477), frozen columns (rally #478) | Drawing what the word processor leaves out today |
+| 0.25 | Taken on 2026-12-25 (#985) | Frozen columns (rally #478). Line spacing, tab stops, borders and backgrounds of a paragraph (rally #477), lists that count (rally #435), a general picker (rally #416), a window as one text (rally #446), pictures decoded in a process of their own (rally #445), tools for Claude Code (rally #441), for the Assistant (#969), and one editing core (rally #469, #470). There are no versions 0.22 to 0.24 | Little: a list and a grid copy by themselves now, which the panels, the slides and the sheets leave to Rackmac |
 | 0.26 | Before a public release (#982) | Look and accessibility on each system (rally #437, #438) | Not known yet |
 
 Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.

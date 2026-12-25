@@ -2,7 +2,7 @@
 ;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
 ;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "table-changes.rkt")
-(provide wordprocessor-look wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
+(provide wordprocessor-look label-style wordprocessor-pictures headings notes link-of heading-of-entry shows-picture? picture-words title-of commented small)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -16,7 +16,8 @@
 ;; Word's black, and what is nearly black, is the theme's own text colour, or it could not be read on a dark one. A dark blue or red is a colour.
 (define (ink hex) (and (for/or ([i (in-list '(1 3 5))]) (> (string->number (substring hex i (+ i 2)) 16) 48)) hex))
 ;; What is on a colour of the document's is dark or light as that colour asks, whatever the theme.
-(define (on-ground hex) (text-style #:background hex #:color (if (> (lightness hex) 0.45) "#000000" "#ffffff")))
+(define (on-ground hex) (text-style #:background hex #:color (ink-on hex)))
+(define (ink-on hex) (if (> (lightness hex) 0.45) "#000000" "#ffffff"))
 
 (define plain-weight (text-style #:weight 'normal))
 (define bold (text-style #:weight 'bold))
@@ -27,7 +28,7 @@
 (define small 0.65)         ; of its size, for what is raised or lowered: a text view has no way to move it up or down
 
 ;; All that the properties of one place say of its letters.
-(define (letter-style said scale)
+(define (letter-style said scale #:lines? [lines? #t])
   (define (its key) (hash-ref said key #f))
   (define ground (its 'word-highlight))
   (define link? (and (its 'link) #t))
@@ -36,8 +37,35 @@
               #:color (cond [(its 'deleted) (text-style-color removed)] [(its 'inserted) (text-style-color added)] [link? 'accent]
                             [ground (text-style-color (on-ground ground))] [(its 'word-color) => ink] [else #f])
               #:background ground
-              #:underline (and (or (its 'underline) (its 'inserted) link?) 'line)
-              #:strike (and (or (its 'strike) (its 'deleted)) 'line)))
+              #:underline (and lines? (or (its 'underline) (its 'inserted) link?) 'line)
+              #:strike (and lines? (or (its 'strike) (its 'deleted)) 'line)))
+
+;; A paragraph's number or bullet looks as its break does, and not as what is said of the words: a link, a highlight or a line through them.
+(define (label-style said)
+  (letter-style (for/hasheq ([key (in-list '(bold italic word-font word-size word-color inserted deleted))] #:when (hash-ref said key #f)) (values key (hash-ref said key))) 1
+                #:lines? #f))
+
+;; ---- paragraphs -------------------------------------------------------------------------------------
+
+;; How many times its letters' height a line is, never less than once. "auto" is in 240ths of a line, the others in twips, where a line of letters without more
+;; space takes about 1.2 of their size.
+(define (spacing-of value points)
+  (max 1 (if (equal? (second value) "auto") (/ (first value) 240) (/ (first value) 20 (* 6/5 points)))))
+;; Its stops for tabs, as Rally has them: a place in pixels, what of the text stands there and what the tab shows.
+(define (stops-of value)
+  (for*/list ([stop (in-list value)]
+              [at (in-value (second stop))] #:when (and at (positive? at))
+              [align (in-value (case (first stop) [("left" "start" "num") 'start] [("center") 'center] [("right" "end") 'end] [("decimal") 'decimal] [else #f]))] #:when align)
+    (list (/ at 15) align (case (third stop) [("dot" "middleDot") 'dots] [("hyphen" "underscore" "heavy") 'line] [else #f]))))
+;; Its lines above, at the end, below and at the start, all of them plain ones. Word has their widths in eighths of a point.
+(define (borders-of value)
+  (define (border . names)
+    (define its (for/or ([name (in-list names)]) (hash-ref value name #f)))
+    (define colour (and its (string? (third its)) (regexp-match? #px"^[0-9a-fA-F]{6}$" (third its)) (ink (string-append "#" (third its)))))
+    (define width (and its (max 1 (/ (or (second its) 4) 6))))
+    (if colour (list width colour) width))
+  (define all (list (border 'top) (border 'right 'end) (border 'bottom) (border 'left 'start)))
+  (and (ormap values all) all))
 
 ;; ---- the look ---------------------------------------------------------------------------------------
 
@@ -79,10 +107,24 @@
       [(word-object) (if (or (shows-picture? value) (shows-chart? value)) '() (append* (for/list ([at (in-range from to)]) (object at value))))]     ; wordprocessor-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
-      [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
+      [(word-borders) (on-lines from to (lambda (at) (boxed at (borders-of value) (its-ground at))))]
+      [(word-shading) (on-lines from to (lambda (at) (and (not (at-borders at)) (boxed at #f value))))]
+      [(word-tabs) (let ([stops (stops-of value)]) (if (null? stops) '() (on-lines from to (lambda (at) (line-decoration (line-of at) #:tab-stops stops)))))]
+      [(word-line-spacing) (on-lines from to (lambda (at) (line-decoration (line-of at) #:line-spacing (spacing-of value (or (at-size at) 10)))))]
       [else (if (and (pair? key) (not (resolved? value))) (style from to commented 2) '())]))      ; (comment . id)
   (define (break-only? from to) (and (= (add1 from) to) (char=? (string-ref words from) #\newline)))
   (define (line-of place) (rope-line->offset text (rope-offset->line text place)))
+
+  (define (on-lines from to make) (for*/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline) [made (in-value (make at))] #:when made) made))
+  ;; Rally takes a paragraph's lines and what is behind it from one decoration.
+  (define (boxed at borders ground)
+    (line-decoration (line-of at) #:borders borders #:background ground #:style (and ground (text-style #:color (ink-on ground)))))
+  (define (its-ground place) (at place 'word-shading))
+  (define (at-borders place) (let ([its (at place 'word-borders)]) (and its (borders-of its))))
+  ;; Where a paragraph says how far apart its lines are, one that does not has them close, whatever the window has for other texts.
+  (define (close-lines said)
+    (for/list ([m (in-list (regexp-match-positions* #rx"\n" words))] #:unless (or (hash-ref said (car m) #f) (memq (at (car m) 'ends) '(row table))))
+      (line-decoration (line-of (car m)) #:line-spacing 1)))
 
   (define (object at value)
     (define what (first value))
@@ -92,14 +134,17 @@
         [(footnote endnote) (hash-ref numbers at)]
         [(image) (picture-words value detail)]
         [(form-checkbox) (if (eq? detail 'checked) "\u2612" "\u2610")]
-        [(equation) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
+        [(equation ruby) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
         [else (bracketed (second value))]))
     (define note? (memq what '(footnote endnote)))
     (list (replace-range at (add1 at) (one-line said) #:style (if note? (text-style #:color 'accent #:size (* small (size-factor (or (at-size at) 10)))) 'dim))))
   (define (at-size place) (at place 'word-size))
 
+  (define all (property-set->list properties))
+  (define spaced (for*/hash ([p (in-list all)] #:when (eq? (third p) 'word-line-spacing) [at (in-range (first p) (second p))]) (values at #t)))
   (decoration-set
-   (append* (for/list ([p (in-list (property-set->list properties))])
+   (append* (if (hash-empty? spaced) '() (close-lines spaced))
+            (for/list ([p (in-list all)])
               (look-of (first p) (second p) (third p) (fourth p))))))
 
 (define (section-break-words start)

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The words of .ppt files as flowing text ([MS-PPT] 2.9), with the looks that rackmac-pptx/text.rkt describes. A look is said by a master for each kind of
 ;; text and each of five levels, and then by the text itself, for so many letters.
-(require racket/list racket/string "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/signs.rkt" (only-in "../rackmac-pptx/text.rkt" numbered))
+(require racket/list racket/string "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/signs.rkt" "../rackmac-docx/symbols.rkt" (only-in "../rackmac-pptx/text.rkt" numbered))
 (provide read-levels usual-levels text-blocks (struct-out words) color-of)
 
 ;; text: its paragraphs end with a return. style, ruler: bytes or #f. numbers: of each paragraph run, (cons kind first) or #f. links: (list from to address).
@@ -62,7 +62,7 @@
   (when (on? 16) (let ([f (font-at fonts (u16 bs (take! 2)))]) (when f (say! 'font f))))
   (when (on? 21) (take! 2))
   (when (on? 22) (take! 2))
-  (when (on? 23) (take! 2))
+  (when (on? 23) (let ([f (font-at fonts (u16 bs (take! 2)))]) (when f (say! 'signs f))))
   (when (on? 17) (say! 'size (exact->inexact (max 1 (min 4000 (u16 bs (take! 2)))))))
   (when (on? 18) (let ([c (color-here bs (take! 4) scheme)]) (when c (say! 'color c))))
   (when (on? 19) (say! 'script (let ([n (s16 bs (take! 2))]) (cond [(> n 0) 'up] [(< n 0) 'down] [else #f]))))
@@ -157,7 +157,13 @@
             (define now (dropf left (lambda (r) (<= (vector-ref r 1) a))))
             (define r (and (pair? now) (<= (vector-ref (car now) 0) a) (car now)))
             (define m (marks (if r (vector-ref r 2) (hasheq)) a))
-            (define piece (string-append* (for/list ([ch (in-string s a b)] [i (in-naturals a)]) (hash-ref (words-fields w) i (lambda () (string ch))))))
+            ;; a letter that is a place in a font of signs, as the sign itself
+            (define (shown ch)
+              (define h (over (cdr its) (if r (vector-ref r 2) (hasheq))))
+              (cond [(font-sign (hash-ref h 'font #f) ch)]
+                    [(place-in-font? ch) (or (font-sign (hash-ref h 'signs #f) ch) (font-sign "Symbol" ch) ch)]
+                    [else ch]))
+            (define piece (string-append* (for/list ([ch (in-string s a b)] [i (in-naturals a)]) (hash-ref (words-fields w) i (lambda () (string (shown ch)))))))
             (define parts (for/list ([t (in-list (regexp-split #rx"\v" piece))]) (list->string (for/list ([c (in-string t)] #:unless (and (char<? c #\space) (not (char=? c #\tab)))) c))))
             (values (cons (filter values (add-between (for/list ([t (in-list parts)]) (and (not (string=? t "")) (run t m))) (atom 'break #f "\n" m))) out) now)))))
       (define empty? (null? content))

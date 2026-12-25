@@ -14,6 +14,9 @@
   [empty-page text?]
   [page-file (-> text? bytes?)]))      ; the bytes it was made from
 
+;; Rally loads its reader of HTML when it is first used. That is here, and not in the background, where a module can be left half made (#923).
+(void (html->styled-text ""))
+
 (define largest 100000000)      ; bytes: a document whose pictures are written out as text can have tens of millions
 
 ;; read: bytes -> a string that says why not, or the words, their properties and sentences about what does not show, which stand before them.

@@ -2,7 +2,7 @@
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
+         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
 (define most-frames 100000)
@@ -56,7 +56,7 @@
                    (with-handlers ([exn:fail? (lambda (_) "A picture is too large, or damaged, and is not shown.")])
                      (define bs (and (not (string=? name "")) (office-part f name (min largest-picture picture-room))))
                      (cond [(not bs) "A picture is missing from the file."]
-                           [(or (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-svg? bs)) (set! picture-room (- picture-room (bytes-length bs))) (bytes->immutable-bytes bs)]
+                           [(or (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)) (set! picture-room (- picture-room (bytes-length bs))) (bytes->immutable-bytes bs)]
                            [else (define kind (regexp-match #rx"[.]([A-Za-z0-9]+)$" name))
                                  (format "A picture in a format that Rackmac does not show (~a) is left out." (if kind (string-upcase (cadr kind)) "unknown"))])))))
     (cond [(bytes? its) name] [else (lose! 'picture its) #f]))

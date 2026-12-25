@@ -7,7 +7,7 @@
 ;; The procedure is asked again when the document changes, so on every key: it should be quick, and give an equal look while nothing about the pages is another.
 ;;
 ;; Text is larger and smaller in pages too: the paper and its margins go with the letters. What a document says in pixels itself, such as an indent or the space between
-;; two paragraphs, does not yet (rally #477), so a page can then end elsewhere than at the usual size.
+;; two paragraphs, does not, as Rally's #:zoom leaves out a text on pages, so a page can then end elsewhere than at the usual size.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" call-after signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/draw.rkt" font-size font-with font? text-size)

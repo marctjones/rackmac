@@ -3,6 +3,8 @@
 ;; its commands, and what a text view's document is made with. docs/ELEMENTS.md says what is left out. The texts, changes and
 ;; histories of Rackmac's own documents are in rackmac/text and rackmac/undo, and the names that are there are not here too.
 (require "../rally/rally/editor.rkt" "handed.rkt" "office-fonts.rkt" "passed.rkt")
+;; Rally loads its readers and writers of HTML and RTF when one is first used. A part may do that in the background, where a module can be left half made (#923).
+(void (html->styled-text "") (rtf->styled-text ""))
 (provide-through with-office-font text-style)
 (provide-handed
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
@@ -26,7 +28,8 @@
  history-obstacle history-past history-path history-queues history-undo-at history-undo-plan html->styled-text
  initial-text-view-state inline-image-description inline-image-height inline-image-picture inline-image-width inline-image?
  inline-view-inputs inline-view? key->command keyed-change keyed-change? keyed-remove keyed-set label-annotation line-decoration
- line-look line-look-gutter line-look-prefix line-look-style line-look-wrap-prefix line-look? list->rangeset list-change
+ line-look line-look-background line-look-borders line-look-gutter line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style
+ line-look-tab-stops line-look-wrap-prefix line-look? list->rangeset list-change
  list-change? list-changes-between list-splice make-history make-selection make-transaction marker marker-map marker-pos
  marker-set->list marker-set-add marker-set-count marker-set-map marker-set-position marker-set-ref marker-set-remove
  marker-set? marker-side marker? merge-text-styles multi-edit multi-insert-transaction multi-transaction parts-change

@@ -85,10 +85,15 @@ Each is merged by itself. The app stays usable after each.
 | 5 | Links, find and replace across formatting, spacing, a new .docx document | |
 | 6 | Tables edited (#451), then comments answered (#499), then tracked changes made and answered (#497) | |
 
-## 5. What Rally 0.11 does not draw
+## 5. How a paragraph is drawn (2026-12-25, on Rally 0.25)
 
-Read in `text-decoration.rkt` and `text-flow.rkt`, not tried: line spacing of a single paragraph, tab stops with leaders, borders round a paragraph. Indents are in pixels and
-do not grow with the text's size when it is zoomed. The first three are left out until Rally has them; they are to be reported to Rally's project.
+`look.rkt` of the part gives each paragraph its own line spacing, its stops for tabs with their dots or lines, the lines round it and the colour behind it, and its number or bullet the font, size and colour of its break.
+
+- A line round a paragraph is a plain one, in the width and colour that the file says. Double, dotted and shadowed ones look the same, and the line that Word puts between two paragraphs in one box is not drawn.
+- Lines that the file has closer than their letters are high are as close as the letters allow.
+- Where one paragraph of a document says how far apart its lines are, the setting Line spacing has no say in that document.
+- Of a number's own look, which a list can have in the file, nothing shows: it looks as its paragraph's break does.
+- The places of tabs, as indents, do not grow with larger text on pages.
 
 ## 6. Where the work stands
 
@@ -98,7 +103,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 1: `rackmac-docx/text.rkt`, the limits in `package.rkt` and `xml.rkt`, `plain.rkt`; tests in `tests/text-test.rkt` and `tests/hostile-test.rkt`, timing in `tests/bench.rkt`.
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/wordprocessor`.
 - Step 3: pictures (PNG, JPEG, GIF and BMP; others are named), shaded paragraphs, and the panel Comments (`rackmac-shell/comments.rkt`) with comments and footnotes. A part gives them as
-  `text-notes`, for any kind of document. Borders round paragraphs wait for Rally (rally#477). One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
+  `text-notes`, for any kind of document. One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
   Charts are drawn as pictures too, and stay as they are in the file ([CHARTS.md](CHARTS.md)).
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
 - Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
@@ -109,7 +114,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   it can become a version like the others; pictures keep it (PICTURES.md). Nothing is saved when it cannot be kept.
 - Not there yet: Enter on an empty item does not end the list, and with nothing selected outside a word Bold does nothing.
 - Step 5: links are put on, changed and taken off (`link-commands.rkt` in the part); space before and after a paragraph, a line's worth or none; words that take the place of others,
-  by typing or by Replace, look like the first of them. Line spacing waits for Rally (rally#477). New .docx Document in the File menu (`rackmac-shell/window.rkt`) makes one with
+  by typing or by Replace, look like the first of them. New .docx Document in the File menu (`rackmac-shell/window.rkt`) makes one with
   Word's usual look (`rackmac-docx/plain.rkt`); its first save writes it from there.
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
   for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. A merged cell that a new
@@ -205,7 +210,7 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
 - **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and the
   words of a text box, as Word's own page numbers often are, stand below the rest. What a frame puts at the right is at the right. Headers are changed with the commands of the menu Layout, not on the page.
-- **Larger text makes the paper larger too**, so that lines break where they did. Indents and the space between paragraphs do not grow yet (rally #477).
+- **Larger text makes the paper larger too**, so that lines break where they did. Indents, stops for tabs and the space between paragraphs do not grow yet: Rally's `#:zoom` leaves out a text on pages.
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
   An empty line, and a row of a table, is at least one line of the usual letters high, also when the file has it at 4 points (rally #531), and every table has lines and the same margins in its cells (rally #532).
