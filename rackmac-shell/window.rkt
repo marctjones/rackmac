@@ -105,12 +105,13 @@
                       (arrange! (message-change (make-message (string-append what " are not available: the part for them is off or did not start.") #:level 'warning)))))))
 (define new-word (new-of-part 'new-word "New &Word Document" 'word "Word documents"))
 (define new-excel (new-of-part 'new-excel "New &Excel File" 'excel "Excel files"))
+(define new-drawing (new-of-part 'new-drawing "New &Drawing" 'picture "Drawings"))
 ;; New, Open, Save, Save As and Close, by name.
 (define (document-action name) (document-set-action files name))
-;; The set's own entries, with the note's, the Word document's and the Excel file's after New.
+;; The set's own entries, with the note's, the Word document's, the Excel file's and the drawing's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
-  (list* (first entries) new-markdown new-word new-excel (rest entries)))
+  (list* (first entries) new-markdown new-word new-excel new-drawing (rest entries)))
 (offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
