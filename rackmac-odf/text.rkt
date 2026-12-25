@@ -2,16 +2,14 @@
 ;; OpenDocument texts, .odt, as a text with properties: those that a Word document has (rackmac-docx/text.rkt), so what shows one shows the other. Of what
 ;; is there for writing a Word file, such as word-paragraph, nothing is said. One property is only here:
 ;;   word-label      on the break that ends the first line of a list's item, or of a numbered heading: its number or bullet
-(require racket/contract/base racket/list racket/string "../rackmac-docx/numbering.rkt" "../rackmac-docx/objects.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt"
-         "package.rkt" "styles.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/objects.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt"
+         "lists.rkt" "package.rkt" "styles.rkt")
 (provide (contract-out [odt->text (-> bytes? (cons/c string? (listof list?)))]))      ; the settings, each (list from to key value); or exn:fail:user
 
 (define most-characters 20000000)
 (define most-picture-bytes (* 256 1024 1024))        ; of all pictures of a file together
 (define largest-picture (* 64 1024 1024))
 (define max-columns 200)
-(define max-levels 10)
-(define most-counted 30000)          ; the largest number that a list begins with
 
 (define object-mark (string #\uFFFC))
 (define page-mark (string #\page))
@@ -58,54 +56,6 @@
          (cons 'word-hidden (equal? (its 'text:display) "none"))))
 
 ;; ---- lists ------------------------------------------------------------------------------------------
-
-;; counts: of each level, the number of its last item, or #f.
-(define (new-counts) (make-vector max-levels #f))
-;; The levels of a list style, or of the headings: a vector of elements or #f.
-(define (levels-of e)
-  (define v (make-vector max-levels #f))
-  (for ([k (in-list (if e (x-elements e) '()))])
-    (define n (count-of (x-attr k 'text:level) 0 1000))
-    (when (<= 1 n max-levels) (vector-set! v (sub1 n) k)))
-  v)
-;; The next item of a level (from 0) is counted.
-(define (count-item! counts levels level start)
-  (define first-one (count-of (let ([e (vector-ref levels level)]) (and e (x-attr e 'text:start-value))) 1 most-counted))
-  (vector-set! counts level (cond [start (count-of start 1 most-counted)] [(vector-ref counts level) => add1] [else first-one]))
-  (for ([i (in-range (add1 level) max-levels)]) (vector-set! counts i #f)))
-(define (label-of counts levels level)
-  (define e (vector-ref levels level))
-  (define (number-at i)
-    (define its (vector-ref levels i))
-    (define kind (and its (case (x-attr its 'style:num-format) [("" #f) #f] [("i") "lowerRoman"] [("I") "upperRoman"] [("a") "lowerLetter"] [("A") "upperLetter"] [else "decimal"])))
-    (define n (or (vector-ref counts i) (count-of (and its (x-attr its 'text:start-value)) 1 most-counted)))
-    (and kind (or (format-number n kind) (number->string n))))
-  (define (around s) (string-append (plain (x-attr e 'style:num-prefix "")) s (plain (x-attr e 'style:num-suffix ""))))
-  (define label
-    (case (and e (x-name e))
-      [(#f) ""]
-      [(text:list-level-style-bullet) (let ([c (x-attr e 'text:bullet-char "")]) (if (string=? c "") "" (around (bullet (string-ref c 0)))))]
-      [(text:list-level-style-image) "\u2022"]
-      [else
-       (define shape (x-attr e 'loext:num-list-format))
-       (cond [(not (number-at level)) ""]
-             [(and shape (regexp-match? #rx"%[0-9]+%" shape))
-              (regexp-replace* #px"%([0-9]{1,2})%" shape (lambda (_all n) (let ([i (sub1 (string->number n))]) (or (and (<= 0 i level) (number-at i)) ""))))]
-             [else (define shown (count-of (x-attr e 'text:display-levels) 1 max-levels))
-                   (around (string-join (filter values (for/list ([i (in-range (max 0 (- (add1 level) shown)) (add1 level))]) (number-at i))) "."))])]))
-  (string->immutable-string (if (> (string-length label) 60) (substring label 0 60) label)))
-;; One of a font of pictures has no meaning in another font.
-(define (of-pictures? c) (memv (char-general-category c) '(co cn cc)))
-(define (bullet c) (if (of-pictures? c) "\u2022" (string c)))
-(define (plain s) (list->string (filter (lambda (c) (not (of-pictures? c))) (string->list s))))
-;; Where the items of a level stand, in points: (cons indent first-line).
-(define (level-indents e)
-  (define p (element e 'style:list-level-properties))
-  (define aligned (element p 'style:list-level-label-alignment))
-  (define (length-in x name) (or (points (and x (x-attr x name))) 0))
-  (cond [(and aligned (or (x-attr aligned 'fo:margin-left) (x-attr aligned 'fo:text-indent))) (cons (length-in aligned 'fo:margin-left) (length-in aligned 'fo:text-indent))]
-        [else (define label (length-in p 'text:min-label-width))
-              (cons (+ (length-in p 'text:space-before) label) (- label))]))
 
 ;; What is said of a paragraph that is in a list, or of a numbered heading. label: #f for one that goes on an item. level: from 1.
 (struct item (label level indent first-line))
@@ -447,18 +397,6 @@
   (when (zero? (builder-at b)) (break! #f '()))
   (built b))
 
-;; The paragraphs of a part of the document, those in lists and tables too; at most so many.
-(define (paragraphs-in elements [most +inf.0])
-  (define found '())
-  (let look ([all elements])
-    (for ([e (in-list all)] #:break (>= (length-up-to found 2) most))
-      (case (x-name e)
-        [(text:p text:h) (set! found (cons e found))]
-        [(office:change-info office:annotation) (void)]
-        [else (look (x-elements e))])))
-  (reverse found))
-(define (length-up-to l n) (cond [(or (null? l) (zero? n)) 0] [else (add1 (length-up-to (cdr l) (sub1 n)))]))
-
 ;; The words of a note or a comment.
 (define (words-in elements)
   (define out (open-output-string))
@@ -474,7 +412,3 @@
                       [(text:note office:annotation) (void)]
                       [else (say k)])]))))
   (string->immutable-string (string-trim (get-output-string out))))
-
-;; Where a link goes: LibreOffice writes "#Name|outline" for a heading and says in the same way what else is meant.
-(define (place-of href)
-  (string->immutable-string (if (string-prefix? href "#") (regexp-replace #rx"[|](outline|table|graphic|frame|region|ole|text|sequence)$" href "") href)))
