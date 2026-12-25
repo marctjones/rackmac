@@ -209,6 +209,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Move Note** in the Notes panel puts a note in another folder of notes. The links in it, also to pictures and other files, are kept right, and it asks about those to it. A link that finds the note anyway is left as it is.
 - **Find Links That Lead Nowhere (Edit)** lists the links in all notes to notes, pictures and other files that are not there. Web addresses and headings are not looked at.
 - **Rename Heading (Format)** gives the heading that the caret is under other words, and changes the links to it: in this note at once, in others after asking.
+- **Spelling:** a wavy line under each word that the system's dictionary does not have, in notes and plain text, and never in code, links, tags or the file of a program. The word at whose end the caret is has none yet. Check spelling, in Settings under Text, turns it off, also for one kind of document.
 - **Paste from Earlier… (Edit, ⇧⌘V)** lists the last thirty texts that were copied or cut in Rackmac, the newest first, and pastes the one that is chosen in a text or a table. They are forgotten when Rackmac ends, and Forget What Was Copied empties the list. What other programs copy is never in it, so a password from a password manager is not.
 - **Change Case… and Sort Lines… (Edit)** work on what is selected in a note or a plain text: capitals, small letters, Title Case or Sentence case for its words, or for the word at the caret, and A to Z or Z to A for its lines. Break Lines at a Width…, Remove Spaces at Line Ends, Swap Words and Swap Lines are in Find a Command only. In a note, headings, lists, tables and code are not broken, and the two spaces that make a line break stay.
 - **Replace in All Notes (Edit)** asks for the words and the new ones, and lists every place first, with the same capitals. The row above them replaces all, after a question. Nothing is written before that.
@@ -270,7 +271,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
 - **More of the usual menus:** Import, Print, Word Count, About.
-- **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
+- **Spelling:** suggestions in the context menu, and Learn and Ignore.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.

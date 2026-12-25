@@ -87,6 +87,15 @@
   (define (typed! edits)
     (define before (state))
     (send-edits! view 'edit-text edits (lambda () (note-typed! edits (and before (view-state-selection before))))))
+  (define looks
+    (computed (lambda ()
+                (signal-ref modes)
+                (decorations-for (signal-ref record) (signal-peek shown-signal) view))))
+  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal))
+  (define selection-looks
+    (computed (lambda ()
+                (signal-ref modes)
+                (selection-decorations-for (signal-ref record) (signal-peek shown-signal) view (signal-ref selection)))))
   (pane view
         (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
         (signal-map (lambda (w)
@@ -94,9 +103,7 @@
                       (unless (inside? view) (set! its-own (and v (view-state-selection v))))
                       its-own)
                     shown-signal)
-        (computed (lambda ()
-                    (signal-ref modes)
-                    (decorations-for (signal-ref record) (signal-peek shown-signal) view)))
+        (computed (lambda () (append (signal-ref looks) (signal-ref selection-looks))))
         (signal-map text-look-font look) (signal-map text-look-wrap? look) (signal-map text-look-line-spacing look)
         (computed (lambda () (read-only-document? (signal-ref record))))
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))

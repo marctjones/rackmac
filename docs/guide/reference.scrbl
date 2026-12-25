@@ -50,7 +50,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take" "nothing")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing,
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, as does @tt{rackmac/spelling}, the system's spelling checker,
 and @tt{rackmac/sheets}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
@@ -151,6 +151,8 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
+       (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
+       (list @tt{prose} "the kind of document" @elem{a procedure of a document's record that gives the ranges in it that are not prose, such as code, each a pair of places, or @tt{#f} when none of it is: spelling is checked in the rest. A kind without one is not checked} @tt{(documents read)})
        (list @tt{change-listener} "a symbol" @elem{a procedure of a @tt{commit}} @tt{(documents read)})
        (list @tt{change-filter} "a symbol" @elem{a procedure of an @tt{edit} and the document's value, that gives a change, or @tt{#f} to refuse it}
              @tt{(documents change)}))]
@@ -845,14 +847,14 @@ Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands
 element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.}
 
 @example[#:libraries '(rackmac/shell rackmac/text)]|{
-(register! 'command 'sort-lines
-           (make-command 'sort-lines (lambda (context) (void)) #:title "Sort Lines" #:help "Puts the chosen lines in order."))
+(register! 'command 'tidy-lines
+           (make-command 'tidy-lines (lambda (context) (void)) #:title "Tidy Lines" #:help "Puts the chosen lines in order."))
 (register! 'setting 'example.sort (make-setting-spec 'example.sort symbol? 'up #:doc "Which way lines are sorted."))
 (register! 'menu 'example (menu-title "E&xample" 90))
-(register! 'menu-item 'sort-lines (menu-item 'sort-lines 'example 30 10))
-(register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
-(register! 'status-segment 'sorted (status-segment (lambda (context) "Sorted") 'sort-lines 50))
-(register! 'command-group 'example (command-group "Example" '(sort-lines)))
+(register! 'menu-item 'tidy-lines (menu-item 'tidy-lines 'example 30 10))
+(register! 'toolbar-item 'tidy-lines (toolbar-item 'tidy-lines 'arrow-sort 30 10))
+(register! 'status-segment 'sorted (status-segment (lambda (context) "Sorted") 'tidy-lines 50))
+(register! 'command-group 'example (command-group "Example" '(tidy-lines)))
 (register! 'settings-item 'example.sort
            (settings-item "Sort lines" "Which way the lines go." "Example" 10 '(choice (up . "Up") (down . "Down"))))
 (define (long-lines context)
@@ -868,7 +870,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (define (links record position)
   (document-link 0 4 "https://www.example.org/" "here"))
 (register! 'text-links 'log links #:scope (in-kind 'log))
-(define opens-it (command-link 0 4 "What came with it" "letter.pdf" 'sort-lines '()))
+(define opens-it (command-link 0 4 "What came with it" "letter.pdf" 'tidy-lines '()))
 (define box (pressed-link 0 3 "" "[ ]" 'sort-lines '()))
 (map document-link-words (list opens-it box))
 (define remark (margin-note "A. Doe" "Is this so?" 12 "comment 1"))
@@ -932,8 +934,14 @@ Something for a menu or the toolbar. @tt{menu} is the one it asks to be in. Thos
 @defstruct*[offered-segment ([name symbol?] [clicks? boolean?])]{
 Something for the status line, by the name it was registered with. What it says is not told. @tt{clicks?} says whether a click runs something.}
 @defstruct*[menu-section ([title string?] [entries list?])]{A menu with its entries.}
-@defstruct*[derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]{
-Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.}
+@deftogether[(@defproc[(derived [compute (-> any/c any/c)] [pause exact-nonnegative-integer?] [#:of of (or/c 'value 'record) 'value] [#:when when (or/c #f symbol?) #f]) derived?]
+              @defproc[(derived? [v any/c]) boolean?]
+              @defproc[(derived-compute [d derived?]) (-> any/c any/c)]
+              @defproc[(derived-pause [d derived?]) exact-nonnegative-integer?]
+              @defproc[(derived-of [d derived?]) (or/c 'value 'record)]
+              @defproc[(derived-when [d derived?]) (or/c #f symbol?)])]{
+Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @racket[document-record-derived], under the entry's name.
+With @racket[#:of] @racket['record] the procedure is given the document's record, which also says its kind. @racket[#:when] names a setting that is on or off: where it is off, nothing is worked out.}
 
 @example[#:libraries '(rackmac/shell rackmac/text) #:needs '((documents read))]|{
 (register! 'derived 'length (derived (lambda (document) (rope-length (document-text document))) 200))
@@ -942,6 +950,8 @@ Something worked out from a document's value in the background, once nothing has
 (define (marks record)
   (if (long? record) (list) '()))
 (register! 'text-decorations 'long marks)
+(define lines (derived (lambda (record) 1) 200 #:of 'record))
+(list (derived? lines) (derived-of lines) (derived-when lines) (derived-pause lines) ((derived-compute lines) (hash)))
 }|
 @defproc[(document-record-kind [record any/c]) symbol?]{The kind of an open document, for @tt{text-outline} and @tt{text-decorations}, which are given its record.}
 @defproc[(document-record-value [record any/c]) any/c]{Its value.}

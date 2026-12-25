@@ -40,7 +40,12 @@
                    [group real?])]
   [struct menu-section ([title string?] [entries list?])]
   [struct offered-segment ([name symbol?] [clicks? boolean?])]
-  [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]
+  [rename make-derived derived (->* ((-> any/c any/c) exact-nonnegative-integer?) (#:of (or/c 'value 'record) #:when (or/c #f symbol?)) derived?)]
+  [derived? (-> any/c boolean?)]
+  [derived-compute (-> derived? (-> any/c any/c))]
+  [derived-pause (-> derived? exact-nonnegative-integer?)]
+  [derived-of (-> derived? (or/c 'value 'record))]
+  [derived-when (-> derived? (or/c #f symbol?))]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
@@ -198,7 +203,10 @@
 ;; An entry of the kind `derived` (derived.rkt), for a part with (documents read). compute: from the document's value, in the background,
 ;; once nothing has changed it for `pause` milliseconds. An entry of `text-decorations` is given the document's record, and finds
 ;; what was computed in its document-record-derived, under the entry's name.
-(struct derived (compute pause) #:transparent)
+;; of: 'record for one that is given the document's record instead, which also says its kind and its file. when: a setting that is on or off, and
+;; where it is off nothing is computed or kept.
+(struct derived (compute pause of when) #:transparent)
+(define (make-derived compute pause #:of [of 'value] #:when [when #f]) (derived compute pause of when))
 
 ;; ---- the session --------------------------------------------------------------------------------------
 

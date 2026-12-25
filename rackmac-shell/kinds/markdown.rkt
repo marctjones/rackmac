@@ -8,7 +8,8 @@
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          (only-in "../commands.rkt" read-only-document?) "../derived.rkt" "../entries.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
-         "../links.rkt" (only-in "../note-links.rkt" wiki-target) "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-headings.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         "../links.rkt" (only-in "../note-links.rkt" wiki-target) "../outline.rkt" (only-in "../spelling.rkt")   ; which has prose
+         (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-headings.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
@@ -38,6 +39,15 @@
              (define look (look-of record))
              (if (decoration-set? look) (map (lambda (h) (apply outline-entry h)) (look-headings look (document-text (document-record-value record)))) '()))
            #:scope (in-kind 'markdown))
+
+;; What spelling does not look at: code, where links go, tags, HTML, front matter and the marks themselves, and an address that stands as it is.
+(define not-prose '(code code-block link-dest wiki-link tag html front-matter markup))
+(register! 'prose 'markdown
+           (lambda (record)
+             (for/list ([r (in-list (md:style-runs (parsed (document-record-value record))))]
+                        #:when (or (ormap (lambda (role) (memq role not-prose)) (md:run-roles r))
+                                   (let ([node (md:run-node r)]) (and (md:link? node) (memq (md:link-kind node) '(literal autolink))))))
+               (cons (md:run-start r) (md:run-end r)))))
 
 ;; [[Note#Heading]] is the note of that name beside this one.
 (register! 'text-links 'markdown

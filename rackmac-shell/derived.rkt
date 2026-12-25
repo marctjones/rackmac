@@ -8,15 +8,16 @@
 ;; moves with each edit until the next one is computed.
 (require racket/contract/base racket/treelist (only-in "../rally/rally/main.rkt" call-after call-soon signal-observe! signal-peek)
          "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "workspace.rkt")
-(provide (struct-out derived))
+(provide derived derived? derived-compute derived-pause derived-of derived-when)
 
 (define-registry-kind derived
   #:key symbol? #:value derived? #:role 'task #:access '(documents read)
   #:doc "Something computed from a document in the background.")
 
-;; Of one value of one document. asked: the version it was last wanted for. computing?: whether a task is at it; there is
-;; never more than one. Only Rally's interface thread uses these.
-(struct job (asked computing?) #:transparent)
+;; Of one value of one document. asked: the version it was last wanted for, and entry: by which entry, since another of the same name may give
+;; something else. computing?: whether a task is at it; there is never more than one. Only Rally's interface thread uses these.
+(struct job (asked entry computing?) #:transparent)
+(define (asked? j version e) (and (eqv? (job-asked j) version) (eq? (job-entry j) e)))
 (define jobs (hash))   ; (cons document name) -> job
 (define (set-job! key j) (set! jobs (hash-set jobs key j)))
 
@@ -30,7 +31,8 @@
     (look-again! w r)))
 (define (look-again! w r)
   (define wanted
-    (for*/hash ([number (in-treelist (workspace-order w))] [e (in-list (resolve-every 'derived (root-scope-chain w r number)))])
+    (for*/hash ([number (in-treelist (workspace-order w))] [chain (in-value (root-scope-chain w r number))] [e (in-list (resolve-every 'derived chain))]
+                #:when (let ([setting (derived-when (entry-value e))]) (or (not setting) (setting-ref setting chain))))
       (values (cons number (entry-key e)) e)))
   ;; whoever registered it is gone, or it no longer applies here
   (for* ([(number record) (in-hash (workspace-documents w))] [name (in-hash-keys (document-record-derived record))]
@@ -39,36 +41,36 @@
   (set! jobs (for/hash ([(key j) (in-hash jobs)] #:when (hash-has-key? wanted key)) (values key j)))
   (for ([(key e) (in-hash wanted)])
     (define version (document-record-version (workspace-document w (car key))))
-    (define j (hash-ref jobs key (lambda () (job #f #f))))
-    (unless (eqv? (job-asked j) version)
-      (set-job! key (job version (job-computing? j)))
+    (define j (hash-ref jobs key (lambda () (job #f #f #f))))
+    (unless (asked? j version e)
+      (set-job! key (job version e (job-computing? j)))
       (unless (job-computing? j) (compute-after-pause! key e version)))))
 
 (define (compute-after-pause! key e version)
   (void (call-after (derived-pause (entry-value e))
                     (lambda ()
                       (define j (hash-ref jobs key #f))
-                      (when (and j (eqv? (job-asked j) version) (not (job-computing? j))) (compute! key e j))))))
+                      (when (and j (asked? j version e) (not (job-computing? j))) (compute! key e))))))
 
-(define (compute! key e j)
+(define (compute! key e)
   (define record (workspace-document (signal-peek workspace-signal) (car key)))
   (when record
     (define asked (document-record-version record))
-    (set-job! key (job asked #t))
+    (set-job! key (job asked e #t))
     (spawn-task #:name (cdr key) #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
                 (lambda (_w)
                   ;; whatever becomes of it, the next one may start
                   (dynamic-wind
                    void
                    (lambda ()
-                     (define made ((derived-compute (entry-value e)) (document-record-value record)))
+                     (define made ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
                      (arrange! (derived-change (car key) (document-record-version record) (cdr key) made)))
                    (lambda () (call-soon (lambda () (ended! key e asked)))))))))
 (define (ended! key e computed)
   (define j (hash-ref jobs key #f))
   (when j
-    (set-job! key (job (job-asked j) #f))
-    (unless (eqv? (job-asked j) computed) (compute-after-pause! key e (job-asked j)))))
+    (set-job! key (struct-copy job j [computing? #f]))
+    (unless (asked? j computed e) (compute-after-pause! key (job-entry j) (job-asked j)))))
 
 (void (signal-observe! workspace-signal look-at!)
       (signal-observe! (registry-signal) (lambda (_) (look-at! (signal-peek workspace-signal)))))

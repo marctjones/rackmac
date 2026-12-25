@@ -147,6 +147,8 @@ and `(new-docling)` an empty one. `docling-mark` finds what every such file has 
 
 `rackmac/to-read` (`rackmac-shell/to-read.rkt`) needs none too: the formats of other programs that show in the views of .docx, .xlsx and .pptx files, to read only, each a `format-to-read` in a list ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)).
 
+`rackmac/spelling` (`rackmac-shell/spelling.rkt`) needs none either: `prose-in` gives the text of a document with spaces in place of what is not prose, `misspellings` the words in a text that the system's checker does not know, each a `misspelled` with its place and suggestions, and `spelling-problem` why nothing can be checked, or `#f`.
+
 `rackmac/sheets` (`rackmac-shell/sheets.rkt`) is a sixth, and needs `(view elements)`: `read-csv-sheet` and `bytes->workbook` with `read-workbook-sheets` make sheets of a text and of a .xlsx file, `sheet-grid` is the element that shows
 one, and `sheet-selection` and `sheet-search` are for Copy and Find. The kernel's side makes the grid, since it asks for every cell it draws ([SHEETS.md](SHEETS.md)).
 
