@@ -1,0 +1,107 @@
+#lang racket/base
+;; Recording what is typed and done, and playing it (rackmac #839), with the keys as a person presses them.
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+         (only-in "../../rally/rally/main.rkt" focus! window-content window-root)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main text-view-run! text-view-select! text-view?)
+         (only-in "../../rally/rally/element.rkt" element-descendants)
+         (only-in "../../rally/rally/test.rkt" press! root-text-input! window-run-frame!)
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../own-command.rkt" "../recording.rkt" "../window.rkt" "../workspace.rkt")
+
+(start-shell!)
+(define shell (open-shell!))
+(define (frame!) (turns) (window-run-frame! shell) (turns))
+(define (pane) (findf text-view? (element-descendants (window-content shell))))
+(define count 0)
+(define (open-text! text)
+  (close-all!)
+  (set! count (add1 count))
+  (define view (open-file! (put! (format "lines ~a.txt" count) text)))
+  (frame!)
+  (focus! (pane)) (frame!)
+  view)
+(define (keys! . ks) (for ([k (in-list ks)]) (if (string? k) (for ([c (in-string k)]) (root-text-input! (window-root shell) 'commit (string c)) (turns)) (press! shell k)) (frame!)))
+(define (caret! at [to at]) (text-view-select! (pane) at to) (frame!))
+(define (choose! view name . arguments) (begin0 (apply run-from-window! view name arguments) (frame!)))
+(define (record! view . ks) (choose! view 'start-recording) (apply keys! ks) (choose! view 'stop-recording))
+(define (selected view) (let ([m (selection-main (view-state-selection (view-of (current-workspace) view)))]) (list (sel-range-from m) (sel-range-to m))))
+
+(test-case "typing and moves are played again further down, and one Undo takes back all of it"
+  (define view (open-text! "one\ntwo\nthree\nfour\nfive\n"))
+  (caret! 2)
+  (record! view '(meta left) "- " 'down)
+  (check-equal? (recorded-steps) '((run move-caret row-start) (run type-at-caret "- ") (run move-caret down)))
+  (check-equal? (text-in view) "- one\ntwo\nthree\nfour\nfive\n")
+  (check-equal? (choose! view 'play-recording-times 3) 'done)
+  (check-equal? (text-in view) "- one\n- two\n- three\n- four\nfive\n")
+  (choose! view 'undo)
+  (check-equal? (text-in view) "- one\ntwo\nthree\nfour\nfive\n"))
+
+(test-case "a step that selects, deletes and runs a command"
+  (define view (open-text! "one two\nred blue\n"))
+  (caret! 0)
+  (record! view '(shift meta right) 'backspace "x" 'down '(meta left))
+  (check-equal? (recorded-steps) '((run move-caret row-end #t) (run delete-at-caret back) (run type-at-caret "x") (run move-caret down) (run move-caret row-start)))
+  (choose! view 'play-recording)
+  (check-equal? (text-in view) "x\nx\n")
+  (check-equal? (selected view) '(4 4)))
+
+(test-case "Select All, which is a menu's, and a completion that takes the place of the beginning of a word"
+  (define view (open-text! "one\n"))
+  (choose! view 'start-recording)
+  (text-view-run! (pane) 'select-all) (frame!)
+  (keys! "new")
+  (note-typed! '((1 3 "ever")) (view-state-selection (view-of (current-workspace) view)))
+  (choose! view 'stop-recording)
+  (check-equal? (recorded-steps) '((run move-caret select-all) (run type-at-caret "new") (run type-at-caret "ever" 2 0)))
+  (choose! view 'play-recording)
+  (check-equal? (text-in view) "never"))
+
+(test-case "a row is a row as it is drawn, and typing in place of a selection leaves the caret after it"
+  (define view (open-text! (string-append (string-join (for/list ([_ 200]) "word") " ") "\nlast\n")))
+  (caret! 0)
+  (record! view 'down)
+  (define one-down (first (selected view)))
+  (check-true (< 0 one-down 990))
+  (choose! view 'play-recording)
+  (check-true (< one-down (first (selected view)) 999)))
+
+(test-case "a step that fails stops it, and leaves nothing half done"
+  (define view (open-text! "one\n"))
+  (define gone (register! 'command 'soon-gone (make-command 'soon-gone void #:title "Soon Gone" #:help "Does nothing.")))
+  (choose! view 'start-recording)
+  (keys! "a")
+  (choose! view 'soon-gone)
+  (choose! view 'stop-recording)
+  (check-equal? (recorded-steps) '((run type-at-caret "a") soon-gone))
+  (unregister! gone)
+  (check-equal? (choose! view 'play-recording) 'failed)
+  (check-equal? (text-in view) "aone\n"))
+
+(test-case "Undo is not recorded, nor what is played, and what cannot be is said"
+  (define view (open-text! "one\ntwo\n"))
+  (choose! view 'start-recording)
+  (keys! "b")
+  (choose! view 'undo)
+  (choose! view 'replace-text '((4 5 "T")))
+  (choose! view 'stop-recording)
+  (check-equal? (recorded-steps) '((run type-at-caret "b")))
+  (check-pred pair? (filter (lambda (m) (regexp-match? #rx"not in the recording" m)) (messages))))
+
+(test-case "a key pressed while it plays waits, and the two do not wait for each other"
+  (define view (open-text! (string-append* (for/list ([_ 400]) "line\n"))))
+  (caret! 0)
+  (record! view '(meta left) "- " 'down)
+  (check-equal? (choose! view 'play-recording-times 390) 'running)
+  (keys! "z")
+  (until "all of it" (lambda () (= 391 (length (regexp-match* #rx"-[ z]* *[linez]*\n" (text-in view))))))
+  (check-true (string-contains? (text-in view) "z")))
+
+(test-case "a recording saved as a command is a part with a grant for each command that it runs"
+  (define view (open-text! "one\ntwo\nthree\n"))
+  (caret! 0)
+  (record! view '(meta left) "\u201cq\\\" " '(shift meta right) 'delete 'down)
+  (define folder (make-own-command! "Mark Lines" #:steps (recorded-steps)))
+  (check-true (string-contains? (file->string (build-path folder "main.rkt")) "(do 'move-caret 'row-end #t)"))
+  (check-pred part? (load-approved! folder))
+  (check-equal? (choose! view 'mark-lines) 'done)
+  (check-equal? (text-in view) "\u201cq\\\" \n\u201cq\\\" \nthree\n"))

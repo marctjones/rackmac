@@ -3,20 +3,22 @@
 ;; saves it, asks whether to allow it, and puts it in the place of the version that was loaded.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" call-soon document-save! document-set-ref)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "start.rkt" "window.rkt" "workspace.rkt")
-(provide new-command load-this-part customize-a-copy
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "recording.rkt" "start.rkt" "window.rkt" "workspace.rkt")
+(provide new-command save-recording load-this-part customize-a-copy
          (contract-out
-          [make-own-command! (-> string? path?)]      ; the folder of a new part whose command has this title
+          ;; The folder of a new part whose command has this title. steps: of a recording that it does (recording.rkt).
+  [make-own-command! (->* (string?) (#:steps (or/c #f list?)) path?)]
           ;; The folder of the person's copy of the part of Rackmac's own with this name: a new one, or the one that is there.
           [copy-of-shipped! (-> symbol? path?)]
           [customize! (-> symbol? void?)]))           ; makes it and opens it
 
-(define (make-own-command! title)
+(define (make-own-command! title #:steps [steps #f])
   (define id (free-id title))
+  (define-values (source needs) (if steps (steps->source id title steps) (values (source-of id title) '())))
   (define folder (build-path (parts-folder) (symbol->string id)))
   (make-directory* folder)
-  (display-to-file (format "(part 1\n (id ~a))\n" id) (build-path folder "part.rktd"))
-  (display-to-file (source-of id title) (build-path folder "main.rkt"))
+  (display-to-file (format "(part 1\n (id ~a)~a)\n" id (if (null? needs) "" (format "\n ~s" (cons 'needs needs)))) (build-path folder "part.rktd"))
+  (display-to-file source (build-path folder "main.rkt"))
   folder)
 
 ;; A name for the part and its command that nobody has: small letters, digits and hyphens.
@@ -58,6 +60,12 @@
 (define-command (new-command [title string-type #:prompt "What the command is called"])
   #:title "New &Command\u2026" #:help "Makes a command of your own, which you can change while Rackmac runs." #:repeatable? #f
   (call-soon (lambda () (void (open-file! (build-path (make-own-command! title) "main.rkt"))))))
+
+(define-command (save-recording [title string-type #:prompt "What the command is called"])
+  #:title "Save Recording as a &Command\u2026" #:help "Makes a command of your own that does what you recorded, and opens it." #:repeatable? #f
+  #:applies (lambda (_ctx) (and (not (recording?)) (pair? (recorded-steps))))
+  (let ([folder (make-own-command! title #:steps (recorded-steps))])
+    (call-soon (lambda () (void (open-file! (build-path folder "main.rkt")))))))
 
 ;; ---- a copy of one of Rackmac's own parts --------------------------------------------------------------
 
@@ -118,6 +126,7 @@
   (change-workspace! (message-change (make-message (format (if (memq id (shipped-parts)) "Your copy of \u201c~a\u201d is used now, in place of Rackmac\u2019s own." "Your part \u201c~a\u201d is on.") (part-name id)) #:level 'info))))
 
 (void (register! 'menu-item 'new-command (menu-item 'new-command 'tools 20 10))
+      (register! 'menu-item 'save-recording (menu-item 'save-recording 'tools 15 50))
       (register! 'menu-item 'load-this-part (menu-item 'load-this-part 'tools 20 20))
       (register! 'menu-item 'customize-a-copy (menu-item 'customize-a-copy 'tools 20 15))
       (register! 'key-binding (key-chord "Mod+Shift+R") (invocation-template 'load-this-part '())))

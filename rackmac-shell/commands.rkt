@@ -2,12 +2,12 @@
 ;; What every command that edits a text does it with, and the one that a text view sends as a person types. Undo and Redo are the
 ;; history part's.
 (require racket/contract/base racket/list racket/string "workspace.rkt"
-         (only-in "../rally/rally/editor.rkt" sel-range-empty? sel-range-from selection-cursor selection-main)
+         (only-in "../rally/rally/editor.rkt" selection? sel-range-empty? sel-range-from selection-cursor selection-main)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type
          (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown
-                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean?) void?)]))
+                       [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean? #:carets (or/c #f selection?)) void?)]))
 
 (define (read-only-document? record)
   (define kind (registry-lookup 'document-kind (document-record-kind record)))
@@ -26,8 +26,9 @@
 
 ;; Makes the edits in the command's document. base: the version of the document they were made for; the documents service moves
 ;; them past what was changed since. Typing in a document with nothing to save begins a step, so that Undo can stop at what was saved:
-;; a save is no commit, and the history knows only those.
-(define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f])
+;; a save is no commit, and the history knows only those. carets: where the view's go, when no view put them there itself.
+(define (edit-document! ctx edits #:label label #:base [base (document-record-version (context-record ctx))] #:typing? [typing? #f]
+                        #:carets [carets #f])
   (define number (context-document ctx))
   (define record (context-record ctx))
   (when (read-only-document? record) (raise-user-error "This document can be read here, and not changed."))
@@ -41,7 +42,11 @@
     (and then (call-service 'documents 'commit-one number base (text-change then edits)
                             (if typing? (hash-set* note 'typing? #t 'new-step? (not (document-modified? record))) note))))
   (cond
-    [version (when typing? (place-caret! ctx number base edits))]
+    [version
+     (define view (context-view ctx))
+     (when (and carets view)
+       (arrange! (lambda (w) (let ([now (view-of w view)]) (if now ((view-change view (with-view now #:selection carets)) w) w)))))
+     (when (or typing? carets) (place-caret! ctx number base edits))]
     [else
      (raise-user-error (if (= base (document-record-version record))
                            "That part of the document cannot be changed here."      ; a change-filter refused it

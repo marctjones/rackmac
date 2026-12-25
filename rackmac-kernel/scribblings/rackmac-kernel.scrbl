@@ -1203,6 +1203,22 @@ step
 (step-datum? '(run))
 ]}
 
+@defproc[(call-invocation [i invocation?]) (listof invocation?)]{
+Runs it inside the command that is running, so that a recording that is played is one step of undo. Its arguments are found
+as they are for a run of its own; one that is missing is an error, since nobody can be asked then. The result is what the
+command returned, to be returned by the one that is running.
+
+@examples[#:eval ev
+(define-command (shout-as-one)
+  #:title "Shout as One" #:help "Shouts and shouts."
+  (append (call-invocation (step->invocation '(run shout "! ") ctx))
+          (call-invocation (step->invocation '(run shout "? ") (context-refresh ctx)))))
+(run-command 'shout-as-one (here))
+(words)
+(call-service 'history 'undo note)
+(words)
+]}
+
 @; ===================================================================================================
 @section[#:tag "hooks"]{Hooks}
 
@@ -1387,13 +1403,17 @@ its own, from a snapshot of the workspace.
 @defproc[(run-command [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                       [#:key key (or/c #f key-chord?) #f])
          (or/c 'done cancelled? 'not-applicable 'stopped 'asking)]
+@defproc[(run-command-evt [name symbol?] [ctx context?] [#:arguments arguments list? '()]
+                          [#:key key (or/c #f key-chord?) #f])
+         evt?]
 @defproc[(invoke [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                  [#:key key (or/c #f key-chord?) #f])
          void?]
 )]{
 Runs a command and waits until it and those it asked for next have ended, or only queues it. What a command that
 raises, or is stopped, did to documents is taken back. @racket[run-command] raises what the command
-raised, and gives @racket['asking] without waiting when the person is asked for an argument; it cannot be used inside a command, which calls the other command's procedure or returns an
+raised, and gives @racket['asking] without waiting when the person is asked for an argument. @racket[run-command-evt] starts
+it and gives an event that is ready once with the same answer, for a thread that hears other things meanwhile. Neither can be used inside a command, which calls the other command's procedure or returns an
 invocation.
 
 @examples[#:eval ev
