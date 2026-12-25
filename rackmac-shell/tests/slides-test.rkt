@@ -500,7 +500,7 @@
   (shows!)
   (define oval (last (things)))
   (check-equal? (slide-view-chosen (large)) (list (car oval)) "it is chosen")
-  (press! #\B 'meta 'shift)
+  (from-menu! 'slide-to-back)
   (until "it to be behind all" (lambda () (equal? (cdr (first (things))) (cdr oval))))
   (until "the choice to go with it" (lambda () (equal? (slide-view-chosen (large)) (list (car (first (things)))))))
   (from-menu! 'slide-forward)

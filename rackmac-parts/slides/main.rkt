@@ -88,18 +88,17 @@
   (add-thing! 'slide-add-shape "&Shape\u2026" "Puts a simple shape or a line on the slide." "Shape" 30 (lambda (s) (adds-thing (slide-shape-form s))) (make-argument 'shape slide-shape-type #:prompt "Shape"))
   (add-thing! 'slide-add-table "T&able\u2026" "Puts an empty table on the slide." "Table" 40 (lambda (columns rows) (adds-thing (list 'table columns rows)))
               (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_ctx) 3)) (make-argument 'rows number-type #:prompt "Number of rows" #:default (lambda (_ctx) 3)))
-  ;; What is chosen, whatever it is.
+  ;; What is chosen, whatever it is. PowerPoint's keys for the order are not taken: a person's own part that has one would no longer load (#996).
   (define (thing? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-thing c) #t)))
-  (define (add-to-chosen! name title help label order change #:key [key #f] #:context [in-context #f])
+  (define (add-to-chosen! name title help label order change #:context [in-context #f])
     (register! 'command name (make-command name (lambda (ctx c) (commit! ctx label (lambda (p) (change p c)))) #:title title #:help help #:applies thing? #:arguments (list chosen)) #:scope here)
     (register! 'menu-item name (menu-item name 'slides 40 order) #:scope here)
-    (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 7 in-context) #:scope here))
-    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+    (when in-context (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context 7 in-context) #:scope here)))
   (define ((ordered to) p c) (slide-file-with-thing-order p c to))
-  (add-to-chosen! 'slide-to-front "Bring to &Front" "Puts what is chosen on top of everything else on the slide." "Bring to Front" 10 (ordered 'front) #:key "Mod+Shift+F" #:context 10)
-  (add-to-chosen! 'slide-to-back "Send to &Back" "Puts what is chosen behind everything else on the slide." "Send to Back" 20 (ordered 'back) #:key "Mod+Shift+B" #:context 20)
-  (add-to-chosen! 'slide-forward "Bring Fo&rward" "Puts what is chosen one step further to the front." "Bring Forward" 30 (ordered 'forward) #:key "Mod+Alt+Shift+F")
-  (add-to-chosen! 'slide-backward "Send Bac&kward" "Puts what is chosen one step further to the back." "Send Backward" 40 (ordered 'backward) #:key "Mod+Alt+Shift+B")
+  (add-to-chosen! 'slide-to-front "Bring to &Front" "Puts what is chosen on top of everything else on the slide." "Bring to Front" 10 (ordered 'front) #:context 10)
+  (add-to-chosen! 'slide-to-back "Send to &Back" "Puts what is chosen behind everything else on the slide." "Send to Back" 20 (ordered 'back) #:context 20)
+  (add-to-chosen! 'slide-forward "Bring Fo&rward" "Puts what is chosen one step further to the front." "Bring Forward" 30 (ordered 'forward))
+  (add-to-chosen! 'slide-backward "Send Bac&kward" "Puts what is chosen one step further to the back." "Send Backward" 40 (ordered 'backward))
   (add-to-chosen! 'slide-remove-thing "Delete from Sl&ide" "Takes what is chosen off the slide." "Delete" 50 slide-file-without-thing #:context 30)
 
   ;; How the chosen words look. The names are in show.rkt too.
