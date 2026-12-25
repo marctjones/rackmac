@@ -1,6 +1,6 @@
 #lang racket/base
 ;; How large a picture is of its own, by the dots in an inch that its file says; 96 where it says none. Only its head is read.
-(require racket/contract/base "../rackmac-svg/main.rkt")
+(require racket/contract/base "main.rkt")
 (provide (contract-out [picture-points (-> bytes? (or/c #f (cons/c real? real?)))]))      ; width and height in points
 
 (define (picture-points bs)

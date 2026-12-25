@@ -7,7 +7,7 @@
 ;; Every number is somebody else's: a record never goes past the one it is in, there is a limit to how many are looked at, and a slide that is damaged is an
 ;; empty one with a sentence.
 (require racket/contract/base racket/list racket/string (only-in "../rackmac-compound/main.rkt" compound-file? open-compound node-at read-stream write-compound) "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-docx/picture-size.rkt" picture-points) "../rackmac-pptx/geometry.rkt" "drawn-outline.rkt" "drawing-records.rkt" (only-in "../rackmac-pptx/main.rkt" open-presentation read-presentation) "ppt-text.rkt")
+         (only-in "../rackmac-svg/picture-size.rkt" picture-points) "../rackmac-pptx/geometry.rkt" "../rackmac-slides/placing.rkt" "drawn-outline.rkt" "drawing-records.rkt" (only-in "../rackmac-pptx/main.rkt" open-presentation read-presentation) "ppt-text.rkt")
 (provide (contract-out
           [check-ppt (-> bytes? any)]                       ; quick; exn:fail:user says for the person why it cannot be opened
           [read-ppt (-> bytes? slides-view?)]               ; its losses say what is not shown, each with its slide's id; or exn:fail:user

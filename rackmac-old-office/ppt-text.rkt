@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The words of .ppt files as flowing text ([MS-PPT] 2.9), with the looks that rackmac-pptx/text.rkt describes. A look is said by a master for each kind of
 ;; text and each of five levels, and then by the text itself, for so many letters.
-(require racket/list racket/string "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" (only-in "../rackmac-pptx/text.rkt" numbered plain-bullet))
+(require racket/list racket/string "../rackmac-compound/numbers.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/signs.rkt" (only-in "../rackmac-pptx/text.rkt" numbered))
 (provide read-levels usual-levels text-blocks (struct-out words) color-of)
 
 ;; text: its paragraphs end with a return. style, ruler: bytes or #f. numbers: of each paragraph run, (cons kind first) or #f. links: (list from to address).
