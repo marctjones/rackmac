@@ -135,15 +135,15 @@ This protects against a file. It does not make an approved program harmless: a b
 ## Can an outside extension do it
 
 Partly. A trial extension that used only the public API could register its own reading of a file, looks with a fold, and regions. Registering is all it
-showed: nothing was seen in a window. Looks and folds need the access `(view elements)`. Until extensions run in a sandbox, [ELEMENTS.md](ELEMENTS.md)
-keeps that for Rackmac's own parts and Marc's code. So this works for an extension of Marc's now, and not yet for one from someone else.
+showed: nothing was seen in a window. Looks and folds need the access `(view elements)`. Until Rackmac can hold a view to its own place in the window ([#940](https://github.com/marctjones/rackmac/issues/940)), [ELEMENTS.md](ELEMENTS.md)
+keeps that access for Rackmac's own parts and Marc's code. So this works for an extension of Marc's now, and not yet for one from someone else.
 Making a mode, an argument type and a new kind of extension point was refused.
 
 **What is missing, by what it blocks:**
 
 For opening and editing:
 
-- Looks and folds wait for the sandbox ([#911](https://github.com/marctjones/rackmac/issues/911)) before an extension from someone else may have them.
+- An extension from someone else may not have looks and folds before #940 is done.
 - An extension cannot add a mode or its own argument types.
 - Folding has no command, no state for each view, and Find does not open a fold ([#963](https://github.com/marctjones/rackmac/issues/963)).
 - Code inside a block has no colours by language (#963).
