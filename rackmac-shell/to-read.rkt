@@ -2,7 +2,7 @@
 ;; `(require rackmac/to-read)` in a part, which takes no grant: files of other programs that become what a Word, an Excel or a PowerPoint file does here, and
 ;; so show in the same views, to read only (docs/OPEN-DOCUMENT.md, docs/OLD-OFFICE.md, docs/IWORK.md). A format is one entry in a list below, and the parts make a kind of document of each.
 ;; What such a document holds is the bytes of its file, so it is always written as it was. Nothing here reads or writes a file.
-(require racket/contract/base "../rackmac-iwork/numbers.rkt" "../rackmac-iwork/pages.rkt" "../rackmac-odf/main.rkt" "../rackmac-old-office/ppt.rkt" "../rackmac-old-office/xls.rkt" (only-in "../rackmac-sheets/main.rkt" sheet?)
+(require racket/contract/base "../rackmac-iwork/keynote.rkt" "../rackmac-iwork/numbers.rkt" "../rackmac-iwork/pages.rkt" "../rackmac-odf/main.rkt" "../rackmac-old-office/ppt.rkt" "../rackmac-old-office/xls.rkt" (only-in "../rackmac-sheets/main.rkt" sheet?)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" (only-in "slide-view.rkt" slides-view->shown))
 (provide
  (contract-out
@@ -40,7 +40,8 @@
 ;; Here a reader gives a slides-view, as read-presentation does for a .pptx. What is shown is made of it, on the same processor.
 (define (made-slides name files doc empty check read) (made name files doc empty check (lambda (bytes) (slides-view->shown (read bytes))) #:keep? #f))
 (define slides-to-read
-  (list (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)))
+  (list (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)
+        (made-slides 'apple-keynote '("*.key") "A Keynote presentation: slides, to read." (empty-keynote-bytes) check-keynote read-keynote)))
 (define texts-to-read
   (list (made 'open-text '("*.odt" "*.ott") "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, to read." #:keep? #f
               (empty-odf-bytes 'text) (lambda (bytes) (open-odf bytes 'text)) odt->text)
