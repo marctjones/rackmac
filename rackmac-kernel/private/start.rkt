@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Loading the parts at a start (docs/REDESIGN.md §3.3, §3.7): the shipped ones, then those the person approved, with the
 ;; provider the person chose for each service. In safe mode the shipped ones, and nothing that the person approved or chose.
-(require "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
+(require racket/list
+         "ambient.rkt" "errors.rkt" "home.rkt" "invoker.rkt" "kernel-file.rkt" "grant.rkt" "loader.rkt" "part.rkt" "provide.rkt" "question.rkt"
          "register.rkt" "registry.rkt" "service.rkt")
 (provide load-parts! load-part-again!)
 
@@ -28,10 +29,25 @@
     (cond
       [(and (not (eq? from 'shipped)) (kernel-file-off? file (part-manifest-id (part-source-manifest written)))) #f]
       [(or approval (eq? from 'shipped))
+       (check-was-kept (part-source-manifest written) file)
        (define p (load-source! full written #:from from #:approval (and (not (eq? from 'shipped)) approval)))
        (appoint-for-services! p file)
+       (for-each unload! (others-named p))
        p]
       [else (source-question file full written)])))
+
+;; The copy of a shipped part that provides a service whose value the kernel keeps was on trial until the person kept it.
+(define (check-was-kept manifest file)
+  (define id (part-manifest-id manifest))
+  (when (and (part-manifest-copy-of manifest)
+             (for/or ([request (in-list (map provided->request (part-manifest-provides manifest)))])
+               (and (has-cell? (cadr request)) (not (eq? (kernel-file-provider file (cadr request)) id)))))
+    (raise-refused "~a was on trial when Rackmac ended, and was not kept, so Rackmac's own is used" id)))
+;; What else is loaded under the part's name: the version before, or the shipped part that it is a copy of.
+(define (others-named p)
+  (define o (part-owner p))
+  (filter (lambda (x) (and (same-owner? x o) (not (eq? x o)))) (loaded-owners)))
+(define (services-of p) (map cadr (map provided->request (part-manifest-provides (part-declaration p)))))
 
 ;; Loads a part that the person has just approved, or turned on, and ends the one of that name that is loaded, if there is one. That one goes on
 ;; until the new one has started, and stays when it fails. A service with a cell that the old one provided, or that the person chose
@@ -39,10 +55,9 @@
 (define (load-part-again! path #:from from #:approval approval)
   (define p (load-part! path #:from from #:approval approval))
   (define o (part-owner p))
-  (define old (filter (lambda (x) (and (same-owner? x o) (not (eq? x o)))) (loaded-owners)))
+  (define old (others-named p))
   (with-handlers ([exn:fail? (lambda (e) (unload! o) (raise e))])
-    (for* ([request (in-list (map provided->request (part-manifest-provides (part-declaration p))))]
-           [service (in-value (cadr request))] #:when (has-cell? service))
+    (for ([service (in-list (services-of p))] #:when (has-cell? service))
       (when (or (memq (appointed-provider service) old) (eq? (kernel-file-provider (home-kernel-file) service) (owner-id o)))
         (appoint-provider! o service))))
   (for-each unload! old)
@@ -52,8 +67,8 @@
 ;; choice, or a shipped part until that is loaded. Neither is on trial, since only one that was accepted is in the file.
 (define (appoint-for-services! p file)
   (define o (part-owner p))
-  (for* ([request (in-list (map provided->request (part-manifest-provides (part-declaration p))))]
-         [service (in-value (cadr request))])
+  (when (eq? (owner-from o) 'shipped) (void (register! 'shipped-part (owner-id o) (take-back-place o (services-of p)))))
+  (for ([service (in-list (services-of p))])
     (define shipped? (eq? (owner-from o) 'shipped))
     (when shipped? (ship-provider! service (owner-id o) (lambda () (shipped-owner o))))
     (when (and (has-cell? service)
@@ -61,6 +76,17 @@
                    (and shipped? (not (appointed-provider service)))))
       (with-handlers ([exn:fail? (lambda (e) (say! service (exn-message e) e))])
         (appoint-provider! o service #:on-trial? #f)))))
+;; Has the shipped part of o loaded, and gives it the services whose value the kernel keeps and that a copy of it provided: another part that the
+;; person chose keeps its own. Gives the changes that no longer fit.
+(define ((take-back-place o services))
+  (turn-on! (owner-id o))
+  (define now (shipped-owner o))
+  (define refused
+    (append* (for/list ([service (in-list services)] #:when (has-cell? service))
+               (define p (appointed-provider service))
+               (if (and p (not (eq? p now)) (same-owner? p now)) (give-shipped! now service) '()))))
+  (report! (report 'info now (owner-id o) "Rackmac's own part is used now" refused))
+  refused)
 ;; The shipped part as it is loaded now, or loaded again when it was ended.
 (define (shipped-owner o)
   (or (for/first ([x (in-list (loaded-owners))] #:when (and (same-owner? x o) (eq? (owner-from x) 'shipped))) x)

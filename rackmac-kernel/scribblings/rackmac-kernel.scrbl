@@ -1565,7 +1565,8 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 
 @deftogether[(
 @defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
-                           [compartment (or/c 'language 'place 'process)] [main string?])
+                           [compartment (or/c 'language 'place 'process)] [main string?]
+                           [copy-of (or/c #f string?)])
             #:omit-constructor]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
@@ -1573,9 +1574,13 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 What a manifest says. What it asks for is not granted by being asked. Only the @racket['language] compartment is built, so a part that asks for another is not loaded. What is
 wrong in a manifest is an exception that names the field.
 
+@racket[part-manifest-copy-of] is for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Such a part asks, besides what it
+needs, to take that part's place.
+
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
+(part-manifest-copy-of (part-declaration adder))
 ]}
 
 @deftogether[(
@@ -1635,7 +1640,7 @@ loaded, whoever asks.
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
 @defproc[(load-part-again! [path path-string?] [#:from from (or/c 'person 'installed)] [#:approval approval approval?]) part?]
-@defproc[(turn-off-part! [id symbol?]) void?]
+@defproc[(turn-off-part! [id symbol?]) list?]
 @defproc[(turn-on-part! [id symbol?]) void?]
 @defproc[(part-off? [id symbol?]) boolean?]
 )]{
@@ -1645,7 +1650,9 @@ for other content of that part, and an answer takes the place of earlier ones fo
 
 @racket[load-part-again!] loads a part as its files are now and then ends the copy that was loaded; when it does not load, that
 copy goes on. @racket[turn-off-part!] ends a part that the person does not want now and keeps it from being loaded at the next
-start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again.
+start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again. When the part is the person's copy of a
+shipped one, the shipped one is loaded first and takes back what the copy provided; the result lists the changes made while the copy was
+on trial that no longer fit.
 
 @examples[#:eval ev
 (define q (part-question asking))

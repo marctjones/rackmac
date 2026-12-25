@@ -269,6 +269,20 @@ These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolb
 @tt{editor}, @tt{status}, @tt{files}, @tt{session}, @tt{settings}, @tt{documents} and @tt{history}. What each is given and has to answer is in
 @tt{docs/SERVICES.md}. The best start is Rackmac's own part for it, in @tt{rackmac-parts}.
 
+@subsection[#:tag "copy"]{Changing one of Rackmac's own parts}
+
+To change something small in a part of Rackmac's own, change a copy of it. This works for every part that Rackmac is made of, also for those that
+only add commands.
+
+@itemlist[#:style 'ordered
+ @item{Choose @menu{Tools > Customize a Copy…} and pick the part. Its files are copied to your parts folder, and the main one opens. Nothing has changed yet.}
+ @item{Change it, and choose @menu{Tools > Load This Part}. The question says that your copy takes the place of Rackmac's own part.}
+ @item{Your copy is used from then on, also after the next start.}
+ @item{To have Rackmac's own back, turn your copy off in the Parts window.}]
+
+If your copy cannot be loaded, Rackmac's own goes on. If it fails too often, Rackmac's own takes over. The line @tt{(copy-of "…")} in @tt{part.rktd} says which version of
+Rackmac's part yours was made from: leave it as it is. When a new Rackmac brings another version of that part, the Parts window says so. Yours is still used, without what is new.
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "showing"]{Two ways to show something}
 

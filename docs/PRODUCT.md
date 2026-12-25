@@ -126,7 +126,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 Rackmac's own features are made of what anyone can add: commands, keys, settings, kinds of document, and services that can be replaced.
 
 For the person who wants more, the path is graded. **Settings…** (⌘,) has every setting, finds one by its name or by what it does, and takes one back to its usual value. Notes and Word documents can have values of their own, such as a larger text; Bigger Text then changes that one. **Tools > New Command…** writes a small program that works at once
-and opens it in a tab; **Load This Part** puts a change in place while Rackmac runs. The **Parts** window turns a part off, says what went wrong with it, and puts another one in the
+and opens it in a tab; **Load This Part** puts a change in place while Rackmac runs. **Tools > Customize a Copy…** copies one of the parts that Rackmac itself is made of, to be changed; the copy is used in place of Rackmac's own once it is loaded, and turning it off has Rackmac's own back. The **Parts** window turns a part off, says what went wrong with it, and puts another one in the
 place of one of Rackmac's own. A part says what it needs, such as a file or the clipboard, and the person is asked before it runs. When a part keeps Rackmac from starting, it starts in safe mode.
 How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note.
 

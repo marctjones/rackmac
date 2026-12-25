@@ -226,7 +226,7 @@
     (strike! (list 'off (owner-id o)) (now-ms) #:within #f)
     (report! (report 'error o subject (format "~a was turned off: ~a" (owner-id o) why) 'turned-off))
     ;; Not here: Rally may be in the middle of its layout, and unloading waits for the part's undo actions.
-    (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-providers!))))))))
+    (void (call-in-kernel (lambda () (thread (lambda () (unload! o) (bring-in-place-of! o))))))))
 
 ;; ---- stuck calls ----
 

@@ -11,14 +11,17 @@
 ;; ---- the manifest ---------------------------------------------------------------------------------
 
 ;; provides: services, as (service <name>). needs: requests (grant.rkt), as data. Nothing is granted here. main: the name of a module of the part.
-(struct part-manifest (id provides needs compartment main) #:transparent)
+;; copy-of: for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Else #f.
+(struct part-manifest (id provides needs compartment main copy-of) #:transparent)
 ;; field: the manifest's field that is wrong, or 'file.
 (struct exn:fail:rackmac:part exn:fail (field))
 (define (bad field fmt . args)
   (raise (exn:fail:rackmac:part (format "part.rktd: ~a: ~a" field (apply format fmt args)) (current-continuation-marks) field)))
 
-;; All that the part asks to be given.
-(define (requests-of m) (append (map provided->request (part-manifest-provides m)) (part-manifest-needs m)))
+;; All that the part asks to be given. A copy asks to take the place of the part whose id it has.
+(define (requests-of m)
+  (append (if (part-manifest-copy-of m) (list (stand-in-request (part-manifest-id m))) '())
+          (map provided->request (part-manifest-provides m)) (part-manifest-needs m)))
 
 ;; An owner goes by its part's id, and these are taken.
 (define (part-id? v) (and (symbol? v) (not (memq v '(kernel person))) (regexp-match? #px"^[a-z0-9][a-z0-9-]*$" (symbol->string v))))
@@ -33,7 +36,7 @@
       [(list 'part (? exact-integer? version) _ ...) (bad 'file "it is written for version ~a, and this Rackmac reads version 1" version)]
       [_ (bad 'file "it is not (part 1 (field value ...) ...)")]))
   (for ([f (in-list fields)])
-    (unless (memq (car f) '(id provides needs compartment main)) (bad (car f) "there is no such field")))
+    (unless (memq (car f) '(id provides needs compartment main copy-of)) (bad (car f) "there is no such field")))
   (define twice (check-duplicates (map car fields)))
   (when twice (bad twice "it is given twice"))
   (define (one name ok? expected default)
@@ -49,7 +52,8 @@
                  (all-of 'provides provided->request "a service, such as (service picker)")
                  (all-of 'needs request? "something that Rackmac can give a part")
                  (one 'compartment (lambda (v) (memq v '(language place process))) "language, place or process" (lambda () 'language))
-                 (one 'main module-name? "the name of a file of the part, such as main.rkt" (lambda () "main.rkt"))))
+                 (one 'main module-name? "the name of a file of the part, such as main.rkt" (lambda () "main.rkt"))
+                 (one 'copy-of (lambda (v) (and (string? v) (regexp-match? #px"^[0-9a-f]{64}$" v))) "the SHA-256 of a part of Rackmac's own" (lambda () #f))))
 
 ;; ---- its source -----------------------------------------------------------------------------------
 
@@ -232,7 +236,10 @@
   (string->bytes/utf-8
    (hex (sha256-bytes (string->bytes/utf-8 (format "~s" (list (part-source-hash source) language-identity (path->string language-name) (library-identities libraries)
                                                               (version) (system-type 'vm) (system-library-subpath #f))))))))
-(define (kept-file folder source) (build-path folder (format "~a.zo" (part-manifest-id (part-source-manifest source)))))
+;; A copy of a shipped part and that part are both loaded at a start, so each has its file.
+(define (kept-file folder source)
+  (define m (part-source-manifest source))
+  (build-path folder (format "~a~a.zo" (part-manifest-id m) (if (part-manifest-copy-of m) ".copy" ""))))
 
 ;; The compiled forms kept for this very source, or #f.
 (define (kept-part folder source libraries)
