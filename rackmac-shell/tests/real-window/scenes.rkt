@@ -1,11 +1,11 @@
 #lang racket/base
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
-(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved signal-peek window-root)
+(require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
-                  root-caret-rect root-element root-focused root-overlays)
+                  root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
          "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
@@ -227,6 +227,49 @@
   (key! 'enter)
   (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
   (check "the file has the text" (equal? (file->string path) "**Word**")))
+
+;; With Control held, or Command, a click on a link opens what it leads to.
+(scene link
+  (make-directory* (build-path person "documents"))
+  (display-to-file "The plan" (build-path person "documents" "Plan.md") #:exists 'truncate)
+  (define-values (_path _view) (open-text! "Linked.md" "[the plan](Plan.md) comes first"))
+  (key! 'home)
+  (for ([_ (in-range 3)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (click! shell x y #:mods '(command))
+  (until "the note that the link names" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "The plan"))))))
+
+;; From another program (peer.rkt), at the foot of the window, where the other's window is not.
+(define-runtime-path peer.rkt "peer.rkt")
+(scene dropped
+  (define path (build-path person "documents" "Dropped.md"))
+  (make-parent-directory* path)
+  (display-to-file "It was dropped" path #:exists 'truncate)
+  (the-shell!)
+  (define-values (peer _out in _errors) (subprocess (current-output-port) #f (current-error-port) (find-exe) peer.rkt (path->string path)))
+  (sleep 5)                                    ; the other program says nothing when its window shows
+  (look! "drag")
+  (define-values (w h) (call-now (lambda () (values (root-width (window-root shell)) (root-height (window-root shell))))))
+  (carry! "Files to drag" shell (- w 80) (- h 120))
+  (until "the file to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (equal? (text-in v) "It was dropped")))))
+  (close-output-port in)
+  (sync/timeout 10 peer)
+  (look! "dropped"))
+
+;; The next start has the tabs of the last, with the same one in front.
+(scene leave
+  (open-text! "First.md" "One")
+  (open-text! "Second.md" "Two")
+  (click-on! 'tab #rx"^First")
+  (sleep 1)
+  (call-now (lambda () (quit-application!)))
+  (sleep 60)
+  (error 'scene "it did not end"))
+(scene return
+  (the-shell!)
+  (check "both notes are open" (equal? '("One" "Two") (sort (call-now (lambda () (map text-in (signal-peek (document-set-ids files))))) string<?)))
+  (check "the same one is in front" (equal? "One" (call-now (lambda () (text-in (active-view (current-workspace))))))))
 
 ;; ---- when it ends otherwise -------------------------------------------------------------------------
 

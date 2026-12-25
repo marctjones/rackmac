@@ -66,4 +66,4 @@
 ;; Given to the view, since an event that is made of a scroll knows no window.
 (define (wheel notches)
   (call-now (lambda () (tellv (window-ns-view (native-window-handle window)) scrollWheel: (tell NSEvent eventWithCGEvent: #:type _pointer (scroll-event #f 1 1 (* -3 notches) 0 0))))))
-(define (make-hands) (vector press text point button wheel void))
+(define (make-hands) (vector press text point button wheel void (lambda _ (error 'hands "a drag from another program is not made here"))))

@@ -47,6 +47,18 @@
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 
+(test-case "a click with the command key follows a link"
+  (check-equal? (play (new-person) 'link) 0))
+
+(unless (eq? (system-type 'os) 'macosx)
+  (test-case "a file that is dropped on the window from another program opens"
+    (check-equal? (play (new-person) 'dropped) 0)))
+
+(test-case "the next start brings back the tabs"
+  (define person (new-person))
+  (check-equal? (play person 'leave) 0)
+  (check-equal? (play person 'return) 0))
+
 (test-case "work that was not saved when Rackmac was killed is offered at the next start"
   (define person (new-person))
   (check-equal? (play person 'killed #:until (build-path person "kill-me")) 'killed)
