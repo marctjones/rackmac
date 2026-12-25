@@ -396,10 +396,12 @@
     (define cells (list->vector (jarray (jref data "table_cells"))))
     (define like (and (> (vector-length cells) 0) (vector-ref cells 0)))
     (define old-lines (for*/hash ([row (in-list (table-rows was))] [l (in-list (cdr row))] #:when (line-id l)) (values (line-id l) l)))
-    (define (number l) (let ([m (and (string? (line-id l)) (regexp-match #rx"/cells/([0-9]+)$" (line-id l)))]) (and m (string-prefix? (line-id l) (string-append ref "/")) (string->number (second m)))))
+    ;; which of the file's cells a line is; one that is only shown has no other name
+    (define (number l) (if (line-id l) (named-number l) (its l 'docling-cell)))
+    (define (named-number l) (let ([m (and (string? (line-id l)) (regexp-match #rx"/cells/([0-9]+)$" (line-id l)))]) (and m (string-prefix? (line-id l) (string-append ref "/")) (string->number (second m)))))
     (define (says-text cell l)
       (define before (hash-ref old-lines (line-id l) #f))
-      (cond [(and before (equal? (line-runs before) (line-runs l))) cell]
+      (cond [(or (not (line-id l)) (and before (equal? (line-runs before) (line-runs l)))) cell]
             [else (define host (cell-host items cell))
                   (when (string? host) (set-words! host before l))
                   (define-values (a b) (common (text-of before) (line-text l)))
@@ -411,7 +413,7 @@
     (define same-shape? (equal? (shape was) (shape now)))
     (define columns (if (null? (table-rows now)) 0 (length (cdr (first (table-rows now))))))
     (define placed      ; (list row column line) of each cell that is one
-      (for*/list ([(row r) (in-indexed (table-rows now))] [(l c) (in-indexed (cdr row))] #:when (line-id l)) (list r c l)))
+      (for*/list ([(row r) (in-indexed (table-rows now))] [(l c) (in-indexed (cdr row))] #:when (or (line-id l) (number l))) (list r c l)))
     (define (header-near r c key)
       (for/or ([p (in-list placed)])
         (define i (number (third p)))
