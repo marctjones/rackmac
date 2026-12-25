@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF, BMP and SVG files, to look at. PNG and JPEG can be cropped, turned and resized, and
+;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF, BMP, SVG, EMF and WMF files, to look at. PNG and JPEG can be cropped, turned and resized, and
 ;; what is in an SVG drawing can be changed (drawing.rkt).
 ;;
 ;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there, or
@@ -10,7 +10,7 @@
 (define here (in-kind 'picture))
 (define (start _grants)
   (register! 'document-kind 'picture
-             (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp") #:doc "A picture: PNG, JPEG, GIF, BMP or SVG."
+             (make-document-kind 'picture #:files '("*.svg" "*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.emf" "*.wmf") #:doc "A picture: PNG, JPEG, GIF, BMP, SVG, or Windows' EMF and WMF."
                                  #:keeps-file? #t
                                  #:empty (list empty-drawing no-change)
                                  #:present (lambda (_data) "Picture")
@@ -18,7 +18,7 @@
                                  #:decode (lambda (bytes)
                                             (if (picture-format bytes)
                                                 (list (bytes->immutable-bytes bytes) no-change)
-                                                "This is not a PNG, JPEG, GIF, BMP or SVG picture, whatever its name says."))
+                                                "This is not a PNG, JPEG, GIF, BMP, SVG, EMF or WMF picture, whatever its name says."))
                                  #:encode (lambda (data _file) (apply write-changed-picture data))))
   (register! 'change-filter 'picture-writable (lambda (e value) (and (or (writable? value) (changeable? value)) (edit-change e)))
              #:scope here #:doc "Refuses changes to a picture in a format that cannot be written.")

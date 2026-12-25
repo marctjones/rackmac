@@ -7,7 +7,7 @@
 ;;
 ;; What is in effect is kept as the words themselves, known here or not, for a paragraph that is written anew is to keep also those that nothing here understands.
 ;; Nothing in a file is run, opened or fetched: a field's instruction is only a string, and an object of another program only a place in the bytes.
-(require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/office-file.rkt" refuse-file) "lex.rkt" "words.rkt")
+(require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/code-pages.rkt" code-page-of decode) (only-in "../rackmac-docx/office-file.rkt" refuse-file) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "lex.rkt" "words.rkt")
 (provide
  ;; A word in effect. prefix: the words before it that say which letters it is for, #f or a list of three. number: or #f. from, to: its bytes.
  (struct-out entry)
@@ -672,15 +672,15 @@
 (define (picture-of bs g kind words)
   (define data
     (or (for/first ([i (in-list (group-items g))] #:when (and (entry? i) (eq? (entry-name i) 'bin))) #f)
-        (and (memq kind '(pngblip jpegblip dibitmap wmetafile)) (binary-in bs g))
-        (and (memq kind '(pngblip jpegblip dibitmap wmetafile)) (unhex bs (filter pair? (group-items g))))))
+        (and (memq kind '(pngblip jpegblip dibitmap wmetafile emfblip)) (binary-in bs g))
+        (and (memq kind '(pngblip jpegblip dibitmap wmetafile emfblip)) (unhex bs (filter pair? (group-items g))))))
   (define file
     (and data
          (case kind
            [(pngblip) (and (regexp-match? #rx#"^\211PNG" data) data)]
            [(jpegblip) (and (regexp-match? #rx#"^\377\330" data) data)]
            [(dibitmap) (dib->bmp data)]
-           [else (wmf->bmp data)])))
+           [else (or (and (eq? kind 'wmetafile) (wmf->bmp data)) (and (looks-like-drawing? data) data))])))
   (define (size goal scale raw)
     (define g (number-of words goal))
     (define s (or (number-of words scale) 100))
@@ -715,7 +715,7 @@
               (let ([offset (+ 14 head (if (and (= method 3) (= head 40)) 12 0) (* 4 (if (<= bits 8) (if (zero? used) (expt 2 bits) used) used)))])
                 (and (<= offset (+ 14 size))
                      (bytes-append #"BM" (integer->integer-bytes (+ 14 size) 4 #f #f) #"\0\0\0\0" (integer->integer-bytes offset 4 #f #f) (subbytes d from to))))))))
-;; WordPad puts each picture in a metafile that does nothing but paint one bitmap. Of those that do more nothing is shown.
+;; WordPad puts each picture in a metafile that does nothing but paint one bitmap. That one is given as a bitmap, which other programs can read too.
 (define (wmf->bmp d)
   (define end (bytes-length d))
   (define (int at size) (integer-bytes->integer d #f #f at (+ at size)))

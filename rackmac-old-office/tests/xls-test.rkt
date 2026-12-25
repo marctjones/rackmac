@@ -54,7 +54,7 @@
 (test-case "pictures on a sheet, shapes, and the heights that Excel chose"
   (define png (bytes-append #"\211PNG" (make-bytes 40 7)))
   (define (stored kind bytes) (drawing 2 #xF007 (make-bytes 36 0) (drawing 0 kind (make-bytes 17 0) bytes)))
-  (define store (drawing 15 #xF000 (drawing 15 #xF001 (stored #xF01E png) (stored #xF01A (make-bytes 40 0)))))
+  (define store (drawing 15 #xF000 (drawing 15 #xF001 (stored #xF01E png) (stored #xF01C (make-bytes 40 0)))))
   (define (shape type settings . corners) (drawing 15 #xF004 (drawing (+ 2 (* 16 type)) #xF00A (n4 1025) (n4 #xA00)) settings (drawing 0 #xF010 (n2 2) (apply n2 corners))))
   (define (shows n) (drawing #x13 #xF00B (n2 #x4104) (n4 n)))
   (define drawn

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The drawings of Office 97 to 2003 ([MS-ODRAW]), which are the same in .ppt and .xls files: a tree of records, and the store of all pictures of a file.
 ;; A record never goes past the one it is in, and there is a limit to how many are looked at.
-(require racket/list racket/string "../rackmac-compound/numbers.rkt")
+(require racket/list racket/string (only-in file/gunzip inflate) "../rackmac-compound/numbers.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) (only-in "../rackmac-svg/metafile.rkt" metafile-with-size))
 (provide (struct-out rec) looked most-records too-much refuse charge! record-at records inside of-type all-of content long?
          settings              ; bytes, the records in a shape, and what holds already -> the number of each setting -> what it says: a number, or (from . to) of a longer one
          stored-picture        ; bytes and a record of a store, or of a picture itself -> bytes, or a sentence that says why it is not shown
@@ -77,13 +77,44 @@
   (define kind (rec-type p))
   (define from (+ (rec-from p) 17 (if (odd? (rec-instance p)) 16 0)))
   (cond
-    [(memv kind '(#xF01A #xF01B #xF01C)) "A picture in a format that Rackmac does not show (a Windows or Mac drawing) is left out."]
+    [(= kind #xF01C) "A picture in a format that Rackmac does not show (PICT, a Mac drawing) is left out."]
+    [(memv kind '(#xF01A #xF01B)) (drawing-in bs (sub1 from) (rec-to p))]
     [(>= from (rec-to p)) too-large]
     [else
      (define its (subbytes bs from (rec-to p)))
      (define picture (if (= kind #xF01F) (bitmap-file its) its))
      (if (and picture (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" picture)) (bytes->immutable-bytes picture)
          "A picture in a format that Rackmac does not show is left out.")]))
+;; [MS-ODRAW] 2.2.31: before a Windows drawing, how long it is, its box in its own units, its size (914400 to an inch), and whether it is packed.
+(define most-of-drawing (* 32 1024 1024))
+(define (drawing-in bs from end)
+  (define packed-from (+ from 34))
+  (cond
+    [(> packed-from end) too-large]
+    [else
+     (define-values (long packed) (values (u32 bs from) (min (u32 bs (+ from 28)) (- end packed-from))))
+     (define its
+       (cond [(not (zero? (bytes-ref bs (+ from 32)))) (subbytes bs packed-from (+ packed-from packed))]
+             [(or (> long most-of-drawing) (< packed 6)) #f]
+             [else (unpacked bs (+ packed-from 2) (+ packed-from packed) long)]))       ; after the two bytes of zlib's head
+     (define (s32 at) (integer-bytes->integer bs #t #f at (+ at 4)))
+     (define-values (left right wide) (values (s32 (+ from 4)) (s32 (+ from 12)) (s32 (+ from 20))))
+     (define sized
+       (if (and its (< left right) (positive? wide)) (metafile-with-size its (list left (s32 (+ from 8)) right (s32 (+ from 16))) (/ (* 914400 (- right left)) wide)) its))
+     (if (and sized (looks-like-drawing? sized)) (bytes->immutable-bytes sized) too-large)]))
+;; No more than it says that it is; what was there before the damage, when it is damaged.
+(define (unpacked bs from end long)
+  (define out (open-output-bytes))
+  (define size 0)
+  (define to (make-output-port 'unpacked always-evt
+                               (lambda (b from end _wait? _break?)
+                                 (set! size (+ size (- end from)))
+                                 (when (> size long) (error 'unpacked "too large"))
+                                 (write-bytes b out from end)
+                                 (- end from))
+                               void))
+  (with-handlers ([exn:fail? void]) (inflate (open-input-bytes (subbytes bs from end)) to))
+  (get-output-bytes out))
 ;; A bitmap without the head that a file of its own has.
 (define (bitmap-file its)
   (and (> (bytes-length its) 40)

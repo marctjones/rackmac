@@ -92,7 +92,7 @@
         [(footnote endnote) (hash-ref numbers at)]
         [(image) (picture-words value detail)]
         [(form-checkbox) (if (eq? detail 'checked) "\u2612" "\u2610")]
-        [(equation) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
+        [(equation ruby) (if (and (string? detail) (not (string=? detail ""))) detail (bracketed (second value)))]
         [else (bracketed (second value))]))
     (define note? (memq what '(footnote endnote)))
     (list (replace-range at (add1 at) (one-line said) #:style (if note? (text-style #:color 'accent #:size (* small (size-factor (or (at-size at) 10)))) 'dim))))

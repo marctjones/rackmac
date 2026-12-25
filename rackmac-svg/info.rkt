@@ -1,8 +1,8 @@
 #lang info
-;; Reads SVG drawings into plain steps to draw (docs/SVG.md), in Racket alone. No Rally.
+;; Reads SVG, EMF and WMF drawings into plain steps to draw (docs/SVG.md), in Racket alone. No Rally.
 (define collection "rackmac-svg")
 (define deps '("base" "rackmac-docx"))
 (define build-deps '("rackunit-lib"))
-(define pkg-desc "Reads SVG drawings into plain drawing steps")
+(define pkg-desc "Reads SVG, EMF and WMF drawings into plain drawing steps")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

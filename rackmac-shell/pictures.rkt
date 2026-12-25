@@ -6,7 +6,7 @@
 (require racket/contract/base racket/match racket/math
          (only-in "../rally/rally/main.rkt" set-property!)
          "../rally/rally/element.rkt"
-         (only-in "../rackmac-svg/main.rkt" drawing-width looks-like-svg?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
+         (only-in "../rackmac-svg/main.rkt" drawing-ending drawing-width looks-like-drawing?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
          (only-in "../rally/rally/element.rkt" define-element edit-event? element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
                   pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! shortcut? size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
@@ -18,7 +18,7 @@
  shown-picture-missing      ; what of a drawing does not show, in words for the person
  picture-change? no-change changed-size turned cropped resized
  (contract-out
-  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp 'svg))]            ; by how the bytes begin
+  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp 'svg 'emf 'wmf))]            ; by how the bytes begin
   [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]     ; width and height, at once, or #f
   ;; These take their time: for a derived, start-work or an encode. A string says why it cannot be shown, or written.
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
@@ -41,7 +41,7 @@
         [(regexp-match? #rx#"^\377\330\377" bs) 'jpeg]
         [(regexp-match? #rx#"^GIF8[79]a" bs) 'gif]
         [(regexp-match? #rx#"^BM" bs) 'bmp]
-        [(looks-like-svg? bs) 'svg]
+        [(drawing-ending bs) => string->symbol]
         [else #f]))
 
 ;; ---- reading ----------------------------------------------------------------------------------------
@@ -51,7 +51,7 @@
   (kernels-own (lambda (bytes [change no-change])
                  (elsewhere 'read-picture #:parallel? #f (lambda ()
                                                              (picture-extent bytes)      ; so that no command has to look
-                                                             (if (looks-like-svg? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change))))))))
+                                                             (if (looks-like-drawing? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change))))))))
 ;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
 (define written (make-weak-hasheq))
 (define write-changed-picture

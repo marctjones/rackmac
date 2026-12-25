@@ -4,7 +4,7 @@
 ;;
 ;; A file says of a cell or a row how many times it is there, and LibreOffice fills every sheet up that way to the last row and column. What is empty is
 ;; therefore never written out, only counted.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/formula.rkt" column->letters spread)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/formula.rkt" column->letters spread) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?)
          "chart.rkt" "data-style.rkt" "package.rkt" "styles.rkt" "words.rkt")
 (provide (contract-out [read-odf-sheets (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]))      ; those that show; or exn:fail:user
 
@@ -331,7 +331,7 @@
       (define picture
         (cond [(eq? bs 'large) "This picture is too large to be shown."]
               [(not bs) "This picture is missing from the file."]
-              [(regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM|(?:\357\273\277)?[ \t\r\n]*<(?:[?]xml|svg|!))" bs) bs]
+              [(or (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)) bs]
               [else "Rackmac cannot show this kind of picture. It stays in the file."]))
       (values (cons (placed-picture picture "" row column (pixels width 100) (pixels height 100)) pictures) (if (bytes? picture) (- left (bytes-length picture)) left))))
   (reverse pictures))
