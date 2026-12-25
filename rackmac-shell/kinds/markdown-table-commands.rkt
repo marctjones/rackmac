@@ -7,7 +7,7 @@
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt"
          (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) (only-in "markdown-look.rkt" look-at) "markdown-parse.rkt")
-(provide (struct-out chart-kind) chart-kinds)
+(provide (struct-out chart-kind) chart-kinds put-below!)
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
