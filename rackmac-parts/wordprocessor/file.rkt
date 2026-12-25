@@ -8,9 +8,11 @@
 (define (decode bytes)
   (define file (bytes->immutable-bytes bytes))
   (define read (read-docx file))
-  (cond [(string? read) read]
-        [else (define (of-all key value) (list 0 (string-length (car read)) key value))
-              (make-document (string->rope (car read)) (cons (of-all 'word-file file) (append (if (of-open-text? file) (list (of-all 'word-open-text #t)) '()) (cdr read))))]))
+  (if (string? read) read (document-of file read)))
+;; read: what read-docx gives for the file
+(define (document-of file read)
+  (define (of-all key value) (list 0 (string-length (car read)) key value))
+  (make-document (string->rope (car read)) (cons (of-all 'word-file file) (append (if (of-open-text? file) (list (of-all 'word-open-text #t)) '()) (cdr read)))))
 (define (encode document) (with-its-file document write-docx))
 ;; use: is given the file, the text and the settings
 (define (with-its-file document use)
@@ -78,9 +80,9 @@
   (or-told (decode (or-told (change (or-told (encode document)))))))
 ;; All tracked changes answered in every part of the file. -> the document, and whether some are left
 (define (all-answered document accept?)
-  (define (or-told v) (if (string? v) (error v) v))
-  (define made (or-told (with-its-file document (lambda (file text settings) (all-changes-answered file text settings accept?)))))
-  (values (or-told (decode (first made))) (second made)))
+  (define made (with-its-file document (lambda (file text settings) (all-changes-answered file text settings accept?))))
+  (when (string? made) (error made))
+  (values (document-of (first made) (second made)) (third made)))
 (define (put-in-place! ctx label new) (commit-structure! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.

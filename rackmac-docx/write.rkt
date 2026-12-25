@@ -35,6 +35,8 @@
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
         (define first-read (read-in (docx->text d)))
+        (unless (or (eq? d d0) (equal? (cells-in first-read) (cells-in want)))
+          (cannot-write "the cells of a table would not come out as they are here"))
         (for/fold ([d d] [now first-read] #:result (let ([changed (with-comment-changes d first-read now want)]) (if (eq? changed given) given (without-leftovers changed)))) ([step (in-list (list with-words with-links with-answers with-paragraphs with-old-letters with-characters with-revisions with-cells with-tracking))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
@@ -45,6 +47,12 @@
   (unless (string=? (content-string now) (content-string want))
     (log-warning "rackmac-docx: the words after ~a are not those that are wanted" (object-name step))
     (cannot-write "the words would not come out as they are here")))
+
+;; What the breaks of tables end, and which cells are merged, in order.
+(define (cells-in c)
+  (define-values (across down) (values (places (content-by-key c) 'column-span) (places (content-by-key c) 'row-span)))
+  (for*/list ([r (in-list (hash-ref (content-by-key c) 'ends '()))] #:unless (eq? (third r) 'cell-paragraph) [i (in-range (first r) (second r))])
+    (list (third r) (hash-ref across i 1) (hash-ref down i 1))))
 
 ;; ---- a text, ready to be compared ---------------------------------------------------------------------
 

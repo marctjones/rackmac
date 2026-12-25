@@ -52,11 +52,13 @@
 ;;   word-table                       which of the body's tables, or 'new
 ;;   word-columns                     a list with a place for each column: its number, or (list 'new n) for one made since beside that one
 ;; On a cell's:
+;;   word-no-cell                     on one that no cell starts at: 'none where the row has no cell there, as one that begins later or ends earlier than the
+;;                                    others; 'words where a merged cell covers one that has words in the file, which no program shows. No other says it
 ;;   cell-inserted cell-deleted       (list author time), where the cell is so as a tracked change, as every cell of a column is
 ;; On a row's:
 ;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
 (require racket/contract/base racket/list racket/string
-         "xml.rkt" "package.rkt" "model.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "ops.rkt" paragraph-length)
+         "xml.rkt" "package.rkt" "model.rkt" "grid.rkt" "styles.rkt" "numbering.rkt" "comments.rkt" "objects.rkt" (only-in "ops.rkt" paragraph-length)
          "protection.rkt")
 (provide (contract-out
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
@@ -67,7 +69,7 @@
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
           [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
          run-properties alignment highlights with-a-paragraph letter-keys       ; for write.rkt
-         numbered-tables table-widths table-columns place-cells (struct-out placed))      ; for tables.rkt
+         numbered-tables)                                                      ; for tables.rkt
 
 (struct word-text (string settings) #:transparent)
 (define (note-label kind n) (string->immutable-string (format-number n (if (eq? kind 'footnote) "decimal" "lowerRoman"))))
@@ -181,29 +183,6 @@
         [(regexp-match #px"^\\s*HYPERLINK\\s+\\\\l\\s+\"([^\"]+)\"" code) => (lambda (m) (string-append "#" (cadr m)))]
         [else #f]))
 
-;; ---- what is in containers ---------------------------------------------------------------------------
-
-;; The elements inside a content control or custom XML, or #f for any other element.
-(define (contents e)
-  (case (and (x? e) (x-name e))
-    [(w:sdt) (let ([c (x-kid e 'w:sdtContent)]) (if c (x-kids c) '()))]
-    [(w:customXml) (x-kids e)]
-    [else #f]))
-
-;; The rows of a table and the cells of a row, those in content controls too. Such a one is still an element: it is read as
-;; the model reads a table that has only this.
-(define (rows-of kids)
-  (append* (for/list ([k (in-list kids)])
-             (cond [(row? k) (list k)]
-                   [(contents k) => (lambda (inside) (rows-of (table-kids-of inside)))]
-                   [else '()]))))
-(define (table-kids-of elements) (tbl-kids (first (x->blocks (list (x 'w:tbl '() elements))))))
-(define (cells-of kids)
-  (append* (for/list ([k (in-list kids)])
-             (cond [(cell? k) (list k)]
-                   [(contents k) => (lambda (inside) (cells-of (row-kids (first (table-kids-of (list (x 'w:tr '() inside)))))))]
-                   [else '()]))))
-
 ;; What is shown of blocks, in order: paragraphs, tables, comment marks, and a pair from classify-block for what has a label only.
 ;; in-cell?: tables are given as the paragraphs of their cells, for a text has no table in a cell.
 (define (items-of blocks in-cell?)
@@ -224,39 +203,16 @@
 
 ;; ---- tables ------------------------------------------------------------------------------------------
 
-(define (number-in e name default)
-  (define k (and e (x-kid e name)))
-  (or (and k (string->number (or (x-attr k 'w:val) "") 10)) default))
 (define (cell-change c name)
   (define properties (element-in (cell-kids (placed-cell c)) 'w:tcPr))
   (define e (and properties (x-kid properties name)))
   (and e (list (x-attr e 'w:author) (x-attr e 'w:date))))
-(define (element-in kids name) (findf (lambda (k) (and (x? k) (eq? (x-name k) name))) kids))
 
-;; A cell at its column. merge: #f, or 'restart or 'continue of a merge downwards.
-(struct placed (column span merge fill cell))
-(define max-columns 200)
-(define (place-cells r)
-  (define-values (cells _next)
-    (for/fold ([cells '()] [column (min max-columns (max 0 (number-in (element-in (row-kids r) 'w:trPr) 'w:gridBefore 0)))])
-              ([c (in-list (cells-of (row-kids r)))] #:break (>= column max-columns))
-      (define properties (element-in (cell-kids c) 'w:tcPr))
-      (define span (max 1 (min (number-in properties 'w:gridSpan 1) (- max-columns column))))
-      (define merge (and properties (x-kid properties 'w:vMerge)))
-      (define shade (and properties (x-kid properties 'w:shd)))
-      (values (cons (placed column span (and merge (if (equal? (x-attr merge 'w:val) "restart") 'restart 'continue)) (and shade (hex (shading shade))) c) cells)
-              (+ column span))))
-  (reverse cells))
-;; What the grid of a table says of its columns, in twips, #f where it says nothing.
-(define (table-widths t)
-  (define grid (element-in (tbl-kids t) 'w:tblGrid))
-  (for/list ([c (in-list (if grid (x-kids-named grid 'w:gridCol) '()))])
-    (define w (string->number (or (x-attr c 'w:w) "") 10))
-    (and w (exact-positive-integer? w) w)))
-;; placed-rows: from place-cells, each.
-(define (table-columns widths placed-rows)
-  (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
-    (max n (+ (placed-column c) (placed-span c)))))
+;; What fills a cell, "#rrggbb" or #f.
+(define (cell-fill c)
+  (define properties (element-in (cell-kids (placed-cell c)) 'w:tcPr))
+  (define shade (and properties (x-kid properties 'w:shd)))
+  (and shade (hex (shading shade))))
 ;; Whether the document is signed, so that nothing in it can be changed.
 (define (guarded? d) (protection-signed? (docx-protection d)))
 ;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control, and none where the document is
@@ -266,15 +222,6 @@
   (for/hasheq ([t (in-list (if (guarded? d) '() (filter tbl? (docx-body d))))] [i (in-naturals)]
                #:when (and (plain? (tbl-kids t)) (for/and ([r (in-list (tbl-kids t))] #:when (row? r)) (plain? (row-kids r)))))
     (values t i)))
-(define (cell-at cells column) (findf (lambda (c) (= (placed-column c) column)) cells))
-;; How many rows the cell covers: its own and those right below that go on with it.
-(define (rows-covered c below)
-  (if (eq? (placed-merge c) 'restart)
-      (add1 (length (takef below (lambda (cells)
-                                   (define its (cell-at cells (placed-column c)))
-                                   (and its (eq? (placed-merge its) 'continue) (= (placed-span its) (placed-span c)))))))
-      1))
-
 ;; The paragraphs of the body and of its tables' cells: not those in a table in a cell, nor any in a content control.
 (define (own-paragraphs blocks)
   (append* (for/list ([b (in-list blocks)])
@@ -590,7 +537,7 @@
     (define widths (map (lambda (w) (and w (pixels w))) (table-widths t)))
     (define number (hash-ref table-numbers t #f))
     (define rows (rows-of (tbl-kids t)))
-    (define placed-rows (map place-cells rows))
+    (define placed-rows (place-rows rows))
     (define columns (table-columns widths placed-rows))
     (let loop ([rows rows] [placed-rows placed-rows] [i 0])
       (unless (null? rows)
@@ -608,9 +555,11 @@
       (when (< column columns)
         (define c (cell-at cells column))
         (cond
-          [(or (not c) (eq? (placed-merge c) 'continue))
-           (break! 'cell '())
-           (loop (add1 column))]
+          [(not c) (break! 'cell '((word-no-cell . none))) (loop (add1 column))]
+          [(eq? (placed-merge c) 'continue)
+           (break! 'cell (if (hidden-words? c) '((word-no-cell . words)) '()))
+           (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
+           (loop (+ column (placed-span c)))]
           [else
            (define its-rows (rows-covered c below))
            (define its-items (items-of (cell-kids (placed-cell c)) #t))
@@ -618,7 +567,7 @@
                    #:ends 'cell #:table-style style
                    #:on-break (given (cons 'column-span (and (> (placed-span c) 1) (placed-span c)))
                                      (cons 'row-span (and (> its-rows 1) its-rows))
-                                     (cons 'fill (placed-fill c))
+                                     (cons 'fill (cell-fill c))
                                      (cons 'cell-inserted (cell-change c 'w:cellIns))
                                      (cons 'cell-deleted (cell-change c 'w:cellDel))))
            (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
