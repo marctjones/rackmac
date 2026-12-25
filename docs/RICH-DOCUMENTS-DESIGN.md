@@ -112,11 +112,8 @@ document had `set-track-changes!`; what was missing was the person's control of 
    the edited text, reject the original, reject by author restores the other author's text), and the changed
    goldens: `toolbar-kinds-test.rkt` (the `.docx` bar), `docx-review-test.rkt` (the toolbar group and the submenu's
    labels), the README shortcut table.
-5. **Not built (still owned by `rd-protection-ui`, §8):** opening in track mode when the file's own
-   `w:trackRevisions` setting is on or its protection is "tracked changes only" (the core reads it,
-   `protection.rkt`; nothing turns the toggle on from it, and a protected document still opens as the banner says),
-   **Edit Anyway** for protected documents, and writing `w:trackRevisions` back on Save so Word opens the file with
-   Track Changes on. The Markup choices other than All Markup wait on #445. Deleting a field or an object with
+5. **Not built here:** what a restriction of the document asks for, which is in the new shell (WORD-PROCESSOR.md, Restrictions).
+   The Markup choices other than All Markup wait on #445. Deleting a field or an object with
    Track Changes on is refused with a sentence (§3.3 as built). Link edits are refused in track mode (#449, item 5).
 
 **Checks only the owner can make** (not done; the headless tests run the command, the menu and the model, not the
@@ -551,7 +548,7 @@ default. The person can override them in one of two deliberate ways:
   taken as misleading them, so the action is recorded in the Activity log and a banner stays while it is in effect.
 
 Three related cases:
-- A password on a restriction is detected and reported; verifying it is later work.
+- A password on a restriction is checked before the restriction is removed (`rackmac-docx/password.rkt`). Edit Anyway does not ask for it.
 - Word's own "track changes on" setting is ordinary: it turns track mode on when the file opens, and it can be turned
   off without any override.
 - A digitally signed document is broken by any save, so its protection is never removed. A file encrypted with a

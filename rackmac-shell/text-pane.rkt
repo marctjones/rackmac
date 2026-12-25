@@ -98,7 +98,7 @@
                     (signal-ref modes)
                     (decorations-for (signal-ref record) (signal-peek shown-signal) view)))
         (signal-map text-look-font look) (signal-map text-look-wrap? look) (signal-map text-look-line-spacing look)
-        (signal-map read-only-document? record)
+        (computed (lambda () (read-only-document? (signal-ref record))))
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))

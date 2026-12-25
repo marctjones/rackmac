@@ -69,6 +69,10 @@
   ;; For somebody else: nothing that is only for the people who wrote it. keep: the tracked changes, or these and the comments, or neither, so that the changes are
   ;; accepted. -> the file, what is no longer in it, and what still is and may matter; or why not, in words for the person
   [docx-for-sending (-> bytes? (or/c 'neither 'changes 'changes-and-comments) (or/c string? (list/c bytes? (listof string?) (listof string?))))]
+  ;; What its author restricted, for the commands that take it away: #f for nothing, or whether a password is needed. / A copy without that, or in words why not.
+  ;; password: #f when none is needed. Where every change was to be tracked, tracking stays on in the copy, and the second is what is to be said of it, or #f.
+  [restriction-of (-> bytes? (or/c #f 'free 'password))]
+  [without-restriction (-> bytes? (or/c #f string?) (or/c string? (list/c bytes? (or/c #f string?))))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -102,6 +106,23 @@
                                "A copy to send cannot be made of this document.")])
     (define-values (d gone left) (docx-to-send (open-docx bytes) #:changes (if (eq? keep 'neither) 'accept 'keep) #:comments? (eq? keep 'changes-and-comments)))
     (list (docx->bytes d) gone left)))
+
+;; A signature is no restriction: it is broken by any change, whoever makes it.
+(define (restriction-of bytes)
+  (define its (docx-protection (open-docx bytes)))
+  (cond [(or (protection-signed? its) (not (or (protection-enforced? its) (protection-marked-final? its) (protection-recommend-read-only? its)))) #f]
+        [(protection-password? its) 'password]
+        [else 'free]))
+(define (without-restriction bytes password)
+  (define d (open-docx bytes))
+  (define its (docx-protection d))
+  (define opened (or (not (protection-password? its)) (and password (protection-opened-by? d password))))
+  (case opened
+    [(#f) "This is not the password of the restriction."]
+    [(unknown) "Rackmac cannot check the password of this restriction. Take the restriction away in Word."]
+    [else
+     (define tracked? (and (protection-enforced? its) (equal? (protection-edit its) "trackedChanges")))
+     (list (docx->bytes (open-docx (docx->package d #:parts (remove-protection-parts d #:track-revisions (if tracked? 'on 'keep))))) (and tracked? override-warning))]))
 
 (define (style-looks bytes) (docx-style-looks (definitions-of bytes)))
 (define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))

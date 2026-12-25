@@ -24,14 +24,16 @@
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
 ;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
 ;;   word-break                       'page, on one U+000C
-;; On all of a document whose changes are to be tracked: word-tracking, #t.
+;; On all of a document whose changes are to be tracked: word-tracking, #t, or 'always when its author restricted it to that.
+;; On all of one that is to be read and not changed until the person says so: only-to-read, as protection-only-to-read gives it. The program that shows it keeps
+;; to that; here only a signed document cannot be changed.
 ;; On a paragraph's break:
 ;;   align indent-start indent-end indent-first space-before space-after     as Rally has them, in pixels: a point is 4/3 of one
 ;;   list-level                       from 1, on one that has a number or a bullet
 ;;   word-number                      (list list-id level label suffix), the label as it was when the file was read
 ;;   word-paragraph                   which one of the file's it is, or 'new for one made since. A break without it ends what write.rkt cannot
 ;;                                    change: what is in a content control or in a table in a cell, has a content control in it, or part of a field; and all of a
-;;                                    document that is signed or restricted
+;;                                    document that is signed
 ;;   word-style                       the style's id
 ;;   word-spacing                     (list before after), twips or #f: the space round it that was chosen by hand since the file was read. The reader never says it
 ;;   word-shading word-borders word-line-spacing word-tabs        as styles.rkt gives them
@@ -251,10 +253,8 @@
 (define (table-columns widths placed-rows)
   (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
     (max n (+ (placed-column c) (placed-span c)))))
-;; Whether the document is signed or restricted, so that nothing in it can be changed.
-(define (guarded? d)
-  (define its (docx-protection d))
-  (or (protection-signed? its) (protection-enforced? its)))
+;; Whether the document is signed, so that nothing in it can be changed.
+(define (guarded? d) (protection-signed? (docx-protection d)))
 ;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control, and none where the document is
 ;; guarded. Its text says no numbers for the others, so whoever compares the two asks here.
 (define (numbered-tables d)
@@ -284,9 +284,12 @@
 
 (define (docx->text d)
   (define t (read-text (with-a-paragraph d) #t))
-  (if (protection-track-revisions? (docx-protection d))
-      (struct-copy word-text t [settings (cons (list 0 (string-length (word-text-string t)) 'word-tracking #t) (word-text-settings t))])
-      t))
+  (define its (docx-protection d))
+  (define said
+    (list (cons 'word-tracking (cond [(tracked-only? its) 'always] [else (protection-track-revisions? its)]))
+          (cons 'only-to-read (protection-only-to-read its))))
+  (define end (string-length (word-text-string t)))
+  (struct-copy word-text t [settings (append (for/list ([s (in-list said)] #:when (cdr s)) (list 0 end (car s) (cdr s))) (word-text-settings t))]))
 ;; Some programs write a body with nothing in it. It is read, and written to (write.rkt), as one with an empty paragraph, or there would be
 ;; nowhere to type.
 (define (with-a-paragraph d)

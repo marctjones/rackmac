@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "held.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
  (contract-out
@@ -114,7 +114,7 @@
     (and (= (file-size path) (bytes-length content)) (equal? (file->bytes path) content))))
 
 ;; What reading a file gives, before it is a document in the workspace. origin: see document-record.
-(struct content (kind value origin) #:transparent)
+(struct content (kind value origin held) #:transparent)      ; held: why it is only to be read (held.rkt), or #f
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path) (or (kind-that-names path) text-kind))
 (define (kind-that-names path)
@@ -195,7 +195,7 @@
   (define-values (value its-origin) (read-document kind (or recoded bytes) path))
   (unless (or (not (eq? (document-kind-round-trip kind) 'exact)) (equal? (document->bytes kind value its-origin) (or recoded bytes)))
     (raise-user-error "Saving it from here would damage it. It is not text, or it has something in it that would be lost."))
-  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin)))
+  (content (document-kind-name kind) value (if recoded (origin (bytes->immutable-bytes bytes) value) its-origin) (why-held value (and (absolute-path? path) path))))
 
 ;; ---- text that is not in UTF-8 (#434)
 
@@ -270,7 +270,7 @@
   (define w (current-workspace))
   (define old (view-record w view))
   (define number (call-service 'documents 'open (content-kind c) (content-value c)))
-  (when (new-to-read?) (only-to-read! number))
+  (when (or (new-to-read?) (content-held c)) (only-to-read! number (and (not (new-to-read?)) (content-held c))))
   (apply change-workspace!
          (open-change number (and old (document-record-source old)) #:origin (content-origin c))
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
@@ -322,7 +322,7 @@
             #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
             #:write write-record! #:same? same-content?
             #:ready? (lambda () (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
-            #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f)]))
+            #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))
 ;; Rally's document takes another file only by opening it, and then what it shows is what was saved (rally #482, rackmac #983). So it is told to open

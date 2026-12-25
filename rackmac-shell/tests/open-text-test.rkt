@@ -7,7 +7,7 @@
          (only-in "../../rackmac-docx/main.rkt" docx->text docx-pages docx-stories open-docx page-bottom page-height page-left page-right page-top page-width story-kind story-words word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
-         (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) "../files.rkt" "../workspace.rkt" "../window.rkt")
+         (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../workspace.rkt" "../window.rkt")
 (start-shell!)
 (define shell (open-shell!))
 (turns)
@@ -275,6 +275,43 @@
   (save! view)
   (check-equal? (word-text-string (read "at once.odt")) (text-in view))
   (check-false (unsaved? view))
+  (close-all!))
+
+(define (bar) (find-all shell #:name #rx"^This document is open to be read[.]"))
+(define (its-button) (find-all shell #:role 'button #:name "Edit Anyway"))
+(test-case "a text that LibreOffice has open is read, and a bar says why, until the person wants to change it all the same"
+  (define beside (put! ".~lock.shared.odt#" #",ann,desk,25.12.2026 09:00,file:///x;"))
+  (define view (opened "shared.odt" memo))
+  (define (held?) (read-only-document? (view-record (current-workspace) view)))
+  (turns)
+  (check-true (held?))
+  (check-equal? (length (bar)) 1)
+  (check-regexp-match #rx"seems to have it open" (first (why-to-read (document-record-ref (view-record (current-workspace) view)))))
+  ;; the bar is about the document in front
+  (define other (opened "beside.odt" memo))
+  (turns)
+  (check-equal? (bar) '())
+  (give-up-file! other)
+  (show-view! view)
+  (turns)
+  (click! (last (its-button)))
+  (until "it can be changed" (lambda () (not (held?))))
+  (turns)
+  (check-equal? (bar) '())
+  (type! view "Dear all. " 0)
+  (check-true (string-prefix? (text-in view) "Dear all. "))
+  (save! view)
+  (delete-file beside)
+  (close-all!))
+
+(test-case "a signed text is read, says why, and cannot be changed all the same"
+  (define view (opened "signed.odt" (odf 'text (p "Signed") #:more (list (cons "META-INF/documentsignatures.xml" "<document-signatures/>")))))
+  (check-equal? (why-to-read (document-record-ref (view-record (current-workspace) view))) '("It is digitally signed: saving it would break the signature." #f))
+  (turns)
+  (check-equal? (length (bar)) 1)
+  (check-equal? (its-button) '())
+  (void (run! view 'edit-anyway))
+  (check-true (read-only-document? (view-record (current-workspace) view)))
   (close-all!))
 
 (test-case "a copy as a .docx document has nothing of the other format, and neither has a comparison"
