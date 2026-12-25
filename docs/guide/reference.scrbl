@@ -562,6 +562,8 @@ A change to @tt{d}. Each edit is a list of from, to and the new text, with the p
 @defproc[(document-difference [from document?] [to document?]) document-change?]{
 The change that makes the second document of the first. Only the text between the beginning and the end that both have is put in anew.}
 @defproc[(change-places [c document-change?]) (listof pair?)]{Where it changes something, each as from and to.}
+@defproc[(same-value? [a any/c] [b any/c]) boolean?]{
+Whether two values of a document, of any kind, are the same content, however each came to be. For texts @racket[equal?] does not say that.}
 @defproc[(plain-data? [v any/c]) boolean?]{
 Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, booleans, keywords, and strings, bytes, lists, vectors and hashes that cannot be changed.}
 
@@ -578,6 +580,7 @@ Whether @tt{v} can be neither changed nor called: numbers, symbols, characters, 
 (rope->string (document-text new))
 (rope-line-string (document-text new) 2)
 (document-change-edits (document-difference letter new))
+(same-value? letter (make-document (string->rope "Dear Jo,\nhello") '((0 4 bold #t))))
 (plain-data? '(1 "two" three))
 }|
 
@@ -630,11 +633,12 @@ For a part that provides @tt{history}. But for @tt{past} the names are Rally's: 
 @tt{history-node-count}. A history that a part makes has one queue, for the steps whose source is @racket['person].
 
 @defproc[(history? [v any/c]) boolean?]{Whether @tt{v} is a history.}
-@defstruct*[past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c])]{
-What is kept for each document: the version up to which it is recorded, its history, what the last step is grouped by, and the commit that made that step, or @tt{#f}.}
+@defstruct*[past ([version exact-nonnegative-integer?] [history history?] [group any/c] [last any/c] [before any/c])]{
+What is kept for each document: the version up to which it is recorded, its history, what the last step is grouped by, the commit that made that step, or @tt{#f}, and whatever the part
+keeps to give back what was there before the last run, when that is stopped or fails, or @tt{#f}.}
 
 @example[#:libraries '(rackmac/undo)]|{
-(define nothing-yet (past 0 empty-history #f #f))
+(define nothing-yet (past 0 empty-history #f #f #f))
 (past-version nothing-yet)
 (history-can-undo? (past-history nothing-yet))
 }|

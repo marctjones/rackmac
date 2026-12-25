@@ -2,7 +2,7 @@
 ;; What is computed from a document in the background (derived.rkt, rackmac #941), and what Stop leaves of a document in the window.
 (require "isolated.rkt" "support.rkt" rackunit
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range sel-range-from sel-range-to selection-cursor selection-main selection-single)
          "../commands.rkt" "../derived.rkt" "../files.rkt" "../workspace.rkt")
 
 (start-shell!)
@@ -50,7 +50,7 @@
   (let loop () (sleep 0.01) (loop)))
 (test-case "after Stop the document is as it was, with nothing to save"
   (define view (open-file! (put! "stopped.txt" "whole")))
-  (define running (thread (lambda () (run! view 'type-and-hang))))
+  (define running (run-command-evt 'type-and-hang (make-context (current-workspace) #:view view)))
   (until "it to type" (lambda () (equal? (text-in view) "half whole")))
   (until "it to count as a change" (lambda () (unsaved? view)))
   (stop!)
@@ -58,4 +58,38 @@
   (turns)
   (check-equal? (text-in view) "whole")
   (check-false (unsaved? view))
+  (close-all!))
+
+(define (chosen view) (let ([r (selection-main (view-state-selection (view-of (current-workspace) view)))]) (list (sel-range-from r) (sel-range-to r))))
+(define-command (replace-and-fail) #:title "Fail" #:help "Writes over what is chosen, moves the caret and fails."
+  (edit-document! ctx '((0 5 "x")) #:label "Over")
+  (edit-document! ctx '((0 0 "y")) #:label "Before")
+  (arrange! (view-change (context-view ctx) (with-view (view-of (current-workspace) (context-view ctx)) #:selection (selection-cursor 1))))
+  (error "on purpose"))
+(test-case "after a command that fails, or is stopped, what was chosen is chosen again and what could be redone can be"
+  (define view (open-file! (put! "failed.txt" "whole text")))
+  (type! view "!" 10)
+  (check-equal? (run! view 'undo) 'done)
+  (update-view! view #:selection (selection-single 0 5))
+  (check-exn #rx"on purpose" (lambda () (run! view 'replace-and-fail)))
+  (check-equal? (list (text-in view) (chosen view)) '("whole text" (0 5)))
+  (define running (run-command-evt 'type-and-hang (make-context (current-workspace) #:view view)))
+  (until "it to type" (lambda () (equal? (text-in view) "half whole text")))
+  (stop!)
+  (until "it to end" (lambda () (sync/timeout 0 running)))
+  (turns)
+  (check-equal? (list (text-in view) (chosen view)) '("whole text" (0 5)))
+  (check-equal? (run! view 'redo) 'done)
+  (check-equal? (text-in view) "whole text!")
+  (close-all!))
+(test-case "a caret that the person moved while the command ran stays where they put it"
+  (define view (open-file! (put! "moved.txt" "whole text")))
+  (update-view! view #:selection (selection-single 0 5))
+  (define running (run-command-evt 'type-and-hang (make-context (current-workspace) #:view view)))
+  (until "it to type" (lambda () (equal? (text-in view) "half whole text")))
+  (update-view! view #:selection (selection-cursor 15))
+  (stop!)
+  (until "it to end" (lambda () (sync/timeout 0 running)))
+  (turns)
+  (check-equal? (list (text-in view) (chosen view)) '("whole text" (10 10)))
   (close-all!))
