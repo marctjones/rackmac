@@ -2,7 +2,9 @@
 ;; In the window, without one on the screen: Stop ends a part's command from the keyboard (rackmac #947), and no text is lost when
 ;; the part that shows it is ended, fails or is another (#948).
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path
-         (only-in "../../rally/rally/test.rkt" headless-window-key! headless-window-type!)
+         (only-in "../../rally/rally/main.rkt" dock-panes window-resize!)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds rect-h rect-w rect-x rect-y)
+         (only-in "../../rally/rally/test.rkt" find handle-element headless-window-key! headless-window-type! window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners unload-owner!)
          "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
@@ -88,4 +90,19 @@
   (check-equal? (string-length (text-in view)) (+ (string-length typed) 4))
   (reset-settings! '(services.editor))
   (end-part! p)
+  (close-all!))
+
+(test-case "the Find bar fits the smallest window with the folder panel beside the note (#954)"
+  (define view (open-file! (put! "narrow.txt" "text and text")))
+  (run-from-window! view 'show-panel 'folders)
+  (run-from-window! view 'find-in-text)
+  (window-resize! shell 420 260)
+  (turns)
+  (window-run-frame! shell)
+  (check-not-false (memq 'folders (dock-panes (shown-layout (current-workspace)))))
+  (for ([name '("Find" "Previous" "Next" "Match case" "Close Find" "Replace with" "Replace" "Replace All")])
+    (define r (element-absolute-bounds (handle-element (find shell #:name name))))
+    (check-true (> (rect-w r) 10) name)
+    (check-true (<= 0 (rect-x r) (+ (rect-x r) (rect-w r)) 420) name)
+    (check-true (<= 0 (rect-y r) (+ (rect-y r) (rect-h r)) 260) name))
   (close-all!))
