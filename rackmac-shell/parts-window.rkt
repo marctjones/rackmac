@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -138,5 +138,5 @@
 
 (define (shipped-section ids)
   (section "Rackmac's Own Parts"
-           (text (string-join (map symbol->string ids) ", ") #:wrap? #t)
+           (text (string-join (map part-name ids) ", ") #:wrap? #t)
            (note "These are always there: when no part of yours does their work, or one of yours fails, they do it.")))

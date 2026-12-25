@@ -6,7 +6,7 @@
 ;; It holds what the messages say and is not kept when Rackmac ends: a message can have words of a document in it.
 (require racket/contract/base racket/list racket/string racket/treelist
          (only-in "../rally/rally/main.rkt" ask-choice call-soon signal signal-observe! signal-peek signal-ref signal-set!)
-         "../rackmac-kernel/main.rkt" "panel.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "panel.rkt" "part-name.rkt" "workspace.rkt")
 (provide activity-details clear-activity
          (contract-out
           ;; What the kernel reported. words: the message that the person is told of it, or #f. From any thread.
@@ -29,7 +29,7 @@
 (define (kind h)
   (case (happening-what h)
     [(error) "Error"] [(warning) "Warning"] [(load-failed) "Not started"] [(refused) "Refused"] [(slow) "Slow"] [(stopped) "Stopped"] [else "Note"]))
-(define (whose h) (if (happening-part h) (symbol->string (happening-part h)) "Rackmac"))
+(define (whose h) (if (happening-part h) (part-name (happening-part h)) "Rackmac"))
 (define (one-line s) (string-join (string-split s)))
 (define (count-words h) (if (= 1 (happening-times h)) "" (format " (~a times)" (happening-times h))))
 

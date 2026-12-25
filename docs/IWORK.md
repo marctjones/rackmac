@@ -18,7 +18,7 @@ sheets without a table. The words of text boxes beside a table are among the not
 
 ## Pages: what a person sees
 
-A Pages document looks as a Word document does here: fonts, sizes, colours, headings with their outline, lists with their numbers and bullets, links, line and page breaks, tables, pictures, footnotes, comments with
+A Pages document looks as a .docx document does here: fonts, sizes, colours, headings with their outline, lists with their numbers and bullets, links, line and page breaks, tables, pictures, footnotes, comments with
 their answers, tracked changes and a table of contents. It cannot be changed, and Rackmac never writes to it. **There is no editable copy yet.**
 
 Rackmac shows no pages. What stands at a place of its own on a page, such as a text box, a picture or a table, comes **after the text**, page by page and from the top to the bottom; a page layout, which has no text that runs
@@ -50,7 +50,7 @@ turning of pictures and of words. Backgrounds of Keynote's own themes are often 
 | `drawn.rkt` | Where pictures, shapes and the like stand, and the bytes of pictures |
 | `tables.rkt` | A table of any of the three programs as a sheet of `rackmac-sheets` |
 | `numbers.rkt` | The tables of a Numbers file |
-| `pages.rkt` | A Pages document as a text with the settings of a Word document (`rackmac-docx/text.rkt`), written with `rackmac-docx/text-builder.rkt`, as `rackmac-odf` does |
+| `pages.rkt` | A Pages document as a text with the settings of a .docx document (`rackmac-docx/text.rkt`), written with `rackmac-docx/text-builder.rkt`, as `rackmac-odf` does |
 | `keynote.rkt` | The slides of a Keynote file as a deck of `rackmac-slides`, with the looks that `rackmac-pptx/main.rkt` describes |
 | `shapes.rkt` | A shape's outline, fill, line and room for text |
 | `dump.rkt` | For programmers: `racket rackmac-iwork/dump.rkt FILE [OBJECT]` prints what is in a file |

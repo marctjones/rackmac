@@ -1,5 +1,5 @@
 #lang racket/base
-;; A table of contents put in, brought up to date and taken out (docs/WORD-EDITOR.md), in the document itself: a TOC field with a paragraph for each heading, a link
+;; A table of contents put in, brought up to date and taken out (docs/WORD-PROCESSOR.md), in the document itself: a TOC field with a paragraph for each heading, a link
 ;; to it in each, as Word makes it. Nothing here knows on which page a heading is. So an entry shows a number only when Word had written one for its heading, and
 ;; the field is marked for Word to do it again when it opens the file.
 (require racket/contract/base racket/list racket/string

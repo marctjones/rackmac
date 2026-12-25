@@ -1,7 +1,7 @@
 #lang rackmac/part
-;; A Word document as a file and back, and what is done to the file itself.
+;; A .docx document as a file and back, and what is done to the file itself.
 (require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide decode encode decode-open-text encode-open-text open-word-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
+(provide decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. 'word-open-text says that this file was made of an OpenDocument text. Typing never takes away the last break of a text, so it is always found.
@@ -20,8 +20,8 @@
   (if (string? file) file (decode file)))
 (define (encode-open-text document)
   (define file (encode document))
-  (if (string? file) (string-replace file "the Word document" "this document") (docx->open-text file)))
-(define (open-word-copy! ctx)
+  (if (string? file) (string-replace file "the .docx file" "this document") (docx->open-text file)))
+(define (open-docx-copy! ctx)
   (define file (encode (context-value ctx)))
   (when (string? file) (error file))
   (void (run-named-command 'open-copy ctx (copy-name ctx ".docx") (docx-alone file))))

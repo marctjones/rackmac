@@ -6,17 +6,17 @@
 
 (define (add-change-commands! here)
   (define (add! name title help run order #:keys [keys #f] #:arguments [arguments '()])
-    (add-command! here name title help run keys 20 order #:menu 'word-review #:arguments arguments))
+    (add-command! here name title help run keys 20 order #:menu 'wordprocessor-review #:arguments arguments))
   (define note (make-argument 'note margin-note-type #:from-subject? #t #:optional? #t))
-  (add! 'word-track-changes "&Track Changes" "Shows what is typed, deleted and formatted from now on as changes, or no longer." track! 10 #:keys "Mod+Shift+E")
-  (add! 'word-accept "&Accept Change" "Makes the change here final." (one #t "Accept Change") 20 #:arguments (list note))
-  (add! 'word-reject "Re&ject Change" "Takes the change here back." (one #f "Reject Change") 30 #:arguments (list note))
-  (add! 'word-accept-all "Accept A&ll Changes" "Makes every change in the document final." (all #t "Accept All Changes") 40)
-  (add! 'word-reject-all "Reject All Cha&nges" "Takes every change in the document back." (all #f "Reject All Changes") 50)
-  (add! 'word-next-change "Ne&xt Change" "Goes to the next tracked change." (go-to-change #t) 60)
-  (add! 'word-previous-change "&Previous Change" "Goes to the tracked change before this one." (go-to-change #f) 70)
-  (register! 'status-segment 'word-tracking
-             (status-segment (lambda (ctx) (and (document? (context-value ctx)) (tracking? (context-value ctx)) "Tracking Changes")) 'word-track-changes 25) #:scope here))
+  (add! 'wordprocessor-track-changes "&Track Changes" "Shows what is typed, deleted and formatted from now on as changes, or no longer." track! 10 #:keys "Mod+Shift+E")
+  (add! 'wordprocessor-accept "&Accept Change" "Makes the change here final." (one #t "Accept Change") 20 #:arguments (list note))
+  (add! 'wordprocessor-reject "Re&ject Change" "Takes the change here back." (one #f "Reject Change") 30 #:arguments (list note))
+  (add! 'wordprocessor-accept-all "Accept A&ll Changes" "Makes every change in the document final." (all #t "Accept All Changes") 40)
+  (add! 'wordprocessor-reject-all "Reject All Cha&nges" "Takes every change in the document back." (all #f "Reject All Changes") 50)
+  (add! 'wordprocessor-next-change "Ne&xt Change" "Goes to the next tracked change." (go-to-change #t) 60)
+  (add! 'wordprocessor-previous-change "&Previous Change" "Goes to the tracked change before this one." (go-to-change #f) 70)
+  (register! 'status-segment 'wordprocessor-tracking
+             (status-segment (lambda (ctx) (and (document? (context-value ctx)) (tracking? (context-value ctx)) "Tracking Changes")) 'wordprocessor-track-changes 25) #:scope here))
 
 (define (size document) (rope-length (document-text document)))
 

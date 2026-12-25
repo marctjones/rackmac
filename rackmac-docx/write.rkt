@@ -1,5 +1,5 @@
 #lang racket/base
-;; A changed text back into the document it was read from (docs/WORD-EDITOR.md, step 4). The text does not say all that is in the
+;; A changed text back into the document it was read from (docs/WORD-PROCESSOR.md, step 4). The text does not say all that is in the
 ;; file, so nothing is written from the text alone. It is compared with what the document gives when it is read, and what differs
 ;; is done to the document's own paragraphs, with the pieces that ops.rkt is made of. A paragraph that is the same stays the very one it was, and in a changed one all that was not
 ;; touched stays: pictures, notes, fields, bookmarks and what this program knows nothing of.
@@ -25,7 +25,7 @@
           [docx-with-text (-> docx? word-text? docx?)]))
 
 (define (cannot-write why)
-  (raise-user-error (string-append "This change cannot be saved in the Word document: " why ".")))
+  (raise-user-error (string-append "This change cannot be saved in the .docx file: " why ".")))
 
 (define (docx-with-text given all-wanted)
   (define d0 (with-a-paragraph given))

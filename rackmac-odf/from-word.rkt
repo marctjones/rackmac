@@ -1,5 +1,5 @@
 #lang racket/base
-;; A Word document that as-word.rkt made of an OpenDocument text, back into that file after it was changed (docs/OPEN-DOCUMENT.md, section 5).
+;; A .docx document that as-word.rkt made of an OpenDocument text, back into that file after it was changed (docs/OPEN-DOCUMENT.md, section 5).
 ;;
 ;; The file is read again as as-word.rkt read it, and what it gives is compared with the document, paragraph by paragraph and table by table. What is the same stays the
 ;; very element that it was. A paragraph that differs is written anew from the document: its words with the styles that they had, over which a new style says only what
@@ -630,7 +630,7 @@
           (if same-field? (list (struct-copy piece (first its) [what (kept e)])) its)]
          [(w:proofErr w:sdt)
           (define e (its-element k))
-          (cond [(not e) (if (eq? (x-name k) 'w:sdt) (cannot "it has a part of a kind that is only in Word documents") '())]
+          (cond [(not e) (if (eq? (x-name k) 'w:sdt) (cannot "it has a part of a kind that is only in .docx files") '())]
                 ;; what stood in what was deleted stays there
                 [else (list (piece (kept e) #f link inserted (and deleted (in-any? e 'text:tracked-changes) deleted)))])]
          [(w:bookmarkStart) (mark (let ([e (its-element k)]) (if e (kept e) (x 'text:bookmark-start (list (cons 'text:name (x-attr k 'w:name ""))) '()))))]
@@ -639,7 +639,7 @@
          [(w:commentRangeEnd)
           (define e (its-element k))
           (if (ranged? (x-attr k 'w:id)) (mark (if e (kept e) (x 'office:annotation-end (list (cons 'office:name (remark-name! (x-attr k 'w:id)))) '()))) '())]
-         [else (cannot "it has a part of a kind that is only in Word documents")]))))
+         [else (cannot "it has a part of a kind that is only in .docx files")]))))
   (define after-number? #f)
   (define (run-pieces r own link inserted deleted)
     (define styles (letters-styles (kid r 'w:rPr) (if deleted (cdr own) (car own))))
@@ -663,7 +663,7 @@
           (unless e (cannot "pictures can only be put in with LibreOffice"))
           (one (kept e))]
          [(w:fldChar w:instrText w:delInstrText) (cannot "cross-references and other fields can only be put in with LibreOffice")]
-         [else (cannot "it has a part of a kind that is only in Word documents")]))))
+         [else (cannot "it has a part of a kind that is only in .docx files")]))))
   (define (link->x link inside)
     (define e (its-element link))
     (define to (link-target is link))
@@ -964,7 +964,7 @@
                        (rest items)]))]
             [(named? i 'w:sdt) (cannot "a table of contents can only be put in with LibreOffice")]
             [(named? i 'w:proofErr) (rest items)]
-            [else (cannot "it has a part of a kind that is only in Word documents")]))
+            [else (cannot "it has a part of a kind that is only in .docx files")]))
         (loop others)))
     (reverse out))
   (define (can-stay-mark? e id) (and (equal? open (hash-ref open-before e '())) (or (named? e 'text:change-end) (not (hash-ref used-regions id #f)))))

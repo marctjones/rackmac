@@ -1,26 +1,26 @@
 #lang rackmac/part
-;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
+;; What a person does to the look of a .docx document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
 (provide add-commands! add-command! for-documents commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
   (define (add! name title help run #:keys [keys #f] group order) (add-command! here name title help run keys group order))
-  (register! 'menu 'word-format (menu-title "F&ormat" 25) #:scope here)
-  (add! 'word-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" 10 10)
-  (add! 'word-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" 10 20)
-  (add! 'word-underline "&Underline" "Underlines the selected words, or no longer." (toggle 'underline "Underline") #:keys "Mod+U" 10 30)
-  (add! 'word-strikethrough "&Strikethrough" "Strikes the selected words through, or no longer." (toggle 'strike "Strikethrough") 10 40)
-  (add! 'word-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") 20 10)
-  (add! 'word-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") 20 20)
-  (add! 'word-align-right "Align &Right" "Lines the selected paragraphs up at the right." (align 'end "Align Right") 20 30)
-  (add! 'word-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") 20 40)
-  (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
-  (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
+  (register! 'menu 'wordprocessor-format (menu-title "F&ormat" 25) #:scope here)
+  (add! 'wordprocessor-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" 10 10)
+  (add! 'wordprocessor-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" 10 20)
+  (add! 'wordprocessor-underline "&Underline" "Underlines the selected words, or no longer." (toggle 'underline "Underline") #:keys "Mod+U" 10 30)
+  (add! 'wordprocessor-strikethrough "&Strikethrough" "Strikes the selected words through, or no longer." (toggle 'strike "Strikethrough") 10 40)
+  (add! 'wordprocessor-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") 20 10)
+  (add! 'wordprocessor-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") 20 20)
+  (add! 'wordprocessor-align-right "Align &Right" "Lines the selected paragraphs up at the right." (align 'end "Align Right") 20 30)
+  (add! 'wordprocessor-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") 20 40)
+  (register! 'toolbar-item 'wordprocessor-bold (toolbar-item 'wordprocessor-bold 'text-bold 30 10) #:scope here)
+  (register! 'toolbar-item 'wordprocessor-italic (toolbar-item 'wordprocessor-italic 'text-italic 30 20) #:scope here))
 
 ;; applies?: whether it is of any use, of a context. The menus ask after each key, and commands with the same procedure once: so it is made once with for-documents, and not for
 ;; each command.
-(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format] #:applies [applies? in-text?])
+(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'wordprocessor-format] #:applies [applies? in-text?])
   (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies applies?) #:scope here)
   (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
@@ -43,7 +43,7 @@
 (define (commit-formatting! ctx label set remove)
   (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
 ;; One that says itself what the text is to be, tracked or not: a row of a table, a comment, and what is done about tracked changes themselves.
-(define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'word-structure #t)))
+(define (commit-structure! ctx label change) (commit-change! ctx change (hasheq 'label label 'wordprocessor-structure #t)))
 (define commit-always! commit-structure!)
 
 (define (paragraphs-marked document set remove state)
