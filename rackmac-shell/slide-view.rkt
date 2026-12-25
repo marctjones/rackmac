@@ -98,7 +98,7 @@
                 (for/vector ([s (in-vector slides)])
                   (string-join (for*/list ([f (in-list (slide-frames s))] #:when (text-frame? f) [t (in-value (flow-text (frame-content f)))] #:unless (string=? t "")) t) "\n"))
                 (for/vector ([s (in-vector slides)]) (flow-text (slide-notes s)))
-                missing (make-slide-pictures (hash-ref (deck-meta d) 'pictures (hash))) (make-hasheqv) '() 0))
+                missing (make-slide-pictures (hash-ref (deck-meta d) 'pictures (hash))) (make-hash) '() 0))
 
 (define (shown-slides-count v) (vector-length (shown-slides-slides v)))
 (define (nth v i) (vector-ref (shown-slides-slides v) i))
