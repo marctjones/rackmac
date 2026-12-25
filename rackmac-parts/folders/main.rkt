@@ -19,8 +19,11 @@
   (define path (cadr (grant-request folder)))
   (define name (last-of path))
   (with-handlers ([exn:fail? (lambda (_) (panel-item path (list (string-append name " (cannot be read)")) folder '() #t))])
-    (define left (box most))
-    (panel-item path (list name) folder (rows folder lists? left deepest) #t)))
+    (define left (box most))          ; below zero once there was one too many
+    (define its (rows folder lists? left deepest))
+    (panel-item path (list name) folder (if (negative? (unbox left)) (cons more-row its) its) #t)))
+;; First, since nobody gets to the end of so many. It stands for nothing, and its key is no name that a file can have.
+(define more-row (panel-item "/more" (list "Only 5,000 files are shown. This folder has more.") #f '() #f))
 (define (last-of path)
   (define names (filter (lambda (s) (not (string=? s ""))) (regexp-split #rx"[/\\]" path)))
   (if (null? names) path (car (reverse names))))
@@ -29,11 +32,11 @@
 (define (rows folder lists? left depth)
   (define entries (sort (filter (lambda (e) (not (string-prefix? (car e) "."))) (folder-list folder)) string<? #:key (lambda (e) (string-foldcase (car e)))))
   (append
-   (for*/list ([e (in-list entries)] #:when (and (eq? (cdr e) 'folder) (positive? depth) (not (regexp-match? one-thing (car e))))
+   (for*/list ([e (in-list entries)] #:when (and (eq? (cdr e) 'folder) (positive? depth) (not (negative? (unbox left))) (not (regexp-match? one-thing (car e))))
                [row (in-value (inner folder (car e) lists? left (sub1 depth)))] #:when row)
      row)
-   (for/list ([e (in-list entries)] #:when (and (eq? (cdr e) 'file) (lists? (car e)) (positive? (unbox left))))
-     (set-box! left (sub1 (unbox left)))
+   (for*/list ([e (in-list entries)] #:when (and (eq? (cdr e) 'file) (lists? (car e)) (not (negative? (unbox left))))
+                [_ (in-value (set-box! left (sub1 (unbox left))))] #:unless (negative? (unbox left)))
      (panel-item (car e) (list (car e)) (folder-file folder (car e) 'read) '() #f))))
 (define one-thing #px"(?i:[.](?:app|bundle|framework|photoslibrary|xcodeproj))$")
 ;; #f for one without any, or that cannot be read.

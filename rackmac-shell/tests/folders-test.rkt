@@ -250,6 +250,25 @@
   (check-not-false (listed? "one.md"))
   (check-false (row "Pictures")))
 
+(test-case "a folder with more files than are listed says so, and one with as many does not (#1017)"
+  (define many (build-path folder "Many"))
+  (make-directory* many)
+  (define (add! i) (write! (build-path many (format "~a.md" i)) ""))
+  (for ([i 5000]) (add! i))
+  (define (its) (let ([r (row "Many")]) (if r (panel-item-children r) '())))
+  (define words '("Only 5,000 files are shown. This folder has more."))
+  (choosing many (run! #f 'add-notes-folder))
+  (until "all" (lambda () (= (length (its)) 5000)))
+  (check-false (member words (map panel-item-cells (its))))
+  (add! 5000)
+  (run! #f 'refresh-notes)
+  (until "the word about more" (lambda () (equal? (panel-item-cells (first (its))) words)))
+  (check-equal? (length (its)) 5001)
+  (check-false (panel-item-value (first (its))))
+  (check-equal? (hash-count (for/hash ([(p g) (in-hash (listed-notes))] #:when (regexp-match? #rx"Many" p)) (values p g))) 5000)
+  (run! #f 'remove-notes-folder #:subject (on "Many"))
+  (until "it to go" (lambda () (not (row "Many")))))
+
 (test-case "the folders are there again after a restart"
   (define somebody (build-path test-temp-dir "with-notes"))
   (run-until-ready somebody "add-notes" (path->string notes))
