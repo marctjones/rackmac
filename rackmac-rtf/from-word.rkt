@@ -734,7 +734,9 @@
   (define (tight e) (cond [(not (x? e)) e] [(named? e 'w:tbl) (table e)] [else (struct-copy x e [kids (map tight (x-kids e))])]))
   (define name "word/document.xml")
   (define all (package-xdoc p name))
-  (package-set p name (struct-copy xdoc all [root (tight (xdoc-root all))])))
+  ;; without a table nothing changes, and a long document need not be read once more
+  (if (null? (all-named (xdoc-root all) 'w:tbl)) p (package-set p name (struct-copy xdoc all [root (tight (xdoc-root all))]))))
+
 ;; (list section kind type) -> the name of its part
 (define (stories-in p)
   (define root (xdoc-root (package-xdoc p "word/document.xml")))
