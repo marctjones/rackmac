@@ -57,7 +57,7 @@ Flush after each answer. Names that are not known in a question are ignored, so 
 ```
 question  {"ask":"open","version":1,"password":""}      rest: the file
 answer    {"pages":[[612,792],[792,612]],
-           "program":"excise 3.31.0",
+           "program":"excise 3.30.0",
            "restricted":["copy","print"]}
           {"error":"password"}                          it needs one, or this is a wrong one
 ```
