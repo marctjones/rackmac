@@ -56,6 +56,10 @@
   (check-equal? (at t 4 'column-span) 2)
   (check-equal? (for/first ([s (in-list (word-text-settings t))] #:when (eq? (third s) 'column-widths)) (fourth s)) '(100 200)))
 
+(test-case "words with how they are read say both"
+  (define t (read-body (p "<w:r><w:ruby><w:rt>" (r "とうきょう") "</w:rt><w:rubyBase>" (r "東京") "</w:rubyBase></w:ruby></w:r>")))
+  (check-equal? (third (at t 0 'word-object)) "東京(とうきょう)"))
+
 (test-case "a link in a link leaves one range at a place"
   (define t (read-body (p "<w:hyperlink w:anchor=\"outer\">" (r "x")
                           "<w:r><w:fldChar w:fldCharType=\"begin\"/><w:instrText>HYPERLINK \"http://example.com\"</w:instrText><w:fldChar w:fldCharType=\"separate\"/></w:r>"

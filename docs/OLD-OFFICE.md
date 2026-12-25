@@ -32,8 +32,8 @@ lie beside the table, as those of a .xlsx file do. Charts, conditional formattin
 A .ppt file shows as slides, as a new one does ([SLIDES.md](SLIDES.md)): the small slides, the large one, the notes, Find, Copy and the slide show. Text has its fonts, sizes, colours, levels,
 bullets, numbers and web links; pictures, shapes, groups, backgrounds and what the master has on every slide are there, and hidden slides are left out of a show. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
-A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, and shapes shown
-as plain boxes. Freehand drawings, turned and mirrored shapes and groups, turned text, and gradients with any number of colours are drawn. **Not shown and not said:** animations, sound, film, comments, shadows, and tab stops. An embedded object, such as a chart, is the picture that the file has of it, which is mostly a Windows drawing: then a box stands in its place. A table is cells beside each other, as the file keeps it.
+A line above the slide says what is missing: pictures in the Mac's old format (PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, and shapes shown
+as plain boxes. Freehand drawings, turned and mirrored shapes and groups, turned text, and gradients with any number of colours are drawn. **Not shown and not said:** animations, sound, film, comments, shadows, and tab stops. An embedded object, such as a chart, is the picture that the file has of it. A table is cells beside each other, as the file keeps it.
 
 A file with a password, from before PowerPoint 97, or that is damaged says so. A `.pptx` that somebody named `.ppt` opens.
 

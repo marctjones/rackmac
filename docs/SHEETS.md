@@ -37,7 +37,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 | Shown | Not shown, and said above the table when a sheet has it |
 |---|---|
-| Every visible sheet, in the file's order; its charts and pictures beside the table, each under the cell that it begins in | Shapes and text boxes; pictures of the kinds .wmf, .emf and .tiff, which are named with the reason; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
+| Every visible sheet, in the file's order; its charts and pictures beside the table, each under the cell that it begins in | Shapes and text boxes; .tiff pictures, which are named with the reason; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
 | Text, numbers, yes and no, errors; dates in both of Excel's calendars | Conditional formatting |
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
 | A formula's result as it was saved, worked out again when a cell that it uses changes. The formula itself is in the line above the table | |

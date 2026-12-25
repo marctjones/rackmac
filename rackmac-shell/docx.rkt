@@ -3,7 +3,7 @@
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base (only-in racket/math exact-ceiling) "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-pages.rkt" "word-places.rkt"
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-drawing?) "typed-address.rkt" "word-pages.rkt" "word-places.rkt"
          "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
@@ -282,7 +282,7 @@
      (define-values (width height) (values (whole-up its-width) (whole-up its-height)))
      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a picture was not read: ~a" (exn-message e)) #f)])
        (cond
-         [(looks-like-svg? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
+         [(looks-like-drawing? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
          [else
           (define whole (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
           (and whole (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g whole 0 0 width height))))])))))

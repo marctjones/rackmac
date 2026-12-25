@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What was read of a .doc file, as a .docx.
-(require racket/list racket/string "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt" "doc-drawings.rkt" "doc-parts.rkt" (only-in "settings.rkt" column column? column-from column-to column-across column-down dttm))
+(require racket/list racket/string "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" drawing-ending) "doc-drawings.rkt" "doc-parts.rkt" (only-in "settings.rkt" column column? column-from column-to column-across column-down dttm))
 (provide write-document)
 
 (define word-space "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
@@ -398,7 +398,8 @@
                      (bytes-of (e 'Types #:at '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
                                   (e 'Default #:at '((Extension . "rels") (ContentType . "application/vnd.openxmlformats-package.relationships+xml")))
                                   (e 'Default #:at '((Extension . "xml") (ContentType . "application/xml")))
-                                  (for/list ([ending '("png" "jpeg" "gif" "bmp")]) (e 'Default #:at (list (cons 'Extension ending) (cons 'ContentType (string-append "image/" ending)))))
+                                  (for/list ([ending '("png" "jpeg" "gif" "bmp" "emf" "wmf")])
+                                    (e 'Default #:at (list (cons 'Extension ending) (cons 'ContentType (string-append (if (member ending '("emf" "wmf")) "image/x-" "image/") ending)))))
                                   (e 'Override #:at (list '(PartName . "/word/document.xml") (cons 'ContentType (string-append content-space "document.main+xml"))))
                                   (for/list ([o (in-list all)])
                                     (e 'Override #:at (list (cons 'PartName (format "/word/~a.xml" (first o))) (cons 'ContentType (string-append content-space (second o) "+xml"))))))))
@@ -410,7 +411,7 @@
                     (if (zero? (hash-count (fourth o))) (list its) (list (part (format "word/_rels/~a.xml.rels" (first o)) (bytes-of (relations (links (fourth o))))) its))))
          (for/list ([(bytes name) (in-hash media)]) (part (string-append "word/" name) bytes))))))
 (define (picture-ending bytes)
-  (cond [(regexp-match? #rx#"^\211PNG" bytes) "png"] [(regexp-match? #rx#"^GIF8" bytes) "gif"] [(regexp-match? #rx#"^BM" bytes) "bmp"] [else "jpeg"]))
+  (cond [(regexp-match? #rx#"^\211PNG" bytes) "png"] [(regexp-match? #rx#"^GIF8" bytes) "gif"] [(regexp-match? #rx#"^BM" bytes) "bmp"] [(regexp-match? #rx#"^\377\330" bytes) "jpeg"] [else (or (drawing-ending bytes) "jpeg")]))
 (define drawing-space "http://schemas.openxmlformats.org/drawingml/2006/")
 (define empty-part (bytes->xdoc #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a/>"))
 

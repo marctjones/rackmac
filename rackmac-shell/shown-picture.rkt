@@ -3,7 +3,7 @@
 ;; (docx.rkt) and on slides (slide-pictures.rkt).
 (require racket/contract/base racket/math
          (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture)
-         (only-in "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-svg?) "picture-place.rkt" "svg-paint.rkt")
+         (only-in "../rackmac-svg/main.rkt" drawing-height drawing-missing drawing-width looks-like-drawing?) "picture-place.rkt" "svg-paint.rkt")
 (provide
  (contract-out
   ;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest
@@ -35,7 +35,7 @@
         (let ([w (max 1 (quotient (add1 wide) 2))] [h (max 1 (quotient (add1 high) 2))])
           (halve (render-picture w h (lambda (g) (draw-image-scaled! g p 0 0 w h))) w h (cons p all))))))
 (define (shown-picture-with-levels p levels) (shown-picture (shown-picture-width p) (shown-picture-height p) levels (shown-picture-drawing p) (shown-picture-missing p)))
-(define (read-shown bytes) (if (looks-like-svg? bytes) (read-drawing bytes) (shown-of (read-whole bytes))))
+(define (read-shown bytes) (if (looks-like-drawing? bytes) (read-drawing bytes) (shown-of (read-whole bytes))))
 
 (define (read-drawing bytes)
   (define left most-pixels)      ; for all pictures in it together

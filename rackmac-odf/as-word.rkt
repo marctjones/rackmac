@@ -13,7 +13,7 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
 ;; when its w14:paraId says the same number. What has no place in a .docx document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the .docx document too.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/made-of.rkt" "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/made-of.rkt" "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" drawing-ending)
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
@@ -352,7 +352,7 @@
                (lambda ()
                  (define bs (and (< picture-bytes most-picture-bytes) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (office-part f name largest-picture))))      ; #f too for one that is too large
                  (define kind (cond [(not bs) #f] [(regexp-match? #rx#"^\211PNG" bs) "png"] [(regexp-match? #rx#"^\377\330" bs) "jpeg"] [(regexp-match? #rx#"^GIF8" bs) "gif"]
-                                    [(regexp-match? #rx#"^BM" bs) "bmp"] [(looks-like-svg? bs) "svg"] [else #f]))
+                                    [(regexp-match? #rx#"^BM" bs) "bmp"] [else (drawing-ending bs)]))
                  (cond [kind (set! picture-bytes (+ picture-bytes (bytes-length bs)))
                              (define copy (format "media/image~a.~a" (add1 (length media)) kind))
                              (set! media (cons (cons copy bs) media))
