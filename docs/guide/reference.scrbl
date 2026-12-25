@@ -732,9 +732,10 @@ and a @tt{view-event} comes back with that symbol as @tt{view-event-id}, the ele
        (list "controls" @tt{text/data button/data field/data list/data table/data})
        (list "rows" @tt{item item? item-key item-label item-text item-cells item-detail item-icon item-children item-enabled? item-presents})
        (list "actions" @tt{action-data action-data? action-data-id action-data-title action-data-keys action-data-icon action-data-enabled? action-data-checked?})
-       (list "a text to edit" @tt{editor/data shared-text shared-text? shared-text-string shared-text-version shared-text-held shared-text-take shared-text-change})
-       (list "what is done in it" @tt{text-edited text-edited? text-edited-number text-edited-version text-edited-replacements text-selected text-selected? text-selected-number text-selected-version text-selected-from text-selected-to})
+       (list "a text to edit" @tt{editor/data shared-text shared-text? shared-text-string shared-text-properties shared-text-version shared-text-held shared-text-take shared-text-change})
+       (list "what is done in it" @tt{text-edited text-edited? text-edited-number text-edited-version text-edited-replacements rich-text-edited rich-text-edited? rich-text-edited-number rich-text-edited-version rich-text-edited-replacements rich-text-edited-steps text-selected text-selected? text-selected-number text-selected-version text-selected-from text-selected-to})
        (list "a grid of cells" @tt{grid/data cell-data cell-data? cell-data-text cell-data-kind cell-data-align cell-data-style cell-data-editable? cells-edited cells-edited? cells-edited-number cells-edited-version cells-edited-edits})
+       (list "what is moved and dropped in a grid" @tt{columns-moved columns-moved? columns-moved-number columns-moved-version columns-moved-first columns-moved-last columns-moved-before cells-dropped cells-dropped? cells-dropped-number cells-dropped-version cells-dropped-form cells-dropped-value cells-dropped-action cells-dropped-place})
        (list "dragging" @tt{drag-description? row-drag-description row-drag-description? drop-description drop-description? dropped dropped? dropped-form dropped-value dropped-row dropped-place dropped-action})
        (list "any of them" @tt{description description-kind description-key description-properties description-children}))]
 

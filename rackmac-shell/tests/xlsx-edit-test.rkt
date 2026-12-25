@@ -2,8 +2,8 @@
 ;; Changing a .xlsx file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
 ;; a window on the screen, and the workbooks are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-select! focus! signal-peek)
-         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect-h rect-w rect-x rect-y shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-left grid-view-scroll-to! grid-view-select! focus! request-clipboard signal-peek)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? element-absolute-bounds rect? rect-h rect-w rect-x rect-y shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused root-pointer! [type! type-text!])
@@ -282,6 +282,31 @@
   (check-equal? (sheet-frozen-rows (begin (saved view) (first (read-sheets (open-workbook (file->bytes (document-path view))))))) 1)
   (menu! view 'sheet-freeze)
   (check-equal? (sheet-frozen-rows (begin (saved view) (first (read-sheets (open-workbook (file->bytes (document-path view))))))) 0)
+  (close-all!))
+
+(test-case "columns that the file has frozen stay while the others scroll, as long as there is room for others"
+  (define (frozen-book n)
+    (workbook-of (list (list "Wide" "visible" (string-append (format "<sheetViews><sheetView><pane xSplit=\"~a\" state=\"frozen\"/></sheetView></sheetViews>" n)
+                                                             "<cols><col min=\"1\" max=\"40\" width=\"20\"/></cols><sheetData><row r=\"1\">" (words "A1" "Name") (words "AN1" "Last") "</row></sheetData>")))))
+  (define (first-after-scrolling name n)
+    (define-values (_view grid) (opened name (frozen-book n)))
+    (define before (grid-view-cell-rect grid 0 0))
+    (go! grid 0 39)
+    (grid-view-scroll-to! grid 0 39)
+    (frame!)
+    (check-true (> (grid-view-left grid) 5) "the others have scrolled")
+    (begin0 (list before (grid-view-cell-rect grid 0 0)) (close-all!)))
+  (define one (first-after-scrolling "one.xlsx" 1))
+  (check-equal? (second one) (first one))
+  (check-true (rect? (second (first-after-scrolling "many.xlsx" 30))) "no more than leave room"))
+
+(test-case "the key for Copy is the table's own, whose cells keep their looks in other programs"
+  (define-values (_view grid) (opened-book "copied.xlsx" book))
+  (go! grid 1 0)
+  (press! shell (list (shortcut-mod) #\c))
+  (define got #f)
+  (request-clipboard '(html) (lambda (_form html) (set! got html)))
+  (until "the cell as a table of a web page" (lambda () (frame!) (and got (regexp-match? #rx"<td.*Tea" got))))
   (close-all!))
 
 (test-case "merging, hiding and moving a sheet are the menu's, one step of Undo each"

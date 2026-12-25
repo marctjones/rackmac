@@ -4,7 +4,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
          (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec text-style-color text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec line-look-background line-look-borders line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style line-look-tab-stops line-look? text-style-color text-style-underline text-style-weight text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes)
@@ -136,6 +136,40 @@
   (check-equal? (its-spacing "l1.docx" 360 "auto") 3/2)
   (check-equal? (its-spacing "l2.docx" 360 "exact") 3/2)
   (check-equal? (its-spacing "l3.docx" 100 "exact") 1 "never less than the letters take"))
+
+(test-case "a paragraph has its own line spacing, stops for tabs, lines round it and colour behind it, and its number looks as its words do"
+  (define (paragraph properties words) (format "<w:p><w:pPr>~a</w:pPr><w:r><w:t>~a</w:t></w:r></w:p>" properties words))
+  (define numbered
+    (string-append "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>"
+                   "<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl></w:abstractNum><w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"))
+  (define body
+    (string-append
+     (paragraph "<w:spacing w:line=\"480\" w:lineRule=\"auto\"/>" "double")
+     (paragraph "" "close")
+     (paragraph "<w:tabs><w:tab w:val=\"right\" w:pos=\"9000\" w:leader=\"dot\"/><w:tab w:val=\"bar\" w:pos=\"300\"/><w:tab w:val=\"left\" w:pos=\"1500\"/></w:tabs>" "tabs")
+     (paragraph (string-append "<w:pBdr><w:top w:val=\"single\" w:sz=\"12\" w:color=\"FF0000\"/><w:left w:val=\"single\" w:sz=\"4\" w:color=\"auto\"/><w:bottom w:val=\"nil\"/></w:pBdr>"
+                               "<w:shd w:val=\"clear\" w:fill=\"FFFF00\"/>") "box")
+     (paragraph "<w:shd w:val=\"clear\" w:fill=\"000080\"/>" "blue")
+     (paragraph "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr><w:rPr><w:b/><w:u w:val=\"single\"/><w:sz w:val=\"52\"/></w:rPr>" "item")))
+  (define view (opened "looks.docx" (package->bytes (make-package (doc-xml body) #:parts (list (cons "word/numbering.xml" numbered))))))
+  ;; what is said of the line with these words: the first that says something else than `usual`
+  (define (said words get usual)
+    (define here (at view words))
+    (for*/first ([d (in-list (decorations-for (record-of view) (current-workspace) view))] #:when (decoration-set? d)
+                 [m (in-list (decoration-set->list d))] #:when (and (= (decoration-from m) here) (line-look? (decoration-spec m)) (not (equal? (get (decoration-spec m)) usual))))
+      (get (decoration-spec m))))
+  (until "the looks" (lambda () (turns) (and (said "item" line-look-prefix 0) (said "double" line-look-line-spacing #f))))
+  (check-equal? (said "double" line-look-line-spacing #f) 2)
+  (check-equal? (said "close" line-look-line-spacing #f) 1)
+  (check-equal? (said "tabs" line-look-tab-stops '()) '((100 start #f) (600 end dots)))
+  (check-equal? (said "box" line-look-borders #f) '((2 "#FF0000") #f #f 1))
+  (check-equal? (list (said "box" line-look-background #f) (text-style-color (said "box" line-look-style #f))) '("#ffff00" "#000000"))
+  (check-equal? (list (said "blue" line-look-background #f) (text-style-color (said "blue" line-look-style #f))) '("#000080" "#ffffff"))
+  (check-equal? (said "item" line-look-prefix 0) "1. ")
+  (define label (said "item" line-look-prefix-style 'dim))
+  (check-equal? (list (text-style-weight label) (text-style-underline label)) '(bold #f))
+  (check-equal? (text-style-size label) (/ (* 26 4/3) 13))
+  (close-all!))
 
 (test-case "a dark blue is a colour, near black is not, and of the same drawing twice each is shown"
   (define (coloured words hex) (format "<w:p><w:r><w:rPr><w:color w:val=\"~a\"/></w:rPr><w:t>~a</w:t></w:r></w:p>" hex words))

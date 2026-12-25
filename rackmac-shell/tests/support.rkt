@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/test.rkt" current-choice-answer current-file-choice run-host-step!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
-         "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt"
+         "../files.rkt" "../settings.rkt" "../start.rkt" (only-in "../terminal.rkt" run-in-terminal-with!) "../workspace.rkt"
          ;; what main.rkt requires, so that every part finds what it adds to
          (only-in "../host.rkt") (only-in "../copied.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
@@ -60,6 +60,8 @@
   (set! asked '())
   (parameterize ([current-choice-answer (lambda (message buttons) (set! asked (cons message asked)) (index-of buttons answer))])
     (begin0 (thunk) (turns))))
+;; No test opens a terminal on the person's screen. One that is about it puts a stand-in of its own.
+(run-in-terminal-with! (lambda _ (error "a test asked for the system's terminal")))
 ;; path: a path, or #f for Cancel.
 (define-syntax-rule (choosing path body ...)
   (parameterize ([current-file-choice (lambda _ (and path (list (path->string path))))]) (begin0 (let () body ...) (turns))))

@@ -42,7 +42,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
 | A formula's result as it was saved, worked out again when a cell that it uses changes. The formula itself is in the line above the table | |
 | Bold, italic, underline, strike, size, colour, fill, alignment, wrapped text | |
-| Column widths, row heights, merged cells, frozen rows; hidden rows and columns stay hidden | |
+| Column widths, row heights, merged cells, frozen rows and columns (the columns as long as they are no wider than 600 pixels together); hidden rows and columns stay hidden | |
 
 When a sheet is changed, all of these stay in the file, shown or not.
 
@@ -134,10 +134,10 @@ filter, or a table's totals, or that mixes a table's rows with others, is refuse
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
 says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file is refused with a sentence. An old `.xls` is read by `rackmac-old-office` ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
-## 6. What Rally 0.21 does not draw
+## 6. What Rally 0.25 does not draw
 
 Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **a long text does not run on over the empty cells beside it** (rally #485), so that a title in a narrow first column is only "…"; **borders of cells**
-(rally #484); **the indent of a text** in its cell (rally #515); frozen columns (rally #478); and a mark on a cell that has a comment (rally #500). The first two are what tells a sheet here from one in Excel at the first look. The reader has the borders already.
+(rally #484); **the indent of a text** in its cell (rally #515); and a mark on a cell that has a comment (rally #500). The first two are what tells a sheet here from one in Excel at the first look. The reader has the borders already.
 
 A width in characters is 8 pixels for each and 8 for the cell's margins (`width->pixels` in `sheet.rkt`), so that a number that Excel shows whole is whole here too. Columns under one character shrink to 4 pixels.
 
@@ -147,7 +147,7 @@ A width in characters is 8 pixels for each and 8 for the cell's margins (`width-
 |---|---|---|---|
 | 1 | The library's table and CSV reader, the door `document-view`, the part with its table | **Opens a CSV file as a table**; selects, copies, finds; Show as Text | In `develop`, not tried |
 | 2 | The Excel reader and its tabs | **Opens a budget or a price list** with its sheets, formats, colours and results | In `develop`, not tried |
-| 3 | Borders, running text and frozen columns, when Rally has them | The same files look close to Excel | |
+| 3 | Borders and running text, when Rally has them | The same files look close to Excel | |
 | 4 | Changing a CSV file in its table (#960) | **Corrects a colleague's list**: types, sorts, filters, fills, pastes, saves | In `develop`, tests pass, not tried |
 | 5 | The same in a .xlsx file, with formulas worked out again (#735) and charts that follow | **Corrects a budget and sends it back** | In `develop`, tests pass, not tried |
 

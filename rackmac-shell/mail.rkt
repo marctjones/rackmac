@@ -101,6 +101,9 @@
   (define lines (regexp-replace* #rx"\r\n?" s "\n"))
   (string-trim (list->string (for/list ([c (in-string lines)] #:unless (and (char-iso-control? c) (not (memv c '(#\newline #\tab))))) c)) #rx"\n+"))
 
+;; Rally loads its reader of HTML when it is first used. That is here, and not in the background, where a module can be left half made (#923).
+(void (html->styled-text ""))
+
 (define most-links 2000)
 (define (web-links s)
   (for/list ([m (in-list (regexp-match-positions* #px"(?i:https?://)[^\\s<>\"]*[^\\s<>\".,;:!?')\\]]" s))] [_ (in-range most-links)])

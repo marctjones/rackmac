@@ -450,9 +450,9 @@
 (test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"
   (define view
     (opened "long.eml" (string-append "From: a@example.com\r\nContent-Type: text/html\r\n\r\n<style>p{color:red}</style><script>if (1 < 2) alert('run')</script>"
-                                      (string-append* (for/list ([i (in-range 6000)]) (format "<p><b>word</b> &amp; ~a</p>" i))))))
+                                      (string-append* (for/list ([i (in-range 21000)]) (format "<p><b>word</b> &amp; ~a</p>" i))))))
   (define shows (text-in view))
-  (check-true (and (string-contains? shows "too long to show with its formatting") (string-contains? shows "word & 5999")))
+  (check-true (and (string-contains? shows "too long to show with its formatting") (string-contains? shows "word & 20999")))
   (for ([words '("alert" "color" "<p>")]) (check-false (string-contains? shows words) words))
   (close-all!))
 

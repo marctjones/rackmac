@@ -2,10 +2,10 @@
 ;; Runs the block of code at the caret and puts what it prints below it (rackmac #770). A note may come from anybody, so nothing here happens by itself: only the command run-code-block
 ;; runs anything, and it asks before it runs a text that the person has not allowed yet. Opening, showing, changing or saving a note never gets here.
 (require racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" ask-choice call-soon signal signal-peek signal-ref signal-set!) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
+         (only-in "../../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt")
-         "../code-approvals.rkt" "../code-runner.rkt" (only-in "../commands.rkt" read-only-document?) "../files.rkt" (only-in "../folders.rkt" all-notes-folders) "../menus.rkt" "../workspace.rkt"
+         (only-in "../code-approvals.rkt" forget-allowed-code!) (only-in "../code-question.rkt" ask-to-run) "../code-runner.rkt" (only-in "../commands.rkt" read-only-document?) "../files.rkt" (only-in "../folders.rkt" all-notes-folders) "../menus.rkt" "../workspace.rkt"
          (only-in "markdown-chart.rkt" closed-block-of?) "markdown-parse.rkt")
 (provide run-code-block stop-code-block forget-allowed-code)
 
@@ -40,24 +40,10 @@
     (define its-place (place-of (context-value ctx) language code b))
     (call-soon
      (lambda ()
-       (define (go!) (start! view language code its-place))
-       (if (code-allowed? language code)
-           (go!)
-           (ask-choice #f (format "Run this ~a code?" (language-name language)) '("Run" "Don\u2019t Run")
-                       (lambda (answer) (when (eqv? answer 0) (allow-code! language code) (go!)))
-                       #:default 1
-                       #:detail (string-append (shown code) "\n\nIt runs apart from Rackmac. It cannot read or change your files, use the network or start other programs. "
-                                               "What it prints goes into the note.\n\nRackmac will not ask again for this same code.")))))))
-
-;; For the question: every character that could hide something is written out, and of a long one it is said how much is left out.
-(define (shown code)
-  (define lines (string-split code "\n" #:trim? #f))
-  (define visible (map (lambda (l) (regexp-replace* #px"(?!\t)(?:\\p{Cc}|\\p{Cf}|[\u2028\u2029])" (if (> (string-length l) 300) (string-append (substring l 0 300) (format " \u2026 (~a more characters)" (- (string-length l) 300))) l)
-                                                    (lambda (c) (format "\\u{~a}" (number->string (char->integer (string-ref c 0)) 16))))) lines))
-  (define most 24)
-  (if (> (length lines) most)
-      (string-append (string-join (take visible most) "\n") (format "\n\u2026 and ~a more lines, which you can read in the note." (- (length lines) most)))
-      (string-join visible "\n")))
+       (ask-to-run 'apart language code #:where "the note"
+                   #:means (string-append "It runs apart from Rackmac. It cannot read or change your files, use the network or start other programs. "
+                                          "What it prints goes into the note.")
+                   (lambda () (start! view language code its-place)))))))
 
 (define (start! view language code its-place)
   (cond
