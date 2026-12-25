@@ -219,6 +219,10 @@
   (check-equal? (table-of (after w '(cells ((1 2 "11")))) "Sums") '(("20")))
   (check-regexp-match #rx#"id=\"1\" name=\"Goods &amp; more\"" (part-of (after w '(cells ((0 0 "Goods & more")))) "xl/tables/table1.xml"))
   (check-exn #rx"by its name" (lambda () (after w '(cells ((0 2 "Number"))))))
+  (define named (book (string-append goods "<tableParts count=\"1\"><tablePart/></tableParts>") #:about "<definedNames><definedName name=\"Dear\">MAX(Stock[Price])</definedName></definedNames>"
+                      #:more (list (cons "xl/worksheets/_rels/s0.xml.rels" (relations '("t" "table" "../tables/table1.xml"))) (cons "xl/tables/table1.xml" table-xml))))
+  (check-exn #rx"by its name" (lambda () (after named '(cells ((0 1 "Cost"))))) "a name uses it, too")
+  (check-not-exn (lambda () (after named '(cells ((0 0 "Max"))))))
   (define put (after w '(insert-rows 2 1)))
   (check-regexp-match #rx#"ref=\"A1:C5\"><autoFilter ref=\"A1:C5\"" (part-of put "xl/tables/table1.xml"))
   (check-exn #rx"columns of an Excel table" (lambda () (after w '(delete-columns 1 1))))
@@ -833,3 +837,52 @@
   (check-equal? (filter (lambda (n) (string=? (second n) "1")) (names two)) '(("Print_Area" "1" "'More'!$A$1:$D$5") ("Print_Titles" "1" "'More'!$A:$A,'More'!$1:$1")))
   ;; filtering keeps the elements in the order that Excel wants
   (check-regexp-match #rx#"</sheetData><autoFilter.*<pageMargins.*<pageSetup.*<headerFooter.*<rowBreaks" (part-of (after w (filter-chosen (choices w 1 0) '("Tea"))) "xl/worksheets/s0.xml")))
+
+;; ---- what files that Excel saved have shown -----------------------------------------------------------
+
+(test-case "elements with an end tag of their own are changed as those without one"
+  (define w (book (string-append "<cols><col min=\"1\" max=\"1\" width=\"30\"></col><col min=\"2\" max=\"3\" width=\"12\"></col></cols>" goods
+                                 "<mergeCells count=\"2\"><mergeCell ref=\"A5:B5\"></mergeCell><mergeCell ref=\"A7:B7\"></mergeCell></mergeCells>")))
+  (for ([change (list '(insert-columns 1 1) '(delete-columns 2 2) '(widths ((1 . 200))) '(hide-columns ((1 . 1))) '(merge (8 0 8 1)) '(unmerge (4 0 4 1)) '(insert-rows 1 1))])
+    (check-saved (after w change)))
+  (check-regexp-match #rx#"<col min=\"1\" max=\"2\" width=\"30\"/><col min=\"3\" max=\"4\" width=\"12\"/>" (part-of (after w '(insert-columns 1 1)) "xl/worksheets/s0.xml"))
+  (check-regexp-match #rx#"<mergeCells count=\"1\"><mergeCell ref=\"A7:B7\"></mergeCell></mergeCells>" (part-of (after w '(unmerge (4 0 4 1))) "xl/worksheets/s0.xml")))
+
+(test-case "the rules of other sheets go along with the cells that they name"
+  (define rule
+    (string-append "<dataValidations count=\"1\"><dataValidation type=\"list\" sqref=\"C3\"><formula1>Goods!$A$2:$A$4</formula1></dataValidation></dataValidations><extLst><ext uri=\"{x}\" xmlns:x14=\"x14\" xmlns:xm=\"xm\"><x14:dataValidations>"
+                   "<x14:dataValidation type=\"list\"><x14:formula1><xm:f>Goods!$B$3:$B$4</xm:f></x14:formula1><xm:sqref>E2:E4</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"))
+  (define w (book goods #:others (list (list "Form" "visible" (string-append (rows (list (c "A1" 1))) rule)) (list "Rest" "visible" (rows (list (c "A1" 1)))))))
+  (define now (after w '(insert-rows 2 2)))
+  (define form (part-of now "xl/worksheets/s1.xml"))
+  (for ([rx (list #rx#"sqref=\"C3\"><formula1>Goods![$]A[$]2:[$]A[$]6<" #rx#"<xm:f>Goods![$]B[$]5:[$]B[$]6</xm:f></x14:formula1><xm:sqref>E2:E4<")]) (check-regexp-match rx form))
+  (check-equal? (part-of now "xl/worksheets/s2.xml") (part-of w "xl/worksheets/s2.xml") "a sheet that names nothing of it stays as it is written")
+  (check-saved now))
+
+(test-case "comments and links go along with the cells that are sorted, and boxes with their cells"
+  (define w (commented))
+  (define sorted-one (after w '(order-rows 1 #(3 1 2) 0 3)))
+  (check-equal? (said sorted-one) '((1 2 "" "Heron?") (1 2 "" "Yes, Heron") (2 1 "Ann" "ask Walrus & co") (3 0 "Ann" "Ocelot")))
+  (check-saved sorted-one)
+  (check-equal? (map cadr (regexp-match* #rx#"<x:Row>([0-9])<" (part-of sorted-one "xl/drawings/v1.vml") #:match-select values)) '(#"2" #"3" #"1"))
+  (define part (after w '(order-rows 1 #(3 1 2) 0 1)))
+  (check-equal? (map (lambda (s) (take s 2)) (said part)) '((2 1) (3 0) (3 2) (3 2)) "only in the columns that are sorted")
+  (define linked (after (book (string-append goods "<hyperlinks><hyperlink ref=\"A2\" location=\"Goods!A1\"/><hyperlink ref=\"A9\" location=\"Goods!A1\"/></hyperlinks>")) '(order-rows 1 #(3 1 2) 0 3)))
+  (check-regexp-match #rx#"ref=\"A3\" location=\"Goods!A1\"/><hyperlink ref=\"A9\"" (part-of linked "xl/worksheets/s0.xml"))
+  (define anchored (after (after (book goods) '(comment 2 1 "Bo" "x" "2026-12-24T09:30:00.00")) '(insert-rows 0 3)))
+  (check-regexp-match #rx#"<x:Anchor>2, 15, 5, 2, 5, 31, 10, 1</x:Anchor>" (part-of anchored "xl/drawings/vmlDrawing1.vml")))
+
+(test-case "a sort that would take from a formula the cells that it uses is refused"
+  (define w (book (rows (list (c "A1" 1)) (list (c "A2" 2)) (list (c "A3" 3 #:f "SUM(A1:A2)")))))
+  (check-exn #rx"formula in A3" (lambda () (after w '(order-rows 0 #(2 0 1) 0 0))))
+  (check-equal? (table-of (after w '(order-rows 0 #(1 0) 0 0))) '(("2") ("1") ("3"))))
+
+(test-case "a protected sheet takes what is typed in its open cells"
+  (define open-style (regexp-replace #rx"</cellXfs>" styles "<xf numFmtId=\"0\" applyProtection=\"1\"><protection locked=\"0\"/></xf></cellXfs>"))
+  (define form (string-append (rows (list (c "A1" 2 #:s 3) (c "B1" 4 #:f "A1*2"))) "<sheetProtection sheet=\"1\"/>"))
+  (define w (open-workbook (workbook-of (list (list "Goods" "visible" form)) #:styles open-style #:texts texts)))
+  (define now (after w '(cells ((0 0 "5")))))
+  (check-equal? (table-of now) '(("5" "10")))
+  (check-saved now)
+  (check-exn #rx"cell B1 is locked" (lambda () (after w '(cells ((0 0 "5") (0 1 "5"))))))
+  (check-exn #rx"protected" (lambda () (after w '(look ((0 0 0 0)) (bold #t))))))
