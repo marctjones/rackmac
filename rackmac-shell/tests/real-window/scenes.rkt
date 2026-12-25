@@ -99,7 +99,9 @@
   (call-now
    (lambda ()
      (define root (window-root shell))
-     (printf "~a: ~a frames, the last damage ~s\n" what (native-window-frames shell) (native-window-damage shell))
+     (define (looks w) (for/list ([r (in-list (hash-values (workspace-documents w)))]) (and (hash-ref (document-record-derived r) 'markdown-look #f) #t)))
+     (printf "~a: ~a frames, the last damage ~s; formatted: ~a; told so: ~a\n" what (native-window-frames shell) (native-window-damage shell)
+             (looks (current-workspace)) (looks (signal-peek workspace-signal)))
      (call-with-output-file (build-path pictures (format "drawn-~a.png" (regexp-replace* #rx"[, ]+" what "-"))) #:exists 'truncate
        (lambda (out)
          (define f (native-window-frame shell))
