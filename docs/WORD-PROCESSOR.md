@@ -127,6 +127,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
   says so (`cell-inserted`, `cell-deleted`; `w:cellIns` and `w:cellDel` in the file), and it is answered as one. Cells that are so without the rest of their column are only kept.
 - Compare with Earlier Version (#444) in the Review menu asks for the other file and shows in a new document what was changed since, as tracked changes (`compare-commands.rkt` in the
   part, `rackmac-docx/compare.rkt`). What is compared is the document on the screen, saved or not. Neither of the two is changed, and changes tracked in either count as accepted.
+- Prepare to Send (#440) in the File menu asks what the copy has and opens a .docx copy without what only concerns the writers (`prepare-to-send!` in `file.rkt` of the part,
+  `rackmac-docx/scrub.rkt`). A message, which the Activity Log keeps, says what went and what is still in it. The copy is saved like any new document.
 - **What the text cannot say by itself**, such as a field or a footnote, is done to the file: the document as it stands is made into a .docx, the library changes that, and the text is read
   from it anew (`remake!` in `file.rkt` of the part). It is one step of undo, which brings the old file back too, since the text says which file it is from. So `write.rkt` needs to know
   nothing of it.

@@ -29,7 +29,7 @@
   (change (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids]))))
 
 (define (docx-to-send d0 #:changes [changes 'accept] #:comments? [comments? #f])
-  (define-values (d unanswered) (if (eq? changes 'keep) (values d0 0) (with-changes-answered d0 changes)))
+  (define-values (d unanswered) (if (eq? changes 'keep) (values d0 0) (with-all-answered d0 changes)))
   (define main (docx-main d))
   (define p0 (docx->package d))
   ;; what Word wrote: the body, notes, headers, styles, settings and the like
@@ -58,7 +58,7 @@
 
 ;; ---- what goes ---------------------------------------------------------------------------------------
 
-(define (with-changes-answered d answer)
+(define (with-all-answered d answer)
   (define columns (docx-with-body d (with-columns-answered (docx-body d) (eq? answer 'accept))))
   (define-values (resolved parts left) (resolve-docx columns (lambda (kind _attributes) (if (eq? kind 'cell) #f answer))))
   (values (open-docx (docx->package resolved #:force? #t #:parts parts)) left))

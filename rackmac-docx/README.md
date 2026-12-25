@@ -34,7 +34,7 @@ What is built so far:
   removing protection is an explicit, warned operation.
 - `fields.rkt`: every field checked (cross-references, SEQ, page fields, TOC); stale
   cross-references updated only when the update is unambiguous.
-- `scrub.rkt`: remove comments, author names, properties and rsids before sending.
+- `scrub.rkt`: a copy to send, without comments, tracked changes, names and what else only concerns the writers; it says what went and what is still in it.
 
 See what a document holds that Rackmac does not show as editable text, its restrictions and its
 fields:
