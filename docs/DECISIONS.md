@@ -526,6 +526,21 @@ stay out of the repository. The list of Org's named characters still waits for t
 
 **Where.** The owner's message in the project chat, 2026-12-25, 14:14 UTC: "1. Yes, 2. Yes, 3. Yes".
 
+## 33. The order of the formats is confirmed, and that PDF waited for the sandbox (2026-12-25)
+
+**Decision.** The order asked about stands: Excel, PDF, pictures and PowerPoint after the simple word processor, all of them readable before any gets more editing, the Library once they can be read, and
+the rarer files (saved mail, RTF, HTML, OpenDocument, old Office, Apple's) after the fuller word processor. PDF waits for Rally's sandbox, and pictures and PowerPoint go ahead of it.
+
+**Reason.** None was given.
+
+**Replaces or amends.** "Not decided by it" in entry 26, for the rarer formats. When the answer came, most of this was already built, and the rarer formats sooner than the order asks. Nothing is undone for that.
+Rally's sandbox is out since 0.19 (rally #414), so PDF no longer waits.
+
+**Not decided by it.** What each format gets ([FORMATS.md](FORMATS.md)), which the question linked and did not ask.
+
+**Where.** The owner's "1. yes, 2. yes" in the project thread on this plan, 2026-12-25, 14:34 UTC, to the two questions of 2026-12-24 there. The second asked whether it is fine that PDF waits or whether the
+sandbox should come earlier; the yes is read as fine.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
