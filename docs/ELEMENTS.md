@@ -72,6 +72,9 @@ Every public name of `rally`, `rally/element`, `rally/draw` and `rally/editor` w
 **a name that Rally adds is not passed on until somebody has looked at it**. In both files `provide` passes a name on as it is: values, readers and plain drawing.
 `provide-handed` is for one that takes a procedure or changes something: it wraps the part's procedures and does Rally's work with the kernel's settings.
 
+**A wrong argument is the part's.** The message has the part's name and the function's, and a contract that was broken blames the part's module, for Rackmac's own names and for those of Rally's
+that are handed on. For that `passed.rkt` writes a handed name out where the part uses it. `rackmac-elements/tests/contracts-test.rkt` holds it.
+
 ### Changed when passed on
 
 | Name | For a part |
@@ -186,7 +189,7 @@ The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one v
 
 ## 7. What is not known
 
-- That a grant taken back ends a view's threads is settled by reading only. The picker's elements work inside Rally's layout, without a window on the screen. A call of Rally's by a part costs about 1.2 µs, and 4.3 µs when Rally calls the part back (`rackmac-shell/bench/wrapping.rkt`).
+- That a grant taken back ends a view's threads is settled by reading only. The picker's elements work inside Rally's layout, without a window on the screen. A call of Rally's by a part costs about 1.5 µs, and 4.4 µs when Rally calls the part back (`rackmac-shell/bench/wrapping.rkt`). It was 1.2 and 4.3 before the part was the one to blame (#950).
 - A layout or paint procedure that raises, such as `canvas`'s, may reach Rally without going through its handler for callbacks.
 - A description that is malformed is reported by Rally's log, without the part's name.
 - A part that writes a description's value as a prefab structure can put a file's path into a drag. Then the program it is dropped on reads that file, if the person drags it there.

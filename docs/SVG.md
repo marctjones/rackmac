@@ -50,8 +50,15 @@ A drawing with more than 60,000 steps, where a mask, a radial gradient or an eff
 
 ## 5. Changing one
 
-The first step of #749. A click chooses a thing, and a second click goes to the thing inside a group. The chosen one has a frame with places to take hold of; a line or an arrow has its two ends. It is dragged, or moved with the arrow keys: Shift
-changes its size, Option or Alt goes a pixel at a time. Tab goes to the next one, Enter or a double click changes words, Delete takes it out. The Picture menu, and a right click, have the colors of the fill and the line, and the menu puts in rectangles, ovals, lines, arrows and words.
+For a simple diagram (#749). File > New Drawing makes an empty one. A click chooses a thing, and a second click goes to the thing inside a group. Shift+click adds one or lets it go; a drag beside everything, or with Shift, chooses all that is wholly inside; Select All
+chooses everything. The chosen ones have frames, and are moved, colored, copied and taken out together. One alone has places to take hold of; a line or an arrow has its two ends. It is dragged, or moved with the arrow keys: Shift changes its size, Option or Alt goes
+a pixel at a time. Tab goes to the next one, Enter or a double click changes words, Delete takes it out.
+
+- **Insert** has rectangles, ovals, diamonds, lines, arrows and words. A shape can have words of its own, which stay in its middle, in as many lines as its width needs.
+- **Arrange** connects the chosen shapes, brings them to the front or the back, lines them up, makes the room between them the same, and groups them. **Picture** has the colors, the line's thickness, the words and their size, Duplicate, and Fit Page to Drawing. A right click has the most used of these.
+- **A line that connects shapes stays attached**: it ends at their edges and goes along when they are moved. An end that is dragged onto a shape is attached to it, and one that is dragged away is let go. The shape that an end would be attached to is framed meanwhile.
+- **What is dragged goes to the edges and the middles** of the others and of the page when it is within 6 pixels of them, and a red line shows to what. Option or Alt stops that. In a drawing with more than 400 others, the first 400 are looked at.
+- **Copy, Cut and Paste** work within a drawing and between two, with the same look. Other programs, and a slide or a letter, get a picture, unless it is more than 2,000 things or 200 KB. Up to 3,000 are pasted at once. The text of an SVG file is pasted as a drawing, and other text as words.
 
 1. **The file is changed, not written anew.** `source.rkt` knows where in the bytes each element and value stands, and `edit.rkt` puts a few other bytes there, so the comments, the spacing, and what Rackmac does not know stay as they were written.
    A change is that piece of bytes, and Undo has the piece that was there.
@@ -61,16 +68,19 @@ changes its size, Option or Alt goes a pixel at a time. Tab goes to the next one
    can be chosen, colored and taken out, and not moved; its frame has nothing to take hold of. One that others are made of goes into `defs` when it is taken out.
 5. While the file is read again after a change, the old drawing stays with the frame in its new place.
 
-`rackmac-shell/drawing-hold.rkt` is the pointer and the keys, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
+6. **What is attached to what stands in the file**, as `data-rackmac`, `data-from` and `data-to` on the line and the ids of the shapes, and words in a shape are a group of the two. Any other program draws both as they are, since the line has its own path; one that moves the shape leaves the line behind until something is changed here.
+7. A group is taken apart only when that changes nothing of its look; one with an opacity, a clip or an effect of its own says so.
+
+In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `arrange.rkt` is for several, `paste.rkt` for what comes from another drawing, and `edit.rkt` is what others use of all this. `rackmac-shell/drawing-hold.rkt` is the pointer and the keys, `snap.rkt` the edges and middles, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
 
 ## 6. Left for later
 
-Of #749: connectors that stay attached, lining things up and snapping, groups made and undone, the order from back to front, line widths, copy and paste, a new empty drawing. And a drawing put into a .docx document or a slide; copying one as a picture; `.svgz`; the test files of the W3C.
+Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), dashes, the font of words, turning a thing, and points of a path. And a drawing put into a .docx document or a slide; `.svgz`; the test files of the W3C.
 
 ## 7. Where the work stands
 
 Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
-`rackmac-svg/tests/edit-test.rkt` is for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
+`rackmac-svg/tests/edit-test.rkt` and `arrange-test.rkt` are for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
 All on files made for them. **Nobody has looked at one in the window**, and no Word or PowerPoint file that holds a drawing alone was tried.
 
 Measured on Marc's Mac: small files are read in 1 or 2 milliseconds. At a new size, on the window's thread, 4,000 lines take half a second, and the worst that still counts as light, two

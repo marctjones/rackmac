@@ -7,13 +7,13 @@
          (only-in "../rally/rally/main.rkt" set-property!)
          "../rally/rally/element.rkt"
          (only-in "../rackmac-svg/main.rkt" drawing-width looks-like-svg?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
-         (only-in "../rally/rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
-                  pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! size-h size-w takes/c wheel-event-dx
+         (only-in "../rally/rally/element.rkt" define-element edit-event? element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
+                  pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! shortcut? size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "color-choice.rkt" "drawing-file.rkt" "drawing-hold.rkt" "elsewhere.rkt" "picture-change.rkt" "picture-frame.rkt" "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt" (only-in "svg-paint.rkt" svg-picture-drawing))
+         "color-choice.rkt" "drawing-file.rkt" "drawing-hold.rkt" "elsewhere.rkt" "picture-change.rkt" "picture-frame.rkt" "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt" (only-in "svg-paint.rkt" svg-picture-drawing) (only-in "workspace.rkt" do-in-focus!))
 (provide
- (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code]) thing-chosen thing-choose! thing-told!
+ (all-from-out "drawing-file.rkt") (rename-out [slide-paint-type paint-type] [slide-paint-code paint-code]) things-chosen things-choose! things-told!
  shown-picture? shown-picture-things? shown-picture-width shown-picture-height most-pixels
  shown-picture-missing      ; what of a drawing does not show, in words for the person
  picture-change? no-change changed-size turned cropped resized
@@ -28,8 +28,8 @@
   [picture-view-size (-> picture-view? (or/c 'fit real?))]
   [picture-view-frame (-> picture-view? (or/c #f frame/c))]))
 ;; (picture-view shown #:name string #:on-zoom (lambda (zoom) any) #:on-frame (lambda (frame) any) #:on-accept (lambda () any)) -> the element.
-;; For a drawing also #:things, what drawing-things gave, with #:on-choose (lambda (place-or-#f) any), #:on-put (lambda (place from to) any) when the chosen one was moved
-;; or made another size, for things-with-put, and #:on-words and #:on-delete (lambda () any), that its words are to be changed or it is to go.
+;; For a drawing also #:things, what drawing-things gave, with #:on-choose (lambda (places) any), #:on-put (lambda (places froms tos) any) when the chosen ones were
+;; moved or made another size, for things-with-put, and #:on-words and #:on-delete (lambda () any), that the words of the one are to be changed or they are to go.
 ;; zoom: 'fit, or how large each of its pixels is.
 ;; (picture-view-frame! element on?): puts a frame round all of the picture, for the person to make smaller, or takes it away. on-frame is told of each change
 ;; to it, with x, y, width and height, or #f when it is gone, as after Escape; on-accept, that Enter was pressed.
@@ -104,7 +104,7 @@
         (draw-shown! g p x y its-w its-h)
         (define frame (picture-view-frame el))
         (when frame (paint-frame g frame zoom whole x y its-w its-h))
-        (paint-chosen-thing g el (drawing-at el))))))
+        (paint-chosen-things g el (drawing-at el))))))
 ;; Where the drawing is in the pane, as drawing-hold.rkt has it.
 (define (drawing-at el)
   (define-values (w h) (room el))
@@ -230,10 +230,14 @@
 (define (on-event el e)
   (cond
     [(not (property el 'shown)) #f]
-    [(and (property el 'things) (thing-event el e (drawing-at el))) #t]
+    [(edit-event? e) (and (eq? (event-type e) 'select-all) (property el 'things) (begin (things-choose-all! el) #t))]
+    [(and (property el 'things) (thing-event el e (drawing-at el) (pair? (room-to-move el)))) #t]
     [(zoom-behavior el e (lambda (by) (let-values ([(w h) (room el)]) (zoom-to! el (* by (zoom-in-room el w h)) (event-x e) (event-y e))))) #t]
     [(wheel-event? e) (move! el (* wheel-step (wheel-event-dx e)) (* wheel-step (wheel-event-dy e)))]
     [(and (key-event? e) (picture-view-frame el)) (and (eq? (event-type e) 'key-down) (on-frame-key el (key-event-key e) (event-mods e)))]
+    ;; as the menu does them, where that does not get the keys first
+    [(and (key-event? e) (shortcut? e) (property el 'things))
+     (and (eq? (event-type e) 'key-down) (case (key-event-key e) [(#\c) (do-in-focus! 'copy)] [(#\x) (do-in-focus! 'cut)] [(#\v) (do-in-focus! 'paste)] [else #f]))]
     [(key-event? e) (and (eq? (event-type e) 'key-down) (null? (event-mods e)) (on-key el (key-event-key e)))]
     [(pointer-event? e)
      (case (event-type e)
@@ -267,7 +271,7 @@
                            [on-frame #f #:contract (or/c #f (takes/c (-> (or/c #f frame/c) any)))]
                            [on-accept #f #:contract (or/c #f (takes/c (-> any)))]
                            [things #f #:contract (or/c #f things?)]
-                           [on-choose #f #:contract (or/c #f (takes/c (-> (or/c #f list?) any)))]
+                           [on-choose #f #:contract (or/c #f (takes/c (-> list? any)))]
                            [on-put #f #:contract (or/c #f (takes/c (-> list? list? list? any)))]
                            [on-words #f #:contract (or/c #f (takes/c (-> any)))]
                            [on-delete #f #:contract (or/c #f (takes/c (-> any)))])
@@ -283,6 +287,7 @@
                       (and (property el 'things) (thing-cursor el x y (drawing-at el)))
                       (and (pair? (room-to-move el)) (if (has-state? el 'pressed) 'grabbing 'grab)))))
   #:focusable? #t
+  #:edits (lambda (el) (let ([v (property el 'things)]) (if v (hasheq 'select-all (pair? (things-places v))) (hasheq))))
   #:role 'image)
 (provide picture-view?)
 (provide-handed picture-view picture-view-frame! picture-view-zoom!)

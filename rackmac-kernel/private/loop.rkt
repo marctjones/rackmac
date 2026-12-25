@@ -160,7 +160,10 @@
      (define c (entry-value e))
      (check-may-run e (invocation-by inv))
      (cond
-       [(not (applies? c ctx)) (tell (format "~a does not apply here" (command-title c))) 'not-applicable]
+       [(not (applies? c ctx))
+        ;; without the mark of the letter that a menu underlines
+        (tell (format "~a does not apply here" (regexp-replace* #rx"&(.)" (command-title c) "\\1")))
+        'not-applicable]
        [else
         (match-define (filled slots missing) (fill-arguments c (invocation-arguments inv) ctx))
         (cond
