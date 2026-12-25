@@ -14,7 +14,7 @@ are in [RICH-TEXT-DESIGN.md](RICH-TEXT-DESIGN.md); this page is the rest._
 - **Two parts of the specifications are better dropped than built**: a drawing interface for things inside text, and saving as a replaceable service. _(FREEDOM-AND-TEXT.md (git history) §5.2 now proposes otherwise.)_
   The grid view of TABULAR-MODE-DESIGN.md, a native Mac control, gives way to Rally's grid.
 - **One danger found on the way:** unloading an extension while its background work runs may freeze Rackmac (#935).
-- **First after 0.10:** the typing path, then the picker, then Tables, then the light Word editor. Marc chose to put Word ahead of the Library (entry 20).
+- **First after 0.10:** the typing path, then the picker, then Tables, then the light word processor. Marc chose to put Word ahead of the Library (entry 20).
 
 ## 2. Extensible like Emacs, without a heavy framework
 
@@ -71,7 +71,7 @@ Emacs can be changed everywhere because everything is a command or a value that 
 ### Value: two additions
 
 - A kind of document says how it is **written** (`#:encode`) as well as read. What a document holds and what its file holds are no longer the same thing.
-- A document may have **parts**: a Word document's body, headers and notes. One value, one history.
+- A document may have **parts**: a .docx document's body, headers and notes. One value, one history.
 
 A **CSV file** needs a word too. Marc decided that a CSV grid is a view over the tab's text (2026-12-13), and #895 says that the table is a value kind.
 These can both hold in one way: the text is the document, the grid shows it, and an edit in a cell is an edit of the text. It is the same answer as for
@@ -141,7 +141,7 @@ To be done with the work they belong to, not before it is agreed.
 
 | Where | What it says | Proposed |
 |---|---|---|
-| ARCHITECTURE §2.1 | Word documents and tables are kinds of their own | They still are. The value of the Word kind is a text with properties, its parts and its package; a CSV's is its text |
+| ARCHITECTURE §2.1 | .docx documents and tables are kinds of their own | They still are. The value of the .docx kind is a text with properties, its parts and its package; a CSV's is its text |
 | ARCHITECTURE §2.6 | Settings pages, recovery, Explain and recording are among the replaceable services | Recovery is not one. The others become services when a second provider is wanted |
 | ARCHITECTURE §5 | What Rally "supplies", as wishes | It has all of them. Say what is used, and point to Rally's manual |
 | PRESENTATIONS §9.2 | Drawing inside text | As in section 4 |
@@ -165,17 +165,17 @@ asks for them.
 | 1 | **Move the pin to 0.10**, and use what is new: saying a file was saved, unsaved marks on tabs, copied actions. Repair unloading (#935) | Core 2 |
 | 2 | **The typing path:** formatting through the pane, an inverse that costs what the edit touched (#933), waiting with a limit (#932). Then `#:encode` for kinds of document | Core 2 |
 | 3 | **The picker, with the asker on it** (#841), then Find in documents and panels. The picker was to be the first service (entry 1), and the new shell has none yet | Core 2 |
-| 4 | **Two studies without a window:** Word files to text and back, and the map between a note's source and its text. They show whether the plan for rich text holds while it is cheap to change | Before #900 |
+| 4 | **Two studies without a window:** .docx files to text and back, and the map between a note's source and its text. They show whether the plan for rich text holds while it is cheap to change | Before #900 |
 | 5 | **Tables** (#895): CSV on Rally's grid, then the review of the interface for extensions (#896) | Core 3 |
-| 6 | **The light Word editor, without tables** (#900) | Core 3 |
+| 6 | **The light word processor, without tables** (#900) | Core 3 |
 | 7 | **The Library** (#898) and what is left of Base (#897). With Tables and Find done, the old core can then be deleted (#907) | Core 3 |
-| 8 | **When 0.11 is out:** tables in Word documents and notes, then tracked changes and comments | After #900 |
+| 8 | **When 0.11 is out:** tables in .docx documents and notes, then tracked changes and comments | After #900 |
 | 9 | **The other ports** (#899, #901 to #905), several at a time | Core 3 |
 | 10 | **For contracts and policies**, as in RICH-TEXT-DESIGN.md §7 | After step 8 |
 | 11 | **Trust**, with #918 and #919 first. Rackmac takes no extensions from strangers before it | Core 4 |
 
 **What this reorders (Marc, 2026-12-23, entry 20).** The cut waits for Base, Find, the Library and Tables (DEVELOPMENT.md), and Word is one port among several. Here
-the light Word editor comes before the Library, because memos are what office workers write, so the cut comes later by as long as that takes.
+the light word processor comes before the Library, because memos are what office workers write, so the cut comes later by as long as that takes.
 Changing places of steps 6 and 7 would have cleared out the old core sooner and shown Word later.
 
 Steps 1 to 3 cannot be put off: every port would be built on them twice.
@@ -186,8 +186,8 @@ Questions 1 and 2 are decided (entry 20). For the others, the answer proposed is
 
 | | Question | Proposed | When it is needed |
 |---|---|---|---|
-| 1 | Is the text the real document while a Word file is open? | **Decided: yes** | Done |
-| 2 | Does the light Word editor come before the Library, and so before the old core is deleted? | **Decided: yes** | Done |
+| 1 | Is the text the real document while a .docx file is open? | **Decided: yes** | Done |
+| 2 | Does the light word processor come before the Library, and so before the old core is deleted? | **Decided: yes** | Done |
 | 3 | PRODUCT.md's new words for tables in notes (RICH-TEXT-DESIGN.md §4) | As written there | Before step 8 |
 | 4 | Is saving and recovery a replaceable service, as ARCHITECTURE.md says? | Was no. After Marc's principle of 2026-12-23: when and where to save, yes, with the shipped recovery copies beside it (FREEDOM-AND-TEXT.md §5.2) | Before the pages are changed |
 | 5 | Do settings pages, Explain and recording wait to be services until a second provider is wanted? | Yes | Before they are built |

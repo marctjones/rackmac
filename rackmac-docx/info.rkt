@@ -4,7 +4,7 @@
 (define collection "rackmac-docx")
 (define deps '("base"))
 (define build-deps '("rackunit-lib"))
-(define pkg-desc "Rackmac's Word (.docx) core: package, model, revisions and compare")
+(define pkg-desc "Rackmac's .docx core: package, model, revisions and compare")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
 (define test-omit-paths '("tests/corpus"))

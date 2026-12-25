@@ -1,5 +1,5 @@
 #lang racket/base
-;; Footnotes put in and changed (docs/WORD-EDITOR.md), in the document itself. Places are those of the text that text.rkt gives, where a note is one character.
+;; Footnotes put in and changed (docs/WORD-PROCESSOR.md), in the document itself. Places are those of the text that text.rkt gives, where a note is one character.
 ;; One whose mark is deleted goes from the file when that is written (leftovers.rkt).
 (require racket/contract/base racket/list racket/string
          "looks.rkt" "model.rkt" "package.rkt" "references.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source paragraph-length))

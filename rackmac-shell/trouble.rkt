@@ -2,7 +2,7 @@
 ;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
 ;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to the Activity Log and to Racket's log.
 (require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "part-name.rkt" "workspace.rkt")
 
 (define (told r)
   (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f)
@@ -14,7 +14,7 @@
 (define (for-the-person r)
   (define o (report-owner r))
   (define subject (report-subject r))
-  (define part (format (if (eq? (owner-from o) 'shipped) "Rackmac\u2019s part \u201C~a\u201D" "The part \u201C~a\u201D") (owner-id o)))
+  (define part (format (if (eq? (owner-from o) 'shipped) "Rackmac\u2019s part \u201C~a\u201D" "The part \u201C~a\u201D") (part-name (owner-id o))))
   (cond
     [(eq? (report-detail r) 'turned-off)
      (format (if (eq? (owner-from o) 'shipped)

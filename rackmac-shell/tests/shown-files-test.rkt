@@ -317,7 +317,7 @@
   (check-equal? (file->bytes (file "Plans.msg")) bytes)
   (close-all!))
 
-(test-case "an old Word file is shown to be read, is never written in another format, and a copy of it can be changed"
+(test-case "a .doc file is shown to be read, is never written in another format, and a copy of it can be changed"
   (define bytes (file->bytes old-word-file))
   (define view (opened "Old plan.doc" bytes))
   (define shows (text-in view))
@@ -328,7 +328,7 @@
   (with-handlers ([exn:fail? void]) (run! view 'save))
   (settle!)
   (check-equal? (file->bytes (file "Old plan.doc")) bytes)
-  (check-equal? (run! view 'edit-word-copy) 'done)
+  (check-equal? (run! view 'edit-doc-copy) 'done)
   (settle!)
   (define copy (last (open-views)))
   (check-equal? (text-in copy) shows)

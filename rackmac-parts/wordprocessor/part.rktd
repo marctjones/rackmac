@@ -1,5 +1,5 @@
 (part 1
- (id word)
+ (id wordprocessor)
  (needs (view elements) (documents read) (documents change) (call (setting author.name)) (call (command open-copy)) (call (command go-to-heading))
         (replace (key-binding "Mod+B")) (replace (key-binding "Mod+K")) (replace (key-binding "Mod+Alt+M")) (replace (key-binding "Mod+I"))
         (replace (key-binding "Mod+Alt+0")) (replace (key-binding "Mod+Alt+1")) (replace (key-binding "Mod+Alt+2")) (replace (key-binding "Mod+Alt+3"))

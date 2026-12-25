@@ -1,5 +1,5 @@
 #lang racket/base
-;; What an OpenDocument text says, through the Word document that is made of it (as-word.rkt): its words, and what is said of them.
+;; What an OpenDocument text says, through the .docx document that is made of it (as-word.rkt): its words, and what is said of them.
 (require rackunit racket/list racket/string "build.rkt" "../as-word.rkt" "../package.rkt" (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string))
 
 (define (odt->text bytes) (let ([t (docx->text (open-docx (odt->word bytes)))]) (cons (word-text-string t) (word-text-settings t))))

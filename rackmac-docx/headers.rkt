@@ -1,5 +1,5 @@
 #lang racket/base
-;; Headers and footers read and changed as words (docs/WORD-EDITOR.md). All of one is a single string, as it is asked for in one line: "{line}" stands between two
+;; Headers and footers read and changed as words (docs/WORD-PROCESSOR.md). All of one is a single string, as it is asked for in one line: "{line}" stands between two
 ;; paragraphs, "{cell}" where a cell of a table ends, "{tab}" for a tab, "{page}" and "{pages}" for the number of the page and of all pages, and any other
 ;; name for something that can be kept or taken out, but not put in, such as "{picture}". "{sectionpages}" is how many pages the section has. What stands between
 ;; "{bold}" and "{plain}" is bold. Only what is different is written, so the formatting of the rest stays.
@@ -487,7 +487,7 @@
         [(regexp-match? #rx#"^\377\330\377" bytes) (values "jpeg" "image/jpeg")]
         [(regexp-match? #rx#"^GIF8[79]a" bytes) (values "gif" "image/gif")]
         [(regexp-match? #rx#"^BM" bytes) (values "bmp" "image/bmp")]
-        [else (cannot "Only PNG, JPEG, GIF and BMP pictures can be put in a Word document.")]))
+        [else (cannot "Only PNG, JPEG, GIF and BMP pictures can be put in a .docx file.")]))
 (define drawing "http://schemas.openxmlformats.org/drawingml/2006/")
 (define (picture-run relation pixels most-wide)
   (define-values (wide high) (values (* 9525 (car pixels)) (* 9525 (cdr pixels))))       ; in the file's units, 914400 to an inch

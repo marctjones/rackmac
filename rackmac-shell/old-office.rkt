@@ -4,12 +4,12 @@
 (require racket/contract/base "../rackmac-kernel/main.rkt" "../rackmac-old-office/doc.rkt")
 (provide (contract-out
           ;; The bytes of a .docx; or, in words for the person, why it cannot be read.
-          [old-word->docx (-> bytes? (or/c string? bytes?))]
+          [old-doc->docx (-> bytes? (or/c string? bytes?))]
           ;; What a copy of the document is called: the name of its file, with this ending for its own.
           [copy-name (-> context? string? string?)]))
 
-(define (old-word->docx bytes)
-  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: an old Word file was not read: ~a" (exn-message e)) "This file cannot be read. It is damaged, or it is not a Word document.")])
+(define (old-doc->docx bytes)
+  (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a .doc was not read: ~a" (exn-message e)) "This file cannot be read. It is damaged, or it is not a .doc file.")])
     (doc->docx bytes)))
 (define (copy-name ctx ending)
   (define record (context-record ctx))

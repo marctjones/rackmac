@@ -1,5 +1,5 @@
 #lang racket/base
-;; A signature block (docs/WORD-EDITOR.md): a table without lines, with a column for each party and two of them side by side, that is not broken over two pages.
+;; A signature block (docs/WORD-PROCESSOR.md): a table without lines, with a column for each party and two of them side by side, that is not broken over two pages.
 (require racket/contract/base racket/list
          "model.rkt" "references.rkt" "revision-changes.rkt" "sections.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" call-with-id-source))
 (provide (contract-out

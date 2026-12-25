@@ -1,5 +1,5 @@
 #lang racket/base
-;; The sections of a document (docs/WORD-EDITOR.md): the paper, the margins, and where one ends and a page breaks. In the file a w:sectPr says it of the section
+;; The sections of a document (docs/WORD-PROCESSOR.md): the paper, the margins, and where one ends and a page breaks. In the file a w:sectPr says it of the section
 ;; that ends there: in the last paragraph of each, and of the last one at the end of the body. Which kind of break there is before a section stands in its own
 ;; w:sectPr, and so behind the break. Sections are counted from 0. Places are those of the text that text.rkt gives. What is not named here stays in the file as it was.
 (require racket/contract/base racket/list racket/string

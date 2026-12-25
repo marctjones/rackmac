@@ -1,5 +1,5 @@
 #lang racket/base
-;; What an old Word file says of letters, paragraphs and tables ([MS-DOC] 2.6): a run of single settings (Prl), each with a number that also says how
+;; What a .doc file says of letters, paragraphs and tables ([MS-DOC] 2.6): a run of single settings (Prl), each with a number that also says how
 ;; long what follows it is.
 (require racket/list "../rackmac-compound/numbers.rkt")
 (provide read-letter-settings read-paragraph-settings table-columns each-setting (struct-out column) dttm)
