@@ -99,7 +99,7 @@
   (define (field code) (format "<w:fldSimple w:instr=\" ~a \"><w:r><w:t>shown</w:t></w:r></w:fldSimple>" code))
   (define d (with-header (string-append "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bold </w:t></w:r>" picture (field "DATE \\@ x") "<w:r><w:t> end</w:t></w:r></w:p>")))
   (define words (fourth (first (first (stories d)))))
-  (check-true (string-prefix? words "Bold {"))
+  (check-true (string-prefix? words "{bold}Bold {"))
   (check-true (string-contains? words "{date} end"))
   (define new (again (with-story d 0 'header 'default (string-replace (string-replace words "Bold" "Bolder") " end" " the end"))))
   (check-equal? (fourth (first (first (stories new)))) (string-replace (string-replace words "Bold" "Bolder") " end" " the end"))
@@ -108,7 +108,7 @@
   (check-true (string-contains? xml "DATE"))
   (check-true (string-contains? xml "blip"))
   (check-exn #rx"not put in or moved" (lambda () (with-story d 0 'header 'default (string-append "x{date}" words))))
-  (check-equal? (fourth (first (first (stories (again (with-story d 0 'header 'default "Bold end")))))) "Bold end")
+  (check-equal? (fourth (first (first (stories (again (with-story d 0 'header 'default "{bold}Bold{plain} end")))))) "{bold}Bold{plain} end")
   (check-eq? (with-story d 0 'header 'default words) d))
 (test-case "a table in a header, and Word's own page numbers"
   (define (cell s) (format "<w:tc><w:tcPr><w:tcW w:w=\"100\" w:type=\"dxa\"/></w:tcPr>~a</w:tc>" (p s)))
@@ -120,6 +120,71 @@
   (define g (with-header (format "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val=\"Page Numbers\"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:fldSimple w:instr=\"PAGE\"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:sdtContent></w:sdt>")))
   (check-equal? (fourth (first (first (stories g)))) "{page}")
   (check-equal? (fourth (first (first (stories (again (with-story g 0 'header 'default "Page {page}")))))) "Page {page}"))
+
+(define (part-of d name) (bytes->string/utf-8 (package-ref (docx->package d) name)))
+(define (stops d name) (map (lambda (m) (cons (cadr m) (string->number (caddr m)))) (regexp-match* #rx"<w:tab w:val=\"([a-z]+)\" w:pos=\"([0-9]+)\"/>" (part-of d name) #:match-select values)))
+(test-case "the middle and the right of a header follow the margins"
+  (define a4 (with-pages plain '(0) (lambda (g) (struct-copy page g [width 11906] [height 16838] [left 1134] [right 1134]))))
+  (define memo (again (with-story a4 0 'footer 'default "Internal{tab}{tab}{page}/{pages}")))
+  (check-equal? (stops memo "word/footer1.xml") '(("clear" . 4680) ("center" . 4819) ("clear" . 9360) ("right" . 9638)))
+  ;; on Letter it is as the style has it, until the page is turned; and back
+  (define letter (again (with-story plain 0 'header 'default "Acme{tab}{tab}Confidential")))
+  (check-equal? (stops letter "word/header1.xml") '())
+  (define (turned d) (again (with-pages d '(0) (lambda (g) (struct-copy page g [width (page-height g)] [height (page-width g)])))))
+  (check-equal? (stops (turned letter) "word/header1.xml") '(("clear" . 4680) ("center" . 6480) ("clear" . 9360) ("right" . 12960)))
+  (check-equal? (stops (turned (turned letter)) "word/header1.xml") '())
+  ;; a line that gets its first tab
+  (check-equal? (length (stops (again (with-story (again (with-story a4 0 'header 'default "Acme")) 0 'header 'default "Acme{tab}x")) "word/header1.xml")) 4)
+  ;; one that two sections share goes with the first of them, and a copy with its own
+  (define two (again (with-section-break letter (place letter "Two") 'next-page)))
+  (define wide (again (with-pages two '(1) (lambda (g) (struct-copy page g [width 15840] [height 12240])))))
+  (check-equal? (stops wide "word/header1.xml") '())
+  (define own (again (with-own-stories wide 1)))
+  (check-equal? (stops own "word/header1.xml") '())
+  (check-equal? (stops own "word/header2.xml") '(("clear" . 4680) ("center" . 6480) ("clear" . 9360) ("right" . 12960)))
+  ;; places that somebody chose stay
+  (define chosen (with-header "<w:p><w:pPr><w:tabs><w:tab w:val=\"right\" w:pos=\"5000\"/></w:tabs></w:pPr><w:r><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r></w:p>"))
+  (check-equal? (stops (turned chosen) "word/header1.xml") '(("right" . 5000))))
+
+(test-case "bold in a header"
+  (define words "{bold}Acme Ltd{plain}{tab}{tab}Page {bold}{page}{plain}{line}Draft")
+  (define a (again (with-story plain 0 'header 'default words)))
+  (check-equal? (fourth (first (first (stories a)))) words)
+  (check-equal? (length (regexp-match* #rx"<w:b/>" (part-of a "word/header1.xml"))) 6)       ; the words, and the five pieces of the number
+  (check-eq? (with-story a 0 'header 'default words) a)
+  (define b (again (with-story a 0 'header 'default "Acme Ltd{tab}{tab}Page {page}{line}{bold}Final")))
+  (check-equal? (fourth (first (first (stories b)))) "Acme Ltd{tab}{tab}Page {page}{line}{bold}Final")
+  ;; what is bold by its style, and what else a letter has
+  (define styled (with-header "<w:p><w:r><w:rPr><w:b/><w:color w:val=\"FF0000\"/></w:rPr><w:t>Red</w:t></w:r></w:p>"))
+  (define plain-red (again (with-story styled 0 'header 'default "Red")))
+  (check-true (string-contains? (part-of plain-red "word/header1.xml") "<w:rPr><w:color w:val=\"FF0000\"/></w:rPr>"))
+  (check-equal? (fourth (first (first (stories (again (with-page-numbers (with-story plain 0 'footer 'default "{bold}Acme") 0)))))) "{bold}Acme{plain}{line}Page {page} of {pages}"))
+
+(test-case "a picture in a header"
+  (define png (bytes-append #"\211PNG\r\n\32\n" #"not looked at"))
+  (define (images d) (filter (lambda (n) (regexp-match? #rx"media/" n)) (map part-name (pkg-parts (docx->package d)))))
+  (define a (again (with-story-picture plain 0 'header 'default png '(400 . 100))))
+  (check-equal? (fourth (first (first (stories a)))) "{picture}")
+  (check-equal? (images a) '("word/media/image1.png"))
+  (check-true (string-contains? (part-of a "word/header1.xml") "cx=\"2743200\" cy=\"685800\""))
+  (define b (again (with-story a 0 'header 'default "{picture}{tab}{tab}Acme")))
+  ;; another one for it, and none
+  (define c (again (with-story-picture b 0 'header 'default (bytes-append png #"2") '(10 . 10))))
+  (check-equal? (fourth (first (first (stories c)))) "{picture}{tab}{tab}Acme")
+  (check-equal? (length (images c)) 1)
+  (check-equal? (images (again (with-story c 0 'header 'default "Acme"))) '())
+  ;; a copy for another section has the picture too
+  (define two (again (with-own-stories (with-section-break c (place c "Two") 'next-page) 1)))
+  (check-equal? (map (lambda (l) (fourth (first l))) (stories two)) (make-list 2 "{picture}{tab}{tab}Acme"))
+  (check-exn #rx"Only PNG" (lambda () (with-story-picture plain 0 'header 'default #"hello" '(1 . 1)))))
+
+(test-case "page numbers that start again"
+  (check-equal? (docx-page-starts plain) '(5))
+  (define two (again (with-section-break plain (place plain "Two") 'next-page)))
+  (check-equal? (docx-page-starts two) '(5 #f))
+  (define a (again (with-page-start two 1 1)))
+  (check-equal? (docx-page-starts a) '(5 1))
+  (check-equal? (docx-page-starts (again (with-page-start a 0 #f))) '(#f 1)))
 
 (test-case "signature blocks"
   (define a (again (with-signatures plain (place plain "Three") '("Acme Ltd" "Beta GmbH" "Gamma SA") #f)))
