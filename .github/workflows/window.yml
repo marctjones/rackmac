@@ -1,0 +1,71 @@
+# Rackmac in real windows on macOS, Linux and Windows (rackmac #970, #971, #972): starts it there, opens a document of each format, and uses its
+# keyboard and mouse (rackmac-shell/tests/real-window). Starts only from a tag, when Marc asks for tests; never on a push to a branch, and on no
+# schedule:
+#   try-macos-N, try-linux-N, try-windows-N   that system
+#   try-all-N                                 the three
+#
+# Only the standard machines, which cost a public repository nothing. The pictures and what was said are in the run's files, for a day.
+name: window
+
+on:
+  push:
+    tags: ['try-macos-*', 'try-linux-*', 'try-windows-*', 'try-all-*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  window:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ startsWith(github.ref_name, 'try-all-') && fromJSON('["macos", "linux", "windows"]') || startsWith(github.ref_name, 'try-macos-') && fromJSON('["macos"]') || startsWith(github.ref_name, 'try-linux-') && fromJSON('["linux"]') || fromJSON('["windows"]') }}
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-latest' || matrix.system == 'linux' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 40
+    # one run at a time on each system: a new one waits for the one before it
+    concurrency:
+      group: window-${{ matrix.system }}
+      cancel-in-progress: false
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: Bogdanp/setup-racket@v1.15
+        with:
+          version: '9.3'
+          architecture: ${{ matrix.system == 'macos' && 'arm64' || 'x64' }}
+          variant: CS
+          distribution: full
+      # GTK, what Skia loads, a display, and what presses the keys and takes the pictures
+      - name: The system's packages
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core
+      - name: Rally, with its libraries as people install them
+        run: raco pkg install --scope user --auto --batch --no-docs --no-setup --link --name rally "$PWD/rally"
+      - name: Compile
+        run: |
+          mkdir logs pictures
+          raco make -j 3 rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt rackmac-shell/tests/real-window/rackmac.rkt 2>&1 | tee logs/compile.txt
+      - name: Real windows
+        timeout-minutes: 20
+        env:
+          RACKMAC_TEST_PICTURES: ${{ github.workspace }}/pictures
+        run: |
+          on_a_display() { if [ "${{ matrix.system }}" = linux ]; then dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" "$@"; else "$@"; fi; }
+          on_a_display raco test rackmac-shell/tests/real-window/window-test.rkt 2>&1 | tee logs/window.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: window-${{ matrix.system }}
+          path: |
+            logs
+            pictures
+          retention-days: 1
