@@ -353,7 +353,7 @@
          (let* ([a (or (group-up (car (first mine))) no-axis)]
                 [all (for*/list ([m (in-list mine)] [r (in-list (cdr m))] [v (in-vector r)] #:when v) (cdr v))]
                 [percent? (for/or ([m (in-list mine)]) (eq? (group-stacked (car m)) 'percent))]
-                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.2) (pen-line (pen-of (axis-look a)))))) (for/or ([m (in-list mine)]) (memq (group-kind (car m)) '(bar area)) #t) percent?)]
+                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.2) (pen-line (pen-of (axis-look a)))))) (for/or ([m (in-list mine)]) (memq (group-kind (car m)) '(bar area)) #t) percent? #:under? (not scatter?))]
                 [format (or (axis-format a) (if percent? percent-format (let ([s (append-map (lambda (m) (group-series (car m))) mine)]) (if (null? s) general-format (series-format (first s))))))])
            (list a its (for/list ([t (in-list (scale-ticks its))]) (shown t format))))))
   (define up (or (up-axis #f) (up-axis #t)))
@@ -491,9 +491,9 @@
 (define (filled s blanks count)
   (define all (series-values s))
   (if (eq? blanks 'zero) (for/vector #:length count ([i (in-range count)]) (or (and (< i (vector-length all)) (vector-ref all i)) 0)) all))
-(define (scale-for a all lines zero? percent?)
+(define (scale-for a all lines zero? percent? #:under? [under? #f])
   (define-values (least most) (values (apply min all) (apply max all)))
-  (make-scale least (if percent? (max most (if (< least 0) 0 1)) most) (max 1 (min 10 lines)) #:zero? zero? #:log (axis-log a) #:backwards? (axis-backwards? a) #:step (axis-step a)
+  (make-scale least (if percent? (max most (if (< least 0) 0 1)) most) (max 1 (min 10 lines)) #:zero? zero? #:under? under? #:log (axis-log a) #:backwards? (axis-backwards? a) #:step (axis-step a)
               #:low (or (axis-low a) (and percent? (if (< least 0) -1 0))) #:high (or (axis-high a) (and percent? 1))))
 
 ;; Where the bar of a series is along the axis, from and to.
@@ -557,9 +557,21 @@
         (define steps (line-steps (through run (series-smooth? s)) wide #:dashes dashes))
         (when (pair? steps) (fill-path! g (plain (vector-ref l 1)) (path steps) 0 0))))
     (when (series-mark? s)
-      (define r (* unit 2.75))
-      (define dot (path (slice 0 r 0 1)))
-      (for ([p (in-list points)] [i (in-naturals)] #:when p) (fill-path! g (plain (hash-ref (series-parts s) i (series-mark-fill s))) dot (car p) (cdr p))))))
+      (define steps (marker-steps (marker-shape (series-marker s)) (* unit 1/2 (marker-size (series-marker s)))))
+      (define edge (let ([l (marker-edge (series-marker s))]) (and l (cons (plain (vector-ref l 1)) (path (line-steps steps (* unit (max 0.25 (min 20 (vector-ref l 0))))))))))
+      (for ([p (in-list points)] [i (in-naturals)] #:when p)
+        (define fill (hash-ref (series-parts s) i (series-mark-fill s)))
+        (unless (eq? fill 'none) (fill-path! g (plain fill) (path steps) (car p) (cdr p)))
+        (when edge (fill-path! g (car edge) (cdr edge) (car p) (cdr p)))))))
+;; Round 0 0, r to each side.
+(define (marker-steps shape r)
+  (define (through-corners . corners) (append (list (cons 'move (car corners))) (map (lambda (c) (cons 'line c)) (cdr corners)) '((close))))
+  (define -r (- r))
+  (case shape
+    [(square) (through-corners (list -r -r) (list r -r) (list r r) (list -r r))]
+    [(diamond) (through-corners (list 0 -r) (list r 0) (list 0 r) (list -r 0))]
+    [(triangle) (through-corners (list 0 -r) (list r r) (list -r r))]
+    [else (slice 0 r 0 1)]))
 ;; Through the points: straight, or as a curve that goes on at each the way from the one before it to the one after it.
 (define (through points smooth?)
   (define v (list->vector points))
