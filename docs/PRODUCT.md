@@ -154,6 +154,9 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
+- **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
+- **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
+- **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first.
@@ -229,7 +232,6 @@ Decided or designed for the whole product. They hold when the thing is built, an
 
 - **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
 - **Links between notes:** names offered while `[[` is typed, and a list of what links here. **Today** has the open tasks of all notes. Links are inserted with ⌘K.
-- **The start screen**, when nothing is open: New Note, Add Folder…, Open…, and the last files. No setup and no questions.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.

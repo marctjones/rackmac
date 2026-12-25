@@ -4,11 +4,12 @@
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
-                  dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
+                  dock-find dock-layout-sides dock-panes dock-select-edit-pane dock-select-edit? dock-selected? dock-side-open? dock-side-side dock-tab
+                  drag-data-files drag-data-forms drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)
          "../rackmac-kernel/main.rkt" (only-in "asker.rkt") "document-pane.rkt" "files.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
-         "picker.rkt" "recovery.rkt" "session.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
+         "picker.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 
 (define (workspace-now) (signal-peek workspace-signal))
@@ -23,8 +24,10 @@
   (text-pane view #:attach attach
              #:link-at (lambda (position) (link-in-view (workspace-now) view position))
              #:follow (lambda (position) (follow-click! view position))))
+(define front-pane #f)      ; the one that has the keyboard, or had it last
 (define (focused! pane)
-  (panel-focused! (and (panel-pane? pane) pane))
+  (set! front-pane pane)
+  (panel-focused! (and (panel-pane? pane) (not (eq? pane start-pane)) pane))
   (document-focused! (and (not (panel-pane? pane)) pane))
   (unless (or (panel-pane? pane) (eqv? pane (workspace-focus (workspace-now)))) (change-workspace! (focus-change pane))))
 ;; A panel's part may have ended while it shows.
@@ -33,17 +36,25 @@
 (define the-dock #f)   ; the newest window's
 (define (new-dock)
   (define its
-    (dock #:layout (signal-map shown-layout workspace-signal) #:grow 1
-          #:tab (lambda (id) (dock-tab (if (panel-pane? id) (panel-name id) (file-title id))))
-          #:pane (lambda (id) (if (panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! its view))) (pane id)))
+    (dock #:layout (signal-map layout-now workspace-signal) #:grow 1
+          #:tab (lambda (id)
+                  (cond [(eq? id start-pane) (dock-tab "Start" #:closable? #f)]
+                        [(panel-pane? id) (dock-tab (panel-name id))]
+                        [else (dock-tab (file-title id))]))
+          #:pane (lambda (id)
+                   (cond [(eq? id start-pane) (start-page new-markdown (document-action 'open))]
+                         [(panel-pane? id) (panel-pane id #:on-open (lambda (view) (dock-focus-pane! its view)))]
+                         [else (pane id)]))
           #:on-edit dock-edited!
           #:on-focus-pane focused!))
   its)
+;; What the dock shows: the workspace's layout, with the start screen while no document is open.
+(define (layout-now w) (start-shown (shown-layout w)))
 (define (dock-edited! edit)
   (cond
     [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (document-set-close! files (dock-close-edit-pane edit))]
     [else
-     (define layout (layout-change (dock-apply (shown-layout (workspace-now)) edit)))
+     (define layout (layout-change (start-left-out (dock-apply (layout-now (workspace-now)) edit))))
      (if (and (dock-select-edit? edit) (not (panel-pane? (dock-select-edit-pane edit))))
          (change-workspace! layout (focus-change (dock-select-edit-pane edit)))
          (change-workspace! layout))]))
@@ -51,9 +62,35 @@
 (define (focus-document!)
   (call-soon (lambda ()
                (define view (workspace-focus (workspace-now)))
-               (when (and view the-dock) (dock-focus-pane! the-dock view)))))
+               (when the-dock (dock-focus-pane! the-dock (or view start-pane))))))
 (void (signal-observe! (signal-map workspace-focus workspace-signal) (lambda (_) (focus-document!))))
 (on-panel-shown! (lambda (panel) (if panel (when the-dock (dock-focus-pane! the-dock panel)) (focus-document!))))
+
+;; The panes that can be seen, in the order of the window, and the keyboard to the one after or before the one that has it.
+(define (panes-in-view)
+  (define layout (layout-now (workspace-now)))
+  (define closed (for/list ([s (in-list (dock-layout-sides layout))] #:unless (dock-side-open? s)) (dock-side-side s)))
+  (filter (lambda (p) (and (dock-selected? layout p) (not (memq (first (dock-find layout p)) closed)))) (dock-panes layout)))
+(define (go-to-pane! step)
+  (call-soon (lambda ()
+               (define panes (panes-in-view))
+               (define at (or (index-of panes front-pane) 0))
+               (when (and the-dock (pair? panes)) (dock-focus-pane! the-dock (list-ref panes (modulo (+ at step) (length panes))))))))
+(define-command (next-pane)
+  #:title "Next Pane" #:help "Goes to the next document or panel that shows beside this one." #:repeatable? #f
+  (go-to-pane! 1))
+(define-command (previous-pane)
+  #:title "Previous Pane" #:help "Goes back to the document or panel before this one." #:repeatable? #f
+  (go-to-pane! -1))
+(void (register! 'key-binding (key-chord "F6") (invocation-template 'next-pane '()))
+      (register! 'key-binding (key-chord "Shift+F6") (invocation-template 'previous-pane '()))
+      (register! 'menu-item 'next-pane (menu-item 'next-pane 'view 30 10))
+      (register! 'menu-item 'previous-pane (menu-item 'previous-pane 'view 30 20)))
+
+;; Files that nothing in the window takes, such as a note, which makes a link or a picture of them.
+(define opens-files
+  (drop-target #:over (lambda (e) (and (memq 'copy (drop-event-actions e)) (memq 'files (drag-data-forms (drop-event-data e))) 'copy))
+               #:on-drop (lambda (e _action) (for ([p (in-list (drag-data-files (drop-event-data e)))]) (open-file! p)))))
 
 ;; ---- the documents' actions -------------------------------------------------------------------------
 
@@ -89,7 +126,7 @@
      (set! the-dock (new-dock))
      (set! shell
            (open-document-set-window files (hear-stop! (tell-input-observers!
-                                            (column (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
+                                            (column #:drop opens-files (toolbar-view #:document-action document-action) (not-kept-bar focus-document!) the-dock (status-view)
                                                     (picker-layer))))
                                      #:title (if (safe-mode?) (string-append application-name " (Safe Mode)") application-name) #:follow-appearance window-theme
                                      #:width 900 #:height 700 #:placement (saved-placement) #:min-width 420 #:min-height 260
