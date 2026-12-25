@@ -21,9 +21,9 @@
 ;; ---- the text ---------------------------------------------------------------------------------------
 
 ;; Undo is the history part's, for every kind of document, and Bold and Italic are a kind's own commands: without commands of those
-;; names in its keys the view leaves them to the menu.
+;; names in its keys the view leaves them to the menu. Paste is left to the shell, which asks the document's kind first and then has the view do it.
 (define keymap
-  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
+  (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste))) (values key command)))
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
 (define (editor p)

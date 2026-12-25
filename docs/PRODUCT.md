@@ -189,6 +189,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
 - **A click on the box of a task ticks it** or clears it, as Mark Done does for the task at the caret. What was in progress is done next. In Source the box is three characters like others.
 - **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
   A picture on the web or on another computer is not fetched; its words show.
+- **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
+  `[[its name]]`. A web address pasted over chosen words makes them a link. Each is one step of Undo, which leaves the picture's file. A note without a name asks to be saved first. Insert Pictures or Files does it without dragging.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour
