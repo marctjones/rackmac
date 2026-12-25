@@ -11,7 +11,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)
-         "arrivals.rkt" "commands.rkt" "decorations.rkt" "entries.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "commands.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -77,13 +77,18 @@
   (define value (signal-map document-record-value record #:equal? eq?))
   (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
   (define look (text-look-in view))
+  (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
   (define (state) (view-of (signal-peek workspace-signal) view))
   (define ((change command) edits)
     (define now (view-record (signal-peek workspace-signal) view))
     (when now (run! view command #:source 'key edits (document-record-version now))))
   (pane view
         (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
-        (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal)
+        (signal-map (lambda (w)
+                      (define v (view-of w view))
+                      (unless (inside? view) (set! its-own (and v (view-state-selection v))))
+                      its-own)
+                    workspace-signal)
         (computed (lambda ()
                     (signal-ref modes)
                     (decorations-for (signal-ref record) (signal-peek workspace-signal) view)))
@@ -92,7 +97,7 @@
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed (change 'edit-text))
         (handed (change 'replace-text))
-        (handed (lambda (selection) (update-view! view #:selection selection)))
+        (handed (lambda (selection) (unless (inside? view) (update-view! view #:selection selection))))
         (handed (lambda (position) (update-view! view #:scroll position)))
         (handed zoom-text!)
         (handed attach)))

@@ -8,10 +8,11 @@
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
-         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
+         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "markdown-table.rkt" table-in-text-type table-shown?) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
+                       [inlines-look (-> string? (listof md:inline?) decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
                        [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
 
@@ -45,13 +46,20 @@
 ;; ---- Formatted --------------------------------------------------------------------------------------
 
 (define (formatted-look doc)
-  (define text (md:document-text doc))
+  (look-of (md:document-text doc) (lambda (block! _inline!) (for-each block! (md:document-children doc)))))
+;; That of inlines alone, in a text that has their places: the cells of a table (markdown-table.rkt).
+(define (inlines-look text inlines)
+  (look-of text (lambda (_block! inline!) (for-each inline! inlines))))
+
+;; go: is given what notes how a block looks, and an inline.
+(define (look-of text go)
   (define n (string-length text))
   (define made '())           ; styles, in any order
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
   (define replaced '())       ; (list from to shown), which shows a mark as another text or a picture
   (define fences '())         ; (cons from to) of the marks around a block of code, whose lines stay as its edges
   (define pictures (make-hash))   ; the target of a picture -> how many of them there were
+  (define views '())          ; the tables that show as such, in order
   (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
 
@@ -161,6 +169,9 @@
            (set! shaded (cons start shaded))
            (define end (line-end start))
            (when (< end n) (loop (add1 end)))))]
+      [(and (md:table? b) (memq b views))
+       (define number (index-of views b eq?))
+       (replace! from to (inline-view (inputs table-in-text-type #:key (list 'table number) #:number number #:look inlines-look)))]
       [(md:table? b)       ; its columns line up as they are typed
        (style! from to 'code)
        (dim-tokens!)
@@ -169,7 +180,7 @@
            (escapes! (md:block-tokens cell))
            (for-each inline! (md:block-inlines cell))))]
       [else (style! from to 'dim)]))      ; HTML, front matter and the targets of links
-  (for-each block! (md:document-children doc))
+  (go (lambda (b) (when (table-shown? b) (set! views (append views (list b)))) (block! b)) inline!)
 
   ;; A line never loses all it has: while only its marks are typed they show.
   (define (only-in-line? from to)

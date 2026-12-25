@@ -7,7 +7,7 @@
 ;; without its first word, a | b would be a row of one cell. When the number of columns changes every line is written again.
 ;;
 ;; For a table whose lines have nothing before them: not one in a list or a quote.
-(require racket/contract/base racket/list racket/string "ast.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
+(require racket/contract/base racket/list racket/string "ast.rkt" "inlines.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
 
 (define grid/c (non-empty-listof (non-empty-listof string?)))
 (define alignment/c (or/c 'left 'center 'right #f))
@@ -18,6 +18,7 @@
   ;; have. Every row has the same number of cells. alignments: when the columns change; without them a new last column has none.
   [table-grid-edits (->* (document? table? grid/c) (#:alignments (or/c #f (listof alignment/c))) (listof edit?))]
   [new-table (->* (grid/c) ((listof alignment/c) #:line-break string?) string?)]      ; its lines, without a break after the last
+  [cell-words-inlines (-> string? exact-nonnegative-integer? (listof inline?))]
   [same-cell? (-> string? string? boolean?)]   ; whether two are written alike
   ;; A place in a cell's words is one in the text, and the other way round: (list row column place), or #f outside every cell.
   [table-place->position (-> table? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)]
@@ -132,3 +133,9 @@
     (cons (cons start end) (if (< next to) (loop next) '()))))
 (define (past-blanks text from to) (or (for/first ([i (in-range from to)] #:unless (memv (string-ref text i) '(#\space #\tab))) i) to))
 (define (before-blanks text from to) (or (for/first ([i (in-range to from -1)] #:unless (memv (string-ref text (sub1 i)) '(#\space #\tab))) i) from))
+
+;; ---- what is in a cell ------------------------------------------------------------------------------
+
+;; The inlines of a cell's words, with their places in a text where the words start at a place.
+(define (cell-words-inlines words at)
+  (relocate-inlines (parse-inlines words (hash) (inline-options all-extensions 'table-cell '() '())) (list (segment 0 (string-length words) at (string-length words)))))

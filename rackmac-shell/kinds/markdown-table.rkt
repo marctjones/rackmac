@@ -1,0 +1,301 @@
+#lang racket/base
+;; A table of a note, shown as a table and edited in place. The look gives it as an inline-view that stands for the table's lines (markdown-look.rkt).
+;;
+;; The note's text is all there is of the table. What shows is a text view of its own with a rich text of the cells' words, made from those lines. What is
+;; typed there is compared with them cell by cell, and only what is another changes in the note (rackmac-markdown/tables.rkt), as the same command that
+;; typing is. When the lines change in another way, by Undo or by a program, the cells are made again from them.
+;;
+;; While the keyboard is in a cell the commands act on the same place in the note's text (inside.rkt), so Bold and the others need to know nothing of this.
+;; A cell's words have their marks, hidden as in the rest of the note, since the caret has to have a place on either side of them.
+(require racket/contract/base racket/list racket/match racket/string
+         (only-in "../../rally/rally/main.rkt" call-soon default-text-keymap focus! signal signal-map signal-observe! signal-peek signal-set! )
+         (only-in "../../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
+         (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-ancestors element-children element-data element-look element-root-of
+                  element-type? inputs-key invalidate! layout-child! look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
+         "../../rally/rally/editor.rkt"
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
+         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
+         (only-in "../commands.rkt" read-only-document?) "../inside.rkt" "../link-layer.rkt" "../look.rkt" "../workspace.rkt")
+(provide (contract-out
+          [table-in-text-type element-type?]
+          [table-in-text? (-> any/c boolean?)]
+          [table-shown? (-> any/c boolean?)]               ; whether a block of a note is a table that shows as one
+          ;; Where the shown table is that has this number, counted from 0, or that a place is in or at an end of. #f: there is none.
+          [shown-table-range (-> document-record? (or/c (list/c 'number exact-nonnegative-integer?) (list/c 'at exact-nonnegative-integer?))
+                                 (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]))
+
+;; A table lays out all of its rows whenever one changes. One that is larger than this shows as it is typed.
+(define most-cells 1200)
+(define (table-shown? b)
+  (and (md:table? b) (<= (* (length (md:table-alignments b)) (add1 (length (md:table-rows b)))) most-cells)))
+
+;; ---- where it is ------------------------------------------------------------------------------------
+
+;; The look moves with every edit until the next one is there, so it says where the table is in the text as it is now.
+(define (shown-table-range record wanted)
+  (define look (hash-ref (document-record-derived record) 'markdown-look #f))
+  (define (its? d)
+    (define inputs (and (eq? (decoration-kind d) 'replace) (table-inputs (decoration-spec d))))
+    (and inputs (case (first wanted)
+                  [(number) (equal? (inputs-key inputs) (list 'table (second wanted)))]
+                  [else (<= (decoration-from d) (second wanted) (decoration-to d))])))
+  (and (decoration-set? look)
+       (let ([d (findf its? (if (eq? (first wanted) 'at)
+                                (decorations-in look (max 0 (sub1 (second wanted))) (add1 (second wanted)))
+                                (decoration-set->list look)))])
+         (and d (cons (decoration-from d) (decoration-to d))))))
+(define (table-inputs spec)
+  (define content (if (shown-as? spec) (shown-as-content spec) spec))
+  (and (inline-view? content) (match (inputs-key (inline-view-inputs content)) [(list 'table _) (inline-view-inputs content)] [_ #f])))
+
+;; ---- the cells as a rich text -----------------------------------------------------------------------
+
+(define (state-of grid alignments widths)
+  (define empty (rich-text (string->rope "") empty-property-set))
+  (define-values (put-in _selection) (insert-table empty 0 (table-text grid #:column-widths widths)))
+  (define-values (made _back) (change-apply put-in empty))
+  (define steps
+    (for*/list ([row (in-list (text-table-rows (text-table-at made 0)))] [(cell alignment) (in-parallel (text-table-row-cells row) alignments)]
+                #:when (memq alignment '(center right)))
+      (define at (text-table-cell-break cell))
+      (property-step at (add1 at) 'align (if (eq? alignment 'center) 'center 'end))))
+  (define-values (aligned _back2)
+    (if (null? steps) (values made #f) (change-apply (rich-text-change (changes-empty (rope-length (rich-text-rope made))) steps) made)))
+  (make-editor-state (rich-text-rope aligned) #:properties (rich-text-properties aligned) #:extensions (rich-text-extension)))
+(define (table-of state) (text-table-at (state-rich-text state) 0))
+(define (grid-of state)
+  (define t (table-of state))
+  (and t (for/list ([row (in-list (text-table-rows t))])
+           (for/list ([c (in-list (text-table-row-cells row))]) (rope-ref-string (editor-state-text state) (text-table-cell-from c) (text-table-cell-to c))))))
+(define (same-grid? a b)
+  (and (= (length a) (length b)) (andmap (lambda (x y) (and (= (length x) (length y)) (andmap alike? x y))) a b)))
+;; A blank typed at the end of a cell is not in the note until something follows it, and stays in the cell. A line break cannot stay.
+(define (alike? a b) (and (same-cell? a b) (not (regexp-match? #rx"\n" a)) (not (regexp-match? #rx"\n" b))))
+
+;; How wide each column would be with its longest words in one line, in the window's units. Where there is no room for all, Rally makes them narrower
+;; in proportion, so that one long text would leave nothing for the others: then none counts for more than this.
+(define widest 360)
+(define (column-widths grid font scale)
+  (define wide
+    (for/list ([i (in-range (length (first grid)))])
+      (for/fold ([w 28]) ([row (in-list grid)] [r (in-naturals)])
+        (define-values (its _h) (text-size (inlines->text (cell-words-inlines (list-ref row i) 0)) font))
+        (max w (+ 18 (* its scale (if (zero? r) 1.1 1)))))))
+  (map ceiling (if (> (apply + wide) 700) (map (lambda (w) (min w widest)) wide) wide)))
+
+;; ---- the element ------------------------------------------------------------------------------------
+
+(define (its el key [default #f]) (hash-ref (element-data el) key default))
+(define (put! el key v) (hash-set! (element-data el) key v))
+(define (record-now el) (view-record (signal-peek workspace-signal) (its el 'view)))
+;; The look does not know yet of a row that was typed at the table's end, so what was typed here says where the table ends until the next edit.
+(define (range-in el record)
+  (define range (shown-table-range record (list 'number (property el 'number))))
+  (define typed (its el 'typed))
+  (if (and range typed (eqv? (car typed) (document-record-version record))) (cons (car range) (cdr typed)) range))
+(define (range-now el) (let ([r (record-now el)]) (and r (range-in el r))))
+
+;; What the note has there: its lines, their tree and the table in it, or #f while they are no table.
+(struct source (text doc table) #:transparent)
+(define (source-of text)
+  (define doc (md:parse-document text #:extensions md:all-extensions))
+  (define blocks (md:document-children doc))
+  (and (= (length blocks) 1) (md:table? (first blocks)) (source text doc (first blocks))))
+
+(define-element table-in-text
+  #:properties (append look-properties
+                       (properties [number 0 #:contract exact-nonnegative-integer?]
+                                   [look void #:contract procedure?]))    ; the marks of the cells: (text inlines) -> a decoration set
+  #:intrinsic (lambda (el) (if (its el 'widths) (size (+ (apply + (its el 'widths)) 40) 40) (size 300 40)))
+  #:layout (lambda (el c) (lay-out el (constraints-max-w c))))
+
+(define (lay-out el most)
+  (unless (its el 'followed?)
+    (put! el 'followed? #t)
+    (while-attached! el (lambda () (follow! el))))
+  (define inner (its el 'inner))
+  (cond
+    [inner
+     ;; Rally's text view has no height of its own that its text decides: with all the room there is it says where the text ends 
+     (define wide most)
+     (layout-child! inner (constraints wide wide 100000 100000))
+     (place-child! inner 0 0)          ; it answers only once it has a place
+     (define end (text-view-position-rect inner (editor-state-length (text-view-document inner))))
+     (define high (if end (ceiling (+ (rect-y end) (rect-h end) 12)) 40))      ; and the space round a line, or a scroll bar shows
+     (layout-child! inner (constraints wide wide high high))
+     (place-child! inner 0 0)
+     (size wide high)]
+    [else (size (min most 300) 40)]))
+
+;; Once it is in the window.
+(define (follow! el)
+  (define view (view-round el))
+  (put! el 'view view)
+  (define lines
+    (signal-map (lambda (w)
+                  (define record (view-record w view))
+                  (define range (and record (range-in el record)))
+                  (and range (cons (read-only-document? record) (rope-ref-string (document-text (document-record-value record)) (car range) (cdr range)))))
+                workspace-signal #:equal? equal?))
+  (define look (text-look-in view))
+  (unless (its el 'inner) (make-inner! el look (signal-map (lambda (now) (and now (car now))) lines)))
+  (define (again! _) (when (and (signal-peek lines) (not (its el 'typing?))) (show-lines! el (cdr (signal-peek lines)))))
+  (again! #f)
+  (define stops (list (signal-observe! lines again!) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
+  (lambda () (for ([stop (in-list stops)]) (stop))))
+
+(define (make-inner! el look read-only?)
+  (define state (signal (state-of '(("")) '(#f) #f)))
+  (define marks (signal-map (lambda (s) (marks-of el s)) state))
+  (put! el 'state state)
+  (define inner
+    (text-view state #:name "Table" #:read-only? read-only? #:keymap (keymap-for el) #:decorations marks #:font (signal-map text-look-font look) #:line-spacing (signal-map text-look-line-spacing look)
+               #:on-change (lambda (after _edit) (typed! el after))
+               #:on-selection (lambda (_from _to) (selected! el))))
+  (put! el 'inner inner)
+  (set-children! el (list inner))
+  (invalidate! el '(measure)))
+
+;; Bold for the head, and in every cell what the look says.
+(define (marks-of el state)
+  (define t (table-of state))
+  (cond
+    [t
+     (define text (rope->string (editor-state-text state)))
+     (define inlines
+       (append* (for*/list ([row (in-list (text-table-rows t))] [c (in-list (text-table-row-cells row))])
+                  (cell-words-inlines (substring text (text-table-cell-from c) (text-table-cell-to c)) (text-table-cell-from c)))))
+     (define head (first (text-table-rows t)))
+     (list (decoration-set (list (style-range (text-table-row-from head) (sub1 (text-table-row-to head)) 'strong))) ((property el 'look) text inlines))]
+    [else '()]))
+
+;; ---- from the note to the cells, and back -------------------------------------------------------------
+
+(define (show-lines! el text)
+  (define now (source-of text))
+  (when now                        ; else the note has changed so that the next look has no table here
+    (put! el 'source now)
+    (define grid (table-grid (source-table now)))
+    (define alignments (md:table-alignments (source-table now)))
+    (unless (and (equal? alignments (its el 'alignments)) (same-grid? grid (or (grid-of (signal-peek (its el 'state))) '())))
+      (put! el 'alignments alignments)
+      (put! el 'widths (widths-for el grid))
+      (signal-set! (its el 'state) (state-of grid alignments (its el 'widths)))
+      (invalidate! el '(measure)))))
+(define (widths-for el grid)
+  (define scale (or (text-style-size (text-look-font (signal-peek (text-look-in (its el 'view))))) 1))
+  (column-widths grid (look-ref (element-look el) 'font) scale))
+;; The columns follow what is typed.
+(define (measure-columns! el)
+  (define state (signal-peek (its el 'state)))
+  (define grid (grid-of state))
+  (when grid
+    (define widths (widths-for el grid))
+    (unless (equal? widths (its el 'widths))
+      (put! el 'widths widths)
+      (define at (text-table-break (table-of state)))
+      (define tr (rich-text-transaction state (rich-text-change (changes-empty (editor-state-length state)) (list (property-step at (add1 at) 'column-widths widths)))))
+      (when tr (signal-set! (its el 'state) (state-dispatch state tr))))))
+
+(define (typed! el after)
+  (define state (its el 'state))
+  (define old (signal-peek state))
+  (define grid (grid-of after))
+  (signal-set! state after)
+  (unless (and grid (write! el grid)) (signal-set! state old))        ; it was refused
+  (define range (range-now el))
+  (when range (show-lines! el (rope-ref-string (document-text (document-record-value (record-now el))) (car range) (cdr range))))
+  (measure-columns! el)
+  (invalidate! el '(measure)))
+
+;; Puts into the note what the cells say. Whether it is there.
+(define (write! el grid)
+  (define now (its el 'source))
+  (define range (range-now el))
+  (define view (its el 'view))
+  (define edits (if (and now range) (table-grid-edits (source-doc now) (source-table now) grid) '()))
+  (cond
+    [(not (and now range)) #f]
+    [(null? edits) #t]
+    [else
+     (define there (for/list ([e (in-list edits)]) (list (+ (car range) (md:edit-start e)) (+ (car range) (md:edit-end e)) (md:edit-text e))))
+     (define more (for/sum ([e (in-list there)]) (- (string-length (third e)) (- (second e) (first e)))))
+     (define done?
+       (dynamic-wind (lambda () (put! el 'typing? #t))
+                     (lambda () (eq? 'done (run! view 'edit-text #:source 'key there (document-record-version (record-now el)))))
+                     (lambda () (put! el 'typing? #f))))
+     (when done? (put! el 'typed (cons (document-record-version (record-now el)) (+ (cdr range) more))))
+     done?]))
+
+;; ---- the caret --------------------------------------------------------------------------------------
+
+(define (outer el) (findf text-view? (element-ancestors el)))
+(define (focused? el) (let ([root (element-root-of el)]) (and root (eq? (root-focused root) (its el 'inner)))))
+
+(define (selected! el)
+  (define inner (its el 'inner))
+  (define now (its el 'source))
+  (define range (range-now el))
+  (define state (text-view-document inner))
+  (define t (table-of state))
+  (when (and now range t (focused? el))
+    (define main (selection-main (text-view-state-selection (text-view-state-of inner))))
+    (cond
+      [(>= (sel-range-from main) (text-table-to t)) (call-soon (lambda () (when (focused? el) (leave! el 'after))))]
+      [else
+       (define grid (table-grid (source-table now)))
+       (define (place p)
+         (define c (text-table-cell-at t (min p (text-table-break t))))
+         (define-values (r n) (if c (values (text-table-cell-row c) (text-table-cell-column c)) (values 0 0)))
+         (define there? (and c (< r (length grid)) (< n (length (first grid)))))
+         (+ (car range) (if there? (table-place->position (source-table now) r n (min (max 0 (- p (text-table-cell-from c))) (string-length (list-ref (list-ref grid r) n)))) 0)))
+       (select-inside! (its el 'view) (selection-single (place (sel-range-from main)) (place (sel-range-to main))))])))
+
+;; The keyboard goes to the text around, before the table or on the line after it, which is made where there is none.
+(define (leave! el side)
+  (define text (outer el))
+  (define range (range-now el))
+  (when (and text range)
+    (define all (document-text (document-record-value (record-now el))))
+    (define place
+      (cond
+        [(eq? side 'before) (car range)]
+        [else
+         (define end (cdr range))
+         (define rest-of (rope-ref-string all end (min (rope-length all) (+ end 200))))
+         (cond
+           [(regexp-match #px"^\r?\n(?:[ \t]*\r?\n)?" rest-of)
+            => (lambda (m)
+                 (define at (+ end (string-length (first m))))
+                 (cond [(= at (rope-length all)) (run! (its el 'view) 'edit-text #:source 'key (list (list at at "\n"))) (add1 at)] [else at]))]
+           [else (run! (its el 'view) 'edit-text #:source 'key (list (list end end "\n\n"))) (+ end 2)])]))
+    (focus! text)
+    (text-view-select! text place place)))
+
+;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, and an arrow or Escape leaves the table.
+(define (keymap-for el)
+  (define usual (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic))) (values key command)))
+  (define ((or-leave name side) c)
+    (define s (view-context-state c))
+    (define after ((hash-ref text-commands name) c))
+    (define t (table-of (view-context-document c)))
+    (cond
+      [(or (view-context-extend? c) (not (text-view-state? after)) (not t)) after]
+      [(or (equal? (text-view-state-selection after) (text-view-state-selection s)) (>= (text-view-state-caret after) (text-table-to t))
+           (and (memq name '(up down)) (same-line? (text-view-state-caret after) (text-view-state-caret s))))
+       (leave! el side) #t]
+      [else after]))
+  ;; Up in the first line, and Down in the last, go to its ends.
+  (define (same-line? a b)
+    (define-values (one other) (values (text-view-position-rect (its el 'inner) a) (text-view-position-rect (its el 'inner) b)))
+    (and one other (= (rect-y one) (rect-y other))))
+  (define (below c)
+    (define s (view-context-state c))
+    (define t (table-of (view-context-document c)))
+    (define cell (and t (text-table-cell-at t (text-view-state-caret s))))
+    (cond [(not cell) #f]
+          [(= (add1 (text-table-cell-row cell)) (length (text-table-rows t))) (leave! el 'after) #t]
+          [else (view-move s (text-table-cell-to (text-table-cell-ref t (add1 (text-table-cell-row cell)) (text-table-cell-column cell))) 'before)]))
+  (for/fold ([keys usual]) ([k (in-list (list (cons 'up (or-leave 'up 'before)) (cons 'left (or-leave 'left 'before)) (cons 'down (or-leave 'down 'after))
+                                              (cons 'right (or-leave 'right 'after)) (cons 'enter below) (cons 'escape (lambda (_) (leave! el 'after) #t))))])
+    (hash-set keys (car k) (cdr k))))

@@ -13,7 +13,7 @@
          (only-in "../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../rally/rally/editor.rkt" sel-range-from sel-range-to selection-main selection-ranges text-view-position-at text-view-run! text-view-state-of
                   text-view-state-selection text-view?)
-         "../rackmac-kernel/main.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "inside.rkt" "workspace.rkt")
 (provide text-arrivals-kind arrival-layer
          (contract-out [taker-in (-> view-id? (or/c #f procedure?))]))
 
@@ -49,6 +49,7 @@
   #:edits (lambda (el) (if (typed-in el) (hasheq 'paste #t) (hasheq)))
   #:on-event (lambda (el e)
                (case (event-type e)
+                 [(focus) (heard-focus el) #f]
                  [(paste) (and (typed-in el) (paste! el))]
                  [(key-down) (and (memv (key-event-key e) '(#\v #\V)) (shortcut? e) (null? (remq* '(meta control) (key-event-mods e))) (typed-in el) (paste! el))]
                  [else #f]))
@@ -61,6 +62,12 @@
 (define (typed-in el)
   (define text (writable el))
   (and text (eq? (root-focused (element-root-of el)) text) text))
+
+;; The text has the keyboard again, and not something in it.
+(define (heard-focus el)
+  (define text (property el 'text-element))
+  (when (and text (property el 'view) (eq? (root-focused (element-root-of el)) text))
+    (back-outside! (property el 'view) (text-view-state-selection (text-view-state-of text)))))
 
 (define (paste! el)
   (define text (typed-in el))
