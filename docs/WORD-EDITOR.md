@@ -58,6 +58,7 @@ Rally 0.11 draws the first group without help: its text view reads them from the
 | Number of a clause or item | `word-number`: list, level and the label as read. The look shows the label as the line's prefix. The writer ignores the label | the break |
 | Inserted, deleted | `inserted` `deleted`, each an author and a time | characters, or the break |
 | Formatting that was changed | `word-was`, `word-paragraph-was`: author, time, and what was there before | characters; the break |
+| The end of a section | `word-section`: how the next one begins, such as `next-page`. Its paper, margins, headers and footers stay in the file | the break |
 | Comment | `(comment . "3")` with author, time, words, the id of the comment it answers and whether it is resolved; one made here is `"new-1"` until it is in the file | characters |
 | Picture, chart, note, equation | one character U+FFFC with `word-object` | characters |
 
