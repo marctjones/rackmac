@@ -10,7 +10,9 @@
 (provide activity-details clear-activity
          (contract-out
           ;; What the kernel reported. words: the message that the person is told of it, or #f. From any thread.
-          [report-happened! (-> report? (or/c #f string?) void?)]))
+          [report-happened! (-> report? (or/c #f string?) void?)]
+          ;; When a part wrote it to the log itself, how serious it said that is.
+          [logged-level (-> report? (or/c #f 'info 'warning 'error))]))
 
 ;; at: seconds. what: a level of a message or of a report. part: the id of whose it is, or #f for Rackmac. own?: whether that part is the
 ;; person's. source: 'message or 'report. times: how often it happened in a row.
@@ -58,11 +60,13 @@
 (define (told-both-ways? h source text now)
   (and (not (eq? (happening-source h) source)) (equal? (happening-text h) text) (<= (- now (happening-at h)) 2)))
 
+(define (logged-level r)
+  (case (report-detail r) [(logged-info) 'info] [(logged-warning) 'warning] [(logged-error) 'error] [else #f]))
 ;; The kernel also reports what is of use only to who writes a part. Of the person's own parts that belongs here too.
 (define (report-happened! r words)
   (define owner (report-owner r))
-  (define level (report-level r))
-  (when (or words (memq level '(error load-failed stopped))
+  (define level (or (logged-level r) (report-level r)))
+  (when (or words (logged-level r) (memq level '(error load-failed stopped))
             (and (memq level '(slow refused)) (memq (owner-from owner) '(person installed))))
     (define at (report-subject r))
     (define text (or words (if (and at (eq? level 'slow)) (format "~a ~a" at (report-message r)) (report-message r))))

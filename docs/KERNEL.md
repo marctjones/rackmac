@@ -559,7 +559,7 @@ for a line number, and nothing here can ask: use call-with-answers". The kernel 
 the catalogue is `SERVICES.md`'s.
 
 ```racket
-(struct report (level owner subject message detail) #:transparent)
+(struct report (level owner subject message detail) #:transparent)   ; level info with the detail logged-info, logged-warning or logged-error: a line that the part wrote itself, which recent-reports leaves out
 ;; level: 'error 'refused 'slow 'stopped 'load-failed 'info; subject: a command, kind or entry name
 ```
 

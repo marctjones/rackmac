@@ -5,7 +5,7 @@
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
 (require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
-         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "text.rkt" "value.rkt")
+         "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "strikes.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
          make-text-kind
@@ -13,6 +13,7 @@
          (rename-out [handle? document-handle?]) document-handle-allows? grant? grant-request grant-live? cell-ref (rename-out [part-cell-swap! cell-swap!])
          registered call-registered call-origin
          everywhere in-region in-mode in-kind (rename-out [in-open-document in-document]) tell-settings!
+         (rename-out [part-log-info log-info] [part-log-warning log-warning] [part-log-error log-error])
          make-command make-argument run-named-command ask-for-command make-invocation cancelled cancelled?
          context? context-view context-document context-subject context-source context-extend? context-caller context-value context-selection context-focus
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type (rename-out [part-one-of-type one-of-type])
@@ -121,6 +122,32 @@
   (if from
       (list (provenance-caller from) (provenance-run from) (provenance-time from))
       (list (current-caller) (current-run-id) (current-inexact-milliseconds))))
+
+;; ---- the log ---------------------------------------------------------------------------------------
+
+;; As Racket's own, but procedures: a format string and what goes in it, or the words alone. The reporter is told, as of a report whose detail says that the part
+;; wrote it itself. It is not among the recent reports, which say what is wrong with a part.
+(define ((part-logs detail who) words . values)
+  (unless (string? words) (raise-argument-error who "string?" words))
+  (define o (current-owner))
+  (define text (if (null? values) words (apply format words values)))
+  (define (tell! text) (report! #:keep? #f (report 'info o #f text detail)))
+  (define nth (nth-line-now o))
+  (cond [(not nth) (void)]
+        [(<= nth lines-in-a-second) (tell! (string->immutable-string (if (> (string-length text) longest-line) (string-append (substring text 0 longest-line) "\u2026") text)))]
+        [else (tell! "It wrote so much to the log that some of it is left out.")]))
+(define part-log-info (part-logs 'logged-info 'log-info))
+(define part-log-warning (part-logs 'logged-warning 'log-warning))
+(define part-log-error (part-logs 'logged-error 'log-error))
+(define longest-line 2000)
+(define lines-in-a-second 50)
+;; How many lines the part wrote in the last second, this one included, or #f when it is past the one that said so: those are not counted, however many they are.
+(define (nth-line-now o)
+  (define key (cons 'line (owner-id o)))
+  (define now (current-inexact-monotonic-milliseconds))
+  (define before (strikes-of key))
+  (and (not (and (> (length before) lines-in-a-second) (<= (- now (list-ref before lines-in-a-second)) 1000)))
+       (strike! key now #:within 1000)))
 
 ;; ---- commands and settings ------------------------------------------------------------------------
 

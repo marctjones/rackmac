@@ -1,14 +1,19 @@
 #lang racket/base
 ;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
-;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to the Activity Log and to Racket's log.
+;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to the Activity Log and to Racket's log. What
+;; a part writes to the log itself comes the same way.
 (require racket/path racket/string (only-in "../rally/rally/main.rkt" call-soon shortcut->string) (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "part-name.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "activity.rkt" "keys.rkt" "part-name.rkt" "trouble-bar.rkt" "workspace.rkt")
 
 (define (told r)
-  (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f)
+  (define logged (logged-level r))
+  (if logged
+      (log-message (current-logger) logged (owner-id (report-owner r)) (report-message r) #f)      ; what a part wrote itself
+      (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f))
   (define words (for-the-person r))
   (report-happened! r words)
   ;; Not here: the kernel may be in the middle of a commit.
+  (needs-answer! r words)
   (when words (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
 
 (define (for-the-person r)
