@@ -48,8 +48,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core
+      # with its setup, which is what puts the libraries where Racket looks for them
       - name: Rally, with its libraries as people install them
-        run: raco pkg install --scope user --auto --batch --no-docs --no-setup --link --name rally "$PWD/rally"
+        run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"
       - name: Compile
         run: |
           mkdir logs pictures
