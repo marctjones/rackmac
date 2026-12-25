@@ -51,7 +51,9 @@
   (void (place-of p slide))
   (define looks (or (presentation-looks p slide place) (raise-user-error moved-on)))
   (define its (or (link-around looks range) (if range (chosen-letters said range) (cons 0 (string-length said)))))
-  (when (= (car its) (cdr its)) (raise-user-error "Type the words that are to be a link first."))
+  ;; an empty line has nothing that could lead anywhere
+  (define (within n) (min n (string-length said)))
+  (unless (regexp-match? #px"[^\n\v]" said (within (car its)) (within (cdr its))) (raise-user-error "Type the words that are to be a link first."))
   (define (relinked id)
     (define (linked look _at)
       (define kept (filter (lambda (k) (not ((kid-named? '("hlinkClick")) k))) (x-kids look)))

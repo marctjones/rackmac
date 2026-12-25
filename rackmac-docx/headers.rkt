@@ -292,10 +292,11 @@
       (hash-set h (story-line-id l)
         (lambda (p)
           (define ((turned bold?) r)
-            (define bare (struct-copy run r [rpr (set-rpr-property (run-rpr r) 'w:b #f)]))
-            (cond [bold? (struct-copy run r [rpr (set-rpr-property (run-rpr r) 'w:b #t)])]
+            (define (with-bold v) (struct-copy run r [rpr (set-rpr-property (set-rpr-property (run-rpr r) 'w:b v) 'w:bCs v)]))
+            (define bare (with-bold #f))
+            (cond [bold? (with-bold #t)]
                   ;; it can be bold by its style too
-                  [(hash-ref (run-format f p bare) 'bold #f) (struct-copy run r [rpr (set-rpr-property (run-rpr r) 'w:b "0")])]
+                  [(hash-ref (run-format f p bare) 'bold #f) (with-bold "0")]
                   [else bare]))
           (struct-copy para p
             [kids (for/fold ([kids (para-kids p)]) ([t (in-list turns)])

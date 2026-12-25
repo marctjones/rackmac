@@ -118,8 +118,8 @@
     (docx-with-text d (with-states t (list 4 7 'bold #t) (list 4 7 'italic #t) (list 4 7 'word-was (append me '(((italic . #f)))))
                                    (list 13 14 'align 'center) (list 13 14 'word-paragraph-was (append me '(((align . #f))))))))
   (define its (last (filter run? (para-kids (first (docx-body written))))))
-  (check-equal? (names (run-rpr its)) '(w:b w:i w:rPrChange))
-  (check-equal? (names (x-kid (x-kid (run-rpr its) 'w:rPrChange) 'w:rPr)) '(w:b))
+  (check-equal? (names (run-rpr its)) '(w:b w:bCs w:i w:iCs w:rPrChange))
+  (check-equal? (names (x-kid (x-kid (run-rpr its) 'w:rPrChange) 'w:rPr)) '(w:b w:bCs))
   (check-equal? (names (ppr-of written 1)) '(w:jc w:rPr w:pPrChange))
   (check-equal? (names (x-kid (x-kid (ppr-of written 1) 'w:pPrChange) 'w:pPr)) '())
   ;; read again it says the same, and formatting it further leaves the first state in the change
@@ -127,8 +127,8 @@
   (check-equal? (hash-ref (said-at again 5) 'word-was) (append me '(((italic . #f)))))
   (define more (docx-with-text written (with-states again (list 4 7 'underline #t) (list 4 7 'word-was (append me '(((italic . #f) (underline . #f))))))))
   (define rpr (run-rpr (last (filter run? (para-kids (first (docx-body more)))))))
-  (check-equal? (names rpr) '(w:b w:i w:u w:rPrChange))
-  (check-equal? (names (x-kid (x-kid rpr 'w:rPrChange) 'w:rPr)) '(w:b)))
+  (check-equal? (names rpr) '(w:b w:bCs w:i w:iCs w:u w:rPrChange))
+  (check-equal? (names (x-kid (x-kid rpr 'w:rPrChange) 'w:rPr)) '(w:b w:bCs)))
 
 (test-case "a row is marked as inserted or deleted, after its own properties"
   (define d (opened (p (r "Above")) "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"3000\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc>" (p (r "One")) "</w:tc></w:tr><w:tr><w:tc>" (p (r "Two")) "</w:tc></w:tr></w:tbl>" (p (r "Below"))))

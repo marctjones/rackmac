@@ -160,6 +160,13 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - What was deleted is not left in the file, where anybody who unpacks it could read it (`rackmac-docx/leftovers.rkt`): notes without a mark, relationships that nothing names, such as the
   address of a link, and parts that nothing leads to, such as a picture. With any change the picture of the first page and the list of headings that Word keeps among the properties go
   too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
+- **Marks without width come in pairs** (`w:bookmarkStart` and `End`, permissions, a comment's range), and the two can stand in different paragraphs, or between two. Deleting text never takes one
+  of them: the marks of every paragraph that goes are put in the one that stays (`without` in `write.rkt`).
+- **Letters that run from the right have properties of their own** for bold, italic, size and font (`w:bCs`, `w:iCs`, `w:szCs`, `w:cs`). Those count where a run has `w:rtl` or `w:cs`. Bold and italic are written
+  both ways, as Word does.
+- **What is typed beside the mark of a note** looks like the words there, and not raised and small like the mark (`typing.rkt`, and `deep-last-run` in `ops.rkt`).
+- Ten documents that Word saved (Apache POI's test files) were each changed in some 150 ways, one at a time, through the commands without a window, and every saved file compared with its original by a program that shares
+  nothing with this library (2026-12-25).
 - The menu Layout: page breaks, section breaks, paper, margins, upright or on its side, headers and footers, page numbers in the footer, another first page, and a
   signature block (`rackmac-docx/sections.rkt`, `headers.rkt`, `signatures.rkt`; `rackmac-parts/wordprocessor/layout-commands.rkt`). All of it is done to the file, as with footnotes.
   - A section's pages are said in the last paragraph of it, and the text shows a mark there (`word-section`). Typing and deleting never take that paragraph's break away, as the paper

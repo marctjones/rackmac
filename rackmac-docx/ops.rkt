@@ -261,12 +261,15 @@
        (let ([kids (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:rPrChange)))) (x-kids rpr))])
          (if (null? kids) #f (struct-copy x rpr [kids kids])))))
 
+;; The nearest run that new letters can look like. One with the mark of a note or a comment is not: its style is the mark's own, small and raised.
+(define marks '(w:footnoteReference w:endnoteReference w:commentReference w:footnoteRef w:endnoteRef w:annotationRef))
+(define (mark-run? r) (for/or ([it (in-list (run-items r))]) (and (x? it) (memq (x-name it) marks) #t)))
 (define (deep-last-run kids)
   (for/or ([k (in-list (reverse kids))])
-    (cond [(run? k) k] [(rev? k) (deep-last-run (rev-kids k))] [(wrap? k) (deep-last-run (wrap-kids k))] [else #f])))
+    (cond [(run? k) (and (not (mark-run? k)) k)] [(rev? k) (deep-last-run (rev-kids k))] [(wrap? k) (deep-last-run (wrap-kids k))] [else #f])))
 (define (deep-first-run kids)
   (for/or ([k (in-list kids)])
-    (cond [(run? k) k] [(rev? k) (deep-first-run (rev-kids k))] [(wrap? k) (deep-first-run (wrap-kids k))] [else #f])))
+    (cond [(run? k) (and (not (mark-run? k)) k)] [(rev? k) (deep-first-run (rev-kids k))] [(wrap? k) (deep-first-run (wrap-kids k))] [else #f])))
 
 ;; ---- cutting ----------------------------------------------------------------------------------
 
@@ -352,7 +355,7 @@
      (append (drop-right L 1)
              (list (struct-copy run l [items (merge-text-items (append (run-items l) items (run-items (car R))))]))
              (cdr R))]
-    [(and (pair? L) (run? (last L)) (extendable? (last L)))
+    [(and (pair? L) (run? (last L)) (extendable? (last L)) (not (mark-run? (last L))))
      (define l (last L))
      (append (drop-right L 1) (list (struct-copy run l [items (merge-text-items (append (run-items l) items))])) R)]
     [else

@@ -34,7 +34,7 @@
 ;; mapping: hash w:themeColor name ("text1", "background1", "accent1"...) -> scheme name.
 (struct theme (fonts colors mapping) #:transparent)
 
-(define toggle-props '(bold italic caps small-caps strike dstrike vanish))
+(define toggle-props '(bold italic bold-cs italic-cs caps small-caps strike dstrike vanish))
 
 (define (val e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
 (define (int s) (and s (string->number s 10)))
@@ -87,6 +87,10 @@
         [(w:rStyle) (hash-set! h 'style (x-attr k 'w:val))]
         [(w:b) (hash-set! h 'bold (on? k))]
         [(w:i) (hash-set! h 'italic (on? k))]
+        [(w:bCs) (hash-set! h 'bold-cs (on? k))]
+        [(w:iCs) (hash-set! h 'italic-cs (on? k))]
+        [(w:szCs) (hash-set! h 'size-cs (int (x-attr k 'w:val)))]
+        [(w:rtl w:cs) (hash-set! h (if (eq? (x-name k) 'w:rtl) 'rtl 'cs) (on? k))]
         [(w:caps) (hash-set! h 'caps (on? k))]
         [(w:smallCaps) (hash-set! h 'small-caps (on? k))]
         [(w:strike) (hash-set! h 'strike (on? k))]
@@ -103,6 +107,7 @@
         [(w:rFonts)
          (define name (or (x-attr k 'w:ascii) (x-attr k 'w:hAnsi)))
          (define theme (or (x-attr k 'w:asciiTheme) (x-attr k 'w:hAnsiTheme)))
+         (when (x-attr k 'w:cs) (hash-set! h 'font-cs (x-attr k 'w:cs)))
          (cond [name (hash-set! h 'font name)] [theme (hash-set! h 'font (cons 'theme theme))])])))
   h)
 
@@ -193,6 +198,14 @@
   (override! h direct)
   (for ([k (in-list toggle-props)]) (unless (hash-has-key? h k) (hash-set! h k #f)))
   (when csid (hash-set! h 'style csid))
+  (with-complex-script h))
+;; Letters that run from the right, and others that Word calls complex, have a boldness, slant, size and font of their own.
+(define (with-complex-script h)
+  (when (or (hash-ref h 'rtl #f) (hash-ref h 'cs #f))
+    (hash-set! h 'bold (hash-ref h 'bold-cs))
+    (hash-set! h 'italic (hash-ref h 'italic-cs))
+    (hash-set! h 'size (hash-ref h 'size-cs #f))
+    (when (hash-ref h 'font-cs #f) (hash-set! h 'font (hash-ref h 'font-cs))))
   h)
 
 ;; ---- the theme -----------------------------------------------------------------------------

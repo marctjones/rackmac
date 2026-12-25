@@ -52,7 +52,7 @@
                    (x 'w:pPr '() (append (list (x 'w:keepNext '() '()) (x 'w:keepLines '() '())
                                                (x 'w:spacing (list (cons 'w:before (number->string before)) '(w:after . "80")) '()))
                                          (if level (list (item 'w:outlineLvl (number->string level))) '())))
-                   (x 'w:rPr '() (list (x 'w:b '() '()) (item 'w:sz halves) (item 'w:szCs halves)))))))
+                   (x 'w:rPr '() (list (x 'w:b '() '()) (x 'w:bCs '() '()) (item 'w:sz halves) (item 'w:szCs halves)))))))
 
 (define (paragraph-styles d)
   (define table (styles-table (parse-styles (part-root d "styles"))))
