@@ -7,7 +7,7 @@
          (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-children element-data element-theme element-type? layout-child! look-properties place-child! properties property
                   set-children! while-attached!)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (except-in "../../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../../rackmac-markdown/outline.rkt" date-add-months parse-date)
+         (prefix-in md: "../../rackmac-markdown/main.rkt") (except-in "../../rackmac-notes/view-query.rkt" row) (prefix-in v: (only-in "../../rackmac-notes/view-query.rkt" row-record row-cells row-days)) (only-in "../../rackmac-notes/expression.rkt" iso->number number->iso) (only-in "../../rackmac-notes/habits.rkt" streak) (only-in "../../rackmac-markdown/outline.rkt" date-add-months parse-date)
          (only-in "../../rackmac-kernel/main.rkt" address document-record-source document-record-value presented workspace-version) (only-in "markdown-chart.rkt" closed-block-of?) (only-in "markdown-parse.rkt" parsed)
          "../date-words.rkt" (only-in "../workspace.rkt" chosen-subject) (only-in "../files.rkt" open-file!) "../link-layer.rkt" "../note-tasks.rkt" "../note-views.rkt" "../workspace.rkt")
 (provide (contract-out
@@ -83,7 +83,7 @@
      (define-values (groups left-out) (first-rows (answer-groups a)))
      (define hidden (+ left-out (max 0 (- (answer-found a) (length (remove-duplicates (append-map (lambda (g) (map v:row-record (group-rows g))) (answer-groups a)) eq?))))))
      (apply column #:gap 4 #:align 'stretch
-            (append (case (answer-layout a) [(board) (list (as-board a groups))] [(table) (as-table a groups)] [(timeline) (as-timeline a groups)] [else (as-list a groups)])
+            (append (case (answer-layout a) [(board) (list (as-board a groups))] [(table) (as-table a groups)] [(timeline) (as-timeline a groups)] [(habits) (as-habits a groups)] [else (as-list a groups)])
                     (if (positive? hidden) (list (text (format "\u2026 and ~a more" hidden) #:foreground 'text-2)) '())))]))
 (define (first-rows groups)
   (for/fold ([out '()] [room most-rows] [left-out 0] #:result (values (reverse out) left-out)) ([g (in-list groups)])
@@ -271,3 +271,21 @@
   (define (words n) (day-in-words (number->iso n) (today)))
   (if (= (car days) (cdr days)) (words (car days)) (format "~a \u2013 ~a" (words (car days)) (words (cdr days)))))
 (define (closed? record) (or (field-true? record "done") (field-true? record "cancelled")))
+
+;; Each task that repeats with a mark for each day of the last four weeks, the last one today, and how many times in a row it was done.
+(define days-shown 28)
+(define (as-habits a groups)
+  (define now (iso->number (today)))
+  (append*
+   (for/list ([g (in-list groups)])
+     (append
+      (heading a g)
+      (for/list ([r (in-list (group-rows g))])
+        (define fields (record-fields (v:row-record r)))
+        (define days (hash-ref fields "done days" '()))
+        (define in-a-row (streak days (hash-ref fields "every" "day") (today)))
+        (define recent (count (lambda (d) (< (- now days-shown) (iso->number d) (add1 now))) days))
+        (row #:gap 8 #:align 'center
+             (column #:width title-width #:align 'stretch (first-cell r (row-words r)))
+             (row #:gap 2 (for/list ([d (in-range (- now days-shown -1) (add1 now))]) (time-bar #:width 8 #:color (if (member (number->iso d) days) 'accent 'border))))
+             (text (format "~a in a row, ~a in 4 weeks" in-a-row recent) #:font 'caption #:foreground 'text-2)))))))

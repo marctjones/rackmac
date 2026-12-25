@@ -645,6 +645,7 @@ lines of their own or on one line:
 | `show as list`, `table` or `board`, `with field, field` | the layout and its columns; a board has a column for each group |
 | `show as calendar`, `show as calendar by start` | a month with each on its day: `on` or else `due`, a note's `date` or else `modified`, or the field after `by` |
 | `show as timeline` | a bar for each from `start` to `due`, or a day where there is one of the two; `group by` puts headings between |
+| `show as habits` | tasks that repeat, with the days of the last four weeks that they were done and how many times in a row, from the activity log |
 | `total field, field` | the sum of a column under a table, of all that were found, also those past the limit |
 | `order: ^one ^two` | the tasks with these names first, in this order, before `sort by` |
 
@@ -693,7 +694,7 @@ total estimate
 
 | Of | Fields |
 | --- | --- |
-| tasks | `title`, `note`, `folder`, `heading`, `state`, `keyword`, `due`, `start`, `on`, `at`, `closed`, `created`, `every`, `estimate` (in hours), `priority`, `tag`, `person`, `id`, `waits for`, and what stands in the task's braces |
+| tasks | `title`, `note`, `folder`, `heading`, `state`, `keyword`, `due`, `start`, `on`, `at`, `closed`, `created`, `every`, `estimate` (in hours), `priority`, `tag`, `person`, `id`, `waits for`, `done days` (of one that repeats, from the activity log), and what stands in the task's braces |
 | notes | `title`, `folder`, `modified`, `tag`, and what stands in the front matter |
 | sections | `title`, `note`, `folder`, `level`, `tag`, `person`, and what stands in the heading's braces |
 | notes and sections | of the tasks in them: `open tasks`, `done tasks`, `overdue tasks`, and `estimate`, the hours that are left |
