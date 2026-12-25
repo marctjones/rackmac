@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" button call-after column computed focus! host-screen-work open-window row screens scroll-area signal
                   signal-map signal-observe! signal-peek signal-ref signal-set! split-pane text window-close! window-closed? window-set-fullscreen! window?)
          (only-in "../rally/rally/draw.rkt" rect-h rect-w)
-         "look.rkt" "slide-steps.rkt" "slide-view.rkt")
+         "look.rkt" "slide-steps.rkt" "slide-view.rkt" "stop.rkt")
 (provide
  (contract-out
   ;; on-slide: is given the place of each slide the show goes to.
@@ -74,7 +74,7 @@
   (define (opened page title screen)
     (define work (host-screen-work (list-ref (screens) screen)))
     (define w
-      (open-window page #:title title #:screen screen #:x 0 #:y 0 #:width (rect-w work) #:height (rect-h work) #:menu-bar? #f #:follow-appearance window-theme
+      (open-window (hear-stop! page) #:title title #:screen screen #:x 0 #:y 0 #:width (rect-w work) #:height (rect-h work) #:menu-bar? #f #:follow-appearance window-theme
                    #:on-close (lambda () (end! w))))
     w)
   (define notes-window (and for-notes (opened notes-page "Notes" for-notes)))

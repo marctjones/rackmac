@@ -6,7 +6,7 @@
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds rect-h rect-w rect-x rect-y)
          (only-in "../../rally/rally/test.rkt" find handle-element headless-window-key! headless-window-type! window-run-frame!)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners unload-owner!)
-         "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         "../files.rkt" "../parts-window.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -35,13 +35,14 @@
   (load-part! at #:limits (limits (* 64 1024 1024) 60000 600000 60000) #:approval (make-approval hash 'endless (part-manifest-needs manifest))))
 
 (define endless (load-endless!))
-(for ([key '(#\. escape)] [mods (list mod '())] [name '("Command and the full stop, or Control," "Escape")])
+(for ([key '(#\. escape #\.)] [mods (list mod '() mod)] [name '("Command and the full stop, or Control," "Escape" "Stop's key in the Parts window")]
+      [in (list (lambda () shell) (lambda () shell) open-parts-window!)])
   (test-case (format "~a ends a part's command that never ends, and the note is as it was" name)
     (define view (open-file! (put! "stop.txt" "whole")))
     (turns)
     (run-from-window! view 'hang)
     (until "the part to type" (lambda () (equal? (text-in view) "half whole")))
-    (headless-window-key! shell key #:mods mods)
+    (headless-window-key! (in) key #:mods mods)
     (until "the note to be as it was" (lambda () (equal? (text-in view) "whole")))
     (turns)
     (check-false (unsaved? view))

@@ -5,14 +5,14 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
 (define (open-parts-window!)
   (if (and shown (not (window-closed? shown)))
       (window-to-front! shown)
-      (set! shown (open-window (page) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
+      (set! shown (open-window (hear-stop! (page)) #:title "Parts" #:width 620 #:height 640 #:min-width 460 #:min-height 280
                                #:menu-bar? #f #:follow-appearance window-theme #:owner (open-shell!))))
   shown)
 
