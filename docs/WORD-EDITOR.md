@@ -160,6 +160,6 @@ the app without a window and compares each saved file with the screen. Nobody ha
   - How many pages there are is stored as the best number known (Word's own, or the breaks in the text), until a program counts them. LibreOffice does not count those of a section.
   - Start Page Numbers At gives the first page of a section a number (`w:pgNumType`).
   - Of these only page breaks and signature blocks are tracked changes.
-- LibreOffice 24.2 showed samples of all this as expected, but for the wide logo, which was changed after that. Nothing was opened in Word yet (#506), and nothing was looked at in a window.
+- LibreOffice 24.2 showed samples of all this as expected, a wide logo in the header among them. Nothing was opened in Word yet (#506), and nothing was looked at in a window.
 - Next: the timing of a long file, for opening and saving, against the numbers of before (each part of the file is walked more often since). Showing pages waits for Rally's (#956).
   The small gaps are on #993.
