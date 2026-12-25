@@ -30,6 +30,13 @@
   (for/or ([beside (in-list (list (string-append "~$" its-name) (string-append "~$" short) (string-append ".~lock." its-name "#")))])
     (file-exists? (build-path folder beside))))
 
+(define reviewing '("You are reviewing it, and it stays as it is." #t))
+(define-command (review-document)
+  #:title "&Review (Read-Only)" #:help "Keeps the program as it is while you read it, so that no key changes it. Edit Anyway ends that." #:repeatable? #f
+  #:applies (lambda (ctx) (let ([record (context-record ctx)]) (and record (eq? (document-record-kind record) 'code) (not (read-only-document? record)))))
+  (let ([number (context-document ctx)]) (call-soon (lambda () (only-to-read! number reviewing)))))
+(void (register! 'menu-item 'review-document (menu-item 'review-document 'edit 5 5)))
+
 (define (why-of record) (and record (why-to-read (document-record-ref record))))
 
 (define-command (edit-anyway)
@@ -40,7 +47,7 @@
   (define number (context-document ctx))
   (call-soon (lambda ()
                (no-longer-only-to-read! number)
-               (change-workspace! (message-change (make-message (string-append "You can change this document now, though it opened to be read. " (first why))))))))
+               (change-workspace! (message-change (make-message (if (equal? why reviewing) "You can change this document again." (string-append "You can change this document now, though it opened to be read. " (first why)))))))))
 (void (register! 'menu-item 'edit-anyway (menu-item 'edit-anyway 'edit 5 10)))
 
 ;; Above the documents, for the one in front.
