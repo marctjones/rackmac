@@ -389,7 +389,8 @@
        (if (or (equal? a b) (not v)) '() (letters->attributes key v face!)))))
   (define (common-letters own)          ; what the paragraph's common style says
     (define name (common-style st own))
-    (letters-of (for/fold ([all '()]) ([e (in-list (reverse (style-chain st "paragraph" name)))])
+    (define usual (kid (kid (kid (side-styles was) 'w:docDefaults) 'w:rPrDefault) 'w:rPr))
+    (letters-of (for/fold ([all (if usual (x-elements usual) '())]) ([e (in-list (reverse (style-chain st "paragraph" name)))])
                   (define its (letters->properties st e (style-look st "paragraph" name)))
                   (append its (filter (lambda (o) (not (memq (x-name o) (map x-name its)))) all)))))
 
@@ -403,7 +404,7 @@
       [else
        (hash-ref! common-memo id
                   (lambda ()
-                    (define e (for/first ([s (in-list (if (side-styles is) (x-kids-named (side-styles is) 'w:style) '()))] #:when (equal? (x-attr s 'w:styleId) id)) s))
+                    (define e (hash-ref word-styles id #f))
                     (define word-name (or (val e 'w:name) id))
                     (define shown (case (string-downcase word-name) [("footnote text") "Footnote"] [("endnote text") "Endnote"] [else (string-append (string-upcase (substring word-name 0 1)) (substring word-name 1))]))
                     (define name (regexp-replace* #rx"[^A-Za-z0-9]" shown (lambda (c) (string-append "_" (number->string (char->integer (string-ref c 0)) 16) "_"))))
@@ -423,11 +424,15 @@
                        (set! new-common (cons new new-common))
                        (set! st (styles-with st new #t))
                        name])))]))
+  ;; The heading level that a style gives: what it says itself or the nearest of those that it is based on, as Word has it.
+  (define word-styles (for/hash ([s (in-list (if (side-styles is) (x-kids-named (side-styles is) 'w:style) '()))]) (values (x-attr s 'w:styleId) s)))
   (define (style-level id)
-    (define e (for/first ([s (in-list (if (side-styles is) (x-kids-named (side-styles is) 'w:style) '()))] #:when (equal? (x-attr s 'w:styleId) id)) s))
-    (define level (int (val (kid e 'w:pPr) 'w:outlineLvl)))
-    (cond [level (add1 level)]
-          [(regexp-match #px"^[Hh]eading ([1-6])$" (or (val e 'w:name) "")) => (lambda (m) (int (second m)))]
+    (define level
+      (let up ([id id] [seen '()])
+        (define e (and id (not (member id seen)) (hash-ref word-styles id #f)))
+        (and e (or (int (val (kid e 'w:pPr) 'w:outlineLvl)) (up (val e 'w:basedOn) (cons id seen))))))
+    (cond [level (and (<= 0 level 5) (add1 level))]
+          [(regexp-match #px"^[Hh]eading ([1-6])$" (or (val (hash-ref word-styles id #f) 'w:name) "")) => (lambda (m) (int (second m)))]
           [else #f]))
 
   ;; What w:pPr says of the paragraph that the elements `before` do not: attributes of style:paragraph-properties, #f for one that goes.
@@ -971,14 +976,24 @@
       [(and old (equal? t old) (can-stay? e)) (stay! e)]
       [(and old (equal? (shape t) (shape old)))
        (define new (make-hasheq))
-       (for* ([r (in-list (x-kids-named t 'w:tr))] [c (in-list (x-kids-named r 'w:tc))])
-         (define its (its-element c))
-         (cond [its (hash-set! new its (cell-content c its))]
-               [(ormap (lambda (p) (not (string=? (x-text p) ""))) (x-kids-named c 'w:p)) (cannot "a row of a table has fewer cells than others there")]))
+       (define more (make-hasheq))     ; a row that has fewer cells than others -> those it gets, since there are words in them
+       (for ([r (in-list (x-kids-named t 'w:tr))])
+         (define-values (there missing) (partition its-element (x-kids-named r 'w:tc)))
+         (for ([c (in-list there)]) (hash-set! new (its-element c) (cell-content c (its-element c))))
+         (define filled (dropf-right missing (lambda (c) (andmap (lambda (k) (string=? (x-text k) "")) (filter (lambda (k) (not (named? k 'w:tcPr))) (x-kids c))))))
+         (when (and (pair? filled) (its-element r)) (hash-set! more (its-element r) (append-map missing-cell filled))))
        (let put ([e e])
          (cond [(hash-ref new e #f) => values]
-               [else (struct-copy x e [kids (map (lambda (k) (if (x? k) (put k) k)) (x-kids e))])]))]
+               [else (struct-copy x e [kids (append (map (lambda (k) (if (x? k) (put k) k)) (x-kids e)) (hash-ref more e '()))])]))]
       [else (new-table t e old)]))
+  ;; A cell that the file does not have -> the elements for the places it takes.
+  (define (missing-cell c)
+    (define properties (kid c 'w:tcPr))
+    (define covered (x 'table:covered-table-cell '() '()))
+    (define wide (max 1 (or (int (val properties 'w:gridSpan)) 1)))
+    (if (kid properties 'w:vMerge)
+        (make-list wide covered)
+        (cons (x 'table:table-cell '() (blocks (filter (lambda (k) (not (named? k 'w:tcPr))) (x-kids c)) 'cell)) (make-list (sub1 wide) covered))))
   ;; The cell with what is in it now.
   (define (cell-content c its)
     (if (and (equal? c (hash-ref cells its #f)) (can-stay? its))
