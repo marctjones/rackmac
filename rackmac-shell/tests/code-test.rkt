@@ -3,8 +3,8 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
          (only-in "../../rally/rally/main.rkt" [document-save! save!] signal-peek)
          (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set?)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../kinds/code.rkt" language-of) "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set->list decoration-to decoration-set? selection-cursor)
+         "../../rackmac-kernel/main.rkt" (only-in "../decorations.rkt" selection-decorations-for) "../files.rkt" (only-in "../kinds/code.rkt" language-of) "../look.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 (start-shell!)
 (define shell (open-shell!))
 (define (opened name text) (or (open-file! (put! name text)) (error 'opened "~a was not opened: ~a" name (messages))))
@@ -64,4 +64,17 @@
   (type! view " ")
   (save! (file-of view))
   (check-equal? (file->bytes (file "old.sql")) #" select 'caf\351' -- x\r\n"))
+
+(test-case "the bracket at the caret is marked with its partner, and one in a string is not"
+  (define view (opened "c.py" "f(')', [1])\n"))
+  (until "the colours" (lambda () (pair? (coloured view))))
+  (define (marked at)
+    (update-view! view #:selection (selection-cursor at))
+    (frame!)
+    (sort (for*/list ([s (in-list (selection-decorations-for (record view) (current-workspace) view (selection-cursor at)))] [d (in-list (decoration-set->list s))]) (decoration-from d)) <))
+  (check-equal? (marked 2) '(1 10))
+  (check-equal? (marked 11) '(1 10))
+  (check-equal? (marked 8) '(7 9))
+  (check-equal? (marked 4) '())
+  (check-equal? (marked 0) '()))
 (close-all!)

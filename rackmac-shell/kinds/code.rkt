@@ -1,8 +1,8 @@
 #lang racket/base
 ;; Programs and data files as a kind of document (rackmac #904): text in a font whose characters are all as wide, with line numbers, whose long lines are not
 ;; wrapped, and with colours by the language that the file's name, or a first line such as #!/bin/sh, says. Requiring this module registers it.
-(require racket/contract/base racket/list (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-set-add decoration-set-remove-starting decoration-set? style-range text-style)
-         "../../rackmac-code/main.rkt" "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/text.rkt" "../derived.rkt" "../decorations.rkt"
+(require racket/contract/base racket/list (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decorations-in decoration-spec sel-range-empty? sel-range-head selection-main styled-style decoration-set-add decoration-set-remove-starting decoration-set? style-range text-style)
+         "../../rackmac-code/brackets.rkt" "../../rackmac-code/main.rkt" "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/text.rkt" "../derived.rkt" "../decorations.rkt"
          (only-in "../files.rkt") (only-in "../look.rkt") "text.rkt")
 (provide (contract-out [language-of (-> document-record? (or/c #f symbol?))]))      ; the one that a document's text is in, of code-languages
 
@@ -68,3 +68,31 @@
 (void (register! 'text-decorations 'code
                  (lambda (record) (let ([made (colours-of record)]) (if made (list made) '())))
                  #:scope (in-kind 'code)))
+
+;; ---- the bracket at the caret -----------------------------------------------------------------------
+
+;; With its partner, both are marked; one whose partner is of another sort is marked as an error. It is looked for in the text around the caret only, since it is
+;; asked at every move.
+(define far 20000)
+(define (brackets record selection)
+  (define range (and selection (selection-main selection)))
+  (define rope (document-text (document-record-value record)))
+  (cond
+    [(and range (sel-range-empty? range))
+     (define caret (min (sel-range-head range) (rope-length rope)))
+     (define from (max 0 (- caret far)))
+     (define s (rope-ref-string rope from (min (rope-length rope) (+ caret far))))
+     (define (bracket-at i) (and (<= 0 i (sub1 (string-length s))) (bracket? (string-ref s i)) i))
+     ;; the one before the caret, which was just typed, or else the one after it
+     (define at (or (bracket-at (- caret from 1)) (bracket-at (- caret from))))
+     (define made (colours-of record))
+     (define (outside? i)
+       (define place (+ from i))
+       (not (and made (for/or ([d (in-list (decorations-in made place (add1 place)))]) (memq (styled-style (decoration-spec d)) (list grey 'string))))))
+     (define partner (and at (outside? at) (partner-of s at outside?)))
+     (define (marked i style) (style-range (+ from i) (+ from i 1) style #:priority 1))
+     (cond [(not partner) '()]
+           [(eq? partner 'wrong) (list (decoration-set (list (marked at 'error))))]
+           [else (list (decoration-set (list (marked at 'match) (marked partner 'match))))])]
+    [else '()]))
+(void (register! 'selection-decorations 'code brackets #:scope (in-kind 'code)))
