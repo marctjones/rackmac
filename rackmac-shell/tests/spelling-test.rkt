@@ -18,6 +18,10 @@
   (for*/list ([s (in-list (selection-decorations-for (record-of view) w view (view-state-selection (view-of w view))))] #:when (decoration-set? s)
               [d (in-list (decoration-set->list s))])
     (substring text (decoration-from d) (decoration-to d))))
+(define (whole view)     ; also what is not shown yet
+  (define text (text-in view))
+  (define all (computed view))
+  (and all (for/list ([d (in-list (decoration-set->list all))]) (substring text (decoration-from d) (decoration-to d)))))
 (define (marks-are view . words) (until (format "~s" words) (lambda () (and (computed view) (equal? (marked view) words)))))
 (define (caret! view at) (update-view! view #:selection (selection-cursor at)) (turns))
 
@@ -34,6 +38,11 @@
   (run! view 'type-at-caret "caat")
   (until "the check" (lambda () (let ([d (computed view)]) (and d (pair? (decoration-set->list d))))))
   (check-equal? (marked view) '())
+  (run! view 'type-at-caret "z")
+  (check-equal? (marked view) '() "nor when more of it is typed after a pause")
+  (until "the next check" (lambda () (equal? (whole view) '("caatz"))))
+  (run! view 'delete-at-caret 'back)
+  (check-equal? (marked view) '())
   (run! view 'type-at-caret " ")
   (check-equal? (marked view) '("caat"))
   (caret! view 6)
@@ -44,10 +53,17 @@
                                                       "```racket\n(blck)\n```\n\nhttps://adrs.example and **mzt**\n"))))
   (marks-are view "Hedding" "caat" "lnk" "mzt"))
 
+(test-case "in a long note too, which is asked for a part at a time"
+  (define prose (string-append* (make-list 1200 "the cat sat on the mat\n")))
+  (define view (open-file! (put! "long.md" (string-append prose "\n`mzt` caat **xq**\n\n```\nmzt\n" (string-append* (make-list 900 "mzt mzt mzt mzt mzt mzt\n")) "```\n\nmzt\n"))))
+  (define all (misspellings-of (record-of view)))
+  (check-equal? (map misspelled-word all) '("caat" "xq" "mzt"))
+  (check-equal? (for/list ([m (in-list all)]) (substring (text-in view) (misspelled-from m) (misspelled-to m))) '("caat" "xq" "mzt")))
+
 (test-case "a program's file is not prose, though it opens as text, and one without an ending is"
   (define program (open-file! (put! "d.py" "dfe caat\n")))
-  (check-false (prose-in (record-of program)))
-  (check-equal? (prose-in (record-of (open-file! (put! "README" "the caat")))) "the caat"))
+  (check-equal? (misspellings-of (record-of program)) '())
+  (check-equal? (map misspelled-word (misspellings-of (record-of (open-file! (put! "README" "the caat"))))) '("caat")))
 
 (test-case "the setting takes the marks away and gives them back"
   (define view (open-file! (put! "e.txt" "the caat")))
@@ -88,6 +104,17 @@
   (until "the word" (lambda () (equal? (text-in view) "the cat\nthe cat sat\n")))
   (run! view 'undo)
   (check-equal? (text-in view) "the cat\nthe caat sat\n"))
+
+(test-case "a right click is about the word under the pointer, wherever the caret was"
+  (define view (open-file! (put! "k.txt" (string-append "mzt\n" (string-append* (make-list 60 (string-append (string-append* (make-list 40 "caat ")) "\n")))))))
+  (turns 30)
+  (caret! view 1)
+  (click! (last (find-all shell #:name "Document")) #:button 'right)
+  (turns 20)
+  (check-equal? (for/list ([h (in-list (take (find-all shell #:role 'menu-item) 9))] #:when (member (accessibility-node-name (handle-node h)) '("cat" "mat" "sat"))) (accessibility-node-name (handle-node h)))
+                '("cat" "mat" "sat") "for mzt, mat would be the first")
+  (press! shell 'escape)
+  (turns))
 
 (test-case "with checking off, a right click offers the same"
   (define view (open-file! (put! "g.txt" "the caat")))

@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/test.rkt" find-all press! [type! type-in!])
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rally/rally/element.rkt" element-descendants)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../keys.rkt" "../window.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../keys.rkt" "../menus.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -70,3 +70,19 @@
   (check-equal? (offered) (for/list ([i (in-range 39 9 -1)]) (number->string i)))
   (run! note 'forget-copied)
   (check-false (offered)))
+
+(test-case "when a part's list of what to choose from fails, the person is told, and a right click still has its menu"
+  (define p
+    (load-approved!
+     (part-folder 'choosy '((needs)) '(require rackmac/shell) '(provide start)
+                  '(define (start grants)
+                     (register! 'command 'choose-it
+                                (make-command 'choose-it (lambda (ctx v) (void)) #:title "Choose It" #:help "Chooses."
+                                              #:arguments (list (make-argument 'v (one-of-type "thing" (lambda (ctx) (error "There is nothing to choose from.")))))))
+                     (register! 'menu-item 'choose-it (menu-item '(choices choose-it) 'context 1 1))))))
+  (define running (run-command-evt 'choose-it (make-context (current-workspace) #:view note)))
+  (until "it to end" (lambda () (sync/timeout 0 running)))
+  (turns)
+  (check-true (ormap (lambda (m) (regexp-match? #rx"nothing to choose from" m)) (messages)) (format "~s" (messages)))
+  (check-true (> (length (context-menu-for note)) 3))
+  (end-part! p))

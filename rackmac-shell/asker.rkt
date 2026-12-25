@@ -44,7 +44,9 @@
       [else
        (define a (first left))
        (define type (argument-type a))
-       (define choices (choices-for a ctx))
+       ;; a part's own list of what there is can fail: then the command is not run, and the person is told
+       (define-values (choices failed)
+         (with-handlers ([exn:fail? (lambda (e) (values '() e))]) (values (choices-for a ctx) #f)))
        (define (take v) (next (rest left) (cons (if (argument-many? a) (list v) v) answers) (cons a before) #f #f))
        ;; What was typed there is there again.
        (define (back!)
@@ -71,8 +73,9 @@
                     [(not answer) (answered cancelled)]
                     [(candidate? answer) (take (list-ref choices (candidate-key answer)))]
                     [else (typed! answer)]))))
-       (unless (and (null? choices) (null? (rest left)) (null? before) (not typed) (presentation-type-read type)
-                    (name-in-row! (command-name command) (context-subject ctx) initial (lambda (answer) (if answer (typed! answer) (answered cancelled)))))
+       (when failed (arrange! (failure-told failed)) (answered cancelled))
+       (unless (or failed (and (null? choices) (null? (rest left)) (null? before) (not typed) (presentation-type-read type)
+                    (name-in-row! (command-name command) (context-subject ctx) initial (lambda (answer) (if answer (typed! answer) (answered cancelled))))))
          (ask-in-picker!))])))
 
 ;; take: is given a grant, which ends with the command's part, or #f.

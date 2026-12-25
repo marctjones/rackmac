@@ -50,7 +50,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take" "nothing")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, as does @tt{rackmac/spelling}, the system's spelling checker,
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
 and @tt{rackmac/sheets}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{
@@ -152,7 +152,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
-       (list @tt{prose} "the kind of document" @elem{a procedure of a document's record that gives the ranges in it that are not prose, such as code, each a pair of places, or @tt{#f} when none of it is: spelling is checked in the rest. A kind without one is not checked} @tt{(documents read)})
+       (list @tt{prose} "the kind of document" @elem{a procedure of a document's record and two places, where a line starts and where one ends. It says what is to be known of ranges between them, each a list of two places and @tt{'other} for what is not prose, such as code, @tt{'gone} for what is not part of the words, such as deleted text, or a language, such as @tt{"en-GB"}; or it gives @tt{#f} when nothing in the document is prose. Spelling is checked in the rest, in the system's own language where none is named. A kind without one is not checked} @tt{(documents read)})
        (list @tt{change-listener} "a symbol" @elem{a procedure of a @tt{commit}} @tt{(documents read)})
        (list @tt{change-filter} "a symbol" @elem{a procedure of an @tt{edit} and the document's value, that gives a change, or @tt{#f} to refuse it}
              @tt{(documents change)}))]

@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range sel-range-from sel-range-to selection-cursor selection-main selection-single)
-         "../commands.rkt" "../derived.rkt" "../files.rkt" "../workspace.rkt")
+         "../commands.rkt" "../derived.rkt" (only-in "../entries.rkt" derive-again!) "../files.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define (computed-of view name) (hash-ref (document-record-derived (view-record (current-workspace) view)) name #f))
@@ -93,3 +93,18 @@
   (turns)
   (check-equal? (list (text-in view) (chosen view)) '("whole text" (10 10)))
   (close-all!))
+
+(test-case "what is asked for again while it is being computed is computed again"
+  (define-values (started go) (values (make-semaphore) (make-semaphore)))
+  (define words 'old)
+  (define entry (register! 'derived 'by-words (derived (lambda (_v) (define now words) (semaphore-post started) (semaphore-wait go) now) 0)))
+  (define view (open-file! (put! "words.txt" "abc")))
+  (until "the first to start" (lambda () (semaphore-try-wait? started)))
+  (set! words 'new)
+  (derive-again! 'by-words)
+  (turns)
+  (semaphore-post go)
+  (until "the second to start" (lambda () (semaphore-try-wait? started)))
+  (semaphore-post go)
+  (until "the new one" (lambda () (eq? (computed-of view 'by-words) 'new)))
+  (unregister! entry))

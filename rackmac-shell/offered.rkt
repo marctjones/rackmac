@@ -19,7 +19,7 @@
 (offer! 'rackmac/old-office "old-office.rkt")
 (offer! 'rackmac/pages "pages.rkt")
 (offer! 'rackmac/to-read "to-read.rkt")
-(offer! 'rackmac/spelling "spelling.rkt")
+(offer! 'rackmac/spelling "spelling.rkt" #:needs '(documents read))
 (offer! 'rackmac/sheets "sheets.rkt" #:needs '(view elements))
 (offer! 'rackmac/pictures "pictures.rkt" #:needs '(view elements))
 (offer! 'rackmac/slides "slides.rkt" #:needs '(view elements))
