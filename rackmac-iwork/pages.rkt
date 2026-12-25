@@ -118,7 +118,7 @@
   (define (words-of-shape n) (and (eqv? shape-type (object-type k n)) (not (string=? "" (shape-words k n))) (shape-storage k (object k n))))
   (define (picture! n pairs)
     (define about (drawn-about k n))
-    (define shown (pictures n))
+    (define shown (picture-of k pictures n))
     (define what (cond [(eqv? image-type (object-type k n)) 'image] [(eqv? chart-type (object-type k n)) 'chart] [(memv (object-type k n) line-types) 'shape] [else 'embedded]))
     (object! what (and shown (list (string->immutable-string (car shown)) (side about drawn-width) (side about drawn-height) (drawn-words about) (cdr shown))) pairs))
   (define (side about get) (let ([n (get about)]) (and (> n 1/2) (pixels n))))

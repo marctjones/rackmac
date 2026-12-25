@@ -97,6 +97,7 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @tt{outline-entry}} "nothing")
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @tt{document-link} or @tt{#f}} "nothing")
        (list @tt{text-source} "the kind of document" @elem{the name of the kind that shows what is written in its files, for Show as Text} "nothing")
+       (list @tt{text-instead} "the kind of document" @elem{the name of the kind that opens a file with the same ending when it is text, such as a private key named @tt{.key}} "nothing")
        (list @tt{panel} "a symbol" @tt{panel} @elem{for a view of elements, @tt{(view elements)}})
        (list @tt{menu} "a symbol" @tt{menu-title} "nothing")
        (list @elem{@tt{menu-item}, @tt{toolbar-item}} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
