@@ -12,9 +12,12 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" signal-ref)
          (only-in "../rally/rally/editor.rkt" sel-range-head selection-cursor selection-main)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?]) "entries.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide go-to-heading heading-type (struct-out outline-entry)
-         (contract-out [headings-in (-> workspace? view-id? (listof outline-entry?))]))   ; none until they were worked out
+         (contract-out
+          ;; For the documents that show in a view of their own and are no text: proc is given the view and a heading's position.
+          [go-to-headings-with! (-> (-> view-id? exact-nonnegative-integer? any) void?)]
+          [headings-in (-> workspace? view-id? (listof outline-entry?))]))   ; none until they were worked out
 
 (define-registry-kind text-outline
   #:key symbol? #:value (-> document-record? (listof outline-entry?))
@@ -87,7 +90,11 @@
 (define-command (go-to-heading [heading heading-type #:from-subject])
   #:title "Go to Heading" #:help "Puts the caret at the heading." #:applies (lambda (ctx) (and (context-view ctx) #t))
   (let ([w (context-workspace ctx)] [view (context-view ctx)])
-    (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (outline-entry-position heading)))))))
+    (if (text? (context-value ctx))
+        (arrange! (view-change view (with-view (view-of w view) #:selection (selection-cursor (outline-entry-position heading)))))
+        (go-to-heading-in-view view (outline-entry-position heading)))))
+(define go-to-heading-in-view void)
+(define (go-to-headings-with! proc) (set! go-to-heading-in-view proc))
 
 (void (register! 'panel 'outline
                  (panel "Outline" 'sidebar outline-rows #:type 'heading #:current heading-at-caret #:activate-on 'click #:empty "No headings")))

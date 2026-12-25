@@ -28,6 +28,7 @@
     ("rackmac-docling"  ("base") ())
     ("rackmac-iwork"    ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx") ())
     ("rackmac-mail"     ("base" "rackmac-compound") ())
+    ("rackmac-pdf"      ("base") ())
     ("rackmac-svg"      ("base" "rackmac-docx") ())
     ("rackmac-sheets"   ("base" "rackmac-docx") ())
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
