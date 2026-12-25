@@ -6,7 +6,7 @@
 
 (define (start _grants)
   (add-kind! 'web-page '("*.html" "*.htm" "*.xhtml") "A web page: its words, headings, lists, tables and links. Nothing in it runs." empty-page read-web-page)
-  (register! 'text-source 'web-page 'text))
+  (register! 'text-source 'web-page 'code))
 
 (define (add-kind! name files help empty read)
   (define here (in-kind name))
