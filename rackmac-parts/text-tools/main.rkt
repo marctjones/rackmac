@@ -19,6 +19,13 @@
   (add! 'wrap-lines "Break Lines at a Width\u2026" "Breaks the selected paragraphs, or the one at the caret, into lines that are no longer than a number of letters." wrap-edits
         (make-argument 'width number-type #:prompt "Letters in a line" #:default (lambda (_ctx) 80)))
   (add! 'remove-end-spaces "Remove Spaces at Line Ends" "Takes the spaces off the ends of the selected lines, or of all lines." end-space-edits)
+  (add! 'remove-duplicate-lines "Remove Duplicate Lines" "Leaves the first of the lines that are the same, among the selected lines or all of them. Empty lines stay." duplicate-edits)
+  (add! 'keep-lines-with "Keep Only Lines With\u2026" "Deletes every other line, among the selected lines or all of them. Capitals make no difference." keep-edits
+        (make-argument 'words string-type #:prompt "Keep the lines that have"))
+  (add! 'remove-lines-with "Remove Lines With\u2026" "Deletes the lines that have some words, among the selected lines or all of them. Capitals make no difference." remove-edits
+        (make-argument 'words string-type #:prompt "Remove the lines that have"))
+  (add! 'number-lines "Number Lines\u2026" "Writes a number before each of the selected lines that is not empty." number-edits
+        (make-argument 'from number-type #:prompt "First number" #:default (lambda (_ctx) 1)))
   (add! 'swap-words "Swap Words" "Changes the places of the words before and after the caret." swap-word-edits)
   (add! 'swap-lines "Swap Lines" "Changes the places of the line with the caret and the one below it." swap-line-edits)
   (register! 'menu-item 'change-case (menu-item 'change-case 'edit 35 10))
@@ -101,15 +108,52 @@
   (define other (cond [(< line (last-line now)) (add1 line)] [(> line 1) (sub1 line)] [else (error "There is only one line.")]))
   (sort (list (line-edit now line (line-text now other)) (line-edit now other (line-text now line))) < #:key first))
 
+(define (blank? now n) (string=? "" (string-trim (line-text now n))))
+;; The selected lines, or all: without what follows the last line break, when that is nothing.
+(define (chosen-lines now from to)
+  (define lines (if (= from to) (all-lines now) (lines-in now from to)))
+  (if (and (pair? (rest lines)) (= (last lines) (last-line now)) (string=? "" (line-text now (last lines)))) (drop-right lines 1) lines))
+;; Takes the lines out, each with the line break after it, or the one before it at the end of the text.
+(define (without-lines now numbers)
+  (define t (text-of now))
+  (for/list ([r (in-list (runs numbers))])
+    (define-values (top bottom) (values (first r) (last r)))
+    (if (< bottom (last-line now))
+        (list (rope-line->offset t top) (rope-line->offset t (add1 bottom)) "")
+        (list (if (= top 1) 0 (rope-line-end t (sub1 top))) (rope-line-end t bottom) ""))))
+
+(define (duplicate-edits now from to)
+  (define-values (again _seen)
+    (for/fold ([again '()] [seen (hash)]) ([n (in-list (chosen-lines now from to))] #:unless (blank? now n))
+      (define s (line-text now n))
+      (if (hash-has-key? seen s) (values (cons n again) seen) (values again (hash-set seen s #t)))))
+  (without-lines now (reverse again)))
+(define (keep-edits now from to words) (let-values ([(_with without) (lines-by now from to words)]) (without-lines now without)))
+(define (remove-edits now from to words) (let-values ([(with _without) (lines-by now from to words)]) (without-lines now with)))
+;; Those that have the words, and the others.
+(define (lines-by now from to words)
+  (when (string=? words "") (error "Type what the lines have."))
+  (define wanted (string-foldcase words))
+  (define-values (with without) (partition (lambda (n) (string-contains? (string-foldcase (line-text now n)) wanted)) (chosen-lines now from to)))
+  (when (null? with) (error (format "No line has \u201C~a\u201D." words)))
+  (values with without))
+
+(define (number-edits now from to first-number)
+  (unless (exact-nonnegative-integer? first-number) (error "Type a number, such as 1."))
+  (when (= from to) (error "Select the lines to number."))
+  (for/list ([n (in-list (filter (lambda (n) (not (blank? now n))) (lines-in now from to)))] [number (in-naturals first-number)])
+    (define at (rope-line->offset (text-of now) n))
+    (list at at (format "~a. " number))))
+
 ;; In a note two spaces at the end of a line are a line break, where a line of the same paragraph follows.
 (define (end-space-edits now from to)
   (define note? (eq? (snapshot-kind now) 'markdown))
-  (define (blank? n) (or (> n (last-line now)) (string=? "" (string-trim (line-text now n)))))
+  (define (nothing? n) (or (> n (last-line now)) (blank? now n)))
   (for/list ([n (in-list (if (= from to) (all-lines now) (lines-in now from to)))])
     (define old (line-text now n))
     (define new (string-trim old #:left? #f))
     (define start (rope-line->offset (text-of now) n))
-    (define break (if (and note? (not (blank? n)) (not (blank? (add1 n))) (regexp-match? #rx"  $" old)) "  " ""))
+    (define break (if (and note? (not (nothing? n)) (not (nothing? (add1 n))) (regexp-match? #rx"  $" old)) "  " ""))
     (list (+ start (string-length new)) (+ start (string-length old)) break)))
 
 ;; ---- breaking lines ---------------------------------------------------------------------------------

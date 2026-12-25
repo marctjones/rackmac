@@ -166,7 +166,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
 - **Marks without width come in pairs** (`w:bookmarkStart` and `End`, permissions, a comment's range), and the two can stand in different paragraphs, or between two. Deleting text never takes one
   of them: the marks of every paragraph that goes are put in the one that stays (`without` in `write.rkt`).
-  When a row, a column or a merge would part the two of a bookmark or of an editable range, they stand together where one of them is left (`ranges.rkt`).
+  When cells go or are merged, a bookmark and an editable range cover what they did, as far as it is still there (`ranges.rkt`).
 - **Letters that run from the right have properties of their own** for bold, italic, size and font (`w:bCs`, `w:iCs`, `w:szCs`, `w:cs`). Those count where a run has `w:rtl` or `w:cs`. Bold and italic are written
   both ways, as Word does.
 - **What is typed beside the mark of a note** looks like the words there, and not raised and small like the mark (`typing.rkt`, and `deep-last-run` in `ops.rkt`).

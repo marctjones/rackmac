@@ -137,12 +137,30 @@
   (check-equal? (said (saved marked (with-columns '(1)))) '(w:permStart w:bookmarkStart cell w:permEnd w:bookmarkEnd))
   (check-equal? (said (saved marked (with-columns '(0)))) '(cell w:permStart w:permEnd w:bookmarkStart w:bookmarkEnd)))
 
-(test-case "a beginning that would come after its end goes in front of the end"
+(test-case "a range covers what it did when cells are merged, and nothing else"
   (define (mark name id) (x name (list (cons 'w:id id)) '()))
-  (define (words . kids) (para "p" '() #f kids))
+  (define (words id . kids) (para id '() #f kids))
+  (define (the-cell . kids) (a-cell '() kids))
+  (define (rows . all) (list (tbl '() (for/list ([kids (in-list all)]) (row '() kids)))))
   (define-values (begins ends) (values (mark 'w:permStart "1") (mark 'w:permEnd "1")))
-  (define (rows . all) (tbl '() (for/list ([kids (in-list all)]) (row '() kids))))
-  (define before (rows (list (a-cell '() (list (words)))) (list begins (a-cell '() (list (words ends))))))
-  (define merged (rows (list (a-cell '() (list (words ends)))) (list begins (a-cell '() (list (words))))))
-  (check-equal? (with-whole-ranges (list before) (list merged))
-                (list (rows (list (a-cell '() (list (words begins ends)))) (list (a-cell '() (list (words))))))))
+  (define-values (one two) (values (run '() #f (list (x 'w:t '() '("one")))) (run '() #f (list (x 'w:t '() '("two"))))))
+  ;; the range is that of the lower cell, or of the one on the right
+  (check-equal? (with-whole-ranges (rows (list (the-cell (words "a" one))) (list begins (the-cell (words "b" two ends))))
+                                   (rows (list (the-cell (words "a" one) (words "b" two ends))) (list begins (the-cell (words "c")))))
+                (rows (list (the-cell (words "a" one) (words "b" begins two ends))) (list (the-cell (words "c")))))
+  (check-equal? (with-whole-ranges (rows (list (the-cell (words "a" one)) begins (the-cell (words "b" two ends))))
+                                   (rows (list begins (the-cell (words "a" one) (words "b" two ends)))))
+                (rows (list (the-cell (words "a" one) (words "b" begins two ends)))))
+  ;; an empty cell that is to be filled in
+  (check-equal? (with-whole-ranges (rows (list (the-cell (words "a" one))) (list begins (the-cell (words "b" ends))))
+                                   (rows (list (the-cell (words "a" one) (words "b" ends))) (list begins (the-cell (words "c")))))
+                (rows (list (the-cell (words "a" one) (words "b" begins ends))) (list (the-cell (words "c")))))
+  ;; the cell in which it began goes, and the rest of what it covers stays
+  (check-equal? (with-whole-ranges (rows (list (the-cell (words "a" begins one)) (the-cell (words "b" two ends)))) (rows (list (the-cell (words "b" two ends)))))
+                (rows (list (the-cell (words "b" begins two ends)))))
+  ;; what it covers was all in one that goes
+  (check-equal? (with-whole-ranges (rows (list begins (the-cell (words "a" one ends)) (the-cell (words "b" two)))) (rows (list begins (the-cell (words "b" two)))))
+                (rows (list begins ends (the-cell (words "b" two)))))
+  ;; a range that is as it was
+  (define same (rows (list (the-cell (words "b" begins two ends)))))
+  (check-eq? (first (with-whole-ranges (rows (list (the-cell (words "a" one)) (the-cell (words "b" begins two ends)))) same)) (first same)))
