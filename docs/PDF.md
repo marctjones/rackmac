@@ -96,6 +96,7 @@ answer    {"text":"Hello\nworld"}                       rest: 16 bytes for each 
 - **A character is a Unicode code point**, not a UTF-16 unit: `😀` counts once, though it is two `char` in C#.
 - The text is in reading order, as a person would copy it. Words are parted by a space and lines by `\n`, also where the file has only a gap. A character that stands nowhere, such as `\n`, has 0, 0, 0, 0.
 - A ligature that gives several letters, such as "fi", gives each a part of its box. The box is as high as the line's letters are, not as the ink of this one.
+- Arabic is best given in its letters and not in their joined shapes (U+FE70 to U+FEFC and the like). Rackmac turns such shapes, and `ﬁ` as one character, into the letters that a keyboard types, and parts the box.
 - A page without text, such as a scan, gives `{"text":""}` and an empty rest.
 
 **`links`** gives the links of a page.
