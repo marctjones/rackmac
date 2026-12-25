@@ -5,7 +5,7 @@
 ;;
 ;; A part's view is made, changed and drawn on the window's thread: in the procedure of its `element-view`, and in what that gave
 ;; Rally. On another thread, such as in a command, a part uses signal-post!.
-(require (except-in "../rally/rally/main.rkt" with-transaction)
+(require racket/contract/base (except-in "../rally/rally/main.rkt" with-transaction)
          (only-in "../rally/rally/element.rkt"
                   action-check-now action-enabled-now? action-offered? action-ready? perform clear-property!
                   cubic-bezier-x1 cubic-bezier-x2 cubic-bezier-y1 cubic-bezier-y2 ease interpolate mixable?
@@ -27,16 +27,14 @@
                   key-lookup key-mods-on key/c keymap-lookup named-keys pressed-chord sign? menu-label-text shortcut-matches?
                   theme-control-rules theme-style-names theme-value)
          (except-in "../rally/rally/draw.rkt" current-caret-order)
-         "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt")
+         "../rackmac-kernel/window.rkt" "handed.rkt" "kinds.rkt" "passed.rkt")
 
 ;; ---- a view of the part's own ---------------------------------------------------------------------
 
 ;; (register! 'panel 'clock (panel "Clock" 'right (element-view "Clock" (lambda () (canvas draw-clock))))). build: gives the element, on the window's thread,
 ;; each time the view is put in a window.
-(provide element-view element-view?)
+(provide element-view? (contract-out [element-view (-> string? (procedure-arity-includes/c 0) element-view?)]))
 (define (element-view title build)
-  (unless (string? title) (raise-argument-error 'element-view "string?" title))
-  (unless (and (procedure? build) (procedure-arity-includes? build 0)) (raise-argument-error 'element-view "(-> element?)" build))
   (make-element-view (string->immutable-string title) (hand build)))
 
 ;; ---- signals and time -----------------------------------------------------------------------------
@@ -46,28 +44,31 @@
                 call-with-transaction call-soon call-after subscribe!)
 ;; What a part observes can outlive the part, as the selection of a document does. An observation ends when its part has, and the procedure
 ;; that ends it works after that too, for Rally calls it when the view leaves the window (#1001).
-(provide (rename-out [observe! signal-observe!] [observe-weakly! signal-observe-weakly!] [while-in-window! while-attached!]))
+(provide-through observing signal-observe! signal-observe-weakly!)
+(provide-through while-in-window while-attached!)
 (define (takes! who proc n)
   (unless (and (procedure? proc) (procedure-arity-includes? proc n)) (raise-argument-error who (format "(procedure-arity-includes/c ~a)" n) proc)))
-(define ((observing how) s proc)
-  (takes! (object-name how) proc 1)
-  (define given (hand proc))
-  (windows-own
-   (call-window
-    (lambda ()
-      (define stop (how s (lambda (v) (if (handed-over-ended? given) (stop) (given v)))))
-      stop))))
-(define observe! (procedure-rename (observing signal-observe!) 'signal-observe!))
-(define observe-weakly! (procedure-rename (observing signal-observe-weakly!) 'signal-observe-weakly!))
+(define (observing how)
+  (define (observe s proc)
+    (takes! (object-name how) proc 1)
+    (define given (hand proc))
+    (windows-own
+     (call-window
+      (lambda ()
+        (define stop (how s (lambda (v) (if (handed-over-ended? given) (stop) (given v)))))
+        stop))))
+  (procedure-rename observe (object-name how)))
 ;; A part that has ended is not told that its view left.
-(define (while-in-window! el start)
-  (takes! 'while-attached! start 0)
-  (define given (hand start))
-  (call-window
-   (lambda ()
-     (while-attached! el (lambda ()
-                           (define stop (given))
-                           (if (handed-over? stop) (lambda () (unless (handed-over-ended? stop) (stop))) stop))))))
+(define (while-in-window while-attached!)
+  (define (while-it-is el start)
+    (takes! 'while-attached! start 0)
+    (define given (hand start))
+    (call-window
+     (lambda ()
+       (while-attached! el (lambda ()
+                             (define stop (given))
+                             (if (handed-over? stop) (lambda () (unless (handed-over-ended? stop) (stop))) stop))))))
+  (procedure-rename while-it-is 'while-attached!))
 (define its-transaction (handed call-with-transaction))
 (define-syntax-rule (with-transaction body ...) (its-transaction (lambda () body ...)))
 
@@ -98,13 +99,17 @@
 
 ;; Rally's own takes any value, and one that the property does not accept then fails whatever reads it, such as the drawing of the whole window.
 ;; `inputs` compares it with the property's contract and makes no element, so that it is refused here, in the part's own call.
-(provide (rename-out [set-checked-property! set-property!]))
-(define (set-checked-property! el name v)
-  (when (signal? v) (raise-arguments-error 'set-property! "a signal is given when the element is made, and not here" "property" name))
-  (define given (hand v))
-  (call-window (lambda ()
-                 (keyword-apply inputs (list (string->keyword (symbol->string name))) (list given) (list (element-type el)))
-                 (set-property! el name given))))
+(provide-through checking-the-value set-property!)
+(define (checking-the-value set!-it)
+  (define (set-property! el name v)
+    (unless (element? el) (raise-argument-error 'set-property! "element?" 0 el name v))
+    (unless (symbol? name) (raise-argument-error 'set-property! "symbol?" 1 el name v))
+    (when (signal? v) (raise-arguments-error 'set-property! "a signal is given when the element is made, and not here" "property" name))
+    (define given (hand v))
+    (call-window (lambda ()
+                   (keyword-apply inputs (list (string->keyword (symbol->string name))) (list given) (list (element-type el)))
+                   (set!-it el name given))))
+  set-property!)
 
 ;; ---- controls -------------------------------------------------------------------------------------
 
@@ -172,13 +177,15 @@
                 draw-icon! draw-label! fit-text text-size lay-out-text make-box-run
                 render-picture write-picture write-pdf print-page paginate pages->pdf)
 (provide print-page? print-page-width print-page-height print-page-draw)
-(provide (rename-out [picture-from-bytes read-picture]))
 
 ;; Rally's takes a file's path as well, which would go round the grant for a file: a part gives what file-read gave it.
-(define its-read-picture (handed read-picture))
-(define (picture-from-bytes content #:scale [scale 1])
-  (unless (bytes? content) (raise-argument-error 'read-picture "bytes?" content))
-  (its-read-picture content #:scale scale))
+(provide-through of-bytes read-picture)
+(define (of-bytes rallys)
+  (define its (handed rallys))
+  (define (read-picture content #:scale [scale 1])
+    (unless (bytes? content) (raise-argument-error 'read-picture "bytes?" content))
+    (its content #:scale scale))
+  read-picture)
 
 (provide call-with-clip call-with-opacity call-with-translation draw-image! draw-image-scaled! draw-shadow! fill-path! fill-rect!
          fill-rounded-rect! stroke-line! stroke-rect! stroke-rounded-rect! gfx? gfx-size gfx-backing-scale gfx-set-smoothing!
@@ -237,20 +244,17 @@
          drag-data-value drop-action/c drop-target?
          drop-event? drop-event-action drop-event-actions drop-event-data drop-event-mods drop-event-x drop-event-y)
 (provide-handed drag drop-target)
-(provide (rename-out [data-without-files drag-data] [request-without-files request-drag-data]))
 
-;; Without files: what is dragged out of the window is read by the program it is dropped on, and what is dropped would come as
-;; paths, which say nothing to a part that was not given the file.
-(define its-drag-data (handed drag-data))
-(define data-without-files
-  (make-keyword-procedure
-   (lambda (ks vs . args)
-     (when (memq '#:files ks) (raise-arguments-error 'drag-data "a part may not drag files out"))
-     (keyword-apply its-drag-data ks vs args))))
-(define its-request (handed request-drag-data))
-(define (request-without-files data forms proc)
-  (when (and (list? forms) (memq 'files forms)) (raise-arguments-error 'request-drag-data "a part is not given dropped files"))
-  (its-request data forms proc))
+;; Without files: what is dropped would come as paths, which say nothing to a part that was not given the file.
+(provide-through handed-without-files drag-data)
+(define (handed-without-files f) (without-files (handed f)))
+(provide-through not-asking-for-files request-drag-data)
+(define (not-asking-for-files rallys)
+  (define its (handed rallys))
+  (define (request-drag-data data forms proc)
+    (when (and (list? forms) (memq 'files forms)) (raise-arguments-error 'request-drag-data "a part is not given dropped files"))
+    (its data forms proc))
+  request-drag-data)
 
 ;; ---- words, numbers and dates ---------------------------------------------------------------------
 
