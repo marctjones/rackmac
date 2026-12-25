@@ -19,6 +19,7 @@
          "../chart-paint.rkt")
 (provide (contract-out
           [chart-block? (-> any/c boolean?)]                    ; a block of a note that shows as a chart. One without its last line does not yet
+          [closed-block-of? (-> md:block? string? boolean?)]    ; a block of code that is called this, with its last line
           [chart-of (-> string? (listof md:block?) md:block? (or/c chart? string?))]     ; the note's text and blocks, and the chart's; or why there is none, for the person
           [chart-settings (-> string? md:block? (listof (cons/c string? string?)))]
           [chart-kind-names (listof string?)]
@@ -27,9 +28,10 @@
           [chart-in-text-chart (-> chart-in-text? (or/c chart? string?))]))
 
 (define chart-kind-names '("column" "bar" "line" "pie" "scatter"))
-(define (chart-block? b)
+(define (chart-block? b) (and (md:block? b) (closed-block-of? b "chart")))
+(define (closed-block-of? b name)
   (and (md:code-block? b) (md:code-block-fenced? b)
-       (regexp-match? #px"^(?i:chart)(?:\\s|$)" (or (md:code-block-info b) ""))
+       (equal? name (string-downcase (first (string-split (string-append (or (md:code-block-info b) "") " -")))))
        (= 2 (count (lambda (t) (eq? (md:token-role t) 'fence)) (md:block-tokens b)))))
 
 ;; ---- what it says -----------------------------------------------------------------------------------

@@ -1,11 +1,12 @@
 #lang racket/base
 ;; The Table menu of a note: a new table, its rows and columns, and charts of it. They change the note's text, as what is typed in a cell does (markdown-table.rkt),
 ;; so they work in Source too. For a table that stands alone, not one in a list or a quote.
-(require racket/list racket/string
-         (only-in "../../rally/rally/editor.rkt" rope-length rope-ref-string sel-range-from selection-cursor selection-main)
+(require racket/list racket/match racket/string
+         (only-in "../../rally/rally/element.rkt" inputs-key)
+         (only-in "../../rally/rally/editor.rkt" decoration-kind decoration-spec inline-view-inputs inline-view? rope-length rope-ref-string sel-range-from selection-cursor selection-main shown-as-content shown-as?)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) "markdown-parse.rkt")
+         (only-in "../commands.rkt" edit-document! read-only-document?) "../menus.rkt" "../workspace.rkt" (only-in "markdown-chart.rkt" chart-block? chart-settings) (only-in "markdown-look.rkt" look-at) "markdown-parse.rkt")
 (provide (struct-out chart-kind) chart-kinds)
 
 (define here (in-kind 'markdown))
@@ -16,7 +17,22 @@
 (define (table-here ctx)
   (define at (caret ctx))
   (findf (lambda (b) (and (md:table? b) (<= (md:block-start b) at (md:block-end b)))) (md:document-children (parsed (context-value ctx)))))
-(define (in-table? ctx) (and (in-note? ctx) (table-here ctx) #t))
+;; Whether the commands show as ones that can be chosen. The menu bar asks that at every key, so nothing is parsed for it: the look says where the shown
+;; tables are, and in any other a line has a bar. Where that is wrong the command says that there is no table.
+(define (in-table? ctx)
+  (and (in-note? ctx)
+       (or (stands-here? ctx 'table) (let-values ([(line _from) (line-round (document-text (context-value ctx)) (caret ctx))]) (string-contains? line "|")))))
+(define (stands-here? ctx what)
+  (for/or ([d (in-list (look-at (context-record ctx) (caret ctx)))])
+    (match (and (eq? (decoration-kind d) 'replace) (let ([spec (decoration-spec d)]) (if (shown-as? spec) (shown-as-content spec) spec)))
+      [(? inline-view? v) (match (inputs-key (inline-view-inputs v)) [(list (== what) _) #t] [_ #f])]
+      [_ #f])))
+;; As much of the line round a place as is near it.
+(define (line-round text at)
+  (define-values (from to) (values (max 0 (- at 500)) (min (rope-length text) (+ at 500))))
+  (define-values (before after) (values (rope-ref-string text from at) (rope-ref-string text at to)))
+  (define start (last (regexp-split #rx"\n" before)))
+  (values (string-append start (first (regexp-split #rx"\n" after))) (- at (string-length start))))
 
 ;; The edits, with the caret at the place in the new text.
 (define (change! ctx edits at label)
@@ -28,7 +44,7 @@
 
 ;; change: (grid alignments row column) -> (values grid alignments row column), the caret's cell being the last two; a grid of #f takes the table away.
 (define (change-table! ctx label change)
-  (define t (table-here ctx))
+  (define t (or (table-here ctx) (raise-user-error "There is no table here.")))
   (define doc (parsed (context-value ctx)))
   (define grid (table-grid t))
   (define place (or (table-position->place t (caret ctx)) '(0 0 0)))
@@ -129,7 +145,7 @@
 (define (chart-here ctx)
   (define at (caret ctx))
   (findf (lambda (b) (and (chart-block? b) (<= (md:block-start b) at (md:block-end b)))) (blocks-of ctx)))
-(define (table-above? ctx) (let ([at (caret ctx)]) (for/or ([b (in-list (blocks-of ctx))]) (and (md:table? b) (<= (md:block-start b) at)))))
+(define (table-above ctx) (let ([at (caret ctx)]) (for/or ([b (in-list (blocks-of ctx))]) (and (md:table? b) (<= (md:block-start b) at)))))
 
 ;; The line of the chart's block that says this gets another value, or is put in as the first.
 (define (set-in-chart! ctx b name value)
@@ -148,12 +164,19 @@
   (and found (cdr found)))
 
 (define-table-command (insert-chart [kind chart-kind-type #:prompt "Kind of chart"])
-  10 20 (lambda (ctx) (and (in-note? ctx) (or (chart-here ctx) (table-above? ctx)) #t))
+  10 20 in-note?
   "C&hart\u2026" "Draws a chart of the table that the caret is in or below, or makes the chart here one of another kind."
   (let ([its (chart-here ctx)])
     (cond
       [its (set-in-chart! ctx its "kind" (chart-kind-name kind))]
+      [(not (table-above ctx)) (raise-user-error "A chart is drawn from the table above it, and there is none.")]
       [else (put-below! ctx (lambda (break) (string-join (list "```chart" (string-append "kind: " (chart-kind-name kind)) "```") break)) #f "Chart")])))
 (define-table-command (chart-title [title string-type #:prompt "Title of the chart" #:default title-now])
-  10 30 (lambda (ctx) (and (in-note? ctx) (chart-here ctx) #t)) "Chart T&itle\u2026" "Gives the chart here a title, which stands above it."
-  (set-in-chart! ctx (chart-here ctx) "title" (string-trim (regexp-replace* #px"\\s+" title " "))))
+  10 30 (lambda (ctx) (and (in-note? ctx) (stands-here? ctx 'chart))) "Chart T&itle\u2026" "Gives the chart here a title, which stands above it."
+  (set-in-chart! ctx (or (chart-here ctx) (raise-user-error "There is no chart here.")) "title" (string-trim (regexp-replace* #px"\\s+" title " "))))
+
+;; ---- diagrams (markdown-diagram.rkt) ------------------------------------------------------------------
+
+(define-table-command (insert-diagram)
+  10 40 in-note? "&Diagram" "Puts a small diagram of boxes and arrows here. Its words and links are changed in Show Markdown Source."
+  (put-below! ctx (lambda (break) (string-join '("```mermaid" "flowchart TD" "  A[First step] --> B{Good?}" "  B -- yes --> C[Next step]" "  B -- no --> A" "```") break)) #f "Diagram"))

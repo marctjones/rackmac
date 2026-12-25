@@ -8,7 +8,7 @@
   (define headings? (has-headings? s where))
   (for/list ([c (in-inclusive-range (area-left where) (area-right where))])
     (define letters (column-letters (column-number s c)))
-    (if headings? (format "~a: ~a" letters (cell-text s (area-top where) c)) letters)))
+    (if headings? (format "~a: ~a" letters (label-text (cell-text s (area-top where) c))) letters)))
 
 (define (bar name close! . inside)
   (column #:role 'group #:name name #:padding 6 #:align 'stretch #:keys (hash 'escape close!)
@@ -77,7 +77,7 @@
   (define (set-listed! on?)
     (signal-update! chosen (lambda (now) (for/fold ([now now]) ([k (in-list (matching (signal-peek sought)))]) (if on? (hash-set now (first k) #t) (hash-remove now (first k)))))))
   (define (one k)
-    (checkbox (format "~a (~a)" (second k) (third k)) #:checked? (signal-map (lambda (now) (hash-ref now (first k) #f)) chosen)
+    (checkbox (format "~a (~a)" (label-text (second k)) (third k)) #:checked? (signal-map (lambda (now) (hash-ref now (first k) #f)) chosen)
               #:on-change (lambda (on?) (signal-update! chosen (lambda (now) (if on? (hash-set now (first k) #t) (hash-remove now (first k))))))))
   (column #:role 'group #:name "Filter by Values" #:padding 6 #:gap 6 #:align 'stretch #:keys (hash 'escape close!)
           (wrap-row #:gap 6

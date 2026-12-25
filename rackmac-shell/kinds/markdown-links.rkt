@@ -7,7 +7,7 @@
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at)
          (only-in "../../rackmac-markdown/headings.rkt" doc-heading-text document-headings inlines->text)
          (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../completing.rkt") "../files.rkt" "../links.rkt" "../menus.rkt" "../typed-address.rkt" "../workspace.rkt"
-         (only-in "markdown-arrivals.rkt" in-parentheses path->target) "markdown-parse.rkt")
+         (only-in "markdown-arrivals.rkt" in-parentheses path->target) (only-in "markdown-look.rkt" link-in-brackets-at?) "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (path-of view) (let ([p (signal-peek (document-path (document-set-ref files view)))]) (and p (if (path? p) p (string->path p)))))
@@ -148,6 +148,7 @@
 
 (define (remove-link! ctx)
   (define l (link-here ctx))
+  (unless (and l (or (not (md:link? l)) (token-of l 'link-close))) (raise-user-error "There is no link here."))
   (define-values (from to) (values (md:inline-start l) (md:inline-end l)))
   (define words (or (words-of ctx l) (inlines->text (list l))))
   (edit-document! ctx (list (list from to words)) #:label "Remove Link")
@@ -162,7 +163,8 @@
 ;; An address that stands alone is a link because it is one, so there is nothing to take off.
 (define-command (remove-link)
   #:title "Remo&ve Link" #:help "Makes the link here ordinary words again."
-  #:applies (lambda (ctx) (and (in-note? ctx) (let ([l (link-here ctx)]) (and l (or (not (md:link? l)) (token-of l 'link-close)))) #t)) #:scope here
+  ;; the menu bar asks at every key, so nothing is parsed for it
+  #:applies (lambda (ctx) (and (in-note? ctx) (let-values ([(from _to) (selected ctx)]) (link-in-brackets-at? (context-record ctx) from)))) #:scope here
   (remove-link! ctx))
 (void (register! 'menu-item 'insert-link (menu-item 'insert-link 'format 50 10) #:scope here)
       (register! 'menu-item 'remove-link (menu-item 'remove-link 'format 50 15) #:scope here)

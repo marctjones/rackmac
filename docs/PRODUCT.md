@@ -199,6 +199,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: ‚å
   quote, or one of more than 1,200 cells, shows as it was typed.
 - **A chart in a note is drawn from the table above it** and changes as the table does. Chart‚Ä¶ in the Table menu puts one below the table, or makes the one at the caret another kind: columns, bars, lines, a pie or scattered points. In
   the file it is a block of code named `chart` with lines such as `kind: column` and `title: Sales`; `stacked: yes` and `columns: Month, North` can be typed in Source. One that cannot be drawn says why in its place.
+- **A diagram in a note is a small Mermaid flowchart**: a block of code named `mermaid`, which other programs draw too. Diagram in the Table menu puts one in; its words and links are changed in Source. One with anything that Rackmac does not
+  read (sequence diagrams, subgraphs, styles) stays the code it is, so nobody takes half a diagram for all of it.
 - A note opens Formatted. Bold and the other commands act on what is selected, or on the word at the caret.
 
 ### In force: words and behaviour

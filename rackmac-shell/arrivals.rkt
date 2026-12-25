@@ -67,7 +67,8 @@
 (define (heard-focus el)
   (define text (property el 'text-element))
   (when (and text (property el 'view) (eq? (root-focused (element-root-of el)) text))
-    (back-outside! (property el 'view) (text-view-state-selection (text-view-state-of text)))))
+    (back-outside! (property el 'view) (text-view-state-selection (text-view-state-of text)))
+    (outside-focused! (property el 'view))))
 
 (define (paste! el)
   (define text (typed-in el))
