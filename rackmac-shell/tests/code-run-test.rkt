@@ -2,7 +2,7 @@
 ;; Run and Run in Terminal (rackmac #904). A stand-in takes the place of the terminal, so none opens; the script that a real one would be given is run by /bin/sh.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/port racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] window-close! window-closed?)
-         (only-in "../../rally/rally/test.rkt" click! find find-all window-run-frame!) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
+         (only-in "../../rally/rally/test.rkt" click! find find-all [press! press-key!] window-run-frame!) (only-in "../../rally/rally/platform/processes.rkt" sandbox-problem)
          "../../rackmac-kernel/main.rkt" "../code-approvals.rkt" "../code-run.rkt" "../code-runner.rkt" "../files.rkt" "../terminal.rkt" "../window.rkt" "../workspace.rkt")
 (define ran '())
 (define end! #f)      ; what ends the program that runs
@@ -47,6 +47,15 @@
   (define then stopped)
   (window-close! (output-window)) (turns)
   (check-true (> stopped then)))
+(test-case "Command-Return in the text runs it, and changes nothing there"
+  (define shell (open-shell!))
+  (window-run-frame! shell)
+  (define before (text-in view))
+  (define n (length ran))
+  (press-key! (find shell #:role 'text-input #:name "Document") (list (if (eq? (system-type) 'macosx) 'meta 'control) 'enter))
+  (until "the run" (lambda () (= (length ran) (add1 n))))
+  (check-equal? (text-in view) before)
+  (check-not-false (output-window)))
 (test-case "Run in Terminal takes only the saved file, and asks although Run was allowed"
   (check-exn #rx"Save the program first" (lambda () (run! view 'run-program-in-terminal)))
   (save! (file-of view)) (turns)
