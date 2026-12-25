@@ -32,7 +32,7 @@
 (define turn (make-semaphore 1))
 
 (define (open-texts)
-  (for*/hash ([r (in-hash-values (workspace-documents (signal-peek workspace-signal)))] [path (in-value (document-record-source r))]
+  (for*/hash ([r (in-hash-values (workspace-documents (signal-peek shown-signal)))] [path (in-value (document-record-source r))]
               #:when (and (path? path) (document? (document-record-value r))))
     (values path (document-text (document-record-value r)))))
 (define (open-text path) (let ([t (hash-ref (open-texts) path #f)]) (and t (rope->string t))))

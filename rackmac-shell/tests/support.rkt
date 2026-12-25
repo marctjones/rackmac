@@ -11,7 +11,7 @@
          (only-in "../host.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
-         type! text-in unsaved? file-of close-all! open-views messages copies
+         hold! let-go! type! text-in unsaved? file-of close-all! open-views messages copies
          part-folder load-approved! with-provider start-shell! run-until-ready)
 
 ;; ---- Rackmac ----------------------------------------------------------------------------------------
@@ -63,6 +63,14 @@
 ;; path: a path, or #f for Cancel.
 (define-syntax-rule (choosing path body ...)
   (parameterize ([current-file-choice (lambda _ (and path (list (path->string path))))]) (begin0 (let () body ...) (turns))))
+
+;; A command that holds the kernel's loop from hold! until let-go!.
+(define-values (began let-go) (values (make-semaphore) (make-semaphore)))
+(define-command (hold) #:title "Hold" #:help "Waits to be let go." (begin (semaphore-post began) (void (sync/timeout 20 let-go))))
+(define (hold! view)
+  (void (run-command-evt 'hold (make-context (current-workspace) #:view view)))
+  (sync began))
+(define (let-go!) (semaphore-post let-go))
 
 ;; ---- the open documents -----------------------------------------------------------------------------
 

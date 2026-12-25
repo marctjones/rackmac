@@ -85,7 +85,7 @@
          (unless (member name (signal-peek kept)) (signal-set! kept (append (signal-peek kept) (list name))))
          (list-them!)
          (define w (signal-peek workspace-signal))
-         (unless (panel-in-front? (shown-layout w) 'folders) (run! (active-view w) 'show-panel 'folders))]))
+         (unless (panel-in-front? (shown-layout w) 'folders) (run-from-window! (active-view w) 'show-panel 'folders))]))
 (define (remove! path)
   (signal-set! kept (remove path (signal-peek kept)))
   (define g (hash-ref grants path #f))

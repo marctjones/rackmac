@@ -118,7 +118,7 @@
         (define q (queue-of k number))
         (if (queue-empty? q)
             (seen-change moved number (list (commit-change c)))
-            (let-values ([(next overs) (queue-past q c)]) (with-queue moved number next overs))))
+            (let-values ([(next overs) (queue-past q c)]) (with-queue (saved-as-made moved number q c) number next overs))))
       ;; The value of before was put back, or too much happened: what stood in places of the text is worked out again.
       (let ([k (select-in with-its number (lambda (selection) (and selection (selection-cursor 0))))])
         (if (queue-empty? (queue-of k number)) (seen-change k number #f) (with-queue k number #f #f)))))
@@ -130,6 +130,15 @@
                [workspace (struct-copy workspace w
                                        [views (for/hash ([(id v) (in-hash (workspace-views w))])
                                                 (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v))) v)))])]))
+
+;; What was saved while it waited is in the document now, under a version of its own.
+(define (saved-as-made k number q c)
+  (define w (kept-workspace k))
+  (define r (workspace-document w number))
+  (define saved (document-record-saved-version r))
+  (if (and saved (eqv? saved (queue-number-of q c)))
+      (struct-copy kept k [workspace (with-record w (struct-copy document-record r [saved-version (commit-version c)]))])
+      k))
 
 (define (queue-of k number) (hash-ref (kept-queues k) number no-queue))
 (define (seen-change k number overs)

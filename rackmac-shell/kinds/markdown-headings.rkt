@@ -6,7 +6,7 @@
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/index.rkt" document-headings) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          (only-in "../commands.rkt" edit-document! read-only-document?) "../entries.rkt" "../folders.rkt" "../links.rkt" "../menus.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-rename.rkt"
-         "../note-texts.rkt" (only-in "../outline.rkt") "../workspace.rkt" "markdown-parse.rkt")
+         "../note-texts.rkt" (only-in "../outline.rkt") "../typing.rkt" "../workspace.rkt" "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -83,7 +83,7 @@
                  (lambda ()
                    (check-clear (length also))
                    (cond [(pair? also) (change-notes! old-title title (cons (note-change file text here-edits) also))]
-                         [(equal? (open-text file) text) (void (run! view 'replace-text here-edits))]
+                         [(equal? (open-text file) text) (void (send-edits! view 'replace-text here-edits))]
                          [else (raise-user-error "the note was changed meanwhile")]))))
          (ask-about-links! old-title (length changes) (car answer) "Links that are left lead to the note, and not to the heading."
                            (lambda (change?) (rename! (if change? changes '())))))

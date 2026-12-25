@@ -3,7 +3,7 @@
 ;;
 ;; The note's text is all there is of the table. What shows is a text view of its own with a rich text of the cells' words, made from those lines. What is
 ;; typed there is compared with them cell by cell, and only what is another changes in the note (rackmac-markdown/tables.rkt), as the same command that
-;; typing is. When the lines change in another way, by Undo or by a program, the cells are made again from them.
+;; typing is, which the window does not wait for (typing.rkt): the text here is the one that is shown. When the lines change in another way, by Undo or by a program, the cells are made again from them.
 ;;
 ;; While the keyboard is in a cell the commands act on the same place in the note's text (inside.rkt), so Bold and the others need to know nothing of this.
 ;; A cell's words have their marks, hidden as in the rest of the note, since the caret has to have a place on either side of them.
@@ -12,10 +12,10 @@
          (only-in "../../rally/rally/draw.rkt" rect-h rect-y size size-h size-w text-size)
          (only-in "../../rally/rally/element.rkt" constraints constraints-max-w define-element element-absolute-bounds element-ancestors element-children element-data element-look element-root-of
                   element-type? fire! inputs-key invalidate! layout-child! make-wheel-event look-properties look-ref place-child! properties property root-focused set-children! while-attached!)
-         "../../rally/rally/editor.rkt"
+         "../../rally/rally/editor.rkt" (only-in "../../rally/rally/text.rkt" apply-edits edit)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "../commands.rkt" read-only-document?) "../completing.rkt" "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../workspace.rkt")
+         (only-in "../commands.rkt" read-only-document?) "../completing.rkt" "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../typing.rkt" "../workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]
@@ -99,12 +99,14 @@
 
 (define (its el key [default #f]) (hash-ref (element-data el) key default))
 (define (put! el key v) (hash-set! (element-data el) key v))
-(define (record-now el) (view-record (signal-peek workspace-signal) (its el 'view)))
-;; The look does not know yet of a row that was typed at the table's end, so what was typed here says where the table ends until the next edit.
+(define (record-now el) (view-record (signal-peek shown-signal) (its el 'view)))
+;; The look does not know yet of a row that was typed at the table's end. So where the lines that were typed here last stand, the table ends with them.
 (define (range-in el record)
   (define range (shown-table-range record (list 'number (property el 'number))))
   (define typed (its el 'typed))
-  (if (and range typed (eqv? (car typed) (document-record-version record))) (cons (car range) (cdr typed)) range))
+  (define end (and range typed (+ (car range) (string-length typed))))
+  (define text (document-text (document-record-value record)))
+  (if (and end (< (cdr range) end) (<= end (rope-length text)) (string=? typed (rope-ref-string text (car range) end))) (cons (car range) end) range))
 (define (range-now el) (let ([r (record-now el)]) (and r (range-in el r))))
 
 ;; What the note has there: its lines, their tree and the table in it, or #f while they are no table.
@@ -153,7 +155,7 @@
                   (define record (view-record w view))
                   (define range (and record (not (memq 'markdown-source (view-state-modes (view-of w view)))) (range-in el record)))
                   (and range (cons (read-only-document? record) (rope-ref-string (document-text (document-record-value record)) (car range) (cdr range)))))
-                workspace-signal #:equal? equal?))
+                shown-signal #:equal? equal?))
   (define look (text-look-in view))
   (unless (its el 'inner) (make-inner! el look (signal-map (lambda (now) (and now (car now))) lines)))
   (define (again! _)
@@ -161,7 +163,7 @@
           [(signal-peek lines) (show-lines! el (cdr (signal-peek lines)))]
           [else (call-soon (lambda () (unless (signal-peek lines) (give-back! el))))]))
   (again! #f)
-  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal #:equal? equal?))
+  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) shown-signal #:equal? equal?))
   (call-soon (lambda () (take-selection! el)))
   (define stops (list (hear-outside! view (lambda () (call-soon (lambda () (when (signal-peek lines) (put! el 'mirrored #f) (take-selection! el)))))) (signal-observe! lines again!) (signal-observe! selection (lambda (_) (unless (its el 'typing?) (take-selection! el)))) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
   (lambda () (for ([stop (in-list stops)]) (stop))))
@@ -242,7 +244,7 @@
   (measure-columns! el)
   (invalidate! el '(measure)))
 
-;; Puts into the note what the cells say. Whether it is there.
+;; Puts into the note what the cells say. Whether it is there, or is shown there until its turn comes.
 (define (write! el grid)
   (define now (its el 'source))
   (define range (range-now el))
@@ -253,13 +255,10 @@
     [(null? edits) #t]
     [else
      (define there (for/list ([e (in-list edits)]) (list (+ (car range) (md:edit-start e)) (+ (car range) (md:edit-end e)) (md:edit-text e))))
-     (define more (for/sum ([e (in-list there)]) (- (string-length (third e)) (- (second e) (first e)))))
-     (define done?
-       (dynamic-wind (lambda () (put! el 'typing? #t))
-                     (lambda () (eq? 'done (run! view 'edit-text #:source 'key there (document-record-version (record-now el)))))
-                     (lambda () (put! el 'typing? #f))))
-     (when done? (put! el 'typed (cons (document-record-version (record-now el)) (+ (cdr range) more))))
-     done?]))
+     (define written? (dynamic-wind (lambda () (put! el 'typing? #t)) (lambda () (type-into! view there)) (lambda () (put! el 'typing? #f))))
+     (when written? (put! el 'typed (apply-edits (source-text now) (for/list ([e (in-list edits)]) (edit (md:edit-start e) (md:edit-end e) (md:edit-text e))))))
+     written?]))
+(define (type-into! view edits) (and (memq (send-edits! view 'edit-text edits) '(done running)) #t))
 
 ;; ---- the caret --------------------------------------------------------------------------------------
 
@@ -291,7 +290,7 @@
 ;; The other way: what a command, Find or Undo selected in the note's text, when it is in a cell, is selected there. The keyboard comes too when the note has it.
 (define (take-selection! el)
   (define record (record-now el))
-  (define selection (and record (view-of (signal-peek workspace-signal) (its el 'view)) (view-state-selection (view-of (signal-peek workspace-signal) (its el 'view)))))
+  (define selection (and record (view-of (signal-peek shown-signal) (its el 'view)) (view-state-selection (view-of (signal-peek shown-signal) (its el 'view)))))
   (define range (and record (range-in el record)))
   (define now (its el 'source))
   (define inner (its el 'inner))
@@ -336,8 +335,7 @@
   (define break (match (regexp-match #px"^\r?\n" (after-text el end)) [(list one) one] [_ ""]))
   (define at (+ end (string-length break)))
   (define new (if (string=? break "") "\n\n" "\n"))
-  (run! (its el 'view) 'edit-text #:source 'key (list (list at at new)))
-  (+ at (string-length new)))
+  (and (type-into! (its el 'view) (list (list at at new))) (+ at (string-length new))))
 
 ;; The caret has a place in the cells alone, and not after the table in their text.
 (define (last-cell! el)
@@ -365,7 +363,7 @@
 
 (define (give-back! el)
   (define text (and (focused? el) (outer el)))
-  (define now (view-of (signal-peek workspace-signal) (its el 'view)))       ; #f: it is closed
+  (define now (view-of (signal-peek shown-signal) (its el 'view)))       ; #f: it is closed
   (when (and text now)
     (define main (selection-main (or (view-state-selection now) (selection-cursor 0))))
     (focus! text)

@@ -10,7 +10,7 @@
          (only-in "../rally/rally/text.rkt" apply-edits edit) (only-in "../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!)
          (only-in "../rackmac-kernel/part/kernel.rkt" file-read file-write! folder-file folder-rename!)
-         "files.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "versions.rkt" "workspace.rkt")
+         "files.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "typing.rkt" "versions.rkt" "workspace.rkt")
 (provide undo-rename
          (contract-out
           ;; path: where the note is when it is written. before: its text. edits: (list from to words), in order.
@@ -71,7 +71,8 @@
           (define view (view-of-file path))
           (define d (document-set-ref files view))
           (define saved? (not (signal-peek (document-unsaved d))))
-          (unless (eq? (run! view 'replace-text edits) 'done) (raise-user-error "it cannot be changed now"))
+          ;; one that waits for its turn is in the text that is shown, and in what is saved
+          (unless (memq (send-edits! view 'replace-text edits) '(done running)) (raise-user-error "it cannot be changed now"))
           (when saved? (call-soon (lambda () (document-save! d)))))]
     [else
      (define new (string->bytes/utf-8 (apply-edits before (map (lambda (e) (apply edit e)) edits))))
@@ -178,11 +179,14 @@
 ;; The edits that take these back, of a text that these were made in.
 (define (back-edits before edits)
   (define plain (plain-lines before))
-  (define (place at) (string-length (plain-lines (substring before 0 at))))
-  (for/fold ([back '()] [shift 0] #:result (reverse back)) ([e (in-list edits)])
-    (define-values (from to words) (values (place (first e)) (place (second e)) (plain-lines (third e))))
+  ;; breaks: where the line ends of two characters end that are after the edits before; passed: how many are not
+  (for/fold ([back '()] [shift 0] [breaks (map cdr (regexp-match-positions* #rx"\r\n" before))] [passed 0] #:result (reverse back)) ([e (in-list edits)])
+    (define (skip breaks passed at) (if (and (pair? breaks) (<= (first breaks) at)) (skip (rest breaks) (add1 passed) at) (values breaks passed)))
+    (define-values (breaks-from passed-from) (skip breaks passed (first e)))
+    (define-values (breaks-to passed-to) (skip breaks-from passed-from (second e)))
+    (define-values (from to words) (values (- (first e) passed-from) (- (second e) passed-to) (plain-lines (third e))))
     (define start (+ from shift))
-    (values (cons (list start (+ start (string-length words)) (substring plain from to)) back) (+ shift (- (string-length words) (- to from))))))
+    (values (cons (list start (+ start (string-length words)) (substring plain from to)) back) (+ shift (- (string-length words) (- to from))) breaks-to passed-to)))
 ;; The same in a text whose lines may end in two characters.
 (define (edits-in now edits)
   (cond [(string-contains? now "\r\n")

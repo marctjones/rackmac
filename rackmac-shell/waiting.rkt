@@ -25,6 +25,9 @@
   [queue-without (-> queue? exact-positive-integer? any/c (values (or/c #f queue?) (or/c #f (listof change?))))]   ; and without those before it; the document's value
   ;; A number for the content that the person sees. It is none that a document counts to by itself, and is another one whenever that content is.
   [queue-content-version (-> queue? exact-nonnegative-integer? exact-positive-integer?)]
+  [waiting-content-version? (-> (or/c #f exact-nonnegative-integer?) boolean?)]
+  ;; When this commit made the first that waits just as it was asked for: the number that the content of its version had while it waited. Else #f.
+  [queue-number-of (-> queue? commit? (or/c #f exact-positive-integer?))]
   [change-over (-> change? (listof change?) (or/c #f change?))]))
 
 ;; id: grows with each. run: the number of the command's run that makes it, or #f.
@@ -45,7 +48,7 @@
   (define all (queue-all q))
   (cond
     [(null? all) (values q (list change))]
-    [(and (waiting-run (first all)) (eqv? (waiting-run (first all)) (commit-run c)))
+    [(its-turn? (first all) c)
      (define asked (waiting-change (first all)))
      (define left (struct-copy queue q [all (rest all)]))
      (if (same-edits? asked change) (values left '()) (made-otherwise left asked c))]
@@ -56,6 +59,7 @@
   (define-values (without overs) (over-all left (list back)))
   (define-values (next more) (if without (over-all without (list (commit-change c)) #:first? #t) (values #f #f)))
   (values next (and next (append overs more))))
+(define (its-turn? w c) (and (waiting-run w) (eqv? (waiting-run w) (commit-run c))))
 (define (same-edits? a b) (and (document-change? a) (document-change? b) (equal? (document-change-edits a) (document-change-edits b))))
 
 (define (queue-without q id value)
@@ -90,5 +94,9 @@
     moved))
 
 ;; The last one's id tells what was typed. When a change is made just as it was asked for, one less waits and the document is one version further.
-(define (queue-content-version q version)
-  (+ (* (expt 2 40) (waiting-id (last (queue-all q)))) version (length (queue-all q))))
+(define (queue-content-version q version) (content-number (waiting-id (last (queue-all q))) (+ version (length (queue-all q)))))
+(define (content-number id version) (+ (* (expt 2 40) id) version))
+(define (waiting-content-version? n) (and n (>= n (expt 2 40))))
+(define (queue-number-of q c)
+  (define its (and (pair? (queue-all q)) (first (queue-all q))))
+  (and its (its-turn? its c) (same-edits? (waiting-change its) (commit-change c)) (content-number (waiting-id its) (commit-version c))))
