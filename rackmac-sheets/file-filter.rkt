@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The filter that an Excel file has for a sheet or an Excel table: which values of a column show. It is kept in the file, and the rows that do not pass are
 ;; hidden there, so every program shows the same ones. (The filter by conditions is Rackmac's own, and only of the view: actions.rkt.)
-(require racket/contract/base racket/list racket/string "formula.rkt" "number-format.rkt" "scan.rkt" "sheet.rkt" (only-in "sheet-xml.rkt" escaped unescaped))
+(require racket/contract/base racket/list racket/string "formula.rkt" "number-format.rkt" "scan.rkt" "sheet.rkt" (only-in "sheet-xml.rkt" attribute-of escaped unescaped))
 (define index/c exact-nonnegative-integer?)
 ;; What a filter knows a cell by: its text, "" for an empty one; or its date, of which a filter may name only the year, or the year and the month.
 (define key/c (or/c string? (list/c exact-integer?) (list/c exact-integer? exact-integer?) (list/c exact-integer? exact-integer? exact-integer?)))
@@ -28,9 +28,6 @@
 (define (text b) (unescaped (bytes->string/utf-8 b #\?)))
 (define filter-rx #px#"(?s:<((?:[^:<> /]+:)?autoFilter)(?=[\\s/>])[^>]*(?:(?<=/)>|>.*?</\\1>))")
 (define column-rx #px#"(?s:<((?:[^:<> /]+:)?filterColumn)(?=[\\s/>])[^>]*(?:(?<=/)>|>.*?</\\1>))")
-(define (attribute-of e name)
-  (define m (regexp-match (byte-pregexp (bytes-append #"^[^>]*?\\s" name #"=(?:\"([^\"]*)\"|'([^']*)')")) e))
-  (and m (text (or (cadr m) (caddr m)))))
 (define (number-of e name) (let ([s (attribute-of e name)]) (and s (let ([n (string->number s)]) (and (exact-integer? n) n)))))
 
 (define (place s)

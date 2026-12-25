@@ -151,7 +151,15 @@ the app without a window and compares each saved file with the screen. Nobody ha
   - A section's pages are said in the last paragraph of it, and the text shows a mark there (`word-section`). Typing and deleting never take that paragraph's break away, as the paper
     and the headers of the section would go with it: Remove Section Break does. Then the section before the break keeps its pages, where Word keeps those of the one behind it.
   - A header or footer is asked for as one line: `{line}` between two paragraphs, `{cell}` where a cell of a table ends, `{tab}`, and `{page}` and `{pages}` for the numbers. What else is in
-    it has a name too, such as `{picture}`, and can be kept or taken out. Only the letters that differ are written. One that several sections share is changed for all of them, until
+    it has a name too, such as `{picture}`, and can be kept or taken out. `{bold}` and `{plain}` stand round what is bold. Logo in Header puts a picture before the words. Only the letters that differ are written. One that several sections share is changed for all of them, until
     Separate Header and Footer from Here. The panel Comments lists them.
+  - `{tab}` goes to the middle and then to the right of the page. A line that gets its first tab gets its own places from the width between the margins, and they move with paper,
+    margins and orientation. A line without a middle, `{tab}{tab}`, is one tab in the file with a place at the right alone; otherwise a wide logo at the left would push the right part
+    off the page. With a middle, its place moves between the two others when the left part goes over it. How wide letters are is a guess, on the large side. Places that somebody chose otherwise stay. A header that several sections share fits the first of them. Word's alignment tabs (`w:ptab`) would follow
+    by themselves, but not every program knows them.
+  - How many pages there are is stored as the best number known (Word's own, or the breaks in the text), until a program counts them. LibreOffice does not count those of a section.
+  - Start Page Numbers At gives the first page of a section a number (`w:pgNumType`).
   - Of these only page breaks and signature blocks are tracked changes.
-- Next: the timing of a long file. Showing pages waits for Rally's (#956).
+- LibreOffice 24.2 showed samples of all this as expected, a wide logo in the header among them. Nothing was opened in Word yet (#506), and nothing was looked at in a window.
+- Next: the timing of a long file, for opening and saving, against the numbers of before (each part of the file is walked more often since). Showing pages waits for Rally's (#956).
+  The small gaps are on #993.

@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The Layout menu of a Word document: paper, margins, breaks, headers and footers, and a signature block. All of it is done to the file (file.rkt), as nothing here
 ;; shows pages. What is said of pages is for the sections that are selected, or the one that the caret is in.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "typing.rkt")
 (provide add-layout-commands!)
 
 (define (always _document) #t)
@@ -21,12 +21,17 @@
   (add! 'word-landscape "&Landscape" "Has the page lie on its side." (turned #t "Landscape") 20 40)
   (define (add-story! name title help kind type order [applies? always])
     (add! name title help (story! kind type) 30 order #:applies applies?
-          #:arguments (list (make-argument 'words string-type #:prompt "Words, with {page} for the page number, {pages} for how many there are, {tab} and {line}" #:default (lambda (ctx) (story-now ctx kind type))))))
+          #:arguments (list (make-argument 'words string-type #:prompt "Words, with {page}, {pages}, {tab}, {line}, and {bold} and {plain} round what is bold" #:default (lambda (ctx) (story-now ctx kind type))))))
   (define (first-pages? document) (ormap word-section-first-page? (sections-in document)))
   (define (even-pages? document) (ormap word-section-even-pages? (sections-in document)))
   (add-story! 'word-header "&Header…" "Changes what stands above the text on each page." 'header 'default 10)
   (add-story! 'word-footer "&Footer…" "Changes what stands below the text on each page." 'footer 'default 20)
+  (add! 'word-header-picture "Logo &in Header…" "Puts a picture from a file before the words of the header, or in the place of the one there." picture! 30 25
+        #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
   (add! 'word-page-numbers "Page &Numbers" "Puts the number of the page and of all pages in the footer." page-numbers! 30 30)
+  (add! 'word-page-start "Start Page Numbers &At…" "Gives the first page of this section a number, or lets the numbers go on from the section before." page-start! 30 35
+        #:arguments (list (make-argument 'number string-type #:prompt "Number of the first page, or nothing to go on from the section before"
+                                         #:default (lambda (ctx) (let ([n (word-section-starts-at (section-here ctx))]) (if n (number->string n) ""))))))
   (add! 'word-first-page "&Different First Page" "Gives the first page a header and footer of its own, or no longer." first-page! 30 40)
   (add-story! 'word-first-header "Header of First Page…" "Changes what stands above the text on the first page." 'header 'first 50 first-pages?)
   (add-story! 'word-first-footer "Footer of First Page…" "Changes what stands below the text on the first page." 'footer 'first 60 first-pages?)
@@ -133,6 +138,18 @@
   (when (and (eq? type 'first) (not (word-section-first-page? (section-here ctx))))
     (error "The first page of this section has the same header and footer as the others. Different First Page changes that."))
   (remake! ctx (if (eq? kind 'header) "Header" "Footer") (lambda (bytes) (story-changed bytes n kind type words))))
+(define (picture! ctx file)
+  (untracked! ctx)
+  (define n (number-here ctx))
+  (define picture (file-read file))
+  (remake! ctx "Logo in Header" (lambda (bytes) (story-picture-added bytes n 'header 'default picture))))
+(define (page-start! ctx typed)
+  (untracked! ctx)
+  (define words (string-trim typed))
+  (define start (and (regexp-match? #px"^[0-9]{1,5}$" words) (string->number words)))
+  (unless (or start (string=? words "")) (error "Give a number, such as 1, or nothing."))
+  (define n (number-here ctx))
+  (remake! ctx "Start Page Numbers" (lambda (bytes) (page-start-changed bytes n start))))
 (define (page-numbers! ctx)
   (untracked! ctx)
   (define n (number-here ctx))

@@ -46,7 +46,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 When a sheet is changed, all of these stay in the file, shown or not.
 
-Left out in silence, since they change no value: data validation, print settings, macros (which are never run). What waits for Rally is in section 6.
+Left out in silence, since they change no value: print settings, macros (which are never run). What waits for Rally is in section 6.
 
 ## 4. How a file is changed
 
@@ -109,6 +109,13 @@ buttons is refused.
 **17. Filter by Values** (`file-filter.rkt`) is the filter that the file keeps, for the sheet or for the Excel table at the chosen cell, so Excel shows the same rows and has its arrows. Several columns can have one. It is one step of
 Undo. The other filter, by conditions, is only of the view and changes no file. A filter of Excel's by a condition, a colour or the ten largest is kept, and can be cleared but not changed. SUBTOTAL leaves out the rows that a filter hides. A
 filter is not applied again by itself when cells change, as in Excel.
+
+**18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change is
+protected.
+
+**19. What a file allows in a cell** (data validation; `allowed.rkt`): the file's own words show above the table, Choose from List puts a value of the list in the cell, and what is typed, pasted or replaced there and not allowed is refused with the
+file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and
+Rackmac cannot work out is allowed. Rules cannot be made or changed here, and are kept.
 
 ## 5. Limits for hostile files (#861)
 

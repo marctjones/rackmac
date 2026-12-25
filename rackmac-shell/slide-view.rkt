@@ -43,7 +43,6 @@
   ;; After another reading: where the thing at this place is now, or #f when it is gone; and the place of the one that has come, or #f.
   [shown-slide-place-now (-> shown-slides? index/c shown-slides? index/c (or/c #f list?) (or/c #f list?))]
   [shown-slide-come (-> shown-slides? index/c shown-slides? index/c (or/c #f list?))]
-  [shown-slide-unseen? (-> shown-slides? index/c list? boolean?)]       ; a shape without words, a fill and a line
   [shown-slide-picture? (-> shown-slides? index/c list? boolean?)]      ; whether it is a picture that can be replaced
   [shown-slides-changed! (-> shown-slides? shown-slides? void?)]        ; from one reading to the next: takes over the small pictures of slides that are the same
   ;; A value whose text is the slide's, for Copy, and the slide's name from it, or from a name; #f for another value. place: of what is chosen on it, or #f;
@@ -54,6 +53,7 @@
   [slide-selection-range (-> any/c (or/c #f (cons/c index/c index/c)))]
   [slide-selection-picture? (-> any/c boolean?)]
   [slide-selection-thing (-> any/c (or/c #f (cons/c index/c (or/c #f string?))))]
+  [slide-selection-cell? (-> any/c boolean?)]                          ; one of a table
   [slide-selection-shape (-> any/c (or/c #f frame?))]
   [slide-selection-in (-> any/c any/c)]                                 ; the one of these that a command's context-subject has, or #f
   [slide-selection-name (-> any/c (or/c #f string?))]
@@ -126,9 +126,6 @@
   (and its (eq? (frame-kind f) 'table) (> (length place) (length its)) (equal? (take place (length its)) its)))
 (define (shape-says v i place key) (let ([f (and place (shown-slide-shape v i place))]) (and f (hash-ref (frame-attrs f) key #f))))
 (define (shown-slide-words v i place) (shape-says v i place 'words))
-(define (shown-slide-unseen? v i place)
-  (define f (shown-slide-shape v i place))
-  (and f (eq? (frame-kind f) 'shape) (let ([its (frame-attrs f)]) (and (equal? (hash-ref its 'words #f) "") (not (hash-ref its 'fill #f)) (not (hash-ref its 'line #f))))))
 (define (shown-slide-picture? v i place) (and (shape-says v i place 'picture?) #t))
 (define (shown-slide-movables v i) (hash-ref (slide-attrs (nth v i)) 'movables '()))
 (define (things v i) (hash-ref (slide-attrs (nth v i)) 'things '()))
@@ -177,6 +174,8 @@
 (define slide-selection-range (of-chosen chosen-slide-range))
 (define slide-selection-picture? (of-chosen (lambda (c) (shown-slide-picture? (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c)))))
 (define slide-selection-thing (of-chosen (lambda (c) (shown-slide-thing (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c)))))
+(define slide-selection-cell?
+  (of-chosen (lambda (c) (and (chosen-slide-place c) (shown-slide-next-cell (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c) #f) #t))))
 (define slide-selection-shape (of-chosen (lambda (c) (and (chosen-slide-place c) (shown-slide-shape (chosen-slide-shown c) (chosen-slide-index c) (chosen-slide-place c))))))
 (define (slide-selection-in s)
   (and (subject? s) (for/first ([p (in-list (subject-selection s))] #:when (and (presented? p) (chosen-slide? (presented-value p)))) (presented-value p))))

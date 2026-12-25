@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Puts a word in brackets after what is selected. It asks for the word, and Cmd+Shift+B (Ctrl+Shift+B) runs it.
+;; Puts a word in brackets after what is selected. It asks for the word, and Cmd+Shift+J (Ctrl+Shift+J) runs it.
 (require rackmac/documents rackmac/text)
 (provide start)
 
@@ -11,7 +11,7 @@
                            #:applies (lambda (context) (document? (context-value context)))
                            #:arguments (list (make-argument 'document document-handle-type)
                                              (make-argument 'word string-type #:prompt "What to put in brackets"))))
-  (register! 'key-binding (key-chord "Mod+Shift+B") (invocation-template 'add-in-brackets '())))
+  (register! 'key-binding (key-chord "Mod+Shift+J") (invocation-template 'add-in-brackets '())))
 
 (define (run context document word)
   (define now (call-service 'documents 'read document))

@@ -12,7 +12,11 @@
   ;; hidden: the hidden rows of each sheet. filtered: of a sheet, the first and last row of what each filter that is set there is about. today: the date and time, as a number of the workbook's calendar.
   [recalculated (-> #:sheets (vectorof sheet?) #:changed (listof (list/c index/c index/c index/c)) #:names hash? #:tables (listof table?)
                     #:hidden (vectorof vector?) #:filtered (-> index/c (listof (cons/c index/c index/c))) #:date1904? boolean? #:today real?
-                    (listof (list/c index/c index/c index/c any/c)))]))      ; sheet row column and the value now
+                    (listof (list/c index/c index/c index/c any/c)))]        ; sheet row column and the value now
+  ;; What a formula that is in no cell comes to at a place, with everything worked out already: 'value for its value, 'range for the cells or values that it names;
+  ;; '? for unknown.
+  [asked (-> #:formula string? #:as (or/c 'value 'range) #:at place? #:sheets (vectorof sheet?) #:names hash? #:tables (listof table?)
+             #:hidden (vectorof vector?) #:filtered (-> index/c (listof (cons/c index/c index/c))) #:date1904? boolean? #:today real? any/c)]))
 
 (struct table (name sheet top left bottom right columns totals?) #:transparent)
 (define last-row 1048576)
@@ -37,10 +41,10 @@
       (and (< i (vector-length rows)) (<= (vector-ref rows i) (zone-bottom z))
            (or (ok? (vector-ref rows i) c) (next (add1 i)))))))
 
-(define (recalculated #:sheets sheets #:changed changed #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today)
+(define (recalculated #:sheets sheets #:changed changed #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today #:ask [ask #f])
   (define by-name (for/hash ([s (in-vector sheets)] [i (in-naturals)]) (values (string-foldcase (sheet-name s)) i)))
   (define formulas
-    (for*/list ([(s i) (in-indexed sheets)] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (cell-formula c)) (list i (line-row l) (cell-column c))))
+    (for*/list ([(s i) (in-indexed (if ask (vector) sheets))] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (cell-formula c)) (list i (line-row l) (cell-column c))))
   (define with-formulas (make-places formulas))
   (define with-changes (make-places changed))
   (define changed-keys (for/hasheqv ([p (in-list changed)]) (values (apply key p) #t)))
@@ -163,6 +167,7 @@
                 #:unless (and (= row (cadr r)) (= column (caddr r))))
       (list (car r) row column '?)))
   (cond
+    [ask (ask the-book)]
     [(null? filled) results]
     [else      ; what hangs on those is unknown too
      (define again
@@ -170,6 +175,11 @@
                      #:date1904? date1904? #:today today))
      (define later (for/hash ([r (in-list again)]) (values (take r 3) r)))
      (append filled again (filter (lambda (r) (not (hash-ref later (take r 3) #f))) results))]))
+
+(define (asked #:formula formula #:as as #:at at #:sheets sheets #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today)
+  (define tree (let ([its (read-formula formula)]) (and its (formula-tree its))))
+  (recalculated #:sheets sheets #:changed '() #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today
+                #:ask (lambda (b) (if tree ((if (eq? as 'value) result-of range-of) tree at b) '?))))
 
 (define (place-at sheet row column f)
   (if (moved? f) (place sheet row column (moved-rows f) (moved-columns f)) (place sheet row column 0 0)))

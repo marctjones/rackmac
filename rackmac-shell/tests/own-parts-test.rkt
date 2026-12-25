@@ -180,7 +180,7 @@
   (define view (open-file! (put! "b.txt" "one two")))
   (update-view! view #:selection (selection-single 0 3))
   (turns)
-  (press shell mod 'shift #\b)
+  (press shell mod 'shift #\j)
   (until "the question" (lambda () (pair? (find-all shell #:role 'text-input #:name "What to put in brackets"))))
   (kit:type! shell "a word")
   (press shell 'enter)
