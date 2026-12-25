@@ -132,6 +132,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{menu} "a symbol" @racket[menu-title] "nothing")
        (list @elem{@racket[menu-item], @racket[toolbar-item]} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
        (list @racket[status-segment] "a symbol" @racket[status-segment] "the same, for the command that a click runs")
+       (list @racket[command-group] "a symbol" @racket[command-group] "the same, for each command in it")
        (list @racket[settings-item] "the setting's own name" @racket[settings-item] "that the setting is the part's own")
        (list @tt{matcher} "a symbol, the value of the setting picker.matcher" @tt{matcher} "nothing")
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
@@ -270,6 +271,7 @@ taken from what the person chose, when that fits. With @tt{many?} the value is a
               @defthing[folder-to-write-type presentation-type?])]{
 What an argument may be. One of @racket[document-handle-type] is a handle that opens the document the command was run in, and nobody is asked for it. The value for one of the last four is a grant.
 The person chooses it in the system's dialog.}
+@defproc[(one-of-type [noun string?] [texts (non-empty-listof string?)]) presentation-type?]{One of these texts, which the person picks from. @tt{noun} says what they are, such as @tt{"order"}.}
 
 @example|{
 (define wants
@@ -278,7 +280,8 @@ The person chooses it in the system's dialog.}
         (make-argument 'style symbol-type) (make-argument 'thing value-type #:from-subject? #t)
         (make-argument 'document document-handle-type)
         (make-argument 'from file-to-read-type) (make-argument 'to file-to-write-type)
-        (make-argument 'source folder-to-read-type) (make-argument 'target folder-to-write-type)))
+        (make-argument 'source folder-to-read-type) (make-argument 'target folder-to-write-type)
+        (make-argument 'order (one-of-type "order" '("A to Z" "Z to A")))))
 (length wants)
 }|
 
@@ -792,6 +795,9 @@ context of the document in front. The options are for rows: @tt{type} is the pre
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{
 A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a menu, such as @racket['tools], or @racket['context] for a right click in a document.}
 @defstruct*[toolbar-item ([what any/c] [icon symbol?] [group exact-integer?] [order exact-integer?])]{A button in the toolbar, with one of Rally's pictures.}
+@defstruct*[command-group ([title string?] [commands (listof symbol?)])]{
+Commands that one key shows together, each with a letter. An argument with a few values to pick from, such as one of @racket[one-of-type] or @racket[boolean-type], is a choice in that menu, changed with a digit;
+the others are asked for. The key runs @tt{show-command-group} with the group's name: @tt{(invocation-template 'show-command-group '(lines))}.}
 @defstruct*[status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
 @defstruct*[settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
@@ -825,6 +831,7 @@ element that has the keyboard, once. @tt{run!} runs a command of the part's as t
 (register! 'menu-item 'sort-lines (menu-item 'sort-lines 'example 30 10))
 (register! 'toolbar-item 'sort-lines (toolbar-item 'sort-lines 'arrow-sort 30 10))
 (register! 'status-segment 'sorted (status-segment (lambda (context) "Sorted") 'sort-lines 50))
+(register! 'command-group 'example (command-group "Example" '(sort-lines)))
 (register! 'settings-item 'example.sort
            (settings-item "Sort lines" "Which way the lines go." "Example" 10 '(choice (up . "Up") (down . "Down"))))
 (define (long-lines context)

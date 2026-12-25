@@ -6,7 +6,7 @@
 (provide (struct-out presentation-type) make-presentation-type define-presentation-type
          presentation-type-accepts? presentation-type-ancestors
          document-reference document-dereference
-         value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type)
+         value-type text-type text-range-type document-type number-type string-type boolean-type symbol-type one-of-type)
 
 ;; read: string -> value or #f. candidates: context -> a sequence of values, presented or plain. default: a command's name.
 ;; reference: (value workspace) -> plain data, and dereference: (data workspace) -> value or #f, for a recording
@@ -92,6 +92,11 @@
 (define-builtin boolean-type boolean boolean? #:noun "yes or no" #:doc "Yes or no." #:examples '(#t #f)
   #:read (lambda (s) (cond [(member (string-downcase s) '("yes" "y" "on" "true")) #t] [else #f])))
 (define-builtin symbol-type symbol symbol? #:noun "name" #:read string->symbol #:doc "A name." #:examples '(a))
+;; Texts of which one is chosen. It is no entry: it goes with the argument that has it, and to others its values are strings.
+(define (one-of-type noun texts)
+  (define its (map string->immutable-string texts))
+  (make-presentation-type 'string (lambda (v) (and (member v its) #t)) #:noun noun #:parent 'text #:candidates (lambda (_ctx) its)
+                          #:read (lambda (s) (and (member s its) s)) #:examples its))
 (define-builtin document-type document document-record? #:noun "document" #:doc "An open document: its record."
   #:examples (list (new-document-record 1 'text "words" #f))
   #:candidates open-documents

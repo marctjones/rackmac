@@ -16,6 +16,9 @@
   ;; back where it was. One pick shows at a time: another ends the one before. values: what each candidate stands for, as a presented, for the
   ;; menu of its row; without them a row has none.
   [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof presented?)) void?)]
+  ;; Shows an element of the shell's own in the same place, under this title. What it gives takes the answer, on the window's thread; finish is given that, or #f
+  ;; when it is closed without one.
+  [show-over! (-> string? (-> element?) (-> any/c any) (-> any/c any))]
   [picker-layer (-> element?)]))   ; for the window, once, last in its column: it takes no room there
 
 ;; The answer may come from any thread. Loading the part again, when it was ended, is not in the deadline.
@@ -26,13 +29,11 @@
 (register! 'setting 'services.picker
            (make-setting-spec 'services.picker symbol? 'default #:doc "Which provider the service picker uses."))
 
-(struct open-pick (view finish highlighted) #:authentic)   ; highlighted: gives the presented of the row that is, or #f
+(struct open-pick (title make finish highlighted) #:authentic)   ; make: gives the element. highlighted: gives the presented of the row that is, or #f
 (define shown (signal #f #:equal? eq?))
 (define layer #f)
 
 (define (pick! request finish #:values [values #f])
-  (define before (signal-peek shown))
-  (when before (end! before #f))
   (define (answered answer)
     (define its
       (if (candidate? answer)
@@ -40,7 +41,7 @@
           answer))
     (unless (or (not answer) (candidate? its) (and (string? its) (pick-request-typed? request)))
       (raise-arguments-error 'picker "that is no answer to what was asked" "answer" answer))
-    (call-soon (lambda () (end! now its))))
+    (call-soon (lambda () (give! its))))   ; it may answer before there is a give!
   (define choose (service-ref 'picker (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
   (define candidates (list->vector (pick-request-candidates request)))
   (define titles (map candidate-title (pick-request-candidates request)))
@@ -50,8 +51,17 @@
              (pick-request-typed? request) (pick-request-initial request)
              (kernels-own (lambda (typed) (for/list ([i (in-list (matching typed titles))]) (vector-ref candidates i))))
              (kernels-own (lambda (c) (set! at (and c (for/first ([(its i) (in-indexed candidates)] #:when (eqv? (candidate-key its) (candidate-key c))) i)))))))
-  (define now (open-pick (choose asked (kernels-own answered)) finish (lambda () (and values at (list-ref values at)))))
-  (void (signal-set! shown now)))
+  (define view (choose asked (kernels-own answered)))
+  (define give! (show! (view-title view) (lambda () (view-element view #:on-described focus-first!)) finish (lambda () (and values at (list-ref values at)))))
+  (void))
+(define (show-over! title make finish) (show! title make finish (lambda () #f)))
+;; What is given takes the answer, on the window's thread.
+(define (show! title make finish highlighted)
+  (define before (signal-peek shown))
+  (define now (open-pick title make finish highlighted))
+  (when before (end! before #f))
+  (void (signal-set! shown now))
+  (lambda (answer) (end! now answer)))
 
 ;; An answer that comes again, or late, is nothing.
 (define (end! p answer)
@@ -77,12 +87,12 @@
   (define height (max 60 (min highest (- (root-height root) from-top 24))))
   (popup #:open? #t #:on-dismiss (lambda () (end! p #f))
          #:anchor (rect (- (/ (- (root-width root) width) 2) (rect-x at)) (- from-top (rect-y at)) width 0)
-         (column #:role 'dialog #:name (view-title (open-pick-view p)) #:width width #:height height #:padding 8
+         (column #:role 'dialog #:name (open-pick-title p) #:width width #:height height #:padding 8
                  #:backdrop ground
                  #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
                  #:context-menu (lambda () (row-menu p))
                  #:keys (for/hash ([key (in-list menu-keys)]) (values key (lambda () (open-row-menu! p))))
-                 (view-element (open-pick-view p) #:on-described focus-first!))))
+                 ((open-pick-make p)))))
 
 ;; What can be done with the highlighted row beside picking it. The picker stays, so that several can be done, one after another.
 (define (row-menu p)

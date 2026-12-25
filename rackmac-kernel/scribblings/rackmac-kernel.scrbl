@@ -521,6 +521,15 @@ a @tech{grant} and never a path.
   (cons (presentation-type-name t) (presentation-type-noun t)))
 ]}
 
+@defproc[(one-of-type [noun string?] [texts (non-empty-listof string?)]) presentation-type?]{
+A type for an argument whose value is one of a few texts. It is not registered: to others the value is a string.
+
+@examples[#:eval ev
+(define order-type (one-of-type "order" '("A to Z" "Z to A")))
+(presentation-type-accepts? order-type "Z to A")
+(presentation-type-accepts? order-type "By length")
+]}
+
 @subsection{Richer presentations}
 
 @defmodule[rackmac-kernel/presentations]
