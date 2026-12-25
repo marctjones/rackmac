@@ -224,8 +224,6 @@
      (define type (car (if in-layout (placeholder in-layout) ph)))
      (filter values (list in-layout (findf (like type) (placeholders (master-sheet (layout-master its-layout))))))]))
 
-;; Where something is: its box before it is turned, and how it is turned and mirrored.
-(struct place (x y w h degrees flip-h? flip-v?))
 (define (place-in xfrm)
   (define-values (off ext) (values (first-named xfrm "off") (first-named xfrm "ext")))
   (and off ext
@@ -266,19 +264,7 @@
     [(not (and its from size)) outer]
     [else
      (define-values (cx cy cw ch) (values (or (emu from 'x) 0.0) (or (emu from 'y) 0.0) (or (emu size 'cx) 0.0) (or (emu size 'cy) 0.0)))
-     (define-values (sx sy) (values (if (positive? cw) (/ (place-w its) cw) 1.0) (if (positive? ch) (/ (place-h its) ch) 1.0)))
-     (define-values (mx my) (values (+ (place-x its) (/ (place-w its) 2)) (+ (place-y its) (/ (place-h its) 2))))
-     (define a (degrees->radians (place-degrees its)))
-     (lambda (p)
-       (define-values (w h) (values (* sx (place-w p)) (* sy (place-h p))))
-       (define dx (- (+ (place-x its) (* sx (- (place-x p) cx)) (/ w 2)) mx))
-       (define dy (- (+ (place-y its) (* sy (- (place-y p) cy)) (/ h 2)) my))
-       (define-values (fx fy) (values (if (place-flip-h? its) (- dx) dx) (if (place-flip-v? its) (- dy) dy)))
-       (define-values (px py) (values (+ mx (- (* (cos a) fx) (* (sin a) fy))) (+ my (* (sin a) fx) (* (cos a) fy))))
-       (define mirrored? (not (eq? (place-flip-h? its) (place-flip-v? its))))
-       (define d (+ (place-degrees its) (if mirrored? (- (place-degrees p)) (place-degrees p))))
-       (outer (place (- px (/ w 2)) (- py (/ h 2)) w h (- d (* 360 (floor (/ d 360))))
-                     (not (eq? (place-flip-h? its) (place-flip-h? p))) (not (eq? (place-flip-v? its) (place-flip-v? p))))))]))
+     (compose1 outer (in-group its cx cy cw ch))]))
 
 ;; The words of a diagram's data as a txBody: a line for each point of its tree, with a bullet, deeper ones further in. #f when there are none.
 (define (diagram-words model)
@@ -406,14 +392,8 @@
              (apply values (outline-text o))))
        (define of-shape (if said-place (place-degrees said-place) (+ (place-degrees where) (if (place-flip-v? where) 180 0))))
        (define of-words (case (said 'vert) [("vert" "eaVert" "mongolianVert" "wordArtVert") 90] [("vert270") 270] [else 0]))
-       (define turn (let ([turn (+ of-shape of-words)]) (- turn (* 360 (floor (/ turn 360))))))
-       ;; the room goes round the middle of the shape with it, and the words are then turned round the middle of their room
-       (define-values (room-w room-h) (values (max 1.0 (- tw left right)) (max 1.0 (- th top bottom))))
-       (define-values (dx dy) (values (- (+ tx left (/ room-w 2)) (/ w 2)) (- (+ ty top (/ room-h 2)) (/ h 2))))
-       (define a (if said-place 0 (degrees->radians of-shape)))
-       (define-values (cx cy) (values (+ (/ w 2) (- (* (cos a) dx) (* (sin a) dy))) (+ (/ h 2) (* (sin a) dx) (* (cos a) dy))))
-       (define-values (wide high) (if (zero? of-words) (values room-w room-h) (values room-h room-w)))
-       (define box (list (- cx (/ wide 2)) (- cy (/ high 2)) wide high))
+       (define-values (box turn)
+         (turned-room w h (list (+ tx left) (+ ty top) (max 1.0 (- tw left right)) (max 1.0 (- th top bottom))) (if said-place 0 of-shape) of-shape of-words))
        (define ph (placeholder e))
        (define own-place (hash-ref places e #f))
        (define typed? (and own-place (string=? (local-name e) "sp")))
@@ -427,7 +407,7 @@
          [else
           (list (frame-at e (cond [(not ph) 'shape] [(string=? (car ph) "subTitle") 'subtitle] [else (case (family (car ph)) [(title) 'title] [(body) 'body] [else 'shape])])
                           where (if words? (make-flow-doc blocks) empty-flow-doc)
-                          (hash-set* (for/fold ([all (if (< 0.5 turn 359.5) (hash-set look 'text-turn turn) look)]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
+                          (hash-set* (for/fold ([all (if turn (hash-set look 'text-turn turn) look)]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
                                                'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
                                                'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
                                                             (and fit (case (local-name fit) [("noAutofit") #f] [("spAutoFit") 'grows] [else #t]))))))])]))

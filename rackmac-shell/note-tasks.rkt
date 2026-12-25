@@ -10,7 +10,7 @@
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../rackmac-kernel/part/text.rkt" document?)
          "../rackmac-markdown/outline.rkt"
-         "date-words.rkt" "day-picker.rkt" "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
+         "date-words.rkt" (only-in "days.rkt" day-type no-day? not-a-day) "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-calendar.rkt" calendar-rows) "note-changes.rkt" "note-texts.rkt" "note-waits.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide task-in capture open-the-task finish-the-task start-the-task cancel-the-task move-the-task
          (contract-out
           [task-on (-> string? exact-nonnegative-integer? (or/c #f outline-item?))]        ; the one whose line has this place of the text

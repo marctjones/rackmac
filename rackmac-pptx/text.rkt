@@ -211,11 +211,17 @@
   (hash "Wingdings 2" (hash "\u0096" "\u2022" "\u0097" "\u25CF" "\u0098" "\u25CF" "\u00A0" "\u25AA" "\u00A1" "\u25FE" "\u00A2" "\u25A0" "\u00A3" "\u25A1" "P" "\u2713")
         "Wingdings 3" (hash "}" "\u25B8" "u" "\u25B6" "\u0084" "\u25B8")
         "Symbol" (hash "-" "\u2013" "\u00B7" "\u2022" "\u00DE" "\u21D2" "\u00AE" "\u2192")))
+;; Zapf's signs, which Unicode has in the same order but for those that it had already.
+(define dingbats (hash #\l "\u25CF" #\m "\u274D" #\n "\u25A0" #\s "\u25B2" #\t "\u25BC" #\u "\u25C6" #\w "\u25D7" #\H "\u2605" #\% "\u260E" #\* "\u261B" #\+ "\u261E" #\u00D5 "\u2192" #\u00D6 "\u2194" #\u00D7 "\u2195"))
+(define (dingbat c)
+  (define n (char->integer c))
+  (cond [(hash-ref dingbats c #f)] [(<= #x21 n #x7E) (string (integer->char (+ n #x26E0)))]
+        [(or (<= #xA1 n #xA7) (<= #xB6 n #xEF) (<= #xF1 n #xFE)) (string (integer->char (+ n #x26C0)))] [else "\u2022"]))
 (define (plain-bullet s font)
   (define low (list->string (for/list ([c (in-string s)]) (define n (char->integer c)) (if (<= #xF000 n #xF0FF) (integer->char (- n #xF000)) c))))
-  (if (and font (regexp-match? #rx"^(Wingdings|Symbol|Webdings)" font))
-      (values (hash-ref (hash-ref more-signs font signs) low "\u2022") #f)
-      (values (plain low) font)))
+  (cond [(and font (regexp-match? #rx"^(Wingdings|Symbol|Webdings)" font)) (values (hash-ref (hash-ref more-signs font signs) low "\u2022") #f)]
+        [(and font (positive? (string-length low)) (regexp-match? #rx"^(Monotype Sorts|Zapf ?Dingbats|ITC Zapf Dingbats)" font)) (values (dingbat (string-ref low 0)) #f)]
+        [else (values (plain low) font)]))
 
 (define (numbered type n)
   (define base
