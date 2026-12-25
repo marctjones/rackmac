@@ -29,7 +29,7 @@
   (change (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids]))))
 
 (define (docx-to-send d0 #:changes [changes 'accept] #:comments? [comments? #f])
-  (define-values (d unanswered) (if (eq? changes 'keep) (values d0 0) (with-all-answered d0 changes)))
+  (define d (if (eq? changes 'keep) d0 (with-all-answered d0 changes)))
   (define main (docx-main d))
   (define p0 (docx->package d))
   ;; what Word wrote: the body, notes, headers, styles, settings and the like
@@ -48,20 +48,20 @@
   (define new (without-leftovers (open-docx p5)))
   (values new
           (filter values
-                  (list (and (not (eq? changes 'keep)) (changes-in? d0) (if (eq? changes 'accept) "the tracked changes, which are accepted" "the tracked changes, which are rejected"))
+                  (list (and (not (eq? changes 'keep)) (changes-in? d0) (not (changes-in? new)) (if (eq? changes 'accept) "the tracked changes, which are accepted" "the tracked changes, which are rejected"))
                         (and (not comments?) (positive? comments) (count-of comments "comment" "comments"))
                         (and (pair? names) (format "the ~a of ~a" (if (null? (rest names)) "name" "names") (string-join names ", ")))
                         (and properties? "the author, the company and other properties")
                         (and template? "where its template is kept")
                         (and signed? "the digital signature, which is only good for the document itself")))
-          (still-in new changes comments? unanswered)))
+          (still-in new changes comments?)))
 
 ;; ---- what goes ---------------------------------------------------------------------------------------
 
 (define (with-all-answered d answer)
   (define columns (docx-with-body d (with-columns-answered (docx-body d) (eq? answer 'accept))))
-  (define-values (resolved parts left) (resolve-docx columns (lambda (kind _attributes) (if (eq? kind 'cell) #f answer))))
-  (values (open-docx (docx->package resolved #:force? #t #:parts parts)) left))
+  (define-values (resolved _left) (resolve-docx columns (lambda (kind _attributes) (if (eq? kind 'cell) #f answer))))
+  (open-docx (docx->package resolved #:force? #t)))
 
 (define change-names '(w:ins w:del w:moveFrom w:moveTo w:cellIns w:cellDel w:cellMerge w:numberingChange))
 (define (change? e) (and (or (memq (x-name e) change-names) (regexp-match? #rx"^w:.*PrChange$" (symbol->string (x-name e)))) #t))
@@ -121,7 +121,7 @@
 
 ;; ---- what stays --------------------------------------------------------------------------------------
 
-(define (still-in d changes comments? unanswered)
+(define (still-in d changes comments?)
   (define p (docx-pkg d))
   (define names (package-names p))
   (define roots (filter values (map (lambda (name) (root-of p name)) names)))
@@ -138,8 +138,11 @@
     (for*/sum ([n (in-list names)] #:when (regexp-match? #rx"[.]rels$" n) [r (in-list (x-elements (xdoc-root (package-xdoc p n))))])
       (if (and (equal? (x-attr r 'TargetMode) "External") (regexp-match? #rx"^(?i:file:)|^[\\][\\]|^[A-Za-z]:[\\/]" (x-attr r 'Target ""))) 1 0)))
   (filter values
-          (list (and (eq? changes 'keep) (in-any? change?) "the tracked changes, with the words that they delete")
-                (and (positive? unanswered) (count-of unanswered "change of single cells in a table, which stays tracked" "changes of single cells in tables, which stay tracked"))
+          (list (and (in-any? change?)
+                     (case changes
+                       [(keep) "the tracked changes, with the words that they delete"]
+                       [(accept) "tracked changes that Rackmac cannot accept, such as of single cells in a table; it accepted the others"]
+                       [else "tracked changes that Rackmac cannot reject, such as of single cells in a table; it rejected the others"]))
                 (and comments? (in-any? (lambda (e) (eq? (x-name e) 'w:comment))) "the comments")
                 (and (in-any? (lambda (e) (and (memq (x-name e) '(w:vanish w:webHidden)) (not (member (x-attr e 'w:val) '("0" "false" "off")))))) "hidden text")
                 (let ([title (property "core-properties" "title")]) (and title (format "the title \u201C~a\u201D" title)))

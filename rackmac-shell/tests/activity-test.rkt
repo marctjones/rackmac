@@ -61,3 +61,12 @@
   (tell! "A new one." 'info)
   (check-equal? (says) '(("A new one." "Rackmac" "Note"))))
 (close-all!)
+
+(test-case "what a part says of a copy that it opens has the part's name"
+  (load-approved!
+   (part-folder 'sender '((needs (call (command open-copy)))) '(require rackmac/shell) '(provide start)
+                '(define (start grants)
+                   (register! 'command 'send-it
+                              (make-command 'send-it (lambda (ctx) (void (run-named-command 'open-copy ctx "note.txt" #"Hello" #f "It is safe."))) #:title "Send" #:help "Sends.")))))
+  (run! #f 'send-it)
+  (void (until "the message" (lambda () (member "The part \u201Csender\u201D says: It is safe." (messages))))))

@@ -81,6 +81,32 @@
   (define-values (_e _gone2 left2) (sent shown))
   (check-false (member "hidden text" left2)))
 
+(test-case "changes are answered wherever they are, and one that cannot be is said"
+  (define (change text) (format "<w:del w:id=\"7\" w:author=\"C. Moe\"><w:r><w:delText>~a</w:delText></w:r></w:del>" text))
+  (define box (string-append "<w:p><w:r><w:pict><v:shape xmlns:v=\"urn:schemas-microsoft-com:vml\"><v:textbox><w:txbxContent><w:p>" (change "boxed") "<w:r><w:t>kept</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>"))
+  (define with-box (docx-pkg (fresh (string-append box "<w:sectPr><w:headerReference w:type=\"first\" r:id=\"rIdOdd\"/></w:sectPr>"))))
+  (define odd (with (with-more-rels with-box "word/_rels/document.xml.rels" (rel "rIdOdd" "header" "top.xml"))
+                    "word/top.xml" (string-append "<?xml version=\"1.0\"?><w:hdr " wml-namespaces "><w:p>" (change "overhead") "</w:p></w:hdr>")))
+  (define-values (d gone _left) (sent (open-docx odd)))
+  (check-false (regexp-match? "boxed|overhead|Moe" (all-of d)))
+  (check-true (string-contains? (all-of d) "kept"))
+  (check-equal? (car gone) "the tracked changes, which are accepted")
+  ;; in content controls: in a paragraph, around paragraphs, around a row and around a cell
+  (define (control inside) (format "<w:sdt><w:sdtPr/><w:sdtContent>~a</w:sdtContent></w:sdt>" inside))
+  (define (cell-of inside) (format "<w:tc><w:p>~a</w:p></w:tc>" inside))
+  (define kept "<w:r><w:t>kept</w:t></w:r>")
+  (define-values (c gone-of-controls _left3)
+    (sent (fresh (string-append "<w:p>" (control (string-append (change "first") kept)) "</w:p>" (control (string-append "<w:p>" (change "second") kept "</w:p>"))
+                                "<w:tbl><w:tr>" (cell-of kept) (control (cell-of (string-append (change "third") kept))) "</w:tr>" (control (string-append "<w:tr>" (cell-of (change "fourth")) (cell-of kept) "</w:tr>")) "</w:tbl><w:p/>"))))
+  (check-false (regexp-match? "first|second|third|fourth|w:del|Moe" (part c "word/document.xml")))
+  (check-equal? (length (regexp-match* "kept" (part c "word/document.xml"))) 5)
+  (check-equal? (length (regexp-match* "<w:sdtContent>" (part c "word/document.xml"))) 4)
+  (check-equal? (car gone-of-controls) "the tracked changes, which are accepted")
+  (define cell "<w:tc><w:tcPr><w:cellIns w:id=\"8\" w:author=\"C. Moe\"/></w:tcPr><w:p><w:r><w:t>new</w:t></w:r></w:p></w:tc>")
+  (define-values (_e gone-too left) (sent (fresh (string-append "<w:tbl><w:tr>" cell "<w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"))))
+  (check-regexp-match "^tracked changes that Rackmac cannot accept" (car left))
+  (check-false (for/or ([g (in-list gone-too)]) (regexp-match? "tracked changes" g))))
+
 (test-case "data that another program keeps in the file is said, but not a list of sources"
   (define (left-with item)
     (define p (with-more-rels (docx-pkg (fresh)) "word/_rels/document.xml.rels" (rel "rIdData" "customXml" "../customXml/item1.xml")))
