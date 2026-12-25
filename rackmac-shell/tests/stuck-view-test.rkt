@@ -13,12 +13,12 @@
 (define (ended) (for/list ([r (in-list (recent-reports 100))] #:when (regexp-match? #rx"was ended after [0-9]+ ms, since it held the window" (report-message r))) r))
 (define (off? id) (for/or ([r (in-list (recent-reports 100))]) (regexp-match? (format "^~a was turned off" id) (report-message r))))
 ;; A part with a panel of this name, which shows. gives: the body of what makes the element.
-(define (with-panel id gives body)
+(define (with-panel id gives body #:callback-ms [callback-ms 400])
   (define p
     (load-approved!
      (part-folder id '((needs (view elements))) '(require rackmac/elements rackmac/shell) '(provide start)
                   `(define (forever) (forever))
-                  `(define (start grants) (register! 'panel ',id (panel "Stuck" 'right (element-view "Stuck" (lambda () ,gives))))))))
+                  `(define (start grants) (register! 'panel ',id (panel "Stuck" 'right (element-view "Stuck" (lambda () ,gives)))))) #:callback-ms callback-ms))
   (run-from-window! view 'show-panel id)
   (body p))
 (define (still-works?)
@@ -60,9 +60,15 @@
         (when (< n 3) (for ([_ 2]) (run-from-window! view 'show-panel 'stuck-drawing) (turns))))
       (until "the part to be off" (lambda () (off? 'stuck-drawing))))))
 
+;; How often a loop goes round in this many milliseconds of a thread's own time.
+(define (rounds-in ms)
+  (define (worked) (current-process-milliseconds (current-thread)))
+  (define start (worked))
+  (let more ([n 0]) (if (< (- (worked) start) ms) (more (+ n (let loop ([k 100000]) (if (zero? k) 100000 (loop (sub1 k)))))) n)))
+
 (test-case "one that comes back, but late, is only told of, and the third in a minute turns its part off"
   (define before (length (ended)))
-  (with-panel 'late-button '(button "Wait" #:action (lambda () (sleep 0.6)))   ; of the 0.4 s that a call may take
+  (with-panel 'late-button `(button "Wait" #:action (lambda () (let loop ([k ,(rounds-in 200)]) (unless (zero? k) (loop (sub1 k)))))) #:callback-ms 20
     (lambda (_)
       (until "the button" (lambda () (pair? (find-all shell #:name "Wait"))))
       (for ([n 3])

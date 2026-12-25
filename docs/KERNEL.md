@@ -855,6 +855,9 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
    run and its views, and nothing of the others or their messages.
 4. **The caller's clock rests** while another owner's code runs. So nobody pays for another's slowness, and no deadline ends another's work half-way.
    Collections of memory are left out of a part's time too, up to half of what passes: one of 132 ms was measured in a key, and a listener has 100.
+   So is the time in which other threads or programs had the processor: only what the call's own thread worked counts, so a busy computer ends no call.
+   A call that waits, as for a lock, works no time, and is ended when it has taken ten times as long as it may work, but no longer than 10 s, or its own limit when that is more:
+   a listener that waits for ever is ended after 1 s.
 5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
    half-way; Stop does end it.
 6. A chain of parts calling each other may be 50 deep.
@@ -920,7 +923,7 @@ The design is [REDESIGN.md](REDESIGN.md) §3.3 and §3.5. Nothing of the shell i
 | A call into a part, median and 99% | 0.005 and 0.014 | 0.007 and 0.021 |
 | The same beside one thread that never rests | 0.005 and 0.081 | 0.007 and 0.092 |
 | The same beside 17 such threads of five parts | 0.079 and 0.098 | 0.081 and 0.093 |
-| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 | ended after 100.1 |
+| A deadline of 100 ms on an endless call, alone and beside those 17 threads | ended after 100.1 and 100.2 | ended after 100.1; since only its own work counts (§9.2), 137 to 140 alone on a busy Mac, and 260 to 282 beside them |
 
 With a minor collection of 0.8 ms first, thirty parts took 33 to 35 ms in a new process before grants; this was not measured again.
 
@@ -1001,8 +1004,8 @@ The kernel has no window. `window.rkt` is for the program that has one; [ELEMENT
 
 - **In place.** A window takes changes on its own thread alone. So such a procedure runs on the thread that calls it, with the part's guard, inspector, environment, grants and custodian
   put over the ones that hold there. What the caller keeps in parameters of its own goes on.
-- **One that holds the window is ended.** The part's own code gets a break when it has run for 2 seconds, or for all the time that making a view has, and the call fails as one that raises. What it has the window do is never broken off.
-  One that took longer than a callback may is reported when it returns. The third within a minute that was late or was ended turns the part off, and so does the third that fails. A foreign call that does not return cannot be ended, and Stop does not reach these calls, since the window reads its key.
+- **One that holds the window is ended.** The part's own code gets a break when it has held the window for 2 seconds, working or waiting, or for all the time that making a view has, and the call fails as one that raises. What it has the window do is never broken off.
+  One that worked longer than a callback may, or took ten times as long, is reported when it returns. The third within a minute that was late or was ended turns the part off, and so does the third that fails. A foreign call that does not return cannot be ended, and Stop does not reach these calls, since the window reads its key.
   What such a call allocates is not charged to the part.
   The time counts the part's own code: not what it has the window or another owner do, and not all of a collection of memory.
 - **All of it needs the grant `(view elements)`.** What a view starts is under that grant's custodian, and ends with it.
@@ -1050,8 +1053,8 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | Budget | Default | On overrun |
 |---|---|---|
 | A command body (the shell's or the kernel's) | not timed | Stop ends it |
-| A part's callback (listener, filter, hook, provider) | 100 ms, from its limits | its thread is ended, and it is reported |
-| A part's command body | 50 ms soft, 2 s hard | soft: reported as slow, and the run finishes; hard: ended as by Stop |
+| A part's callback (listener, filter, hook, provider) | 100 ms of its own work, from its limits; 1 s when it waits (§9.2) | its thread is ended, and it is reported |
+| A part's command body | 50 ms soft, 2 s of its own work hard, 10 s when it waits | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
 | A part's memory: what it keeps, and what a call or a thread of its own uses, looked at after each large collection | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
 

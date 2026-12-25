@@ -64,6 +64,42 @@
   (check-true (turned-off? 'spinner))
   (check-false (registry-lookup 'command 'spin)))
 
+(define-hook time-passes #:doc "For a test.")
+;; Four threads that never rest take turns with the part, as other programs do on a busy computer.
+(define (beside-busy-threads thunk)
+  (define others (for/list ([_ 4]) (thread (lambda () (work +inf.0)))))   ; the same loop, since Racket gives turns by steps and not by time
+  (dynamic-wind void thunk (lambda () (for-each kill-thread others))))
+(define (work ms)
+  (define (worked) (current-process-milliseconds (current-thread)))
+  (define end (+ (worked) ms))
+  (let loop () (when (< (worked) end) (loop))))
+(define (ms-of thunk)
+  (define start (current-inexact-monotonic-milliseconds))
+  (thunk)
+  (- (current-inexact-monotonic-milliseconds) start))
+
+(test-case "a part's call has its time for its own work, and not for what others did meanwhile; one that waits is ended as well"
+  (define do (box void))
+  (define-values (o status)   ; its callbacks may take 100 ms
+    (with-part 'patient #:given '((wrap (hook time-passes))) (lambda () (add-hook! 'time-passes (lambda () ((unbox do)))))))
+  (check-equal? status 'loaded)
+  (define (said-of proc)
+    (set-box! do proc)
+    (define before (length (reports-about 'patient)))
+    (define ms (ms-of (lambda () (run-hook 'time-passes))))
+    (define new (length (reports-about 'patient)))
+    (cons ms (for/list ([r (in-list (reports-about 'patient))] [_ (in-range (- new before))] #:when (eq? 'error (report-level r))) (report-message r))))
+  (define worked (beside-busy-threads (lambda () (said-of (lambda () (work 60))))))
+  (check-equal? (cdr worked) '())
+  (check-true (> (car worked) 150) "it took longer than it may work")
+  (check-equal? (cdr (beside-busy-threads (lambda () (said-of (lambda () (work +inf.0)))))) '("stopped after 100 ms"))
+  (define waited (said-of (lambda () (semaphore-wait (make-semaphore)))))
+  (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (cadr waited))
+  (check-true (<= 1000 (car waited) 5000))
+  (check-false (turned-off? 'patient))
+  (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (last (said-of (lambda () (sleep 60)))) "before it was turned off")
+  (check-true (turned-off? 'patient)))
+
 (test-case "a part's command that is stopped ends at once"
   (define ref (open! ""))
   (define-values (o _s)

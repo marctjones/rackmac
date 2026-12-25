@@ -163,12 +163,12 @@
       (cond
         [(and left (<= left 0)) (semaphore-post late) (custodian-shutdown-all mine)]
         [else
-         ;; While the clock rests its time stands still, so it is looked at again after at least a millisecond.
+         ;; The clock stands still while it rests or its thread waits for the processor, so it is looked at again after some time at least.
          (sync (wrap-evt done void)
                stopped
                run-stopped
                left-alone
-               (if left (handle-evt (alarm-evt (+ (current-inexact-monotonic-milliseconds) (max 1 left)) #t) (lambda (_) (look))) never-evt))])))
+               (if left (handle-evt (alarm-evt (+ (current-inexact-monotonic-milliseconds) (max 1 (/ (clock-ms clock) 50) left)) #t) (lambda (_) (look))) never-evt))])))
   (call-in-kernel (lambda () (thread watch)))
   (dynamic-wind
    void
@@ -192,17 +192,22 @@
     [(data load) (limits-load-ms l)]
     [else #f]))
 
-;; why: 'late or 'memory.
-(define (ended-early o subject why deadline)
+;; why: 'late or 'memory. clock: the call's, for one that was late.
+(define (ended-early o subject why clock)
   (raise
    (cond
      [(eq? why 'memory)
       (unless (at-memory-limit! o subject) (sync (semaphore-peek-evt (owner-ended o))))
       (its-exception o (memory-message o) #f)]
      [else
-      (define e (failure o subject (format "stopped after ~a ms" deadline) #f))
+      (define e (failure o subject (late-message clock) #f))
       (when (>= (strike! (list 'ended (owner-id o)) (now-ms) #:within #f) 3) (turn-off! o subject))
       e])))
+(define (late-message clock)
+  (define worked (clock-worked clock))
+  (if (>= worked (clock-ms clock))
+      (format "stopped after ~a ms" (clock-ms clock))
+      (format "stopped after ~a ms, of which it worked ~a" (clock-longest clock) (inexact->exact (round worked)))))
 (define (memory-message o) (format "stopped at its memory limit of ~a MiB" (quotient (limits-memory (owner-limits o)) (* 1024 1024))))
 ;; For a part whose custodian was shut down by the limit: tells of it and turns the part off, for the first that finds out, which may be a call into it
 ;; or the thread that watches over it (compartment.rkt). Gives whether this was the first.

@@ -118,10 +118,10 @@
     (lambda () (write-string "#lang rackmac/part\n") (for ([f (in-list forms)]) (writeln f))))
   at)
 ;; Loads the part, allowed all it asks for. The code of one that never ends is ended soon.
-(define (load-approved! at)
+(define (load-approved! at #:callback-ms [callback-ms 400])
   (define-values (manifest hash) (read-part-manifest at))
   (define asks (append (for/list ([p (in-list (part-manifest-provides manifest))]) (list 'provide (second p))) (part-manifest-needs manifest)))
-  (load-part! at #:limits (limits (* 64 1024 1024) 400 400 5000) #:approval (make-approval hash (part-manifest-id manifest) asks)))
+  (load-part! at #:limits (limits (* 64 1024 1024) callback-ms 400 5000) #:approval (make-approval hash (part-manifest-id manifest) asks)))
 
 ;; Runs thunk while a part of the person's provides the service: operations is what provide-service! is given after its name.
 (define (with-provider service id operations thunk #:before [before '()] #:needs [needs '()])
