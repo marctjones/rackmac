@@ -208,6 +208,10 @@
   (request-clipboard-text (lambda (t) (set! copied t)))
   (frame!)
   (check-equal? copied long)
+  (focus! grid)
+  (press! shell 'enter)       ; to change it, which is refused, since a field would hold all of it
+  (frame!)
+  (check-false (grid-view-draft grid))
   (check-true (string-contains? (text-in view) long))
   (close-all!))
 

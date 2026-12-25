@@ -188,7 +188,8 @@
                #:column-label (lambda (c) (with s (column->letters (column-number s c))))
                #:row-label (lambda (r) (with s (number->string (add1 (row-number s r)))))
                #:align (lambda (r c) (with s (cell-align s (cell-at s r c))))
-               #:editable? (lambda (_r _c) (signal-peek changes?))
+               ;; one that is cut in its cell is not changed there, since a field cannot show all of it either (#1000)
+               #:editable? (lambda (r c) (and (signal-peek changes?) (with s (let ([whole (text-to-edit s r c)]) (string=? (label-text whole) whole)))))
                #:cell-style (lambda (r c)
                               (define s (signal-peek now))
                               (cond
