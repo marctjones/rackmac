@@ -166,7 +166,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
-- **Side panels** hold what goes with the document or leads to one: Notes, Outline. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
+- **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).
 - **The outline** shows the headings, set in by their level. It follows the caret, and a click goes to the heading.
 - **The Notes panel** shows the folders a person added, with the notes in them. Taking a folder off the list leaves the folder as it is. A right click makes a note there, and renames or deletes one: a deleted note goes to the Trash, and Rackmac asks first. The new name is typed in the note's row, which F2 does too, and Escape leaves the old one.
 
@@ -186,7 +186,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | Undo / Redo | ⌘Z / ⇧⌘Z | | Heading 1 / 2 / 3 | ⌥⌘1 / 2 / 3 |
 | Find / next / previous | ⌘F / ⌘G / ⇧⌘G | | Body Text | ⌥⌘0 |
 | Search All Notes | ⇧⌘F | | Find a Command | ⇧⌘P |
-| | | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
+| Capture | ⇧⌘I | | Bulleted / Numbered List | ⇧⌘8 / ⇧⌘7 |
 | Settings | ⌘, | | Checklist / Mark Done | ⇧⌘L / ⇧⌘U |
 | Bigger / Smaller / Usual Text Size | ⌘+ / ⌘- / ⌘0 | | Quote | ⇧⌘9 |
 | Show Markdown Source | ⌥⌘U | | Increase / Decrease List Level | ⌘] / ⌘[ |
@@ -212,12 +212,20 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **Spelling:** a wavy line, in the colour of the text, under each word that the system's dictionary does not have, in notes, plain text, .docx and .odt documents, and never in code, links, tags or the file of a program. In a .docx document each word is looked up in the language that the document says it is in, and has no mark when the system has no dictionary for it; deleted text that is tracked, the results of fields and addresses have none. A correction there keeps the word's look, link and comment. The word at whose end the caret is has none yet. A right click on such a word offers others in its place, and Learn Spelling, which adds it to the system's dictionary, and Ignore Spelling, until Rackmac is closed; it does so with checking off too. In the menu Edit, Next Misspelled Word (F7) selects the next one, and Correct Spelling… offers others for the one at the caret, or takes what is typed. Check spelling, in Settings under Text, turns the marks off.
 - **Paste from Earlier… (Edit, ⇧⌘V)** lists the last thirty texts that were copied or cut in Rackmac, the newest first, and pastes the one that is chosen in a text or a table. They are forgotten when Rackmac ends, and Forget What Was Copied empties the list. What other programs copy is never in it, so a password from a password manager is not.
 - **Change Case… and Sort Lines… (Edit)** work on what is selected in a note or a plain text: capitals, small letters, Title Case or Sentence case for its words, or for the word at the caret, and A to Z or Z to A for its lines. Break Lines at a Width…, Remove Spaces at Line Ends, Swap Words and Swap Lines are in Find a Command only. In a note, headings, lists, tables and code are not broken, and the two spaces that make a line break stay.
-- **Replace in All Notes (Edit)** asks for the words and the new ones, and lists every place first, with the same capitals. The row above them replaces all, after a question. Nothing is written before that.
+- **Replace in All Notes (Edit)** asks for the words and the new ones, and lists every place first, with the same capitals. The row above them replaces all, or asks at each place, with its line: Replace, Skip or Stop. Nothing is written before the last answer, and a note changes in one step of Undo. After Stop, what is left is listed again.
+- **Search Open Tabs and Search a Folder (Edit)** look for words in the texts that are open, or in every text of a folder that is picked for that one search, and show them in the same panel. Hidden files and folders such as `.git` are left out, and so are `compiled`,
+  `node_modules` and files over 2 MB. They only look: words are replaced in notes.
 - **Undo Rename, Move or Replace (File)** takes the last rename, move or replace back, with all links it changed, also after Rackmac was closed. The words that it changed in each note are kept until the next such change, in a file of Rackmac's own, and no whole note. A note that something else changed meanwhile is never written over: it is left as it is, and named. A note that was open with nothing unsaved is saved with its changed links, and in one with unsaved changes they are a step of Undo.
 - **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
 - **Insert Link (⌘K)** makes the chosen words, or the word the caret is in, a link to what is typed: a web or email address, a note beside this one, a heading of this note or a file in its folder. On a link it changes where that goes, and
   Remove Link leaves its words. After `[[` and a letter the notes beside this one are offered, and after `#` the headings of the note that is named, or of this one.
-- **A click on the box of a task ticks it** or clears it, as Mark Done does for the task at the caret. What was in progress is done next. In Source the box is three characters like others.
+- **A click on the box of a task ticks it** or clears it, as Mark Done (⇧⌘U) does for the task at the caret, a box or a heading with a word such as TODO. What was in progress is done next. The line gets the day, `done 2027-01-08`, and one with
+  `every week` stays open and moves on to its next day instead. The Format menu also has Start Task, Cancel Task, Due Date… and Priority… (highest to lowest). In Source the box is three characters like others.
+- **A day is typed in words**, in Due Date…, in Capture and at the end of a task: `due friday`, `due in 2 weeks`, `due dec 21`. When Return ends the line, it becomes the date in the file. 12/11 is not taken, since it is another day in another country.
+- **Today** is a panel with the open tasks of all notes in the Notes panel: overdue, today, the next 7 days, later and without a day, and in each day what matters most first. A click goes to the task in its note. The menu of a right click marks it done, starts or
+  cancels it, or gives it another day; the note changes, open or not. A task with `start` and a day is not there before it.
+- **Capture (⇧⌘I, everywhere)** asks for a line and adds it as a task to the note Inbox in the first folder of notes, without leaving what is open.
+- **The log of tasks:** what was done, started or cancelled, and when, is a line each in the note Activity in the first folder of notes. Settings turns it off. A task in a note that is in no folder of notes is not in it.
 - **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
   A picture on the web or on another computer is not fetched; its words show.
 - **What is pasted or dropped into a note:** a picture is kept beside it, in the folder `<note's name> assets`, and shows. One that is in the note's folder already stays where it is. Another file becomes a link, and a note in the same folder
@@ -260,7 +268,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 Decided or designed for the whole product. They hold when the thing is built, and its issue says when that is.
 
 - **Library** (#898): folders at any depth, Recent, tags, search in every note (⇧⌘F) and Quick Open (⇧⌘O), Show Library ⌥⌘S. A folder that OneDrive, SharePoint or iCloud syncs is a folder like others.
-- **Links between notes:** names offered while `[[` is typed, and a list of what links here. **Today** has the open tasks of all notes. Links are inserted with ⌘K.
+- **Links between notes:** names offered while `[[` is typed, and a list of what links here. Links are inserted with ⌘K.
 - **The Skeptical Engineering theme**, as an option for later (owner, 2026-12-24): warm paper, one moss accent, IBM Plex, notes in a serif font (#330).
 - **Export and print:** Word and PDF, always in the light look; ⌘P prints.
 - **A page for reading and writing:** the text in the middle, about as wide as a page.

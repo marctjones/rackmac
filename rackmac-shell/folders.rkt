@@ -19,6 +19,8 @@
           [call-with-notes! (-> (-> (listof grant?) any) void?)]
           [listed-notes (-> hash?)]                    ; path -> grant, as they were listed last; a signal's value
           [any-notes-folder? (-> boolean?)]
+          [first-notes-folder (-> (or/c #f path?))]
+          [notes-written (-> any/c)]                   ; another value after each time that something wrote in a note; a signal's
           ;; proc: is given a grant to write in the added folder that has the path, and the path's name in it. Raises when none has.
           [added-folder-of (-> path? (values (or/c #f path?) (or/c #f string?)))]
           [call-with-writing (-> path? (-> grant? string? any) any)]
@@ -104,7 +106,10 @@
     (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: ~a is not watched: ~a" path (exn-message e)))])
       (hash-set! watches path
                  (watch-folder path (lambda (changes)
-                                      (unless (andmap (lambda (c) (eq? (file-change-kind c) 'modified)) changes) (call-soon list-them!))))))))
+                                      (call-soon (if (andmap (lambda (c) (eq? (file-change-kind c) 'modified)) changes) written! list-them!))))))))
+(define writes (signal 0))
+(define (written!) (signal-set! writes (add1 (signal-peek writes))))
+(define (notes-written) (signal-ref writes))
 
 ;; ---- what is in them --------------------------------------------------------------------------------
 
@@ -148,6 +153,7 @@
   (void))
 (define (listed-notes) (signal-ref items) notes)
 (define (any-notes-folder?) (pair? (signal-peek kept)))
+(define (first-notes-folder) (and (any-notes-folder?) (string->path (first (signal-peek kept)))))
 
 ;; They are listed when the panel first shows, and again when another part provides the service, when something in them was added or deleted,
 ;; and, as not every disk says so, when a note that is not among them has been saved.

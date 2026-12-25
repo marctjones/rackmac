@@ -46,7 +46,7 @@ parts are not required by anything: the loader reads them when Rackmac starts.
        grants, and ends one that hangs. A thing belongs in the kernel only if a part that replaced it could give itself anything, or if a person needs it
        to get back from a mistake.}
  @item{@bold{The parts} do the work: @tt{documents}, @tt{history} (Undo), @tt{settings}, @tt{text}, @tt{editor} (with Find),
-       @tt{files}, @tt{session}, @tt{folders}, @tt{outline}, @tt{panels}, @tt{keys}, @tt{menus} and @tt{picker}. Each provides a
+       @tt{files}, @tt{session}, @tt{folders}, @tt{outline}, @tt{today}, @tt{panels}, @tt{keys}, @tt{menus} and @tt{picker}. Each provides a
        @italic{service}, a name with a contract that another part can take over; @tt{text} only adds commands.}
  @item{@bold{The elements} are three libraries: views described as data, Rally's elements, and the text view. Each name in them was
        looked at before it was passed on, because an element can reach the whole window.}

@@ -5,22 +5,34 @@
          (only-in "../rally/rally/main.rkt" call-soon signal-peek) (only-in "../rally/rally/editor.rkt" rope->string)
          (only-in "../rally/rally/platform/files.rkt" cloud-only?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-read) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         "note-links.rkt" "workspace.rkt")
+         (only-in "../rackmac-markdown/outline.rkt" item-line-kind outline-item-item outline-item-workflow outline-item? outline-tasks) "note-links.rkt" "workspace.rkt")
 (provide (contract-out
-          [struct note-text ([file grant?] [text string?] [the-links promise?])]
+          [struct note-text ([file grant?] [text string?] [the-links promise?] [the-tasks promise?])]
           [note-text-path (-> note-text? path?)]
           [note-text-links (-> note-text? (listof note-link?))]
+          [note-text-tasks (-> note-text? (listof outline-item?))]       ; those that are open or in progress
           ;; files: grants to read them. work: is given the notes that can be read, in the order of the files, and the files of those that were left out, on a thread
           ;; of its own. done: what work gave, on the window's thread. For the window's thread.
           [with-note-texts! (-> (listof grant?) (-> (listof note-text?) (listof path?) any/c) (-> any/c any) void?)]
           [notes-index (-> (listof note-text?) (listof path?) note-index?)]          ; of what work is given
+          [open-texts (-> (hash/c path? any/c))]                ; a rope for each file that is open
           [open-text (-> path? (or/c #f string?))]))           ; of a note that is open
 
-(struct note-text (file text the-links))
+(struct note-text (file text the-links the-tasks))
 (define (path-of file) (string->path (cadr (grant-request file))))
 (define (note-text-path n) (path-of (note-text-file n)))
 (define (note-text-links n) (force (note-text-the-links n)))
-(define (make file text) (note-text file text (delay/sync (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the links of ~a were not read: ~a" (path-of file) (exn-message e)) '())]) (links-in text (path-of file))))))
+(define (note-text-tasks n) (force (note-text-the-tasks n)))
+(define (make file text)
+  (define (read what proc)
+    (delay/sync (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the ~a of ~a were not read: ~a" what (path-of file) (exn-message e)) '())]) (proc))))
+  (note-text file text (read "links" (lambda () (links-in text (path-of file)))) (read "tasks" (lambda () (tasks-in text)))))
+;; Most notes have none, and need no parse: no box that is not ticked, and no heading that starts with a word in capitals.
+(define may-have-tasks #px"(?m:^[ \t>]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+\\[[ /]\\]|^[ >]{0,9}#{1,6}[ \t]+[A-Z][A-Z0-9_-]*(?:[ \t]|$))")
+(define (tasks-in text)
+  (if (regexp-match? may-have-tasks text)
+      (filter (lambda (t) (memq (item-line-kind (outline-item-item t) (outline-item-workflow t)) '(open in-progress))) (outline-tasks text))
+      '()))
 
 (define (notes-index notes left-out)
   (make-note-index (append (map (lambda (n) (cons (note-text-path n) (aliases-in (note-text-text n)))) notes) (map list left-out))))
@@ -62,7 +74,7 @@
     (cond
       [(not facts) (hash-remove! kept path) #f]
       ;; the same file and links, by the grant of now
-      [(and had (equal? (car had) facts)) (let ([n (cdr had)]) (if (grant-live? (note-text-file n)) n (note-text file (note-text-text n) (note-text-the-links n))))]
+      [(and had (equal? (car had) facts)) (let ([n (cdr had)]) (if (grant-live? (note-text-file n)) n (struct-copy note-text n [file file])))]
       [(or (> (hash-ref facts 'size) most-bytes) (cloud-only? path)) #f]
       [else
        (define n (make file (bytes->string/utf-8 (file-read file))))

@@ -2,33 +2,35 @@
 ;; Two panels about all the notes in the folders that the person added: what a search found (rackmac #898), and what links to the note in front. Each has the
 ;; notes as rows, with the lines in question below them.
 (require racket/contract/base racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file document-set-ids document-set-ref document-title signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
-(provide search-notes replace-in-all-notes replace-what-was-found find-lost-links open-note-place
+         "entries.rkt" "files.rkt" "folder-texts.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change note-change-before note-change-edits note-change-path replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+(provide search-notes search-open-tabs search-folder replace-in-all-notes replace-what-was-found find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
           [places-of (->* (string? (listof string?)) (string?) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]))
 
 ;; ---- a place in a note ----------------------------------------------------------------------------------
 
-(struct note-place (file line from to)       ; line: as it shows
+(struct note-place (where line from to)       ; where: a grant to read the file, or the view of a document without one. line: as it shows
   #:transparent
   #:methods gen:presentable [(define (present-text p) (note-place-line p)) (define (present-title p) (note-place-line p))])
 (define-presentation-type note-place
-  #:contract (lambda (v) (and (note-place? v) (grant-live? (note-place-file v)))) #:noun "place in a note" #:default 'open-note-place
-  #:doc "A line of a note in one of the person's folders.")
+  #:contract (lambda (v) (and (note-place? v) (let ([w (note-place-where v)]) (or (not (grant? w)) (grant-live? w))))) #:noun "place in a note" #:default 'open-note-place
+  #:doc "A line of a note in one of the person's folders, or of another text that was searched.")
 (define (path-of file) (string->path (cadr (grant-request file))))
 (define (name-of path) (path->string (path-replace-extension (file-name-from-path path) #"")))
 
 (define-command (open-note-place [place note-place-type #:from-subject])
   #:title "Go to This Place" #:help "Opens the note, with the place chosen in it." #:repeatable? #f
-  (let ([file (note-place-file place)])
-    (unless (file-facts file) (raise-user-error (format "\u201C~a\u201D is not there any more." (name-of (path-of file)))))
+  (let ([where (note-place-where place)])
+    (when (and (grant? where) (not (file-facts where))) (raise-user-error (format "\u201C~a\u201D is not there any more." (name-of (path-of where)))))
+    (unless (or (grant? where) (view-record (signal-peek workspace-signal) where)) (raise-user-error "This tab was closed."))
     (call-soon (lambda ()
-                 (define view (open-file! (path-of file)))
+                 (define view (if (grant? where) (open-file! (path-of where)) where))
                  (define record (and view (view-record (signal-peek workspace-signal) view)))
+                 (when (and record (not (grant? where))) (show-view! view))
                  (when (and record (document? (document-record-value record)))
                    ;; the note may have changed since: the line is looked for again
                    (define text (rope->string (document-text (document-record-value record))))
@@ -49,20 +51,19 @@
 
 ;; The rows for a note: each line that has one of the places, with the first of them in it.
 (define most-lines 8)
-(define (note-row n places)
-  (define text (note-text-text n))
-  (define file (note-text-file n))
-  (define path (path-of file))
+(define (note-row n places) (text-row (note-text-file n) (note-text-file n) (path->string (note-text-path n)) (name-of (note-text-path n)) (note-text-text n) places))
+;; value: what the row of the text itself stands for, or #f.
+(define (text-row where value key name text places)
   (define lines
     (let loop ([places places] [past -1] [found '()])
       (cond [(null? places) (reverse found)]
             [(<= (car (first places)) past) (loop (rest places) past found)]
             [else (define-values (from to) (values (car (first places)) (cdr (first places))))
                   (define-values (start end) (line-round text from))
-                  (loop (rest places) end (cons (note-place file (shown-line text start end from) from (min to end)) found))])))
+                  (loop (rest places) end (cons (note-place where (shown-line text start end from) from (min to end)) found))])))
   (define shown (take lines (min most-lines (length lines))))
   (define more (- (length lines) (length shown)))
-  (panel-item (path->string path) (list (name-of path)) file
+  (panel-item key (list name) value
               (append (for/list ([p (in-list shown)]) (panel-item (note-place-from p) (list (note-place-line p)) p '() #f))
                       (if (positive? more) (list (said 'more (format "and ~a more" more))) '()))
               #t))
@@ -113,13 +114,20 @@
   (look! rows-for))
 ;; Shows what rows-for makes of all notes.
 (define (look! rows-for)
+  (define this (start-looking!))
+  (call-with-notes!
+   (lambda (files) (with-note-texts! files rows-for (lambda (rows) (show! this rows))))))
+;; Gives the number of this search, which show! takes: what an earlier one finds is no longer shown.
+(define (start-looking!)
   (set! asked (add1 asked))
   (define this asked)
   (signal-set! found (list (said 'looking "Looking\u2026")))
   (define w (signal-peek workspace-signal))
   (unless (panel-in-front? (shown-layout w) 'note-search) (run-from-window! (active-view w) 'show-panel 'note-search))
-  (call-with-notes!
-   (lambda (files) (with-note-texts! files rows-for (lambda (rows) (when (= this asked) (signal-set! found rows)))))))
+  (when searched (revoke-grant! searched) (set! searched #f))
+  this)
+(define (show! this rows) (when (= this asked) (signal-set! found rows)))
+(define searched #f)             ; the grant for the folder that was searched, until the next search
 
 (define no-folder "There is no folder of notes yet. Choose File > Add Notes Folder.")
 (define-command (search-notes [words string-type #:prompt "Search all notes for" #:default (lambda (_ctx) last-search)])
@@ -127,6 +135,62 @@
   (cond [(not (any-notes-folder?)) (raise-user-error no-folder)]
         [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
         [else (call-soon (lambda () (search! words)))]))
+
+;; ---- in other texts -------------------------------------------------------------------------------------
+
+(define (rows-said rows more? one many words)
+  (define n (length rows))
+  (cons (said 'said (string-append (cond [more? (format "More than ~a ~a have" n many)] [(zero? n) (format "No ~a has" one)] [(= n 1) (format "1 ~a has" one)] [else (format "~a ~a have" n many)])
+                                   " " (string-join words " + ")))
+        rows))
+
+(define-command (search-open-tabs [words string-type #:prompt "Search the open tabs for" #:default (lambda (_ctx) last-search)])
+  #:title "Search Open Ta&bs\u2026" #:help "Looks for words in every text and note that is open, saved or not. Words \"in quotes\" stay together."
+  (cond [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
+        [else (call-soon (lambda () (set! last-search words) (search-tabs! (words-in words))))]))
+(define (search-tabs! words)
+  (define this (start-looking!))
+  (define w (signal-peek workspace-signal))
+  (define rows
+    (for*/list ([view (in-list (signal-peek (document-set-ids files)))]
+                [value (in-value (let ([r (view-record w view)]) (and r (document-record-value r))))] #:when (document? value)
+                [name (in-value (signal-peek (document-title (document-set-ref files view))))]
+                [text (in-value (rope->string (document-text value)))]
+                [places (in-value (places-of text words name))]
+                #:when (or (pair? places) (pair? (places-of name words))))
+      (text-row view #f view name text places)))
+  (show! this (rows-said rows #f "open text" "open texts" words)))
+
+(define-command (search-folder [words string-type #:prompt "Search a folder for" #:default (lambda (_ctx) last-search)])
+  #:title "Search a Fo&lder\u2026" #:repeatable? #f
+  #:help "Looks for words in every text of a folder you pick, and of the folders in it, but not in .git, compiled or node_modules. Words \"in quotes\" stay together."
+  (cond [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
+        [else (call-soon (lambda ()
+                           (choose-file #f 'folder (lambda (paths) (when paths (set! last-search words) (search-in-folder! (first paths) (words-in words))))
+                                        #:title "Choose a Folder to Search")))]))
+(define (search-in-folder! path words)
+  (define this (start-looking!))
+  (define name (path->string (simple-form-path path)))
+  (define folder (make-grant (list 'folder (string->immutable-string name) 'read)))
+  (set! searched folder)
+  (define open (open-texts))
+  (void
+   (spawn-task #:name 'search-folder
+     (lambda (_w)
+       (define rows '())
+       (define (enough?) (= (length rows) most-notes))
+       (define more? #f)
+       (define (look-at! file text)
+         (define its (path-of file))
+         (define way (path->string (find-relative-path name its)))
+         (define now (cond [(hash-ref open its #f) => rope->string] [else text]))
+         (define places (places-of now words way))
+         (when (or (pair? places) (pair? (places-of way words)))
+           (if (enough?) (set! more? #t) (set! rows (cons (text-row file #f way way now places) rows)))))
+       (define left? (for-each-text folder (lambda () (and (= this asked) (not more?))) look-at!))
+       (define all (append (rows-said (reverse rows) more? "file" "files" words)
+                           (if left? (list (said 'left-out "There are more files than Rackmac looks at. Pick a folder in this one.")) '())))
+       (call-soon (lambda () (show! this all)))))))
 
 ;; ---- replacing ------------------------------------------------------------------------------------------
 
@@ -169,12 +233,12 @@
         [(string=? words with) (raise-user-error "The new words are the same.")]
         [else (call-soon (lambda () (offer-to-replace! words with)))]))
 (define-command (replace-what-was-found [found replacing-type #:from-subject])
-  #:title "Replace Them\u2026" #:help "Replaces the words in all the notes that are listed, after asking." #:repeatable? #f
+  #:title "Replace Them\u2026" #:help "Replaces the words in all the notes that are listed, or asks at each place, as you say." #:repeatable? #f
   (call-soon (lambda ()
                (ask-choice #f
                            (format (if (string=? (replacing-to found) "") "Delete \u201C~a\u201D~a in ~a?" "Replace \u201C~a\u201D with \u201C~a\u201D in ~a?")
                                    (replacing-from found) (replacing-to found) (counted (length (replacing-changes found)) "note"))
-                           '("Replace" "Cancel") (lambda (answer) (when (eqv? answer 0) (replace! found))) #:default 0
+                           '("Replace All" "One by One" "Cancel") (lambda (answer) (case answer [(0) (replace! found)] [(1) (one-by-one! found)] [else (void)])) #:default 0
                            #:detail "A note that was changed since it was listed is left as it is. Undo Rename, Move or Replace takes it all back."))))
 (define (replace! r)
   (define (tell! words level) (change-workspace! (message-change (make-message words #:level level))))
@@ -184,6 +248,31 @@
     (set! asked (add1 asked))
     (signal-set! found (list (said 'said words)))
     (tell! words 'info)))
+
+;; Asks at each place, and writes what was said once the last is answered or the person stops. So each note changes once, in one step of Undo, and Undo Replace
+;; has all of it. After a stop, what is left is listed again, with the row that replaces the rest.
+(define (one-by-one! r)
+  (define places (for*/list ([c (in-list (replacing-changes r))] [e (in-list (note-change-edits c))]) (cons c e)))
+  (define (finish chosen stopped?)
+    (define changes
+      (for*/list ([c (in-list (replacing-changes r))]
+                  [its (in-value (for/list ([p (in-list (reverse chosen))] #:when (eq? (car p) c)) (cdr p)))] #:when (pair? its))
+        (struct-copy note-change c [edits its])))
+    (when (pair? changes) (replace! (struct-copy replacing r [places (length chosen)] [changes changes])))
+    (when stopped? (offer-to-replace! (replacing-from r) (replacing-to r))))
+  (let ask ([left places] [number 1] [chosen '()])
+    (cond
+      [(null? left) (finish chosen #f)]
+      [else
+       (define-values (c at) (values (car (first left)) (cadr (first left))))
+       (define-values (start end) (line-round (note-change-before c) at))
+       (ask-choice #f (format "Replace \u201C~a\u201D in \u201C~a\u201D? (~a of ~a)" (replacing-from r) (name-of (note-change-path c)) number (length places))
+                   '("Replace" "Skip" "Stop") #:default 0 #:detail (shown-line (note-change-before c) start end at)
+                   (lambda (answer)
+                     (case answer
+                       [(0) (ask (rest left) (add1 number) (cons (first left) chosen))]
+                       [(1) (ask (rest left) (add1 number) chosen)]
+                       [else (finish chosen #t)])))])))
 
 ;; ---- links that lead nowhere ----------------------------------------------------------------------------
 
@@ -233,8 +322,10 @@
 
 (void
  (register! 'menu-item 'search-notes (menu-item 'search-notes 'edit 30 40))
+ (register! 'menu-item 'search-open-tabs (menu-item 'search-open-tabs 'edit 30 50))
+ (register! 'menu-item 'search-folder (menu-item 'search-folder 'edit 30 52))
  (register! 'menu-item 'replace-in-all-notes (menu-item 'replace-in-all-notes 'edit 30 42))
  (register! 'menu-item 'find-lost-links (menu-item 'find-lost-links 'edit 30 45))
  (register! 'key-binding (key-chord "Mod+Shift+F") (invocation-template 'search-notes '()))
- (register! 'panel 'note-search (panel "Search Notes" 'sidebar (lambda (_ctx) (signal-ref found)) #:type type-of #:activate-on 'click #:empty "Choose Edit > Search All Notes or Replace in All Notes."))
+ (register! 'panel 'note-search (panel "Search" 'sidebar (lambda (_ctx) (signal-ref found)) #:type type-of #:activate-on 'click #:empty "Choose Edit > Search All Notes or Replace in All Notes."))
  (register! 'panel 'links-here (panel "Links to This Note" 'sidebar links-here #:type type-of #:activate-on 'click #:empty "No other note links to this one.")))

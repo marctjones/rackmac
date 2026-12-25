@@ -69,6 +69,7 @@
  date/c field-name/c
  (contract-out
   [field-words (listof string?)]
+  [priorities (listof symbol?)]                                      ; the highest first
   [parse-item-line (->* (string?) (#:workflow workflow?) item-line?)]
   [item-line->string (-> item-line? string?)]
   [item-line-task? (-> item-line? boolean?)]
@@ -158,6 +159,7 @@
 
 ;; The bare field words, closed at version 1 (decision 1); English only (decision 17).
 (define field-words '("due" "start" "on" "at" "done" "created" "warn" "every" "estimate" "after"))
+(define priorities '(highest high medium low lowest))      ; in words (rackmac #915)
 (define weekday-names '("sunday" "monday" "tuesday" "wednesday" "thursday" "friday" "saturday"))
 
 ;; A word: (list start end text). `[[...]]` is one word with its spaces, so a link can follow `after` or
@@ -249,7 +251,7 @@
     [(and word (regexp-match person-rx word))
      => (lambda (m) (make 'person (or (cadr m) (caddr m)) i))]
     [(and word (regexp-match tag-rx word)) => (lambda (m) (make 'tag (cadr m) i))]
-    [(and word (regexp-match #px"^!([1-5])$" word)) => (lambda (m) (make 'priority (string->number (cadr m)) i))]
+    [(and word (regexp-match #px"^!([a-z]+)$" word)) => (lambda (m) (define p (string->symbol (cadr m))) (and (memq p priorities) (make 'priority p i)))]
     [(and word (regexp-match id-rx word)) => (lambda (m) (make 'id (cadr m) i))]
     [else #f]))
 

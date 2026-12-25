@@ -70,12 +70,20 @@
   (define l (parse-item-line "- [ ] Call Bob  due 2027-01-08\t@Jane {billable=2h}"))
   (check-equal? (item-line->string (set-item-field l 'due "2027-02-01"))
                 "- [ ] Call Bob  due 2027-02-01\t@Jane {billable=2h}")
-  (check-equal? (item-line->string (set-item-field l 'priority 1))
-                "- [ ] Call Bob  due 2027-01-08\t@Jane !1 {billable=2h}")
+  (check-equal? (item-line->string (set-item-field l 'priority 'highest))
+                "- [ ] Call Bob  due 2027-01-08\t@Jane !highest {billable=2h}")
   (check-equal? (item-line->string (remove-item-field l 'person)) "- [ ] Call Bob  due 2027-01-08 {billable=2h}")
   (check-equal? (item-line->string (set-item-box l 'done)) "- [x] Call Bob  due 2027-01-08\t@Jane {billable=2h}")
   (check-equal? (item-line->string (set-item-keyword (parse-item-line "## TODO x") "DONE")) "## DONE x")
   (check-equal? (item-line->string (set-item-keyword (parse-item-line "- [ ] x") "WAITING")) "- [ ] WAITING x"))
+
+(test-case "a priority is one of five words, and a digit is prose (#915)"
+  (for ([p (in-list priorities)])
+    (define line (format "- [ ] Call Bob due 2027-01-08 !~a" p))
+    (check-equal? (item-line-field-value (parse-item-line line) 'priority) p)
+    (check-equal? (item-line->string (parse-item-line line)) line))
+  (check-equal? (item-line-title-text (parse-item-line "- [ ] Call Bob !3")) "Call Bob !3")
+  (check-false (item-line-field (parse-item-line "- [ ] Call Bob !High") 'priority)))
 
 (test-case "a field word in mid-line is prose, and found for the hint (decision 6)"
   (check-equal? (mid-line-fields (parse-item-line "- [ ] Send draft due 2027-01-08 to landlord")) '((17 . "due")))
@@ -119,7 +127,7 @@
 (define pieces
   '("- " "* " "1. " "> " "## " "# " "[ ] " "[x] " "[/] " "[-] " "TODO " "DONE " "WAITING " "due " "start " "on "
     "at " "every " "from " "done " "until " "warn " "estimate " "after " "2027-01-08" "2027-02-30" "14:00"
-    "09:00-10:30" "2 " "weeks" "week" "monday" "1h30m" "3d" "@Jane" "@[[Jane Smith]]" "#tag" "#a/b" "!1" "!9"
+    "09:00-10:30" "2 " "weeks" "week" "monday" "1h30m" "3d" "@Jane" "@[[Jane Smith]]" "#tag" "#a/b" "!highest" "!low" "!3" "!urgent"
     "^id-1" "[[Note#H]]" "{a=b}" "{k=\"v w\"}" "{" "}" "=" "\"" " " "  " "\t" "x" "Call" "Bob" "." "#" "##" "\\"))
 (define gen:line
   (gen:map (gen:list (gen:choice (gen:one-of pieces) (gen:map (gen:integer-in 32 126) (lambda (n) (string (integer->char n)))))
@@ -140,7 +148,7 @@
 (define gen:field
   (gen:choice
    (gen:map (gen:tuple (gen:one-of '(due start on done created)) gen:date) (lambda (t) (cons (first t) (second t))))
-   (gen:map (gen:integer-in 1 5) (lambda (n) (cons 'priority n)))
+   (gen:map (gen:one-of priorities) (lambda (p) (cons 'priority p)))
    (gen:map (gen:tuple (gen:integer-in 0 23) (gen:integer-in 0 59)) (lambda (t) (cons 'at (format "~a:~a" (pad (first t)) (pad (second t))))))
    (gen:map (gen:tuple (gen:integer-in 1 12) (gen:one-of '(day week month quarter year)) gen:boolean)
             (lambda (t) (cons 'every (repeat (first t) (second t) (third t) #f))))
