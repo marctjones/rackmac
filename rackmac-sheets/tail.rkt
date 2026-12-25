@@ -1,10 +1,11 @@
 #lang racket/base
 ;; What follows the rows of a worksheet, in bytes: the standard gives its elements an order, and Excel refuses a file that has another.
-(require racket/contract/base racket/list "scan.rkt" (only-in "sheet.rkt" merge-bottom merge-left merge-right merge-top merge?) (only-in "xlsx.rkt" parse-place) (only-in "formula.rkt" column->letters))
+(require racket/contract/base racket/list "scan.rkt" (only-in "sheet.rkt" merge-bottom merge-left merge-right merge-top merge?) (only-in "xlsx.rkt" parse-place) (only-in "part-xml.rkt" relationships-type) (only-in "formula.rkt" column->letters))
 (provide
  (contract-out
   ;; prefix: of the elements' names. id: the relationship's.
   [tail-with-drawing (-> bytes? bytes? bytes? bytes?)]
+  [tail-with-boxes (-> bytes? bytes? bytes? bytes?)]           ; those of the comments
   ;; The merged ranges without those that gone? says, by their corners, and with one more, or #f for none more.
   [tail-with-merges (-> bytes? bytes? (-> merge? any/c) (or/c #f merge?) bytes?)]
   ;; Calls found with the name, the start and the end of each element at this depth, 0 being the outermost, until it gives something else than #f.
@@ -38,8 +39,9 @@
        (bytes-length opened)))
   (bytes-append (subbytes tail 0 at) element (subbytes tail at)))
 
-(define (tail-with-drawing tail prefix id)
-  (tail-with tail prefix (bytes-append #"<" prefix #"drawing xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"" id #"\"/>") after-drawing))
+(define (linked prefix name id) (bytes-append #"<" prefix name #" xmlns:r=\"" (string->bytes/utf-8 relationships-type) #"\" r:id=\"" id #"\"/>"))
+(define (tail-with-drawing tail prefix id) (tail-with tail prefix (linked prefix #"drawing" id) after-drawing))
+(define (tail-with-boxes tail prefix id) (tail-with tail prefix (linked prefix #"legacyDrawing" id) (cdr after-drawing)))
 
 (define list-rx #px#"(?s:<((?:[^:<> /]+:)?mergeCells)(?:\\s[^>]*)?(?:(?<=/)>|>.*?</\\1>))")
 (define (tail-with-merges tail prefix gone? more)

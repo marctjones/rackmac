@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -70,7 +70,7 @@
   (define before (state-of w))
   (define step (cons name change))
   (define after (stepped w before step))
-  (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet move-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
+  (define tabs (if (memq (car change) '(add-sheet rename-sheet delete-sheet move-sheet copy-sheet)) (map tab-name (filter tab-shown? (book-file-tabs (book-of w after)))) (workbook-tabs w)))
   (define now (struct-copy workbook w [steps (cons step (workbook-steps w))] [tabs tabs]))
   (keep-state! now after)
   now)
@@ -83,6 +83,7 @@
     [(add-sheet) (check-sheets w st) (sheet-added w st (caddr step))]
     [(rename-sheet) (sheet-named-again w st (car step) (caddr step))]
     [(delete-sheet) (sheet-deleted w st (car step))]
+    [(copy-sheet) (sheet-copied w st (car step) (caddr step))]
     [(move-sheet) (sheet-moved w st (car step) (caddr step))]
     [else (sheet-changed w st step)]))
 (define (sheet-changed w st step)
@@ -147,6 +148,7 @@
     [(hide-columns) (with-columns-hidden st i (cadr change))]
     [(show-hidden) (all-shown w st i)]
     [(freeze) (rows-frozen st i (cadr change))]
+    [(comment) (apply comment-added w st i (cdr change))]
     [(delete-comment) (comment-deleted w st i (cadr change) (caddr change))]
     [(delete-chart) (chart-deleted w st i (cadr change))]
     [else (moved-about w st i change)]))
@@ -467,6 +469,47 @@
   (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [head now]))]
                [contents (with-sheet (state-contents st) i (struct-copy sheet s [frozen-rows count]))] [shown #f]))
 
+;; A cell without a comment gets a note, and one that has some an answer: in its thread, and in the note.
+(define (comment-added w st i row column author text when)
+  (define b (book-of w st))
+  (define file (book-file-file b))
+  (define path (tab-path (list-ref (book-file-tabs b) i)))
+  (define relations (office-relations file path))
+  (define (part name) (office-part file name max-large))
+  (define (no-room) (refuse "This file has no room for a comment."))
+  (define (named type) (for/first ([r (in-hash-values relations)] #:when (string=? (car r) type)) (cdr r)))
+  (define here (filter (lambda (c) (and (= (comment-row c) row) (= (comment-column c) column))) (read-comments file path (book-file-path b))))
+  (define notes (named "comments"))
+  (define old (and notes (part notes)))
+  (define (free pattern) (for/first ([n (in-naturals 1)] #:unless (part (format pattern n))) (format pattern n)))
+  (cond
+    [(pair? here)
+     (define threads (named "threadedComment"))
+     (define people (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "person")) (cdr r)))
+     (define-values (people-now person) (if (and people (part people)) (people-with (part people) author) (values #f "")))
+     (define answered (and threads people-now (part threads) (thread-with (part threads) row column person when text)))
+     (define with-note (if old (put (state-parts st) notes (comments-answered old row column (if answered "Reply" author) text)) (state-parts st)))
+     (unless (or old answered) (no-room))
+     (struct-copy state st [shown #f] [parts (if answered (put (put with-note threads answered) people people-now) with-note)])]
+    [else
+     (define sx (hash-ref (state-xml st) i))
+     (define legacy (let ([m (regexp-match #px#"<(?:[^:<> /]+:)?legacyDrawing\\s[^>]*?:id=[\"']([^\"']*)[\"']" (sheet-xml-tail sx))]) (and m (hash-ref relations (bytes->string/utf-8 (cadr m) #\?) #f))))
+     (define boxes-path (or (and legacy (part (cdr legacy)) (cdr legacy)) (free "xl/drawings/vmlDrawing~a.vml")))
+     (define notes-path (if old notes (free "xl/comments~a.xml")))
+     (define links (links-of path))
+     (define-values (links-1 _id) (if old (values (part links) #f) (one-more-link (part links) (link-type "comments") notes-path)))
+     (define-values (links-2 id) (if legacy (values links-1 #f) (one-more-link links-1 (link-type "vmlDrawing") boxes-path)))
+     (define types (or (part "[Content_Types].xml") (no-room)))
+     (define types-1 (if old types (or (typed types notes-path #"spreadsheetml.comments+xml") (no-room))))
+     (define types-2 (if legacy types-1 (or (typed types-1 boxes-path #"vmlDrawing") (no-room))))
+     (define parts
+       (for/fold ([all (state-parts st)])
+                 ([p (list (cons notes-path (comments-with (or old empty-comments) row column author text)) (cons boxes-path (boxes-with (or (and legacy (part boxes-path)) empty-boxes) row column i))
+                           (cons "[Content_Types].xml" types-2))])
+         (put all (car p) (cdr p))))
+     (struct-copy state st [shown #f] [parts (if links-2 (put parts links links-2) parts)]
+                  [xml (if legacy (state-xml st) (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail (tail-with-boxes (sheet-xml-tail sx) (sheet-xml-prefix sx) id)])))])]))
+
 (define (comment-deleted w st i row column)
   (define b (book-of w st))
   (define file (book-file-file b))
@@ -776,11 +819,6 @@
   (define b (open-book (workbook-file w) parts))
   (state parts (read-contents b) (hasheqv) #f))
 (define (tab-place b name) (or (index-where (book-file-tabs b) (lambda (t) (and (tab-shown? t) (string=? (tab-name t) name)))) (refuse "This sheet is not in the file.")))
-(define sheet-tag #px#"(?s:<(?:[^:<> /]+:)?sheet\\s[^>]*?(?:/>|>\\s*</(?:[^:<> /]+:)?sheet>))")
-;; The workbook's own part with another element, given the old one, for the so many-th sheet.
-(define (with-tab bs n change)
-  (define at (list-ref (regexp-match-positions* sheet-tag bs) n))
-  (bytes-append (subbytes bs 0 (car at)) (change (subbytes bs (car at) (cdr at))) (subbytes bs (cdr at))))
 (define (names-sheets? name) (regexp-match? #rx"[.]xml$" (part-key name)))
 
 (define (sheet-named-again w st old new)
@@ -797,6 +835,16 @@
   (define book-bytes (office-part (book-file-file (open-book (workbook-file w) renamed)) (book-file-path b) max-large))
   (define (with-name element) (regexp-replace #px#"(\\sname=)(?:\"[^\"]*\"|'[^']*')" element (lambda (_all before) (bytes-append before #"\"" (utf-8 (escaped new)) #"\""))))
   (read-again w (put renamed (book-file-path b) (with-tab book-bytes n with-name))))
+
+;; Next to the one that it is a copy of.
+(define (sheet-copied w st name new)
+  (check-sheets w st)
+  (define parts (parts-with-sheets w st))
+  (define b (open-book (workbook-file w) parts))
+  (check-sheet-name new (map tab-name (book-file-tabs b)))
+  (define with-copy (parts-with-copy (workbook-file w) parts (tab-place b name) new))
+  (when (string? with-copy) (refuse with-copy))
+  (read-again w with-copy))
 
 ;; Its place among the others: names that are one sheet's alone, and the sheet that shows first, count the sheets.
 (define (sheet-moved w st name by)
@@ -849,23 +897,7 @@
 ;; ---- charts -----------------------------------------------------------------------------------------
 
 (define utf-8 string->bytes/utf-8)
-;; A part with one more element at the end of the list of this name, or #f without such a list. element: given the prefix of the list's name.
-(define (with-last-element bs name element)
-  (define m (regexp-match-positions (byte-pregexp (bytes-append #"</((?:[^:<> /]+:)?)" name #"\\s*>")) bs))
-  (and m (bytes-append (subbytes bs 0 (caar m)) (element (subbytes bs (caadr m) (cdadr m))) (subbytes bs (caar m)))))
-
 (define (no-room) (refuse "This sheet has no room for a chart."))
-(define relations-type #"http://schemas.openxmlformats.org/package/2006/relationships")
-;; The bytes of a part's relationships with one more, and its id. type: chart, or drawing. target: from the package's root.
-(define (one-more-link bs type target)
-  (define now (or bs (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"" relations-type #"\"></Relationships>")))
-  (define open (regexp-replace #px#"<((?:[^:<> /]+:)?Relationships)((?:\\s[^>]*)?)/>\\s*$" now #"<\\1\\2></\\1>"))      ; one that is empty
-  (define id (for/first ([n (in-naturals 1)] #:unless (regexp-match? (byte-regexp (bytes-append #"[\"']rId" (utf-8 (number->string n)) #"[\"']")) open)) (utf-8 (format "rId~a" n))))
-  (values (or (with-last-element open #"Relationships"
-                (lambda (p) (bytes-append #"<" p #"Relationship Id=\"" id #"\" Type=\"" (utf-8 relationships-type) #"/" type #"\" Target=\"/" (utf-8 target) #"\"/>")))
-              (no-room))
-          id))
-
 (define (chart-added w st i kind heading rows words columns)
   (define b (book-of w st))
   (define file (book-file-file b))
@@ -894,21 +926,19 @@
   (define old-drawing (for/first ([r (in-hash-values (office-relations file (tab-path its)))] #:when (string=? (car r) "drawing")) (cdr r)))
   (define drawing-path (or old-drawing (free "xl/drawings/drawing~a.xml")))
   (define drawing (if old-drawing (or (part old-drawing) (no-room)) empty-drawing))
-  (define-values (drawing-links chart-id) (one-more-link (and old-drawing (part (links-of drawing-path))) #"chart" chart-path))
+  (define-values (drawing-links chart-id) (one-more-link (and old-drawing (part (links-of drawing-path))) (link-type "chart") chart-path))
   ;; at the right of the cells, below what is there already
   (define placed (or (drawing-with-chart drawing chart-id (max (drawing-end drawing) (or heading (car rows))) (add1 (sheet-columns s))) (no-room)))
-  (define (typed bs name type)
-    (or (with-last-element bs #"Types" (lambda (p) (bytes-append #"<" p #"Override PartName=\"/" (utf-8 name) #"\" ContentType=\"application/vnd.openxmlformats-officedocument." type #"+xml\"/>"))) (no-room)))
-  (define types (typed (or (part "[Content_Types].xml") (no-room)) chart-path #"drawingml.chart"))
+  (define types (or (typed (or (part "[Content_Types].xml") (no-room)) chart-path #"drawingml.chart+xml") (no-room)))
   (define with-chart (put (put (put (state-parts st) chart-path chart) drawing-path placed) (links-of drawing-path) drawing-links))
   (cond
     [old-drawing (struct-copy state st [parts (put with-chart "[Content_Types].xml" types)] [shown #f])]
     [else
      (define links (links-of (tab-path its)))
-     (define-values (sheet-links drawing-id) (one-more-link (part links) #"drawing" drawing-path))
+     (define-values (sheet-links drawing-id) (one-more-link (part links) (link-type "drawing") drawing-path))
      (define sx (hash-ref (state-xml st) i))
      (struct-copy state st
-                  [parts (put (put with-chart "[Content_Types].xml" (typed types drawing-path #"drawing")) links sheet-links)]
+                  [parts (put (put with-chart "[Content_Types].xml" (or (typed types drawing-path #"drawing+xml") (no-room))) links sheet-links)]
                   [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail (tail-with-drawing (sheet-xml-tail sx) (sheet-xml-prefix sx) drawing-id)]))]
                   [shown #f])]))
 
