@@ -57,6 +57,35 @@
   (check-equal? gone '("the tracked changes, which are accepted" "1 comment" "the names of A. Doe, B. Poe, J. Roe" "the author, the company and other properties" "where its template is kept"))
   (check-equal? left '("the title \u201CSettlement\u201D" "1 property that another program put in, such as DocID")))
 
+(test-case "all changes are answered, also in a content control that begins with a mark, and a control that was put in or taken out"
+  (define (control marks inside) (string-append "<w:sdt><w:sdtPr/><w:sdtContent>" marks inside "</w:sdtContent></w:sdt>"))
+  (define (pair kind id) (values (format "<w:customXml~aRangeStart w:id=\"~a\" w:author=\"Roe\"/>" kind id) (format "<w:customXml~aRangeEnd w:id=\"~a\"/>" kind id)))
+  (define (paragraph kind word) (format "<w:p><w:~a w:id=\"90\" w:author=\"Roe\"><w:r><w:~a>~a</w:~a></w:r></w:~a><w:r><w:t>kept</w:t></w:r></w:p>"
+                                        kind (if (equal? kind "ins") "t" "delText") word (if (equal? kind "ins") "t" "delText") kind))
+  (define-values (in in-end) (pair "Ins" 1))
+  (define-values (out out-end) (pair "Del" 2))
+  (define d
+    (fresh (string-append in (control in-end (paragraph "ins" "New")) out (control out-end (paragraph "del" "Old"))
+                          "<w:p><w:hyperlink w:anchor=\"LinkSecret\"><w:bookmarkStart w:id=\"7\" w:name=\"m\"/><w:del w:id=\"91\" w:author=\"Roe\"><w:r><w:delText>link</w:delText></w:r></w:del></w:hyperlink>"
+                          "<w:bookmarkEnd w:id=\"7\"/><w:del w:id=\"92\" w:author=\"Roe\"><w:bookmarkStart w:id=\"8\" w:name=\"n\"/></w:del><w:r><w:t>end</w:t></w:r><w:bookmarkEnd w:id=\"8\"/></w:p>")))
+  (check-true (changes-in? d))
+  (for ([answer '(accept reject)] [text '("Newkept\nkept\nend\n" "kept\nOldkept\nlinkend\n")] [controls '(1 1)] [link? '(#f #t)])
+    (define new (open-docx (docx->bytes (with-all-answered d answer))))
+    (define body (part new "word/document.xml"))
+    (check-false (changes-in? new))
+    (check-false (regexp-match? #rx"Roe|customXml" body))
+    (check-equal? (string-append* (regexp-match* #rx"<w:t[^>]*>([^<]*)|</w:p>" body #:match-select (lambda (m) (or (cadr m) "\n")))) text)
+    (check-equal? (length (regexp-match* #rx"<w:sdt>" body)) controls)
+    (check-equal? (regexp-match? #rx"LinkSecret" body) link?)
+    (check-equal? (length (regexp-match* #rx"<w:bookmark(Start|End)" body)) 4 (format "~a" answer))))
+
+(test-case "a comment on words whose deletion is accepted goes with them"
+  (define d
+    (fresh (string-append "<w:p><w:r><w:t>Pay</w:t></w:r><w:commentRangeStart w:id=\"0\"/><w:del w:id=\"5\" w:author=\"Roe\"><w:r><w:delText> soon</w:delText></w:r><w:r><w:commentReference w:id=\"0\"/></w:r></w:del>"
+                          "<w:commentRangeEnd w:id=\"0\"/></w:p>")))
+  (check-false (regexp-match? #rx"Too vague|commentR" (all-of (open-docx (docx->bytes (with-all-answered d 'accept))))))
+  (check-true (regexp-match? #rx"Too vague" (all-of (open-docx (docx->bytes (with-all-answered d 'reject)))))))
+
 (test-case "changes that are kept have no names, and comments only stay when they are asked for"
   (define-values (d gone-of-kept left) (sent (fresh) #:changes 'keep))
   (check-equal? (length (list-revisions (docx-body d))) 1)

@@ -84,12 +84,24 @@
         (define inner (resolve-inlines (rev-kids i) decide))
         (define inserted? (memq (rev-kind i) '(ins moveTo)))
         (case (decide (rev-kind i) (rev-attrs i))
-          [(accept) (if inserted? inner '())]
-          [(reject) (if inserted? '() (map unwrap-deleted inner))]
+          [(accept) (if inserted? inner (marks-in inner))]
+          [(reject) (if inserted? (marks-in inner) (map unwrap-deleted inner))]
           [else (list (struct-copy rev i [kids inner]))])]
-       [(wrap? i) (list (struct-copy wrap i [kids (resolve-inlines (wrap-kids i) decide)]))]
+       ;; a link or a field whose words all went goes too, with its address; what only marks a place stays
+       [(wrap? i)
+        (define inner (resolve-inlines (wrap-kids i) decide))
+        (cond [(and (andmap marker-only? inner) (not (andmap marker-only? (wrap-kids i)))) (filter x? inner)]
+              [else (list (struct-copy wrap i [kids inner]))])]
        [(resolved-range-marker? i) '()]
        [else (list i)]))))
+
+;; What marks a place and is half of a pair, whose other half can stand elsewhere: it stays when the words round it go.
+(define (marks-in kids)
+  (append* (for/list ([i (in-list kids)])
+             (cond [(rev? i) (marks-in (rev-kids i))]
+                   [(wrap? i) (marks-in (wrap-kids i))]
+                   [(and (x? i) (memq (x-name i) '(w:bookmarkStart w:bookmarkEnd w:commentRangeStart w:commentRangeEnd w:permStart w:permEnd))) (list i)]
+                   [else '()]))))
 
 ;; The w:ids of move ranges whose move this resolution resolves (set by resolve-revisions).
 (define resolved-move-ranges (make-parameter (hash)))
@@ -292,6 +304,30 @@
 
 ;; The whole document: the body, and every other place that holds paragraphs, by what it is and not by the name of its part: headers, footers, notes, comments,
 ;; text boxes, which are deep in a drawing, and content controls. -> (values docx skipped)
+;; A content control that was itself put in or taken out has a pair of marks round its beginning and one round its end, whose ends name no author. Taking away
+;; the control leaves what is in it.
+(define control-marks
+  '((w:customXmlInsRangeStart . ins) (w:customXmlMoveToRangeStart . moveTo) (w:customXmlDelRangeStart . del) (w:customXmlMoveFromRangeStart . moveFrom)))
+(define control-mark-ends '(w:customXmlInsRangeEnd w:customXmlMoveToRangeEnd w:customXmlDelRangeEnd w:customXmlMoveFromRangeEnd))
+(define (with-controls-answered root decide)
+  (define answers (make-hash))   ; id -> whether the control goes
+  (let look ([e root])
+    (define kind (assq (x-name e) control-marks))
+    (when kind
+      (define answer (decide (cdr kind) (x-attrs e)))
+      (when answer (hash-set! answers (x-attr e 'w:id) (eq? (eq? answer 'accept) (and (memq (cdr kind) '(del moveFrom)) #t)))))
+    (for ([k (in-list (x-kids e))] #:when (x? k)) (look k)))
+  (define (answered? k) (and (x? k) (or (assq (x-name k) control-marks) (memq (x-name k) control-mark-ends)) (hash-has-key? answers (x-attr k 'w:id))))
+  (define (inside e)
+    (define-values (kids _goes?)
+      (for/fold ([out '()] [goes? #f] #:result (values (reverse out) goes?)) ([k (in-list (x-kids e))])
+        (cond [(answered? k) (values out (and (assq (x-name k) control-marks) (hash-ref answers (x-attr k 'w:id))))]
+              [(not (x? k)) (values (cons k out) goes?)]
+              [(and goes? (eq? (x-name k) 'w:sdt)) (values (append (reverse (let ([content (x-kid (inside k) 'w:sdtContent)]) (if content (x-kids content) '()))) out) #f)]
+              [else (values (cons (inside k) out) #f)])))
+    (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids])))
+  (if (hash-empty? answers) root (inside root)))
+
 (define story-containers '(w:hdr w:ftr w:footnote w:endnote w:comment w:txbxContent w:docPartBody))
 (define (resolve-docx d decide)
   (define skipped 0)
@@ -299,9 +335,10 @@
     (define-values (r n) (resolve-revisions (x->blocks kids) decide))
     (set! skipped (+ skipped n))
     (blocks->x r))
-  ;; A content control has what stands where it does: paragraphs, or a part of one, or rows or cells of a table.
+  ;; A content control has what stands where it does: paragraphs, or a part of one, or rows or cells of a table. Marks can stand before it.
   (define (resolved-content kids)
-    (define first-one (findf x? kids))
+    (define (one-of . names) (findf (lambda (k) (and (x? k) (memq (x-name k) names))) kids))
+    (define first-one (or (one-of 'w:p 'w:tbl) (one-of 'w:tr) (one-of 'w:tc) (findf x? kids)))
     (define (inside outer) (append-map x-kids (filter x? (resolved (list (outer kids))))))
     (define (element name) (lambda (kids) (x name '() kids)))
     (case (and first-one (x-name first-one))
@@ -320,7 +357,7 @@
   (define with-all
     (for*/fold ([to p]) ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.]xml$" name)
                          [xd (in-value (with-handlers ([exn:fail:user? (lambda (_e) #f)]) (package-xdoc p name)))] #:when xd)   ; another program's may not be readable
-      (define root (with-stories (xdoc-root xd)))
+      (define root (with-stories (with-controls-answered (xdoc-root xd) decide)))
       (if (eq? root (xdoc-root xd)) to (package-set to name (struct-copy xdoc xd [root root])))))
   (define new (if (eq? with-all p) d (open-docx with-all)))
   (define-values (body n) (resolve-revisions (docx-body new) decide))

@@ -675,6 +675,33 @@
   (check-equal? (length (regexp-match* #rx"FootnoteReference" xml)) 1)
   (close-all!))
 
+(test-case "Accept All and Reject All leave nothing tracked in any part of the file, and Undo brings all of it back"
+  (define (part-of name part) (bytes->string/utf-8 (package-ref (docx-pkg (open-docx (file->bytes (file name)))) part)))
+  (for ([answer '(wordprocessor-accept-all wordprocessor-reject-all)] [header '("Final draft" "Final ")] [words '("One new\n" "One old\n")])
+    (define view
+      (opened "whole.docx"
+              (docx-bytes "<w:p><w:r><w:t xml:space=\"preserve\">One </w:t></w:r><w:del w:id=\"1\" w:author=\"Roe\"><w:r><w:delText>old</w:delText></w:r></w:del><w:ins w:id=\"2\" w:author=\"Roe\"><w:r><w:t>new</w:t></w:r></w:ins><w:del w:id=\"3\" w:author=\"Roe\"><w:r><w:lastRenderedPageBreak/></w:r></w:del></w:p><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId14\"/></w:sectPr>"
+                          #:parts (list (cons "word/header1.xml" (string-append "<?xml version=\"1.0\"?><w:hdr " wml-namespaces "><w:p><w:r><w:t xml:space=\"preserve\">Final </w:t></w:r><w:ins w:id=\"4\" w:author=\"Roe\"><w:r><w:t>draft</w:t></w:r></w:ins></w:p></w:hdr>"))))))
+    (define before (text-in view))
+    (command! view 0 0 answer)
+    (check-equal? (text-in view) words)
+    (save-and-check! view "whole.docx")
+    (check-false (regexp-match? #rx"Roe" (part-of "whole.docx" "word/document.xml")))
+    (check-equal? (string-append* (regexp-match* #rx"<w:t[^>]*>([^<]*)" (part-of "whole.docx" "word/header1.xml") #:match-select cadr)) header)
+    (check-exn #rx"no tracked changes" (lambda () (run! view answer)))
+    (run! view 'undo)
+    (check-equal? (text-in view) before)
+    (save-and-check! view "whole.docx")
+    (check-true (regexp-match? #rx"Roe" (part-of "whole.docx" "word/header1.xml")))
+    (close-all!)))
+
+(test-case "a link that gets another address keeps its look"
+  (define view (opened "style.docx" (docx-bytes "<w:p><w:hyperlink w:anchor=\"there\"><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/><w:b/></w:rPr><w:t>Link</w:t></w:r></w:hyperlink></w:p>")))
+  (command-on! view "Link" 'wordprocessor-link "https://example.org/new")
+  (save-and-check! view "style.docx")
+  (check-true (string-contains? (bytes->string/utf-8 (package-ref (docx-pkg (open-docx (file->bytes (file "style.docx")))) "word/document.xml")) "<w:rPr><w:rStyle w:val=\"Hyperlink\"/><w:b/></w:rPr>"))
+  (close-all!))
+
 (test-case "footnotes are put in, changed and deleted"
   (define view (opened "notes.docx" memo))
   (define (note-after! words said) (define-values (_from to) (place view words)) (command! view to to 'wordprocessor-footnote said))

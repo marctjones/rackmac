@@ -4,7 +4,7 @@
 ;; of this works, and which goes back into it (docs/OPEN-DOCUMENT.md, section 5).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-places.rkt"
-         "../rackmac-odf/main.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt")
+         "../rackmac-odf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (provide
@@ -52,6 +52,10 @@
   [contents-removed (-> bytes? (or/c string? bytes?))]
   ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
   [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
+  ;; All of them, in headers, notes and wherever else they are, and whether any is left in the file.
+  ;; Takes what write-docx takes, and gives the new file and whether any change is left in it, or why not in words for the person.
+  [all-changes-answered (-> bytes? string? list? boolean? (or/c string? (list/c bytes? boolean?)))]
+  [say-changes-left! (-> any)]             ; that some could not be answered, in the line of messages
   ;; Pages, breaks, headers and footers (rackmac-docx/sections.rkt and headers.rkt). Sections are counted from 0.
   [pages-changed (-> bytes? (listof section/c) (-> page? page?) (or/c string? bytes?))]
   [section-break-added (-> bytes? exact-nonnegative-integer? symbol? (or/c string? bytes?))]
@@ -177,6 +181,17 @@
     new))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
+;; As the kernel, since the whole of a long document is written and read for it, and that can take longer than a part has. Stop ends it.
+(define all-changes-answered
+  (kernels-own
+   (lambda (file text settings accept?)
+     (define bytes (write-docx file text settings))
+     (define new
+       (cond [(string? bytes) bytes]
+             [(changes-in? (open-docx bytes)) (remade bytes (lambda (d) (with-all-answered d (if accept? 'accept 'reject))))]
+             [else "There are no tracked changes in this document."]))
+     (if (string? new) new (list new (changes-in? (open-docx new)))))))
+(define (say-changes-left!) (say-what-is-left! "Some tracked changes are left that Rackmac cannot answer, such as of single cells in a table. The others are answered."))
 (define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))
 (define (note-changed bytes at words) (remade bytes (lambda (d) (with-note-changed d at words))))
 (define (contents-added bytes at) (remade bytes (lambda (d) (with-contents d at))))

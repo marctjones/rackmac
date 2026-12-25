@@ -165,6 +165,9 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - **Letters that run from the right have properties of their own** for bold, italic, size and font (`w:bCs`, `w:iCs`, `w:szCs`, `w:cs`). Those count where a run has `w:rtl` or `w:cs`. Bold and italic are written
   both ways, as Word does.
 - **What is typed beside the mark of a note** looks like the words there, and not raised and small like the mark (`typing.rkt`, and `deep-last-run` in `ops.rkt`).
+- **Accept All and Reject All are done to the file** and not to the text (`with-all-answered` in `scrub.rkt`, which Prepare to Send uses too): changes also stand in headers, footers, notes, text boxes and content
+  controls, and round things that show no words, such as a page break. After it nothing tracked is left in any part, or the person is told: single cells of a table stay as they are. A link, a comment and a field
+  whose words go take their address or words along, and the halves of bookmarks stay.
 - Ten documents that Word saved (Apache POI's test files) were each changed in some 150 ways, one at a time, through the commands without a window, and every saved file compared with its original by a program that shares
   nothing with this library (2026-12-25).
 - The menu Layout: page breaks, section breaks, paper, margins, upright or on its side, headers and footers, page numbers in the footer, another first page, and a

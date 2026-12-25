@@ -100,10 +100,13 @@
     (define after (findf (lambda (p) (= (first p) to)) pieces))
     (if (or before after) (grow (if before (first before) from) (if after (second after) to)) (cons from to))))
 
+;; All are answered in the file, since the text does not have them all: some are in headers, footers, notes and text boxes, or on what shows no words.
 (define ((all accept? label) ctx)
   (define document (context-value ctx))
-  (when (null? (changes-in document 0 (size document))) (error "There are no tracked changes in this document."))
-  (answer! ctx label 0 (size document) accept?))
+  (unforced! document)
+  (define-values (new left?) (all-answered document accept?))
+  (put-in-place! ctx label new)
+  (when left? (say-changes-left!)))
 
 ;; What is changed inside a field, such as the number that a reference shows, is answered in the file, since no part of a field can be changed in the text.
 (define (answer! ctx label from to accept? [what 'all])
