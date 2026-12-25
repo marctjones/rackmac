@@ -32,13 +32,17 @@
 (define (streams-of bs)
   (define c (open-compound bs))
   (when (string? c) (refuse c))
-  (define (stream name) (let ([n (node-at c (list name))]) (and n (read-stream c n))))
+  ;; A file for PowerPoint 95 and 97 alike has the presentation twice, and that of 97 in a storage of its own.
+  (define both '("PP97_DUALSTORAGE"))
+  (define both? (and (node-at c both) #t))
+  (define (stream name) (let ([n (node-at c (if both? (append both (list name)) (list name)))]) (and n (read-stream c n))))
   (when (or (node-at c '("EncryptedPackage")) (node-at c '("EncryptedSummary"))) (refuse password))
   (define user (stream "Current User"))
   (when (and user (>= (bytes-length user) 16) (= (u32 user 12) #xF3D1C4DF)) (refuse password))
   (define document (stream "PowerPoint Document"))
-  (unless document
-    (refuse (if (or (node-at c '("PP40")) (node-at c '("PP97_DUALSTORAGE"))) "This file is from a PowerPoint before PowerPoint 97. Rackmac cannot read it."
+  (define older? (or (node-at c '("PP40")) (and (not both?) (node-at c '("PersistentStorage Directory")))))
+  (unless (and document (not older?))
+    (refuse (if older? "This file is from a PowerPoint before PowerPoint 97. Rackmac cannot read it."
                 "This is not a PowerPoint file, though it may be another Office file.")))
   (list document (or (stream "Pictures") #"") (and user (>= (bytes-length user) 20) (u32 user 16))))
 

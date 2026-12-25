@@ -124,7 +124,8 @@
 (define (plain-name? s) (and (regexp-match? #px"^(?:\\p{L}|_)(?:\\p{L}|\\p{N}|[_.])*$" s) (not (regexp-match? #px"^(?i:[a-z]{1,3}[0-9]+|r[0-9]*c?[0-9]*|c[0-9]*)$" s))))
 (define (sheet-prefix s [plain? (plain-name? s)]) (if plain? (string-append s "!") (string-append "'" (string-replace s "'" "''") "'!")))
 
-;; The texts of all cells. They are too long for one record, and where one goes on in the next, it says again how its letters are kept.
+;; The texts of all cells. They are too long for one record, and where one goes on in the next, it says again how its letters are kept. A file that says it has
+;; more of them than it has gives those that are there.
 (define (read-texts bs at long)
   (define ends (let loop ([i (+ at long)] [ends (list (cons at (+ at long)))])
                  (define-values (id from its) (if (< i (bytes-length bs)) (record-at bs i) (values 0 0 0)))
@@ -160,7 +161,7 @@
            (loop (- left here) wide? (cons (if wide? (utf-16->string bs from i) (bytes->string/latin-1 bs #f from i)) parts))])))
     (skip! (+ (* 4 runs) extra))
     (string->immutable-string (if (and (pair? parts) (null? (cdr parts))) (car parts) (string-append* parts))))
-  (for/vector ([_ (in-range (min count (quotient (- (bytes-length bs) at) 3)))]) (text!)))
+  (for/vector ([_ (in-range (min count (quotient (- (bytes-length bs) at) 3)))] #:break (and (= i end) (null? others))) (text!)))
 
 ;; ---- looks ----------------------------------------------------------------------------------------------
 
@@ -176,7 +177,7 @@
   (define (color n) (and (< n 64) (vector-ref palette n)))
   (define usual-size (if (> (vector-length fonts) 0) (max 1 (font-size (vector-ref fonts 0))) 10))
   (define parsed (make-hasheqv))
-  (define (format-of n) (hash-ref! parsed n (lambda () (let ([code (hash-ref formats n (lambda () (built-in-format n)))]) (if (string-ci=? code "General") general-format (parse-number-format code))))))
+  (define (format-of n) (hash-ref! parsed n (lambda () (let ([code (hash-ref formats n (lambda () (built-in-format n)))]) (if (member (string-downcase code) '("" "general")) general-format (parse-number-format code))))))
   (define all
     (for/list ([x (in-list styles)])
       (define f (let* ([n (u16 x 0)] [n (if (> n 4) (sub1 n) n)]) (and (< n (vector-length fonts)) (vector-ref fonts n))))       ; no font has the number 4
@@ -259,7 +260,7 @@
                 [else depth]))
         (when (= depth 1)
           (case id
-            [(#xFD) (when (more? 10) (let ([n (u32 bs (+ at 6))]) (put! (u16 bs at) (u16 bs (+ at 2)) (u16 bs (+ at 4)) (and (< n (vector-length texts)) (let ([s (vector-ref texts n)]) (and (not (string=? s "")) s))) #f)))]
+            [(#xFD) (when (more? 10) (let ([n (u32 bs (+ at 6))]) (unless (< n (vector-length texts)) (note! "Some texts are missing from the file. Their cells are shown empty.")) (put! (u16 bs at) (u16 bs (+ at 2)) (u16 bs (+ at 4)) (and (< n (vector-length texts)) (let ([s (vector-ref texts n)]) (and (not (string=? s "")) s))) #f)))]
             [(#x203) (when (more? 14) (put! (u16 bs at) (u16 bs (+ at 2)) (u16 bs (+ at 4)) (number-at bs (+ at 6)) #f))]
             [(#x27E) (when (more? 10) (put! (u16 bs at) (u16 bs (+ at 2)) (u16 bs (+ at 4)) (short-number (u32 bs (+ at 6))) #f))]
             [(#xBD) (for ([k (in-range (quotient (- long 6) 6))]) (put! (u16 bs at) (+ k (u16 bs (+ at 2))) (u16 bs (+ at 4 (* 6 k))) (short-number (u32 bs (+ at 6 (* 6 k)))) #f))]
@@ -314,8 +315,7 @@
   (define lines
     (for/vector ([row (in-list (sort (hash-keys rows) <))])
       (define its (reverse (hash-ref rows row)))
-      (line row (list->vector (if (for/and ([a (in-list its)] [b (in-list (cdr its))]) (< (cell-column a) (cell-column b))) its
-                                  (remove-duplicates (sort its < #:key cell-column) #:key cell-column))))))
+      (line row (list->vector (if (for/and ([a (in-list its)] [b (in-list (cdr its))]) (< (cell-column a) (cell-column b))) its (one-each its))))))
   (define merges (apart merged))
   (define row-count (max (if (zero? (vector-length lines)) 0 (add1 (line-row (vector-ref lines (sub1 (vector-length lines))))))
                          (for/fold ([n 0]) ([m (in-list merges)]) (max n (add1 (merge-bottom m))))))
@@ -331,6 +331,10 @@
            #:merges (make-merges merges) #:date1904? (globals-date1904? g)
            #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
   (values (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now) count))
+;; Some programs write an empty cell with its look and then the cell itself: of those in one place the last that has something in it counts. In: the oldest first.
+(define (one-each cells)
+  (define-values (full empty) (partition (lambda (c) (or (cell-value c) (cell-formula c))) (reverse cells)))
+  (remove-duplicates (sort (append full empty) < #:key cell-column) #:key cell-column))
 ;; Ranges that overlap, which only a damaged file has: the one that begins higher stays.
 (define (apart all)
   (define taken (make-vector last-column -1))       ; column -> the last row that a merged range has there

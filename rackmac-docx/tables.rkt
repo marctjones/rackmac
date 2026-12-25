@@ -42,7 +42,7 @@
   (define all (filter wanted-id (wanted-tables t)))
   (define-values (new old) (partition (lambda (w) (eq? (wanted-id w) 'new)) all))
   (define by-id (for/hasheqv ([w (in-list old)]) (values (wanted-id w) w)))
-  (define numbers (numbered-tables (docx-body d)))
+  (define numbers (numbered-tables d))
   (define body
     (append* (for/list ([b (in-list (docx-body d))])
                (define number (hash-ref numbers b #f))

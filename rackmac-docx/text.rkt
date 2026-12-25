@@ -251,10 +251,15 @@
 (define (table-columns widths placed-rows)
   (for*/fold ([n (max 1 (min max-columns (length widths)))]) ([cells (in-list placed-rows)] [c (in-list cells)])
     (max n (+ (placed-column c) (placed-span c)))))
-;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control.
-(define (numbered-tables blocks)
+;; Whether the document is signed or restricted, so that nothing in it can be changed.
+(define (guarded? d)
+  (define its (docx-protection d))
+  (or (protection-signed? its) (protection-enforced? its)))
+;; The tables of the body whose rows and columns can be changed -> their numbers: those with nothing in a content control, and none where the document is
+;; guarded. Its text says no numbers for the others, so whoever compares the two asks here.
+(define (numbered-tables d)
   (define (plain? kids) (not (ormap contents kids)))
-  (for/hasheq ([t (in-list (filter tbl? blocks))] [i (in-naturals)]
+  (for/hasheq ([t (in-list (if (guarded? d) '() (filter tbl? (docx-body d))))] [i (in-naturals)]
                #:when (and (plain? (tbl-kids t)) (for/and ([r (in-list (tbl-kids t))] #:when (row? r)) (plain? (row-kids r)))))
     (values t i)))
 (define (cell-at cells column) (findf (lambda (c) (= (placed-column c) column)) cells))
@@ -297,8 +302,6 @@
 ;; next?: whether to say 'word-next. Not of a paragraph that is itself read for it.
 (define (read-text d next?)
   (define f (docx-formatting d))
-  (define guarded (docx-protection d))
-  (define guarded? (or (protection-signed? guarded) (protection-enforced? guarded)))
   ;; the last paragraph of a section -> how the next one begins, which that one says itself
   (define section-ends
     (let ([ends (filter (lambda (p) (and (para-ppr p) (x-kid (para-ppr p) 'w:sectPr))) (all-paragraphs (docx-body d)))])
@@ -307,9 +310,9 @@
                                                                (list (for/last ([b (in-list (docx-body d))] #:when (and (x? b) (eq? (x-name b) 'w:sectPr))) b)))))])
         (define type (and next (x-kid next 'w:type)))
         (values p (case (and type (x-attr type 'w:val)) [("continuous") 'continuous] [("evenPage") 'even-page] [("oddPage") 'odd-page] [("nextColumn") 'column] [else 'next-page])))))
-  (define table-numbers (if guarded? (hasheq) (numbered-tables (docx-body d))))
+  (define table-numbers (numbered-tables d))
   (define own
-    (if guarded?
+    (if (guarded? d)
         (hasheq)
         (for/hasheq ([p (in-list (own-paragraphs (docx-body d)))]) (values p #t))))
   (define b (make-builder))

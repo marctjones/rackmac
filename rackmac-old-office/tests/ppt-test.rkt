@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Old PowerPoint files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" (only-in "../../rackmac-compound/main.rkt" write-compound) "../../rackmac-flow/main.rkt"
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
          "../../rackmac-slides/main.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
 
 (define-runtime-path here "files")
@@ -140,6 +140,13 @@
   (check-equal? (map flow-loss-what (slides-view-losses v)) '(picture)))
 
 ;; ---- what cannot be opened --------------------------------------------------------------------------
+
+(test-case "a file for PowerPoint 95 and 97 alike opens as that of 97, and one for 95 alone says so"
+  (define c (open-compound (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "Hello")))))))
+  (define streams (for/list ([n (in-list (streams-in (compound-root c)))]) (cons (stream-name n) (read-stream c n))))
+  (define older '(("PowerPoint Document" . #"of another kind") ("Current User" . #"old") ("PersistentStorage Directory" . #"abc")))
+  (check-equal? (map words (only-frames (write-compound (cons (cons "PP97_DUALSTORAGE" streams) older)))) '("Hello"))
+  (check-exn #rx"before PowerPoint 97" (lambda () (check-ppt (write-compound older)))))
 
 (test-case "a file that cannot be read says why"
   (define simple (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "Hidden")))))

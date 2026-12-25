@@ -68,6 +68,14 @@
   (check-equal? (list (sheet-frozen-rows s) (sheet-frozen-columns s)) '(2 1))
   (check-equal? (map (lambda (c) (cell-value (cell-at s 3 c))) '(0 1)) '(|#N/A| TRUE)))
 
+(test-case "an empty cell that is written before or after the cell itself, and texts that are not there"
+  (define s
+    (first (read-xls (workbook (record #xFC (n4 3) (n4 3) (n2 3) (bytes 0) #"Tea")
+                               (record #xBE (n2 0 0) (n2 0 0 0) (n2 2)) (record #x201 (n2 1 0 0)) (record #xFD (n2 0 1 0) (n4 0)) (record #xFD (n2 1 0 0) (n4 0))
+                               (record #x201 (n2 0 1 0)) (record #xFD (n2 2 0 0) (n4 2))))))
+  (check-equal? (list (cell-text s 0 1) (cell-text s 1 0) (cell-text s 2 0)) '("Tea" "Tea" ""))
+  (check-true (ormap (lambda (n) (regexp-match? #rx"texts are missing" n)) (sheet-notes s))))
+
 (test-case "files that cannot be read say why, and one of today's with an old name opens"
   (check-regexp-match #rx"password" (why (bytes-of "secret.xls")))
   (check-regexp-match #rx"[.]html" (why #"<html><table><tr><td>1</td></tr></table></html>"))

@@ -31,7 +31,7 @@
   (define (ink-of e)
     (and e (not (and (equal? (x-attr e 'theme) "1") (not (x-attr e 'tint)))) (not (equal? (x-attr e 'indexed) "64")) (color-of e)))
   (define formats
-    (for/hasheqv ([e (in-list (kids (kid root 'numFmts) 'numFmt))]) (values (index-in e 'numFmtId) (parse-number-format (x-attr e 'formatCode "General")))))
+    (for/hasheqv ([e (in-list (kids (kid root 'numFmts) 'numFmt))]) (values (index-in e 'numFmtId) (let ([code (x-attr e 'formatCode "")]) (if (string=? code "") general-format (parse-number-format code))))))
   (define built (make-hasheqv))
   (define (format-of id)
     (cond [(hash-ref formats id #f)] [(string=? (built-in-format id) "General") general-format]
