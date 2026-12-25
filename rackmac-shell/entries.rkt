@@ -44,7 +44,7 @@
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
-     [zoom! (-> real? any)] [attach! (-> any/c any)])]
+     [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
      [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]
@@ -176,8 +176,9 @@
 ;; decorations, a list; font; wrap?; line-spacing; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
 ;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
 ;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
+;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
-(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach!))
+(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy

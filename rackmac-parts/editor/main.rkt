@@ -24,6 +24,17 @@
 ;; names in its keys the view leaves them to the menu. Paste is left to the shell, which asks the document's kind first and then has the view do it.
 (define keymap
   (for/hash ([(key command) (in-hash (default-text-keymap))] #:unless (memq command '(undo redo bold italic paste))) (values key command)))
+(define moves '(left right up down page-up page-down word-back word-forward row-start row-end text-start text-end
+                caret-above caret-below select-next-match select-all-matches one-selection))
+(define deletions '(delete-back delete-forward delete-word-back delete-word-forward delete-to-row-start))
+;; The same keys for a pane, which is told of each that moved the caret or deleted something: the view does that by itself, and a recording has it from here.
+(define (keymap-of p)
+  (define ((telling name) c)
+    (define result ((hash-ref text-commands name) c))
+    (when result ((pane-key-did! p) name (view-context-extend? c)))
+    result)
+  (for/hash ([(key command) (in-hash keymap)])
+    (values key (if (or (memq command moves) (memq command deletions)) (telling command) command))))
 (define scroll-pause 200)   ; ms without scrolling before the place is recorded
 
 (define (editor p)
@@ -31,7 +42,7 @@
   (define search (signal (text-search "")))
   (define forget-scroll! void)
   (define view
-    (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap keymap
+    (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (keymap-of p)
                #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))

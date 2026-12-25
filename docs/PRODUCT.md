@@ -130,6 +130,11 @@ and opens it in a tab; **Load This Part** puts a change in place while Rackmac r
 place of one of Rackmac's own. A part says what it needs, such as a file or the clipboard, and the person is asked before it runs. When a part keeps Rackmac from starting, it starts in safe mode.
 How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note.
 
+**Tools > Record Actions** records what a person types and does, until **Stop Recording**; the status line says "Recording" and stops it with a click.
+**Play Recording** does it again where the caret is, and **Play Recording Several Times…** as often as asked, in one step of Undo. Typing, the keys that move
+the caret or delete, and commands are recorded; the mouse and Undo are not, Cut is recorded as deleting and Paste as the text that was pasted, and a message says what else is left out.
+**Save Recording as a Command…** makes a command of it, which opens as a part like one from New Command. These have no keys of their own; one can be given in the saved command.
+
 ## The interface
 
 These are the rules for what a person sees and presses, and the only place that has them. They were gone through on 2026-12-24 against the code of the new app, by reading; nothing was looked at on a screen.
@@ -278,4 +283,4 @@ An older rule said one thing and the app does another. None of these older rules
 | 7 | An empty panel says what to do next: "No headings yet. Start a line with # to make one.", "Nothing yet. Errors and messages appear here." | "No headings", "Nothing to report". Only the Notes panel says what to do |
 | 8 | An error with something to do is a bar with one sentence, Details and one action | Messages have no Details and no action. There is a bar for unsaved work of which no copy can be made |
 
-Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Recording, Templates and the Extensions menu.
+Dropped without a question, because they belong to the old core: the colour tokens and measures of `rackmac/ui`, its own icon set, the side bar's dark bench, Scratch Pad, Templates and the Extensions menu.

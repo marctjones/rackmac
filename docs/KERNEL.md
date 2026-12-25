@@ -631,6 +631,7 @@ make one.
 | `make-invocation` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) invocation?)` | E: a follow-up (§7.3) |
 | `invoke` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) void?)` | E: queues it; returns at once |
 | `run-command` | `(->* (symbol? context?) (#:arguments list?) (or/c 'done cancelled? 'not-applicable 'stopped 'asking))` | S: runs it on the loop and waits until its last follow-up has ended, or gives `'asking` when the person is asked for an argument; raises what the command raised; for scripts and tests |
+| `run-command-evt` | `(->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) evt?)` | S: starts it, and the event is ready once, with what `run-command` gives or raises; for a thread that hears other things meanwhile |
 | `make-context` | `(->* (workspace?) (#:view (or/c #f view-id?) #:subject subject? #:source symbol?) context?)` | S: the shell makes contexts; tests too |
 
 ### 7.8 One command calling another
@@ -642,7 +643,8 @@ entry with its wraps at call time. A body may not cause asking; a missing argume
 
 ### 7.9 Recording steps
 
-A run is recorded (by the recording service, from the run log, §10.1) as a readable S-expression:
+A run is recorded (by `rackmac-shell/recording.rkt`, from the hook `after-command`, §10.1) as a readable S-expression. What the keys type, move and
+delete in a text is no run of a command that would mean the same elsewhere, so it is recorded as the commands of `rackmac-shell/at-caret.rkt` that do it where the caret is:
 
 | Step | When |
 |---|---|
@@ -674,6 +676,7 @@ subject at replay, never stored. Old saved steps (`name`, `(extend-selection nam
 | `invocation->step` | `(-> invocation? step-datum?)` | S |
 | `step->invocation` | `(-> step-datum? context? invocation?)` | S |
 | `step-datum?` | `(-> any/c boolean?)` | E |
+| `call-invocation` | `(-> invocation? (listof invocation?))` | S: inside the run that is going on, with its arguments found as for one of its own; gives its follow-ups. So a recording that is played is one step of undo, and Stop takes all of it back |
 
 ## 8. Scope (`scope.rkt`)
 
@@ -1033,7 +1036,8 @@ For each invocation, in order of arrival:
 | `recent-runs` | `(-> exact-nonnegative-integer? (listof run?))` | S: for recording and Repeat |
 | `last-run` | `(-> (or/c #f run?))` | S: the palette itself is never last; the command chosen in it is |
 
-The loop never waits on a person (§7.3) and never waits on a worker (§10.3). Rally's interface thread sends invocations and
+The loop never waits on a person (§7.3) and never waits on a worker (§10.3). A command of the shell's that moves the caret waits for the interface thread, which answers
+also while it waits for a command itself (`ask-window!` in `rackmac-shell/workspace.rkt`). Rally's interface thread sends invocations and
 reads the workspace. Racket threads in one place are preemptive, so a worker thread cannot freeze the
 loop, but it does share the CPU; heavy work goes to a place (§10.3).
 

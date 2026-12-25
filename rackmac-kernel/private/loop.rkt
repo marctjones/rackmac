@@ -5,7 +5,7 @@
 (require racket/async-channel racket/match racket/treelist
          "ambient.rkt" "command.rkt" "context.rkt" "errors.rkt" "hook.rkt" "invoker.rkt" "provide.rkt" "resolve.rkt" "run-log.rkt" "service.rkt"
          "registry.rkt")
-(provide invoke run-command stop! start-kernel!)
+(provide invoke run-command run-command-evt stop! start-kernel!)
 
 (define-hook before-command [invocation invocation?] #:doc "A command is about to run, with its arguments filled.")
 (define-hook after-command [run run?] #:doc "A command ran.")
@@ -221,17 +221,20 @@
 (define (invoke name ctx #:arguments [arguments '()] #:key [key #f])
   (post! (list 'job (invocation-job (make-invocation name ctx #:arguments arguments #:key key) (current-answers) #f))))
 
-;; Posts what make makes of an answering procedure, and waits for the answer.
-(define (post-and-wait who make)
+;; Posts what make makes of an answering procedure. The event is ready, once, when the answer is there, and gives it.
+(define (post-for-answer who make)
   (when (on-loop?) (raise-refused "~a: the loop cannot wait for itself" who))
   (define reply (make-async-channel))
   (post! (make (lambda (outcome) (async-channel-put reply outcome))))
-  (match (async-channel-get reply) [(cons 'raise e) (raise e)] [outcome outcome]))
+  (wrap-evt reply (match-lambda [(cons 'raise e) (raise e)] [outcome outcome])))
 
-(define (run-command name ctx #:arguments [arguments '()] #:key [key #f])
+;; For a thread that has other things to hear while the command runs, or that does not wait.
+(define (run-command-evt name ctx #:arguments [arguments '()] #:key [key #f])
   (define inv (make-invocation name ctx #:arguments arguments #:key key))
   (define answers (current-answers))
-  (post-and-wait 'run-command (lambda (answer) (list 'job (invocation-job inv answers answer)))))
+  (post-for-answer 'run-command (lambda (answer) (list 'job (invocation-job inv answers answer)))))
+(define (run-command name ctx #:arguments [arguments '()] #:key [key #f])
+  (sync (run-command-evt name ctx #:arguments arguments #:key key)))
 
 (define (stop!) (post! 'stop))
 
@@ -245,5 +248,5 @@
                       (with-handlers ([exn:break? void]) (parameterize-break #t (run-hook 'kernel-started)))
                       (answer! j 'started))
                     answer)))
-  (if (on-loop?) (post! (job-of #f)) (post-and-wait 'start-kernel! job-of))
+  (if (on-loop?) (post! (job-of #f)) (sync (post-for-answer 'start-kernel! job-of)))
   (void))
