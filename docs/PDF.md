@@ -12,10 +12,11 @@ sandbox, sends it a file and asks for what it needs. Section 2 is for whoever wr
   as a path. Tables and libraries that it needs have to be in its own folder.
 - **The system's fonts can be read**, and Rackmac keeps it so: a file that does not bring its fonts needs them, for Chinese, Japanese and Korean above all. On macOS that is `/System/Library` and `/Library/Fonts`, and the
   system's own way of finding a font works; tried on macOS 27 on 2026-12-25, where all three gave letters. On Linux it is `/usr` and `/etc/fonts`, by the rules of Rally's sandbox. On Windows an AppContainer may
-  read what every packaged application may, the Windows folder with its fonts among it. Neither of these two has been tried. Fonts that the person installed in their own folder cannot be read.
+  read what every packaged application may, the Windows folder with its fonts among it. Neither of these two has been tried. Excise's program also needs the system's ICU library on Linux. Fonts that the person installed in their own folder cannot be read.
 - **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
 - **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
 - **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
+  The memory is that of the whole process, so a picture of 12608 by 16806 dots has to be decoded in parts or at a smaller size.
 - **A crash is allowed for.** Rackmac starts it again and asks once more. A page that ends it twice is given up, and the other pages still show.
 
 ## 2. The messages
@@ -163,7 +164,7 @@ after half a second says that it is loading.
 - **Drawing:** a rough picture of each page in view and of the ones beside it, then sharp tiles for what is in view, at the window's own number of pixels. Painting asks for nothing. After each frame the view says
   what it lacks, and that replaces what it asked before, so a quick scroll leaves nothing to catch up on. Tiles of about 32 million pixels are kept, and 60 rough pages.
 - **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
-- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. Every other link is refused, also one to a file
+- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
   on this computer. The address shows above the pages while the pointer is on the link.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
