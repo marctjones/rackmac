@@ -14,7 +14,11 @@
   (define by (- (string-length new) (- to from)))
   (define (moved at) (cond [(<= at from) at] [(>= at to) (+ at by)] [else from]))
   (define settings (for*/list ([x (in-list (word-text-settings t))] [a (in-value (if (and (= from to) (= (first x) from)) (+ from by) (moved (first x))))] [b (in-value (moved (second x)))] #:when (< a b)) (list* a b (cddr x))))
-  (define breaks (for/list ([c (in-string new)] [i (in-naturals from)] #:when (char=? c #\newline)) (list i (add1 i) 'word-paragraph 'new)))
+  ;; a new paragraph is as the one that it is made in
+  (define end (for/first ([c (in-string s to)] [i (in-naturals to)] #:when (char=? c #\newline)) i))
+  (define like (for/list ([x (in-list (word-text-settings t))] #:when (and end (<= (first x) end) (< end (second x)) (not (memq (third x) '(word-paragraph inserted deleted))))) (cddr x)))
+  (define breaks
+    (append* (for/list ([c (in-string new)] [i (in-naturals from)] #:when (char=? c #\newline)) (cons (list i (add1 i) 'word-paragraph 'new) (for/list ([l (in-list like)]) (list* i (add1 i) l))))))
   (word-text (string-append (substring s 0 from) new (substring s to)) (append breaks settings)))
 ;; from..to has this value of a key; #f takes it away
 (define ((set-to from to key value) t)

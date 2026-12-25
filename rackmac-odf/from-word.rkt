@@ -546,23 +546,32 @@
   (define (notes-of root) (for/hash ([n (in-list (if root (x-elements root) '()))]) (values (x-attr n 'w:id) n)))
   (define-values (old-notes new-notes) (values (cons (notes-of (side-footnotes was)) (notes-of (side-endnotes was))) (cons (notes-of (side-footnotes is)) (notes-of (side-endnotes is)))))
   (define note-count 0)
+  (define (note-words n)
+    (define outer open)
+    (set! open '())
+    (begin0 (blocks (x-kids n) 'note) (set! open outer)))
+  ;; Those of the file whose words are others now. Their paragraphs know nothing of it.
+  (define (change-notes!)
+    (for* ([part (in-list (list car cdr))] [name (in-value (if (eq? part car) 'w:footnoteReference 'w:endnoteReference))]
+           [reference (in-list (all-named (side-document was) name))])
+      (define e (its-element reference))
+      (define id (x-attr reference 'w:id))
+      (define now (hash-ref (part new-notes) id #f))
+      (when (and e now (not (equal? now (hash-ref (part old-notes) id #f))))
+        (define body (note-words now))
+        (hash-set! instead e (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (named? k 'text:note-body) (struct-copy x k [kids body]) k))])))))
   (define (note reference)
     (define end? (named? reference 'w:endnoteReference))
     (define id (x-attr reference 'w:id))
     (define e (its-element reference))
     (define now (hash-ref ((if end? cdr car) new-notes) id #f))
-    (define (its-body)
-      (define outer open)
-      (set! open '())
-      (begin0 (blocks (x-kids now) 'note) (set! open outer)))
     (cond
-      [(and e (or (not now) (equal? now (hash-ref ((if end? cdr car) old-notes) id #f)))) (kept e)]
+      [e (kept e)]
       [(not now) (cannot "a note has no words")]
-      [e (kept (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (named? k 'text:note-body) (struct-copy x k [kids (its-body)]) k))]))]
       [else
        (set! note-count (add1 note-count))
        (x 'text:note (list (cons 'text:id (format "rackmac-note~a" note-count)) (cons 'text:note-class (if end? "endnote" "footnote")))
-          (list (x 'text:note-citation '() (list "1")) (x 'text:note-body '() (its-body))))]))
+          (list (x 'text:note-citation '() (list "1")) (x 'text:note-body '() (note-words now))))]))
 
   ;; ---- a paragraph
 
@@ -596,14 +605,17 @@
           (define e (its-element k))
           (if (ranged? (x-attr k 'w:id)) (mark (if e (kept e) (x 'office:annotation-end (list (cons 'office:name (remark-name! (x-attr k 'w:id)))) '()))) '())]
          [else (cannot "it has a part of a kind that is only in Word documents")]))))
+  (define after-number? #f)
   (define (run-pieces r own link inserted deleted)
     (define styles (letters-styles (kid r 'w:rPr) own))
     (define (one what) (list (piece what styles link inserted deleted)))
     (append*
      (for/list ([i (in-list (x-elements r))])
        (case (x-name i)
-         [(w:rPr w:footnoteRef w:endnoteRef w:annotationRef w:lastRenderedPageBreak) '()]
-         [(w:t w:delText) (one (x-text i))]
+         [(w:rPr w:annotationRef w:lastRenderedPageBreak) '()]
+         [(w:footnoteRef w:endnoteRef) (set! after-number? #t) '()]
+         ;; Word puts a space between a note's number and its words, and LibreOffice does not
+         [(w:t w:delText) (begin0 (one (if after-number? (regexp-replace #rx"^ " (x-text i) "") (x-text i))) (set! after-number? #f))]
          [(w:tab) (one (x 'text:tab '() '()))]
          [(w:br) (one (if (equal? (x-attr i 'w:type) "page") 'page (x 'text:line-break '() '())))]
          [(w:cr) (one (x 'text:line-break '() '()))]
@@ -623,6 +635,19 @@
     (cond [(not e) (x 'text:a (list '(xlink:type . "simple") (cons 'xlink:href to)) inside)]
           [(equal? to (hash-ref links e #f)) (x 'text:a (x-attrs e) inside)]
           [else (x 'text:a (with-attribute (x-attrs e) 'xlink:href to) inside)]))
+
+  ;; The region for these paragraphs that were deleted in p: the one that says so already, if there is one.
+  (define (deletion! person paragraphs p)
+    (define e (its-element p))
+    (define (plain k) (struct-copy x (finished k) [attrs (without (x-attrs k) 'text:style-name)]))
+    (define wanted (map plain paragraphs))
+    (or (for/or ([mark (in-list (if e (all-named e 'text:change) '()))])
+          (define id (x-attr mark 'text:change-id ""))
+          (define its (element (hash-ref regions id #f) 'text:deletion))
+          (and its (not (hash-ref used-regions id #f)) (same-person? person (region-person (hash-ref regions id)))
+               (equal? wanted (map plain (filter (lambda (k) (not (named? k 'office:change-info))) (x-elements its))))
+               (begin (hash-set! used-regions id #t) id)))
+        (new-region! 'text:deletion person paragraphs)))
 
   ;; What is in one paragraph, of w:p's that go together: the pieces that are not deleted, with a mark for each stretch that is.
   (define (flow lines)
@@ -648,7 +673,7 @@
                      [else (define-values (ms after) (splitf-at l (lambda (p) (and (mark? p) (not (piece-deleted p))))))
                            (if (and (pair? ms) (pair? after) (same? (first after))) (gather after gone (append passed ms)) (values (reverse gone) passed l))])))
            (define switched (marks (switch! (piece-inserted one))))
-           (define id (new-region! 'text:deletion (piece-deleted one) (deleted-paragraphs gone lines)))
+           (define id (deletion! (piece-deleted one) (deleted-paragraphs gone lines) (last lines)))
            (define change (piece (change-mark 'text:change id) #f (piece-link one) #f #f))
            (loop (append passed others) (list-tail lines (count (lambda (p) (eq? (piece-what p) 'break)) gone)) (cons change (append (reverse switched) out)))]
           [(mark? (first all)) (loop (rest all) lines (cons (first all) out))]
@@ -677,19 +702,22 @@
        kids))
 
   (define begun? #f)                   ; as in as-word.rkt
+  (define break-next? #f)              ; whether a page break came last, which here is said of the paragraph after it
   ;; -> the elements for one paragraph: more than one where there are pages' breaks in it
   (define (paragraph lines where in-list?)
     (define p (last lines))
     (define e (let ([e (its-element p)]) (and e (equal? (x-attr p 'w14:paraId) (paragraph-id (hash-ref numbers e))) e)))
     (define first? (and (eq? where 'body) (not begun?)))
-    (when (eq? where 'body) (set! begun? #t))
+    (define body? (eq? where 'body))
+    (define break-first? (and body? break-next?))
+    (when body? (set! begun? #t) (set! break-next? #f))
     (define (page? q) (eq? (piece-what q) 'page))
     (define begins-page?
       (let ([r (findf (lambda (k) (named? k 'w:r 'w:ins 'w:del 'w:hyperlink)) (x-kids (first lines)))])
         (and r (named? r 'w:r) (let ([i (findf (lambda (i) (not (named? i 'w:rPr))) (x-elements r))]) (and i (named? i 'w:br) (equal? (x-attr i 'w:type) "page"))))))
     (define own (val (kid p 'w:pPr) 'odf:style))
     (cond
-      [(and e (equal? lines (hash-ref texts e #f)) (can-stay? e)
+      [(and e (not break-first?) (equal? lines (hash-ref texts e #f)) (can-stay? e)
             (or (not (eq? where 'body)) (if first? (not begins-page?) (eq? (and begins-page? #t) (and (page-before? st (x-attr e 'text:style-name)) #t)))))
        (list (stay! e))]
       [else
@@ -697,11 +725,16 @@
        (define-values (before after) (splitf-at all (lambda (q) (not (page? q)))))
        (define (split l) (define-values (a b) (splitf-at l (lambda (q) (not (page? q))))) (if (null? b) (list a) (cons a (split (rest b)))))
        (when (and (pair? after) (not (eq? where 'body))) (cannot "a table or a note cannot have a page break in it"))
-       (define leading? (and (pair? after) (andmap mark? before)))
-       (define parts (if leading? (let ([l (split (rest after))]) (cons (append before (first l)) (rest l))) (split all)))
+       ;; One without words is what Word puts before a new page, unless it stands in the file.
+       (define only? (and (pair? after) (andmap mark? before) (andmap mark? (rest after))))
+       (define leading? (and (pair? after) (andmap mark? before) (or e (not only?))))
+       (define split-up (if leading? (let ([l (split (rest after))]) (cons (append before (first l)) (rest l))) (split all)))
+       (define trailing? (and (pair? (rest split-up)) (andmap mark? (last split-up))))
+       (define parts (if trailing? (let ([l (drop-right split-up 1)]) (append (drop-right l 1) (list (append (last l) (last split-up))))) split-up))
+       (when trailing? (set! break-next? #t))
        (define made
          (for/list ([its (in-list parts)] [i (in-naturals)])
-           (define break (cond [(or (> i 0) leading?) 'page] [(or first? (not (eq? where 'body))) 'any] [else 'none]))
+           (define break (cond [(or (> i 0) leading? break-first?) 'page] [(or first? (not (eq? where 'body))) 'any] [else 'none]))
            (define mark-rpr (kid (kid p 'w:pPr) 'w:rPr))
            (define letters (if (and (andmap mark? its) mark-rpr) (changed-letters mark-rpr own '()) '()))
            (paragraph-element p (and (= i 0) e) (paragraph-style p in-list? break letters) (nested (with-spaces its) link->x))))
@@ -861,7 +894,8 @@
         (define others
           (cond
             [(list? i)
-             (define p (first i))
+             ;; where it stands: as the last of them, whose end is not deleted, says; what goes on from an item of the file is one with it
+             (define p (let ([its (its-element* (last i) 'odf:within)]) (if (and its (eq? its (its-element* (first i) 'odf:item))) (first i) (last i))))
              (when (ormap (lambda (p) (kid (kid p 'w:pPr) 'w:sectPr)) i) (cannot "sections can only be changed in LibreOffice"))
              (define-values (id level) (number-of p))
              (define within (its-element* p 'odf:within))
@@ -908,7 +942,9 @@
 
   (define (table t where)
     (define e (its-element t))
-    (when (eq? where 'body) (set! begun? #t))
+    (when (eq? where 'body)
+      (when break-next? (cannot "a page break needs a paragraph after it"))
+      (set! begun? #t))
     (define old (and e (hash-ref tables e #f)))
     (define (shape t)                  ; all but what is in the cells
       (for/list ([k (in-list (x-kids t))])
@@ -1029,7 +1065,9 @@
 
   ;; ---- all of it
 
+  (change-notes!)
   (define made (map finished (blocks (x-kids (kid (side-document is) 'w:body)) 'body)))
+  (when break-next? (cannot "a page break needs a paragraph after it"))
   (define closing (switch! #f))
   (define tracking? (and (kid (side-settings is) 'w:trackRevisions) #t))
   (define was-tracking? (and (kid (side-settings was) 'w:trackRevisions) #t))
@@ -1105,22 +1143,48 @@
 
 ;; ---- the check --------------------------------------------------------------------------------------
 
+(define compared '(ends column-span row-span word-break heading word-outline align space-before space-after inserted deleted bold italic underline strike link word-font word-size word-color word-highlight
+                   word-caps word-position word-hidden))
 ;; Read again, the file must give the words that were wanted, in the same paragraphs, cells, lists and changes: a mistake here must not reach a person's file.
 (define (check-same word-bytes odt-bytes)
-  (define (its bytes)
-    (define t (docx->text (open-docx bytes)))
-    (define s (word-text-string t))
-    (cons s
-          (for*/hash ([key (in-list '(ends word-break heading list-level inserted deleted bold italic underline strike))])
-            (values key
-                    (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) key) [i (in-range (first r) (second r))]
-                                   ;; what a break says of its own letters is not kept
-                                   #:unless (and (memq key '(bold italic underline strike)) (char=? (string-ref s i) #\newline)))
-                      (values i (if (memq key '(inserted deleted)) (list (first (fourth r)) (plain-time (second (fourth r)))) (fourth r))))))))
-  (define-values (wanted got) (values (its word-bytes) (its (odt->word odt-bytes))))
+  (define-values (wanted got) (values (as-read word-bytes) (as-read (odt->word odt-bytes))))
   (define wrong
-    (cond [(not (string=? (car wanted) (car got))) 'words]
-          [else (for/or ([(key places) (in-hash (cdr wanted))]) (and (not (equal? places (hash-ref (cdr got) key))) key))]))
+    (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
+          [else (for/or ([key (in-list (list* 'pages 'levels 'comments compared))])
+                  (define-values (a b) (values (hash-ref wanted key) (hash-ref got key)))
+                  (and (not (equal? a b)) (list key (difference a b))))]))
   (when wrong
     (log-warning "rackmac-odf: a text would not come out as it is here: ~a" wrong)
     (cannot (if (eq? wrong 'words) "the words would not come out as they are here" "it would not come out as it is here"))))
+(define (difference a b)
+  (if (hash? a) (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f))) (list a b)))
+
+;; What is compared: the words without page breaks, and by their places in these what is said of them.
+(define (as-read bytes)
+  (define t (docx->text (open-docx bytes)))
+  (define s (word-text-string t))
+  (define place (make-vector (add1 (string-length s)) 0))
+  (for/fold ([n 0] #:result (vector-set! place (string-length s) n)) ([c (in-string s)] [i (in-naturals)]) (vector-set! place i n) (if (char=? c #\page) n (add1 n)))
+  (define (at i) (vector-ref place i))
+  (define (values-of key)
+    (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) key) [i (in-range (first r) (second r))]
+                   #:unless (or (char=? (string-ref s i) #\page)
+                                ;; what a break or an object says of its own letters is not kept
+                                (and (memq key '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden link)) (memv (string-ref s i) '(#\newline #\uFFFC)))
+                                (memv (fourth r) '(left auto #f))))
+      (define v (fourth r))
+      (values (at i) (case key [(inserted deleted) (list (first v) (plain-time (second v)))] [(link) (if (string? v) v "")] [else v]))))
+  (define levels (values-of 'list-level))
+  (define deleted (values-of 'deleted))
+  (define words (string-replace s "\f" ""))
+  (for/fold ([all (hash 'words words
+                        ;; a page break at the end of a paragraph is one before the next
+                        'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (+ (at i) (if (char=? (string-ref s (add1 i)) #\newline) 1 0)))
+                        ;; paragraphs that a deleted end makes one of have one place in the lists
+                        'levels (for*/hasheqv ([(i v) (in-hash levels)] #:unless (or (hash-ref deleted i #f) (let ([before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (char=? (string-ref words j) #\newline)) j)]) (and before (hash-ref deleted before #f))))) (values i v))
+                        'comments (sort (for/list ([r (in-list (word-text-settings t))] #:when (and (pair? (third r)) (eq? (car (third r)) 'comment)))
+                                          (define v (fourth r))
+                                          (format "~s" (list (at (first r)) (at (second r)) (first v) (plain-time (second v)) (third v) (and (fourth v) #t) (and (fifth v) #t))))
+                                        string<?))])
+            ([key (in-list compared)])
+    (hash-set all key (values-of key))))
