@@ -85,7 +85,10 @@
                             (bytes-append (put from left) space (if b (put to (+ left (- b a))) to))]
                            [else all]))))
 (define (notes-moved bs axis moved)
-  (elements-changed bs (if (eq? axis 'row) #"x:Row" #"x:Column")
+  (define number (if (eq? axis 'row) #px#"<x:Row>\\s*([0-9]+)\\s*<" #px#"<x:Column>\\s*([0-9]+)\\s*<"))
+  (define (gone? shape) (let* ([m (regexp-match number shape)] [n (and m (string->number (bytes->string/latin-1 (cadr m))))]) (and n (not (moved n n)))))
+  (define left (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?shape)(?=\\s)[^>]*>.*?</\\1>)" bs (lambda (all _name) (if (gone? all) #"" all))))
+  (elements-changed left (if (eq? axis 'row) #"x:Row" #"x:Column")
                     (lambda (s) (let* ([n (string->number (string-trim s))] [now (and n (moved n n))]) (if now (number->string (car now)) s)))))
 
 (define last-column 16384)
