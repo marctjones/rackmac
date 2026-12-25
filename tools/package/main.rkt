@@ -71,14 +71,15 @@
   (make-parent-directory* to)
   (copy-file from to #t))
 
-(define natives '("rally-skia" "rally-accesskit"))
-;; Rally's own libraries, where cargo has built them: Rally looks for them at the same place.
+;; rally-sandbox is the program that holds a sandboxed worker on Linux and Windows; macOS has its own.
+(define natives '("rally-skia" "rally-accesskit" "rally-sandbox"))
+;; Rally's own libraries and that program, where cargo has built them: Rally looks for them at the same place.
 (define (copy-native! rally to)
   (define suffix (bytes->string/utf-8 (system-type 'so-suffix)))
   (for* ([library (in-list natives)])
     (define folder (build-path "native" library "target" "release"))
     (when (directory-exists? (build-path rally folder))
-      (for ([file (in-list (directory-list (build-path rally folder)))] #:when (string-suffix? (path->string file) suffix))
+      (for ([file (in-list (directory-list (build-path rally folder)))] #:when (or (string-suffix? (path->string file) suffix) (member (path->string file) '("rally_sandbox" "rally_sandbox.exe"))))
         (copy! (build-path rally folder file) (build-path to folder file))))))
 
 ;; Racket's libraries for TLS, where it comes with its own (start.rkt loads them).

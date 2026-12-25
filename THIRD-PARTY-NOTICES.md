@@ -11,11 +11,12 @@ Rackmac is MIT licensed ([LICENSE](LICENSE)). It includes the following material
 The toolkit Rackmac is drawn with. MIT, Copyright (c) 2026 Marc Jones. What Rally includes, among it colours of Avalonia's Fluent theme, Microsoft's Fluent UI System Icons and the
 font Inter, is in its own notices: `licenses/rally/THIRD-PARTY-NOTICES.md` in the application, `rally/THIRD-PARTY-NOTICES.md` here. <https://github.com/marctjones/rally>
 
-Its two native libraries hold code of others too:
+Its native libraries hold code of others too:
 
 - **librally_skia:** Skia (BSD-3-Clause, Google and others) through rust-skia (MIT), with Expat, HarfBuzz, ICU, libjpeg-turbo, libpng, Wuffs and zlib. The texts are in `licenses/rally-skia`.
   This software is based in part on the work of the Independent JPEG Group.
 - **librally_accesskit:** AccessKit (MIT or Apache-2.0, with parts of Chromium under BSD-3-Clause). The texts are in `licenses/rally-accesskit`.
+- **rally_sandbox**, a program, on Linux and Windows only: Rally's own, MIT, with the Rust crates libc and windows-sys (MIT or Apache-2.0). The text is in `licenses/rally-sandbox`.
 
 ### Racket
 
