@@ -185,19 +185,6 @@
   (check-false (answering "OK" (open-file! (put! "text.ods" (sample "report.odt")))))
   (check-regexp-match #rx"text.ods" (format "~a" asked)))
 
-(test-case "a text document looks as a Word document does, and nothing that is done to it changes it"
-  (define bytes (sample "report.odt"))
-  (define view (opened "report.odt" bytes))
-  (for ([what '(word-look word-labels word-pictures word-notes)]) (void (computed view what)))
-  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'word-headings)) '((1 "Quarterly report") (2 "Numbers")))
-  (check-regexp-match #rx"^Quarterly report\nPlain, bold" (text-in view))
-  (frame!)
-  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
-  (check-false (unsaved? view))
-  (save! (file-of view))
-  (check-equal? (file->bytes (file "report.odt")) bytes)
-  (close-all!))
-
 (test-case "a Pages document looks as a Word document does, and nothing that is done to it changes it"
   (define bytes
     (pages-file '((20 2022 ((11 ((3 20.0) (1 1))) (12 ((27 0) (28 2))))) (21 2022 ((11 ((3 12.0))))) (30 2023 ((11 3) (15 0))) (70 2011 ((4 ((1 71))))) (71 2001 ((3 "In a box"))))

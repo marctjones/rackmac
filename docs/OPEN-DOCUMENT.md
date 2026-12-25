@@ -1,12 +1,12 @@
-# OpenDocument files: how they are shown
+# OpenDocument files: how they are shown, and how texts are saved
 
-_Written by Claude on 2026-12-24 (#501, #695, #696). What is decided is in [FORMATS.md](FORMATS.md): to read only. The choices below are Claude's; Marc can overrule any of them._
+_Written by Claude on 2026-12-24 (#501, #695, #696). What is decided is in [FORMATS.md](FORMATS.md): to read only at first, with the editing of texts next (#501). The choices below are Claude's; Marc can overrule any of them._
 
 ## 1. What it is
 
-The files of LibreOffice and OpenOffice open in the views that Word, Excel and PowerPoint files have, and cannot be changed. Saving one, or saving it under another name, writes the bytes that were read.
+The files of LibreOffice and OpenOffice open in the views that Word, Excel and PowerPoint files have. **Text documents can be changed and saved** (section 5). Spreadsheets and presentations cannot: saving one, or saving it under another name, writes the bytes that were read.
 
-- **Text documents** (`.odt`, `.ott`): styles, lists with their numbers and bullets, tables, pictures, links, footnotes, comments and tracked changes, as in a Word document, with the outline and the notes beside the text. What is in a text box stands after the paragraph that the box is in. Headers, footers and line spacing do not show, and a formula or another program's object is only named.
+- **Text documents** (`.odt`, `.ott`): styles, lists with their numbers and bullets, tables, pictures, links, footnotes, comments and tracked changes, as in a Word document, in the Word editor itself, with the outline and the notes beside the text. **Open a Copy as Word Document** in the File menu makes a `.docx` of one; a shape or a chart that Word files say in another way is not in the copy. What is in a text box stands after the paragraph that the box is in. Headers, footers and line spacing do not show, and a formula or another program's object is only named.
 - **Spreadsheets** (`.ods`, `.ots`): the sheets as tables, with number formats, bold, colours, borders, merged and hidden cells, the rows that stay in view, and charts. Find, Copy, Filter and Save Shown Rows As work; what would change a cell is not in the menus. Formulas show what LibreOffice had for them, since Rackmac works nothing out here, and the cell's formula reads as Excel writes it. Conditional formatting, comments on cells, and pictures on a sheet are named above the table as not shown.
 - **Presentations** (`.odp`, `.otp`): slides as those of a PowerPoint file, with their list, notes and the slide show: the master page's background and shapes, footers and slide numbers where a slide asks for them, text with the levels of its outline, every shape that LibreOffice has, lines and connectors, gradients, pictures with what is cut off them, tables with their designs, and charts. Turned words and turned pictures show level, as in a PowerPoint file. Shadows, hatching, small patterns, three-dimensional drawings, films, the day's date and movements between slides do not show; of all but the shadows and the movements the person is told on the slide.
 
@@ -20,10 +20,27 @@ The files of LibreOffice and OpenOffice open in the views that Word, Excel and P
 
 ## 3. How it is made
 
-`rackmac-odf/` reads the files and needs no part of the editor. `package.rkt` opens one, `styles.rkt` works out styles with those that they come from, `data-style.rkt` makes Excel's format codes of number formats, `chart.rkt` reads charts, `sheets.rkt` makes the same sheets as `rackmac-sheets` does of an Excel file, and `text.rkt` the same text with properties as `rackmac-docx` does of a Word document, without what is there for writing one. `slides.rkt` makes the same deck as `rackmac-pptx` does of a PowerPoint file, with `shapes.rkt` for outlines: a shape of LibreOffice's says in formulas how it is drawn, so no shape has to be known by its name. `lists.rkt` has the numbers and bullets of texts and slides.
+`rackmac-odf/` reads the files, writes texts, and needs no part of the editor. `package.rkt` opens one, `styles.rkt` works out styles with those that they come from, `data-style.rkt` makes Excel's format codes of number formats, `chart.rkt` reads charts, `sheets.rkt` makes the same sheets as `rackmac-sheets` does of an Excel file, and `as-word.rkt` a whole Word document of a text (section 5). `slides.rkt` makes the same deck as `rackmac-pptx` does of a PowerPoint file, with `shapes.rkt` for outlines: a shape of LibreOffice's says in formulas how it is drawn, so no shape has to be known by its name. `lists.rkt` has the numbers and bullets of texts and slides.
 
-`rackmac-shell/to-read.rkt`, the library `rackmac/to-read`, is **the way in for every format that is read into something the app can show already**. A format is one `format-to-read` in a list there: its name, its files, a quick check that gives a sentence for a file that cannot be opened, and the slow reading, which runs on another processor. The part makes a kind of document of each: for `sheets-to-read`, `rackmac-parts/sheets/to-read.rkt`, for `slides-to-read`, whose readers give a `slides-view` of `rackmac-slides`, `rackmac-parts/slides/to-read.rkt`, and for `texts-to-read`, `rackmac-parts/word/to-read.rkt`, where the reading is done as the file opens. What such a document holds is its file's bytes, and nothing else is ever written.
+`rackmac-shell/to-read.rkt`, the library `rackmac/to-read`, is **the way in for every format that is read into something the app can show already**. A format is one `format-to-read` in a list there: its name, its files, a quick check that gives a sentence for a file that cannot be opened, and the slow reading, which runs on another processor. The part makes a kind of document of each: for `sheets-to-read`, `rackmac-parts/sheets/to-read.rkt`, for `slides-to-read`, whose readers give a `slides-view` of `rackmac-slides`, `rackmac-parts/slides/to-read.rkt`, and for `texts-to-read`, such as Pages documents, `rackmac-parts/word/to-read.rkt`, where the reading is done as the file opens. What such a document holds is its file's bytes, and nothing else is ever written. OpenDocument texts are not in that list, since they are edited.
 
 ## 4. Left for later
 
-Writing these files, and keeping what they have when they are changed (#501).
+Writing spreadsheets (#695) and presentations (#696). For texts: the list at the end of section 5 (#997).
+
+## 5. How a text is changed and saved
+
+There is one Word editor, and it edits both formats. `as-word.rkt` makes a Word document in memory of an OpenDocument text. That document also carries the file it was made of, and each paragraph, table, cell, list item, picture and mark in it says which element of the file it is. The editor changes this Word document with the code that changes every other one, and that code keeps what it does not know, so these numbers stay where they belong. `from-word.rkt` makes the file again when it is saved.
+
+- **What was not changed is written as it was.** The Word document is compared with the one that the file gives when it is read anew. Without a difference the file keeps its very bytes. Otherwise an element whose part did not change is put back as it was read, with all that Rackmac does not know in it, and only the others are written anew, from what the file said of them and what is different now. New looks become automatic styles, as LibreOffice makes them. All other parts of the package stay, but for the small picture of the first page, which would be of the old text.
+- **What cannot be saved is refused at once, in a sentence.** Commands that work on the file, such as those for footnotes and tables, try the way back before they show anything, and the rest is refused when the file is saved.
+- **Nothing wrong reaches the file.** Each file that is written is read again, and its words, paragraphs, lists, cells, looks, comments and tracked changes are compared with those in the window. When they are not the same, the file is not saved and the person is told.
+
+| | |
+|---|---|
+| Can be changed | Words, spaces and tabs; styles, headings; bold, sizes, fonts, colours and the other looks of letters; alignment, space and indents; lists and their levels; links; tables, their rows and columns, joined cells; comments with answers; footnotes and endnotes; page breaks before a paragraph; tracked insertions and deletions, to make, accept and reject |
+| Stays as it is, and can be taken away with its paragraph | Pictures, shapes, formulas, charts, text boxes, fields such as a date, bookmarks, sections, contents tables, tracked changes of formatting, macros, page styles, settings |
+| Is refused | New pictures, new cross-references and contents tables, page sizes, headers and footers, comparing into the same file (it gives a Word document); tracking of formatting and of rows and columns, for which the format has no record; deleting with tracking across a table's edge or a page break |
+| Is lost on purpose | A digital signature, and the thumbnail |
+
+Reading a document of 96,000 characters and 400 paragraphs takes 0.04 s, and writing and checking it after a change 0.24 s, on Marc's Mac (2026-12-25).
