@@ -20,12 +20,22 @@
   [document-view-pane (-> view-id? #:attach (-> element? any) #:text (-> element?) element?)]
   ;; Whether the view shows its document in a way of a part's.
   [shows-own-view? (-> workspace? view-id? boolean?)]
+  ;; What finds the words of what a view shows in a way of its own, for a search: an entry of searched-places. #f for a view without one.
+  [searched-in (-> workspace? view-id? (or/c #f procedure?))]
+  ;; Goes to a place that the entry named, now or once the view has read its file. The view is the one in front.
+  [show-place! (-> view-id? any/c void?)]
   ;; The focus went to this view, or with #f to something that is no document. What the view chose and does itself then holds for the menus.
   [document-focused! (-> (or/c #f view-id?) void?)]))
 
 (define-registry-kind document-view
   #:key symbol? #:value (-> document-pane? element-view?) #:access '(documents read)
   #:doc "Shows the documents of a kind in a way of its own, in place of the text editor.")
+
+;; Its procedure is given a document's record and look!, and calls (look! place name text) for each thing with words, such as a cell. place: what the view of that
+;; kind takes to go there (document-pane-goes!). name: where it is, for the person. It gives #f when the file has not been read yet. It runs away from the window's thread.
+(define-registry-kind searched-places
+  #:key symbol? #:value (-> document-record? procedure? any/c) #:access '(documents read)
+  #:doc "Gives the words of the documents of a kind that has a view of its own, for Search Open Tabs.")
 
 ;; ---- which way --------------------------------------------------------------------------------------
 
@@ -35,6 +45,9 @@
   (and v (memq 'as-text (view-state-modes v)) (text? (document-record-value (view-record w view)))))
 (define (own-view w view) (and (view-of w view) (not (as-text? w view)) (offered-view (chain-at w view))))
 (define (shows-own-view? w view) (and (own-view w view) #t))
+(define (searched-in w view)
+  (define all (if (shows-own-view? w view) (resolve-every 'searched-places (chain-at w view)) '()))
+  (and (pair? all) (entry-value (car all))))
 
 (void (register! 'mode 'as-text (mode-spec 'as-text "As Text" "Shows the text of a file that is shown as a table or a page otherwise." '())))
 (define ((applies-when own?) ctx)
@@ -121,14 +134,24 @@
   (document-pane view
                  (signal-map (last-of document-record-value) record #:equal? eq?)
                  (signal-map (last-of document-record-derived) record #:equal? eq?)
-                 (handed (lambda (value) (own-change! view (lambda (o) (own value (own-commands o))))))
-                 (handed (lambda (commands) (own-change! view (lambda (o) (own (own-chosen o) commands)))))
+                 (handed (lambda (value) (own-change! view (lambda (o) (struct-copy own o [chosen value])))))
+                 (handed (lambda (commands) (own-change! view (lambda (o) (struct-copy own o [commands commands])))))
                  (handed attach!)
                  (handed (lambda (name . arguments)
                            (define command (registry-lookup 'command name))
                            (unless (and command (eq? (entry-owner command) owner)) (raise-arguments-error 'document-pane "the part has no command of that name" "name" name))
                            (define outcome (apply run-from-window! view name #:source 'key #:subject (signal-peek subject-signal) arguments))
-                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))))
+                           (if (eq? outcome 'failed) (message-text (treelist-last (workspace-messages (signal-peek workspace-signal)))) outcome)))
+                 (handed (lambda (go)
+                           (own-change! view (lambda (o) (struct-copy own o [go go])))
+                           (when (and to-show (equal? (car to-show) view)) (show-place! view (cdr to-show)))))))
+
+(define to-show #f)          ; the view and the place that are still to be gone to
+(define (show-place! view place)
+  (define go (own-go (hash-ref owns view nothing)))
+  (set! to-show (and (not go) (cons view place)))
+  ;; after the view is in the window
+  (when go (call-soon (lambda () (go place)))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)
@@ -141,9 +164,9 @@
 
 ;; ---- what holds while it has the focus --------------------------------------------------------------
 
-;; chosen: a value whose text Copy takes, or #f. commands: name -> what the view does itself for that command.
-(struct own (chosen commands))
-(define nothing (own #f (hasheq)))
+;; chosen: a value whose text Copy takes, or #f. commands: name -> what the view does itself for that command. go: what goes to a place, or #f.
+(struct own (chosen commands go))
+(define nothing (own #f (hasheq) #f))
 (define owns (hash))         ; view -> own; only the window's thread uses these
 (define front #f)
 (define (own-change! view change)
