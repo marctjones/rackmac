@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; A .docx document as a file and back, and what is done to the file itself.
-(require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "page-breaks.rkt" "tracked.rkt" "typing.rkt")
 (provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-other encode-other open-docx-copy! remake! remade all-answered put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
@@ -12,7 +12,9 @@
 ;; read: what read-docx gives for the file
 (define (document-of file read)
   (define (of-all key value) (list 0 (string-length (car read)) key value))
-  (make-document (string->rope (car read)) (cons (of-all 'word-file file) (append (let ([format (made-of-format file)]) (if format (list (of-all 'word-other-format format)) '())) (cdr read)))))
+  (with-its-page-starts
+   (make-document (string->rope (car read))
+                  (cons (of-all 'word-file file) (append (let ([format (made-of-format file)]) (if format (list (of-all 'word-other-format format)) '())) (cdr read))))))
 (define (encode document) (with-its-file document write-docx))
 ;; use: is given the file, the text and the settings
 (define (with-its-file document use)
@@ -83,7 +85,7 @@
   (define made (with-its-file document (lambda (file text settings) (all-changes-answered file text settings accept?))))
   (when (string? made) (error made))
   (values (document-of (first made) (second made)) (third made)))
-(define (put-in-place! ctx label new) (commit-structure! ctx label (document-difference (context-value ctx) new)))
+(define (put-in-place! ctx label new) (commit-read! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.
 (define (untracked! ctx)

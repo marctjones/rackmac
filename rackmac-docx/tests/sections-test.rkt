@@ -296,3 +296,11 @@
   (check-equal? (stops small "word/header1.xml") '() "the middle is in the middle again")
   (check-false (docx-story-picture plain 0 'header 'default))
   (check-exn #rx"no picture here" (lambda () (with-story-picture-width plain 0 'header 'default 40))))
+
+;; What a header shows on a page: of each line what stands at the left, in the middle and at the right
+(test-case "the lines of a header, as they are shown"
+  (define (lines-of words) (story-lines (first (cdr (first (docx-stories (again (with-story plain 0 'header 'default words))))))))
+  (check-equal? (lines-of "Acme") '(((("Acme" . #f)) () ())))
+  (check-equal? (lines-of "{bold}Acme{plain}{tab}Memo{tab}Page {page} of {pages}{line}Second")
+                '(((("Acme" . #t)) (("Memo" . #f)) (("Page " . #f) (page . #f) (" of " . #f) (pages . #f))) ((("Second" . #f)) () ())))
+  (check-equal? (lines-of "Left{tab}{tab}Right") '(((("Left" . #f)) () (("Right" . #f))))))

@@ -169,4 +169,8 @@ On 2026-12-25 ten workbooks that Excel had saved, from Apache POI's test files, 
 compared each saved file with its original, part by part and cell by cell. What it found is mended: columns and merged cells written with an end tag of their own damaged the file, lists on other sheets did not follow moved rows, and comments and links stayed
 behind when their cells were sorted. A link inside the file (`location`) does not follow moved rows, as in Excel.
 
+On the same day 68 workbooks, most of them from the same test files, were drawn here and laid beside LibreOffice 24.2's pictures of the same sheets, and looked at. Mended were shaded theme colours, which had come out grey, the marks of
+lines in charts, the ends of a chart's axis, and numbers that a format's only condition leaves out. What tells the two apart at the first look is Rally's: borders, long texts that run on over empty cells, and numbers too long for their
+cell, which end in "…" where Excel rounds them or shows ####. Letters of several looks in one cell have that of the cell.
+
 **No file that was saved here has been opened in Excel.**

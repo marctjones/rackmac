@@ -3,15 +3,15 @@
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, and an .rtf file become a .docx document in memory, on
 ;; which all of this works, and which goes back into them (docs/OPEN-DOCUMENT.md, section 5, and docs/RTF.md).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-places.rkt"
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-pages.rkt" "word-places.rkt"
          "../rackmac-docx/made-of.rkt" "../rackmac-odf/main.rkt" "../rackmac-rtf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (define other-format/c (or/c 'odt 'rtf))
 (provide
- (struct-out page) sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
+ (struct-out page) pages-in sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
  typed-address
- story-kind story-type story-here? story-words
+ story-kind story-type story-here? story-words story-lines
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  (contract-out
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown. The part keeps these very bytes with the
@@ -176,6 +176,7 @@
 (define (text-of bytes d)
   (define t (docx->text d))
   (note-file! bytes d)
+  (note-pages! bytes t)
   (cons (word-text-string t) (word-text-settings t)))
 
 ;; Changes that either of them has tracked count as accepted.

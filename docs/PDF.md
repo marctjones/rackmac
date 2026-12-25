@@ -65,7 +65,7 @@ answer    {"pages":[[612,792],[792,612]],
 - `pages` has the width and height of each page.
 - `program` is the program's name and version, for Rackmac's log. It can be left out.
 - `restricted` says what the file's author asks readers not to do: `copy`, `print` or both. It is left out or empty when nothing is, and after the owner's password. Names that Rackmac does not know are passed over.
-  It is no protection: what to do about it is Rackmac's to decide, and so far it does nothing (#1022). The program answers every question all the same.
+  It is no protection. Rackmac tells the person and refuses nothing (section 3), so the program answers every question all the same.
 - A file without a page is `damaged`.
 
 After an error Rackmac ends the program, and starts another to try a password. The user's and the owner's password both open the file.
@@ -166,6 +166,8 @@ after half a second says that it is loading.
 - **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. Every other link is refused, also one to a file
   on this computer. The address shows above the pages while the pointer is on the link.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
+- **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
+  Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and is never changed.** Save As writes the same bytes.
 
 **Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.

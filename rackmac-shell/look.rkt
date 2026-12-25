@@ -2,19 +2,21 @@
 ;; How the window and the text in it look, as the person's settings say: a light or dark look, and the size, lines and font of
 ;; the text.
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/main.rkt" computed make-system-look signal? signal-ref system-look-accent system-look-font-face
+         (only-in "../rally/rally/main.rkt" call-soon computed make-system-look signal signal? signal-peek signal-ref signal-set! system-look-accent system-look-font-face
                   system-look-high-contrast? system-look-reduced-motion? system-look-reduced-transparency? system-look-text-scale
-                  system-look? system-theme theme?)
+                  system-look? system-theme theme-font theme?)
          (only-in "../rally/rally/editor.rkt" text-style)
          "../rackmac-kernel/main.rkt" "menus.rkt" "registry-changes.rkt" "settings.rkt" "workspace.rkt")
 (provide bigger-text smaller-text usual-text-size
          (contract-out
           [window-theme (-> system-look? theme?)]              ; for a window's #:follow-appearance
-          [struct text-look ([font any/c] [wrap? boolean?] [line-spacing (>=/c 1)])]
+          [letters signal?]                                    ; the font of the window's ordinary text, of whose size every other size is a multiple
+          ;; a setting and its line in the Settings window
+          [add-setting! (->* (symbol? contract? any/c string? settings-item?) (#:scopes list?) void?)]
+          [struct text-look ([larger (>/c 0)] [font any/c] [wrap? boolean?] [line-spacing (>=/c 1)])]
           [text-look-in (-> view-id? signal?)]                 ; of the text-look where the view is
           [zoom-text! (-> (and/c real? positive?) void?)]))
 
-;; Registers a setting and its line in the Settings window.
 (define (add-setting! name contract default doc item #:scopes [scopes '(region document mode kind folder everywhere)])
   (register! 'setting name (make-setting-spec name contract default #:doc doc #:scopes scopes))
   (void (register! 'settings-item name item)))
@@ -25,8 +27,13 @@
               (settings-item "Appearance" #f "Window" 10 '(choice (system . "As the system") (light . "Light") (dark . "Dark"))))
 (define appearance (setting-signal 'window.appearance))
 
+(define letters (signal (theme-font (system-theme (make-system-look))) #:equal? equal?))
 (define (window-theme look)
   (define chosen (signal-ref appearance))
+  (define theme (theme-for look chosen))
+  (unless (equal? (theme-font theme) (signal-peek letters)) (call-soon (lambda () (void (signal-set! letters (theme-font theme))))))
+  theme)
+(define (theme-for look chosen)
   (system-theme
    (if (eq? chosen 'system)
        look
@@ -48,7 +55,7 @@
 (add-setting! 'editor.wrap boolean? #t "Whether a line that is too long for the window goes on below."
               (settings-item "Wrap long lines" "A line too long for the window goes on below." "Text" 23 'switch))
 
-(struct text-look (font wrap? line-spacing) #:transparent)
+(struct text-look (larger font wrap? line-spacing) #:transparent)     ; larger: how much so than usual
 ;; A setting may be for one kind of document or one folder, so it is asked where the view is.
 (define (text-look-in view)
   (define changes (registry-signal))
@@ -56,7 +63,8 @@
               (signal-ref changes)
               (define chain (scope-chain (signal-ref workspace-signal) (current-registry) view))
               (define (its name) (setting-ref name chain))
-              (text-look (text-style #:size (/ (its 'editor.text-size) 100) #:family (and (its 'editor.fixed-width) 'code))
+              (define larger (/ (its 'editor.text-size) 100))
+              (text-look larger (text-style #:size larger #:family (and (its 'editor.fixed-width) 'code))
                          (its 'editor.wrap) (its 'editor.line-spacing)))
             #:equal? equal?))
 

@@ -31,7 +31,7 @@ documents made for the tests and on two that Word wrote. Charts in .odt and .pag
 | Words along the lower axis side by side, on up to five lines, or turned where they have no room or the file asks for it | Words that the file wants slanted stand upright. Rally draws no turned words yet (rally #491), so their pixels are turned (#1003) |
 | The places of the plot, the legend and the title, and the size, colour and bold letters of each one's words, where the file says them | Places given as a move from the usual one; the font; words of several looks in one title have that of the first |
 | The colours of a chart's style, and those that it brought from another document | Drawings that somebody put into the chart itself, such as an arrow |
-| The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Every marker is a dot |
+| The series' colours, or the theme's; values, parts, names at the points | 3-D charts are flat. A gradient is one colour. Markers other than squares, diamonds and triangles are dots |
 | Slices that stand apart; a pie's labels where the file puts them or beside their slices, inside the chart, with a line from the slice where they stand away from it; the frame of the chart | Labels that the file moves from their usual place; a label of one point with a look or words of its own |
 | Missing values as a gap, as zero, or with a line over them | Trend lines, error bars, a table of the data; dates along an axis stand at even distances |
 

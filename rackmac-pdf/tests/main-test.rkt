@@ -22,7 +22,7 @@
   (define after (cadr (regexp-match (pregexp (format "(?s:question  \\{\"ask\":\"~a\".*?\nanswer    (.*))" name)) (file->string document))))
   (read-json (open-input-string after)))
 (test-case "the examples of the document are taken as it says"
-  (check-equal? (answer->pages (example "open")) (vector-immutable '(612 . 792) '(792 . 612)))
+  (check-equal? (answer->opened (example "open")) (pdf-opened (vector-immutable '(612 . 792) '(792 . 612)) '(copy print)))
   (define text (hash-ref (example "words") 'text))
   (check-equal? (pdf-words-text (answer->words (example "words") (make-bytes (* 16 (string-length text))))) "Hello\nworld")
   (check-equal? (answer->links (example "links") 5)
@@ -41,6 +41,10 @@
   (check-equal? (string-length (pdf-heading-title (first (outline (hasheq 'level 1 'title (make-string 501 #\a) 'page 0))))) 500)
   (check-false (outline (hasheq 'level 1.0 'title "Not whole" 'page 0)))
   (check-false (answer->pages (hasheq 'pages '())))
+  (define (asks-not said) (let ([o (answer->opened (hasheq 'pages '((1 2)) 'restricted said))]) (and o (pdf-opened-asks-not o))))
+  (check-equal? (map asks-not (list '() (json-null) '("print") '("fill" "copy"))) '(() () (print) (copy)))
+  (check-equal? (pdf-opened-asks-not (answer->opened (hasheq 'pages '((1 2))))) '())
+  (check-equal? (map asks-not '("copy" (1))) '(#f #f))
   (check-exn exn:fail? (lambda () (read-message (let ([json #"{\"text\":\"\\ud800\"}"]) (open-input-bytes (bytes-append (bytes (bytes-length json) 0 0 0 0 0 0 0) json))) #:json 100 #:rest 0))))
 
 (test-case "messages"
@@ -70,7 +74,7 @@
 (define two '((outline (1 "One" 0 #f) (2 "Two" 1 30)) (page 100 50 (words "Hi there" 10 20) (words "you" 10 30) (link (1 2 3 4) 1 5)) (page 30 40 (color 255 0 0) (link (0 0 9 9) "https://a.b/") (link (0 0 5 5)))))
 (test-case "pages, words, links, the outline and pixels"
   (define f (apply file two))
-  (check-equal? (pdf-file-open f) #((100 . 50) (30 . 40)))
+  (check-equal? (pdf-opened-sizes (pdf-file-open f)) #((100 . 50) (30 . 40)))
   (define w (pdf-file-words f 0))
   (check-equal? (pdf-words-text w) "Hi there\nyou")
   (check-equal? (for/list ([i 4]) (vector-ref (pdf-words-places w) (+ 4 i))) '(16.0 20.0 22.0 30.0))
@@ -85,7 +89,7 @@
   (check-equal? (pdf-file-open f) 'password)
   (check-false (pdf-file-words f 0))
   (check-equal? (pdf-file-open f "wrong") 'password)
-  (check-equal? (pdf-file-open f "secret") #((10 . 10)))
+  (check-equal? (pdf-opened-sizes (pdf-file-open f "secret")) #((10 . 10)))
   (define before started)
   (sleep 1)
   (check-equal? (pdf-words-text (pdf-file-words f 0)) "x")
@@ -96,7 +100,7 @@
 
 (test-case "a page that ends the program each time is given up, and the others show"
   (define f (file '(page 10 10 (crash)) '(page 10 10)))
-  (check-equal? (vector-length (pdf-file-open f)) 2)
+  (check-equal? (vector-length (pdf-opened-sizes (pdf-file-open f))) 2)
   (check-equal? (map (lambda (r) (and (cdr r) #t)) (drawn f (area 0) (area 1))) '(#f #t))
   (check-equal? started 3)
   (check-equal? (map cdr (drawn f (area 0))) '(#f))

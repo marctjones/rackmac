@@ -106,7 +106,8 @@
   (check-equal? (text-in view) "the cat\nthe caat sat\n"))
 
 (test-case "a right click is about the word under the pointer, wherever the caret was"
-  (define view (open-file! (put! "k.txt" (string-append "mzt\n" (string-append* (make-list 60 (string-append (string-append* (make-list 40 "caat ")) "\n")))))))
+  ;; one paragraph, so that every row is full and there is a word in the middle of the window
+  (define view (open-file! (put! "k.txt" (string-append "mzt\n" (string-append* (make-list 2400 "caat "))))))
   (turns 30)
   (caret! view 1)
   (click! (last (find-all shell #:name "Document")) #:button 'right)

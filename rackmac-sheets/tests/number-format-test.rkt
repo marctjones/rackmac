@@ -14,6 +14,8 @@
   (check-shown ["0.00;(0.00)" -2 "(2.00)"] ["0;-0;\"none\"" 0 "none"] ["\"$\"#,##0" 1500 "$1,500"])
   (define-values (_text color) (format-number (parse-number-format "0;[Red]-0") -5))
   (check-equal? color "#ff0000"))
+(test-case "a number that the only section is not for shows as without a format"
+  (check-shown ["[<10]0\" low\"" 9 "9 low"] ["[<10]0\" low\"" 10 "10"] ["[<10]0\" low\"" 12.5 "12.5"] ["[>-10]0\" up\"" -11 "-11"]))
 (test-case "dates and times"
   (check-shown ["yyyy-mm-dd" 45292 "2024-01-01"] ["d mmm yyyy" 45351 "29 Feb 2024"] ["h:mm" 0.5 "12:00"] ["h:mm AM/PM" 0.75 "6:00 PM"]
                ["mm:ss" 0.0007523148148148148 "01:05"] ["[h]:mm" 1.5 "36:00"])

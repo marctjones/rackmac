@@ -18,7 +18,7 @@
   (words s ql qr qc qj qd qk qt li ri fi lin rin culi curi cufi sb sa sbauto saauto lisb lisa sl slmult keep keepn widctlpar nowidctlpar widowctrlpar pagebb hyphpar noline contextualspace
          intbl itap ls ilvl level outlinelevel cbpat cfpat shading pardeftab partightenfactor pardirnatural adjustright aspalpha aspnum faauto fahang facenter faroman favar fafixed
          ltrpar rtlpar nocwrap nowwrap nooverflow wrapdefault pararsid collapsed box subdocument sbys indmirror txbxtwno txbxtwalways txbxtwfirstlast txbxtwfirst txbxtwlast
-         prauth prdate dropcapli dropcapt absw absh absnoovrlp absxalign nosnaplinegrid overlay nowrap wraparound wraptight wrapthrough slleading lndscpparagraph))
+         prauth prdate dropcapli dropcapt absw absh absnoovrlp absxalign nosnaplinegrid overlay nowrap wraparound wraptight wrapthrough slleading lndscpparagraph jclisttab))
 (define section-words
   (words sect sectd binfsxn binsxn endnhere sbknone sbkcol sbkpage sbkeven sbkodd cols colsx colno colsr colw linebetcol linemod linex linestarts linerestart lineppage linecont
          pgwsxn pghsxn marglsxn margrsxn margtsxn margbsxn guttersxn margmirsxn lndscpsxn titlepg headery footery pgnstarts pgncont pgnrestart pgnx pgny pgndec pgnucrm pgnlcrm pgnucltr pgnlcltr
@@ -31,10 +31,18 @@
          endnotes ftnstart aftnstart ftnrestart aftnrestart ftnnar aftnnar aftnnrlc fet jexpand dghspace dgvspace dghorigin dgvorigin dghshow dgvshow dgmargin doctemp trackmoves
          trackformatting validatexml showxmlerrors horzdoc rempersonalinfo notabind splytwnine ftnlytwnine htmautsp useltbaln alntblind lytcalctblwd lyttblrtgr lnbrkrule rsidroot
          cocoatextscaling cocoaplatform cocoartf cocoasubrtf ignoremixedcontent saveinvalidxml showplaceholdtext donotembedsysfont donotembedlingdata noqfpromote ansi mac pc pca ansicpg
-         deff adeff stshfdbch stshfloch stshfhich stshfbi fromtext fromhtml))
+         deff adeff stshfdbch stshfloch stshfhich stshfbi fromtext fromhtml
+         ;; how old programs broke lines and pages, and what a program is to do with the file
+         allowfieldendsel asianbrkrule bookfold bookfoldrev bookfoldsheets brkfrm cachedcolbal cvmme defformat dgsnap expshrtn felnbrelev forceupgrade ftnrstcont ftnrstpg aftnrstcont
+         grfdocevents gutterprl hwelev ilfomacatclnup indrlsweleven jcompress jsksu krnprsnet lnongrid ltrdoc lytexcttp lytprtmet makebackup msmcap newtblstyruls noafcnsttbl nobrkwrptbl nocolbal
+         nocompatoptions nocxsptable noextrasprl nofeaturethrottle nogrowautofit noindnmbrts nojkernpunct nolead nolnhtadjtbl nospaceforul notbrkcnstfrctbl notcvasp notvatxbx noultrlspc
+         noxlattoyen ogutter oldas oldlinewrap otblrul prcolbl printdata private psover psz readonlyrecommended relyonvml rtldoc saveprevpict snaptogridincell spltpgpar sprsbsp sprslnsp sprsspbf
+         sprstsm sprstsp stylelock stylelockbackcomp stylelockenforced stylelockqfset stylelocktheme subfontbysize swpbdr themelang themelangcs themelangfe transmf truncatefontheight truncex
+         ttlnbrk usenormstyforlist usexform utinl viewnobound windowcaption wpjst wpsp wraptrsp wrppunct))
 (define mark-words (words chpgn chdate chtime chdpl chdpa sectnum chftn chatn chftnsep chftnsepc column softpage softcol softline softlheight lbr nestrow nestcell))
-(define row-names #px"^(tr|cl|tsr|tb[lh]|td|tab(ind|sind)|taflags|tc(el|ft))[a-z]*$")
-(define row-words (words cellx lastrow irow irowband gaph rawclbgdkbdiag rtlrow ltrrow tblind tblindtype taflags rowoverlap tphcol tphmrg tphpg tposnegx tposnegy tposx tposy tposxc tposxi
+;; These have capitals in them too: trwWidth, clftsWidth, clNoWrap.
+(define row-names #px"^(tr|cl|ts(r|bg|br|c|n|p|v)|tb[lh]|td|tab(ind|sind)|taflags|tc(el|ft))[a-zA-Z]*$")
+(define row-words (words cellx ts lastrow irow irowband gaph rawclbgdkbdiag rtlrow ltrrow tblind tblindtype taflags rowoverlap tphcol tphmrg tphpg tposnegx tposnegy tposx tposy tposxc tposxi
                          tposxl tposxo tposxr tposyb tposyc tposyil tposyin tposyt tpvmrg tpvpara tpvpg tdfrmtxtLeft tdfrmtxtRight tdfrmtxtTop tdfrmtxtBottom tabsnoovrlp))
 (define paragraph-names #px"^(pos(neg|x|y)|pv(mrg|pg|para)|ph(mrg|pg|col)|abs|dfrmtxt|dxfrtext|frm|bg(horiz|vert|fdiag|bdiag|cross|dcross|dk)|brdr|t(x|b|qr|qc|qdec|l(dot|mdot|hyph|ul|th|eq))$|pn)")
 (define section-names #px"^pgbrdr")
