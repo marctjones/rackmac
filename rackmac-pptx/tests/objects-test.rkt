@@ -121,6 +121,13 @@
   (define changed (with-slide-picture p (slide-name 3) '(4) png '(400 . 200) (frame-box (frame-at p '(4)))))
   (define-values (undone _) (presentation-apply (presentation-difference changed p) changed))
   (check-true (equal? undone p) "taken back"))
+(test-case "the old picture is nowhere in the file, nor what was said of it"
+  (define one (presentation-with p (hash "ppt/slides/_rels/slide3.xml.rels" (string->bytes/utf-8 (relations '("rId1" "slideLayout" "../slideLayouts/slideLayout1.xml") '("p" "image" "../media/image9.png")))
+                                         "ppt/media/image9.png" #"SECRETPICTURE")))
+  (check-true (says? one "SECRETPICTURE"))
+  (define q (replaced (replaced one '(4)) '(7 3)))
+  (check-false (says? q "SECRETPICTURE"))
+  (check-false (says? q "An old tree")))
 (test-case "what is no picture is refused"
   (check-exn #rx"Only PNG" (lambda () (replaced p '(4) #"<svg/>")))
   (check-exn #rx"changed since" (lambda () (with-slide-picture p (slide-name 3) '(3) png '(1 . 1) (rect 0 0 1 1)))))
