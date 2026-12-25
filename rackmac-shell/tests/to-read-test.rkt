@@ -1,5 +1,5 @@
 #lang racket/base
-;; Files of LibreOffice in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
+;; Files of other programs in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/main.rkt" [document-save! save!] grid-view? text-area-text)
          (only-in "../../rally/elements/text-view.rkt" text-view?)
@@ -7,7 +7,7 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
+         (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file table) (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
@@ -73,6 +73,25 @@
   (check-equal? (file->bytes (file "Old.xls")) bytes)
   (check-false (answering "OK" (open-file! (put! "secret.xls" (file->bytes secret-file)))))
   (check-regexp-match #rx"secret.xls" (format "~a" asked))
+  (close-all!))
+
+(test-case "a Numbers file shows its tables, and its bytes stay as they are"
+  (define bytes
+    (numbers-file '(("Plan" 10 100)) (append (table 10 "Costs" 2 1 `((0 (0 . ,(cell 3 3 1))) (1 (0 . ,(cell 2 1 (real->floating-point-bytes 12.5 8 #f))))) #:lists '((4 ((1 1) (3 "Item")))))
+                                             (table 100 "Rest" 1 1 '()))))
+  (define view (opened "Plan.numbers" bytes))
+  (check-equal? (map sheet-name (computed view 'apple-numbers)) '("Plan \u2013 Costs" "Plan \u2013 Rest"))
+  (void (shown grid-view?))
+  (check-says #rx"^Item$")
+  (check-says #rx"^12.5$")
+  (type-text! shell "9")
+  (press! shell 'enter)
+  (frame!)
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "Plan.numbers")) bytes)
+  (check-false (answering "OK" (open-file! (put! "false.numbers" "not at all"))))
+  (check-regexp-match #rx"false.numbers" (format "~a" asked))
   (close-all!))
 
 (test-case "an old PowerPoint file shows as slides, and its bytes stay as they are"

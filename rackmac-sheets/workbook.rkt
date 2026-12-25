@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -60,7 +60,8 @@
     [else
      (define st (state-of w))
      (or (state-shown st)
-         (let ([shown (shown-sheets (book-of w st) (state-contents st))]) (set-state-shown! st shown) shown))]))
+         (let* ([copies (and (pair? (workbook-steps w)) (copies-that-stay (workbook-file w)))]
+                [shown (for/list ([s (in-list (shown-sheets (book-of w st) (state-contents st)))]) (if copies (struct-copy sheet s [notes (append (sheet-notes s) (list copies))]) s))]) (set-state-shown! st shown) shown))]))
 
 (define (workbook-changed w name change)
   (define before (state-of w))
@@ -654,32 +655,12 @@
                      (lambda (_all before) (bytes-append before #"\"" first-shown #"\""))))
   (define id (for/first ([(id r) (in-hash (book-file-relations b))] #:when (equal? (cdr r) (tab-path its))) id))
   (define links (links-of path))
-  (define without (swept w parts (put (put parts path book-now) links (without-link (office-part (book-file-file b) links max-large) id))))
+  (define without (swept (workbook-file w) parts (put (put parts path book-now) links (without-link (office-part (book-file-file b) links max-large) id))))
   (define now (open-book (workbook-file w) without))
   (for ([part (in-list (office-part-names (book-file-file now)))] #:when (names-sheets? part))
     (define bs (office-part (book-file-file now) part max-large))
     (unless (or (not bs) (equal? bs (sheet-renamed bs name "#"))) (refuse (format "Formulas, names or charts elsewhere in the file use the sheet ~a. Change them first, then delete it." name))))
   (read-again w without))
-
-;; ---- parts that nothing needs any more --------------------------------------------------------------
-
-(define (without-link bs id)
-  (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?Relationship\\s[^>]*?\\bId=[\"']" (utf-8 (regexp-quote id)) #"[\"'][^>]*?(?:/>|>\\s*</[^>]*>))")) bs #""))
-;; The parts after a change without those that could be reached in the file before it and now cannot, so that what a person deletes is not sent along.
-(define (swept w before after)
-  (define (reached parts)
-    (define file (book-file-file (open-book (workbook-file w) parts)))
-    (let next ([left '("")] [seen (hash)])
-      (cond [(null? left) seen]
-            [else (define more (for/list ([r (in-hash-values (office-relations file (car left)))] #:unless (hash-has-key? seen (part-key (cdr r)))) (cdr r)))
-                  (next (append more (cdr left)) (for/fold ([seen seen]) ([m (in-list more)]) (hash-set seen (part-key m) m)))])))
-  (define now (reached after))
-  (define gone (append* (for/list ([(key name) (in-hash (reached before))] #:unless (hash-has-key? now key)) (list name (links-of name)))))
-  (define types (office-part (book-file-file (open-book (workbook-file w) after)) "[Content_Types].xml" max-large))
-  (define types-now
-    (for/fold ([bs types]) ([name (in-list gone)])
-      (regexp-replace (byte-pregexp (bytes-append #"(?s:<(?:[^:<> /]+:)?Override\\s[^>]*?\\bPartName=[\"']/?(?i:" (utf-8 (regexp-quote (string-trim name "/" #:right? #f))) #")[\"'][^>]*?(?:/>|>\\s*</[^>]*>))")) bs #"")))
-  (for/fold ([all (if (null? gone) after (put after "[Content_Types].xml" types-now))]) ([name (in-list gone)]) (put all name #f)))
 
 ;; ---- charts -----------------------------------------------------------------------------------------
 
@@ -689,11 +670,8 @@
   (define m (regexp-match-positions (byte-pregexp (bytes-append #"</((?:[^:<> /]+:)?)" name #"\\s*>")) bs))
   (and m (bytes-append (subbytes bs 0 (caar m)) (element (subbytes bs (caadr m) (cdadr m))) (subbytes bs (caar m)))))
 
-(define (put parts name bytes)      ; a part has one place there, however its name is written
-  (hash-set parts (or (for/first ([n (in-hash-keys parts)] #:when (string=? (part-key n) (part-key name))) n) name) bytes))
 (define (no-room) (refuse "This sheet has no room for a chart."))
 (define relations-type #"http://schemas.openxmlformats.org/package/2006/relationships")
-(define (links-of name) (let ([m (regexp-match #rx"^(.*/)?([^/]*)$" name)]) (string-append (or (cadr m) "") "_rels/" (caddr m) ".rels")))
 ;; The bytes of a part's relationships with one more, and its id. type: chart, or drawing. target: from the package's root.
 (define (one-more-link bs type target)
   (define now (or bs (bytes-append #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"" relations-type #"\"></Relationships>")))
@@ -761,7 +739,7 @@
   (define links-now
     (for/fold ([links links]) ([id (in-hash-keys (office-relations (book-file-file b) path))] #:when (and (names? bs id) (not (names? without id)))) (without-link links id)))
   (define parts (state-parts st))
-  (struct-copy state st [parts (swept w parts (put (put parts path without) (links-of path) links-now))] [shown #f]))
+  (struct-copy state st [parts (swept (workbook-file w) parts (put (put parts path without) (links-of path) links-now))] [shown #f]))
 
 ;; ---- the file ---------------------------------------------------------------------------------------
 
@@ -772,16 +750,10 @@
      (define st (state-of w))
      (define b (book-of w st))
      (define with-sheets (parts-with-sheets w st))
-     ;; the values that charts keep are those of the cells now, for programs that do not read the cells
-     (define values-at (values-in (vector->list (contents-sheets (state-contents st)))))
-     (define with-charts
-       (for/fold ([parts with-sheets]) ([name (in-list (office-part-names (book-file-file b)))] #:when (regexp-match? #rx"/charts/chart[^/]*[.]xml$" (part-key name)))
-         (define old (office-part (book-file-file b) name max-large))
-         (define now (and old (chart-with-values old values-at)))
-         (if (or (not now) (equal? old now)) parts (put parts name now))))
+     (define cleaned (without-leftovers (workbook-file w) with-sheets (values-in (vector->list (contents-sheets (state-contents st))))))
      (define p (read-package (workbook-file w)))
      (define book-path (book-file-path b))
-     (define changed (for/fold ([p p]) ([(name bytes) (in-hash with-charts)]) (if bytes (package-set p name bytes) (package-without p name))))
+     (define changed (for/fold ([p p]) ([(name bytes) (in-hash cleaned)]) (if bytes (package-set p name bytes) (package-without p name))))
      (define calculated (package-set changed book-path (calculated-on-opening (package-ref changed book-path))))
      (package->bytes (without-chain calculated (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "calcChain")) (cdr r)) book-path))]))
 

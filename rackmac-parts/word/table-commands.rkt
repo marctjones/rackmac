@@ -5,25 +5,23 @@
 
 (define (add-table-commands! here)
   (register! 'menu 'word-table (menu-title "T&able" 27) #:scope here)
-  ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too; #f where that cannot be
+  ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too
   (define (add! name title help label change tracked group order)
     (add-command! here name title help
                   (lambda (ctx)
                     (define-values (document selection) (values (context-value ctx) (context-selection ctx)))
                     (commit-structure! ctx label
-                      (cond [(not (tracking? document)) (change document selection)]
-                            [tracked (tracked document selection (stamp ctx))]
-                            [else (error "Columns cannot be tracked. Turn off Track Changes to do this.")])))
+                      (if (tracking? document) (tracked document selection (stamp ctx)) (change document selection))))
                   #f group order #:menu 'word-table))
   (add-command! here 'word-insert-table "Insert &Table\u2026" "Puts a new, empty table by the paragraph that the caret is in." insert-table! #f 10 10 #:menu 'word-table
                 #:arguments (list (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_ctx) 3))
                                   (make-argument 'rows number-type #:prompt "Number of rows" #:default (lambda (_ctx) 3))))
   (add! 'word-row-above "Insert Row &Above" "Puts an empty row above this one." "Insert Row" (lambda (d s) (row-inserted d s #f)) (lambda (d s state) (row-inserted d s #f state)) 20 10)
   (add! 'word-row-below "Insert Row &Below" "Puts an empty row below this one." "Insert Row" (lambda (d s) (row-inserted d s #t)) (lambda (d s state) (row-inserted d s #t state)) 20 20)
-  (add! 'word-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" (lambda (d s) (column-inserted d s #f)) #f 20 30)
-  (add! 'word-column-right "Insert Column &Right" "Puts an empty column right of this one." "Insert Column" (lambda (d s) (column-inserted d s #t)) #f 20 40)
+  (add! 'word-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" (lambda (d s) (column-inserted d s #f)) (lambda (d s state) (column-inserted d s #f state)) 20 30)
+  (add! 'word-column-right "Insert Column &Right" "Puts an empty column right of this one." "Insert Column" (lambda (d s) (column-inserted d s #t)) (lambda (d s state) (column-inserted d s #t state)) 20 40)
   (add! 'word-delete-row "Delete Ro&w" "Takes away the selected rows, with what is in them." "Delete Row" rows-deleted rows-struck 30 10)
-  (add! 'word-delete-column "Delete &Column" "Takes away the selected columns, with what is in them." "Delete Column" columns-deleted #f 30 20)
+  (add! 'word-delete-column "Delete &Column" "Takes away the selected columns, with what is in them." "Delete Column" columns-deleted columns-struck 30 20)
   (add! 'word-delete-table "&Delete Table" "Takes away the table that the caret is in, with what is in it." "Delete Table" table-deleted table-struck 30 30))
 
 (define-values (most-columns most-rows) (values 63 500))      ; 63 is what Word can have
