@@ -19,7 +19,7 @@
 ;;   'instead      words for what cannot be shown, in its place
 ;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
 ;;   'place        of what is on the slide itself: where it is (body.rkt). 'words: of a shape or a table's cell that a person can type in, the letters as the
-;;                 file has them. 'picture?: whether it is a picture that can be replaced
+;;                 file has them; 'looks: how they look (text.rkt). 'picture?: whether it is a picture that can be replaced
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
 ;;
 ;; For changing it a slide has 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
@@ -27,12 +27,16 @@
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
+ paragraph-look? paragraph-look-from paragraph-look-to paragraph-look-align paragraph-look-bullet paragraph-look-level paragraph-look-margin paragraph-look-indent
+ paragraph-look-stretches paragraph-look-end                               ; text.rkt
  presentation? presentation-bytes presentation-count open-presentation    ; file.rkt
  (contract-out
   ;; Something on a slide that can be moved. box: in points, before it is turned. resize?: whether it can be made another size; ratio?: whether it then keeps
   ;; its form. degrees, flip-h? and flip-v?: as the file or its layout has them.
   [struct movable ([place (listof exact-nonnegative-integer?)] [box rect?] [degrees real?] [flip-h? boolean?] [flip-v? boolean?] [resize? boolean?] [ratio? boolean?])]
   [read-presentation (-> presentation? slides-view?)]                     ; its losses say what is not shown, each with its slide's id
+  ;; Of the words of a shape or a cell on that slide, or #f where there are none that can be typed in.
+  [presentation-looks (-> presentation? string? (listof exact-nonnegative-integer?) (or/c #f (listof paragraph-look?)))]
   [empty-presentation-bytes (-> bytes?)]
   [pptx-slides-lens slides-lens?]))
 
@@ -70,13 +74,24 @@
                (unless m (refuse-file "a part of it is missing."))
                (layout s (master-of r m)))))
 
+(define (reading-of f root relations room)
+  (reading f (first-named root "defaultTextStyle") (office-tree f (relation-target relations "tableStyles")) most-frames most-cells room (make-hash) (make-hash) (make-hash)))
+
+(define (presentation-looks p path place)
+  (define-values (f root relations _paths) (presentation-parts p))
+  ;; without room for pictures, which nobody asks for here
+  (define-values (s _losses) (read-slide (reading-of f root relations 0) path 1 960.0 540.0))
+  (define (its attrs) (and (equal? (hash-ref attrs 'place #f) place) (hash-ref attrs 'looks #f)))
+  (for/or ([f (in-list (slide-frames s))])
+    (or (its (frame-attrs f))
+        (and (eq? (frame-kind f) 'table)
+             (for*/or ([r (in-list (table-rows (first (flow-doc-blocks (frame-content f)))))] [c (in-list (row-cells r))]) (its (cell-attrs c)))))))
+
 (define (read-presentation p)
   (define-values (f root relations paths) (presentation-parts p))
   (define size (first-named root "sldSz"))
   (define (extent key usual) (let ([v (and size (emu size key))]) (if (and v (<= 10 v 20000)) v usual)))
-  (define r
-    (reading f (first-named root "defaultTextStyle") (office-tree f (relation-target relations "tableStyles")) most-frames most-cells most-pictures
-             (make-hash) (make-hash) (make-hash)))
+  (define r (reading-of f root relations most-pictures))
   (define-values (slides losses)
     (for/fold ([slides '()] [losses '()] #:result (values (reverse slides) (append* (reverse losses)))) ([path (in-list paths)] [id (in-naturals 1)])
       (define-values (made lost)
@@ -310,7 +325,8 @@
        (define-values (o look) (box-look e shapes where group "rect"))
        (define style (first-named e "style"))
        (define body (first-named e "txBody"))
-       (define blocks (if body (body-blocks body (looks-for e shapes style) p (counter) (sheet-relations s) (and (eq? kind 'slide) number)) '()))
+       (define its-looks (looks-for e shapes style))
+       (define blocks (if body (body-blocks body its-looks p (counter) (sheet-relations s) (and (eq? kind 'slide) number)) '()))
        (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
        (define properties (filter values (for/list ([k (in-list (cons e shapes))]) (first-named (first-named k "txBody") "bodyPr"))))
        (define (said key) (for/or ([k (in-list properties)]) (x-attr k key)))
@@ -334,7 +350,7 @@
        (define typed? (and own-place (string=? (local-name e) "sp")))
        (define to-change
          (if typed?
-             (hasheq 'words (body-words body)
+             (hasheq 'words (body-words body) 'looks (body-looks body its-looks p)
                      'hint (and (not words?) ph (cond [(member (car ph) '("title" "ctrTitle")) "Click to add a title"] [(member (car ph) '("body" "obj" "subTitle")) "Click to add text"] [else #f])))
              (hasheq)))
        (cond

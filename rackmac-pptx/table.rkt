@@ -2,7 +2,7 @@
 ;; A PowerPoint table as a flow table. What its style, its rows and its cells say of how it looks is worked out for each cell.
 ;;
 ;; The table's attrs: 'widths of its columns; a row's: 'height, the least it has; a cell's: 'column, where it begins, 'fill, 'lines (vector left top
-;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom), 'anchor, and for changing it 'place and 'words as a shape on a slide has them (main.rkt).
+;; right bottom), each #f or as line-of gives it, 'insets (list left top right bottom), 'anchor, and for changing it 'place, 'words and 'looks as a shape on a slide has them (main.rkt).
 (require racket/contract/base racket/list "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" (only-in "body.rkt" body-words) "text.rkt")
 (provide
  (contract-out
@@ -42,8 +42,9 @@
                   (define its (parts r c))
                   (define own (first-named tc "tcPr"))
                   (define-values (bottom right) (values (+ r high -1) (+ c wide -1)))
+                  (define its-looks (looks-with l (styled-marks its p)))
                   (cell (next!)
-                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody"))
+                        (hasheq 'column c 'place (place-of tc) 'words (body-words (first-named tc "txBody")) 'looks (body-looks (first-named tc "txBody") its-looks p)
                                 'fill (or (fill-in own p) (for/or ([k (in-list (reverse its))]) (styled-fill (first-named (car k) "tcStyle") p)))
                                 'lines (for/vector ([side (in-list '(left top right bottom))] [name (in-list '("lnL" "lnT" "lnR" "lnB"))])
                                          (drawn (or (line-of (first-named own name) p)
@@ -51,7 +52,7 @@
                                 'insets (for/list ([key (in-list '(marL marT marR marB))] [usual (in-list '(7.2 3.6 7.2 3.6))]) (max 0.0 (or (and own (emu own key)) usual)))
                                 'anchor (case (and own (x-attr own 'anchor)) [("ctr") 'middle] [("b") 'bottom] [else 'top]))
                         wide high
-                        (body-blocks (first-named tc "txBody") (looks-with l (styled-marks its p)) p next! links number)))))))
+                        (body-blocks (first-named tc "txBody") its-looks p next! links number)))))))
 (define (drawn line) (and line (not (memq (vector-ref line 1) '(#f none))) line))
 
 (define (styled-fill e p)

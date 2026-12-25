@@ -73,6 +73,39 @@
   (register! 'menu-item 'slide-replace-picture (menu-item 'slide-replace-picture 'slides 30 10) #:scope here)
   (register! 'menu-item 'slide-replace-picture-here (menu-item 'slide-replace-picture 'context 6 10) #:scope here)
 
+  ;; How the chosen words look. The names are in show.rkt too.
+  (register! 'menu 'slide-format (menu-title "F&ormat" 25) #:scope here)
+  (define (words? ctx) (let ([c (of-chosen ctx)]) (and c (slide-selection-words c) #t)))
+  (define (add-look! name title help label change group order #:key [key #f] #:asks [asks '()])      ; change: of the answer, if it asks
+    (register! 'command name
+               (make-command name (if (null? asks)
+                                      (lambda (ctx c) (commit! ctx label (lambda (p) (slide-file-with-look p c change))))
+                                      (lambda (ctx c answer) (commit! ctx label (let ([its (change answer)]) (lambda (p) (slide-file-with-look p c its))))))
+                             #:title title #:help help #:applies words? #:arguments (cons chosen asks))
+               #:scope here)
+    (register! 'menu-item name (menu-item name 'slide-format group order) #:scope here)
+    (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+  (add-look! 'slide-bold "&Bold" "Makes the chosen words bold, or no longer bold." "Bold" 'bold 10 10 #:key "Mod+B")
+  (add-look! 'slide-italic "&Italic" "Makes the chosen words italic, or no longer italic." "Italic" 'italic 10 20 #:key "Mod+I")
+  (add-look! 'slide-underline "&Underline" "Underlines the chosen words, or no longer." "Underline" 'underline 10 30 #:key "Mod+U")
+  (add-look! 'slide-larger "&Larger Text" "Makes the chosen words one size larger." "Larger Text" 'larger 20 10 #:key "Mod+Shift+.")
+  (add-look! 'slide-smaller "&Smaller Text" "Makes the chosen words one size smaller." "Smaller Text" 'smaller 20 20 #:key "Mod+Shift+,")
+  (add-look! 'slide-text-size "Text Si&ze\u2026" "Gives the chosen words the size you type, in points." "Text Size"
+             (lambda (n) (if (<= 1 n 4000) (cons 'size n) (error "Type a size from 1 to 4000 points."))) 20 30
+             #:asks (list (make-argument 'size number-type #:prompt "Size in points")))
+  (add-look! 'slide-text-color "Text &Color\u2026" "Gives the chosen words the color you pick." "Text Color" (lambda (c) (cons 'color (slide-color-code c))) 20 40
+             #:asks (list (make-argument 'color slide-color-type #:prompt "Color")))
+  (add-look! 'slide-align-left "Align L&eft" "Lines the chosen paragraphs up at the left." "Align Left" '(align . left) 30 10)
+  (add-look! 'slide-align-center "Ce&nter" "Puts the chosen paragraphs in the middle." "Center" '(align . center) 30 20)
+  (add-look! 'slide-align-right "Align &Right" "Lines the chosen paragraphs up at the right." "Align Right" '(align . right) 30 30)
+  (add-look! 'slide-bullets "Bulleted Lis&t" "Makes the chosen paragraphs a list with bullets, or ordinary ones again." "Bulleted List" '(list . bullet) 40 10 #:key "Mod+Shift+8")
+  (add-look! 'slide-numbering "Nu&mbered List" "Numbers the chosen paragraphs, or no longer." "Numbered List" '(list . number) 40 20 #:key "Mod+Shift+7")
+  (add-look! 'slide-list-in "Increase List Le&vel" "Moves the chosen paragraphs one level in." "List Level" '(level . 1) 40 30 #:key "Mod+]")
+  (add-look! 'slide-list-out "&Decrease List Level" "Moves the chosen paragraphs one level out." "List Level" '(level . -1) 40 40 #:key "Mod+[")
+  (register! 'toolbar-item 'slide-bold (toolbar-item 'slide-bold 'text-bold 30 10) #:scope here)
+  (register! 'toolbar-item 'slide-italic (toolbar-item 'slide-italic 'text-italic 30 20) #:scope here)
+  (register! 'toolbar-item 'slide-bullets (toolbar-item 'slide-bullets 'text-bullet-list 30 30) #:scope here)
+
   ;; What the pane does as a person drags a slide or types.
   (define (from-pane! name title help arguments run) (register! 'command name (make-command name run #:title title #:help help #:arguments arguments) #:scope here))
   (define (string-argument name prompt) (make-argument name string-type #:prompt prompt))
