@@ -28,4 +28,15 @@ after a documented command ran on it. `extensions/tests/org/dump.el` and `comman
 | Of several sequences of states, a task without one starts with that of `#+TYP_TODO`, then of `#+TODO`, then of `#+SEQ_TODO`, wherever they stand | `own-states-two-lines` |
 | A radio target counts only where it is read as one | `radio` |
 
-**What commands do** (`org-toggle-checkbox`, `org-move-subtree-down` and the others in `commands.el`) was compared in the same way. Where ours differ on purpose, `edits.rkt` says so.
+**What commands do** (`org-toggle-checkbox`, `org-move-subtree-down` and the others in `commands.el`) was compared in the same way. What Emacs does, and ours too:
+
+- A task that repeats goes back to the first state of its sequence when it is done. `+1w` moves its date by one week, `++1w` to the first such day still to come, `.+1w` to a week from today. A day that a month does not have runs over into the next: a month after January 31 is March 3.
+- Only dates in `<…>` that are the heading's own move, not those of headings under it. The time it was done goes into the property `LAST_REPEAT` and a line under the task.
+- Planning a day for a task that was closed takes its `CLOSED` away.
+
+Where ours differ on purpose:
+
+- Emacs drops the time of day when a scheduled day is changed; ours keeps it. Ours also changes a date where it stands, and Emacs puts it first on the line.
+- Emacs gives a whole list one kind of bullet and one indentation when an item moves in or out; ours changes the lines that move, and the numbers after them.
+- Emacs goes from a state of `#+TYP_TODO` to the done one at once; ours goes to the next.
+- Tags stay lined up at the right where they were.
