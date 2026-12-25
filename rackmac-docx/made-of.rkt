@@ -39,7 +39,7 @@
      (list (part "[Content_Types].xml"
                  (xml (x 'Types '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
                          (append (for/list ([d (in-list '(("rels" . "application/vnd.openxmlformats-package.relationships+xml") ("xml" . "application/xml") ("odt" . "application/vnd.oasis.opendocument.text") ("rtf" . "application/rtf")
-                                                          ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp") ("svg" . "image/svg+xml")))])
+                                                          ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp") ("svg" . "image/svg+xml") ("emf" . "image/x-emf") ("wmf" . "image/x-wmf")))])
                                    (x 'Default (list (cons 'Extension (car d)) (cons 'ContentType (cdr d))) '()))
                                  (list (override "document" "document.main"))
                                  (for/list ([p (in-list parts)]) (override (first p) (regexp-replace #rx"[0-9]+$" (first p) "")))))))

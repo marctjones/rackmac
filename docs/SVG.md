@@ -73,13 +73,25 @@ a pixel at a time. Tab goes to the next one, Enter or a double click changes wor
 
 In `rackmac-svg`, `things.rkt` finds the things, `changes.rkt` changes them, `arrange.rkt` is for several, `paste.rkt` for what comes from another drawing, and `edit.rkt` is what others use of all this. `rackmac-shell/drawing-hold.rkt` is the pointer and the keys, `snap.rkt` the edges and middles, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
 
-## 6. Left for later
+## 6. Windows' own drawings: EMF and WMF
+
+Old presentations and documents are full of them: clip art, logos, equations, and the picture that stands for an embedded chart or table. They open as files too, to look at only. `rackmac-svg/metafile.rkt` reads both into the same steps as an SVG file, by Microsoft's
+published descriptions, [MS-WMF] and [MS-EMF]. Such a file is a list of the calls that a program made to draw it. `canvas.rkt` does them: it keeps the pen, the brush, the font, the clip and the measures that hold at each moment. `bitmap.rkt` is for the pictures inside.
+`any.rkt` is what others ask, whatever the format.
+
+- **Shown:** lines with their dashes, boxes, ovals, arcs, curves, paths, words with their fonts and turns, bitmaps, also with a mask or with opacity, clips, and an EMF that Windows put inside a WMF, which is then the one that shows.
+- **Not, or only nearly:** a hatched brush is a tint, and so is a pattern; a clip that leaves a place out is not followed; words given as numbers of letter shapes are left out; EMF+, the newer form, is read only by the older records that nearly every such file has beside it. PICT, the Mac's old format, is not read.
+- **A stranger's file:** 32 MB, 1.5 million steps, 48 million pixels of bitmaps, 300 clips on each other. A record that is damaged draws nothing and those after it still count, and nothing in a file can name another file.
+- **Checked** on 87 such files from public documents (2026-12-25), beside LibreOffice's pictures of them, by eye: 82 are read, each in less than 0.2 seconds, and the other five have no proper head and say so.
+  Then on the slides that hold them in 14 .pptx and .odp and 23 .ppt files. Nothing was compared with Office itself.
+
+## 7. Left for later
 
 Of #749: moving several when a style sheet has put one of them in its place (nothing moves then, and nobody is told why), dashes, the font of words, turning a thing, and points of a path. And a drawing put into a .docx document or a slide; `.svgz`; the test files of the W3C.
 
-## 7. Where the work stands
+## 8. Where the work stands
 
-Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
+Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, `metafile-test.rkt` for EMF and WMF, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
 `rackmac-svg/tests/edit-test.rkt` and `arrange-test.rkt` are for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
 All on files made for them. **Nobody has looked at one in the window**, and no .docx or .pptx file that holds a drawing alone was tried.
 

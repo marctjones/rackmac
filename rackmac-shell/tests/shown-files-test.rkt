@@ -9,9 +9,10 @@
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all headless-frame! headless-picture make-headless press! root-focused [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-picture placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts picture-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" (only-in "../sheets.rkt" sheet-picture) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" decoration-set->list decoration-spec inline-image? selection-cursor shown-as-content shown-as?) "../chart-paint.rkt" (only-in "../slide-text.rkt" families) "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" (only-in "../sheets.rkt" sheet-picture) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
+(define-runtime-path old-pages-file "../../rackmac-old-office/tests/files/pages.doc")
 (start-shell!)
 
 ;; Asked before anything else, and nothing is opened to find out.
@@ -436,6 +437,14 @@
   (check-equal? (run! copy 'edit-text (list (list 0 1 "X"))) 'done)
   (check-equal? (string-ref (text-in copy) 0) #\X)
   (check-equal? (file->bytes (file "Old plan.doc")) bytes)
+  (close-all!))
+
+;; One of them is 143.9 pixels wide.
+(test-case "the pictures of a .doc file show, also where their size is no whole number of pixels"
+  (define view (opened "Pages.doc" (file->bytes old-pages-file)))
+  (define all (map decoration-spec (decoration-set->list (computed view 'wordprocessor-pictures))))
+  (check-equal? (length all) 2)
+  (for ([its (in-list all)]) (check-true (inline-image? (if (shown-as? its) (shown-as-content its) its)) (format "~a" its)))
   (close-all!))
 
 (test-case "a page that is too long for its formatting shows its words, and nothing of its scripts"

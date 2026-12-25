@@ -149,6 +149,19 @@
 (define logo (svg #:attrs "width='40' height='20'" "<rect width='40' height='20' fill='red'/><script>alert(1)</script>"))
 (define (computed view key) (until key (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) key #f))))
 
+(test-case "a Windows drawing is drawn, and opens as a picture that is only looked at"
+  (define (n2 . ns) (apply bytes-append (for/list ([n (in-list ns)]) (integer->integer-bytes n 2 #f #f))))
+  (define (step what . ns) (bytes-append (integer->integer-bytes (+ 3 (length ns)) 4 #f #f) (n2 what) (apply n2 ns)))
+  (define red-half          ; a window of 100 by 100, a red brush, no pen, and a box on the left
+    (bytes-append (n2 1 9 #x300 0 0 2 0 0 0) (step #x20B 0 0) (step #x20C 100 100) (step #x2FC 0 255 0 0) (step #x12D 0) (step #x2FA 5 0 0 0 0) (step #x12D 1) (step #x41B 100 50 0 0) (step 0)))
+  (define look (drawn red-half))
+  (check-color look 25 50 '(255 0 0))
+  (check-color look 75 50 white)
+  (define view (open-file! (put! "half.wmf" red-half)))
+  (check-true (shown-picture? (second (computed view 'picture-shown))))
+  (check-false (picture-writable? red-half))
+  (close-all!))
+
 (test-case "a drawing opens as a picture, says what does not show, and is not cropped"
   (define view (open-file! (put! "Logo.svg" logo)))
   (check-true (shown-picture? (second (computed view 'picture-shown))))

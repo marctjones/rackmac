@@ -1,0 +1,74 @@
+Sheets, decks, scrolling and memory over a long session (#1026, #1027): the first results, 2026-12-25, 12:22 to 12:43 in New York, on Marc's Mac without a window.
+Rackmac 99db3ab, Rally be70fe71. Nothing else of ours ran; macOS's mediaanalysisd used one core at the start. Load 1 to 3. Two passes, one after the other.
+  racket rackmac-shell/bench/sheets.rkt      racket rackmac-shell/bench/slides.rkt      racket rackmac-shell/bench/scrolling.rkt      racket rackmac-shell/bench/memory.rkt 12
+Later results are compared with these, never with a limit.
+
+PASS 1
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 400.76  50% 400.76  99% 400.76  of 1
+  opening another                    lowest 369.73  50% 373.82  99% 378.91  of 3
+  the first change                   lowest 411.42  50% 411.42  99% 411.42  of 1
+  a later change                     lowest 67.13  50% 69.98  99% 144.49  of 10
+  Save                               lowest 408.71  50% 412.98  99% 427.38  of 5
+  a row put in at the top            lowest 1085.40  50% 1103.55  99% 1107.28  of 3
+  Undo of it                         lowest 5.97  50% 6.43  99% 7.35  of 3
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 118.62  50% 118.62  99% 118.62  of 1
+  opening another                    lowest 96.69  50% 97.94  99% 98.24  of 3
+  the next slide                     lowest 6.73  50% 22.40  99% 35.08  of 40
+  a letter in a title                lowest 3.68  50% 5.49  99% 9.39  of 21
+  until the slide has it             lowest 589.93  50% 621.63  99% 634.61  of 21
+  Save                               lowest 47.93  50% 48.51  99% 68.37  of 5
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 1.49  50% 6.11  99% 8.42  of 180
+  a note, Page Down                  lowest 2.52  50% 14.04  99% 180.23  of 60
+  a Word document, the wheel         lowest 7.44  50% 24.48  99% 198.34  of 180
+  a Word document, Page Down         lowest 13.05  50% 37.48  99% 209.52  of 60
+  a sheet, the wheel                 lowest 3.45  50% 10.21  99% 17.66  of 180
+  a sheet, Page Down                 lowest 5.27  50% 18.38  99% 23.72  of 60
+
+PASS 2
+Racket 9.3. Milliseconds. A sheet of 50000 rows.
+  opening the first                  lowest 374.42  50% 374.42  99% 374.42  of 1
+  opening another                    lowest 359.75  50% 365.52  99% 365.92  of 3
+  the first change                   lowest 395.73  50% 395.73  99% 395.73  of 1
+  a later change                     lowest 66.60  50% 69.94  99% 145.13  of 10
+  Save                               lowest 406.37  50% 409.46  99% 429.26  of 5
+  a row put in at the top            lowest 1084.30  50% 1088.45  99% 1089.73  of 3
+  Undo of it                         lowest 6.27  50% 6.54  99% 8.11  of 3
+Racket 9.3. Milliseconds. A deck of 100 slides.
+  opening the first                  lowest 111.64  50% 111.64  99% 111.64  of 1
+  opening another                    lowest 95.48  50% 96.30  99% 96.47  of 3
+  the next slide                     lowest 6.83  50% 18.02  99% 33.30  of 40
+  a letter in a title                lowest 3.27  50% 6.92  99% 10.22  of 21
+  until the slide has it             lowest 589.13  50% 629.31  99% 634.24  of 21
+  Save                               lowest 46.96  50% 48.04  99% 65.34  of 5
+Racket 9.3. Milliseconds, from the wheel or the key to the end of the frame.
+  a note, the wheel                  lowest 1.51  50% 5.85  99% 7.99  of 180
+  a note, Page Down                  lowest 5.79  50% 13.82  99% 19.55  of 60
+  a Word document, the wheel         lowest 7.51  50% 24.30  99% 197.78  of 180
+  a Word document, Page Down         lowest 12.68  50% 42.34  99% 210.90  of 60
+  a sheet, the wheel                 lowest 3.44  50% 12.54  99% 18.39  of 180
+  a sheet, Page Down                 lowest 6.13  50% 20.02  99% 26.70  of 60
+
+MEMORY: in each round a note, a Word document, a sheet and a deck are opened, changed, searched, saved and closed
+Racket 9.3. Megabytes after a collection.
+  at the start  Racket 394  the process 557
+  after round 1  Racket 532  the process 869
+  after round 2  Racket 602  the process 1082
+  after round 3  Racket 644  the process 1206
+  after round 4  Racket 701  the process 1338
+  after round 5  Racket 768  the process 1461
+  after round 6  Racket 826  the process 1628
+  after round 7  Racket 879  the process 1701
+  after round 8  Racket 936  the process 1837
+  after round 9  Racket 992  the process 1934
+  after round 10  Racket 1048  the process 2086
+  after round 11  Racket 1102  the process 2235
+  after round 12  Racket 1164  the process 2345
+
+What stands out
+- Memory is not given back: each round leaves about 56 MB more in Racket and 120 MB more in the process (#1027).
+- Going through a Word document takes 24 to 42 ms a step at the median and now and then 200; a note takes 6 to 14, a sheet 10 to 20.
+- A row put in at the top of 50,000 takes 1.1 seconds. By hand on 2026-12-24, on a busy Mac and another way, 3 to 7 were measured, so the two do not compare.
+- That a slide has its letter only after 0.6 seconds is mostly the 400 ms that the deck waits for the typing to end. The letter itself shows in 3 to 10 ms.

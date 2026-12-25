@@ -9,7 +9,7 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the unit itself only when its
 ;; w14:paraId says the same number. What has no place in a .docx document is a w:proofErr with its number, which shows nothing. The file itself is in the .docx document too.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/made-of.rkt" "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes pkg?) "../rackmac-docx/xml.rkt"
-         "blocks.rkt" "looks.rkt" "read.rkt" "words.rkt")
+         (only-in "../rackmac-svg/main.rkt" drawing-ending)         "blocks.rkt" "looks.rkt" "read.rkt" "words.rkt")
 (provide
  (contract-out
   [rtf->word (-> bytes? bytes?)]                               ; or exn:fail:user
@@ -204,7 +204,7 @@
   (define media '())
   (define picture-bytes 0)
   (define (picture-part! file)
-    (define kind (cond [(regexp-match? #rx#"^\211PNG" file) "png"] [(regexp-match? #rx#"^\377\330" file) "jpeg"] [else "bmp"]))
+    (define kind (cond [(regexp-match? #rx#"^\211PNG" file) "png"] [(regexp-match? #rx#"^\377\330" file) "jpeg"] [else (or (drawing-ending file) "bmp")]))
     (set! picture-bytes (+ picture-bytes (bytes-length file)))
     (define name (format "media/image~a.~a" (add1 (length media)) kind))
     (set! media (cons (cons name file) media))

@@ -9,12 +9,12 @@
 (provide
  (contract-out
   ;; Its picture, how wide and high it is in pixels, no larger than widest by tallest, and its words. #f when nothing of it can be drawn. picture-of: a picture's
-  ;; bytes -> the picture, or #f.
-  [draw-word-drawing (-> drawing? (>/c 0) (>/c 0) (or/c 1 2) #:picture-of (-> bytes? (or/c #f picture?)) (or/c #f (list/c picture? (>/c 0) (>/c 0) string?)))]))
+  ;; bytes, and how wide it is drawn, in points -> the picture, or #f.
+  [draw-word-drawing (-> drawing? (>/c 0) (>/c 0) (or/c 1 2) #:picture-of (-> bytes? real? (or/c #f picture?)) (or/c #f (list/c picture? (>/c 0) (>/c 0) string?)))]))
 
 (define (draw-word-drawing d widest tallest scale #:picture-of read-picture)
   (define pictures (make-hasheq))
-  (define (picture-of bytes [_wide #f]) (hash-ref! pictures bytes (lambda () (read-picture bytes))))
+  (define (picture-of bytes wide) (hash-ref! pictures bytes (lambda () (read-picture bytes wide))))
   (define its (or (boxes-alone d) d))
   (define frames (append-map (lambda (s) (frames-of s values picture-of)) (drawing-shapes its)))
   (cond
@@ -70,7 +70,7 @@
   (cond
     [picture
      (define turn (and (or flip-h? flip-v? (not (zero? degrees))) (list degrees flip-h? flip-v?)))
-     (list (if (picture-of (first picture))
+     (list (if (picture-of (first picture) (max 1 w))
                (frame 0 'image box (first picture) (hash-set* look 'fill #f 'crop (second picture) 'turn turn))
                (frame 0 'shape box empty-flow-doc (hasheq 'instead "Picture"))))]
     [its

@@ -27,7 +27,7 @@
   (check-equal? (map (lambda (v) (if (real? v) (round v) v)) (take (detail its) 4)) (list "In the box" 133.0 67.0 "In the box"))
   (check-true (drawing-floats? (drawn its)))
   (check-equal? (second (shape-form s)) "roundRect")
-  (check-equal? (list (shape-fill s) (vector-ref (shape-line s) 0) (vector-ref (shape-line s) 1)) '("#ff0000" 2 "#0000ff"))
+  (check-equal? (list (shape-fill s) (vector-ref (shape-line s) 0) (vector-ref (shape-line s) 1)) '("#ff0000" 2.0 "#0000ff"))
   (check-equal? (text-of s) "In the box\n")
   (check-not-false (member '(0 10 bold #t) (cdr (body-words (shape-body s)))))
   (check-equal? (list (body-insets (shape-body s)) (body-anchor (shape-body s)) (body-turn (shape-body s))) '((0 3.6 7.2 3.6) middle 270))

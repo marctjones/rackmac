@@ -30,6 +30,12 @@
         [(> (string-length t) 40) (string-append (substring t 0 40) (string (integer->char #x2026)))]
         [else t]))
 
+;; The words, and in brackets how they are read, as where a program cannot put the one over the other.
+(define (ruby-words e)
+  (define (its name) (let ([k (x-kid e name)]) (if k (text-in k) "")))
+  (define-values (base guide) (values (its 'w:rubyBase) (its 'w:rt)))
+  (snippet (if (string=? guide "") base (string-append base "(" guide ")"))))
+
 (define graphic-kinds
   '(("http://schemas.openxmlformats.org/drawingml/2006/picture" . image)
     ("http://schemas.openxmlformats.org/drawingml/2006/chart" . chart)
@@ -99,7 +105,7 @@
      (or (and inner (classify-run-item inner)) (cons 'drawing #f))]
     [(w:footnoteReference) (cons 'footnote (x-attr e 'w:id))]
     [(w:endnoteReference) (cons 'endnote (x-attr e 'w:id))]
-    [(w:ruby) (cons 'ruby (snippet (text-in e)))]
+    [(w:ruby) (cons 'ruby (ruby-words e))]
     [(w:pgNum) (cons 'page-number #f)]
     [else
      (cond [(memq (x-name e) handled) #f]

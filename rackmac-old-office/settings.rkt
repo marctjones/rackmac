@@ -2,7 +2,7 @@
 ;; What a .doc file says of letters, paragraphs and tables ([MS-DOC] 2.6): a run of single settings (Prl), each with a number that also says how
 ;; long what follows it is.
 (require racket/list "../rackmac-compound/numbers.rkt")
-(provide read-letter-settings read-paragraph-settings table-columns each-setting (struct-out column) dttm)
+(provide read-letter-settings read-paragraph-settings read-section-settings table-columns each-setting (struct-out column) dttm)
 
 ;; f: is given the number of each setting and where what it says stands in bs.
 (define (each-setting bs from to f)
@@ -44,14 +44,14 @@
         [(#x2A0C) (cons 'highlight (and (<= 1 (byte) 16) (vector-ref pens (sub1 (byte)))))]
         ;; behind the letters: a colour of its own, unless it says that it is none
         [(#xCA71) (cons 'behind (and (= (byte) 10) (not (= (bytes-ref bs (+ at 8)) 255)) (string-append (hex2 (bytes-ref bs (+ at 5))) (hex2 (bytes-ref bs (+ at 6))) (hex2 (bytes-ref bs (+ at 7))))))]
-        [(#x0855) (cons 'special (on? (byte)))] [(#x6A09) (cons 'symbol (u16 bs (+ at 2)))]
+        [(#x0855) (cons 'special (on? (byte)))] [(#x6A03) (cons 'drawing (u32 bs at))] [(#x0806) (cons 'form? (on? (byte)))] [(#x6A09) (cons 'symbol (u16 bs (+ at 2)))]
         [(#x0800) (cons 'deleted (on? (byte)))] [(#x0801) (cons 'inserted (on? (byte)))]
         [(#x4804) (cons 'inserted-by (u16 bs at))] [(#x6805) (cons 'inserted-at (u32 bs at))] [(#x4863) (cons 'deleted-by (u16 bs at))] [(#x6864) (cons 'deleted-at (u32 bs at))]
         [else #f]))))
 
 (define (read-paragraph-settings bs [from 0] [to (if bs (bytes-length bs) 0)])
   (gathered bs from to
-    (lambda (id at _long)
+    (lambda (id at long)
       (define (byte) (bytes-ref bs at))
       (case id
         [(#x2403 #x2461) (cons 'align (case (byte) [(1) "center"] [(2) "right"] [(3 4 5 7 8 9) "both"] [else "left"]))]
@@ -63,6 +63,34 @@
         [(#x244B) (cons 'inner-cell-end (= 1 (byte)))] [(#x244C) (cons 'inner-row-end (= 1 (byte)))]
         [(#x2407) (cons 'new-page (= 1 (byte)))] [(#x2640) (cons 'outline (byte))]
         [(#x6645 #x6646) (cons 'elsewhere (u32 bs at))]
+        [(#xC60D #xC615) (cons 'tabs (read-tabs bs (add1 at) (+ at long) (if (= id #xC60D) 1 2)))]
+        [else #f]))))
+;; Tab stops: (list place kind leader), kind "clear" for one that the style has and this has not. taken: how many numbers it has for each of these.
+(define (read-tabs bs at end taken)
+  (define gone (if (< at end) (bytes-ref bs at) 0))
+  (define next (+ at 1 (* 2 taken gone)))
+  (define count (if (< next end) (bytes-ref bs next) 0))
+  (cond [(> (+ next 1 (* 3 count)) end) '()]
+        [else
+         (append (for/list ([i (in-range gone)]) (list (s16 bs (+ at 1 (* 2 i))) "clear" #f))
+                 (for/list ([i (in-range count)])
+                   (define how (bytes-ref bs (+ next 1 (* 2 count) i)))
+                   (list (s16 bs (+ next 1 (* 2 i))) (case (bitwise-and how 7) [(1) "center"] [(2) "right"] [(3) "decimal"] [(4) "bar"] [else "left"])
+                         (case (bitwise-bit-field how 3 6) [(1) "dot"] [(2) "hyphen"] [(3) "underscore"] [(4) "heavy"] [(5) "middleDot"] [else #f]))))]))
+
+;; All lengths in twips.
+(define (read-section-settings bs)
+  (gathered bs 0 (bytes-length bs)
+    (lambda (id at _long)
+      (define (on?) (= 1 (bytes-ref bs at)))
+      (define (long) (u16 bs at))
+      (case id
+        [(#x3009) (cons 'begins (case (bytes-ref bs at) [(0) "continuous"] [(1) "nextColumn"] [(3) "evenPage"] [(4) "oddPage"] [else "nextPage"]))]
+        [(#x300A) (cons 'first-page? (on?))] [(#x301D) (cons 'landscape? (= 2 (bytes-ref bs at)))]
+        [(#xB01F) (cons 'width (long))] [(#xB020) (cons 'height (long))] [(#xB021) (cons 'left (long))] [(#xB022) (cons 'right (long))]
+        [(#x9023) (cons 'top (s16 bs at))] [(#x9024) (cons 'bottom (s16 bs at))] [(#xB017) (cons 'header (long))] [(#xB018) (cons 'footer (long))] [(#xB025) (cons 'gutter (long))]
+        [(#x500B) (cons 'columns (add1 (long)))] [(#x900C) (cons 'between (long))]
+        [(#x3011) (cons 'again? (on?))] [(#x501C) (cons 'first-number (long))]
         [else #f]))))
 
 ;; from, to: where a cell stands across the page, in twentieths of a point. across, down: 'first and 'more of cells that are one.

@@ -61,7 +61,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 | Text with its lists, levels, spacing, links as text, turned as its shape is | Raised and lowered text is small and not moved; the words of a table's cell stand level |
 | About 90 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients and pictures, stretched or repeated, lines, dashes, arrows | A gradient goes in one of eight directions |
-| Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, SVG) | EMF, WMF and TIFF pictures: a box with their words, and so are objects of other programs whose picture is one |
+| Pictures, cropped, turned, faded, in two colours or cut by an outline (PNG, JPEG, GIF, BMP, SVG, EMF, WMF) | TIFF pictures: a box with their words |
 | Tables with their styles; charts, as [CHARTS.md](CHARTS.md) says | The words in a SmartArt cannot be changed |
 | SmartArt, as PowerPoint drew it last | SmartArt without that drawing: a list of its words |
 
