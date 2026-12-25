@@ -92,20 +92,28 @@
   (define its-own (if file (second file) (note-change-path (first changes))))
   (define others (count (lambda (c) (not (or (equal? (note-change-path c) its-own) (member (name-of (note-change-path c)) failed)))) changes))
   (when (positive? others)
-    (change-workspace! (message-change (make-message (format "Links were changed in ~a. Undo Rename takes it all back." (if (= others 1) "1 note" (format "~a notes" others))))))))
+    (change-workspace! (message-change (make-message (format "Links were changed in ~a. Undo Rename or Move takes it all back." (if (= others 1) "1 note" (format "~a notes" others))))))))
 
+;; From one added folder to another too: then the grant is for the one that has both, for as long as this takes.
+(define (folder-of-both a b)
+  (define same (for/list ([x (in-list (explode-path a))] [y (in-list (explode-path b))] #:break (not (equal? x y))) x))
+  (when (null? same) (raise-user-error "These folders are on different disks."))
+  (apply build-path same))
 (define (rename-file! old new)
   (define view (view-of-file old))
-  (call-with-writing old
-    (lambda (g way)
-      (define-values (base _name _dir?) (split-path way))
-      (folder-rename! g way (path->string (if (path? base) (build-path base (name-of new)) (string->path (name-of new)))))))
+  (define-values (from its-way) (added-folder-of old))
+  (define-values (to way) (added-folder-of new))
+  (unless (and its-way way) (raise-user-error "It is in none of your folders of notes."))
+  (define both (folder-of-both from to))
+  (define g (make-grant (list 'folder (string->immutable-string (path->string both)) 'read-write)))
+  (define (way-to folder way) (path->string (apply build-path (append (list-tail (explode-path folder) (length (explode-path both))) (list way)))))
+  (dynamic-wind void (lambda () (folder-rename! g (way-to from its-way) (way-to to way))) (lambda () (revoke-grant! g)))
   (when view (file-renamed! view new)))
 
 ;; ---- taking it back --------------------------------------------------------------------------------------
 
 (define-command (undo-rename)
-  #:title "Undo Re&name\u2026" #:help "Gives the note or the heading that was renamed last its old name, and the links to it, after asking." #:repeatable? #f
+  #:title "Undo Re&name or Move\u2026" #:help "Takes back the last rename of a note or a heading, or the last move of a note, with the links that it changed, after asking." #:repeatable? #f
   #:applies (lambda (_ctx) (and (the-last) #t))
   (let ([d (the-last)])
     (unless d (raise-user-error "Nothing was renamed."))
@@ -117,11 +125,20 @@
     (call-soon
      (lambda ()
        (define n (length (done-notes d)))
-       (ask-choice #f (format "Name \u201C~a\u201D \u201C~a\u201D again?" (done-to d) (done-from d)) '("Undo Rename" "Cancel")
+       (ask-choice #f (question-of d) '("Undo Rename" "Cancel")
                    (lambda (answer) (when (eqv? answer 0) (try! "The rename was not undone" (lambda () (take-back! d)))))
-                   #:detail (format "~a the text from before. A note that was changed since then is left as it is." (if (= n 1) "1 note gets back" (format "~a notes get back" n)))
+                   #:detail (if (zero? n) "No other note is changed." (format "~a the text from before. A note that was changed since then is left as it is." (if (= n 1) "1 note gets back" (format "~a notes get back" n))))
                    #:default 0)))))
 
+;; The folder that a note was in, when it was moved and not renamed.
+(define (moved-folder d)
+  (define file (done-file d))
+  (define-values (was is) (if file (values (path-only (string->path (first file))) (path-only (string->path (second file)))) (values #f #f)))
+  (and file (not (equal? was is)) (name-of was)))
+(define (question-of d)
+  (if (moved-folder d)
+      (format "Move \u201C~a\u201D back to \u201C~a\u201D?" (name-of (string->path (second (done-file d)))) (moved-folder d))
+      (format "Name \u201C~a\u201D \u201C~a\u201D again?" (done-to d) (done-from d))))
 (define (take-back! d)
   (define (back! note)
     (define path (string->path (first note)))
@@ -133,7 +150,7 @@
   (define failed (each! (done-notes d) (lambda (n) (string->path (first n))) back!))
   (when (done-file d) (rename-file! (string->path (second (done-file d))) (string->path (first (done-file d)))))
   (forget-done!)
-  (when (null? failed) (change-workspace! (message-change (make-message (format "It is named \u201C~a\u201D again." (done-from d)))))))
+  (when (null? failed) (change-workspace! (message-change (make-message (if (moved-folder d) (format "It is in \u201C~a\u201D again." (moved-folder d)) (format "It is named \u201C~a\u201D again." (done-from d))))))))
 (define (with-line-ends-of now text) (if (string-contains? now "\r\n") text (plain-lines text)))
 ;; One edit that makes the second text of the first.
 (define (difference a b)

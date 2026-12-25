@@ -6,7 +6,7 @@
          (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
          "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
-(provide search-notes open-note-place
+(provide search-notes find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
           [places-of (->* (string? (listof string?)) (string?) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]))
@@ -86,6 +86,9 @@
                                  #:unless (string=? (string-trim w) ""))
                        w)))
 
+(define (not-looked-at files)
+  (define n (length files))
+  (if (zero? n) '() (list (said 'left-out (format "~a not looked at: too large, or only in the cloud" (if (= n 1) "1 note was" (format "~a notes were" n)))))))
 (define most-notes 300)
 (define found (signal '() #:equal? eq?))
 (define last-search "")
@@ -93,11 +96,6 @@
 (define (search! typed)
   (define words (words-in typed))
   (set! last-search typed)
-  (set! asked (add1 asked))
-  (define this asked)
-  (signal-set! found (list (said 'looking "Looking\u2026")))
-  (define w (signal-peek workspace-signal))
-  (unless (panel-in-front? (shown-layout w) 'note-search) (run! (active-view w) 'show-panel 'note-search))
   (define (rows-for notes left-out)
     (define hits
       (for*/list ([n (in-list notes)]
@@ -111,17 +109,42 @@
     (append (list (said 'said (string-append (case n [(0) "No note has"] [(1) "1 note has"] [else (format "~a notes have" n)]) " " (string-join words " + ")
                                              (if (> n most-notes) (format ". The first ~a:" most-notes) ""))))
             (for/list ([row (in-list in-order)] [_ (in-range most-notes)]) (row))
-            (if (positive? left-out)
-                (list (said 'left-out (format "~a not looked at: too large, or only in the cloud" (if (= left-out 1) "1 note was" (format "~a notes were" left-out)))))
-                '())))
+            (not-looked-at left-out)))
+  (look! rows-for))
+;; Shows what rows-for makes of all notes.
+(define (look! rows-for)
+  (set! asked (add1 asked))
+  (define this asked)
+  (signal-set! found (list (said 'looking "Looking\u2026")))
+  (define w (signal-peek workspace-signal))
+  (unless (panel-in-front? (shown-layout w) 'note-search) (run! (active-view w) 'show-panel 'note-search))
   (call-with-notes!
    (lambda (files) (with-note-texts! files rows-for (lambda (rows) (when (= this asked) (signal-set! found rows)))))))
 
+(define no-folder "There is no folder of notes yet. Choose File > Add Notes Folder.")
 (define-command (search-notes [words string-type #:prompt "Search all notes for" #:default (lambda (_ctx) last-search)])
   #:title "&Search All Notes\u2026" #:help "Looks for words in every note of your notes folders. Notes that have all of them are listed; words \"in quotes\" stay together."
-  (cond [(not (any-notes-folder?)) (raise-user-error "There is no folder of notes yet. Choose File > Add Notes Folder.")]
+  (cond [(not (any-notes-folder?)) (raise-user-error no-folder)]
         [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
         [else (call-soon (lambda () (search! words)))]))
+
+;; ---- links that lead nowhere ----------------------------------------------------------------------------
+
+;; To a note that there is not, or to a picture or another file that is not there. An address of the web is not looked at, and a heading is not either.
+(define (lost-links notes left-out)
+  (define index (notes-index notes left-out))
+  (define (lost? l) (and (note-link-path l) (not (link-note index l)) (not (there? (note-link-path l)))))
+  (define (there? p) (or (file-exists? p) (directory-exists? p)))
+  (define lost
+    (for*/list ([n (in-list notes)] [places (in-value (for/list ([l (in-list (note-text-links n))] #:when (lost? l)) (cons (note-link-from l) (note-link-to l))))] #:when (pair? places))
+      (cons (length places) (lambda () (note-row n (sort places < #:key car))))))
+  (define-values (links in) (values (apply + (map car lost)) (length lost)))
+  (append (list (said 'said (if (zero? links) "Every link leads somewhere" (format "~a nowhere, in ~a" (if (= links 1) "1 link leads" (format "~a links lead" links)) (if (= in 1) "1 note" (format "~a notes" in))))))
+          (for/list ([l (in-list lost)] [_ (in-range most-notes)]) ((cdr l)))
+          (not-looked-at left-out)))
+(define-command (find-lost-links)
+  #:title "Find Links That Lead No&where" #:help "Lists the links in all your notes to notes, pictures and other files that are not there."
+  (if (any-notes-folder?) (call-soon (lambda () (look! lost-links))) (raise-user-error no-folder)))
 
 ;; ---- what links here ------------------------------------------------------------------------------------
 
@@ -142,11 +165,10 @@
                  (when (path? path) (find-links! path question)))))
   (signal-ref linking))
 (define (find-links! path question)
-  (define text (or (open-text path) ""))
-  (define (rows-for notes _left-out)
-    (define names (names-of-note path text notes))
+  (define (rows-for notes left-out)
+    (define index (notes-index notes left-out))
     (for*/list ([n (in-list notes)] #:unless (same-file? (note-text-path n) path)
-                [places (in-value (for/list ([l (in-list (links-to names (note-text-links n)))]) (cons (note-link-from l) (note-link-to l))))]
+                [places (in-value (for/list ([l (in-list (note-text-links n))] #:when (let ([to (link-note index l)]) (and to (same-file? to path)))) (cons (note-link-from l) (note-link-to l))))]
                 #:when (pair? places))
       (note-row n (sort places < #:key car))))
   (call-with-notes!
@@ -154,6 +176,7 @@
 
 (void
  (register! 'menu-item 'search-notes (menu-item 'search-notes 'edit 30 40))
+ (register! 'menu-item 'find-lost-links (menu-item 'find-lost-links 'edit 30 45))
  (register! 'key-binding (key-chord "Mod+Shift+F") (invocation-template 'search-notes '()))
  (register! 'panel 'note-search (panel "Search Notes" 'sidebar (lambda (_ctx) (signal-ref found)) #:type type-of #:activate-on 'click #:empty "Choose Edit > Search All Notes."))
  (register! 'panel 'links-here (panel "Links to This Note" 'sidebar links-here #:type type-of #:activate-on 'click #:empty "No other note links to this one.")))

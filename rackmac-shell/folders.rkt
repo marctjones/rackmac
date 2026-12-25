@@ -20,6 +20,7 @@
           [listed-notes (-> hash?)]                    ; path -> grant, as they were listed last; a signal's value
           [any-notes-folder? (-> boolean?)]
           ;; proc: is given a grant to write in the added folder that has the path, and the path's name in it. Raises when none has.
+          [added-folder-of (-> path? (values (or/c #f path?) (or/c #f string?)))]
           [call-with-writing (-> path? (-> grant? string? any) any)]
           ;; Does it on the window's thread, says what goes wrong, with these words before it, and lists the notes again.
           [try! (-> string? (-> any) any)]
@@ -28,7 +29,7 @@
           [grant-for? (-> symbol? any/c boolean?)]
           [check-name (-> string? any)] [check-free (-> path? any)]          ; for a file; they raise what is for the person
           [with-ending (-> string? string? string?)])
-         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note note-file-type)
+         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note note-file-type folder-with-notes-type)
 
 ;; (list-notes folders answer): it calls answer with the rows, from any thread, once it has looked.
 (define slot-doc "Lists the notes in the folders that a person added.")
@@ -115,6 +116,9 @@
     (define with-it (if (grant-for? 'file v) (hash-set found (request-path v) v) found))
     (for/fold ([found with-it]) ([(path g) (in-hash (index-of (panel-item-children i)))]) (hash-set found path g))))
 
+(define (folders-in items)
+  (append* (for/list ([i (in-list items)] #:when (grant-for? 'folder (panel-item-value i))) (cons (panel-item-value i) (folders-in (panel-item-children i))))))
+
 (define asked 0)               ; how often: an answer to an earlier question is nothing
 (define (list-them!)
   (set! asked (add1 asked))
@@ -180,7 +184,7 @@
   #:doc "A note in one of the folders that the person added: a grant to read it.")
 (define-presentation-type folder-with-notes
   #:contract (lambda (v) (and (grant-for? 'folder v) (grant-live? v) (let-values ([(folder _way) (added-folder-of (request-path v))]) (and folder #t))))
-  #:parent 'folder-to-read #:noun "folder for the note" #:candidates (lambda (_ctx) (map grant-of (signal-peek kept)))
+  #:parent 'folder-to-read #:noun "folder for the note" #:candidates (lambda (_ctx) (folders-in (signal-peek items)))
   #:doc "A folder that the person added, or one inside it: a grant to read it.")
 (define-presentation-type notes-folder
   #:contract (lambda (v) (and (added? v) (grant-live? v))) #:parent 'folder-with-notes #:noun "folder of notes"
