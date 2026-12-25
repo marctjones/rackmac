@@ -3,21 +3,26 @@
 ;; is not as it has to be gives #f, and whoever asked ends the program.
 ;;
 ;; Every place is in points, a 72nd of an inch, from the left and the top of the page as it shows, turned and cut as the file says.
-(require racket/contract/base racket/list racket/string "wire.rkt")
+(require racket/contract/base (only-in json json-null) racket/list racket/string "wire.rkt")
 (define count/c exact-nonnegative-integer?)
 (define size/c (cons/c (>/c 0) (>/c 0)))
 (define place/c (list/c 'place count/c (or/c #f real?)))
 (provide
  (contract-out
-  [struct pdf-words ([text string?] [places (vectorof flonum? #:immutable #t #:flat? #t)])]
+  ;; What is in places was looked at when it came (wire.rkt), and not again here: it is read for each letter, and this is asked each time.
+  [struct pdf-words ([text string?] [places (and/c vector? immutable?)])]
   [struct pdf-link ([boxes (listof (list/c real? real? real? real?))] [target (or/c place/c (list/c 'address string?) 'other)])]
   [struct pdf-heading ([level exact-positive-integer?] [title string?] [page count/c] [top (or/c #f real?)])]
+  ;; sizes: of the pages. asks-not: what the file's author asks readers not to do. It protects nothing: whoever shows the file decides what to make of it.
+  [struct pdf-opened ([sizes (vectorof size/c #:immutable #t)] [asks-not (listof (or/c 'copy 'print))])]
+  [answer->opened (-> hash? (or/c #f pdf-opened?))]
   [answer->pages (-> hash? (or/c #f (vectorof size/c #:immutable #t)))]
   [answer->words (-> hash? bytes? (or/c #f pdf-words?))]
   [answer->links (-> hash? count/c (or/c #f (listof pdf-link?)))]             ; given how many pages there are
   [answer->outline (-> hash? count/c (or/c #f (listof pdf-heading?)))]
   [most-pages count/c]))
 
+(struct pdf-opened (sizes asks-not) #:transparent)
 ;; places: of the letter number i of the text its left, top, right and bottom, at 4i.
 (struct pdf-words (text places) #:transparent)
 ;; target: a page, from 0, with how far down it, if the file says; an address as the file has it, which nothing has checked; or something that is not followed.
@@ -40,6 +45,12 @@
   (define (side? v) (and (ordinary? v) (< 0 v most-side)))
   (define all (all-of (hash-ref a 'pages #f) most-pages (lambda (p) (and (list? p) (= (length p) 2) (andmap side? p) (cons (first p) (second p))))))
   (and all (pair? all) (vector->immutable-vector (list->vector all))))
+
+(define (answer->opened a)
+  (define sizes (answer->pages a))
+  (define said (hash-ref a 'restricted '()))
+  (define names (if (eq? said (json-null)) '() (all-of said 100 (lambda (v) (and (string? v) v)))))
+  (and sizes names (pdf-opened sizes (for/list ([known (in-list '(copy print))] #:when (member (symbol->string known) names)) known))))
 
 (define (answer->words a rest)
   (define text (hash-ref a 'text #f))

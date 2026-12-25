@@ -22,16 +22,16 @@ A .xls file shows as tables, as a new one does: its sheets as tabs, number forma
 the formula of a cell in the line above the table. It cannot be changed, and Rackmac never writes to it. **Edit a Copy** opens one as a new .xlsx file ([SHEETS.md](SHEETS.md), point 20). A formula shows
 the value that the program that wrote the file had for it; one that cannot be put in words shows only its value, and the sheet says so.
 
-A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Charts, conditional formatting, comments,
-links and pictures of an old file are not shown; the sheet says so of the first two.
+A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Its pictures
+lie beside the table, as those of a .xlsx file do. Charts, conditional formatting, shapes, comments and links of an old file are not shown; the sheet says so of the first three.
 
 ## PowerPoint: what a person sees
 
 A .ppt file shows as slides, as a new one does ([SLIDES.md](SLIDES.md)): the small slides, the large one, the notes, Find, Copy and the slide show. Text has its fonts, sizes, colours, levels,
 bullets, numbers and web links; pictures, shapes, groups, backgrounds and what the master has on every slide are there, and hidden slides are left out of a show. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
-A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, turned text, and shapes shown
-as plain boxes, among them every one that somebody drew freehand. **Not shown and not said:** animations, sound, film, comments, shadows, and gradients with more than two colours. An embedded object, such as a chart, is the picture that the file has of it, which is mostly a Windows drawing: then a box stands in its place. A table is cells beside each other, as the file keeps it.
+A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, and shapes shown
+as plain boxes. Freehand drawings, turned and mirrored shapes and groups, turned text, and gradients with any number of colours are drawn. **Not shown and not said:** animations, sound, film, comments, shadows, and tab stops. An embedded object, such as a chart, is the picture that the file has of it, which is mostly a Windows drawing: then a box stands in its place. A table is cells beside each other, as the file keeps it.
 
 A file with a password, from before PowerPoint 97, or that is damaged says so. A `.pptx` that somebody named `.ppt` opens.
 
@@ -48,6 +48,8 @@ A file with a password, from before PowerPoint 97, or that is damaged says so. A
 | `xls.rkt` | The records of a .xls file, straight into the sheets of `rackmac-sheets` |
 | `ppt.rkt` | The records of a .ppt file, straight into a deck of `rackmac-slides`: where each part is after the last save, masters, shapes, pictures, notes |
 | `ppt-text.rkt` | The words of a slide with their looks: the master's five levels, the shape's ruler, and what the text says itself |
+| `drawing-records.rkt` | The records of drawings and the store of pictures, for .ppt and .xls files alike |
+| `drawn-outline.rkt` | The outline of a freehand drawing from its points and steps, and the formulas in it |
 | `xls-formula.rkt` | A formula's steps as text, with the table of functions |
 
 `rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/old-office/` is the part. Its kind, `doc`, is a child of
@@ -61,11 +63,13 @@ The file lies in a compound file, which `rackmac-compound/` reads (#604).
 
 **PowerPoint:** `rackmac-old-office/tests/ppt-test.rkt`, and one case in `rackmac-shell/tests/to-read-test.rkt`. Two files that LibreOffice 24.2 made of `.pptx` files were compared with these, shape by shape: places, fills, lines, text and
 its looks, pictures, a group, a link, a numbered list, a hidden slide and the master's logo are the same, but for the colour of the link, which the old file's own scheme gives, and the table. Made by hand, from Microsoft's description of the format, as LibreOffice does not write them: text
-that stands in the outline, a file saved twice, footers and slide numbers, a turned shape, a gradient, a drawing that is not shown, and **a file with a password**. Files damaged on purpose, and small ones that ask for endless work, end soon with slides or a sentence. **No file written by PowerPoint itself was tried.**
+that stands in the outline, a file saved twice, footers and slide numbers, a turned shape, gradients, a freehand drawing, a mirrored group, a drawing that is not shown, and **a file with a password**. Files damaged on purpose, and small ones that ask for endless work, end soon with slides or a sentence. On 25 December 2026, 75 real files from the test
+files of Apache POI, 238 slides, were drawn and compared by eye with LibreOffice's pictures of them, not with PowerPoint's. What differs: Windows and Mac drawings, tab stops, and the gradients of a few shapes that are turned by 270 degrees.
 
 **Excel:** `rackmac-old-office/tests/xls-test.rkt`, and one case in `rackmac-shell/tests/to-read-test.rkt`. A file that LibreOffice 24.2 made of a `.xlsx` was compared with it cell by cell:
 over 300 formulas, with about 230 functions, and the looks are the same, but for what LibreOffice itself changed. Frozen rows, shared formulas, whole rows and names of add-ins were made by hand,
-as LibreOffice did not write them. **No file written by Excel itself was tried.**
+as LibreOffice did not write them. On 25 December 2026, 79 real files from the test files of Apache POI were read
+and their sheets compared by eye with LibreOffice's pictures of them, not with Excel's: rows are now as high as the file says, and pictures show.
 
 **Word:**
 

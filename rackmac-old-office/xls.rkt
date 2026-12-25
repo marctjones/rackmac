@@ -3,8 +3,8 @@
 ;; looks, then those of each sheet. Nothing is worked out: a formula shows what the program that wrote the file had for it.
 ;;
 ;; Every number is somebody else's. A place outside the file raises exn:fail:user, and a sheet ends where there are too many cells.
-(require racket/contract/base racket/list racket/string "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "../rackmac-sheets/main.rkt"
-         "../rackmac-sheets/formula.rkt" (only-in "../rackmac-sheets/sheet.rkt" width->pixels height->pixels) "xls-formula.rkt")
+(require racket/contract/base racket/list racket/string (only-in racket/vector vector-memv) "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "../rackmac-sheets/main.rkt"
+         "../rackmac-sheets/formula.rkt" (only-in "../rackmac-sheets/sheet.rkt" width->pixels height->pixels) (prefix-in drawn: "drawing-records.rkt") (only-in "drawing-records.rkt" refuse) "xls-formula.rkt")
 (provide (contract-out
           [check-xls (-> bytes? any)]                                                                 ; quick; exn:fail:user says for the person why it cannot be opened
           [read-xls (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]            ; those that show; or exn:fail:user
@@ -15,7 +15,6 @@
 (define max-merges 50000)
 (define max-text 200000000)          ; bytes of all that the cells say together
 
-(define (refuse . said) (raise-user-error (string-append* said)))
 (define (newer? bs) (regexp-match? #rx#"^PK\3\4" bs))
 (define (check-xls bs)
   (cond
@@ -66,7 +65,7 @@
 ;; ---- the workbook -------------------------------------------------------------------------------------
 
 (struct tab (name place shown?))
-(struct globals (tabs texts looks date1904? names))
+(struct globals (tabs texts looks date1904? names pictures))      ; pictures: number -> bytes, or a sentence that says why it is not shown
 (struct font (size bold? italic? underline? strike? color))
 
 (define (read-globals bs)
@@ -74,6 +73,8 @@
   (define books '())        ; the newest first: (cons 'own '()) or (cons 'other names)
   (define references #f)
   (define names '())
+  (define drawings '())     ; the pieces of the store of pictures, the newest first
+  (define last-id #f)
   (let loop ([i 0])
     (when (< i (bytes-length bs))
       (define-values (id at long) (record-at bs i))
@@ -99,7 +100,10 @@
         [(#x18) (set! names (cons (if (> long 15)
                                       (if (bitwise-bit-set? (u16 bs at) 5) (hash-ref own-names (bytes-ref bs (+ at 15)) "Name") (function-name (text (+ at 14) (bytes-ref bs (+ at 3)))))
                                       "Name") names))]
+        [(#xEB) (set! drawings (cons (subbytes bs at end) drawings))]
+        [(#x3C) (when (eqv? last-id #xEB) (set! drawings (cons (subbytes bs at end) drawings)))]
         [else (void)])
+      (unless (= id #x3C) (set! last-id id))
       (unless (= id 10) (loop end))))
   (define all-tabs (reverse tabs))
   (define tabs-by-place (list->vector all-tabs))
@@ -114,7 +118,38 @@
   (define others
     (for*/hash ([(r k) (in-indexed* (or references '()))] [b (in-value (its-book r))] #:when (and b (eq? (car b) 'other)) [(n j) (in-indexed* (reverse (cdr b)))])
       (values (cons k (add1 j)) (function-name n))))
-  (globals all-tabs texts (read-looks (list->vector (reverse fonts)) formats (reverse styles) palette) date1904? (book-names sheet-names (list->vector (reverse names)) others)))
+  (globals all-tabs texts (read-looks (list->vector (reverse fonts)) formats (reverse styles) palette) date1904? (book-names sheet-names (list->vector (reverse names)) others) (pictures-in (apply bytes-append (reverse drawings)))))
+;; Something is wrong with a drawing: then the sheets show without it.
+(define-syntax-rule (or-without nothing e ...) (with-handlers ([exn:fail? (lambda (_) nothing)]) (parameterize ([drawn:looked (box drawn:most-records)]) e ...)))
+(define (pictures-in bs)
+  (or-without (hasheqv) (drawn:stored-pictures bs (drawn:inside bs (drawn:of-type (drawn:inside bs (drawn:record-at bs 0 (bytes-length bs))) #xF001)) #"")))
+;; Where the pictures are on a sheet: (list number column part-of-it row part-of-it, and the same for the other corner), and whether there is anything else.
+(define (placed-in bs)
+  (or-without (cons '() #t)
+    (define others? #f)
+    (define (all rs)
+      (append*
+       (for/list ([r (in-list rs)])
+         (case (drawn:rec-type r)
+           [(#xF003) (all (drawn:inside bs r))]
+           [(#xF004)
+            (define its (drawn:inside bs r))
+            (define shape (drawn:of-type its #xF00A))
+            (define flags (if (drawn:long? shape 8) (u32 bs (+ (drawn:rec-from shape) 4)) 0))
+            (define anchor (drawn:of-type its #xF010))
+            (define settings (drawn:of-type its #xF00B))
+            (define number
+              (and settings
+                   (for/or ([k (in-range (drawn:rec-instance settings))])
+                     (define at (+ (drawn:rec-from settings) (* 6 k)))
+                     (and (<= (+ at 6) (drawn:rec-to settings)) (= #x104 (bitwise-and #x3FFF (u16 bs at))) (u32 bs (+ at 2))))))
+            (cond [(or (bitwise-bit-set? flags 0) (bitwise-bit-set? flags 2) (bitwise-bit-set? flags 3)) '()]        ; what a group says of itself, all shapes together, and a deleted one
+                  [(and number (= 75 (drawn:rec-instance shape)) (drawn:long? anchor 18)) (list (cons number (for/list ([k (in-range 1 9)]) (u16 bs (+ (drawn:rec-from anchor) (* 2 k))))))]
+                  ;; notes on cells and the arrows of lists are said elsewhere
+                  [else (unless (and shape (memv (drawn:rec-instance shape) '(201 202))) (set! others? #t)) '()])]
+           [else '()]))))
+    (define found (all (append* (for/list ([r (in-list (drawn:records bs 0 (bytes-length bs)))]) (drawn:inside bs r)))))
+    (cons found others?)))
 (define (in-indexed* l) (in-parallel l (in-naturals)))
 (define (vector-copy* v) (let ([new (make-vector (vector-length v))]) (vector-copy! new 0 v) new))
 (define own-names (hasheqv 0 "Consolidate_Area" 1 "Auto_Open" 2 "Auto_Close" 3 "Extract" 4 "Database" 5 "Criteria" 6 "Print_Area" 7 "Print_Titles" 8 "Recorder" 9 "Data_Form" 10 "Auto_Activate"
@@ -213,6 +248,8 @@
   (define count 0)
   (define cut #f)
   (define-values (widths heights row-looks column-looks hidden-rows hidden-columns) (values (hasheqv) (hasheqv) (hasheqv) (hasheqv) '() '()))
+  (define drawings '())                   ; the pieces of what is drawn on it, the newest first
+  (define last-id #f)
   (define-values (width height rest-hidden? frozen? pane merged notes) (values 8.43 12.75 #f #f '(0 . 0) '() '()))
   (define (note! words) (unless (member words notes) (set! notes (cons words notes))))
   (define shared (make-hash))             ; (cons row column) of the first cell -> (vector steps extra) or a spread
@@ -254,6 +291,8 @@
           (cond [(= id #x809) (when (= depth 1) (when (and (more? 4) (= (u16 bs (+ at 2)) #x20)) (note! "Charts of a .xls file are not shown."))) (add1 depth)]
                 [(= id 10) (sub1 depth)]
                 [else depth]))
+        (when (or (= id #xEC) (and (= id #x3C) (eqv? last-id #xEC))) (when (= depth 1) (set! drawings (cons (subbytes bs at end) drawings))))
+        (unless (= id #x3C) (set! last-id id))
         (when (= depth 1)
           (case id
             [(#xFD) (when (more? 10) (let ([n (u32 bs (+ at 6))]) (unless (< n (vector-length texts)) (note! "Some texts are missing from the file. Their cells are shown empty.")) (put! (u16 bs at) (u16 bs (+ at 2)) (u16 bs (+ at 4)) (and (< n (vector-length texts)) (let ([s (vector-ref texts n)]) (and (not (string=? s "")) s))) #f)))]
@@ -284,7 +323,8 @@
              (when (more? 16)
                (define-values (row flags) (values (u16 bs at) (u16 bs (+ at 12))))
                (when (bitwise-bit-set? flags 5) (set! hidden-rows (cons row hidden-rows)))
-               (when (bitwise-bit-set? flags 6) (set! heights (hash-set heights row (height->pixels (/ (bitwise-and #x7FFF (u16 bs (+ at 6))) 20)))))
+               ;; as Excel left it, whether a person or it chose the height
+               (unless (bitwise-bit-set? (u16 bs (+ at 6)) 15) (set! heights (hash-set heights row (height->pixels (/ (bitwise-and #x7FFF (u16 bs (+ at 6))) 20)))))
                (when (bitwise-bit-set? flags 7) (set! row-looks (hash-set row-looks row (style (bitwise-and 4095 (u16 bs (+ at 14))))))))]
             [(#x7D)
              (when (more? 10)
@@ -321,12 +361,33 @@
   (define near (+ column-count 50 (length hidden-now)))        ; what is said of columns further on is about nothing that shows
   (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:when (< c near)) (values c v)))
   (define s
-    (make-sheet (tab-name t) lines row-count column-count looks #:widths (by-column widths) #:heights heights #:width (width->pixels width) #:height (height->pixels height)
+    (make-sheet (tab-name t) lines row-count column-count looks #:widths (by-column widths) #:heights (for/hasheqv ([(r h) (in-hash heights)] #:unless (= h (height->pixels height))) (values r h)) #:width (width->pixels width) #:height (height->pixels height)
            #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if rest-hidden? row-count last-row) #:most-columns last-column
            #:frozen-rows (if frozen? (min 30 (car pane) row-count) 0) #:frozen-columns (if frozen? (min last-column (cdr pane)) 0)
            #:merges (make-merges merges) #:date1904? (globals-date1904? g)
            #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
-  (values (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now) count))
+  (define whole (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now))
+  (define drawn (if (null? drawings) (cons '() #f) (placed-in (apply bytes-append (reverse drawings)))))
+  (values (struct-copy sheet whole
+                       [pictures (for*/list ([p (in-list (take-up-to (car drawn) most-pictures))] [its (in-value (place-picture whole p (hash-ref (globals-pictures g) (car p) #f)))] #:when its) its)]
+                       [notes (append (sheet-notes whole) (if (cdr drawn) '("Shapes on this sheet are not shown.") '()))])
+          count))
+(define most-pictures 200)
+(define (take-up-to l n) (if (or (null? l) (zero? n)) '() (cons (car l) (take-up-to (cdr l) (sub1 n)))))
+;; The corners are said in 1024ths of a column and 256ths of a row.
+(define (place-picture s place picture)
+  (define-values (left dx top dy right dx* bottom dy*) (apply values (cdr place)))
+  (define (gone hidden i) (visible-index hidden i))
+  (define (gone? hidden i) (and (vector-memv i hidden) #t))
+  (define (long first part last part* size)      ; between two lines, in pixels; hidden ones have no size
+    (- (+ (for/sum ([i (in-range first last)]) (size i)) part*) part))
+  (define (wide i) (if (gone? (sheet-hidden-columns s) i) 0 (hash-ref (sheet-widths s) (gone (sheet-hidden-columns s) i) (sheet-width s))))
+  (define (high i) (if (gone? (sheet-hidden-rows s) i) 0 (hash-ref (sheet-heights s) (gone (sheet-hidden-rows s) i) (sheet-height s))))
+  (define (part size i n most) (* (size i) (/ (min n most) most)))
+  (define-values (w h) (values (long left (part wide left dx 1024) (min last-column right) (part wide right dx* 1024) wide) (long top (part high top dy 256) (min last-row bottom) (part high bottom dy* 256) high)))
+  (define (held v) (inexact->exact (round (max 8 (min 4000 v)))))
+  (and picture (> w 0) (> h 0)
+       (placed-picture picture "" (gone (sheet-hidden-rows s) top) (gone (sheet-hidden-columns s) left) (held w) (held h))))
 ;; Some programs write an empty cell with its look and then the cell itself: of those in one place the last that has something in it counts. In: the oldest first.
 (define (one-each cells)
   (define-values (full empty) (partition (lambda (c) (or (cell-value c) (cell-formula c))) (reverse cells)))

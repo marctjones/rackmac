@@ -101,6 +101,8 @@
             [else (loop (add1 i) acc)])))
   (list->vector (reverse (if (= (car starts) n) starts (cons n starts)))))
 
+;; A text as it is read: a line that ends as in Windows ends with a space instead, which means nothing there. So every place stays the same.
+(define (as-read s) (if (regexp-match? #rx"\r\n" s) (string-replace s "\r\n" " \n") s))
 ;; What reading a chunk goes by. hints: for a kind of ending, the first line from which on there is none.
 (struct source (s starts settings hints reach))   ; reach: a box, the last line that was looked at
 (define (start-of src k) (vector-ref (source-starts src) k))
@@ -460,7 +462,7 @@
           [else (loop start level next acc)])))
 
 (define (read-chunk level s the-settings)
-  (define src (source s (line-starts s) the-settings (make-hash) (box 0)))
+  (define src (source (as-read s) (line-starts s) the-settings (make-hash) (box 0)))
   (define hi (sub1 (vector-length (source-starts src))))
   (define-values (head next) (if (= level 0) (zeroth src hi) (heading src level hi)))
   (chunk s level head (start-of src next) (pieces src next hi) (regexp-match? #rx"<<<" s)))
@@ -496,7 +498,7 @@
       (let loop ([ps rest] [at from]) (if (and (pair? ps) (< at (+ b more))) (loop (cdr ps) (+ at (piece-size (car ps)))) (values at ps))))
     (define all? (= end n))
     (define window (substring text from (+ end by)))
-    (define src (source window (line-starts window) the-settings (make-hash) (box 0)))
+    (define src (source (as-read window) (line-starts window) the-settings (make-hash) (box 0)))
     (define hi (sub1 (vector-length (source-starts src))))
     (let loop ([k 0] [found '()] [old rest] [old-at from])
       (define place (+ from (start-of src k)))           ; in the new text
@@ -859,10 +861,12 @@
          (define key (and m (string-upcase (group s m 1))))
          (define value (and m (string-trim (group s m 2))))
          (loop (add1 e)
-               (if (and m (member key '("TODO" "SEQ_TODO" "TYP_TODO"))) (append todo (sequence-of value)) todo)
+               (if (and m (member key '("TODO" "SEQ_TODO" "TYP_TODO"))) (append todo (map (lambda (its) (cons key its)) (sequence-of value))) todo)
                (let ([l (and m (string=? key "LINK") (regexp-match #px"^(\\S+)[ \t]+(.+)$" value))]) (if l (hash-set links (cadr l) (caddr l)) links))
                )])))
-  (settings (if (null? todo) (settings-states base) todo) (settings-links base) links
+  ;; Emacs has those of #+TYP_TODO first and those of #+SEQ_TODO last, wherever they stand.
+  (define (of key) (for/list ([t (in-list todo)] #:when (string=? (car t) key)) (cdr t)))
+  (settings (if (null? todo) (settings-states base) (append (of "TYP_TODO") (of "TODO") (of "SEQ_TODO"))) (settings-links base) links
             '() (settings-entity? base) base))
 (define (settings-of-base s) (or (settings-base s) s))
 ;; The texts of the radio targets in chunks, the longest first.

@@ -19,31 +19,34 @@
   [words-find (->* (string? string?) (#:case? boolean?) (listof (cons/c count/c count/c)))]))
 
 (define (letters w) (string-length (pdf-words-text w)))
-(define (side w i n) (vector-ref (pdf-words-places w) (+ (* 4 i) n)))
-(define (left w i) (side w i 0))
-(define (top w i) (side w i 1))
-(define (right w i) (side w i 2))
-(define (bottom w i) (side w i 3))
-(define (stands? w i) (and (> (right w i) (left w i)) (> (bottom w i) (top w i))))
+;; p: the places of a page's letters.
+(define (left p i) (vector-ref p (* 4 i)))
+(define (top p i) (vector-ref p (+ (* 4 i) 1)))
+(define (right p i) (vector-ref p (+ (* 4 i) 2)))
+(define (bottom p i) (vector-ref p (+ (* 4 i) 3)))
+(define (stands? p i) (and (> (right p i) (left p i)) (> (bottom p i) (top p i))))
 
 (define (words-place-at w x y)
+  (define p (pdf-words-places w))
   (define (off v from to) (cond [(< v from) (- from v)] [(> v to) (- v to)] [else 0]))
   ;; the line counts for more than the place in it, so that a point beside a short line is at its end
   (define-values (nearest _distance)
-    (for/fold ([nearest #f] [least +inf.0]) ([i (in-range (letters w))] #:when (stands? w i))
-      (define far (+ (* 10 (off y (top w i) (bottom w i))) (off x (left w i) (right w i))))
+    (for/fold ([nearest #f] [least +inf.0]) ([i (in-range (letters w))] #:when (stands? p i))
+      (define far (+ (* 10 (off y (top p i) (bottom p i))) (off x (left p i) (right p i))))
       (if (< far least) (values i far) (values nearest least))))
   (cond [(not nearest) 0]
-        [(> x (/ (+ (left w nearest) (right w nearest)) 2)) (add1 nearest)]
+        [(> x (/ (+ (left p nearest) (right p nearest)) 2)) (add1 nearest)]
         [else nearest]))
 (define (words-at? w x y)
-  (for/or ([i (in-range (letters w))]) (and (stands? w i) (<= (left w i) x (right w i)) (<= (top w i) y (bottom w i)))))
+  (define p (pdf-words-places w))
+  (for/or ([i (in-range (letters w))]) (and (stands? p i) (<= (left p i) x (right p i)) (<= (top p i) y (bottom p i)))))
 
 (define (words-boxes w from to)
+  (define p (pdf-words-places w))
   (define end (min to (letters w)))
   (define-values (done now)
-    (for/fold ([done '()] [now #f]) ([i (in-range (min from end) end)] #:when (stands? w i))
-      (define its (list (left w i) (top w i) (right w i) (bottom w i)))
+    (for/fold ([done '()] [now #f]) ([i (in-range (min from end) end)] #:when (stands? p i))
+      (define its (list (left p i) (top p i) (right p i) (bottom p i)))
       (cond [(not now) (values done its)]
             [(goes-on? now its) (values done (list (min (first now) (first its)) (min (second now) (second its)) (max (third now) (third its)) (max (fourth now) (fourth its))))]
             [else (values (cons now done) its)])))
