@@ -42,6 +42,8 @@
   [reopen-closed! (-> (or/c #f view-id?))]
   [closed-any? (-> boolean?)]
   [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
+  ;; The part, by its id, that is off and without which the view's document cannot be saved, or #f. A computed signal that asks follows it.
+  [part-missing (-> view-id? (or/c #f symbol?))]
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
   [file-renamed! (-> view-id? path? void?)]
@@ -136,16 +138,34 @@
   (define-values (_directory file _dir?) (split-path path))
   (define name (string-foldcase (path->string file)))
   (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) files))
-;; The files of each kind there was, and the part it came with. When that part is gone its files are not shown as text instead.
-(define part-of-files (make-hash))
+;; The newest entry that each kind had, by its name. When the part it came with is gone its files are not shown as text instead, and what is
+;; open and not saved is still of that kind (#942).
+(define kinds-there-were (make-hasheq))
 (void (signal-observe! (registry-signal)
-                       (lambda (_) (for ([e (in-list (registry-entries 'document-kind))])
-                                     (hash-set! part-of-files (document-kind-files (entry-value e)) (owner-id (entry-owner e)))))))
+                       (lambda (_) (for ([e (in-list (reverse (registry-entries 'document-kind)))]) (hash-set! kinds-there-were (entry-key e) e)))))
 (define (check-part-is-there path)
-  (define part (and (not (kind-that-names path)) (for/first ([(files part) (in-hash part-of-files)] #:when (names? files path)) part)))
+  (define part (and (not (kind-that-names path)) (for/first ([e (in-hash-values kinds-there-were)] #:when (names? (document-kind-files (entry-value e)) path)) (owner-id (entry-owner e)))))
   (when part
     (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." (part-name part)))))
-(define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
+(define (kind-named name)
+  (entry-value (or (registry-lookup 'document-kind name) (hash-ref kinds-there-were name #f)
+                   (raise-user-error (format "No part that is on knows the kind of document \u201C~a\u201D." name)))))
+;; The part, by its id, that is off and without which the record cannot be written, or #f. Of a kind that is all data the kernel writes the files
+;; (make-text-kind), so those are saved as before.
+(define (part-missing-for record)
+  (define name (document-record-kind record))
+  (define e (and (not (registry-lookup 'document-kind name)) (hash-ref kinds-there-were name #f)))
+  (and e
+       (or (document-kind-keeps-file? (entry-value e)) (document-kind-methods (entry-value e)))
+       (owner-id (entry-owner e))))
+(define (part-missing view)
+  (signal-ref (registry-signal))
+  (define record (view-record (signal-ref shown-signal) view))
+  (and record (part-missing-for record)))
+(define (check-its-part-is-there record)
+  (define part (part-missing-for record))
+  (when part
+    (raise-user-error (format "The part \u201C~a\u201D, which writes such files, is off. Your changes stay in this window. Turn the part on, and then save." (part-name part)))))
 
 ;; A file can be written in a language, such as a web page, and be shown as what it says. Show as Text shows what is written, to be edited
 ;; (document-pane.rkt), which is the mode as-text of the view.
@@ -227,6 +247,7 @@
 (define refusals (make-hash))            ; the sentences of the kinds that refused, as Rally hands them on (document-not-kept)
 (define (refusal? why) (hash-ref refusals why #f))
 (define (write-record! record path)
+  (check-its-part-is-there record)
   (define from (document-record-origin record))
   (define kind (kind-named (document-record-kind record)))
   (define value (document-record-value record))
@@ -248,9 +269,11 @@
        (with-handlers ([(lambda (e) (and (exn:fail:filesystem? e) (not has-to-be-kept?))) (lambda (_) #f)])
          (cons (file->bytes path) (file-or-directory-modify-seconds path)))))
 (define (bytes-to-save record)
+  (check-its-part-is-there record)
   (define kind (kind-named (document-record-kind record)))
   (document->bytes kind (document-record-value record) (and (not (utf-8-files? kind)) (document-record-origin record))))
 (define (content-from-bytes record bytes)
+  (check-its-part-is-there record)
   (content-value (content-of (kind-named (document-record-kind record)) bytes (or (document-record-source record) (string->path "copy")))))
 
 ;; What was saved while it waited for its turn (waiting.rkt) had another number then, so that is compared by what is in it.
