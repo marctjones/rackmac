@@ -47,7 +47,7 @@ jobs:
         if: matrix.system == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core
+          sudo apt-get install -y libgtk-4-1 libfontconfig1 libfreetype6 xvfb openbox xdotool xclip x11-utils imagemagick dbus-x11 at-spi2-core libenchant-2-2 hunspell-en-us
       # with its setup, which is what puts the libraries where Racket looks for them
       - name: Rally, with its libraries as people install them
         run: raco pkg install --scope user --auto --batch --no-docs --link --name rally "$PWD/rally"

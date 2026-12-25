@@ -64,6 +64,14 @@ END
     (paragraph (run "Signed for the hall and for the choir.")))
    #:parts (list (cons "word/styles.xml" styles) (cons "word/numbering.xml" numbering))))
 
+;; In fonts of Office's, which these machines may lack: then free ones that come with Rackmac stand in (rackmac #330). The third has none anywhere.
+(define in-fonts
+  (docx-bytes
+   (string-append*
+    (for*/list ([name '("Calibri" "Cambria" "No Such Font")] [look '("" "<w:b/>")])
+      (paragraph (run (format "~a: whereas the 12 parties agree, in Z\u00FCrich." name)
+                      (format "<w:rFonts w:ascii=\"~a\" w:hAnsi=\"~a\"/>~a<w:sz w:val=\"32\"/>" name name look)))))))
+
 ;; ---- an Excel file ----------------------------------------------------------------------------------
 
 (define months '(("January" 1200 940) ("February" 1350 1010) ("March" 1280 990) ("April" 1490 1075) ("May" 1620 1130)))
@@ -113,7 +121,7 @@ END
   )
 
 (define documents
-  `(("Garden Open Day.md" . ,note) ("Agreement.docx" . ,letter) ("Budget.xlsx" . ,budget) ("River path.pptx" . ,deck)
+  `(("Garden Open Day.md" . ,note) ("Agreement.docx" . ,letter) ("Fonts.docx" . ,in-fonts) ("Budget.xlsx" . ,budget) ("River path.pptx" . ,deck)
     ("Report.odt" . ,(sample "report.odt")) ("Orders.svg" . ,drawing)))
 (define (write-documents! folder)
   (make-directory* folder)

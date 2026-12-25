@@ -19,7 +19,7 @@ cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.tom
 raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt
 }
 
-The second file is @tt{files-unix.rkt} on Linux and @tt{files-windows.rkt} on Windows.
+The second file is @tt{files-unix.rkt} on Linux and @tt{files-windows.rkt} on Windows. There, build @tt{rally-sandbox} in the same way as @tt{rally-skia}.
 
 Then, with files to open if you like:
 
