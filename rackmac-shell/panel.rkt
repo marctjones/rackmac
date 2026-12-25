@@ -2,8 +2,8 @@
 ;; Panels as data (docs/SERVICES.md §7.7; rackmac #894, #975): a panel is a title, a place beside the documents and what to show there, a value
 ;; as rows or a view of a part's own. The struct is in entries.rkt, for parts.
 ;;
-;;   (register! 'panel 'activity (panel "Activity Log" 'bottom (lambda (ctx) (workspace-messages (context-workspace ctx)))
-;;                                      #:empty "Nothing has happened yet"))
+;;   (register! 'panel 'open-files (panel "Open Files" 'right (lambda (ctx) (hash-values (workspace-documents (context-workspace ctx))))
+;;                                        #:empty "No file is open"))
 ;;
 ;; The value is asked, with the context of the front view, after each change while the panel shows. Its parts (present-parts) are the
 ;; rows, theirs the rows below them, and each row shows its part's title, or its cells. Since a row presents a value, Find, Copy,

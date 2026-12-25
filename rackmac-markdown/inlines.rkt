@@ -12,7 +12,7 @@
 ;; known absent; link-destination parenthesis nesting capped at 32; reference labels checked
 ;; against the bracket-after flag and the 999-character limit before any slicing; "no links in
 ;; links" by a counter instead of a walk down the bracket stack.
-(require racket/list racket/promise racket/string
+(require racket/list racket/string
          "ast.rkt" "chars.rkt" "entities.rkt" "refs.rkt")
 (provide parse-inlines relocate-inlines
          (struct-out inline-options) default-inline-options
@@ -817,10 +817,10 @@
 ;; `relative-thunk` produces the content-relative tree (mdlib-parser supplies one that goes
 ;; through its memo; the block phase's default calls parse-inlines).
 (define (make-inline-cell content segments relative-thunk)
-  (define rel (delay (relative-thunk)))
-  (inline-cell content segments rel (delay (relocate-inlines (force rel) segments))))
+  (define rel (later (relative-thunk)))
+  (inline-cell content segments rel (later (relocate-inlines (known rel) segments))))
 
 (define empty-inline-cell (make-inline-cell "" '() (lambda () '())))
 
-(define (cell-inlines cell) (force (inline-cell-absolute cell)))
-(define (cell-relative-inlines cell) (force (inline-cell-relative cell)))
+(define (cell-inlines cell) (known (inline-cell-absolute cell)))
+(define (cell-relative-inlines cell) (known (inline-cell-relative cell)))

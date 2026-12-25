@@ -7,9 +7,11 @@
   [offer-library! (->* (symbol? path? namespace? #:identity string?) (#:needs (or/c #f known-request?)) void?)]
   [hand-over (-> any/c (-> procedure? any/c) any/c)]
   [handed-over? (-> any/c boolean?)]
+  [handed-over-ended? (-> any/c boolean?)]
   [call-window (-> (-> any) any)]
   [kernels-own (-> procedure? procedure?)]
   [call-view (-> procedure? any)]))
 (define (handed-over? v) (in-place? v))
+(define (handed-over-ended? v) (and (in-place? v) (in-place-ended? v)))
 ;; For what the program gives a part to call: it runs as the kernel, and not as the part that calls it.
 (define (kernels-own proc) (own proc kernel-owner 'callback))

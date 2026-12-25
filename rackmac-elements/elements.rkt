@@ -13,7 +13,7 @@
                   drag-actions drag-dragged drag-on-end drag-preview drag-within-window?
                   draw-box! draw-check-mark! draw-picture! draw-radio-mark! draw-switch-mark! draw-text! draw-text-in!
                   element-absolute-bounds element-after-layout! element-animate! element-bounds element-descendants element-enabled?
-                  element-focusable? element-frame-time element-id element-key element-look element-size element-theme element-visible?
+                  element-focusable? element-frame-time element-id element-key element-look element-size element-theme element-type element-visible?
                   element-wake! focused? look-ref has-state? inputs-arguments inputs-children inputs-key inputs-type inputs?
                   edit-event-time edit-event-type edit-event? event-at event-mods event-time event-type event-x event-y event?
                   focus-event-type focus-event? gesture-event-angle gesture-event-direction gesture-event-mods gesture-event-phase
@@ -43,8 +43,31 @@
 
 (provide signal? writable-signal? signal-drop with-transaction)
 (provide-handed signal signal-ref signal-peek signal-set! signal-update! signal-post! computed signal-map
-                signal-observe! signal-observe-weakly! call-with-transaction
-                call-soon call-after while-attached! subscribe!)
+                call-with-transaction call-soon call-after subscribe!)
+;; What a part observes can outlive the part, as the selection of a document does. An observation ends when its part has, and the procedure
+;; that ends it works after that too, for Rally calls it when the view leaves the window (#1001).
+(provide (rename-out [observe! signal-observe!] [observe-weakly! signal-observe-weakly!] [while-in-window! while-attached!]))
+(define (takes! who proc n)
+  (unless (and (procedure? proc) (procedure-arity-includes? proc n)) (raise-argument-error who (format "(procedure-arity-includes/c ~a)" n) proc)))
+(define ((observing how) s proc)
+  (takes! (object-name how) proc 1)
+  (define given (hand proc))
+  (windows-own
+   (call-window
+    (lambda ()
+      (define stop (how s (lambda (v) (if (handed-over-ended? given) (stop) (given v)))))
+      stop))))
+(define observe! (procedure-rename (observing signal-observe!) 'signal-observe!))
+(define observe-weakly! (procedure-rename (observing signal-observe-weakly!) 'signal-observe-weakly!))
+;; A part that has ended is not told that its view left.
+(define (while-in-window! el start)
+  (takes! 'while-attached! start 0)
+  (define given (hand start))
+  (call-window
+   (lambda ()
+     (while-attached! el (lambda ()
+                           (define stop (given))
+                           (if (handed-over? stop) (lambda () (unless (handed-over-ended? stop) (stop))) stop))))))
 (define its-transaction (handed call-with-transaction))
 (define-syntax-rule (with-transaction body ...) (its-transaction (lambda () body ...)))
 
@@ -69,9 +92,19 @@
          signal-view? signal-view-child signal-view-type scroll-area? scroll-area-offset scroll-area-offset-x scroll-area-style-names scroll-area-type
          split-pane? split-pane-position split-pane-type reveal? reveal-type popup? popup-shown? popup-content popup-type
          tab? tab-label tab-icon tab-page tabs? tabs-current-page tabs-selected tabs-strip tab-list-style-names)
-(provide-handed column row grid stack wrap-row inputs property set-property! clear-property! set-children! append-child! insert-child!
+(provide-handed column row grid stack wrap-row inputs property clear-property! set-children! append-child! insert-child!
                 remove-child! invalidate! element-animate! element-wake! element-after-layout! focus!
                 signal-view keyed-view scroll-area scroll-area-scroll-to! split-pane reveal popup tab tabs)
+
+;; Rally's own takes any value, and one that the property does not accept then fails whatever reads it, such as the drawing of the whole window.
+;; `inputs` compares it with the property's contract and makes no element, so that it is refused here, in the part's own call.
+(provide (rename-out [set-checked-property! set-property!]))
+(define (set-checked-property! el name v)
+  (when (signal? v) (raise-arguments-error 'set-property! "a signal is given when the element is made, and not here" "property" name))
+  (define given (hand v))
+  (call-window (lambda ()
+                 (keyword-apply inputs (list (string->keyword (symbol->string name))) (list given) (list (element-type el)))
+                 (set-property! el name given))))
 
 ;; ---- controls -------------------------------------------------------------------------------------
 

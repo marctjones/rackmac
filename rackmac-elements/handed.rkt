@@ -3,11 +3,14 @@
 ;; something: `provide-handed`, and then every procedure that the part gives runs as the part, with its limits, and Rally's own
 ;; work runs with the kernel's settings, since it can reach code of the shell's.
 (require (for-syntax racket/base) (only-in "../rally/rally/main.rkt" action?) "../rackmac-kernel/window.rkt")
-(provide handed hand provide-handed)
+(provide handed hand provide-handed (struct-out windows-own))
 
 ;; An action is a procedure, and so is a spring for a transition; both are Rally's structs, and what the part put in an action was
 ;; handed over when it was made.
-(define (rallys-own? p) (or (action? p) (struct? p)))
+;; A procedure that Rally gave a part, such as the one that ends an observation. It is no code of the part's, so it does its work also when
+;; the part has ended.
+(struct windows-own (proc) #:property prop:procedure (lambda (self) (call-window (windows-own-proc self))))
+(define (rallys-own? p) (or (action? p) (windows-own? p) (struct? p)))
 (define (hand v) (hand-over v rallys-own?))
 
 (define (handed f)

@@ -141,7 +141,7 @@
 
 (define-element picture-in-text
   #:properties (append look-properties
-                       (properties [target "" measure paint #:contract string?]
+                       (properties [target "" measure paint accessibility #:contract string?]
                                    [words "" measure paint accessibility #:contract string?]))
   #:intrinsic (lambda (el) (let-values ([(w h) (natural el)]) (size w h)))
   #:layout (lambda (el c)
