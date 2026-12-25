@@ -1,12 +1,20 @@
 #lang racket/base
 ;; What the person chooses from in a Word document: the headings and numbered paragraphs that a cross-reference can be to, and its defined terms. docx.rkt offers it to parts.
 (require racket/contract/base racket/list racket/string
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels open-docx)
-         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope->string [document? text?]))
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-docx/main.rkt" docx-even-pages? docx-pages docx-stories page page? defined-term-definitions defined-term-uses defined-term-words defined-terms docx-definitions docx-labels open-docx)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text property-set->list property-set-at rope-length rope->string [document? text?]))
 (provide
  (contract-out
   [paragraph-numbers (-> any/c list?)]           ; (list at label suffix) for each paragraph that has a number or a bullet, by the place of its break, as they are now
   [definitions-of (-> bytes? any/c)]
+  ;; What a file says of the pages of a section: its page, whether its first page has a header and footer of its own, whether even pages have, and its headers and footers (rackmac-docx/headers.rkt).
+  [struct word-section ([page page?] [first-page? boolean?] [even-pages? boolean?] [stories list?])]
+  [sections-in (-> any/c (listof word-section?))]                 ; of a document. '() for one that is from no Word file, or whose pages cannot be read
+  [section-at (-> any/c exact-nonnegative-integer? exact-nonnegative-integer?)]       ; which one a place is in
+  ;; Its sides in twips, the short one first.
+  [struct paper ([name string?] [size string?] [short exact-positive-integer?] [long exact-positive-integer?])]
+  [papers (listof paper?)]
+  [paper-type any/c]
   ;; at: the place of its break.
   [struct word-place ([at exact-nonnegative-integer?] [title string?])]
   [word-place-type any/c]
@@ -15,11 +23,37 @@
   [word-term-type any/c]
   [terms-in (-> any/c (listof word-term?))]))      ; of a document
 
-;; The definitions of a file are read once, for as long as somebody has its bytes.
-(define definitions (make-weak-hasheq))
-(define (definitions-of bytes)
-  (or (hash-ref definitions bytes #f)
-      (let ([d (docx-definitions (open-docx bytes))]) (hash-set! definitions bytes d) d)))
+;; The definitions and sections of a file are read once, for as long as somebody has its bytes.
+(define read-files (make-weak-hasheq))
+(define (read-of bytes)
+  (or (hash-ref read-files bytes #f)
+      (let* ([d (open-docx bytes)] [read (cons (docx-definitions d) (sections-of d))]) (hash-set! read-files bytes read) read)))
+(define (definitions-of bytes) (car (read-of bytes)))
+
+(struct word-section (page first-page? even-pages? stories) #:transparent)
+(define (sections-of d)
+  (with-handlers ([exn:fail:user? (lambda (_e) '())])
+    (define even? (docx-even-pages? d))
+    (for/list ([page (in-list (docx-pages d))] [stories (in-list (docx-stories d))]) (word-section page (car stories) even? (cdr stories)))))
+(define (file-of document)
+  (define n (rope-length (document-text document)))
+  (and (positive? n) (hash-ref (property-set-at (document-properties document) (sub1 n)) 'word-file #f)))
+(define (sections-in document) (let ([file (file-of document)]) (if file (cdr (read-of file)) '())))
+(define (section-at document place)
+  (for/sum ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-section) (< (first p) place))) (- (min place (second p)) (first p))))
+
+(struct paper (name size short long)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title p) (string-append (paper-name p) ", " (paper-size p)))
+   (define (present-text p) (paper-name p))])
+(define papers
+  (list (paper "Letter" "8.5 \u00D7 11 in" 12240 15840) (paper "Legal" "8.5 \u00D7 14 in" 12240 20160) (paper "Tabloid" "11 \u00D7 17 in" 15840 24480)
+        (paper "Executive" "7.25 \u00D7 10.5 in" 10440 15120) (paper "A4" "21 \u00D7 29.7 cm" 11906 16838) (paper "A3" "29.7 \u00D7 42 cm" 16838 23811) (paper "A5" "14.8 \u00D7 21 cm" 8391 11906)))
+(define-presentation-type paper
+  #:contract paper? #:noun "paper size" #:examples (list (first papers))
+  #:candidates (lambda (_ctx) papers)
+  #:doc "A size of paper.")
 
 (define (paragraph-numbers document)
   (define properties (document-properties document))

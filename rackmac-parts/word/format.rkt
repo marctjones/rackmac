@@ -18,8 +18,9 @@
   (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
 
-(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format])
-  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies (lambda (ctx) (and (context-selection ctx) #t))) #:scope here)
+;; applies?: whether it is of any use in this document.
+(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format] #:applies [applies? (lambda (_document) #t)])
+  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies (lambda (ctx) (and (context-selection ctx) (applies? (context-value ctx)) #t))) #:scope here)
   (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
 

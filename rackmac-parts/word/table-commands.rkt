@@ -4,7 +4,7 @@
 (provide add-table-commands!)
 
 (define (add-table-commands! here)
-  (register! 'menu 'word-table (menu-title "T&able" 27) #:scope here)
+  (register! 'menu 'word-table (menu-title "T&able" 28) #:scope here)
   ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too
   (define (add! name title help label change tracked group order)
     (add-command! here name title help
