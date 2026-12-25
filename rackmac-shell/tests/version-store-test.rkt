@@ -22,7 +22,7 @@
   (check-equal? (map version-time (versions-of s a)) '(400 300 100))
   (keep-version! s a #"old backup" #:time 50)
   (check-equal? (version-time (first (versions-of s a))) 400 "the times never go back")
-  (check-equal? (map version-print (versions-of (open-store (store-folder s)) a)) (map version-print (versions-of s a)) "another run finds the same"))
+  (check-equal? (versions-of (open-store (store-folder s)) a) (versions-of s a) "another run finds the same"))
 
 (test-case "only the person can read them"
   (unless (eq? (system-type) 'windows)
@@ -69,7 +69,7 @@
 
 (define-values (hour day) (values 3600 86400))
 (define now (* 20000 day))
-(define (at . ages) (for/list ([age (in-list ages)] [i (in-naturals)]) (version (- 100000 i) (- now age) 10 "" #f #f)))
+(define (at . ages) (for/list ([age (in-list ages)] [i (in-naturals)]) (version (- 100000 i) (- now age) 10 #f #f)))
 (define (ages vs) (for/list ([v (in-list vs)]) (- now (version-time v))))
 (test-case "the older, the fewer"
   (define every-ten-minutes (apply at (for/list ([i (in-range 0 (* 400 6 24))]) (* i 600))))
@@ -106,6 +106,16 @@
   (delete-file here) (delete-file there)
   (thin-out! s #:now (+ now (* 400 day)) #:days 365 #:bytes 1000)
   (check-equal? (map length (list (versions-of s here) (versions-of s there))) '(0 1) "of a file that is gone, only what has a name"))
+
+(test-case "two that run at once write over nothing of each other"
+  (define s (fresh))
+  (keep-version! s a #"one")
+  (define other (open-store (store-folder s)))
+  (check-equal? (contents other a) '(#"one"))
+  (keep-version! s a #"two")
+  (keep-version! other a #"three")
+  (check-equal? (contents s a) '(#"two" #"one"))
+  (check-equal? (contents other a) '(#"three" #"one")))
 
 (test-case "an index that was cut short is made anew"
   (define s (fresh))

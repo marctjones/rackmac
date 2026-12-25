@@ -10,8 +10,8 @@
   [store? (-> any/c boolean?)]
   [open-store (-> path? store?)]                 ; makes nothing until something is kept
   [store-folder (-> store? path?)]
-  ;; time: seconds. print: the SHA-256 of the content. name: what the person called it. original?: what the file was before Rackmac first wrote it.
-  [struct version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [print string?] [name (or/c #f string?)] [original? boolean?])]
+  ;; time: seconds. name: what the person called it. original?: what the file was before Rackmac first wrote it.
+  [struct version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [name (or/c #f string?)] [original? boolean?])]
   [versions-of (-> store? path? (listof version?))]                       ; the newest first
   [version-bytes (-> store? path? exact-positive-integer? (or/c #f bytes?))]
   ;; Keeps what the file has or had at a time. Nothing is done when that is its newest version. sure?: on the disk when this returns. Whether anything changed.
@@ -27,7 +27,7 @@
   [thinned (-> (listof version?) exact-integer? exact-positive-integer? (listof version?))]
   [in-folder? (-> path? path? boolean?)]))       ; whether the first is in the second, or is it
 
-(struct version (id time size print name original?) #:transparent)
+(struct version (id time size name original?) #:transparent)
 ;; histories: hash of a path -> history, as far as they were read. all?: whether that is all there are.
 (struct store (folder lock histories [all? #:mutable]) #:authentic)
 (struct history (path versions) #:transparent)         ; the newest first
@@ -36,7 +36,6 @@
 
 (define (key-of path) (substring (bytes->hex-string (sha256-bytes (path->bytes (simple-form-path path)))) 0 32))
 (define (folder-of s path) (build-path (store-folder s) (key-of path)))
-(define (print-of bytes) (bytes->hex-string (sha256-bytes bytes)))
 ;; With the ending of the document, so that it can be opened from here even without Rackmac.
 (define (version-file s path id)
   (define ending (let ([e (path-get-extension path)]) (if (and e (regexp-match? #px#"^[.][A-Za-z0-9]{1,12}$" e)) (bytes->string/latin-1 e) "")))
@@ -58,7 +57,7 @@
 
 (define index-name "versions.rktd")
 (define (index->datum h) `(rackmac-versions 1 ,(path->bytes (history-path h)) ,(for/list ([v (in-list (history-versions h))]) (cdr (vector->list (struct->vector v))))))
-(define version/c (list/c exact-positive-integer? exact-integer? exact-nonnegative-integer? string? (or/c #f string?) boolean?))
+(define version/c (list/c exact-positive-integer? exact-integer? exact-nonnegative-integer? (or/c #f string?) boolean?))
 (define (datum->index d)
   (match d
     [(list 'rackmac-versions 1 (? bytes? path) (? (flat-contract-predicate (listof version/c)) versions))
@@ -76,8 +75,7 @@
     (for*/list ([file (in-list (directory-list folder))]
                 [m (in-value (regexp-match #px"^([0-9]+)(?:[.][A-Za-z0-9]+)?$" (path->string file)))] #:when (and m (not (regexp-match? #rx"[.]part$" (path->string file)))))
       (define at (build-path folder file))
-      (define bytes (file->bytes at))
-      (version (string->number (cadr m)) (file-or-directory-modify-seconds at) (bytes-length bytes) (print-of bytes) #f #f)))
+      (version (string->number (cadr m)) (file-or-directory-modify-seconds at) (file-size at) #f #f)))
   (history path (sort found > #:key version-id)))
 
 ;; ---- what there is ----------------------------------------------------------------------------------------
@@ -115,26 +113,27 @@
 ;; ---- keeping ----------------------------------------------------------------------------------------------
 
 (define (keep-version! s path bytes #:time [time (current-seconds)] #:original? [original? #f] #:sure? [sure? #f])
-  (define print (print-of bytes))
   (locked s
     (define h (history-of s path))
     (define versions (history-versions h))
     (define new-original? (and original? (not (ormap version-original? versions))))
-    (define same (findf (lambda (v) (string=? (version-print v) print)) versions))
+    (define (same? v) (and (= (version-size v) (bytes-length bytes)) (equal? (version-bytes s path (version-id v)) bytes)))
+    (define same (if original? (findf same? versions) (and (pair? versions) (same? (first versions)) (first versions))))
     (cond
-      [(and same (or (eq? same (first versions)) original?))
+      [same
        (define marked (if new-original? (struct-copy version same [original? #t]) same))
        (cond [(eq? marked same) #f]
              [else (change-versions! s h (map (lambda (v) (if (eq? v same) marked v)) versions)) #t])]
       [else
-       (define id (if (null? versions) 1 (add1 (apply max (map version-id versions)))))
        (make-private-folder! (store-folder s))
        (make-private-folder! (folder-of s path))
+       ;; one that is free on the disk too, where another Rackmac that runs may have put a version
+       (define id (let next ([id (add1 (apply max 0 (map version-id versions)))]) (if (file-exists? (version-file s path id)) (next (add1 id)) id)))
        (define file (version-file s path id))
        (write-private! file bytes sure?)
        ;; a file whose own time is earlier than what is known of it, such as one from a backup, is still the newer version
        (define at (if (null? versions) time (max time (version-time (first versions)))))
-       (change-versions! s h (cons (version id at (bytes-length bytes) print #f new-original?) versions) #:sure? sure?)
+       (change-versions! s h (cons (version id at (bytes-length bytes) #f new-original?) versions) #:sure? sure?)
        #t])))
 
 (define (change-versions! s h versions #:sure? [sure? #f])
