@@ -26,7 +26,8 @@
  history-obstacle history-past history-path history-queues history-undo-at history-undo-plan html->styled-text
  initial-text-view-state inline-image-description inline-image-height inline-image-picture inline-image-width inline-image?
  inline-view-inputs inline-view? key->command keyed-change keyed-change? keyed-remove keyed-set label-annotation line-decoration
- line-look line-look-gutter line-look-prefix line-look-style line-look-wrap-prefix line-look? list->rangeset list-change
+ line-look line-look-background line-look-borders line-look-gutter line-look-line-spacing line-look-prefix line-look-prefix-style line-look-style
+ line-look-tab-stops line-look-wrap-prefix line-look? list->rangeset list-change
  list-change? list-changes-between list-splice make-history make-selection make-transaction marker marker-map marker-pos
  marker-set->list marker-set-add marker-set-count marker-set-map marker-set-position marker-set-ref marker-set-remove
  marker-set? marker-side marker? merge-text-styles multi-edit multi-insert-transaction multi-transaction parts-change

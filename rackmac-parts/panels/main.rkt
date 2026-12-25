@@ -52,6 +52,7 @@
              #:on-activate (lambda (r)
                              (cond [(panel-row-opens? r) ((panel-request-open request) (panel-row-key r))]
                                    [(pair? (panel-row-children r)) (turn! r (not (open? r (signal-peek turned))))]))
+             #:copy #f                   ; what is chosen in a panel the window copies, as what it is and not as the row's words
              #:empty (panel-request-empty request)))
 
 (define (find-row rows key) (for/or ([r (in-list rows)]) (if (equal? (panel-row-key r) key) r (find-row (panel-row-children r) key))))
