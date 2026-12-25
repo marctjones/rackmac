@@ -55,12 +55,15 @@
           ;; settings: (list from to key value) each, by where they start; no two of one key overlap
           [struct word-text ([string string?] [settings (listof list?)])]
           [docx->text (-> docx? word-text?)]
+          ;; The number of the nth footnote or endnote.
+          [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]
           ;; What the reader says of a paragraph with each of these properties, or with none for #f: of its break, and of its letters.
           [paragraph-looks (->* (docx? (listof (or/c #f x?))) (#:next? boolean?) (listof (cons/c list? list?)))])
          run-properties alignment highlights with-a-paragraph letter-keys       ; for write.rkt
          numbered-tables table-widths table-columns place-cells (struct-out placed))      ; for tables.rkt
 
 (struct word-text (string settings) #:transparent)
+(define (note-label kind n) (string->immutable-string (format-number n (if (eq? kind 'footnote) "decimal" "lowerRoman"))))
 
 (define object-mark (string #\uFFFC))
 (define page-mark (string #\page))
@@ -371,7 +374,7 @@
   (define (note-detail kind id)
     (define n (add1 (hash-ref note-counts kind 0)))
     (hash-set! note-counts kind n)
-    (list (format-number n (if (eq? kind 'footnote) "decimal" "lowerRoman")) (hash-ref (hash-ref notes kind) id "")))
+    (list (note-label kind n) (hash-ref (hash-ref notes kind) id "")))
 
   (define (picture-detail e)
     (define found (picture-in e))

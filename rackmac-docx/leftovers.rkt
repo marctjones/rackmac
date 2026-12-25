@@ -7,7 +7,8 @@
 
 (define (without-leftovers d)
   (define main (docx-main d))
-  (define tree (blocks->x (docx-body d)))
+  ;; with what stands beside the body, such as the picture behind all pages
+  (define tree (append (filter (lambda (e) (not (and (x? e) (eq? (x-name e) 'w:body)))) (x-kids (xdoc-root (docx-xdoc d)))) (blocks->x (docx-body d))))
   (define p (for/fold ([p (docx-pkg d)]) ([kind (in-list '(("footnotes" w:footnote w:footnoteReference) ("endnotes" w:endnote w:endnoteReference)))]) (without-unused-notes p main tree kind)))
   (define after (without-unreachable (without-old-summaries (without-unused-relationships p main tree))))
   (if (eq? after (docx-pkg d)) d (struct-copy docx d [pkg after])))

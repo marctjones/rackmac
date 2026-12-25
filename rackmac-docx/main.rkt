@@ -24,7 +24,7 @@
          (struct-out content-item) (struct-out protection) override-warning
          (struct-out edit-state) (struct-out changes) (struct-out exn:fail:docx-op) no-changes
          (struct-out page-geometry) default-page-geometry
-         (struct-out word-text) docx->text docx-with-text plain-docx-bytes
+         (struct-out word-text) docx->text note-label docx-with-text plain-docx-bytes
          with-changes-answered with-reference with-references-updated with-footnote with-note-changed with-contents with-contents-updated without-contents (struct-out defined-term) defined-terms without-leftovers docx-definitions docx-style-looks docx-list-look docx-list-kind docx-bullets docx-labels
          (struct-out cell-view) (struct-out story-view) (struct-out note-view) (struct-out field) (struct-out theme)
          (contract-out
