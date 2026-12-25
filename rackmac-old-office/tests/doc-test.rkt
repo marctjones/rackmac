@@ -41,6 +41,17 @@
   (check-regexp-match #rx"Footnote one[.]" (part "word/footnotes.xml"))
   (check-regexp-match #rx"<w:vanish/>" (part "word/document.xml")))
 
+(test-case "lists whose length counts their levels too"
+  (define c (open-compound (bytes-of "report.doc")))
+  (define changed
+    (for/list ([n (in-list (node-children (compound-root c)))] #:when (eq? (node-kind n) 'stream))
+      (define its (bytes-copy (read-stream c n)))
+      (when (string=? (node-name n) "WordDocument")
+        (define at (+ 158 (* 8 73)))
+        (integer->integer-bytes (+ 400 (integer-bytes->integer its #f #f at (+ at 4))) 4 #f #f its at))
+      (cons (node-name n) its)))
+  (check-equal? (docx->text (open-docx (doc->docx (write-compound changed)))) (read "report.doc")))
+
 (test-case "files that cannot be read say why"
   (define (says rx bytes) (check-regexp-match rx (doc->docx bytes)))
   (says #rx"password" (bytes-of "secret.doc"))

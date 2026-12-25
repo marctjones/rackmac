@@ -127,3 +127,16 @@
   (define after (typed d 0 0 "Hello"))
   (check-equal? (words after) "Hello\n")
   (check-equal? (words (open-docx (docx->bytes after))) "Hello\n"))
+
+(test-case "a restricted document with a table is saved as it is"
+  (define table "<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+  (define settings (string-append "<w:settings " wml-namespaces "><w:documentProtection w:edit=\"readOnly\" w:enforcement=\"1\"/></w:settings>"))
+  (define d (open-docx (make-package (doc-xml (string-append table (p (r "After")))) #:parts (list (cons "word/settings.xml" settings)))))
+  (check-regexp-match #rx"Cell" (words d))
+  (check-eq? (docx-with-text d (docx->text d)) d))
+
+(test-case "a document with several bodies is read whole, and written with one"
+  (define d (open-docx (make-package (regexp-replace #rx"</w:body>" (doc-xml (p (r "One"))) (string-append "</w:body><w:body>" (p (r "Two")) "</w:body>")))))
+  (check-equal? (words d) "One\nTwo\n")
+  (define again (open-docx (docx->bytes (typed d 3 3 " more"))))
+  (check-equal? (words again) "One more\nTwo\n"))

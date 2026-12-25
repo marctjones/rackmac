@@ -82,12 +82,12 @@
        (define-values (place end) (place-at (+ i (string-length sheet)) sheet))
        (cond
          [place (next end (cons place out))]
+         ;; a name of another sheet's, or of another file's, which begins with a bracket too: [1]!Rate
+         [(and (not (string=? sheet "")) (regexp-match #px"^(?:(?:\\p{L}|[_\\\\])(?:\\p{L}|\\p{N}|[_.\\\\?])*|#REF!)" s (+ i (string-length sheet))))
+          => (lambda (m) (next (+ i (string-length sheet) (string-length (car m))) (cons (piece 'other (string-append sheet (car m))) out)))]
          [(char=? (string-ref s i) #\[)
           (define end (bracket-end s i))
           (next end (cons (piece 'bracket (substring s i end)) out))]
-         ;; a name of another sheet's, or of another file's
-         [(and (not (string=? sheet "")) (regexp-match #px"^(?:(?:\\p{L}|[_\\\\])(?:\\p{L}|\\p{N}|[_.\\\\?])*|#REF!)" s (+ i (string-length sheet))))
-          => (lambda (m) (next (+ i (string-length sheet) (string-length (car m))) (cons (piece 'other (string-append sheet (car m))) out)))]
          [(for/or ([p (in-list plain-pieces)]) (let ([m (regexp-match (cdr p) s i)]) (and m (piece (car p) (car m)))))
           => (lambda (p) (next (+ i (string-length (piece-text p))) (cons p out)))]
          [else (next (add1 i) (cons (piece 'other (substring s i (add1 i))) out))])])))

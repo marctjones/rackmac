@@ -10,7 +10,7 @@
 ;; Element names are WordprocessingML names with the `w:` prefix. A part that binds the
 ;; namespace to another prefix (or as the default namespace) is renamed on reading (package-xdoc),
 ;; and once it is changed it is written so. Strict OOXML (a different namespace) is refused, as the design says.
-(require racket/list racket/string "xml.rkt" "package.rkt")
+(require racket/list racket/string (only-in "office-file.rkt" refuse-file) "xml.rkt" "package.rkt")
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          open-docx docx-with-body docx->package docx->bytes save-docx! read-story-blocks
@@ -137,31 +137,41 @@
 
 ;; ---- opening and saving --------------------------------------------------------------------
 
+(define not-a-document "it is damaged, or it is not a Word document.")
 (define (open-docx src)
   (define pk (if (pkg? src) src (read-package src)))
   (define main (main-document-name pk))
   (define d (or (package-xdoc pk main)
-                (raise-user-error 'open-docx "the package has no main document part (~a)" main)))
+                (refuse-file not-a-document)))
   (define root (xdoc-root d))
   (define namespaces (map cdr (x-attrs root)))
   (when (member strict-wml-ns namespaces)
-    (raise-user-error 'open-docx "this document uses Strict Office Open XML, which Rackmac does not open yet"))
+    (raise-user-error "This document uses Strict Office Open XML, which Rackmac does not open yet: open it in Word and save it as a Word document."))
   (unless (member wml-ns namespaces)
-    (raise-user-error 'open-docx "the main part is not a WordprocessingML document"))
-  (define body-x (or (x-kid root 'w:body) (x 'w:body '() '())))
+    (refuse-file not-a-document))
+  (define body-x (whole-body (x-kids-named root 'w:body)))
   (define body (parameterize ([id-counter (box 0)] [ids-seen (make-hash)]) (x->blocks (x-kids body-x))))
   (docx pk main d body body (x-attrs body-x)))
+
+;; A document has one body. Where a program wrote several, they are one after the other, with the page of the last.
+(define (whole-body bodies)
+  (cond [(null? bodies) (x 'w:body '() '())]
+        [(null? (rest bodies)) (first bodies)]
+        [else
+         (define-values (before its-last) (split-at-right bodies 1))
+         (define (words b) (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:sectPr)))) (x-kids b)))
+         (x 'w:body (x-attrs (first bodies)) (append (append-map words before) (x-kids (first its-last))))]))
 
 (define (docx-with-body d body) (struct-copy docx d [body body]))
 
 ;; The document.xml tree for the current body, with the root's other children as they were read.
 (define (current-root d)
   (define root (xdoc-root (docx-xdoc d)))
+  (define (body? k) (and (x? k) (eq? (x-name k) 'w:body)))
+  (define its (x-kid root 'w:body))
   (struct-copy x root
-               [kids (for/list ([k (in-list (x-kids root))])
-                       (if (and (x? k) (eq? (x-name k) 'w:body))
-                           (x 'w:body (docx-body-attrs d) (blocks->x (docx-body d)))
-                           k))]))
+               [kids (for/list ([k (in-list (x-kids root))] #:unless (and (body? k) (not (eq? k its))))
+                       (if (eq? k its) (x 'w:body (docx-body-attrs d) (blocks->x (docx-body d))) k))]))
 
 ;; With `#:force? #f` an unedited document gives back the package exactly as read.
 (define (docx->package d #:force? [force? #f] #:parts [extra '()])
