@@ -9,11 +9,11 @@
 ;; The paths are kept for the next start, and each start makes new grants of them. Taking a folder away ends its grant, and with
 ;; it those of its rows.
 (require racket/contract/base racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref setting signal signal-observe! signal-peek signal-ref signal-set!)
-         (only-in "../rally/rally/platform/files.rkt" file-change-kind stop-watch! watch-folder)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon choose-file computed document-unsaved document-set-ref set-clipboard-text! setting signal signal-observe! signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/platform/files.rkt" file-change-kind reveal! stop-watch! watch-folder)
          "../rackmac-kernel/main.rkt"
          (only-in "../rackmac-kernel/part/kernel.rkt" file-delete! file-facts file-trash! file-write! folder-file) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "file-names.rkt" "files.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
+         "entries.rkt" "file-names.rkt" "files.rkt" "links.rkt" "menus.rkt" "panel.rkt" "panels.rkt" "picked.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide (contract-out
           ;; proc: is given a grant to read each note, by the names of their files, on the window's thread, once the folders were listed.
           [call-with-notes! (-> (-> (listof grant?) any) void?)]
@@ -32,13 +32,15 @@
           [grant-for? (-> symbol? any/c boolean?)]
           [check-name (-> string? any)] [check-free (-> path? any)]          ; for a file; they raise what is for the person
           [with-ending (-> string? string? string?)])
-         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note note-file-type folder-with-notes-type)
+         add-notes-folder remove-notes-folder refresh-notes open-note new-note delete-note open-listed-file delete-file-here show-in-folder copy-path show-all-files show-only-notes
+         note-file-type other-file-type listed-file-type folder-with-notes-type)
 
-;; (list-notes folders answer): it calls answer with the rows, from any thread, once it has looked.
-(define slot-doc "Lists the notes in the folders that a person added.")
+;; (list-notes folders whole answer): it calls answer with the rows, from any thread, once it has looked. whole: those of the folders whose other files the
+;; person wants to see too.
+(define slot-doc "Lists the notes, or all files, in the folders that a person added.")
 (void
  (register! 'service-slot 'folders
-            (make-service-slot 'folders (-> (listof grant?) (-> (listof panel-item?) any) any) #f #:deadline 200 #:doc slot-doc)
+            (make-service-slot 'folders (-> (listof grant?) (listof grant?) (-> (listof panel-item?) any) any) #f #:deadline 200 #:doc slot-doc)
             #:doc slot-doc)
  (register! 'setting 'services.folders
             (make-setting-spec 'services.folders symbol? 'default #:doc "Which provider the service folders uses.")))
@@ -46,6 +48,7 @@
 ;; ---- the folders ------------------------------------------------------------------------------------
 
 (define kept (setting 'notes-folders '() #:contract (listof string?)))   ; their paths, in the order they were added
+(define whole (setting 'folders-with-all-files '() #:contract (listof string?)))      ; those of them that show every file
 
 (define grants (make-hash))    ; path -> the grant of this run
 (define (grant-of path)
@@ -91,6 +94,7 @@
          (unless (panel-in-front? (shown-layout w) 'folders) (run-from-window! (active-view w) 'show-panel 'folders))]))
 (define (remove! path)
   (signal-set! kept (remove path (signal-peek kept)))
+  (signal-set! whole (remove path (signal-peek whole)))
   (define g (hash-ref grants path #f))
   (when g (revoke-grant! g))
   (hash-remove! grants path)
@@ -115,7 +119,8 @@
 ;; ---- what is in them --------------------------------------------------------------------------------
 
 (define items (signal '() #:equal? eq?))
-(define notes (hash))          ; path -> the grant that is its row's value
+(define listed (hash))         ; path -> the grant that is its row's value, of every file
+(define notes (hash))          ; the same of the notes
 (define (index-of items)
   (for/fold ([found (hash)]) ([i (in-list items)])
     (define v (panel-item-value i))
@@ -136,12 +141,14 @@
   ;; What went wrong is reported by the kernel, with the part's name.
   (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the folders of notes were not listed: ~a" (exn-message e)))])
     ((service-ref 'folders (context-scope (make-context (signal-peek workspace-signal) #:source 'menu)))
-     (map grant-of (signal-peek kept)) (kernels-own answered)))
+     (map grant-of (signal-peek kept)) (for/list ([path (in-list (signal-peek kept))] #:when (member path (signal-peek whole))) (grant-of path))
+     (kernels-own answered)))
   (void))
 (define waiting '())           ; for the first list
 (define listed? #f)
 (define (show! new)
-  (set! notes (index-of new))
+  (set! listed (index-of new))
+  (set! notes (for/hash ([(path g) (in-hash listed)] #:when (note-name? path)) (values path g)))
   (signal-set! items new)
   (set! listed? #t)
   (define those (reverse waiting))
@@ -176,20 +183,28 @@
                 (path->string path)))
             #:equal? equal?))
 (define (missing? path)
-  (and (not (hash-has-key? notes path)) (let-values ([(folder _way) (added-folder-of path)]) (and folder #t))))
+  (and (not (hash-has-key? listed path)) (let-values ([(folder _way) (added-folder-of path)]) (and folder #t))))
 
-;; The row of the note in front.
+;; The row of the file in front.
 (define (note-in-front ctx)
   (define record (context-record ctx))
   (define path (and record (document-record-source record)))
   (signal-ref items)
-  (and (path? path) (hash-ref notes (path->string path) #f)))
+  (and (path? path) (hash-ref listed (path->string path) #f)))
 
 ;; ---- the commands -----------------------------------------------------------------------------------
 
+(define (file-here? v) (and (grant-for? 'file v) (grant-live? v)))
+(define (note? v) (and (file-here? v) (note-name? (request-path v))))
+(define-presentation-type listed-file
+  #:contract file-here? #:parent 'file-to-read #:noun "file"
+  #:doc "A file in one of the folders that the person added: a grant to read it.")
 (define-presentation-type note-file
-  #:contract (lambda (v) (and (grant-for? 'file v) (grant-live? v))) #:parent 'file-to-read #:noun "note" #:default 'open-note
+  #:contract note? #:parent 'listed-file #:noun "note" #:default 'open-note
   #:doc "A note in one of the folders that the person added: a grant to read it.")
+(define-presentation-type other-file
+  #:contract (lambda (v) (and (file-here? v) (not (note? v)))) #:parent 'listed-file #:noun "file" #:default 'open-listed-file
+  #:doc "A file that is no note, in one of the folders that the person added: a grant to read it.")
 (define-presentation-type folder-with-notes
   #:contract (lambda (v) (and (grant-for? 'folder v) (grant-live? v) (let-values ([(folder _way) (added-folder-of (request-path v))]) (and folder #t))))
   #:parent 'folder-to-read #:noun "folder for the note" #:candidates (lambda (_ctx) (folders-in (signal-peek items)))
@@ -220,6 +235,52 @@
       (let ([path (request-path note)]) (call-soon (lambda () (void (open-file! path)))))
       (raise-user-error (format "\u201C~a\u201D is not there any more." (file-name-from-path (request-path note))))))
 
+;; The added folder that the command would act on.
+(define (added-in ctx)
+  (define s (context-subject ctx))
+  (define chosen (or (subject-focus s) (let ([all (subject-selection s)]) (and (pair? all) (null? (rest all)) (first all)))))
+  (define v (if (presented? chosen) (presented-value chosen) chosen))
+  (and (added? v) (request-path v)))
+(define (whole? path) (and path (member path (signal-peek whole)) #t))
+(define-command (show-all-files [folder notes-folder-type #:from-subject])
+  #:title "Show All Files" #:help "Shows every file in this folder, and not only the notes." #:repeatable? #f
+  #:applies (lambda (ctx) (not (whole? (added-in ctx))))
+  (let ([path (request-path folder)])
+    (call-soon (lambda ()
+                 (unless (whole? path) (signal-set! whole (cons path (signal-peek whole))))
+                 (list-them!)))))
+(define-command (show-only-notes [folder notes-folder-type #:from-subject])
+  #:title "Show Only Notes" #:help "Shows the notes in this folder, and no other files." #:repeatable? #f
+  #:applies (lambda (ctx) (whole? (added-in ctx)))
+  (let ([path (request-path folder)])
+    (call-soon (lambda ()
+                 (signal-set! whole (remove path (signal-peek whole)))
+                 (list-them!)))))
+
+(define-command (open-listed-file [file other-file-type #:from-subject])
+  #:title "Open File" #:help "Opens the file in a tab, or in the program that it is for when Rackmac cannot show it." #:repeatable? #f
+  (if (file-facts file)
+      (let ([path (string->path (request-path file))]) (call-soon (lambda () (if (shows? path) (void (open-file! path)) (open-outside! path)))))
+      (raise-user-error (format "\u201C~a\u201D is not there any more." (file-name-from-path (request-path file))))))
+;; By its name, or as a text when it starts like one.
+(define (shows? path)
+  (or (named-kind? path)
+      (with-handlers ([exn:fail? (lambda (_) #t)])       ; opening it says why it cannot be read
+        (define start (call-with-input-file path (lambda (in) (read-bytes 8000 in))))
+        (or (eof-object? start) (not (regexp-match? #rx#"\0" start))))))
+
+(define-command (show-in-folder [file listed-file-type #:from-subject])
+  #:title (case (system-type) [(macosx) "Show in Finder"] [(windows) "Show in File Explorer"] [else "Show in Files"])
+  #:help "Shows where the file is on this computer." #:repeatable? #f
+  (let ([path (string->path (request-path file))])
+    (call-soon (lambda ()
+                 (with-handlers ([exn:fail? (lambda (e) (tell! (format "The file was not shown: ~a" (exn-message e))))])
+                   (unless (file-exists? path) (raise-user-error (format "\u201C~a\u201D is not there any more." (name-of path))))
+                   (reveal! path))))))
+(define-command (copy-path [file listed-file-type #:from-subject])
+  #:title "Copy Path" #:help "Copies where the file is, with all its folders, to paste somewhere else." #:repeatable? #f
+  (let ([path (request-path file)]) (call-soon (lambda () (set-clipboard-text! path)))))
+
 ;; ---- making, renaming and deleting ------------------------------------------------------------------
 
 (define (check-name name) (let ([problem (problem-with-name name)]) (when problem (raise-user-error problem))))
@@ -228,7 +289,7 @@
 ;; With an ending that the panel lists: the one typed, or else this one.
 (define (with-ending typed ending)
   (define name (string-trim typed))
-  (if (regexp-match? #px"(?i:[.](?:md|markdown|txt))$" name) name (string-append name ending)))
+  (if (note-name? name) name (string-append name ending)))
 
 ;; On the window's thread. What goes wrong, as when the disk is full, is said and changes nothing here.
 (define (try! what thunk)
@@ -254,7 +315,11 @@
 (define-command (delete-note [note note-file-type #:from-subject])
   #:title "Delete Note\u2026" #:help (format "Moves the note to the ~a, after asking." trash-name) #:repeatable? #f
   (let ([path (string->path (request-path note))]) (call-soon (lambda () (ask-to-delete! path)))))
+(define-command (delete-file-here [file other-file-type #:from-subject])
+  #:title "Delete File\u2026" #:help (format "Moves the file to the ~a, after asking." trash-name) #:repeatable? #f
+  (let ([path (string->path (request-path file))]) (call-soon (lambda () (ask-to-delete! path)))))
 (define (ask-to-delete! path)
+  (define not-deleted (format "The ~a was not deleted" (if (note-name? (path->string path)) "note" "file")))
   (define name (name-of path))
   (define (unsaved?) (let ([view (view-of-file path)]) (and view (signal-peek (document-unsaved (document-set-ref files view))))))
   ;; no-door: what to do when the door cannot. What goes wrong once the file is gone is no reason to delete it another way.
@@ -264,13 +329,13 @@
       (with-handlers ([exn:fail? values]) (call-with-writing path (lambda (g way) (door! (folder-file g way)))) #f))
     (cond [failed (no-door failed)]
           [view (give-up-file! view)]))
-  (define (delete-for-good!) (try! "The note was not deleted" (lambda () (delete-with! file-delete! raise))))
+  (define (delete-for-good!) (try! not-deleted (lambda () (delete-with! file-delete! raise))))
   (define (ask question detail on-yes)
     (ask-choice #f question '("Delete" "Cancel") (lambda (answer) (when (eqv? answer 0) (on-yes))) #:detail detail #:default 1))
   (define lost (if (unsaved?) " The changes in it that you have not saved are lost." ""))
   (ask (format "Delete \u201C~a\u201D?" name) (format "It goes to the ~a.~a" trash-name lost)
        (lambda ()
-         (try! "The note was not deleted"
+         (try! not-deleted
                (lambda ()
                  (unless (file-exists? path) (raise-user-error (format "\u201C~a\u201D is not there any more." name)))
                  (define (no-trash e)
@@ -283,6 +348,6 @@
  (register! 'menu-item 'add-notes-folder (menu-item 'add-notes-folder 'file 20 10))
  (register! 'menu-item 'refresh-notes (menu-item 'refresh-notes 'view 20 20))
  (register! 'panel 'folders
-            (panel "Notes" 'sidebar note-items #:activate-on 'click #:current note-in-front #:renames 'rename-note
-                   #:type (lambda (v) (cond [(grant-for? 'file v) 'note-file] [(added? v) 'notes-folder] [(grant-for? 'folder v) 'folder-with-notes] [else #f]))
+            (panel "Notes" 'sidebar note-items #:activate-on 'click #:current note-in-front #:renames '(rename-note rename-file)
+                   #:type (lambda (v) (cond [(note? v) 'note-file] [(grant-for? 'file v) 'other-file] [(added? v) 'notes-folder] [(grant-for? 'folder v) 'folder-with-notes] [else #f]))
                    #:empty "No folder yet. Choose File > Add Notes Folder.")))

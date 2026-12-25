@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 150 0 150 0 nil (headline 0 150 7 150 0 (1 nil nil nil nil) (section 7 150 7 150 0 nil (clock 7 37 nil nil 0 nil) (clock 37 100 nil nil 0 nil) (clock 100 116 nil nil 0 nil) (paragraph 116 150 116 150 0 nil))))

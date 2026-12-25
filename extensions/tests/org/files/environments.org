@@ -1,0 +1,11 @@
+\begin{align*}
+a &= b
+\end{align*}
+\begin{x} \end{x}
+\begin{open}
+text
+  \begin{equation}
+  1
+  \end{equation}  
+\begin{a}
+\end{b}

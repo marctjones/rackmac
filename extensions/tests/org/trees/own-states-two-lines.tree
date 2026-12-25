@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 104 0 104 0 nil (section 0 59 0 59 0 nil (keyword 0 31 nil nil 0 ("SEQ_TODO" "DRAFT REVIEW | OUT")) (keyword 31 59 nil nil 0 ("TYP_TODO" "Ann Ben | READY"))) (headline 59 69 nil nil 0 (1 "DRAFT" nil nil nil)) (headline 69 77 nil nil 0 (1 "Ann" nil nil nil)) (headline 77 87 nil nil 0 (1 "READY" nil nil nil)) (headline 87 95 nil nil 0 (1 "OUT" nil nil nil)) (headline 95 104 nil nil 0 (1 nil nil nil nil)))

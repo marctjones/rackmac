@@ -1,0 +1,18 @@
+* TODO Water the plants
+SCHEDULED: <2026-03-02 Mon +1w> DEADLINE: <2026-03-09 Mon -2d>
+Text.
+* DONE Shut the gate
+CLOSED: [2026-03-01 Sun 10:12]
+
+After a blank line.
+* Not planned
+
+SCHEDULED: <2026-03-02 Mon>
+* Text first
+Text
+DEADLINE: <2026-03-02 Mon>
+* Indented
+  DEADLINE: <2026-03-02 Mon>
+  :PROPERTIES:
+  :Effort: 1:30
+  :END:
