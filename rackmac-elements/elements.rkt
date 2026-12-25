@@ -43,8 +43,31 @@
 
 (provide signal? writable-signal? signal-drop with-transaction)
 (provide-handed signal signal-ref signal-peek signal-set! signal-update! signal-post! computed signal-map
-                signal-observe! signal-observe-weakly! call-with-transaction
-                call-soon call-after while-attached! subscribe!)
+                call-with-transaction call-soon call-after subscribe!)
+;; What a part observes can outlive the part, as the selection of a document does. An observation ends when its part has, and the procedure
+;; that ends it works after that too, for Rally calls it when the view leaves the window (#1001).
+(provide (rename-out [observe! signal-observe!] [observe-weakly! signal-observe-weakly!] [while-in-window! while-attached!]))
+(define (takes! who proc n)
+  (unless (and (procedure? proc) (procedure-arity-includes? proc n)) (raise-argument-error who (format "(procedure-arity-includes/c ~a)" n) proc)))
+(define ((observing how) s proc)
+  (takes! (object-name how) proc 1)
+  (define given (hand proc))
+  (windows-own
+   (call-window
+    (lambda ()
+      (define stop (how s (lambda (v) (if (handed-over-ended? given) (stop) (given v)))))
+      stop))))
+(define observe! (procedure-rename (observing signal-observe!) 'signal-observe!))
+(define observe-weakly! (procedure-rename (observing signal-observe-weakly!) 'signal-observe-weakly!))
+;; A part that has ended is not told that its view left.
+(define (while-in-window! el start)
+  (takes! 'while-attached! start 0)
+  (define given (hand start))
+  (call-window
+   (lambda ()
+     (while-attached! el (lambda ()
+                           (define stop (given))
+                           (if (handed-over? stop) (lambda () (unless (handed-over-ended? stop) (stop))) stop))))))
 (define its-transaction (handed call-with-transaction))
 (define-syntax-rule (with-transaction body ...) (its-transaction (lambda () body ...)))
 

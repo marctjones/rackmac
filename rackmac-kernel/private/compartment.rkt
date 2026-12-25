@@ -7,7 +7,7 @@
          "ambient.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "library-roots.rkt" "service.rkt" "strikes.rkt")
 (provide make-compartment compartment? compartment-owner compartment-namespace
          call-in-compartment call-on-account start-work
-         in-place? hand-over call-window call-view)
+         in-place? in-place-ended? hand-over call-window call-view)
 
 ;; owner: who the part's code runs as; it has the custodian, the limits and the grants. parameterization: what its code
 ;; starts with, made once.
@@ -127,9 +127,12 @@
 
 (define view-request '(view elements))
 ;; What a view starts, such as a thread or a timer, belongs to the grant's custodian: it ends when the grant is taken back.
-(define (view-custodian o)
+(define (view-grant o)
   (define g (hash-ref (owner-grants o) view-request #f))
-  (unless (and g (grant-live? g)) (raise-refused "~a has no views of its own, or is not loaded" (owner-id o)))
+  (and g (grant-live? g) g))
+(define (view-custodian o)
+  (define g (view-grant o))
+  (unless g (raise-refused "~a has no views of its own, or is not loaded" (owner-id o)))
   (grant-custodian g))
 
 ;; A procedure of a part's that runs in place. enter: what calling it does, which takes as many arguments as proc. Two for one
@@ -141,6 +144,9 @@
   (list (lambda (a b _) (and (eq? (in-place-settings a) (in-place-settings b)) (eq? (in-place-proc a) (in-place-proc b))))
         (lambda (a _) (eq-hash-code (in-place-proc a)))
         (lambda (a _) (eq-hash-code (in-place-settings a)))))
+
+;; Whether calling it is refused from now on, since the part has ended or its grant was taken back.
+(define (in-place-ended? p) (not (view-grant (settings-owner (in-place-settings p)))))
 
 ;; What it gives is handed over in its turn, as a computed signal's value or a menu made when it is opened.
 (define (make-in-place s proc as-it-is?)

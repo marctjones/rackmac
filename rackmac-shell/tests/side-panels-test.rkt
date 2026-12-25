@@ -145,3 +145,16 @@
       (until "it to be told" (lambda () (ormap (lambda (m) (regexp-match? #rx"role" m)) (about 'odd-later))))
       (check-true (pair? (find-all shell #:name "in it")))))
   (close-all!))
+
+; last: the part for texts is not loaded again
+(test-case "a view whose part has ended leaves the window without a word, and what it followed is not told to it again (#1001)"
+  (define view (open-file! (put! "left.txt" "some text")))
+  (until "the note to have the keyboard" (lambda () (text-view? (focused))))
+  (define heard (make-log-receiver (current-logger) 'error))
+  (define editor (for/first ([e (in-list (registry-entries 'command))] #:when (eq? (owner-id (entry-owner e)) 'editor)) (entry-owner e)))
+  (unload-owner! editor)
+  (turns)
+  (for ([i 3]) (void (run! view 'edit-text (list (list 0 0 "x")))) (turns))
+  (close-all!)
+  (turns)
+  (check-equal? (let loop () (define m (sync/timeout 0 heard)) (if m (cons (vector-ref m 1) (loop)) '())) '()))

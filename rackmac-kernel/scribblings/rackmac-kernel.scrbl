@@ -1718,13 +1718,15 @@ that are kept compiled.
 @deftogether[(
 @defproc[(hand-over [v any/c] [as-it-is? (-> procedure? any/c)]) any/c]
 @defproc[(handed-over? [v any/c]) boolean?]
+@defproc[(handed-over-ended? [v any/c]) boolean?]
 )]{
 A value as the running part gives it to the window: each procedure in it, itself or in a list, an immutable vector or an immutable hash,
 runs as that part wherever it is called. Those for which @racket[as-it-is?] answers true stay as they are. The kernel's own code hands over nothing,
-and gets the value back.
+and gets the value back. One whose part has ended, or has no grant for views any more, is refused when it is called; @racket[handed-over-ended?] says so before.
 
 @examples[#:eval ev
 (handed-over? (hand-over add1 (lambda (p) #f)))
+(handed-over-ended? add1)
 ]}
 
 @defproc[(call-window [thunk (-> any)]) any]{
