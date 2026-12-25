@@ -177,6 +177,16 @@
     (define c (style-color (part-style p) which))
     (and c (string-append "#" (substring (color-text (list (first c) (second c) (third c) 1)) 3)))))
 
+;; Those in it that have a line that shows, or that are words; and how thick the line of the first is or how large its letters are, in the drawing's units, or #f for none.
+(define (sized-parts v place which)
+  (if (eq? which 'stroke-width)
+      (filter (lambda (p) (not (or (member (part-name p) '("text" "image" "use" "foreignObject")) (string-ci=? "none" (style-ref (part-style p) 'stroke "none"))))) (painted-parts v place 'stroke))
+      (filter (lambda (p) (and (equal? (part-name p) "text") (or (equal? (part-place p) place) (inside? (part-place p) place)))) (things-parts v))))
+(define (thing-size v place which)
+  (for/first ([p (in-list (sized-parts v place which))])
+    (define its (if (eq? which 'font-size) (style-size (part-style p)) (numbers-in (style-ref (part-style p) 'stroke-width "1"))))
+    (* (matrix-growth (whole-matrix p)) (cond [(number? its) its] [(pair? its) (car its)] [else 1.0]))))
+
 ;; The parts that a color is for: the one itself, or of a group those in it that have such a color.
 (define (painted-parts v place which)
   (define p (named v (anchor-of v place)))
