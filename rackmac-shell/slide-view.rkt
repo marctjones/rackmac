@@ -1,5 +1,5 @@
 #lang racket/base
-;; PowerPoint files as slides to look at, and the elements that show one, large and small (docs/SLIDES.md): what the library rackmac/slides (slides.rkt)
+;; .pptx files as slides to look at, and the elements that show one, large and small (docs/SLIDES.md): what the library rackmac/slides (slides.rkt)
 ;; and a slide show (slide-show.rkt) are made of. Nothing here reads or writes a file.
 ;;
 ;; A slide is always laid out in its own points and drawn as a picture as large as it shows, so lines end at the same words at every size.
@@ -75,7 +75,7 @@
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a presentation was not read: ~a" (exn-message e))
-                               "This file cannot be read. It is damaged, or it is not a PowerPoint file.")])
+                               "This file cannot be read. It is damaged, or it is not a .pptx file.")])
     (open-presentation bytes)))
 (define slide-file->bytes presentation-bytes)
 (define (empty-slide-file) (open-presentation (empty-presentation-bytes)))

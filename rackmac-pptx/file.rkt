@@ -1,5 +1,5 @@
 #lang racket/base
-;; A PowerPoint file as a value: its bytes as they were read, and beside them the parts that were changed since. So a change makes a new value and
+;; A .pptx file as a value: its bytes as they were read, and beside them the parts that were changed since. So a change makes a new value and
 ;; leaves the old one, taking it back is putting back the parts of before, and a file without changes is written as it was read (docs/SLIDES.md).
 (require racket/contract/base "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-set package-without read-package) "../rackmac-docx/xml.rkt")
 (provide
@@ -24,7 +24,7 @@
 ;; parts: key -> as in changes, or 'as-read for one that is as in the file.
 (struct difference (count parts) #:transparent)
 
-(define not-one "it is damaged, or it is not a PowerPoint file.")
+(define not-one "it is damaged, or it is not a .pptx file.")
 (define locked "This file needs a password or is in the old .ppt format. Rackmac opens neither: open it in PowerPoint and save it as .pptx without a password.")
 (define most-slides 3000)
 

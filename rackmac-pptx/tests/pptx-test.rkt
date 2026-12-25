@@ -173,9 +173,9 @@
 
 ;; ---- files that are wrong, or mean harm -------------------------------------------------------------
 
-(test-case "what is no PowerPoint file is refused in words"
-  (check-exn #rx"not a PowerPoint file" (lambda () (open-presentation #"hello")))
-  (check-exn #rx"not a PowerPoint file" (lambda () (open-presentation (zipped (list (cons "a.txt" "x"))))))
+(test-case "what is no .pptx file is refused in words"
+  (check-exn #rx"not a [.]pptx file" (lambda () (open-presentation #"hello")))
+  (check-exn #rx"not a [.]pptx file" (lambda () (open-presentation (zipped (list (cons "a.txt" "x"))))))
   (check-exn #rx"password" (lambda () (open-presentation (bytes-append #"\320\317\21\340\241\261\32\341" (make-bytes 100)))))
   (check-exn #rx"same name" (lambda () (open-presentation (zipped (list (cons "a" "x") (cons "A" "y")))))))
 

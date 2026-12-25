@@ -1,5 +1,5 @@
 #lang racket/base
-;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and an Excel file as tables, and pictures. Each is opened
+;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and a .xlsx file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
@@ -62,9 +62,9 @@
 (define book
   (workbook-of (list (list "Budget" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Rent</t></is></c><c r=\"B1\"><v>1200</v></c></row></sheetData>")
                      (list "Notes" "visible" "<sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>Second sheet</t></is></c></row></sheetData>"))))
-(test-case "an Excel file is a table with its sheets as tabs, and is not changed"
+(test-case "a .xlsx file is a table with its sheets as tabs, and is not changed"
   (define view (opened "budget.xlsx" book))
-  (define sheets (computed view 'excel-sheets))
+  (define sheets (computed view 'xlsx-sheets))
   (check-equal? (map sheet-name sheets) '("Budget" "Notes"))
   (check-room (shown grid-view?))
   (check-true (says? #rx"Rent"))
@@ -107,7 +107,7 @@
 
 (test-case "the charts of a sheet show beside its table, and can be hidden"
   (define view (opened "charts.xlsx" (book-with rent columns pie (chart-xml "<c:radarChart/>"))))
-  (void (computed view 'excel-sheets))
+  (void (computed view 'xlsx-sheets))
   (check-room (shown grid-view?))
   (check-true (pair? (elements drawn-chart?)))
   (check-true (says? #rx"^Column chart. Series: North 10, South 10$"))
@@ -122,7 +122,7 @@
 
 (test-case "a sheet with nothing but a chart shows it as large as the pane"
   (define view (opened "chart.xlsx" (book-with "<sheetData/>" columns)))
-  (void (computed view 'excel-sheets))
+  (void (computed view 'xlsx-sheets))
   (define el (shown drawn-chart?))
   (check-true (> (size-w (element-size el)) 700))
   (check-equal? (elements grid-view?) '())

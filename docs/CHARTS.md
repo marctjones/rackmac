@@ -1,6 +1,6 @@
 # Charts stored in files
 
-_Written by Claude on 2026-12-24 (#991). Showing the charts that Excel files and slides have, and making new ones in an Excel file (#750). The choices are Claude's; Marc can overrule any of them._
+_Written by Claude on 2026-12-24 (#991). Showing the charts that .xlsx files and slides have, and making new ones in a .xlsx file (#750). The choices are Claude's; Marc can overrule any of them._
 
 ## 1. How it is made
 
@@ -12,7 +12,7 @@ A chart is a part of its own in the file, in the same format in Excel, PowerPoin
 - The colours are those of `rackmac-docx/drawing-colors.rkt`, which was `rackmac-pptx/colors.rkt` before.
 
 The numbers are those that the program kept in the chart. No formula is worked out, and the workbook inside a slide's chart is not opened. A chart without kept numbers, as some programs write, takes them from the cells of the same
-Excel file.
+.xlsx file.
 
 **On a sheet, the charts stand at the right of the table**, from the top one down, each under the name of the cell that it begins in, and a button hides them. In Excel they lie over the cells; Rally's grid has no place for an element that scrolls
 with its cells. A sheet that is only a chart shows it as large as the pane.
@@ -29,7 +29,7 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 
 ## 3. Making one
 
-The **Chart** menu of an Excel file has Insert Column, Bar, Line and Pie Chart. With one cell chosen the chart is of the table round it, without a last row of sums; with more cells, of those. The columns of numbers are the series, the headings
+The **Chart** menu of a .xlsx file has Insert Column, Bar, Line and Pie Chart. With one cell chosen the chart is of the table round it, without a last row of sums; with more cells, of those. The columns of numbers are the series, the headings
 their names, and the first other column, or a first column of years, the words along the axis. A pie has one column: the chosen one, or the first. The chart comes at the right of the cells, below the charts that are there, and is saved as a real Excel chart.
 The button above a chart at the right deletes it, and its parts leave the file. Both are one Undo step.
 
@@ -44,7 +44,7 @@ A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file 
 
 ## 5. Where the work stands
 
-In `develop` since 2026-12-24 for Excel files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
+In `develop` since 2026-12-24 for .xlsx files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
 They pass. **Their charts are written by hand after the standard: no chart that Excel itself wrote has been tried, and nobody has looked at one.** Slides are next, with the same two functions.
 
 ## In a note

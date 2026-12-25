@@ -1,5 +1,5 @@
 #lang racket/base
-;; What a person says at a cell of an Excel file, in the bytes of its parts. A new comment is a note, which every version of Excel and LibreOffice show; an answer
+;; What a person says at a cell of a .xlsx file, in the bytes of its parts. A new comment is a note, which every version of Excel and LibreOffice show; an answer
 ;; to a note stands in it, as people write them there, and an answer in a thread of Excel 365 is one of the thread, and stands in the note for older programs too.
 (require racket/contract/base racket/list racket/string file/sha1 (only-in "formula.rkt" column->letters letters->column) (only-in "sheet-xml.rkt" escaped))
 (define index/c exact-nonnegative-integer?)

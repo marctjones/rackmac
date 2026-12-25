@@ -1,6 +1,6 @@
 #lang racket/base
-;; Old Excel files, read. formulas.xls was made by LibreOffice 24.2 from formulas.xlsx, both made up; what it does not write is made here by hand. None is from Excel.
-(require (only-in "../../rackmac-sheets/tests/same-sheets.rkt" check-same-in-excel) rackunit racket/file racket/list racket/runtime-path racket/string "../xls.rkt" "../xls-formula.rkt" "../../rackmac-sheets/main.rkt" "../../rackmac-sheets/formula.rkt" "../../rackmac-compound/main.rkt")
+;; .xls files, read. formulas.xls was made by LibreOffice 24.2 from formulas.xlsx, both made up; what it does not write is made here by hand. None is from Excel.
+(require (only-in "../../rackmac-sheets/tests/same-sheets.rkt" check-same-in-xlsx) rackunit racket/file racket/list racket/runtime-path racket/string "../xls.rkt" "../xls-formula.rkt" "../../rackmac-sheets/main.rkt" "../../rackmac-sheets/formula.rkt" "../../rackmac-compound/main.rkt")
 (define-runtime-path files "files")
 (define (bytes-of name) (file->bytes (build-path files name)))
 (define (why bytes) (with-handlers ([exn:fail:user? exn-message]) (read-xls bytes) #f))
@@ -104,6 +104,6 @@
         (for ([s (in-list (read-xls (write-compound (list (cons "Workbook" bad)))))]) (for* ([r (min 30 (sheet-rows s))] [c (min 9 (sheet-columns s))]) (cell-text s r c) (cell-content s r c))))
       (check-true (< (- (current-inexact-milliseconds) from) 3000)))))
 
-(test-case "a copy as an Excel file has the same cells, formulas and looks"
+(test-case "a copy as a .xlsx file has the same cells, formulas and looks"
   ;; five use names, a sheet that is gone, or ranges put together; and three get theirs from a formula that fills four cells
-  (check-regexp-match #rx"^5 formulas are there as their values" (check-same-in-excel (read-xls (bytes-of "formulas.xls")) #:formulas-lost 8)))
+  (check-regexp-match #rx"^5 formulas are there as their values" (check-same-in-xlsx (read-xls (bytes-of "formulas.xls")) #:formulas-lost 8)))

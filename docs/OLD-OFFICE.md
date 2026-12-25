@@ -18,8 +18,8 @@ footers other than the ordinary ones of the first section.
 
 ## Excel: what a person sees
 
-An old Excel file shows as tables, as a new one does: its sheets as tabs, number formats, fonts, fills, borders, merged cells, hidden and frozen rows and columns, and
-the formula of a cell in the line above the table. It cannot be changed, and Rackmac never writes to it. **Edit a Copy** opens one as a new Excel file ([SHEETS.md](SHEETS.md), point 20). A formula shows
+A .xls file shows as tables, as a new one does: its sheets as tabs, number formats, fonts, fills, borders, merged cells, hidden and frozen rows and columns, and
+the formula of a cell in the line above the table. It cannot be changed, and Rackmac never writes to it. **Edit a Copy** opens one as a new .xlsx file ([SHEETS.md](SHEETS.md), point 20). A formula shows
 the value that the program that wrote the file had for it; one that cannot be put in words shows only its value, and the sheet says so.
 
 A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Charts, conditional formatting, comments,
@@ -27,7 +27,7 @@ links and pictures of an old file are not shown; the sheet says so of the first 
 
 ## PowerPoint: what a person sees
 
-An old PowerPoint file shows as slides, as a new one does ([SLIDES.md](SLIDES.md)): the small slides, the large one, the notes, Find, Copy and the slide show. Text has its fonts, sizes, colours, levels,
+A .ppt file shows as slides, as a new one does ([SLIDES.md](SLIDES.md)): the small slides, the large one, the notes, Find, Copy and the slide show. Text has its fonts, sizes, colours, levels,
 bullets, numbers and web links; pictures, shapes, groups, backgrounds and what the master has on every slide are there, and hidden slides are left out of a show. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
 A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, turned text, and shapes shown
@@ -45,15 +45,15 @@ A file with a password, from before PowerPoint 97, or that is damaged says so. A
 | `doc-parts.rkt` | Where the text lies, what letters and paragraphs look like, styles, lists, fonts, comments |
 | `settings.rkt` | The single settings of letters, paragraphs and table rows, by their numbers in [MS-DOC] |
 | `write-docx.rkt` | The parts of the `.docx` |
-| `xls.rkt` | The records of an Excel file, straight into the sheets of `rackmac-sheets` |
-| `ppt.rkt` | The records of a PowerPoint file, straight into a deck of `rackmac-slides`: where each part is after the last save, masters, shapes, pictures, notes |
+| `xls.rkt` | The records of a .xls file, straight into the sheets of `rackmac-sheets` |
+| `ppt.rkt` | The records of a .ppt file, straight into a deck of `rackmac-slides`: where each part is after the last save, masters, shapes, pictures, notes |
 | `ppt-text.rkt` | The words of a slide with their looks: the master's five levels, the shape's ruler, and what the text says itself |
 | `xls-formula.rkt` | A formula's steps as text, with the table of functions |
 
 `rackmac-shell/old-office.rkt` offers it to parts as `rackmac/old-office`, and `rackmac-parts/old-office/` is the part. Its kind, `doc`, is a child of
 `docx`, so what is registered for .docx documents is there for it. The document keeps the bytes of the old file, and those are what saving would write.
 
-Excel and PowerPoint files come in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 3), as `.ods` does.
+.xls and .ppt files come in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 3), as `.ods` does.
 
 The file lies in a compound file, which `rackmac-compound/` reads (#604).
 

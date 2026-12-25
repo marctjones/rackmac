@@ -15,7 +15,7 @@
 (define max-text 1000000)            ; characters of one cell
 (define max-charts 200)
 (define many 1000)                   ; a cell or a row that is there so often is the look of all that is left, and no cells
-;; As for an Excel file (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
+;; As for a .xlsx file (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
 (define (width->pixels p) (max 16 (min 2000 (round (* 1.42 p)))))
 (define (height->pixels p) (max 10 (min 1000 (round (* 1.6 p)))))
 (define usual-width 91)

@@ -1,5 +1,5 @@
 #lang racket/base
-;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
+;; .pptx files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
 (require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-picture clip request-clipboard-text set-clipboard! set-clipboard-text! document-save! document-set-close! signal-peek window-closed? window-root)
@@ -219,7 +219,7 @@
 
 (test-case "nothing was changed by looking at it"
   (check-false (unsaved? view))
-  (check-equal? (document-record-kind (record view)) 'powerpoint))
+  (check-equal? (document-record-kind (record view)) 'pptx))
 
 ;; ---- changes ------------------------------------------------------------------------------------------
 
@@ -796,7 +796,7 @@
 (test-case "a file that is no presentation is refused in words, and nothing was reported"
   (answering "OK" (check-false (open-file! (put! "wrong.pptx" "hello"))))
   (check-true (pair? asked))
-  (check-regexp-match #rx"not a PowerPoint file" (bytes->slide-file #"hello"))
+  (check-regexp-match #rx"not a [.]pptx file" (bytes->slide-file #"hello"))
   (check-equal? (faults) '())
   (close-all!))
 

@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Presentations of other programs, to read: the same pane as a PowerPoint file, and the slide show.
+;; Presentations of other programs, to read: the same pane as a .pptx file, and the slide show.
 (require rackmac/documents rackmac/shell rackmac/to-read "show.rkt")
 (provide add-slides-to-read!)
 

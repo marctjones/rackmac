@@ -1,5 +1,5 @@
 #lang racket/base
-;; The comments of an Excel sheet: the notes that every version writes, and the threads of Excel 365, whose notes are only a stand-in for older programs.
+;; The comments of a .xlsx sheet: the notes that every version writes, and the threads of Excel 365, whose notes are only a stand-in for older programs.
 (require racket/contract/base racket/list racket/string "sheet.rkt" "xlsx.rkt" (only-in "../rackmac-docx/office-file.rkt" first-named local-name named office-file? office-relations office-tree)
          (only-in "../rackmac-docx/xml.rkt" x-attr x-elements x-text))
 (define index/c exact-nonnegative-integer?)
