@@ -328,6 +328,36 @@
     (if (and (= (length kids) (length (x-kids e))) (andmap eq? kids (x-kids e))) e (struct-copy x e [kids kids])))
   (if (hash-empty? answers) root (inside root)))
 
+
+;; Changes in what the model keeps whole: the look of a cell, the number of a paragraph in a list, and formulas. A formula's structure that was itself put in or
+;; taken out says so in its m:ctrlPr, and is left where the structure would have to go. The same element when nothing in it changed.
+(define (with-kept-parts-answered e decide)
+  (define (pieces k)          ; what stands for a child of a formula's element
+    (define kind (and (x? k) (assq (x-name k) mark-kinds)))
+    (define answer (and kind (decide (string->symbol (substring (symbol->string (x-name k)) 2)) (x-attrs k))))
+    (define stays? (eq? (eq? answer 'accept) (and (memq (and (x? k) (x-name k)) '(w:ins w:moveTo)) #t)))
+    (cond [(not answer) (list k)]
+          [stays? (x-kids k)]
+          [(eq? (x-name e) 'm:ctrlPr) (list k)]
+          [else '()]))
+  (define its
+    (case (x-name e)
+      [(w:tcPr) (resolve-prop-change e decide '(w:cellIns w:cellDel w:cellMerge))]
+      [(w:pPr)
+       (define numbers (x-kid e 'w:numPr))
+       (define mark (and numbers (x-kid numbers 'w:ins)))
+       (define answer (and mark (decide 'ins (x-attrs mark))))
+       (define old (and numbers (x-kid numbers 'w:numberingChange)))      ; only tells what the number was
+       (define gone (append (if answer (list mark) '()) (if (and old (decide 'numberingChange (x-attrs old))) (list old) '())))
+       (cond [(eq? answer 'reject) (struct-copy x e [kids (remq numbers (x-kids e))])]
+             [(null? gone) e]
+             [else (struct-copy x e [kids (for/list ([k (in-list (x-kids e))]) (if (eq? k numbers) (struct-copy x k [kids (remq* gone (x-kids k))]) k))])])]
+      [else (if (and (regexp-match? #rx"^m:" (symbol->string (x-name e))) (ormap (lambda (k) (and (x? k) (assq (x-name k) mark-kinds))) (x-kids e)))
+                (struct-copy x e [kids (append-map pieces (x-kids e))])
+                e)]))
+  (define kids (for/list ([k (in-list (x-kids its))]) (if (x? k) (with-kept-parts-answered k decide) k)))
+  (if (andmap eq? kids (x-kids its)) its (struct-copy x its [kids kids])))
+
 (define story-containers '(w:hdr w:ftr w:footnote w:endnote w:comment w:txbxContent w:docPartBody))
 (define (resolve-docx d decide)
   (define skipped 0)
@@ -357,7 +387,7 @@
   (define with-all
     (for*/fold ([to p]) ([name (in-list (package-names p))] #:when (regexp-match? #rx"[.]xml$" name)
                          [xd (in-value (with-handlers ([exn:fail:user? (lambda (_e) #f)]) (package-xdoc p name)))] #:when xd)   ; another program's may not be readable
-      (define root (with-stories (with-controls-answered (xdoc-root xd) decide)))
+      (define root (with-stories (with-kept-parts-answered (with-controls-answered (xdoc-root xd) decide) decide)))
       (if (eq? root (xdoc-root xd)) to (package-set to name (struct-copy xdoc xd [root root])))))
   (define new (if (eq? with-all p) d (open-docx with-all)))
   (define-values (body n) (resolve-revisions (docx-body new) decide))

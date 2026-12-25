@@ -79,6 +79,38 @@
     (check-equal? (regexp-match? #rx"LinkSecret" body) link?)
     (check-equal? (length (regexp-match* #rx"<w:bookmark(Start|End)" body)) 4 (format "~a" answer))))
 
+(test-case "every kind of change is answered, and what cannot be is still found"
+  (define by "w:id=\"5\" w:author=\"Roe\"")
+  (define (p properties [words "<w:r><w:t>x</w:t></w:r>"]) (format "<w:p>~a~a</w:p>" properties words))
+  (define (table #:table [t ""] #:grid [g ""] #:row [r ""] #:cell [c ""])
+    (format "<w:tbl><w:tblPr>~a</w:tblPr><w:tblGrid><w:gridCol w:w=\"100\"/><w:gridCol w:w=\"100\"/>~a</w:tblGrid><w:tr>~a<w:tc><w:tcPr>~a</w:tcPr>~a</w:tc><w:tc>~a</w:tc></w:tr></w:tbl>~a" t g r c (p "") (p "") (p "")))
+  (define (was name inside) (format "<w:~aChange ~a><w:~a/></w:~aChange>" name by inside name))
+  (define (numbers mark) (p (format "<w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/>~a</w:numPr></w:pPr>" mark)))
+  (define (formula mark) (p "" (format "<m:oMath><m:r><m:t>y</m:t></m:r><w:~a ~a><m:r><m:t>x</m:t></m:r></w:~a></m:oMath>" mark by mark)))
+  (define (answered body answer)
+    (define d (fresh body))
+    (check-true (changes-in? d) body)
+    (define new (open-docx (docx->bytes (with-all-answered d answer))))
+    (values (part new "word/document.xml") (changes-in? new)))
+  (for* ([body (list (p (format "<w:pPr><w:jc w:val=\"center\"/>~a</w:pPr>" (was "pPr" "pPr"))) (p (format "<w:pPr><w:rPr><w:b/>~a</w:rPr></w:pPr>" (was "rPr" "rPr")))
+                     (numbers (format "<w:ins ~a/>" by)) (numbers (format "<w:numberingChange ~a w:original=\"1\"/>" by)) (formula "ins") (formula "del")
+                     (table #:table (was "tblPr" "tblPr")) (table #:grid "<w:tblGridChange w:id=\"5\"><w:tblGrid><w:gridCol w:w=\"90\"/></w:tblGrid></w:tblGridChange>")
+                     (table #:row (format "<w:tblPrEx>~a</w:tblPrEx>" (was "tblPrEx" "tblPrEx"))) (table #:row (format "<w:trPr>~a</w:trPr>" (was "trPr" "trPr")))
+                     (table #:cell (was "tcPr" "tcPr")) (table #:cell (format "<w:cellIns ~a/>" by)) (table #:cell (format "<w:cellDel ~a/>" by))
+                     (string-append (p "") (format "<w:sectPr>~a</w:sectPr>" (was "sectPr" "sectPr"))))]
+         [answer '(accept reject)])
+    (define-values (new left?) (answered body answer))
+    (check-false left? body)
+    (check-false (regexp-match? #rx"Roe|Change" new) body))
+  (for ([mark '("ins" "ins" "del" "del")] [answer '(accept reject accept reject)] [there? '(#t #f #f #t)])
+    (define-values (new _left?) (answered (formula mark) answer))
+    (check-equal? (regexp-match? #rx"<m:t>x" new) there?))
+  (for ([answer '(accept reject)] [there? '(#t #f)])
+    (define-values (new _left?) (answered (numbers (format "<w:ins ~a/>" by)) answer))
+    (check-equal? (regexp-match? #rx"<w:numId" new) there?))
+  (define-values (_new left?) (answered (table #:cell (format "<w:cellMerge ~a w:vMerge=\"cont\"/>" by)) 'accept))
+  (check-true left?))
+
 (test-case "a comment on words whose deletion is accepted goes with them"
   (define d
     (fresh (string-append "<w:p><w:r><w:t>Pay</w:t></w:r><w:commentRangeStart w:id=\"0\"/><w:del w:id=\"5\" w:author=\"Roe\"><w:r><w:delText> soon</w:delText></w:r><w:r><w:commentReference w:id=\"0\"/></w:r></w:del>"

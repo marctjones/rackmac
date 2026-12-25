@@ -83,7 +83,7 @@
           [else (for/fold ([ids ids]) ([k (in-list (x-kids e))]) (look k ids))])))
 
 (define change-names '(w:customXmlInsRangeStart w:customXmlDelRangeStart w:customXmlMoveFromRangeStart w:customXmlMoveToRangeStart w:ins w:del w:moveFrom w:moveTo w:cellIns w:cellDel w:cellMerge w:numberingChange))
-(define (change? e) (and (or (memq (x-name e) change-names) (regexp-match? #rx"^w:.*PrChange$" (symbol->string (x-name e)))) #t))
+(define (change? e) (and (or (memq (x-name e) change-names) (regexp-match? #rx"^w:.*Change$" (symbol->string (x-name e)))) #t))
 
 (define (changes-in? d)
   (define p (docx->package d))
