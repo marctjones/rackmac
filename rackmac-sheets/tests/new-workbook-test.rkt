@@ -1,5 +1,5 @@
 #lang racket/base
-;; New Excel files from sheets, and the columns of a CSV file with their kinds.
+;; New .xlsx files from sheets, and the columns of a CSV file with their kinds.
 (require rackunit racket/list racket/string "../main.rkt" (only-in "../formula.rkt" spread) "same-sheets.rkt")
 (define looks (vector plain-look (struct-copy look plain-look [format (parse-number-format "$#,##0.00")] [bold? #t] [fill "#ffee00"]) (struct-copy look plain-look [format (parse-number-format "yyyy-mm-dd")] [wrap? #t] [size 2])))
 (define (sheet-of name . rows)      ; each cell a value, or (list value style formula)
@@ -11,7 +11,7 @@
 
 (test-case "values, looks and formulas are written, and what Excel would not know is there as its value"
   (define a (sheet-of "Goods" (list "Tea & <cup>" 3.5 'TRUE '|#DIV/0!| 46380) (list " two  spaces" (list 1234.5 1 #f) (list 46380 2 #f) (list 7 0 "SUM(B1,E1)") (list "x" 0 "\"a\"&\"b\""))))
-  (check-equal? (check-same-in-excel (list a)) "")
+  (check-equal? (check-same-in-xlsx (list a)) "")
   (define-values (all words)
     (made (sheet-of "One" (list (list 1 0 "RATE_NOW*2") (list 2 0 "Two!A1") (list 3 0 "Hidden!A1") (list 4 0 "ORG.LIBREOFFICE.THING(1)") (list 5 0 "COM.MICROSOFT.CONCAT(1,2)") (list '|#Err!| 0 #f) (list '? 0 "[1]X!A1")))
           (sheet-of "Two" (list 8))))
@@ -40,7 +40,7 @@
   (check-equal? (cell-content (second all) 0 0) (string-append "='" (substring long 0 31) "'!A1"))
   (check-equal? words ""))
 
-(test-case "what no Excel file holds"
+(test-case "what no .xlsx file holds"
   (check-exn #rx"at most" (lambda () (new-workbook (list (make-sheet "S" (vector) 1048577 1 looks)))))
   (define-values (all words) (made (sheet-of "S" (list (make-string 40000 #\a) +inf.0 "a\u0001b"))))
   (check-equal? (string-length (cell-text (first all) 0 0)) 32767)

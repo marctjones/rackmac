@@ -7,6 +7,6 @@
 (define parts '("documents" "history" "settings" "text" "picker" "files" "session" "keys" "menus" "panels" "outline" "folders" "editor" "wordprocessor" "sheets" "pictures" "slides" "mail" "old-office" "pages" "versions"))
 (define compile-omit-paths parts)
 (define test-omit-paths (cons "bench" parts))
-(define pkg-desc "Rackmac's shipped parts: documents, undo, settings, text, the picker, files, the session, keys, menus, the side panels, the outline, folders of notes, the editor, the word processor, Docling documents, CSV and Excel files, pictures, PowerPoint files, saved mail, web pages and RTF files, and earlier versions of documents")
+(define pkg-desc "Rackmac's shipped parts: documents, undo, settings, text, the picker, files, the session, keys, menus, the side panels, the outline, folders of notes, the editor, the word processor, Docling documents, CSV and .xlsx files, pictures, .pptx files, saved mail, web pages and RTF files, and earlier versions of documents")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)

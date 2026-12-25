@@ -2,7 +2,7 @@
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
 (require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell)
-(provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! open-excel!)
+(provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! open-xlsx!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
 ;; are, as in a CSV file, where nothing else says it.
@@ -83,8 +83,8 @@
              #:scope here)
   (register! 'menu-item 'sheet-save-csv (menu-item 'sheet-save-csv 'sheet-table 40 40) #:scope here))
 
-;; Opens a new Excel file, as csv->excel and sheets->excel give one, beside the one that it is from.
-(define (open-excel! ctx made)
+;; Opens a new .xlsx file, as csv->xlsx and sheets->xlsx give one, beside the one that it is from.
+(define (open-xlsx! ctx made)
   (when (string? made) (error made))
   (run-named-command 'open-copy ctx (copy-name ctx ".xlsx") (first made))
   (say-what-is-left! (second made)))

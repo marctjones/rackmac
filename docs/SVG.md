@@ -5,7 +5,7 @@ _Written by Claude on 2026-12-24, on Rally 0.16, for #748. The choices are Claud
 ## 1. What it is
 
 An `.svg` file opens as a picture ([PICTURES.md](PICTURES.md)), and shows in a Markdown note where a picture would. It fills the pane, since a drawing is sharp at any size. It can be zoomed and moved, and what is in it can be changed
-(section 5). Crop, Turn and Resize are dim. OpenDocument files, and PowerPoint and .docx files that hold a drawing alone, show it too. Most programs keep an ordinary picture beside a drawing in such files; then that one shows, since it is complete.
+(section 5). Crop, Turn and Resize are dim. OpenDocument files, and .pptx and .docx files that hold a drawing alone, show it too. Most programs keep an ordinary picture beside a drawing in such files; then that one shows, since it is complete.
 
 What a drawing has that does not show is said beside its size: "Not shown: movement."
 
@@ -81,7 +81,7 @@ Of #749: moving several when a style sheet has put one of them in its place (not
 
 Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, and `rackmac-shell/tests/svg-test.rkt` for the colours at places of what is drawn, and for drawings opened and in a note, without a window on the screen.
 `rackmac-svg/tests/edit-test.rkt` and `arrange-test.rkt` are for the changes to a file, and `rackmac-shell/tests/drawing-edit-test.rkt` for the mouse, the keys, the commands, Undo and Save.
-All on files made for them. **Nobody has looked at one in the window**, and no Word or PowerPoint file that holds a drawing alone was tried.
+All on files made for them. **Nobody has looked at one in the window**, and no .docx or .pptx file that holds a drawing alone was tried.
 
 Measured on Marc's Mac: small files are read in 1 or 2 milliseconds. At a new size, on the window's thread, 4,000 lines take half a second, and the worst that still counts as light, two
 large oval gradients or three full masks, half a second too. In the background, 3,000 pixels wide: a map of 15,000 long curves opens in four seconds; 60 oval gradients, 15 full masks, or 400 turned labels take one to two; eight large blurs, or a shadow made with four effects on a whole icon, half of one.

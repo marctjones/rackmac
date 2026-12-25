@@ -127,11 +127,13 @@
          [(csv) "CSV"]
          [(docx) ".docx"]
          [(doc) ".doc"]
+         [(xlsx) ".xlsx"]
          [(docling) "Docling"]
-         [(excel) "Excel"]
          [(open-text) ".odt"]
          [(picture) "Picture"]
-         [(powerpoint) "PowerPoint"]
+         [(pptx) ".pptx"]
+         [(xls) ".xls"]
+         [(ppt) ".ppt"]
          [(markdown) (if (memq 'markdown-source (view-state-modes (hash-ref (workspace-views (context-workspace ctx))
                                                                             (context-view ctx))))
                          "Markdown Source"

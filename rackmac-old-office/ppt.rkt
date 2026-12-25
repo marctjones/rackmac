@@ -1,5 +1,5 @@
 #lang racket/base
-;; PowerPoint files from 97 to 2003 ([MS-PPT], and [MS-ODRAW] for shapes) as decks of rackmac-slides, with the looks that rackmac-pptx/main.rkt describes.
+;; .ppt files, of PowerPoint 97 to 2003 ([MS-PPT], and [MS-ODRAW] for shapes) as decks of rackmac-slides, with the looks that rackmac-pptx/main.rkt describes.
 ;;
 ;; A file is a tree of records. When it was saved more than once the new parts stand after the old ones, and a list at the end says which hold. Lengths are
 ;; in 576ths of an inch, eight to a point.
@@ -26,7 +26,7 @@
 (define (check-ppt bs)
   (cond
     [(newer? bs) (void (open-presentation bs))]             ; one of today's with an old name
-    [(not (compound-file? bs)) (refuse "This is not a PowerPoint file.")]
+    [(not (compound-file? bs)) (refuse "This is not a .ppt file.")]
     [else (void (streams-of bs))]))
 ;; The document and the pictures.
 (define (streams-of bs)
@@ -43,7 +43,7 @@
   (define older? (or (node-at c '("PP40")) (and (not both?) (node-at c '("PersistentStorage Directory")))))
   (unless (and document (not older?))
     (refuse (if older? "This file is from a PowerPoint before PowerPoint 97. Rackmac cannot read it."
-                "This is not a PowerPoint file, though it may be another Office file.")))
+                "This is not a .ppt file, though it may be another Office file.")))
   (list document (or (stream "Pictures") #"") (and user (>= (bytes-length user) 20) (u32 user 16))))
 
 ;; ---- records ------------------------------------------------------------------------------------------

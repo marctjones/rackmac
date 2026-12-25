@@ -1,10 +1,10 @@
 #lang racket/base
-;; For the tests of other readers too: a new Excel file from their sheets, read again.
+;; For the tests of other readers too: a new .xlsx file from their sheets, read again.
 (require rackunit racket/list "../main.rkt")
-(provide check-same-in-excel)
+(provide check-same-in-xlsx)
 
 ;; Gives what was said of it. formulas-lost: how many cells may have only the value of theirs.
-(define (check-same-in-excel sheets #:formulas-lost [lost 0])
+(define (check-same-in-xlsx sheets #:formulas-lost [lost 0])
   (define-values (file words) (new-workbook sheets))
   (define back (read-sheets (open-workbook file)))
   (check-equal? (length back) (length sheets))

@@ -1,5 +1,5 @@
 #lang racket/base
-;; What a person changes in a PowerPoint file: the words on a slide, its notes, and which slides there are, in which order. Each makes another presentation
+;; What a person changes in a .pptx file: the words on a slide, its notes, and which slides there are, in which order. Each makes another presentation
 ;; of one (file.rkt) and raises exn:fail:user, in words for the person, when it cannot be done.
 ;;
 ;; A slide goes by the name of its part in the file, which stays its own wherever it is moved, and a shape by its place in it (body.rkt). Whoever asks

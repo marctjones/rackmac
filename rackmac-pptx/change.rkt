@@ -1,5 +1,5 @@
 #lang racket/base
-;; What changing a PowerPoint file is made of: its parts as trees, their names, types and relationships. A change is a procedure from the package to
+;; What changing a .pptx file is made of: its parts as trees, their names, types and relationships. A change is a procedure from the package to
 ;; the parts that are other than before: name -> bytes, or #f for one that goes. edit.rkt and those beside it say what a person can do with these.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "file.rkt" (only-in "new-parts.rkt" new-part))
 (define parts/c (hash/c string? (or/c bytes? #f)))
