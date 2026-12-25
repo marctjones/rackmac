@@ -1,6 +1,6 @@
 #lang racket/base
 ;; OpenDocument texts that are changed in the Word document made of them and written back (rackmac-odf/from-word.rkt).
-(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
+(require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part-names) "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
 
 (define (p s [style #f]) (if style (format "<text:p text:style-name=\"~a\">~a</text:p>" style s) (format "<text:p>~a</text:p>" s)))
 (define (item . s) (format "<text:list-item>~a</text:list-item>" (string-append* s)))
@@ -65,6 +65,13 @@
   (check-equal? (bytes->list (subbytes b 8 10)) '(0 0) "stored")
   (check-equal? (subbytes b 28 77) (bytes-append #"\0\0mimetype" #"application/vnd.oasis.opendocument.text"))
   (check-equal? (part-text b "Thumbnails/thumbnail.png") #f)
+  ;; LibreOffice does not open a file whose list of parts is missing
+  (for ([file (in-list (list b (edited (sample "report.odt") (typed 0 0 "x")) (edited (empty-odf-bytes 'text) (typed 0 0 "x"))))])
+    (define listed (map cadr (regexp-match* #rx"manifest:full-path=\"([^\"]*)\"" (or (part-text file "META-INF/manifest.xml") "") #:match-select values)))
+    (define there (filter (lambda (n) (not (or (string=? n "mimetype") (string-prefix? n "META-INF/")))) (office-part-names (open-odf file 'text))))
+    (check-false (check-duplicates listed))
+    (check-equal? (sort (filter (lambda (n) (not (string-suffix? n "/"))) listed) string<?) (sort there string<?))
+    (check-not-false (member "/" listed)))
   (check-true (string? (part-text b "styles.xml")))
   (define xml-ids (map cadr (regexp-match* #rx"xml:id=\"([^\"]*)\"" (content b) #:match-select values)))
   (check-false (check-duplicates xml-ids)))

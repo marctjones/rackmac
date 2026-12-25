@@ -1143,21 +1143,31 @@
   (define names (office-part-names f))
   (define new (append (list (cons "content.xml" (xml content))) (if styles (list (cons "styles.xml" (xml styles))) '())))
   (define (thumbnail? name) (string-prefix? name "Thumbnails/"))      ; a picture of the first page as it was
-  (define manifest (office-tree f "META-INF/manifest.xml" (* 16 1024 1024)))
-  (define new-manifest
-    (and manifest
-         (let* ([left (filter (lambda (k) (not (and (x? k) (thumbnail? (x-attr k 'manifest:full-path ""))))) (x-kids manifest))]
-                [has? (lambda (name) (ormap (lambda (k) (and (x? k) (equal? (x-attr k 'manifest:full-path) name))) left))]
-                [added (for/list ([p (in-list new)] #:unless (has? (car p))) (x 'manifest:file-entry (list (cons 'manifest:full-path (car p)) '(manifest:media-type . "text/xml")) '()))])
-           (struct-copy x manifest [kids (append left added)]))))
-  (define parts
-    (for/list ([name (in-list (append names (filter (lambda (n) (not (member n names))) (map car new))))]
-               #:unless (or (string=? name "mimetype") (thumbnail? name) (string-suffix? name "/")))
-      (cons name
-            (cond [(assoc name new) => cdr]
-                  [(and new-manifest (string=? name "META-INF/manifest.xml")) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\"" "\n" '() new-manifest '()))]
-                  [else (or (office-part f name most) (cannot (string-append "its part " name " cannot be read")))]))))
-  (odf-bytes 'text parts #:type (office-part f "mimetype" 200)))
+  (define type (office-part f "mimetype" 200))
+  (define kept (filter (lambda (n) (not (or (member n '("mimetype" "META-INF/manifest.xml")) (thumbnail? n) (string-suffix? n "/")))) names))
+  (define others                       ; the parts but for the list of them, which LibreOffice does not open a file without
+    (for/list ([name (in-list (append kept (filter (lambda (n) (not (member n kept))) (map car new))))])
+      (cons name (cond [(assoc name new) => cdr]
+                       [else (or (office-part f name most) (cannot (string-append "its part " name " cannot be read")))]))))
+  (define manifest (whole-manifest (office-tree f "META-INF/manifest.xml" (* 16 1024 1024)) (if type (bytes->string/latin-1 type) "application/vnd.oasis.opendocument.text") (map car others) thumbnail?))
+  (define parts (append others (list (cons "META-INF/manifest.xml" (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\"" "\n" '() manifest '()))))))
+  (odf-bytes 'text parts #:type type))
+
+;; The list of a package's parts with all of these in it, made when the file has none. gone?: names that are not to be in it.
+(define (whole-manifest old type names gone?)
+  (define (path e) (x-attr e 'manifest:full-path ""))
+  (define (entry name media) (x 'manifest:file-entry (list (cons 'manifest:full-path name) (cons 'manifest:media-type media)) '()))
+  (define root (or old (x 'manifest:manifest '((xmlns:manifest . "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0") (manifest:version . "1.3")) '())))
+  (define left (filter (lambda (k) (not (and (x? k) (gone? (path k))))) (x-kids root)))
+  (define listed (for/hash ([k (in-list left)] #:when (x? k)) (values (path k) #t)))
+  (struct-copy x root
+               [kids (append (if (hash-ref listed "/" #f) '() (list (entry "/" type)))
+                             left
+                             ;; signatures and the list itself are not parts of the document
+                             (for/list ([n (in-list names)] #:unless (or (hash-ref listed n #f) (string-prefix? n "META-INF/"))) (entry n (media-type n))))]))
+(define (media-type name)
+  (case (let ([m (regexp-match #rx"[.]([^./]*)$" name)]) (and m (string-downcase (cadr m))))
+    [("xml") "text/xml"] [("rdf") "application/rdf+xml"] [("png") "image/png"] [("jpg" "jpeg") "image/jpeg"] [("gif") "image/gif"] [("svg") "image/svg+xml"] [else ""]))
 
 ;; ---- the check --------------------------------------------------------------------------------------
 
