@@ -137,11 +137,29 @@ The program reads files from strangers, so Rackmac trusts none of its answers. I
 These matter most to the person, in this order: the first page soon after opening, then tiles soon after scrolling. So keep the file open and parsed between questions, keep the fonts and pictures of the last
 pages, and read no more of the file for `open` than it takes to know the pages.
 
-## 3. Where the code is
+## 3. The view
+
+- **Pages stand one below another**, white in dark mode too. A page is an element of Rally's, so only what is in view is painted.
+- **Drawing:** a rough picture of each page in view and of the ones beside it, then sharp tiles for what is in view, at the window's own number of pixels. Painting asks for nothing. After each frame the view says
+  what it lacks, and that replaces what it asked before, so a quick scroll leaves nothing to catch up on. Tiles of about 32 million pixels are kept, and 60 rough pages.
+- **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
+- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. Every other link is refused, also one to a file
+  on this computer. The address shows above the pages while the pointer is on the link.
+- **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
+- **The document is the file's bytes and is never changed.** Save As writes the same bytes.
+
+**Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.
+
+## 4. Where the code is
 
 | | |
 |---|---|
 | `rackmac-pdf/wire.rkt` | The form of a message |
 | `rackmac-pdf/answers.rkt` | Checks each answer |
 | `rackmac-pdf/main.rkt` | Starts and ends the program, and asks it |
+| `rackmac-pdf/words.rkt` | What is under the pointer, what a selection covers, and finding words |
 | `rackmac-pdf/tests/stand-in.rkt` | A program of about 90 lines that speaks these messages, for tests. It reads a made-up file and no PDF |
+| `rackmac-shell/pdf-program.rkt` | Which program is started, and how |
+| `rackmac-shell/pdf-place.rkt` | Where the pages stand at each zoom, and which tiles show |
+| `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: reading, and the element |
+| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find and the password. `start.rkt` does not load it until the program is there |

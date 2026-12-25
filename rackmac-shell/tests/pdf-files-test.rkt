@@ -1,11 +1,10 @@
 #lang racket/base
 ;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt). The part is not among
 ;; those that are shipped until there is such a program, so it is loaded here.
-(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list
-         (only-in "../../rally/rally/main.rkt" scroll-area-offset scroll-area? window-content window-root)
-         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
+(require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match
+                  (only-in "../../rally/rally/element.rkt" shortcut-mod)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!] window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
          "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
@@ -22,10 +21,11 @@
 
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell))
-(define (says? rx) (frame!) (pair? (filter element-visible? (find-all shell #:name rx))))
-(define (until-says rx) (until rx (lambda () (says? rx))))
-(define (offset) (define all (filter (lambda (e) (and (scroll-area? e) (find-pages e))) (element-descendants (window-content shell)))) (if (pair? all) (scroll-area-offset (last all)) 0))
-(define (find-pages e) (pair? (find-all e #:name #rx"^Page [0-9]+ of")))
+(define (says? rx) (frame!) (pair? (find-all shell #:name rx)))
+(define (until-says what) (until what (if (procedure? what) what (lambda () (says? what)))))
+;; The line above the pages, and not the pages, which have such names too.
+(define ((at-page n)) (frame!) (= (length (find-all shell #:name (format "Page ~a of 3" n))) 2))
+(define-values (at-page-1 at-page-2 at-page-3) (values (at-page 1) (at-page 2) (at-page 3)))
 (define (opened name . said) (open-file! (put! name (apply stand-in-file said))))
 (define (press-find!) (press! shell (list (shortcut-mod) #\f)) (frame!))
 (define book '((outline (1 "Start" 0 #f) (2 "Later" 2 100))
@@ -34,34 +34,34 @@
 
 (test-case "a PDF file shows its pages, has the keyboard, and is not changed"
   (define view (apply opened "Book.PDF" book))
-  (until-says #rx"^Page 1 of 3$")
+  (until-says at-page-1)
   (check-false (unsaved? view))
   (check-equal? (run! view 'pdf-go-to-page 3) 'done)
-  (until-says #rx"^Page 3 of 3$")
+  (until-says at-page-3)
   (press! shell 'home)
-  (until "the first page" (lambda () (frame!) (zero? (offset))))
+  (until-says at-page-1)
   (check-equal? (run! view 'pdf-fit-page) 'done)
   (check-equal? (file->bytes (file "Book.PDF")) (apply stand-in-file book))
   (close-all!))
 
 (test-case "the outline goes to a page"
   (define view (apply opened "outline.pdf" book))
-  (until-says #rx"^Page 1 of 3$")
+  (until-says at-page-1)
   (define all (until "the headings" (lambda () (let ([h (headings-in (current-workspace) view)]) (and (pair? h) h)))))
   (check-equal? (map outline-entry-title all) '("Start" "Later"))
   (check-equal? (run! view 'go-to-heading (second all)) 'done)
-  (until-says #rx"^Page 3 of 3$")
+  (until-says at-page-3)
   (close-all!))
 
 (test-case "Find"
   (void (apply opened "find.pdf" book))
-  (until-says #rx"^Page 1 of 3$")
+  (until-says at-page-1)
   (press-find!)
   (type-text! shell "world")
   (until-says #rx"^1 of 2$")
   (press! shell 'enter)
   (until-says #rx"^2 of 2$")
-  (until-says #rx"^Page 2 of 3$")
+  (until-says at-page-2)
   (type-text! shell "x")
   (until-says #rx"^No match$")
   (close-all!))
@@ -84,5 +84,22 @@
   (close-all!)
   (check-false (answering "OK" (open-file! (put! "false.pdf" "not at all")))))
 
-(test-case "nothing was opened outside Rackmac"
-  (check-equal? (test-files-calls (current-files-backend)) '()))
+;; The middle of the page is clicked, where its link is.
+;; Gives what the system was asked to open, what was said, and what was asked.
+(define (after-click . link)
+  (answering "OK" (void))          ; forgets what was asked before
+  (define before (length (test-files-calls system)))
+  (define messages-before (length (messages)))
+  (void (opened "link.pdf" `(page 100 40 ,@link)))
+  (until-says #rx"^Page 1 of 1$")
+  ;; its links come after its pixels, so a click before that does nothing
+  (define (went) (list (drop (test-files-calls system) before) (drop (messages) messages-before)))
+  (until "what the click did" (lambda () (frame!) (click! (last (find-all shell #:name "Page 1 of 1"))) (frame!) (or (pair? asked) (not (equal? (went) '(() ()))))))
+  (define questions asked)
+  (begin0 (append (went) (list questions)) (close-all!)))
+(test-case "a link to an address opens in the browser when it is clicked, and asks first where its words name another; a link to a file does not open"
+  (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))
+  (check-match (answering "Cancel" (after-click '(words "www.bank.com" 14 15) '(link (0 0 100 40) "https://example.com/"))) (list '() '() (list (regexp #rx"says .www.bank.com. and goes somewhere else"))))
+  (for ([target '("file:///etc/passwd" "javascript:alert(1)" "other.pdf")])
+    (check-match (after-click '(words "Click me" 25 15) `(link (0 0 100 40) ,target)) (list '() (list (regexp #rx"^This link asks for something")) '())))
+  (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40))) (list '() (list (regexp #rx"^This link asks for something")) '())))
