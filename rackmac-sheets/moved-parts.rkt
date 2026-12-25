@@ -13,6 +13,9 @@
   [ranges-moved (-> bytes? axis/c moved/c bytes?)]                         ; in ref and sqref, as tables and comments have
   [anchors-moved (-> bytes? axis/c moved/c bytes?)]                        ; of a drawing
   [notes-moved (-> bytes? axis/c moved/c bytes?)]                          ; of the boxes that show comments
+  [cells-traded (-> bytes? (-> exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?) bytes?)]
+  [others-moved (-> bytes? axis/c moved/c string? bytes?)]                 ; the rules and conditions of another sheet, which name cells of this one
+  [table-moved (-> bytes? string? boolean? axis/c moved/c bytes?)]         ; an Excel table: own? when it is on the sheet
   [columns-rearranged (-> bytes? (-> exact-nonnegative-integer? (or/c #f exact-nonnegative-integer?)) bytes?)]      ; the widths: which column stands at each place now
   ;; What stands before a sheet's rows, with other widths, in characters, for some columns; and which have them. Those whose width a person has set stay
   ;; as they are, but with all?.
@@ -54,9 +57,14 @@
                    (lambda (_all open _name inside close) (bytes-append open (string->bytes/utf-8 (escaped (change (unescaped (text-of inside))))) close))))
 (define (formulas-moved bs sheet own? axis moved) (elements-changed bs #"f|definedName" (lambda (f) (formula-after f sheet own? axis moved))))
 
+(define rule-formulas #"formula|formula1|formula2|xm:f")
+(define (others-moved bs axis moved sheet) (elements-changed bs rule-formulas (lambda (f) (formula-after f sheet #f axis moved))))
+(define (table-moved bs sheet own? axis moved)
+  (define with-formulas (elements-changed bs #"calculatedColumnFormula|totalsRowFormula" (lambda (f) (formula-after f sheet own? axis moved))))
+  (if own? (ranges-moved with-formulas axis moved) with-formulas))
 (define (around-moved bs axis moved sheet)
   (define (formula f) (formula-after f sheet #t axis moved))
-  (define with-formulas (elements-changed bs #"formula|formula1|formula2|xm:f" formula))
+  (define with-formulas (elements-changed bs rule-formulas formula))
   (define with-lists (elements-changed with-formulas #"xm:sqref" (lambda (all) (let ([now (list-moved all axis moved)]) (if (string=? now "") "#GONE" now)))))
   ;; what newer versions say of conditions, for cells that are gone
   (define without (regexp-replace* #px#"(?s:<(x14:(?:conditionalFormatting|dataValidation))(?=[\\s>])(?:(?!</\\1>).)*<xm:sqref>#GONE</xm:sqref>.*?</\\1>)" with-lists #""))
@@ -101,9 +109,38 @@
 (define (notes-moved bs axis moved)
   (define number (if (eq? axis 'row) #px#"<x:Row>\\s*([0-9]+)\\s*<" #px#"<x:Column>\\s*([0-9]+)\\s*<"))
   (define (gone? shape) (let* ([m (regexp-match number shape)] [n (and m (string->number (bytes->string/latin-1 (cadr m))))]) (and n (not (moved n n)))))
-  (define left (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?shape)(?=\\s)[^>]*>.*?</\\1>)" bs (lambda (all _name) (if (gone? all) #"" all))))
-  (elements-changed left (if (eq? axis 'row) #"x:Row" #"x:Column")
-                    (lambda (s) (let* ([n (string->number (string-trim s))] [now (and n (moved n n))]) (if now (number->string (car now)) s)))))
+  (define (now shape)
+    (define m (regexp-match number shape))
+    (define n (and m (string->number (bytes->string/latin-1 (cadr m)))))
+    (cond [n (define by (- (car (moved n n)) n))
+             (if (eq? axis 'row) (box-moved shape by 0) (box-moved shape 0 by))]
+          [else shape]))
+  (regexp-replace* shape-rx bs (lambda (all _name) (if (gone? all) #"" (now all)))))
+(define shape-rx #px#"(?s:<((?:[^:<> /]+:)?shape)(?=\\s)[^>]*>.*?</\\1>)")
+;; The box of a comment whose cell goes so many rows and columns on. Its anchor is a column, how far into it, a row, how far into it, and the same for its end.
+(define (box-moved shape rows columns)
+  (define (by name n) (lambda (bs) (elements-changed bs name (lambda (s) (let ([old (string->number (string-trim s))]) (if old (number->string (+ old n)) s))))))
+  (define (anchor s)
+    (define all (map string->number (map string-trim (string-split s ","))))
+    (if (and (= (length all) 8) (andmap exact-integer? all))
+        (string-join (for/list ([x (in-list all)] [n (in-list (list columns 0 rows 0 columns 0 rows 0))]) (number->string (max 0 (+ x n)))) ", ")
+        s))
+  (elements-changed ((by #"x:Column" columns) ((by #"x:Row" rows) shape)) #"x:Anchor" anchor))
+
+;; Comments, their boxes and links of single cells, when cells trade places: to gives, for a row and a column, the row of now.
+(define (cells-traded bs to)
+  (define (ref-now r)
+    (define m (regexp-match #px"^([A-Z]+)([0-9]+)$" r))
+    (define-values (row column) (if m (values (sub1 (string->number (caddr m))) (letters->column (cadr m))) (values #f #f)))
+    (if m (string-append (cadr m) (number->string (add1 (to row column)))) r))
+  (define with-refs
+    (regexp-replace* #px#"(<(?:[^:<> /]+:)?(?:comment|threadedComment|hyperlink)\\s(?:[^>]*?\\s)?ref=\")([^\"]*)\"" bs
+                     (lambda (_all before r) (bytes-append before (string->bytes/utf-8 (ref-now (text-of r))) #"\""))))
+  (define (number-in shape rx) (let ([m (regexp-match rx shape)]) (and m (string->number (bytes->string/latin-1 (cadr m))))))
+  (regexp-replace* shape-rx with-refs
+                   (lambda (all _name)
+                     (define-values (row column) (values (number-in all #px#"<x:Row>\\s*([0-9]+)\\s*<") (number-in all #px#"<x:Column>\\s*([0-9]+)\\s*<")))
+                     (if (and row column) (box-moved all (- (to row column) row) 0) all))))
 
 (define last-column 16384)
 (define cols-rx #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)")
@@ -139,14 +176,15 @@
                        (define rest (regexp-replace* #px#"\\s(?:width|customWidth)=(?:\"[^\"]*\"|'[^']*')" (or its (bytes-append #"<" prefix #"col/>")) #""))
                        (regexp-replace #px#"^<[^ \t\r\n/>]+" rest (lambda (all) (bytes-append all (string->bytes/latin-1 (format " width=\"~a\" customWidth=\"1\"" w)))))]))))
   (values (if (null? wider) head now) wider))
-;; now: given a place and a vector of the elements that there are, for each column its own or #f, the element that belongs there.
+;; now: given a place and a vector of the elements that there are, for each column its own or #f, the element that belongs there. Each is an empty element there,
+;; also where the file has an end tag after it.
 (define (columns-with bs now-at)
   (regexp-replace cols-rx bs
                   (lambda (_all prefix inside)
                     (define old (make-vector last-column #f))
                     (for ([e (in-list (regexp-match* #px#"<(?:[^:<> /]+:)?col\\s[^>]*>" inside))])
                       (define (number name) (let ([m (regexp-match (byte-pregexp (bytes-append #"\\s" name #"=[\"']([0-9]+)[\"']")) e)]) (and m (string->number (text-of (cadr m))))))
-                      (define rest (regexp-replace* #px#"\\s(?:min|max)=(?:\"[^\"]*\"|'[^']*')" e #""))
+                      (define rest (regexp-replace #px#"\\s*/?>$" (regexp-replace* #px#"\\s(?:min|max)=(?:\"[^\"]*\"|'[^']*')" e #"") #"/>"))
                       (when (and (number #"min") (number #"max"))
                         (for ([c (in-range (max 0 (sub1 (number #"min"))) (min last-column (number #"max")))]) (vector-set! old c rest))))
                     (define (now c) (now-at c old))

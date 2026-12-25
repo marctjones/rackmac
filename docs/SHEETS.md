@@ -55,13 +55,13 @@ Left out in silence, since they change no value: print settings, macros (which a
 **2. In a CSV file it becomes the smallest edits of the text** (`csv-edit.rkt`), so the quotes, separators and line ends of all else stay, and Undo is that of every text.
 
 **3. A .xlsx document is the bytes of its file and its changes since.** Each change is written into the XML of the rows it is about and into what else names cells: formulas on every sheet, names, merged cells, tables, conditions, lists,
-comments, links, drawings and the ranges of charts (`workbook.rkt`, `sheet-xml.rkt`, `moved-parts.rkt`). Saving puts those parts in place of the old ones and leaves every other part byte for byte. Undo is the document of before.
+comments, links, drawings, the ranges of charts, and the rules of other sheets (`workbook.rkt`, `sheet-xml.rkt`, `moved-parts.rkt`). Saving puts those parts in place of the old ones and leaves every other part byte for byte. Undo is the document of before.
 
 - *Rejected:* writing a new workbook from what Rackmac understands. It would lose what Rackmac does not know.
 
 **4. Formulas are worked out again for the cells that hang on a change** (`calculate.rkt`, about 150 functions). One that cannot be shows **?**, never its old value, and is saved without a value. The file asks Excel to work everything out when it opens it.
 
-**5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet, a part of an array formula, sorting over merged cells, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
+**5. What Rackmac cannot do rightly it refuses, in a sentence:** a protected sheet but for the cells that it leaves open for typing, a part of an array formula, sorting over merged cells or so that a formula would lose the cells it uses, another heading for a table's column that formulas or names use, adding or deleting columns of an Excel table or its headings, rows and columns of a sheet with a pivot table, and a file too large to be read whole.
 
 **6. What is typed is what Excel would make of it:** a number, a percent, money, a date, a time, yes or no, a formula after `=`, and a text after `'`. Zeros at the front and long numbers stay texts. In a CSV file what is typed is what is written. In a .xlsx file a column gets wider for a date or a number that does not fit, unless its width was set in the file.
 
@@ -156,4 +156,8 @@ themselves what they are.
 Time, first measured on 2026-12-24 on Marc's Mac while other work ran, without a window: in a made-up sheet of 50,000 rows with a formula in each, reading takes 0.6 to 1.1 seconds, the first change 0.7 to 1.1, each one after
 it 0.1 to 0.3, a row put in at the top 3 to 7, and writing the file 0.6 to 1.2.
 
-**No file that was saved here has been opened in Excel**, and no file that Excel wrote has been changed here: the tests read a saved file again with Rackmac's own reader.
+On 2026-12-25 ten workbooks that Excel had saved, from Apache POI's test files, were changed here in about 1,300 ways, one at a time: cells, sorting, rows, columns, looks, comments, filters, charts and sheets. A program that knows nothing of Rackmac's reader
+compared each saved file with its original, part by part and cell by cell. What it found is mended: columns and merged cells written with an end tag of their own damaged the file, lists on other sheets did not follow moved rows, and comments and links stayed
+behind when their cells were sorted. A link inside the file (`location`) does not follow moved rows, as in Excel.
+
+**No file that was saved here has been opened in Excel.**

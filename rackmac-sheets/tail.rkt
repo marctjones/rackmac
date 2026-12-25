@@ -52,7 +52,7 @@
     (define a (and m (parse-place (bytes->string/latin-1 (cadr m) #\?))))
     (define z (if (and m (caddr m)) (parse-place (bytes->string/latin-1 (caddr m) #\?)) a))
     (and a z (merge (car a) (cdr a) (car z) (cdr z))))
-  (define old (let ([m (regexp-match list-rx tail)]) (if m (regexp-match* #px#"<(?:[^:<> /]+:)?mergeCell\\s[^>]*>" (car m)) '())))
+  (define old (let ([m (regexp-match list-rx tail)]) (if m (regexp-match* #px#"<((?:[^:<> /]+:)?mergeCell)\\s[^>]*(?:(?<=/)>|>\\s*</\\1>)" (car m) #:match-select car) '())))
   (define left (filter (lambda (e) (let ([m (range-of e)]) (not (and m (gone? m))))) old))
   (define (place r c) (string-append (column->letters c) (number->string (add1 r))))
   (define all

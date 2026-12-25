@@ -5,6 +5,7 @@
 (define index/c exact-nonnegative-integer?)
 (provide (contract-out
           [style-code (-> bytes? index/c string?)]      ; the code of a style's number format
+          [open-styles (-> bytes? (listof index/c))]    ; of cells that can be typed in while their sheet is protected
           ;; Gives the part, and the number of the style that is like this one but for its bold, its fill, its number format or how its words stand; #f when the file has no
           ;; list to put it in.
           [style-with (-> bytes? index/c looks/c (values bytes? (or/c #f index/c)))]))
@@ -103,6 +104,13 @@
 (define (fill-of p color)
   (bytes-append #"<" p #"fill><" p #"patternFill patternType=\"solid\"><" p #"fgColor rgb=\"FF" (string->bytes/latin-1 (string-upcase (substring color 1))) #"\"/><" p #"bgColor indexed=\"64\"/></" p #"patternFill></" p #"fill>"))
 (define (prefix-of bs) (or (cadr (regexp-match #px#"<((?:[^:<> /?!]+:)?)styleSheet[\\s>]" bs)) #""))
+
+;; A cell is locked unless its style says otherwise.
+(define protection (whole #"protection"))
+(define (open-styles bs)
+  (for/list ([style (in-list (items bs styles-list style-item))] [i (in-naturals)]
+             #:when (let ([at (section style protection)]) (and at (member (attribute (subbytes style (car at) (cdr at)) #"locked") '(#"0" #"false")))))
+    i))
 
 ;; ---- number formats ---------------------------------------------------------------------------------
 
