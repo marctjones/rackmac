@@ -1,7 +1,7 @@
 #lang racket/base
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
-(require racket/contract/base racket/list
+(require racket/contract/base racket/list (only-in racket/string non-empty-string?)
          (only-in "../rally/main.rkt" call-after canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
@@ -31,6 +31,7 @@
   [sheet-cell-wraps? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-decimals (-> sheet? index/c index/c index/c)]   ; how many a number shows, 0 for all else
   [sheet-cell-comments (-> sheet? index/c index/c (listof string?))]       ; what is said at a cell, each with who says it
+  [comment-said (-> sheet? index/c index/c string? non-empty-string? change/c)]    ; at a cell, by whom: a new comment, or an answer to the one there; as of now
   [sheet-comment-after (-> sheet? (or/c #f (cons/c index/c index/c)) (or/c #f (cons/c index/c index/c)))]      ; the next cell with a comment, and from the last one the first
   [sheet-comment-count (-> sheet? index/c)]                   ; of cells that have some
   [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
@@ -232,6 +233,11 @@
   (if m (string-length (cadr m)) 0))
 (define (sheet-cell-comments s r c)
   (for/list ([its (in-list (comments-at s r c))]) (string-append "Comment" (if (string=? (comment-author its) "") "" (string-append " by " (comment-author its))) ": " (comment-text its))))
+(define (comment-said s r c author words)
+  (define d (seconds->date (current-seconds) #f))
+  (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
+  (list 'comment (row-number s r) (column-number s c) author words
+        (format "~a-~a-~aT~a:~a:~a.00" (date-year d) (two (date-month d)) (two (date-day d)) (two (date-hour d)) (two (date-minute d)) (two (date-second d)))))
 (define (sheet-comment-count s) (length (comment-places s)))
 (define (sheet-comment-after s place)
   (define all (comment-places s))
