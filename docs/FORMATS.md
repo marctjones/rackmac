@@ -63,7 +63,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Nothing |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). Text documents and spreadsheets do since 2026-12-24 | Nothing |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. All three since 2026-12-24, to read ([OLD-OFFICE.md](OLD-OFFICE.md)) | Files that Office itself wrote, to try them on |
-| **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. Numbers since 2026-12-24 | Pages and Keynote; the formulas of Numbers; files that people made, to try them on |
+| **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. Numbers and Pages since 2026-12-24 | Keynote; the formulas of Numbers; files that people made, to try them on |
 
 ## Rules for all of them
 
