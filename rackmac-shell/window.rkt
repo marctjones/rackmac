@@ -72,7 +72,7 @@
 (define (file-entries)
   (define entries (document-set-menu files))
   (list* (first entries) new-markdown new-word (rest entries)))
-(offer-actions! file-entries)
+(offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------
 

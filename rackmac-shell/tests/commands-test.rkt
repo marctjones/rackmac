@@ -2,7 +2,7 @@
 ;; How a person finds and runs what Rackmac can do, in the window and without one on the screen (rackmac #948): the picker, the menus, the
 ;; toolbar and the keys, with Rackmac's own parts behind them, with another's, and with one that fails.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path racket/string
-         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/main.rkt" current-clipboard memory-clipboard window-content)
          (only-in "../../rally/rally/private/mechanisms/menu-bar.rkt" bar-menu*-items bar-menu*-label menu-bar*-menus menu-command*-action menu-command-ready? menu-command*-label
                   menu-command*? menu-label-text shortcut->string submenu*-items submenu*?)
          (only-in "../../rally/rally/editor.rkt" text-view?)
@@ -109,6 +109,94 @@
   (typing "7")
   (press 'enter)
   (until "it to run" (lambda () (equal? greeting 7))))
+
+;; ---- what parts add to the picker (#841) ----------------------------------------------------------------
+
+(define-presentation-type test-fruit #:contract string? #:parent 'text #:noun "fruit" #:examples '("Apple") #:candidates (lambda (_) '("Apple" "Banana" "Cherry")))
+(define eaten #f)
+(define-command (eat [fruit test-fruit-type #:prompt "Which fruit"]) #:title "Eat\u2026" #:help "Eats a fruit." (set! eaten fruit))
+(define (menu-items) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all shell #:role 'menu-item)))
+
+(define adding
+  (part-folder 'adding '((needs)) '(require rackmac/shell racket/string) '(provide start)
+               '(define (start grants)
+                  (register! 'matcher 'endings (matcher "Endings" (lambda (typed titles) (for/list ([t titles]) (and (string-suffix? t typed) 1)))))
+                  (register! 'matcher 'too-few (matcher "Too few" (lambda (typed titles) '())))
+                  (register! 'matcher 'falling (matcher "Falling" (lambda (typed titles) (error "no idea"))))
+                  (register! 'command 'peel
+                             (make-command 'peel (lambda (ctx fruit) (error (string-append "Peeled: " fruit)))
+                                           #:title "Peel" #:help "Peels it." #:arguments (list (make-argument 'fruit string-type #:from-subject? #t)))))))
+
+(test-case "a part's way to match is used when it is chosen, and one that fails gives way to the usual one"
+  (define p (load-approved! adding))
+  (define (found-with matcher words)
+    (set-setting! 'picker.matcher matcher)
+    (find-a-command! words)
+    (begin0 (offered) (press 'escape)))
+  (check-equal? (length (found-with 'endings "ear")) 2 "and not Pear Tart")
+  (check-equal? (length (found-with 'words "ear")) 3)
+  (check-equal? (length (found-with 'too-few "ear")) 3)
+  (check-equal? (length (found-with 'falling "ear")) 3)
+  (check-true (string-prefix? (first (found-with 'letters "bap")) "Bake a Pear"))
+  (check-equal? (found-with 'letters "zqx") '())
+  (check-equal? (length (found-with 'nobody "ear")) 3)
+  (reset-settings! '(picker.matcher))
+  (end-part! p))
+
+(test-case "a part's command is offered on the highlighted row and runs on it, and the picker stays"
+  (define p (load-approved! adding))
+  (for ([open-menu! (list (lambda () (press 'shift 'f10)) (lambda () (press 'control 'enter))
+                          (lambda () (click! (second (find-all shell #:role 'list-box-option)) #:button 'right) (turns)))])
+    (set! eaten #f)
+    (find-a-command! "eat")
+    (press 'enter)
+    (until "the fruits" (lambda () (equal? (offered) '("Apple" "Banana" "Cherry"))))
+    (press 'down)
+    (open-menu!)
+    (check-not-false (member "Peel" (menu-items)) (format "~s" (menu-items)))
+    (define before (length (messages)))
+    (click! (find shell #:role 'menu-item #:name "Peel"))
+    (until "it to run" (lambda () (> (length (messages)) before)))
+    (check-true (string-contains? (last (messages)) "Peeled: Banana") (last (messages)))
+    (check-true (picking?))
+    (check-equal? (offered) '("Apple" "Banana" "Cherry"))
+    (press 'enter)
+    (until "the fruit" (lambda () eaten))
+    (check-equal? eaten "Banana"))
+  (define in-the-bar (menu-items))
+  (find-a-command! "pear")
+  (press 'shift 'f10)
+  (check-equal? (menu-items) in-the-bar "a command stands for nothing that others take")
+  (press 'escape)
+  (check-false (picking?))
+  (end-part! p))
+
+(test-case "Find a Command has cut, copy, paste and the panels too"
+  (define view (open! "copied.txt" "some words"))
+  (find-a-command! "cut")
+  (check-false (ormap (lambda (t) (string-prefix? t "Cut")) (offered)) "nothing is selected")
+  (press 'escape)
+  (find-a-command! "select all")
+  (press 'enter)
+  (until "all to be selected" (lambda () (hash-ref (root-edits (element-root-of (window-content shell))) 'cut)))
+  (parameterize ([current-clipboard (memory-clipboard)])
+    (find-a-command! "cut")
+    (press 'enter)
+    (until "the words to be cut" (lambda () (equal? (text-in view) "")))
+    (find-a-command! "paste")
+    (press 'enter)
+    (until "the words to be back" (lambda () (equal? (text-in view) "some words"))))
+  (find-a-command! "show outline")
+  (press 'enter)
+  (until "the outline" (lambda () (there? "Outline")))
+  (find-a-command! "hide outline")
+  (check-equal? (length (offered)) 1)
+  (press 'enter)
+  (turns)
+  (find-a-command! "activity log")
+  (check-equal? (length (offered)) 1)
+  (press 'escape)
+  (close-all!))
 
 ;; ---- another's part, and one that fails ----------------------------------------------------------------
 

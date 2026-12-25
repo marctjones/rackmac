@@ -303,7 +303,10 @@ the workspace value) and the message area.
 
 **Built on 2026-12-24, smaller than this section:** the provider is a part that is given titles and a way to answer, and gives a view
 (`rackmac-shell/picker.rkt`). It never sees the values, or that they are commands. Find a Command and the asker use it, one value at a time.
-Matchers, annotators, late rows, stages and actions on a candidate (#841) are not there, nor picking several.
+It asks the window which candidates go with what is typed, and tells it which one is highlighted (`picking`, in `entries.rkt`). A `matcher` is given what
+is typed and all the titles, and gives a number or `#f` for each: one call for a whole list, since each call into a part costs (`matching.rkt`). A right
+click on a row, or Shift-F10, Control-Return or the menu key, offers the commands that take what it stands for, and the picker stays.
+Annotators, late rows and stages are not there, nor picking several; and the rows of Find a Command have no menu, since no presentation type stands for a command.
 
 Choosing one or more values from many: the command palette, Quick Open, switching documents, choosing a Language,
 the cheat sheet, and every command argument that names a presented value (`KERNEL.md`, commands). It is the first

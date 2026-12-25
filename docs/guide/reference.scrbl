@@ -103,6 +103,7 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @elem{@tt{menu-item}, @tt{toolbar-item}} "a symbol" "the struct of that name" "for a command of somebody else's, the grant to call it")
        (list @tt{status-segment} "a symbol" @tt{status-segment} "the same, for the command that a click runs")
        (list @tt{settings-item} "the setting's own name" @tt{settings-item} "that the setting is the part's own")
+       (list @tt{matcher} "a symbol, the value of the setting picker.matcher" @tt{matcher} "nothing")
        (list @tt{wrap} @elem{a pair, such as @racket[(cons 'command 'save)]} "a procedure that takes a procedure and gives another"
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
@@ -237,7 +238,7 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
 
 @tabular[#:sep @hspace[2] #:row-properties '(bottom-border ())
  (list (bold-row "Service" "What it is given, and what it gives" "Time")
-       (list @tt{picker} @elem{A @tt{pick-request} and a procedure to call with the answer: a @tt{candidate}, a string, or @tt{#f} for none. Gives a view} "200")
+       (list @tt{picker} @elem{A @tt{picking} and a procedure to call with the answer: a @tt{candidate}, a string, or @tt{#f} for none. Gives a view} "200")
        (list @tt{keys} @elem{A state and a list of @tt{key-row}. Gives a hash from a key's name, or @racket['other], to a @tt{key-step}} "100")
        (list @tt{menus} @elem{@tt{menu-bar}: the @tt{menu-heading}s and everything @tt{offered}; gives a list of @tt{menu-section}. @tt{context-menu}: what is offered; gives a list of entries} "100")
        (list @tt{toolbar} @elem{What is @tt{offered}. Gives a list of entries} "100")
@@ -471,7 +472,7 @@ A line in a menu. @tt{what} is the name of a command. @tt{menu} is the name of a
 @defstruct*[#:link-target? #f status-segment ([text (-> context? (or/c #f string?))] [command (or/c #f symbol?)] [order exact-integer?])]{
 Words in the status line, asked for after each change, or @tt{#f} for none. A click runs @tt{command}.}
 @defstruct*[#:link-target? #f settings-item ([label string?] [help (or/c #f string?)] [section string?] [order exact-integer?] [control any/c])]{
-A line in Settings for the setting of the same name. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name.}
+A line in Settings for the setting of the same name. @tt{control} is @racket['switch], @racket['text], a list of @racket['number], the least and the most, or a list of @racket['choice] and pairs of a value and its name, or of @racket['choice-of] and a procedure that gives those pairs.}
 @defstruct*[#:link-target? #f document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]{
 A link in a text: where it stands, where it leads as it is written there, and the words that show for it. Rackmac decides whether it may open.}
 @defstruct*[#:link-target? #f margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c string? #f)])]{
@@ -485,6 +486,12 @@ Something to pick. @tt{detail} is a few words beside it, and @tt{help} a sentenc
 @defstruct*[#:link-target? #f pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
                                             [initial string?])]{
 What the picker is asked. @tt{problem} is what was wrong with the answer before. With @tt{typed?}, what is typed is an answer too. @tt{initial} is what the field has at first.}
+@defstruct*[#:link-target? #f (picking pick-request) ([find (-> string? (listof candidate?))] [at! (-> (or/c #f candidate?) any)])]{
+What the picker is given: a @tt{pick-request} with two procedures. @tt{find} gives the candidates that go with what is typed, the best first. Call @tt{at!} with the
+candidate that is highlighted, or @tt{#f}, and a right click there offers the commands that take what it stands for.}
+@defstruct*[#:link-target? #f matcher ([title string?] [rank (-> string? (listof string?) (listof (or/c #f real?)))])]{
+A way to match what is typed with what can be picked, which the person chooses in Settings by its title. @tt{rank} is given what is typed and all the titles. It gives a
+number for each, the best the highest, or @tt{#f} for one that does not match. If it fails, Rackmac's own way is used.}
 @defstruct*[#:link-target? #f key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]{A key, or several in a row, and the title of the command they run. @tt{shown} is how this system writes them.}
 @defstruct*[#:link-target? #f key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]{
 What a key does: the state after it, the keys of the row that is run or @tt{#f}, and what the status line says then.}

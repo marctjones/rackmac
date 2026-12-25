@@ -20,7 +20,7 @@
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? as-text bar-menu call-soon clip edit-menu
                   menu-bar menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-view submenu toolbar)
-         "../rally/rally/draw.rkt"
+         (only-in "../rally/rally/element.rkt" action-ready? element-root-of element? root-edits root-perform!) "../rally/rally/draw.rkt"
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (provide
@@ -30,7 +30,8 @@
   [install-menus! (->* (#:documents list?) (#:always (listof any/c)) void?)]
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
   [context-menu-for (-> view-id? list?)]
-  [value-menu (-> (listof presented?) #:more (listof list?) list?)]))
+  [value-menu (->* ((listof presented?)) (#:more (listof list?) #:standard (listof symbol?)) list?)]
+  [actions-to-find (-> element? list?)]))   ; Rally's editing commands, and showing each panel, for Find a Command
 
 ;; Only a command by name can be another's. The rest is the window's own, under its own titles.
 (define ((access-by what) r e)
@@ -266,7 +267,7 @@
 
 ;; What a right click on values in a panel offers: the commands that take them, the default first, then Copy and Select All.
 ;; more: the panel's own groups, after those.
-(define (value-menu chosen #:more more)
+(define (value-menu chosen #:more [more '()] #:standard [standard '(copy select-all)])
   (define acts-on (chosen-subject chosen))
   (define ctx (make-context (signal-peek workspace-signal) #:view (front-view) #:source 'context-menu #:subject acts-on))
   (define chain (context-scope ctx))
@@ -274,10 +275,23 @@
   (define commands (if (null? chosen) '() (commands-for ctx chosen)))
   (define groups
     (append (list (filter values (for/list ([c (in-list commands)]) (shown-command (command-name c) chain chords))))
-            (standard-groups '(copy select-all))
+            (standard-groups standard)
             more))
   (define found (for*/list ([(group n) (in-indexed groups)] [(thing place) (in-indexed group)]) (list 'context n place thing)))
   (context-entries chain found (lambda (t) (drawn t 'context-menu #:subject (signal acts-on)))))
+
+;; What can be done now that no command of the registry is. An editing command goes to what has the keyboard, once that has it again.
+(define (actions-to-find in-window)
+  (define root (element-root-of in-window))
+  (define edits (root-edits root))
+  (append
+   (for*/list ([s (in-list (append* (standard-groups '(cut copy paste select-all))))]
+               [a (in-value (standard-action s))]
+               #:when (action-ready? a edits))
+     (action (action-id a) (action-title a) #:keys (action-keys a) #:run (lambda () (root-perform! root a))))
+   (for/list ([p (in-list (shown-panels (front-chain)))])
+     (define shows? (panel-in-front? (shown-layout (signal-peek workspace-signal)) (shown-panel-name p)))
+     (action (shown-panel-name p) (string-append (if shows? "Hide " "Show ") (shown-panel-title p)) #:run (panel-action p 'palette)))))
 
 ;; ---- the shell's own entries ------------------------------------------------------------------------
 
