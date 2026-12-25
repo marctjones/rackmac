@@ -426,7 +426,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{toolbar} @elem{What is @racket[offered]. Gives a list of entries} "100")
        (list @tt{status} @elem{A list of @racket[offered-segment]. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @racket[panel-item], each with the number of its heading, from 0, for a value} "200")
-       (list @tt{folders} @elem{A list of grants for folders and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
+       (list @tt{folders} @elem{A list of grants for folders, those of them whose files are all to be shown and not only the notes, and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
        (list @tt{today} @elem{A list of @racket[open-task]. Gives a list of @racket[panel-item], each task's with its number, from 0, for a value} "200")
        (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @racket[panel-request]; gives a view} "200")
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
@@ -802,12 +802,12 @@ What a part adds to the window with, and what the services of the window are giv
 
 @defproc[(panel [title string?] [place (or/c 'sidebar 'right 'bottom)] [content (or/c view? (-> context? any/c))]
            [#:type type (or/c #f symbol?) #f] [#:current current (or/c #f (-> context? any/c)) #f] [#:activate-on activate-on (or/c 'double 'click) 'double]
-           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"] [#:renames renames (or/c #f symbol?) #f]
+           [#:columns columns (or/c #f (listof list?)) #f] [#:empty empty string? "Nothing to show"] [#:renames renames (or/c #f symbol? (listof symbol?)) #f]
            [#:ticks ticks (or/c #f symbol?) #f]) panel?]{
 Something beside the documents, which the View menu lists. @tt{content} is a view, or a procedure whose value has the rows for its parts. The procedure is asked after each change while the panel shows, with the
 context of the document in front. The options are for rows: @tt{type} is the presentation type whose default command opens one, and the part has to be one that may run it; @tt{current} gives the value whose row is the current one;
 @tt{activate-on} says whether one click opens a row or two; each of @tt{columns} is a list of a title and a width or @tt{#f}; @tt{empty} is what shows when there are none; and @tt{renames} is the command that gives what a row stands for
-another name. F2 runs it, and when a name is all that it still asks for, that is typed in the row. @tt{ticks} is the command that a box in the row runs: each row whose value it takes has one, and Space ticks it too. The part has to be one that may run them.}
+another name, or a list of them, of which the first that takes it counts. F2 runs it, and when a name is all that it still asks for, that is typed in the row. @tt{ticks} is the command that a box in the row runs: each row whose value it takes has one, and Space ticks it too. The part has to be one that may run them.}
 @deftogether[(@defproc[(panel? [v any/c]) boolean?]
               @defproc[(panel-title [p panel?]) string?]
               @defproc[(panel-place [p panel?]) (or/c 'sidebar 'right 'bottom)]
@@ -817,7 +817,7 @@ another name. F2 runs it, and when a name is all that it still asks for, that is
               @defproc[(panel-activate-on [p panel?]) (or/c 'double 'click)]
               @defproc[(panel-columns [p panel?]) (or/c #f (listof list?))]
               @defproc[(panel-empty [p panel?]) string?]
-              @defproc[(panel-renames [p panel?]) (or/c #f symbol?)]
+              @defproc[(panel-renames [p panel?]) (or/c #f symbol? (listof symbol?))]
               @defproc[(panel-ticks [p panel?]) (or/c #f symbol?)])]{What a panel was made with.}
 @defstruct*[menu-title ([label string?] [order exact-integer?])]{A menu of the menu bar, with @tt{&} before the letter that opens it.}
 @defstruct*[menu-item ([what any/c] [menu symbol?] [group exact-integer?] [order exact-integer?])]{

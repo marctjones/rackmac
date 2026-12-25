@@ -8,6 +8,8 @@
          (only-in "../../rackmac-rtf/main.rkt" rtf->word)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
          (only-in "../../rally/rally/draw.rkt" fill-rect! render-picture write-picture) (only-in "../commands.rkt" read-only-document? why-to-read) "../files.rkt" "../workspace.rkt" "../window.rkt")
+(require (only-in "../../rally/rally/private/mechanisms/menu-bar.rkt" bar-menu*-items menu-bar*-menus menu-command*-label menu-command*? menu-label-text submenu*-items submenu*?)
+         (only-in "../../rally/rally/element.rkt" property) (only-in "../../rally/rally/test.rkt" window-menu-strip) (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes) (only-in "../docx.rkt" text->docx))
 (start-shell!)
 (define shell (open-shell!))
 (turns)
@@ -190,3 +192,15 @@
 (test-case "what is no RTF is not opened, and the person is told"
   (check-false (answering "OK" (open-file! (put! "false.rtf" "not at all"))))
   (check-true (or (pair? asked) (pair? (messages)))))
+
+(test-case "the File menu has the copy as a .docx document for both formats, once, and not for a .docx document"
+  (define (titles items)
+    (append-map (lambda (i) (cond [(menu-command*? i) (list (menu-label-text (menu-command*-label i)))] [(submenu*? i) (titles (submenu*-items i))] [else '()])) items))
+  (define (copies name bytes)
+    (void (opened name bytes))
+    (turns)
+    (begin0 (count (lambda (t) (equal? t "Open a Copy as .docx")) (append-map (lambda (m) (titles (bar-menu*-items m))) (menu-bar*-menus (property (window-menu-strip shell) 'bar))))
+            (close-all!)))
+  (check-equal? (copies "menu.rtf" memo) 1)
+  (check-equal? (copies "menu.odt" (empty-odf-bytes 'text)) 1)
+  (check-equal? (copies "menu.docx" (text->docx "Words")) 0))

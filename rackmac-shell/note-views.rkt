@@ -1,9 +1,9 @@
 #lang racket/base
 ;; The tasks, sections and notes of the person's folders for the views in notes (rackmac #769), kept while a view is on the screen. What a view asks is
 ;; rackmac-notes/view-query.rkt's to read; kinds/markdown-view.rkt shows the answers. Nothing of them is written into a note.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/promise racket/string
          (only-in "../rally/rally/main.rkt" call-soon computed signal signal-observe! signal-peek signal-ref signal-set!)
-         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" outline-item-pos)
+         "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document?) (only-in "../rackmac-markdown/outline.rkt" item-line-field outline-item-item outline-item-pos)
          "../rackmac-notes/habits.rkt" "../rackmac-notes/records.rkt" "../rackmac-notes/view-query.rkt"
          "date-words.rkt" "entries.rkt" "folders.rkt" "formula-functions.rkt" "note-tasks.rkt" "note-texts.rkt" "note-waits.rkt" "workspace.rkt")
 (provide (contract-out
@@ -35,21 +35,34 @@
 (define kept (make-weak-hasheq))      ; note-text -> read-note. Only the thread that reads the notes uses it
 (define (read-of n) (or (hash-ref kept n #f) (let ([r (note-read (note-text-text n))]) (hash-set! kept n r) r)))
 
+(define kept-records (make-weak-hasheq))      ; note-text -> (cons what they go by, its records)
 (define kept-log (make-weak-hasheq))
 (define (log-of n) (or (hash-ref kept-log n #f) (let ([l (log-entries (note-text-text n))]) (hash-set! kept-log n l) l)))
 
 (define (records-of notes left-out)
   (define now (today))
-  (define waits (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n)))))
+  ;; the names of all notes are only looked at when some task waits
+  (define all-waits (delay (waiting (notes-index notes left-out) (for/list ([n (in-list notes)]) (cons (note-text-path n) (note-text-tasks n))))))
+  (define (waits path item) (if (item-line-field (outline-item-item item) 'after) ((force all-waits) path item) '()))
   (define log (or (for/first ([n (in-list notes)] #:when (string=? "Activity" (stem-of-path (note-text-path n)))) (log-of n)) (hash)))
   (append*
    (for/list ([n (in-list notes)])
      (define path (note-text-path n))
      (define open (note-text-tasks n))
-     (note-records (read-of n) #:title (stem-of-path path) #:folder (folder-of path) #:modified (day-of path) #:today now #:log log
+     (define modified (day-of path))
+     (define (make) (note-records (read-of n) #:title (stem-of-path path) #:folder (folder-of path) #:modified modified #:today now #:log log
                    ;; what waits is found by the line, since the two were read apart
                    #:waits (lambda (i) (let ([its (findf (lambda (t) (= (outline-item-pos t) (outline-item-pos i))) open)]) (if its (waits path its) '())))
-                   #:source (lambda (i) (cond [(not i) (cons path 0)] [(task-in (note-text-file n) i)] [else (cons path (outline-item-pos i))]))))))
+                   #:source (lambda (i) (cond [(not i) (cons path 0)] [(task-in (note-text-file n) i)] [else (cons path (outline-item-pos i))]))))
+     ;; they are made again when the note changed, or something that they go by: the day, the log for what repeats, and other notes for what waits
+     (define its-log (and (ormap (lambda (t) (item-line-field (outline-item-item t) 'every)) open) log))
+     (define key (list now modified its-log))
+     (define had (hash-ref kept-records n #f))
+     (cond [(ormap (lambda (t) (item-line-field (outline-item-item t) 'after)) open) (make)]
+           [(and had (andmap (lambda (a b) (or (eq? a b) (and (string? a) (equal? a b)))) (car had) key)) (cdr had)]
+           [else (define made (make))
+                 (hash-set! kept-records n (cons key made))
+                 made]))))
 
 ;; ---- while a view is shown --------------------------------------------------------------------------
 

@@ -10,8 +10,10 @@
 (define (title-of t) (item-line-title-text (outline-item-item t)))
 (define (heading? t) (eq? (item-line-form (outline-item-item t)) 'heading))
 
-(define ((waiting index tasks) path item)
-  (define by-note (for/hash ([p (in-list tasks)]) (values (car p) (cdr p))))
+(define (waiting index tasks)
+  (define by-note (for/hash ([p (in-list tasks)]) (values (car p) (cdr p))))       ; once, not for each task
+  (lambda (path item) (waits-of index by-note path item)))
+(define (waits-of index by-note path item)
   (define (others path) (remq item (hash-ref by-note path '())))
   (define (with-id id its) (for/list ([t (in-list its)] #:when (equal? id (item-line-field-value (outline-item-item t) 'id))) (title-of t)))
   (define (under heading its)

@@ -114,6 +114,16 @@
   (check-false (bar-of? "Some day"))
   (close-all!))
 
+(test-case "what waits for a task of another note follows that note, though its own note is the same"
+  (define first-one (write! "Draft.md" "- [ ] Draft it ^draft\n"))
+  (void (write! "Send.md" "- [ ] Send it after ^draft #chain\n- [ ] Send all after [[Draft]] #chain\n- [ ] Send on after [[Draft#^draft]] #chain\n"))
+  (tell-of-changes! (list (file-change 'added (build-path notes "Draft.md") 'file) (file-change 'added (build-path notes "Send.md") 'file)))
+  (void (open-file! (put! "Chain.md" (note "tasks where #chain and blocked"))))
+  (shows '("Send on"))
+  (tell-of-changes! (list (file-change 'modified (write! "Draft.md" "- [x] Draft it done 2027-01-01 ^draft\n") 'file)))
+  (until "nothing waits" (lambda () (frame!) (let ([a (the-answer)]) (and (answer? a) (null? (answer-groups a))))))
+  (close-all!))
+
 (test-case "habits have their days from the activity log"
   (define day (today))
   (void (write! "Health.md" (format "- [ ] Run every day due ~a #habit\n- [ ] Once due ~a #habit\n" day day)))

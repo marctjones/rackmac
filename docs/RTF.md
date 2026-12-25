@@ -40,10 +40,10 @@ There is one word processor, and `rackmac-rtf/` stands beside it as `rackmac-odf
 
 Done on 2026-12-25. Tested without a window on the screen: `rackmac-rtf/tests/` and `rackmac-shell/tests/rtf-files-test.rkt`.
 
-Tried on 608 files from the tests of LibreOffice and Apache Tika, which are not in this repository. Among them are files that Word, WordPad, TextEdit and LibreOffice wrote. All open, and all are written as they were when nothing is changed. A letter typed in was saved in 408 of the 415 that have words; the other 7 have their words in parts that are only shown. About twenty other kinds of change were tried on each file. Of 16 files, 9 changed copies each were opened in LibreOffice: it showed the change and nothing else that was new. A footnote in a paragraph that stands in a frame does not show there, which is LibreOffice's limit.
+Tried on 608 files from the tests of LibreOffice and Apache Tika, which are not in this repository. Among them are files that Word, WordPad, TextEdit and LibreOffice wrote. All open, and all are written as they were when nothing is changed. A letter typed in was saved in 408 of the 415 that have words; the other 7 have their words in parts that are only shown. About twenty other kinds of change were tried on each file. Of 16 files, 143 changed copies were opened in LibreOffice and their words and number of pages compared with the original's: only the change was new. Their look was not compared. A footnote in a paragraph that stands in a frame does not show there, which is LibreOffice's limit.
 
 On Marc's Mac a file of 100 KB and 1,000 paragraphs opens in 0.2 s, where the reader that could not write took 0.01 s, and a change to it is written and checked in 0.3 s. One of 300 KB opens in 0.5 s.
 
-Not tested: opening a saved file in Word or WordPad; how a file looks to a person in the window; Windows and Linux.
+Not tested: opening a saved file in Word or WordPad; an `.rtf` file that came with a saved message; how a file looks to a person in the window; Windows and Linux.
 
 What is left is in #995.
