@@ -24,9 +24,9 @@
 
 (define (with-slide-words p slide place old new)
   (void (place-of p slide))
-  (in-turn p
-           (slide-tree-changed slide (lambda (root tree) (tree-with-element tree place (lambda (e) (and (member (local-name e) '("sp" "tc")) (with-words root e old new))))))
-           without-summary))
+  (in-turn-within p slide
+                  (slide-tree-changed slide (lambda (root tree) (tree-with-element tree place (lambda (e) (and (member (local-name e) '("sp" "tc")) (with-words root e old new))))))
+                  without-summary))
 
 (define (with-words root sp old new)
   (define body (first-named sp "txBody"))
@@ -50,7 +50,7 @@
   (cond
     [its
      (define notes (named-by slide its))
-     (in-turn p
+     (in-turn-within p notes
               (lambda (f)
                 (hash notes
                       (changed f notes
@@ -155,8 +155,7 @@
                                       (define-values (before after) (split-at (remq its entries) at))
                                       (define new (append before (list its) after))
                                       (listed-beside (with-entries root new) (id-of its) new at)))))
-              without-summary
-              (if (or (zero? from) (zero? at)) without-thumbnail (lambda (_f) (hash))))]))
+              without-summary)]))
 (define (entry-of f main entries slide)
   (define r (relationship-to f main slide))
   (or (findf (lambda (e) (equal? (x-attr e 'r:id) (and r (x-attr r 'Id)))) entries) (raise-user-error moved-on)))
@@ -287,7 +286,7 @@
 ;; ---- without a slide --------------------------------------------------------------------------------
 
 (define (without-slide p slide)
-  (define from (place-of p slide))
+  (void (place-of p slide))
   (in-turn p
            (lambda (f)
              (define main (presentation-name f))
@@ -301,8 +300,7 @@
                    (relations-name main) (changed f (relations-name main) (lambda (root) (without-elements root (lambda (k) (equal? (x-attr k 'Id) r:id)))))))
            (lambda (f) (without-links-to f slide))
            (without-what-only slide)
-           without-summary
-           (if (zero? from) without-thumbnail (lambda (_f) (hash)))))
+           without-summary))
 
 ;; Links on other slides that led to it. Its own notes point at it too, and go with it.
 (define (without-links-to f slide)

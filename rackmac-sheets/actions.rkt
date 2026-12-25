@@ -10,6 +10,10 @@
   [typed (-> sheet? area? string? maybe/c)]                         ; the same in each cell
   [cleared (-> sheet? area? maybe/c)]
   [with-look (-> sheet? area? looks/c change/c)]                    ; a workbook's
+  [cells-to-merge (-> sheet? area? change/c)]
+  [cells-to-unmerge (-> sheet? area? change/c)]
+  [rows-to-hide (-> sheet? area? change/c)]
+  [columns-to-hide (-> sheet? area? change/c)]
   [rows-inserted (-> sheet? area? boolean? change/c)]               ; as many as are selected, below or above
   [rows-deleted (-> sheet? area? maybe/c)]
   [columns-inserted (-> sheet? area? boolean? change/c)]            ; to the right or to the left
@@ -76,6 +80,14 @@
         (for*/list ([r (in-list (numbers row-number (area-top all) (area-bottom all)))] [c (in-list (numbers column-number (area-left all) (area-right all)))])
           (list (car r) (car c) (cdr r) (cdr c)))
         its))
+
+(define (ranges-in s proc from to) (ranges-of (for/list ([i (in-inclusive-range from to)]) (proc s i))))
+;; Also past the last cell that has something. The merged cells that a selection cuts, and the hidden ones in it, are the workbook's to look at.
+(define (corners s a) (list (row-number s (area-top a)) (column-number s (area-left a)) (row-number s (area-bottom a)) (column-number s (area-right a))))
+(define (cells-to-merge s a) (list 'merge (corners s a)))
+(define (cells-to-unmerge s a) (list 'unmerge (corners s a)))
+(define (rows-to-hide s a) (list 'hide-rows (ranges-in s row-number (area-top a) (area-bottom a))))
+(define (columns-to-hide s a) (list 'hide-columns (ranges-in s column-number (area-left a) (area-right a))))
 
 (define (filled s a way)
   (define its (within s a))

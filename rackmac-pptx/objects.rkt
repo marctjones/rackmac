@@ -106,35 +106,18 @@
   (void (place-of p slide))
   (define kind (kind-of bytes))
   (when (> (bytes-length bytes) most-picture) (raise-user-error "This picture is too large to be put on a slide."))
-  (define old-relations '())        ; the ids that the picture of before went by
-  (define old-parts '())
-  (define new
-    (in-turn p
-             (lambda (f)
-               (define its-layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
-               (define media (free-name f (resolve-target (presentation-name f) (string-append "media/image1." (car kind)))))
-               (define-values (relations id) (with-relationship f slide (string-append (type-base its-layout) "image") media))
-               (define parts
-                 ((slide-tree-changed slide
-                                      (lambda (root tree)
-                                        (tree-with-element tree place
-                                                           (lambda (e)
-                                                             (and (string=? (local-name e) "pic") (one-of e "blipFill")
-                                                                  (begin (set! old-relations (used-in (one-of (one-of e "blipFill") "blip")))
-                                                                         (with-blip root e id extent box)))))))
-                  f))
-               (hash-set* parts media bytes (relations-name slide) relations
-                          types-name (with-types f (list (cons media (if (equal? (content-type f media) (cdr kind)) #f (cdr kind)))))))
-             (lambda (f)
-               (define still (used-in (root-of f slide)))
-               (define gone (remove* still old-relations))
-               (define rs (filter (lambda (r) (member (x-attr r 'Id) gone)) (relationships f slide)))
-               (set! old-parts (for/list ([r (in-list rs)] #:unless (outside? r)) (named-by slide r)))
-               (if (null? rs) (hash) (hash (relations-name slide) (changed f (relations-name slide) (lambda (root) (without-elements root (lambda (k) (member (x-attr k 'Id) gone))))))))))
-  (apply in-turn new (map without-what-only (remove-duplicates old-parts))))
-;; The ids of the relationships that an element and all in it name.
-(define (used-in e)
-  (if e (append (for/list ([a (in-list (x-attrs e))] #:when (regexp-match? #rx"^r:" (symbol->string (car a)))) (cdr a)) (append-map used-in (x-elements e))) '()))
+  (in-turn-within p slide
+                  (lambda (f)
+                    (define its-layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
+                    (define media (free-name f (resolve-target (presentation-name f) (string-append "media/image1." (car kind)))))
+                    (define-values (relations id) (with-relationship f slide (string-append (type-base its-layout) "image") media))
+                    (define parts
+                      ((slide-tree-changed slide
+                                           (lambda (root tree)
+                                             (tree-with-element tree place (lambda (e) (and (string=? (local-name e) "pic") (one-of e "blipFill") (with-blip root e id extent box))))))
+                       f))
+                    (hash-set* parts media bytes (relations-name slide) relations
+                               types-name (with-types f (list (cons media (if (equal? (content-type f media) (cdr kind)) #f (cdr kind)))))))))
 
 ;; What was said of the old picture, how it was cut and coloured, and the words for who does not see it, go with it.
 (define (with-blip root e id extent box)

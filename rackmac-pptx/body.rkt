@@ -9,6 +9,13 @@
   [body-words (-> (or/c #f x?) string?)]                 ; of a txBody
   ;; The txBody with these words. It raises exn:fail:user where they cannot be put in.
   [body-with-words (-> x? string? x?)]
+  ;; Its paragraphs, each with the pieces of text in it and how many letters each has: 'other for one that is no text.
+  [body-pieces (-> (or/c #f x?) (listof (cons/c x? (listof (list/c x? exact-nonnegative-integer? (or/c 'text 'break 'field 'other))))))]
+  ;; The txBody with another look from one letter to another. letters: is given the rPr of each piece there, empty where it has none, and the place of its
+  ;; first letter; also the endParaRPr of a paragraph that is in the range as a whole. paragraph: the pPr of each paragraph that the range touches, and
+  ;; the paragraph's number. Each gives the new one.
+  [body-with-looks (->* (x? exact-nonnegative-integer? exact-nonnegative-integer?)
+                        (#:letters (or/c #f (-> x? exact-nonnegative-integer? x?)) #:paragraph (or/c #f (-> x? exact-nonnegative-integer? x?))) x?)]
   [new-body (-> symbol? (-> string? symbol?) x?)]        ; an empty one: its element's name, and what gives the names of drawing elements
   [drawing-names (-> x? (-> string? symbol?))]           ; by the prefix that a part's root gives them
   ;; Where everything is that a person can change on a slide: element -> its place, the steps down from the spTree. Shapes, pictures, lines, tables, charts
@@ -87,6 +94,53 @@
   (define-values (head tail) (split-at (map lines-element paragraphs) first-i))
   (define its (append head made (drop tail (add1 (- last-i first-i)))))
   (struct-copy x body [kids (append (filter (lambda (k) (not (and (x? k) (string=? (local-name k) "p")))) (x-kids body)) its)]))
+
+;; ---- looks ------------------------------------------------------------------------------------------
+
+(define (body-pieces body)
+  (for/list ([e (in-list (named body "p"))])
+    (cons e (for/list ([k (in-list (lines-pieces (lines-of e)))])
+              (list k (string-length (piece-words k)) (case (local-name k) [("r") 'text] [("br") 'break] [("fld") 'field] [else 'other]))))))
+
+(define (body-with-looks body from to #:letters [letters #f] #:paragraph [paragraph #f])
+  (define (named-so name) (drawing-name body name))
+  ;; its child of that name changed, or a new one, at the beginning
+  (define (with-first e name change)
+    (define old (first-named e name))
+    (struct-copy x e [kids (cons (change (or old (x (named-so name) '() '()))) (remq old (x-kids e)))]))
+  (define (relooked k at) (if (member (local-name k) '("r" "fld" "br")) (with-first k "rPr" (lambda (look) (letters look at))) k))
+  ;; one piece that begins there, as one, two or three
+  (define (cut k at)
+    (define s (piece-words k))
+    (define end (+ at (string-length s)))
+    (cond
+      [(if (= at end) (not (and (<= from at) (<= end to) (< from to))) (or (<= end from) (>= at to))) (list k)]
+      [(and (<= from at) (<= end to)) (list (relooked k at))]
+      [(string=? (local-name k) "r")
+       (define-values (a b) (values (max from at) (min to end)))
+       (define (part i j change) (if (< i j) (list (change (with-text k (substring s (- i at) (- j at))))) '()))
+       (append (part at a values) (part a b (lambda (r) (relooked r a))) (part b end values))]
+      ;; a field is one thing
+      [else (list (relooked k at))]))
+  (define-values (made _at _i)
+    (for/fold ([made '()] [start 0] [i 0]) ([e (in-list (named body "p"))])
+      (define l (lines-of e))
+      (define end (+ start (string-length (pieces-words (lines-pieces l)))))
+      (define touched? (and (<= from end) (if (< from to) (< start (if (= start end) (add1 to) to)) (<= start to))))
+      (define whole? (and (<= from start) (<= end to)))
+      (define its
+        (if letters
+            (for/fold ([ks '()] [at start] #:result (reverse ks)) ([k (in-list (lines-pieces l))]) (values (append (reverse (cut k at)) ks) (+ at (string-length (piece-words k)))))
+            (lines-pieces l)))
+      (define last-look
+        (if (and letters whole? (or (lines-end l) (= start end))) (letters (or (lines-end l) (x (named-so "endParaRPr") '() '())) start) (lines-end l)))
+      (define said (if (and paragraph touched?) (paragraph (or (lines-said l) (x (named-so "pPr") '() '())) i) (lines-said l)))
+      (values (cons (struct-copy x e [kids (filter values `(,said ,@its ,last-look))]) made) (add1 end) (add1 i))))
+  (define left (reverse made))
+  (struct-copy x body [kids (let on ([ks (x-kids body)] [left left])
+                              (cond [(null? ks) '()]
+                                    [(and (x? (car ks)) (string=? (local-name (car ks)) "p")) (cons (car left) (on (cdr ks) (cdr left)))]
+                                    [else (cons (car ks) (on (cdr ks) left))]))]))
 
 ;; The pieces before a place and those after it. A piece of text that it is in becomes two.
 (define (split-pieces ks at)
