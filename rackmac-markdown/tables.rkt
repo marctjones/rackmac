@@ -7,7 +7,7 @@
 ;; without its first word, a | b would be a row of one cell. When the number of columns changes every line is written again.
 ;;
 ;; For a table whose lines have nothing before them: not one in a list or a quote.
-(require racket/contract/base racket/list racket/string "ast.rkt" "inlines.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
+(require racket/contract/base racket/list racket/match racket/string "ast.rkt" "inlines.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
 
 (define grid/c (non-empty-listof (non-empty-listof string?)))
 (define alignment/c (or/c 'left 'center 'right #f))
@@ -15,7 +15,7 @@
  (contract-out
   [table-grid (-> table? grid/c)]              ; the head first
   ;; The edits in the document's text, which can be parsed again to that grid, but for blanks at the ends of a cell and line breaks, which a cell cannot
-  ;; have. Every row has the same number of cells. alignments: when the columns change; without them a new last column has none.
+  ;; have. Every row has the same number of cells. alignments: those of the new grid; without them they stay, and a new last column has none.
   [table-grid-edits (->* (document? table? grid/c) (#:alignments (or/c #f (listof alignment/c))) (listof edit?))]
   [new-table (->* (grid/c) ((listof alignment/c) #:line-break string?) string?)]      ; its lines, without a break after the last
   [cell-words-inlines (-> string? exact-nonnegative-integer? (listof inline?))]
@@ -89,6 +89,9 @@
        (define kept (min (length gone) (length come)))
        (append
         (edit-row (first all-cells) (first old) (first grid) (first lines))
+        (if (and alignments (not (equal? alignments (table-alignments t))))
+            (list (edit (past-blanks text (car (first rows)) (cdr (first rows))) (cdr (first rows)) (delimiter-line alignments)))
+            '())
         (for/list ([i (in-range before (+ before kept))])
           (edit-row (list-ref all-cells (add1 i)) (list-ref old (add1 i)) (list-ref grid (add1 i)) (list-ref rows (add1 i))))
         (for/list ([i (in-range (+ before kept) (+ before (length gone)))])
@@ -97,8 +100,16 @@
           (if (null? new) '() (edit at at (string-append* (map (lambda (r) (string-append break (row-line r))) new))))))]
       [else
        (define its (or alignments (for/list ([_ (in-list (first grid))] [i (in-naturals)]) (and (< i columns) (list-ref (table-alignments t) i)))))
-       (list (edit (car (first lines)) (cdr (last lines)) (new-table grid its #:line-break break)))]))
+       (list (narrowed text (edit (car (first lines)) (cdr (last lines)) (new-table grid its #:line-break break))))]))
   (normalize-edits text (sort (flatten edits) < #:key edit-start)))
+
+;; Without what is the same at both ends, so that what stands for the table in a view of it stays there.
+(define (narrowed text e)
+  (match-define (edit from to new) e)
+  (define most (min (- to from) (string-length new)))
+  (define front (or (for/first ([i (in-range most)] #:unless (char=? (string-ref text (+ from i)) (string-ref new i))) i) most))
+  (define back (or (for/first ([i (in-range (- most front))] #:unless (char=? (string-ref text (- to i 1)) (string-ref new (- (string-length new) i 1)))) i) (- most front)))
+  (edit (+ from front) (- to back) (substring new front (- (string-length new) back))))
 
 ;; Only what is another between what is the same at both ends, so that typing is an insertion.
 (define (edit-cell text c new)
@@ -106,6 +117,7 @@
   (define old (substring text from to))
   (define (blank-at? i) (memv (string-ref text i) '(#\space #\tab)))
   (cond
+    [(and (= from to) (blank-at? (- from 1)) (blank-at? (- from 2))) (edit (sub1 from) (sub1 from) new)]      ; one of the two blanks stays on each side
     [(= from to) (edit from from (string-append (if (blank-at? (sub1 from)) "" " ") new (if (blank-at? from) "" " ")))]
     [else
      (define end? (and (regexp-match? #rx"\\\\$" new) (not (blank-at? to))))     ; a \ right before the pipe would make it one of the cell's

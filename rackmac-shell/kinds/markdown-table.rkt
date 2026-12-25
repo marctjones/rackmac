@@ -15,7 +15,7 @@
          "../../rally/rally/editor.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "../commands.rkt" read-only-document?) "../inside.rkt" "../link-layer.rkt" "../look.rkt" "../workspace.rkt")
+         (only-in "../commands.rkt" read-only-document?) "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]
@@ -134,14 +134,19 @@
   (define lines
     (signal-map (lambda (w)
                   (define record (view-record w view))
-                  (define range (and record (range-in el record)))
+                  (define range (and record (not (memq 'markdown-source (view-state-modes (view-of w view)))) (range-in el record)))
                   (and range (cons (read-only-document? record) (rope-ref-string (document-text (document-record-value record)) (car range) (cdr range)))))
                 workspace-signal #:equal? equal?))
   (define look (text-look-in view))
   (unless (its el 'inner) (make-inner! el look (signal-map (lambda (now) (and now (car now))) lines)))
-  (define (again! _) (when (and (signal-peek lines) (not (its el 'typing?))) (show-lines! el (cdr (signal-peek lines)))))
+  (define (again! _)
+    (cond [(its el 'typing?) (void)]
+          [(signal-peek lines) (show-lines! el (cdr (signal-peek lines)))]
+          [else (call-soon (lambda () (unless (signal-peek lines) (give-back! el))))]))
   (again! #f)
-  (define stops (list (signal-observe! lines again!) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
+  (define selection (signal-map (lambda (w) (let ([v (view-of w view)]) (and v (view-state-selection v)))) workspace-signal #:equal? equal?))
+  (call-soon (lambda () (take-selection! el)))
+  (define stops (list (signal-observe! lines again!) (signal-observe! selection (lambda (_) (unless (its el 'typing?) (take-selection! el)))) (signal-observe! look (lambda (_) (measure-columns! el) (invalidate! el '(measure))))))
   (lambda () (for ([stop (in-list stops)]) (stop))))
 
 (define (make-inner! el look read-only?)
@@ -149,7 +154,7 @@
   (define marks (signal-map (lambda (s) (marks-of el s)) state))
   (put! el 'state state)
   (define inner
-    (text-view state #:name "Table" #:read-only? read-only? #:keymap (keymap-for el) #:decorations marks #:font (signal-map text-look-font look) #:line-spacing (signal-map text-look-line-spacing look)
+    (text-view state #:name "Table" #:read-only? read-only? #:context-menu (lambda () (context-menu-for (its el 'view))) #:keymap (keymap-for el) #:decorations marks #:font (signal-map text-look-font look) #:line-spacing (signal-map text-look-line-spacing look)
                #:on-change (lambda (after _edit) (typed! el after))
                #:on-selection (lambda (_from _to) (selected! el))))
   (put! el 'inner inner)
@@ -181,7 +186,10 @@
       (put! el 'alignments alignments)
       (put! el 'widths (widths-for el grid))
       (signal-set! (its el 'state) (state-of grid alignments (its el 'widths)))
-      (invalidate! el '(measure)))))
+      (invalidate! el '(measure))
+      (when (focused? el)            ; the caret goes back to its place in the new cells
+        (put! el 'mirrored #f)
+        (call-soon (lambda () (take-selection! el)))))))
 (define (widths-for el grid)
   (define scale (or (text-style-size (text-look-font (signal-peek (text-look-in (its el 'view))))) 1))
   (column-widths grid (look-ref (element-look el) 'font) scale))
@@ -249,7 +257,30 @@
          (define-values (r n) (if c (values (text-table-cell-row c) (text-table-cell-column c)) (values 0 0)))
          (define there? (and c (< r (length grid)) (< n (length (first grid)))))
          (+ (car range) (if there? (table-place->position (source-table now) r n (min (max 0 (- p (text-table-cell-from c))) (string-length (list-ref (list-ref grid r) n)))) 0)))
-       (select-inside! (its el 'view) (selection-single (place (sel-range-from main)) (place (sel-range-to main))))])))
+       (define its-place (selection-single (place (sel-range-from main)) (place (sel-range-to main))))
+       (put! el 'mirrored its-place)
+       (select-inside! (its el 'view) its-place)])))
+
+;; The other way: what a command, Find or Undo selected in the note's text, when it is in a cell, is selected there. The keyboard comes too when the note has it.
+(define (take-selection! el)
+  (define record (record-now el))
+  (define selection (and record (view-of (signal-peek workspace-signal) (its el 'view)) (view-state-selection (view-of (signal-peek workspace-signal) (its el 'view)))))
+  (define range (and record (range-in el record)))
+  (define now (its el 'source))
+  (define inner (its el 'inner))
+  (define t (and inner (table-of (signal-peek (its el 'state)))))
+  (when (and selection range now t (not (equal? selection (its el 'mirrored))))
+    (define main (selection-main selection))
+    (define (there p)
+      (define place (and (< (car range) p) (<= p (cdr range)) (table-position->place (source-table now) (- p (car range)))))
+      (and place
+           (< (first place) (length (text-table-rows t)))
+           (let ([c (text-table-cell-ref t (first place) (second place))]) (min (text-table-cell-to c) (+ (text-table-cell-from c) (third place))))))
+    (define-values (from to) (values (there (sel-range-from main)) (there (sel-range-to main))))
+    (when (and from to)
+      (define root (element-root-of el))
+      (when (and root (eq? (root-focused root) (outer el))) (focus! inner))
+      (text-view-select! inner from to))))
 
 ;; The keyboard goes to the text around, before the table or on the line after it, which is made where there is none.
 (define (leave! el side)
@@ -271,6 +302,15 @@
            [else (run! (its el 'view) 'edit-text #:source 'key (list (list end end "\n\n"))) (+ end 2)])]))
     (focus! text)
     (text-view-select! text place place)))
+
+;; The table is gone, or shows as its characters: the keyboard is at the selection in the text again.
+(define (give-back! el)
+  (define text (and (focused? el) (outer el)))
+  (define now (view-of (signal-peek workspace-signal) (its el 'view)))       ; #f: it is closed
+  (when (and text now)
+    (define main (selection-main (or (view-state-selection now) (selection-cursor 0))))
+    (focus! text)
+    (text-view-select! text (sel-range-from main) (sel-range-to main))))
 
 ;; Rally's keys, but that Undo, Bold and Italic are the note's commands, Return goes to the cell below, and an arrow or Escape leaves the table.
 (define (keymap-for el)
