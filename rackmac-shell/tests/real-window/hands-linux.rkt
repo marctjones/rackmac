@@ -33,7 +33,7 @@
 
 (define names (hasheq 'enter "Return" 'escape "Escape" 'tab "Tab" 'backspace "BackSpace" 'left "Left" 'right "Right" 'up "Up" 'down "Down" 'home "Home" 'end "End" 'f6 "F6"))
 (define signs (hash "." "period" "," "comma" "=" "equal" "-" "minus" "/" "slash" " " "space"))
-(define mod-names (hasheq 'command "ctrl" 'shift "shift" 'alt "alt"))
+(define mod-names (hasheq 'command "ctrl" 'control "ctrl" 'shift "shift" 'alt "alt"))
 (define (key-of k) (if (symbol? k) (hash-ref names k) (hash-ref signs k k)))
 (define (press k mods) (x! "key" (string-join (append (map (lambda (m) (hash-ref mod-names m)) mods) (list (key-of k))) "+")))
 ;; A letter that the keyboard lacks is put on a spare key first, and a program that looks late finds the next one there: each has the key to itself.

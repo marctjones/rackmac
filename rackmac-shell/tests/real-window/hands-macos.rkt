@@ -12,7 +12,7 @@
 (define (application) (tell (objc_lookUpClass "NSApplication") sharedApplication))
 (define (post! e) (tellv (application) postEvent: e atStart: #:type _BOOL #f))
 (define (now) (/ (current-inexact-monotonic-milliseconds) 1000.0))
-(define (flags mods) (for/sum ([m (in-list mods)]) (arithmetic-shift 1 (case m [(shift) 17] [(alt) 19] [else 20]))))
+(define (flags mods) (for/sum ([m (in-list mods)]) (arithmetic-shift 1 (case m [(shift) 17] [(control) 18] [(alt) 19] [else 20]))))
 
 ;; the keys of a US keyboard, by their places on it
 (define codes

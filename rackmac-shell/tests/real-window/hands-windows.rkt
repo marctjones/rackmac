@@ -20,7 +20,7 @@
 (define (mouse-input flags [data 0]) (send! (bytes-append (u 0 4) (u 0 4) (u 0 4) (u 0 4) (u data 4) (u flags 4))))
 
 (define names (hasheq 'enter 13 'escape 27 'tab 9 'backspace 8 'left #x25 'up #x26 'right #x27 'down #x28 'home #x24 'end #x23 'f6 #x75))
-(define mod-keys (hasheq 'command #x11 'shift #x10 'alt #x12))
+(define mod-keys (hasheq 'command #x11 'control #x11 'shift #x10 'alt #x12))
 (define (vk! vk way)
   (key-input vk (MapVirtualKeyW vk 0) (bitwise-ior (if (<= #x23 vk #x28) extended 0) (if (eq? way 'up) up 0))))
 (define (with-mods mods thunk)
