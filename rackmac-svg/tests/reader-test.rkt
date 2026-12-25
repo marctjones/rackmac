@@ -101,6 +101,8 @@
   (check-equal? (box-of (only "<rect transform='translate(10 20) scale(2)' width='5' height='5'/>")) '(10.0 20.0 20.0 30.0))
   (check-equal? (box-of (only "<rect transform='rotate(90 10 10)' x='10' y='10' width='20' height='5'/>")) '(5.0 10.0 10.0 30.0))
   (check-equal? (box-of (only "<defs><rect id='r' width='5' height='5'/></defs><use xlink:href='#r' x='7'/>")) '(7.0 0.0 12.0 5.0))
+  (check-equal? (box-of (only "<defs><rect id='r' width='5' height='5'/></defs><g xmlns:q='http://www.w3.org/1999/xlink'><use q:href='#r' x='7'/></g>")) '(7.0 0.0 12.0 5.0) "under another prefix")
+  (check-equal? (ops "<defs><rect id='r' width='5' height='5'/></defs><use q:href='#r' x='7'/>") '() "a prefix that is something else")
   (define symbol (only "<symbol id='s' viewBox='0 0 10 10'><rect width='10' height='10'/></symbol><use href='#s' x='10' y='10' width='40' height='40'/>"))
   (check-equal? (group-clip symbol) '(10.0 10.0 50.0 50.0))
   (check-equal? (box-of (first (group-ops symbol))) '(10.0 10.0 50.0 50.0))
