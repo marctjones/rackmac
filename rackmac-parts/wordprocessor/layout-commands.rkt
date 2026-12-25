@@ -15,6 +15,8 @@
   (add! 'wordprocessor-section-break-here "Section Break on Sa&me Page" "What comes after the caret is a section of its own, and goes on without a new page." (section-break 'continuous) 10 30)
   (add! 'wordprocessor-remove-section-break "&Remove Section Break" "Takes out the section break that ends the paragraph here, or else the one before it. The pages stay as they were before the break."
         remove-section-break! 10 40 #:applies several?)
+  (add! 'wordprocessor-insert-picture "Insert Pict&ure…" "Puts a picture from a file at the caret. One that is larger than the page has room for is made smaller." insert-picture! 15 10
+        #:arguments (list (make-argument 'file file-to-read-type #:prompt "Picture")))
   (add! 'wordprocessor-paper "Paper Si&ze…" "Sets the paper that the document is for." paper! 20 10 #:arguments (list (make-argument 'paper paper-type #:prompt "Paper size")))
   (add! 'wordprocessor-margins "Mar&gins…" "Sets how much room there is round the text." margins! 20 20
         #:arguments (list (make-argument 'margins string-type #:prompt "Margins: top, bottom, left, right" #:default (lambda (ctx) (margins-said (page-here ctx))))))
@@ -139,6 +141,10 @@
   (when (and (eq? type 'first) (not (word-section-first-page? (section-here ctx))))
     (error "The first page of this section has the same header and footer as the others. Different First Page changes that."))
   (remake! ctx (if (eq? kind 'header) "Header" "Footer") (lambda (bytes) (story-changed bytes n kind type words))))
+(define (insert-picture! ctx file)
+  (define at (place-for ctx))
+  (define picture (file-read file))
+  (remake! ctx "Picture" (lambda (bytes) (picture-added bytes at picture "" (tracked ctx)))))
 (define (picture! ctx file)
   (untracked! ctx)
   (define n (number-here ctx))
