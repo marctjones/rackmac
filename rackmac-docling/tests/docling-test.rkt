@@ -93,9 +93,17 @@
   (define t (open-text flat))
   (define new (check-saved flat (type t (place t "words.") "good ")))
   (check-equal? (field new "texts" 1 "text") "First good words.")
-  (check-equal? (field new "texts" 1 "orig") "First good words.")
-  (check-equal? (jinteger (second (field new "texts" 1 "prov" 0 "charspan"))) 17)
-  (check-equal? (length (filter values (for/list ([a (in-list (regexp-split #rx#"\n" flat))] [b (in-list (regexp-split #rx#"\n" new))]) (not (equal? a b))))) 3))
+  ;; "orig" is the text as Docling found it, and "charspan" counts its letters
+  (check-equal? (field new "texts" 1 "orig") (field flat "texts" 1 "orig"))
+  (check-equal? (field new "texts" 1 "prov") (field flat "texts" 1 "prov"))
+  (check-equal? (length (filter values (for/list ([a (in-list (regexp-split #rx#"\n" flat))] [b (in-list (regexp-split #rx#"\n" new))]) (not (equal? a b))))) 1))
+(test "a heading that has paragraphs in it can be emptied, and typed in again"
+  (define b (doc #:body (list (T 0)) #:texts (list (text "Head" #:label "section_header" "level" 1 "children" (list (T 1))) (text "Below."))))
+  (define t (open-text b))
+  (define empty (check-saved b (erase t 0 4)))
+  (check-equal? (car (docling->text empty)) "\nBelow.\n")
+  (define again (check-saved empty (type (open-text empty) 0 "New")))
+  (check-equal? (car (docling->text again)) "New\nBelow.\n"))
 (test "Enter at the end, in the middle and at the start"
   (define t (open-text flat))
   (define at-end (check-saved flat (type t (line-end t 0) "\nNew")))
