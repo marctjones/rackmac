@@ -9,6 +9,8 @@
   [style-of (-> node? style/c hash? (listof vector?) style/c)]       ; the style round it, the file's rules, what it is in
   ;; What the file's rules say of it: a property's name -> #t, or 'must for what is !important.
   [ruled-by (-> node? hash? (listof vector?) hash?)]
+  [handed-on (listof symbol?)]                                               ; the properties that an element has from what it is in
+  [in-styles (listof symbol?)]                                               ; what an attribute cannot say
   [style-ref (->* (style/c symbol?) (any/c) any/c)]
   [style-size (-> style/c flonum?)]                                           ; of its words, in units
   [style-color (-> style/c symbol? (or/c #f rgba/c))]                         ; currentColor too
@@ -21,7 +23,6 @@
 (define its-own '(opacity display clip-path mask filter transform stop-color stop-opacity overflow mix-blend-mode isolation text-decoration-line transform-origin transform-box mask-type
                           flood-color flood-opacity background-color background
                           dominant-baseline alignment-baseline baseline-shift vector-effect))
-;; What an attribute cannot say.
 (define in-styles '(mix-blend-mode isolation marker font background background-color space text-align))
 (define known (for/hasheq ([p (in-list (append (remq* (quote (as-clip context-fill context-stroke)) handed-on) its-own))]) (values p #t)))
 (define style/c (hash/c symbol? string? #:immutable #t #:flat? #t))
