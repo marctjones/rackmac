@@ -14,7 +14,7 @@ _On 2026-12-25 every format here but PDF opens on `develop`. The last column say
 | 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables was there. CSV put the grid in place that Excel needs | Built, to read and edit ([SHEETS.md](SHEETS.md)) |
 | 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and .docx files need them anyway | Built, with crop, turn and resize ([PICTURES.md](PICTURES.md)) |
 | 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well | Built, to read and edit ([SLIDES.md](SLIDES.md)) |
-| 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Reading has begun (#224): the sandbox is out since Rally 0.19 (rally #414) |
+| 4 | **PDF** | Probably what office workers open most, but its reader has to run in the sandbox | Being built (#224, [PDF.md](PDF.md)), with Excise as the reader (entry 34) |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing | Excel and PowerPoint built; PDF after its reader |
 | – | **Word, fuller** | After the other common formats. It does not wait for PDF (the plan) | Showing .docx in pages is being built (#981) |
 | 5 | **Rarer, to read:** saved mail, RTF and HTML files, OpenDocument, old Office files, Apple's | Few files each | Built, sooner than the order asks. OpenDocument texts can be edited too, and editing RTF is being built |
@@ -37,7 +37,8 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 - *Read well:* sharp pages at any zoom, quick scrolling in long files, Find, selecting and copying text, links, the outline, going to a page, printing.
 - *Edit:* highlight, a note, filling in a form, and taking out, turning or joining pages.
 - *Left out:* changing a PDF's text, redaction, certificates for signing, reading scans (OCR).
-- *Needs:* PDFium, built for the three systems, in a sandboxed process (rally #414). **PDFium is approved for drawing only** (2026-12-20). Editing through it needs Marc's word when that step comes, and a check: its public functions for annotations are partly marked experimental, and whether they cover highlights and forms was not confirmed.
+- *Needs:* a program made from Excise that draws pages and answers over its pipes, in a sandboxed process (rally #414), built for the three systems. Marc chose Excise in place of PDFium on 2026-12-25
+  ([DECISIONS.md](DECISIONS.md), entry 34); the messages are in [PDF.md](PDF.md). Whether editing goes through it too is asked when that step comes (#961).
 - *Have:* writing PDF. Reading has begun (#224).
 
 **Pictures.** #746, the light edits of #747.
