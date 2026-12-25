@@ -5,6 +5,9 @@
 (provide start)
 
 (define (start _grants)
+  (register! 'setting 'find.patterns (make-setting-spec 'find.patterns boolean? #f #:doc "Whether Find can look for a pattern (a regular expression)." #:scopes '(everywhere)))
+  (register! 'settings-item 'find.patterns
+             (settings-item "Patterns in Find" "Find gets a box for patterns, also called regular expressions, such as \\d+ for any number." "Text" 40 'switch))
   (provide-service! 'editor (lambda (p) (element-view "Document" (lambda () (editor p)))))
   (add-command! 'find-in-text "&Find and Replace\u2026" "Looks for words in the text, and replaces them." "Mod+F" finder-show!)
   (add-command! 'find-next "Find &Next" "Goes to the next place with what was looked for." "Mod+G" finder-next!)
@@ -14,7 +17,8 @@
 (define (add-command! name title help chord its-procedure)
   (define (run ctx)
     (define view (context-view ctx))
-    (call-soon (lambda () (let ([f (hash-ref finders view #f)]) (when f ((its-procedure f)))))))
+    (define patterns? (context-setting ctx 'find.patterns))
+    (call-soon (lambda () (let ([f (hash-ref finders view #f)]) (when f ((finder-offer-patterns! f) patterns?) ((its-procedure f)))))))
   (register! 'command name (make-command name run #:title title #:help help))
   (register! 'key-binding (key-chord chord) (invocation-template name '())))
 
@@ -71,7 +75,7 @@
 ;; ---- Find -------------------------------------------------------------------------------------------
 
 ;; Of a view that is in the window: its bar, and what the three commands do there.
-(struct finder (bar show! next! previous!))
+(struct finder (bar offer-patterns! show! next! previous!))
 (define finders (hash))   ; the view's name -> its finder; only the window's thread changes it
 
 (define longest-taken 200)   ; characters of a selection that Find starts with
@@ -79,7 +83,8 @@
 (define (make-finder p view finding? search)
   (define query (signal ""))
   (define replacement (signal ""))
-  (define case? (signal #f))
+  (define-values (case? whole? pattern?) (values (signal #f) (signal #f) (signal #f)))
+  (define patterns? (signal #f))   ; whether the box for them is there
   (define said (signal ""))        ; what came of the last thing done
   (define searching? (signal-map (lambda (q) (not (string=? q ""))) query))
   (define (text-now) (editor-state-text (signal-peek (pane-text p))))
@@ -87,14 +92,23 @@
   (define (look-for! q)
     (with-transaction
       (signal-set! query q)
-      (signal-set! search (text-search q #:case? (signal-peek case?)))
+      (signal-set! search (text-search q #:case? (signal-peek case?) #:whole-word? (signal-peek whole?) #:regexp? (signal-peek pattern?)))
       (signal-set! said "")))
+
+  (define (set-option! option on?)
+    (signal-set! option on?)
+    (look-for! (signal-peek query)))
+  (define (offer-patterns! on?)
+    (unless (eq? on? (signal-peek patterns?))
+      (signal-set! patterns? on?)
+      (unless on? (set-option! pattern? #f))))
+  (define (nothing-found) (if (search-error (signal-peek search)) "This pattern is not finished, or has a mistake" "No match"))
 
   (define (go-to! match)
     (define s (signal-peek search))
     (define all (text-now))
     (signal-set! said (cond [match (format "~a of ~a" (search-count s all #:to (cdr match)) (search-count s all))]
-                            [(signal-peek searching?) "No match"]
+                            [(signal-peek searching?) (nothing-found)]
                             [else ""]))
     (when match (text-view-select! view (car match) (cdr match))))
   (define (next-from! place) (go-to! (search-next (signal-peek search) (text-now) place)))
@@ -119,7 +133,11 @@
   (define (replace-all!)
     (define changes (search-replacements (signal-peek search) (text-now) (signal-peek replacement)))
     (when (pair? changes) ((pane-replace! p) changes))
-    (signal-set! said (if (null? changes) "No match" (format "~a replaced" (length changes)))))
+    (signal-set! said (if (null? changes) (nothing-found) (format "~a replaced" (length changes)))))
+
+  (define (list-all!)
+    (define places (search-matches (signal-peek search) (text-now)))
+    (if (null? places) (signal-set! said (nothing-found)) ((pane-list! p) (signal-peek query) places)))
 
   (define (show!)
     (define at (chosen))
@@ -144,14 +162,19 @@
             ;; rows that go on below, since a pane may be narrow
             (wrap-row #:gap 6
                       field
-                      (button "Previous" #:enabled? searching? #:action previous!)
-                      (button "Next" #:enabled? searching? #:action next!)
+                      (icon-button 'chevron-up #:name "Previous" #:enabled? searching? #:action previous!)
+                      (icon-button 'chevron-down #:name "Next" #:enabled? searching? #:action next!)
                       (checkbox "Match case" #:checked? case?
-                                #:on-change (lambda (on?) (signal-set! case? on?) (look-for! (signal-peek query))))
+                                #:on-change (lambda (on?) (set-option! case? on?)))
+                      (checkbox "Whole words" #:checked? whole? #:on-change (lambda (on?) (set-option! whole? on?)))
+                      (checkbox "Pattern" #:checked? pattern? #:visible? patterns? #:on-change (lambda (on?) (set-option! pattern? on?))
+                                #:tooltip "\\d+ is any number, ^To: a line that starts with To:, and (cat|dog) either word. In the replacement, \\1 is what the first ( ) found.")
+                      (button "List All" #:enabled? searching? #:action list-all!)
                       (text said #:live 'polite)
                       (icon-button 'dismiss #:name "Close Find" #:action hide!))
             (wrap-row #:gap 6 #:visible? (signal-map not (pane-read-only? p))
                       with-field
                       (button "Replace" #:enabled? searching? #:action replace!)
-                      (button "Replace All" #:enabled? searching? #:action replace-all!))))
-  (finder bar show! next! previous!))
+                      ;; short, so that the bar fits a small window
+                      (button "All" #:name "Replace All" #:tooltip "Replace All" #:enabled? searching? #:action replace-all!))))
+  (finder bar offer-patterns! show! next! previous!))

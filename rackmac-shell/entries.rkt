@@ -49,7 +49,7 @@
   [derived-when (-> derived? (or/c #f symbol?))]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
-     [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
+     [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [list! (-> string? (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)) any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
      [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
@@ -192,11 +192,12 @@
 ;;
 ;; view: its name, which a command finds as context-view. The next seven are signals: text, an editor state without a history; selection, or #f;
 ;; decorations, a list; font; wrap?; line-spacing; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
-;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
+;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. list!: what was looked for, and the places
+;; that have it, to be listed in a panel. selected!: a selection.
 ;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
 ;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
-(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach! key-did!))
+(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! list! selected! scrolled! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy

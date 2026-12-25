@@ -541,6 +541,18 @@ Rally's sandbox is out since 0.19 (rally #414), so PDF no longer waits.
 **Where.** The owner's "1. yes, 2. yes" in the project thread on this plan, 2026-12-25, 14:34 UTC, to the two questions of 2026-12-24 there. The second asked whether it is fine that PDF waits or whether the
 sandbox should come earlier; the yes is read as fine.
 
+## 35. Git gets a panel; a terminal and files over SSH stay out; patterns in Find are turned on by who wants them (2026-12-25)
+
+**Decision.** Of what Emacs has built in ([EVERYDAY-TOOLS-PLAN.md](EVERYDAY-TOOLS-PLAN.md)): a panel for Git comes, in Developer Tools, off by default and built last. There is no terminal inside Rackmac
+and no opening of files over SSH, not as extensions of ours either. Run, a panel with what a script says, and Open in Terminal stay in the plan. Find offers regular expressions only to who turns them on in Settings.
+
+**Reason.** The owner gave none. What was put to them: each system has a good terminal, and what is typed in one runs with the person's full rights, outside the walls round parts; office files come through synced
+folders and network drives, and saving over a connection that breaks can damage a file.
+
+**Replaces or amends.** Nothing. The plan's twelve pieces are being built from the first on.
+
+**Where.** The owner's messages in the project chat, 2026-12-25: "1. yes, 2. yes, 3. yes, 4. yes, 5., yes" at 14:36 UTC, and "leave both out" at 14:37 on the terminal and SSH, which the first answer had left unclear.
+
 ## Carried over from the deleted documents
 
 Owner decisions that the deleted files recorded and that outlive them. Found by searching those files for decisions
