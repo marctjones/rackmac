@@ -1,0 +1,30 @@
+#+begin_src python :results output :var x=1
+print("hi")
+
+#+end_src
+#+BEGIN_EXAMPLE
+some *text*
+,* escaped
+#+END_EXAMPLE
+
+#+begin_quote
+Quoted /words/.
+
+Second.
+#+end_quote
+#+begin_center
+Middle
+#+end_center
+#+begin_verse
+ Up the *hill*
+   and down
+#+end_verse
+#+begin_comment
+hidden
+#+end_comment
+#+begin_export html
+<b>x</b>
+#+end_export
+#+begin_warning
+Look *out*.
+#+end_warning

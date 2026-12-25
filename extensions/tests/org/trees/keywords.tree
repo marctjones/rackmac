@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 186 0 186 0 nil (section 0 186 0 186 0 nil (keyword 0 21 nil nil 0 ("TITLE" "The /title/")) (keyword 21 40 nil nil 0 ("AUTHOR" "Somebody")) (keyword 40 65 nil nil 0 ("OPTIONS" "toc:nil num:3")) (keyword 65 74 nil nil 0 ("EMPTY" "")) (paragraph 74 101 74 101 0 nil) (babel-call 101 121 nil nil 0 nil) (babel-call 121 159 nil nil 0 nil) (keyword 159 177 nil nil 0 ("INDENTED" "yes")) (keyword 177 186 nil nil 0 ("A:B" "c"))))

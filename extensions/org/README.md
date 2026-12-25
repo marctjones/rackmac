@@ -1,0 +1,18 @@
+# Org files in Rackmac
+
+An extension that opens and edits `.org` files. It is a part from outside: it uses only what any part can use, and Rackmac does not load it by itself. The design is in [docs/ORG-EXTENSION-DESIGN.md](../../docs/ORG-EXTENSION-DESIGN.md), what is
+done and what is left in [issue 1023](https://github.com/marctjones/rackmac/issues/1023). It is under the MIT licence, as Rackmac is.
+
+**To use it**, copy this folder into your folder of own parts, which the Parts window opens, and allow it there.
+
+**What it does now:** headings, lists, tables, blocks and marks show as in a note; the outline; links to the web, to files and to places in the file. The marks of a word or a link show while the caret is at it. Opening a file, clicking in it and editing it run and fetch nothing.
+
+| File | What it is |
+|---|---|
+| `parser.rkt` | Reads Org text, and after an edit only what the edit touched. Knows nothing of Rackmac |
+| `edits.rkt` | What each command changes, as a list of replacements. Knows nothing of Rackmac |
+| `looks.rkt`, `links.rkt` | How a file shows, and where a link leads |
+| `main.rkt` | Registers all of it |
+| `EMACS.md` | What was learned by watching Emacs, and how |
+
+**Tests** are in `extensions/tests/org/`, for `raco test`. They open no window and need no Emacs: what Emacs answered is kept in `trees/`. `run.sh trees` asks an installed Emacs again.

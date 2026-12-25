@@ -1,0 +1,2 @@
+call_square(4) call_f[:x](1)[:results raw] src_sh{echo hi} src_python[:x y]{1 + 1} src_{x}
+xcall_f(1) call_f src_sh{open call_f() (src_c{x{y}z})
