@@ -114,12 +114,13 @@
    (lambda (late? _finish! turn? root depth)
      (define (not-ended e)
        (cond [(sync/timeout 0 (run-stopped-evt)) (raise-refused "~a was stopped by the person" (owner-id o))]
-             [(late?) (ended-early o subject 'late ms)]
+             [(late?) (ended-early o subject 'late clock)]
              [(sync/timeout 0 (semaphore-peek-evt (owner-ended o))) (raise-refused "~a was ended" (owner-id o))]
-             [(owner-ended? o) (ended-early o subject 'memory ms)]
+             [(owner-ended? o) (ended-early o subject 'memory clock)]
              [(exn:fail:kernel? e) (raise e)]   ; a refusal, or another owner's failure, which was reported
              [else (raise (failure o subject (message-of e) e))]))
      (define (work)
+       (when clock (clock-go-on! clock))
        (parameterize ([current-visit (visit caller (current-thread) clock turn? root depth)])
          (carry thunk)))
      (with-handlers ([(lambda (e) (not (exn:break? e))) not-ended])
@@ -212,10 +213,11 @@
   (define v (visit-now))
   (define outer (and v (visit-clock v)))
   (define clock (make-clock ms))
-  (define call (window-call (current-thread) clock (- ms (max ms stuck-ms)) (make-semaphore 1) (make-semaphore 0)))
+  (clock-go-on! clock)
+  (define call (window-call (current-thread) clock (max ms stuck-ms) (make-semaphore 1) (make-semaphore 0)))
   (define here (visit caller (current-thread) clock (on-loop?) (if v (visit-root v) (current-thread))
                       (if v (add1 (visit-depth v)) 1)))
-  (define (used) (inexact->exact (round (- ms (clock-left clock)))))
+  (define (used) (inexact->exact (round (clock-passed clock))))
   (define (failed e)
     (cond [(exn:break? e)
            (define x (failure o subject (format "was ended after ~a ms, since it held the window" (used)) #f))
@@ -251,9 +253,9 @@
 ;; call that raises. One that catches the break and goes on is sent another at the next look. A foreign call that does not return is not ended.
 (define stuck-ms 2000)
 (define watch-ms 250)
-;; least: what its clock has left when it is stuck. own-code: a semaphore with a post while the part's own code runs. The watcher holds
+;; longest: how much may have passed on its clock before it is stuck. own-code: a semaphore with a post while the part's own code runs. The watcher holds
 ;; it to send a break, and the call takes it to leave that code, so that none is sent to what runs next. broken: posted before a break is sent.
-(struct window-call (thread clock least own-code broken) #:authentic)
+(struct window-call (thread clock longest own-code broken) #:authentic)
 (define current-window-call (make-parameter #f))
 (define (window-call-now) (let ([c (current-window-call)]) (and c (eq? (window-call-thread c) (current-thread)) c)))   ; a thread inherits the parameter
 (define (sent-break? c) (and (sync/timeout 0 (semaphore-peek-evt (window-call-broken c))) #t))
@@ -292,7 +294,7 @@
     (define calls (unbox watched))
     (for ([c (in-list calls)] #:when (semaphore-try-wait? (window-call-own-code c)))
       (define clock (window-call-clock c))
-      (when (and (clock-running? clock) (<= (clock-left clock) (window-call-least c)))
+      (when (and (clock-running? clock) (>= (clock-passed clock) (window-call-longest c)))
         (semaphore-post (window-call-broken c))
         (break-thread (window-call-thread c)))
       (semaphore-post (window-call-own-code c)))

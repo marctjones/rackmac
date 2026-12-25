@@ -5,7 +5,7 @@
          held? same-owner? owner-ended? owner-rank current-owner keep-for kept-value
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
          (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
-         make-clock clock-left clock-running? clock-rest! clock-go-on!
+         make-clock clock-ms clock-longest clock-worked clock-passed clock-left clock-running? clock-rest! clock-go-on!
          (struct-out provenance) current-provenance current-run-id commit-depth filtering? in-report? in-clock? carrying)
 
 ;; id: symbol; a part's is its manifest's. from: 'kernel, 'person, 'installed or 'shipped: where the code came from, which
@@ -90,20 +90,48 @@
 
 ;; The time a call has left. It rests while another owner's code runs, which has a time of its own: so nobody pays for
 ;; another's slowness, and no deadline ends another's work half-way. Written only by the thread of the call.
+;; What counts is the time that the call's thread worked, and not that of other threads and programs that had the processor meanwhile, so that a
+;; busy computer ends no call (#941). One that waits works no time at all, so it ends when `longest` has passed.
 ;; A collection of memory stops everything and is rarely the doing of the one who is called, so its time is left out. At least
 ;; half of what passes counts: nobody gets more than twice the time.
-(struct clock (state) #:authentic)   ; a box of (list* left since collected); since is #f while it rests
-(define (now) (current-inexact-monotonic-milliseconds))
-(define (make-clock ms) (clock (box (list* ms (now) (current-gc-milliseconds)))))
+(struct clock (ms longest state) #:authentic)   ; state: a box of a tally
+;; thread: whose work counts, #f before there is one. passed, worked, collected: until it last rested or went on. since: the readings of then, or #f
+;; while it rests.
+(struct tally (thread passed worked collected since) #:authentic)
+(struct reading (now work collections) #:authentic)
+(define (read-now thread) (reading (current-inexact-monotonic-milliseconds) (if thread (current-process-milliseconds thread) 0) (current-gc-milliseconds)))
+(define (tally-now c)
+  (define t (unbox (clock-state c)))
+  (define since (tally-since t))
+  (cond [since (define r (read-now (tally-thread t)))
+               (tally (tally-thread t)
+                     (+ (tally-passed t) (- (reading-now r) (reading-now since)))
+                     (+ (tally-worked t) (- (reading-work r) (reading-work since)))
+                     (+ (tally-collected t) (- (reading-collections r) (reading-collections since)))
+                     r)]
+        [else t]))
+(define (without-collections ms t) (max (/ ms 2) (- ms (tally-collected t))))
+(define (passed-in t) (without-collections (tally-passed t) t))
+;; A thread's time is the whole program's while it runs, so with places at work it can be more than what passed.
+(define (worked-in t) (min (passed-in t) (without-collections (tally-worked t) t)))
+
+(define waiting-times 10)         ; how many times as long as it may work a call may take, when it waits
+(define longest-wait-ms 10000)    ; and never longer than this, but for one that may work longer
+(define (make-clock ms) (clock ms (max ms (min longest-wait-ms (* waiting-times ms))) (box (tally #f 0 0 0 (read-now #f)))))
+(define (clock-worked c) (worked-in (tally-now c)))
+(define (clock-passed c) (passed-in (tally-now c)))
 (define (clock-left c)
-  (define s (unbox (clock-state c)))
-  (define since (cadr s))
-  (cond [since (define passed (- (now) since))
-               (- (car s) (max (/ passed 2) (- passed (- (current-gc-milliseconds) (cddr s)))))]
-        [else (car s)]))
-(define (clock-running? c) (and (cadr (unbox (clock-state c))) #t))
-(define (clock-rest! c) (set-box! (clock-state c) (list* (clock-left c) #f 0)))
-(define (clock-go-on! c) (set-box! (clock-state c) (list* (clock-left c) (now) (current-gc-milliseconds))))
+  (define t (tally-now c))
+  (min (- (clock-ms c) (worked-in t)) (- (clock-longest c) (passed-in t))))
+(define (clock-running? c) (and (tally-since (unbox (clock-state c))) #t))
+(define (clock-rest! c)
+  (define t (tally-now c))
+  (set-box! (clock-state c) (tally (tally-thread t) (tally-passed t) (tally-worked t) (tally-collected t) #f)))
+;; Also at the start: from here on, what the current thread does counts.
+(define (clock-go-on! c)
+  (define t (tally-now c))
+  (define mine (current-thread))
+  (set-box! (clock-state c) (tally mine (tally-passed t) (tally-worked t) (tally-collected t) (read-now mine))))
 
 ;; ---- what goes along into a part ------------------------------------------------------------------
 

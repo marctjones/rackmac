@@ -1,0 +1,8 @@
+A part's call has its 100 ms for its own work, and not for the time that others had the processor, 2026-12-25, Rally 0.18, Marc's Mac (10 processors).
+
+recording-test.rkt, 14 at once, four times: 10 of 56 failed before ("documents: stopped after 100 ms"), and 8 of 56 without the change for #941. After: 0 of 56.
+rackmac-shell/bench/key.rkt, before and after in turn, three times each, a key: median and 99%, ms
+  before  0.183 to 0.382   0.541 to 1.560
+  after   0.186 to 0.219   0.579 to 0.799
+rackmac-kernel/bench/parts.rkt: a call into a part 0.007 median, 0.023 for 99%, as before. An endless call ends after 137 to 140 ms, and 260 to 282 beside
+17 threads that never rest (100.1 before, by the clock).
