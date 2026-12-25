@@ -4,7 +4,7 @@
          (only-in "../../rally/rally/main.rkt" call-soon signal-peek) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-notes/view-query.rkt" "../../rackmac-notes/view-table.rkt"
-         (only-in "../commands.rkt" edit-document! read-only-document?) "../files.rkt" "../folders.rkt" "../menus.rkt" "../note-views.rkt" "../workspace.rkt"
+         (only-in "../commands.rkt" edit-document! read-only-document?) "../files.rkt" "../folders.rkt" "../menus.rkt" "../note-views.rkt" "../view-asking.rkt" "../workspace.rkt"
          (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" "markdown-view.rkt")
 
 (define here (in-kind 'markdown))
@@ -23,12 +23,12 @@
   (regexp-replaces (string-normalize-spaces query) (list (list #px"(?i:,?\\s+(?=(?:where|group by|sort by|limit|show|total|order:)(?:\\s|$)))(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)" break))))
 (define (block-of query break) (string-append "```view" break (as-lines query break) break "```"))
 
-(define-command (insert-view [question string-type #:prompt "Show (such as: tasks where due before next Monday and not done)" #:default (lambda (_) "tasks where not done group by note")])
-  #:title "Insert &View\u2026" #:help "Shows tasks, notes or sections from all your notes here, by a question in words. It stays up to date." #:applies in-note? #:scope here
+(define-command (insert-view [question view-question-type #:prompt "Show" #:default (lambda (_) "tasks where not done and not cancelled group by note")])
+  #:title "Insert &View\u2026" #:help "Shows tasks, notes or sections from all your notes here. You choose which, and it stays up to date." #:applies in-note? #:scope here
   (put-below! ctx (lambda (break) (block-of question break)) #f "Insert View"))
 
 (define (question-now ctx) (let ([b (and (in-note? ctx) (view-here ctx))]) (if b (view-words (text-of ctx) b) "")))
-(define-command (change-view [question string-type #:prompt "Show" #:default question-now])
+(define-command (change-view [question view-question-type #:prompt "Show" #:default question-now])
   #:title "Change Vie&w\u2026" #:help "Changes what the view at the caret asks for." #:applies in-note? #:scope here
   (let ([b (the-view ctx)])
     (edit-document! ctx (list (list (md:block-start b) (md:block-end b) (string-append (block-of question (break-in (text-of ctx))) (if (regexp-match? #rx"\n$" (substring (text-of ctx) (md:block-start b) (md:block-end b))) (break-in (text-of ctx)) ""))))
