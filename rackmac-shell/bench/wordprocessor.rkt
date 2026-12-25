@@ -1,12 +1,12 @@
 #lang racket/base
 ;; A .docx document in the window, without one on the screen: from asking for the file to the first frame that has it, a key typed in its middle to
-;; the end of the frame, and Save after one change, until the file is another. Run:
+;; the end of the frame, a letter typed in Find, and Save after one change, until the file is another. Run:
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wordprocessor.rkt FILE.docx
 ;;   racket rackmac-shell/bench/wordprocessor.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
 (require racket/file racket/list
          (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! signal-peek)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
-         (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-type! run-host-step!)
+         (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-key! headless-window-type! run-host-step!)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt") (only-in "../kinds/markdown.rkt")
@@ -74,6 +74,15 @@
   times)
 (void (keys 50))
 (for ([_ (in-range 3)]) (collect-garbage) (row "a key in its middle" (keys 200)))
+
+;; A letter in Find, which looks for the word as it is typed and goes to the first one. The first word is far down, so what is above it is laid out once.
+(define (letters word) (for/list ([c (in-string word)]) (collect-garbage 'minor) (define start (now)) (headless-window-type! window (string c)) (run-host-step! #:timeout 0) (begin0 (- (now) start) (settle!))))
+(void (run-in-focus! view 'find-in-text))
+(settle!)
+(row "a letter in Find  " (append (letters "Item 499") (letters " and more")))
+(headless-window-key! window 'escape)
+(update-view! view #:selection (selection-cursor (quotient (length-in view) 2)))
+(settle!)
 
 (define (save!)
   (void (keys 1))

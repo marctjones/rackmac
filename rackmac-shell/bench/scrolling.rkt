@@ -1,8 +1,9 @@
 #lang racket/base
 ;; The wheel and Page Down, each to the end of the frame that shows it, without a window on the screen: in a note of 3,000 paragraphs, a Word document
 ;; of about 200 pages and a sheet of 50,000 rows. Run:
-;;   racket rackmac-shell/bench/scrolling.rkt
-(require "headless.rkt" "made.rkt"
+;;   racket rackmac-shell/bench/scrolling.rkt [TIMES]
+;; TIMES: how often Page Down is pressed in each, 60 unless said; the wheel turns three times as often.
+(require "headless.rkt" "made.rkt" racket/match
          (only-in "../../rally/rally/main.rkt" focus! grid-view-active-cell grid-view-select! grid-view? window-root)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds)
          (only-in "../../rally/rally/draw.rkt" picture-pixels rect-h rect-w rect-x rect-y)
@@ -10,14 +11,15 @@
          (only-in "../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame)
          (only-in "../../rally/rally/test.rkt" press! root-pointer!))
+(define times (match (current-command-line-arguments) [(vector n) (string->number n)] [_ 60]))
 (define (pixels) (define frame (native-window-frame shell)) (define-values (_w _h bytes) (picture-pixels ((drawing-backend-read-frame (frame-backend frame)) frame))) bytes)
 ;; The times of n of these. The window must look different after them, or nothing was scrolled.
 (define (moved name n act!)
   (define before (pixels))
   (collect-garbage)
-  (define times (for/list ([_ (in-range n)]) (begin0 (timed (lambda () (act!) (frame!))) (settle!))))
+  (define took (for/list ([_ (in-range n)]) (begin0 (timed (lambda () (act!) (frame!))) (settle!))))
   (when (equal? before (pixels)) (error 'scrolling "~a: nothing moved" name))
-  (row name times))
+  (row name took))
 (define (measure what file content is? to-start!)
   (define view (open! (put! file content)))
   (define (it) (the-shown is?))
@@ -28,10 +30,10 @@
   (settle!)
   (define at (element-absolute-bounds (it)))
   (define-values (x y) (values (+ (rect-x at) (/ (rect-w at) 2)) (+ (rect-y at) (/ (rect-h at) 2))))
-  (moved (string-append what ", the wheel") 200 (lambda () (root-pointer! (window-root shell) 'wheel x y #:dy 3)))
+  (moved (string-append what ", the wheel") (* 3 times) (lambda () (root-pointer! (window-root shell) 'wheel x y #:dy 3)))
   (to-start! (it))
   (settle!)
-  (moved (string-append what ", Page Down") 60 (lambda () (press! shell 'page-down)))
+  (moved (string-append what ", Page Down") times (lambda () (press! shell 'page-down)))
   (close! view))
 
 (printf "Racket ~a. Milliseconds, from the wheel or the key to the end of the frame.\n" (version))

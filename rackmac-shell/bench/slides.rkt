@@ -1,6 +1,6 @@
 #lang racket/base
-;; A deck of 100 slides, each with words and a picture, without a window on the screen: opening it, going to the next slide, a letter typed in a title
-;; until the slide has it, and Save. Run:
+;; A deck of 100 slides, each with words and a picture, without a window on the screen: opening it, going to the next slide, a letter typed in a title,
+;; and Save. Run:
 ;;   racket rackmac-shell/bench/slides.rkt [SLIDES]
 (require "headless.rkt" "made.rkt" racket/list racket/match racket/string
          (only-in "../../rally/rally/element.rkt" element-data element-type element-type-name property)
@@ -33,18 +33,28 @@
 (row "the next slide" (for/list ([_ (min 40 (sub1 count))]) (next!)))
 
 (press! shell 'home)
-(soon "the first slide" (lambda () (and (= (at) 0) (whole?))))
+(void (soon "the first slide" (lambda () (and (= (at) 0) (whole?)))))
 (define (into-title!)
   (click! (find shell #:role 'image #:name #rx"^Slide 1 of"))
   (soon "the box" (lambda () (not (eq? (focused) (large)))))
   (press! shell 'end)
   (settle!))
+;; Two times: until the frame with the letter in its box, and until the slide has it, which waits until nothing was typed for 400 ms (rackmac-parts/slides/writer.rkt).
 (define (letter!)
   (define before (string-length (title)))
-  (begin0 (timed (lambda () (type! shell "x") (soon "the letter" (lambda () (> (string-length (title)) before))) (frame!))) (settle!)))
+  (define start (now))
+  (type! shell "x")
+  (frame!)
+  (define shown (- (now) start))
+  (soon "the letter" (lambda () (> (string-length (title)) before)))
+  (frame!)
+  (define kept (- (now) start))
+  (settle!)
+  (list shown kept))
 (into-title!)
-(row "the first letter in a title" (list (letter!)))
-(row "a later letter" (for/list ([_ 20]) (letter!)))
+(define letters (for/list ([_ 21]) (letter!)))
+(row "a letter in a title" (map first letters))
+(row "until the slide has it" (map second letters))
 (row "Save" (for/list ([_ 5]) (void (letter!)) (collect-garbage) (timed (lambda () (saved! view path)))))
 (for ([c (complaints)]) (eprintf "  ~a\n" c))
 (exit 0)
