@@ -60,6 +60,64 @@
                ("DATE(2026,12,24)" 46380) ("DATE(1900,3,1)" 61) ("DATE(2026,14,1)" 46419) ("YEAR(46380)" 2026) ("MONTH(46380)" 12) ("DAY(46380)" 24) ("WEEKDAY(46380)" 5) ("WEEKDAY(46380,2)" 4) ("EOMONTH(46380,2)" 46446) ("EDATE(DATE(2026,1,31),1)" 46081)
                ("TODAY()" 46380) ("HOUR(0.75)" 18) ("NETWORKDAYS(DATE(2026,12,21),DATE(2026,12,28))" 6) ("TEXT(DATE(2026,12,24),\"yyyy-mm-dd\")" "2026-12-24")
                ("PMT(0.08/12,10,10000)" -1037.0320893591636) ("FV(0.06/12,10,-200,-500,1)" 2581.403374060129)))
+(test-case "rounding to a multiple, and parts of a number"
+  (check-gives ("ABS(-2)" 2) ("SIGN(10)" 1) ("SIGN(4-4)" 0) ("SIGN(-0.00001)" -1) ("TRUNC(8.9)" 8) ("TRUNC(-8.9)" -8) ("TRUNC(0.45)" 0) ("TRUNC(-3.14159,2)" -3.14)
+               ("MROUND(10,3)" 9) ("MROUND(-10,-3)" -9) ("MROUND(1.3,0.2)" 1.4) ("MROUND(5,-2)" '|#NUM!|) ("FLOOR(3.7,2)" 2) ("FLOOR(-2.5,-2)" -2)
+               ("FLOOR(2.5,-2)" '|#NUM!|) ("FLOOR(1.58,0.1)" 1.5) ("FLOOR(0.234,0.01)" 0.23) ("FLOOR(1,0)" '|#DIV/0!|) ("QUOTIENT(5,2)" 2) ("QUOTIENT(4.5,3.1)" 1)
+               ("QUOTIENT(-10,3)" -3) ("QUOTIENT(1,0)" '|#DIV/0!|) ("EVEN(1.5)" 2) ("EVEN(3)" 4) ("EVEN(2)" 2) ("EVEN(-1)" -2) ("EVEN(0)" 0)))
+(test-case "powers and logarithms"
+  (check-gives ("PI()" 3.141592653589793) ("POWER(5,2)" 25) ("ROUND(POWER(98.6,3.2),5)" 2401077.22207) ("POWER(4,5/4)" 5.656854249492381) ("POWER(-8,0.5)" '|#NUM!|)
+               ("POWER(0,-1)" '|#DIV/0!|) ("EXP(1)" 2.718281828459045) ("EXP(2)" 7.38905609893065) ("LN(86)" 4.454347296253507) ("LN(EXP(3))" 3) ("LN(0)" '|#NUM!|)
+               ("LOG10(86)" 1.9344984512435677) ("LOG10(10)" 1) ("LOG10(100000)" 5) ("LOG10(-1)" '|#NUM!|) ("LOG(10)" 1) ("LOG(8,2)" 3)
+               ("LOG(86,2.7182818)" 4.454347342888286) ("LOG(5,1)" '|#DIV/0!|) ("LOG(5,0)" '|#NUM!|)))
+(test-case "how far numbers lie apart, and their product"
+  (check-gives ("PRODUCT(5,15,30)" 2250) ("PRODUCT(Data!C2:C4,2)" 168) ("PRODUCT(Data!A2:C4)" 84)
+               ("STDEV.S(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 27.463915719843495)
+               ("STDEV.P(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 26.054558142482477)
+               ("STDEVP(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 26.054558142482477) ("VAR(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 754.2666666666667)
+               ("VAR.S(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 754.2666666666667) ("VAR.P(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 678.84)
+               ("VARP(1345,1301,1368,1322,1310,1370,1318,1350,1303,1299)" 678.84) ("STDEV.S(5)" '|#DIV/0!|) ("VAR.S(5)" '|#DIV/0!|) ("STDEV.P(5)" 0)
+               ("VAR.P(Data!A2:A5)" '|#DIV/0!|)))
+(test-case "what kind of value it is, and an error is one"
+  (check-gives ("ISERR(1/0)" 'TRUE) ("ISERR(NA())" 'FALSE) ("ISERR(1)" 'FALSE) ("ISNA(NA())" 'TRUE) ("ISNA(1/0)" 'FALSE) ("ISNA(1)" 'FALSE) ("NA()" '|#N/A|)
+               ("ISNUMBER(4)" 'TRUE) ("ISNUMBER(\"19\")" 'FALSE) ("ISNUMBER(NA())" 'FALSE) ("ISNUMBER(SEARCH(\"z\",Data!A2))" 'FALSE)
+               ("ISNUMBER(SEARCH(\"e\",Data!A2))" 'TRUE) ("ISTEXT(\"a\")" 'TRUE) ("ISTEXT(4)" 'FALSE) ("ISTEXT(1/0)" 'FALSE) ("ISNONTEXT(\"a\")" 'FALSE)
+               ("ISNONTEXT(4)" 'TRUE) ("ISNONTEXT(Data!B5)" 'TRUE) ("ISNONTEXT(1/0)" 'TRUE) ("ISLOGICAL(TRUE)" 'TRUE) ("ISLOGICAL(\"TRUE\")" 'FALSE)
+               ("ISLOGICAL(1/0)" 'FALSE) ("ISBLANK(1/0)" 'FALSE) ("ISBLANK(\"\")" 'FALSE) ("IF(ISNUMBER(MATCH(\"Pie\",Data!A2:A5,0)),\"in\",\"out\")" "out")
+               ("ISNUMBER(NOSUCH(1))" '?) ("TRUE()" 'TRUE) ("FALSE()" 'FALSE) ("N(7)" 7) ("N(\"7\")" 0) ("N(TRUE)" 1) ("N(1/0)" '|#DIV/0!|)
+               ("T(\"Rainfall\")" "Rainfall") ("T(19)" "") ("T(TRUE)" "")))
+(test-case "one text from others"
+  (check-gives ("UPPER(\"total\")" "TOTAL") ("LOWER(\"E. E. Cummings\")" "e. e. cummings") ("EXACT(\"word\",\"word\")" 'TRUE) ("EXACT(\"Word\",\"word\")" 'FALSE)
+               ("EXACT(\"w ord\",\"word\")" 'FALSE) ("REPT(\"*-\",3)" "*-*-*-") ("REPT(\"-\",10)" "----------") ("REPT(\"a\",0)" "") ("REPT(\"a\",-1)" '|#VALUE!|)
+               ("REPLACE(\"abcdefghijk\",6,5,\"*\")" "abcde*k") ("REPLACE(\"2009\",3,2,\"10\")" "2010") ("REPLACE(\"123456\",1,3,\"@\")" "@456")
+               ("REPLACE(\"abc\",9,1,\"d\")" "abcd") ("REPLACE(\"abc\",0,1,\"x\")" '|#VALUE!|) ("REPLACE(\"abc\",1,-1,\"x\")" '|#VALUE!|)
+               ("CONCATENATE(\"Stream \",\"brook trout\",\" \",32)" "Stream brook trout 32") ("CONCATENATE(Data!A2,\", \",Data!B2)" "Tea, Oslo")
+               ("CONCATENATE(\"a\",1/0)" '|#DIV/0!|)))
+(test-case "a text as a number, and a character as one"
+  (check-gives ("VALUE(\"$1,000\")" 1000) ("VALUE(\" 12.5 \")" 12.5) ("VALUE(\"25%\")" 0.25) ("VALUE(\"16:48:00\")-VALUE(\"12:00:00\")" 0.2)
+               ("VALUE(\"4:48 PM\")" 0.7) ("VALUE(\"12:00 AM\")" 0) ("VALUE(\"13:00 PM\")" '|#VALUE!|) ("VALUE(\"ten\")" '|#VALUE!|) ("CHAR(65)" "A") ("CHAR(33)" "!")
+               ("CODE(\"A\")" 65) ("CODE(\"!x\")" 33) ("CODE(\"\")" '|#VALUE!|) ("CHAR(200)" '?)))
+(test-case "times and working days"
+  (check-gives ("TIME(12,0,0)" 0.5) ("TIME(16,48,10)" 60490/86400) ("TIME(27,0,0)" 0.125) ("TIME(0,750,0)" 750/1440) ("TIME(-1,0,0)" '|#NUM!|) ("MINUTE(0.78125)" 45)
+               ("MINUTE(TIME(12,45,0))" 45) ("SECOND(TIME(4,48,18))" 18) ("SECOND(TIME(4,48,0))" 0) ("DAYS(DATE(2021,3,15),DATE(2021,2,1))" 42)
+               ("DAYS(DATE(2021,1,1),DATE(2021,12,31))" -364) ("NOW()" 46380.5) ("WORKDAY(DATE(2008,10,1),151)=DATE(2009,4,30)" 'TRUE)
+               ("WORKDAY(DATE(2026,12,24),-3)=DATE(2026,12,21)" 'TRUE) ("WORKDAY(DATE(2026,12,24),1,DATE(2026,12,25))=DATE(2026,12,28)" 'TRUE)))
+(test-case "money over time"
+  (check-gives ("ROUND(PV(0.08/12,12*20,500,,0),6)" -59777.145851) ("ROUND(PV(0.08/12,12*20,500,0,1),6)" -60175.660157) ("PV(0,10,-5)" 50) ("PV(0.1,2,0,-121)" 100)
+               ("NPV(0.1,-10000,3000,4200,6800)" 1188.4434123352212) ("NPV(0.08,8000,9200,10000,12000,14500)-40000" 1922.061554932363)))
+(test-case "the place in an order, the least and most where something holds, and one of several"
+  (check-gives ("RANK.EQ(7,{7;3.5;3.5;1;2},1)" 5) ("RANK.EQ(2,{7;3.5;3.5;1;2})" 4) ("RANK.EQ(3.5,{7;3.5;3.5;1;2},1)" 3) ("RANK.EQ(9,{7;1})" '|#N/A|)
+               ("MINIFS(Data!C2:C5,Data!B2:B5,\"Oslo\")" 2) ("MAXIFS(Data!C2:C5,Data!B2:B5,\"Oslo\")" 3.5)
+               ("MAXIFS(Data!C2:C5,Data!B2:B5,\"Oslo\",Data!D2:D5,\"<8\")" 2) ("MINIFS(Data!C2:C5,Data!B2:B5,\"Bergen\")" 0)
+               ("MAXIFS(Data!C2:C5,Data!B2:B4,\"Oslo\")" '|#VALUE!|) ("COLUMNS(Data!C1:E4)" 3) ("COLUMNS({1,2,3;4,5,6})" 3) ("XOR(3>0,2<9)" 'FALSE)
+               ("XOR(3>12,4>6)" 'FALSE) ("XOR(TRUE,FALSE)" 'TRUE) ("XOR(TRUE,TRUE,TRUE)" 'TRUE) ("XOR(\"a\")" '|#VALUE!|)))
+(test-case "every cell of a range by itself in SUMPRODUCT, and no number where that is not known"
+  (check-gives ("SUMPRODUCT(ABS(Data!C2:C5))" 21.75) ("SUMPRODUCT(LEN(Data!A2:A5))" 12) ("SUMPRODUCT(--ISNUMBER(SEARCH(\"u\",Data!A2:A5)))" 2)
+               ("SUMPRODUCT(ISNUMBER(SEARCH(\"u\",Data!A2:A5))*Data!C2:C5)" 14) ("SUMPRODUCT(--ISERROR(1/Data!D2:D5))" 1) ("SUMPRODUCT(--ISBLANK(Data!B2:B5))" 1)
+               ("SUMPRODUCT((ROW(Data!A2:A5)>3)*Data!C2:C5)" 6.25) ("SUMPRODUCT(COLUMN(Data!A1:D1))" 10) ("SUMPRODUCT(MAX((Data!B2:B5=\"Oslo\")*Data!C2:C5))" 3.5)
+               ("SUMPRODUCT(IF(Data!C2:C5>3,1,0))" '?))
+  ;; in a row that the range has too, where it was taken for the cell in that row
+  (check-equal? (gives "SUMPRODUCT(ABS(Data!C2:C5))" #:row 2) 21.75))
 (test-case "names, and the words of a table"
   (define names (hash (cons "prices" #f) "Data!$C$2:$C$5" (cons "twice" #f) "Data!$C$3*2"))
   (check-equal? (gives "SUM(Prices)" #:names names) 21.75)
