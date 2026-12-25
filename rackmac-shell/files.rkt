@@ -315,6 +315,7 @@
                       #:equal? eq?)
             #:read (lambda (path) (and (not (stood-in?)) (read-content view path)))
             #:write write-record! #:same? same-content?
+            #:ready? (lambda () (show-latest!) #t)     ; a command on another thread may just have changed it, and what is saved is what the window has
             #:new (lambda () (cond [(new-copy) => cdr] [else (content (document-kind-name kind) ((document-kind-empty kind)) #f)]))
             #:show! (lambda (c) (unless (stood-in?) (show-content! view c)))
             #:file-name (cond [(new-copy) => car] [else (string-append "Untitled" (extension-of kind))]) #:recovery application-name))

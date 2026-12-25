@@ -1281,7 +1281,7 @@
   (check-equal? (length (recent-reports 100)) before (format "~a" (map report-message (recent-reports 100)))))
 
 (test-case "a copy to send has no name, comment or tracked change in it, and the document keeps them"
-  (define its-comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"0\" w:author=\"Ann Doe\" w:initials=\"AD\"><w:p>" (r "Too early") "</w:p></w:comment></w:comments>"))
+  (define its-comments (string-append "<?xml version=\"1.0\"?><w:comments " wml-namespaces "><w:comment w:id=\"0\" w:author=\"Ann Doe\" w:date=\"2026-11-05T09:00:00Z\" w:initials=\"AD\"><w:p>" (r "Too early") "</w:p></w:comment></w:comments>"))
   (define body (string-append "<w:p><w:commentRangeStart w:id=\"0\"/>" (r "We close at noon") "<w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r>"
                               "<w:del w:id=\"3\" w:author=\"Bo Roe\"><w:r><w:delText> or so</w:delText></w:r></w:del>" (r ".") "</w:p>"))
   (define its (package->bytes (make-package (doc-xml body) #:parts (list (cons "word/comments.xml" its-comments)))))
@@ -1296,4 +1296,14 @@
   (define p (read-package (file->bytes (file "sent.docx"))))
   (for ([n (in-list (package-names p))]) (check-false (regexp-match? #rx"Doe|Roe|Too early|or so|omment" (package-ref p n)) n))
   (check-equal? (file->bytes (file "private.docx")) its)
+  ;; with the changes and the comments, which then say neither who nor when, and are answered as others are
+  (define with-copy (open-views))
+  (command! view 0 0 'wordprocessor-prepare-to-send "The tracked changes and the comments")
+  (until "the other copy" (lambda () (> (length (open-views)) (length with-copy))))
+  (define other (first (remove* with-copy (open-views))))
+  (choosing (file "with-changes.docx") (save! other))
+  (define q (read-package (file->bytes (file "with-changes.docx"))))
+  (for ([n (in-list (package-names q))]) (check-false (regexp-match? #rx"Doe|Roe|2026-11" (package-ref q n)) n))
+  (command! other 0 0 'wordprocessor-reject-all)
+  (check-equal? (text-in other) "We close at noon or so.\n")
   (close-all!))
