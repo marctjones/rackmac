@@ -54,7 +54,7 @@
        (define grid (and e (findf (lambda (g) (equal? (x-attr g 'chart:class "major") "major")) (kids e 'chart:grid))))
        (define step (number 'chart:interval-major))
        (axis (title-in (and e (element e 'chart:title))) (not e) (not (equal? (its l 'chart:display-label) "false")) (number 'chart:minimum) (number 'chart:maximum) (and step (positive? step) step)
-             (equal? (its l 'chart:reverse-direction) "true") (and (equal? (its l 'chart:logarithmic) "true") 10) (and grid (or (color-of (said (look grid) 'style:graphic-properties 'svg:stroke-color)) "#b3b3b3")) #f))
+             (equal? (its l 'chart:reverse-direction) "true") (and (equal? (its l 'chart:logarithmic) "true") 10) (and grid (or (color-of (said (look grid) 'style:graphic-properties 'svg:stroke-color)) "#b3b3b3")) #f #f #f #f))
      (define-values (across up) (values (axis-of "x") (axis-of "y")))
      (define y-look (look (findf (lambda (a) (equal? (x-attr a 'chart:dimension) "y")) (kids plot 'chart:axis))))
      (define (part name) (let ([v (its y-look name)]) (and v (regexp-match? #px"^-?[0-9]{1,4}$" v) (/ (string->number v) 100))))
@@ -71,7 +71,7 @@
             (case (its plot-look 'chart:treat-empty-cells) [("use-zero") 'zero] [("ignore") 'span] [else 'gap])
             (and legend (case (x-attr legend 'chart:legend-position "end") [("start") 'left] [("top" "top-start" "top-end") 'top] [("bottom" "bottom-start" "bottom-end") 'bottom] [else 'right]))
             (and (equal? (said ground 'style:graphic-properties 'draw:fill) "solid") (color-of (said ground 'style:graphic-properties 'draw:fill-color)))
-            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))))]))
+            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))) #f #f #f)]))
 
 (define (series-from st s kind n name numbers xs look its)
   (define l (look s))

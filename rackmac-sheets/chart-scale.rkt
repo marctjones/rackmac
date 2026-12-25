@@ -1,6 +1,6 @@
 #lang racket/base
-;; The arithmetic of a chart: from where to where an axis goes and where its lines are, and how values stand on each other. Pure.
-(require racket/contract/base racket/list racket/math)
+;; The arithmetic of a chart: from where to where an axis goes and where its lines are, how values stand on each other, and how the words along an axis find room. Pure.
+(require racket/contract/base racket/list racket/math racket/string)
 (define row/c (vectorof (or/c #f real?) #:flat? #t))
 (provide
  (contract-out
@@ -12,9 +12,48 @@
                    scale?)]
   [scale-part (-> scale? real? real?)]                 ; where a value is between the ends, 0 to 1; outside it for one that is beyond them
   ;; Rows of values, one a series, as (cons from to) for each point, or #f where one is missing. mode: #f, 'sum or 'percent, which is of 1.
+  ;; Lines no wider than room, broken at spaces. A word that is wider has a line of its own.
+  [wrapped (-> string? real? (-> string? real?) (listof string?))]
+  ;; How the words of categories stand below a chart. turn: 'level, or 'up or 'down for a quarter turn, read from below or from above. each: 2 for every second one.
+  ;; high: the room they take. For words with a step from one to the next, in lines of that height, with no more than most-high below. asked, every: what the file says.
+  [struct label-plan ([turn (or/c 'level 'up 'down)] [each exact-positive-integer?] [high real?])]
+  [plan-labels (->* ((vectorof string? #:flat? #t) (>/c 0) (>/c 0) real? (-> string? real?)) (#:asked (or/c #f real?) #:every (or/c #f exact-positive-integer?)) label-plan?)]
   [stack-values (-> (listof row/c) (or/c #f 'sum 'percent) (listof (vectorof (or/c #f (cons/c real? real?)) #:flat? #t)))]))
 
 (struct scale (low high ticks log backwards?) #:transparent)
+(struct label-plan (turn each high) #:transparent)
+
+(define (wrapped s room width-of)
+  (define-values (lines last)
+    (for/fold ([lines '()] [now #f]) ([word (in-list (string-split s))])
+      (define longer (if now (string-append now " " word) word))
+      (if (or (not now) (<= (width-of longer) room)) (values lines longer) (values (cons now lines) word))))
+  (reverse (if last (cons last lines) lines)))
+
+(define most-lines 5)
+(define most-level 60)          ; categories; more never have room side by side
+(define (plan-labels words step line most-high width-of #:asked [asked #f] #:every [every #f])
+  (define n (vector-length words))
+  (define (shown each) (for/list ([w (in-vector words 0 n each)]) w))
+  (define first-each (or every 1))
+  (define room (- (* step first-each) (* 1/2 line)))
+  (define turned? (and asked (>= (abs asked) 30)))
+  ;; as they are, if every word has room and there are few lines
+  (define lines
+    (and (not turned?) (<= (/ n first-each) most-level)
+         (for/fold ([most 1]) ([w (in-list (shown first-each))])
+           (define its (wrapped w room width-of))
+           #:break (not most)
+           (and (<= (length its) most-lines) (<= (* line (length its)) (max line most-high)) (andmap (lambda (l) (<= (width-of l) room)) its) (max most (length its))))))
+  (cond
+    [lines (label-plan 'level first-each (* lines line))]
+    [(and asked (not turned?))       ; the file wants them level: as many as there is room for
+     (define widest (for/fold ([m 0]) ([w (in-list (shown (max 1 (quotient n 300))))]) (max m (width-of w))))
+     (label-plan 'level (max first-each (exact-ceiling (/ (+ (min widest (* 9 line)) (* 1/2 line)) step))) line)]
+    [else
+     (define each (max first-each (exact-ceiling (/ line step))))
+     (define longest (for/fold ([m 0]) ([w (in-list (shown each))]) (max m (width-of w))))
+     (label-plan (if (and asked (> asked 0)) 'down 'up) each (min most-high longest))]))
 
 (define most-ticks 200)
 ;; The first of 1, 2, 5, 10, 20 ... times a power of ten that is no less.

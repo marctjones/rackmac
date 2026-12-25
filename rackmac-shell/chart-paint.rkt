@@ -1,9 +1,9 @@
 #lang racket/base
 ;; Draws a chart of rackmac-sheets/chart.rkt in a box: for a sheet's charts (sheets.rkt) and for those on slides. It needs no element and no theme, so it can
 ;; draw in a picture as well as in a window. The arithmetic of its axes is in rackmac-sheets/chart-scale.rkt.
-(require racket/contract/base racket/list racket/math racket/string
-         (only-in "../rally/rally/draw.rkt" call-with-clip draw-label! fill-path! fill-rect! fit-text font gfx? gfx-set-smoothing! path stroke-line! text-size)
-         "../rackmac-sheets/chart.rkt" "../rackmac-sheets/chart-scale.rkt" "../rackmac-sheets/number-format.rkt" "../rackmac-slides/outline.rkt")
+(require racket/contract/base racket/list racket/match racket/math racket/string
+         (only-in "../rally/rally/draw.rkt" call-with-clip draw-image! draw-label! fill-path! fill-rect! fit-text font gfx? gfx-backing-scale gfx-set-smoothing! path render-picture stroke-line! stroke-rect! text-size)
+         "../rackmac-sheets/chart.rkt" "../rackmac-sheets/chart-scale.rkt" "../rackmac-sheets/number-format.rkt" "../rackmac-slides/outline.rkt" (only-in "svg-pixels.rkt" turned-picture))
 (provide
  (contract-out
   ;; x, y, w, h: the box. unit: how much of what it is measured in makes a point, 1 on a slide. ground: what is behind a chart that does not say, or #f.
@@ -32,31 +32,70 @@
   (define behind (let ([f (chart-ground c)]) (cond [(eq? f 'none) #f] [f (plain f #f)] [else ground])))
   (when behind (fill-rect! g behind x y w h))
   (define size (* unit (chart-size c)))
-  (define words (font #:family family #:size size))
-  (define big (font #:family family #:size (* 1.3 size)))
   (define ink (or (chart-ink c) "#404040"))
+  ;; how the words of a part of it are written: as the chart's, unless the file says more
+  (define (pen-of l)
+    (define f (font #:family family #:size (* unit (if l (lettering-size l) (chart-size c))) #:weight (if (and l (lettering-bold? l)) 'bold 'normal)))
+    (define-values (_w line) (text-size "0" f))
+    (pen f (or (and l (lettering-ink l)) ink) line))
+  (define words (pen-of #f))
   (define pad (* 0.7 size))
-  (define-values (_w line) (text-size "0" words))
+  (define at (or (chart-places c) (places #f #f #f #f)))
+  (define (part-of p) (match-let ([(list l t wide high) p]) (box (+ x (* l w)) (+ y (* t h)) (* wide w) (* high h))))
   (when (and (> w (* 4 pad)) (> h (* 4 pad)))
     (define inside (box (+ x pad) (+ y pad) (- w (* 2 pad)) (- h (* 2 pad))))
-    (define below (paint-title! g (chart-title c) inside big ink pad))
-    (define area (paint-legend! g c below words ink line size))
+    (define big (if (chart-title-look c) (pen-of (chart-title-look c)) (pen-of (lettering #f (* 1.3 (chart-size c)) #f))))
+    (define below (paint-title! g (chart-title c) inside (and (places-title at) (cons (+ x (* w (first (places-title at)))) (+ y (* h (second (places-title at)))))) big pad))
+    (define plot (and (places-plot at) (part-of (places-plot at))))
+    (define its-legend (and plot (places-legend at) (part-of (places-legend at))))
+    (define small (pen-of (chart-legend-look c)))
+    (define beside (if its-legend (begin (paint-placed-legend! g c its-legend small) below) (paint-legend! g c below small)))
+    (define area (or plot beside))
     (when (and (> (box-w area) (* 2 size)) (> (box-h area) (* 2 size)))
       (gfx-set-smoothing! g 'smoothed)
       (if (eq? (group-kind (first (chart-groups c))) 'pie)
-          (paint-pie! g c (first (chart-groups c)) area words ink line)
-          (paint-axes! g c area words ink line size unit))
+          (paint-pie! g c (first (chart-groups c)) area words)
+          (paint-axes! g c area (and plot (places-inner? at) (box x y w (- (if (and its-legend (>= (box-y its-legend) (box-bottom plot))) (box-y its-legend) (+ y h)) y))) pen-of size unit))
       (gfx-set-smoothing! g 'aligned))))
 
+(struct pen (font ink line))      ; line: how high one is
 (define (width-of s f) (let-values ([(w _h) (text-size s f)]) w))
 (define (widest all f) (for/fold ([m 0]) ([s all]) (max m (width-of s f))))
 (define (centred! g s x y room f ink) (let ([t (fit-text s room f)]) (draw-label! g t (- x (/ (width-of t f) 2)) y f ink)))
 
-(define (paint-title! g title b f ink pad)
+;; Each line in the middle at x, no more than most of them; gives how high they are.
+(define (lines! g s x y room most f line ink)
+  (define all (wrapped s room (lambda (t) (width-of t f))))
+  (define shown (if (> (length all) most) (append (take all (sub1 most)) (list (string-join (drop all (sub1 most))))) all))
+  (for ([l (in-list shown)] [i (in-naturals)]) (centred! g l x (+ y (* i line)) room f ink))
+  (* line (length shown)))
+
+;; Rally draws no turned words yet (rally #491), so they are written level on a picture, whose pixels are turned. Kept, as a window is drawn often.
+(define most-turned 500)
+(define turned-before (hash))
+(define (turned-words s f ink wide high turn scale)
+  (define key (list s f ink wide high turn scale))
+  (or (hash-ref turned-before key #f)
+      (let ([made (turned-picture (render-picture wide high #:scale scale (lambda (g) (draw-label! g s 0 0 f ink)))
+                                  (if (eq? turn 'up) (vector-immutable 0.0 -1.0 1.0 0.0 0.0 (exact->inexact wide)) (vector-immutable 0.0 1.0 -1.0 0.0 (exact->inexact high) 0.0))
+                                  0 0 high wide scale)])
+        (set! turned-before (hash-set (if (>= (hash-count turned-before) most-turned) (hash) turned-before) key made))
+        made)))
+;; From y downwards, with the middle of their line at x.
+(define (turned! g s x y room turn f line ink)
+  (define t (fit-text s room f))
+  (unless (string=? t "")
+    (define-values (wide high) (values (exact-ceiling (width-of t f)) (exact-ceiling line)))
+    (draw-image! g (turned-words t f ink wide high turn (gfx-backing-scale g)) (- x (/ high 2)) y)))
+
+;; at: where its top left is, or #f for the middle above the rest.
+(define (paint-title! g title b at its pad)
+  (match-define (pen f ink line) its)
   (cond
     [title
-     (define-values (_w high) (text-size "0" f))
-     (centred! g title (+ (box-x b) (/ (box-w b) 2)) (box-y b) (box-w b) f ink)
+     (define wide (let ([room (if at (- (box-right b) (car at)) (box-w b))]) (max line room)))
+     (define half (if at (/ (apply max 0 (map (lambda (l) (min wide (width-of l f))) (wrapped title wide (lambda (t) (width-of t f))))) 2) (/ (box-w b) 2)))
+     (define high (lines! g title (+ (if at (car at) (box-x b)) half) (if at (cdr at) (box-y b)) wide (max 1 (min 4 (exact-floor (/ (box-h b) 3 line)))) f line ink))
      (box (box-x b) (+ (box-y b) high (/ pad 2)) (box-w b) (- (box-h b) high (/ pad 2)))]
     [else b]))
 
@@ -74,15 +113,39 @@
 (define (series-color g s)
   (cond [(eq? (group-kind g) 'bar) (plain (series-fill s))] [(series-line s) => (lambda (l) (plain (vector-ref l 1)))] [else (plain (series-mark-fill s))]))
 
+;; Entries in rows, each with as many as fit.
+(define (in-rows all wide room between)
+  (for/fold ([rows '()] [now '()] [used 0] #:result (reverse (if (null? now) rows (cons (reverse now) rows)))) ([e (in-list all)])
+    (define its (wide e))
+    (if (and (pair? now) (> (+ used between its) room)) (values (cons (reverse now) rows) (list e) its) (values rows (cons e now) (+ used (if (null? now) 0 between) its)))))
+(define (legend-entry! g e x y room its)
+  (match-define (pen f ink line) its)
+  (define-values (sign gap) (values (* 0.6 line) (* 0.4 line)))
+  (fill-rect! g (cdr e) x (+ y (/ (- line sign) 2)) sign sign)
+  (draw-label! g (fit-text (car e) room f) (+ x sign gap) y f ink))
+;; Where the file puts it: in rows that fill its box.
+(define (paint-placed-legend! g c b its)
+  (define-values (f line) (values (pen-font its) (pen-line its)))
+  (define all (if (chart-legend c) (legend-entries c) '()))
+  (define (wide e) (min (box-w b) (+ line 1 (width-of (car e) f))))
+  (define rows (in-rows all wide (box-w b) line))
+  (define step (if (null? rows) line (max line (/ (box-h b) (length rows)))))
+  (define alone? (andmap (lambda (row) (null? (cdr row))) rows))      ; below each other, they begin at one place
+  (define widest-row (apply max 0 (map (lambda (row) (apply + (map wide row))) rows)))
+  (for ([row (in-list rows)] [i (in-naturals)] #:when (<= (* line (add1 i)) (+ (box-h b) line)))
+    (define spare (/ (- (box-w b) (if alone? widest-row (apply + (map wide row)))) (add1 (length row))))
+    (for/fold ([x (+ (box-x b) spare)]) ([e (in-list row)])
+      (legend-entry! g e x (+ (box-y b) (* i step) (/ (- step line) 2)) (max 1 (- (wide e) line)) its)
+      (+ x (wide e) spare))))
+
 ;; Gives what is left of the box.
-(define (paint-legend! g c b f ink line size)
+(define (paint-legend! g c b its)
+  (match-define (pen f _ink line) its)
   (define at (chart-legend c))
   (define all (if at (legend-entries c) '()))
-  (define sign (* 0.7 size))
-  (define gap (* 0.5 size))
-  (define (entry! e x y room)
-    (fill-rect! g (cdr e) x (+ y (/ (- line sign) 2)) sign sign)
-    (draw-label! g (fit-text (car e) room f) (+ x sign gap) y f ink))
+  (define size (/ line 1.2))
+  (define-values (sign gap) (values (* 0.6 line) (* 0.4 line)))
+  (define (entry! e x y room) (legend-entry! g e x y room its))
   (cond
     [(null? all) b]
     [(memq at '(left right))
@@ -98,10 +161,7 @@
      (define between (* 1.2 size))
      (define (wide e) (min (box-w b) (+ sign gap 1 (width-of (car e) f))))
      ;; rows of entries, each as many as fit; no more than a third of the box
-     (define rows
-       (for/fold ([rows '()] [now '()] [used 0] #:result (reverse (if (null? now) rows (cons (reverse now) rows)))) ([e (in-list all)])
-         (define its (wide e))
-         (if (and (pair? now) (> (+ used between its) (box-w b))) (values (cons (reverse now) rows) (list e) its) (values rows (cons e now) (+ used (if (null? now) 0 between) its)))))
+     (define rows (in-rows all wide (box-w b) between))
      (define fits (max 1 (exact-floor (/ (box-h b) 3 1.2 line))))
      (define shown (if (> (length rows) fits) (take rows fits) rows))
      (define high (* 1.2 line (length shown)))
@@ -123,7 +183,8 @@
      (case what [(series) (series-name s)] [(category) (category c i)] [(value) (shown v (series-format s))] [else (shown share percent-format)]))
    ", "))
 
-(define (paint-pie! g c its b f ink line)
+(define (paint-pie! g c its b words)
+  (match-define (pen f ink line) words)
   (define all (if (> (group-hole its) 0) (group-series its) (take (group-series its) (min 1 (length (group-series its))))))
   (define-values (cx cy) (values (+ (box-x b) (/ (box-w b) 2)) (+ (box-y b) (/ (box-h b) 2))))
   (define radius (* 1/2 (min (box-w b) (box-h b)) (if (ormap (lambda (s) (pair? (series-said s))) all) 0.86 0.98)))
@@ -169,9 +230,11 @@
 
 ;; ---- axes -------------------------------------------------------------------------------------------
 
-(define no-axis (axis #f #f #t #f #f #f #f #f #f #f))
+(define no-axis (axis #f #f #t #f #f #f #f #f #f #f #f #f #f))
 
-(define (paint-axes! g c b f ink line size unit)
+;; b: the room for it with its words. whole: #f, or the chart as far down as its legend, when b is the plot alone and the words go round it.
+(define (paint-axes! g c b whole pen-of size unit)
+  (match-define (pen f ink line) (pen-of #f))
   (define groups (chart-groups c))
   (define sideways? (group-sideways? (first groups)))
   (define scatter? (eq? (group-kind (first groups)) 'scatter))
@@ -188,39 +251,52 @@
          (let* ([a (or (group-up (car (first mine))) no-axis)]
                 [all (for*/list ([m (in-list mine)] [r (in-list (cdr m))] [v (in-vector r)] #:when v) (cdr v))]
                 [percent? (for/or ([m (in-list mine)]) (eq? (group-stacked (car m)) 'percent))]
-                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.6) line))) (for/or ([m (in-list mine)]) (eq? (group-kind (car m)) 'bar)) percent?)]
+                [its (scale-for a (if (null? all) '(0) all) (exact-floor (/ high (* (if sideways? 5 2.2) (pen-line (pen-of (axis-look a)))))) (for/or ([m (in-list mine)]) (eq? (group-kind (car m)) 'bar)) percent?)]
                 [format (or (axis-format a) (if percent? percent-format (let ([s (append-map (lambda (m) (group-series (car m))) mine)]) (if (null? s) general-format (series-format (first s))))))])
            (list a its (for/list ([t (in-list (scale-ticks its))]) (shown t format))))))
   (define up (or (up-axis #f) (up-axis #t)))
   (define second (and (up-axis #f) (up-axis #t)))
   (define-values (up-a up-scale up-words) (apply values up))
+  (define-values (across-pen up-pen) (values (pen-of (axis-look across)) (pen-of (axis-look up-a))))
+  (define second-pen (and second (pen-of (axis-look (first second)))))
 
   ;; that of the categories, or of the x values
   (define x-scale
     (and scatter?
          (let ([all (for*/list ([g (in-list groups)] [s (in-list (group-series g))] #:when (series-xs s) [x (in-vector (series-xs s))] #:when x) x)])
-           (scale-for across (if (null? all) '(0) all) (exact-floor (/ long (* 5 line))) #f #f))))
+           (scale-for across (if (null? all) '(0) all) (exact-floor (/ long (* 5 (pen-line (pen-of (axis-look across)))))) #f #f))))
   (define across-words
     (if scatter? (for/list ([t (in-list (scale-ticks x-scale))]) (shown t (or (axis-format across) general-format))) (for/list ([i (in-range count)]) (category c i))))
 
   ;; the room of the words round the plot
   (define gap (* 0.5 size))
   (define-values (left-a left-words bottom-a) (if sideways? (values across across-words up-a) (values up-a up-words across)))
-  (define left-room (if (labels? left-a) (+ gap (min (* 0.35 (box-w b)) (widest (if (> (length left-words) 300) (take left-words 300) left-words) f))) 0))
-  (define right-room (if (and second (not sideways?) (labels? (first second))) (+ gap (widest (third second) f)) (* 0.5 size)))
+  (define-values (left-pen bottom-pen) (if sideways? (values across-pen up-pen) (values up-pen across-pen)))
+  (define left-room
+    (cond [whole (- (box-x b) (box-x whole))]
+          [(labels? left-a) (+ gap (min (* 0.35 (box-w b)) (widest (if (> (length left-words) 300) (take left-words 300) left-words) (pen-font left-pen))))]
+          [else 0]))
+  (define right-room (if (and second (not sideways?) (labels? (first second))) (+ gap (widest (third second) (pen-font second-pen))) (* 0.5 size)))
+  (define edges (or whole b))
   (define top-title (axis-title left-a))
   (define top-room (+ (/ line 2) (if top-title (* 1.3 line) 0)))
   (define bottom-title (axis-title bottom-a))
-  (define bottom-room (+ (if (labels? bottom-a) (+ gap line) (/ line 2)) (if bottom-title (* 1.3 line) 0)))
-  (define plot (box (+ (box-x b) left-room) (+ (box-y b) top-room) (- (box-w b) left-room right-room) (- (box-h b) top-room bottom-room)))
+  ;; the words of categories below the plot may take more than a line
+  (define plan
+    (and (not sideways?) (not scatter?) (labels? bottom-a)
+         (plan-labels (for/vector #:length count ([w (in-list across-words)]) w) (max 1/100 (/ (if whole (box-w b) (- (box-w b) left-room right-room)) count)) (pen-line bottom-pen)
+                      (if whole (max (pen-line bottom-pen) (- (box-bottom whole) (box-bottom b) gap)) (* 0.4 (box-h b)))
+                      (lambda (s) (width-of s (pen-font bottom-pen))) #:asked (axis-turn bottom-a) #:every (axis-every bottom-a))))
+  (define bottom-room (+ (cond [plan (+ gap (label-plan-high plan))] [(labels? bottom-a) (+ gap (pen-line bottom-pen))] [else (/ line 2)]) (if bottom-title (* 1.3 line) 0)))
+  (define plot (if whole b (box (+ (box-x b) left-room) (+ (box-y b) top-room) (- (box-w b) left-room right-room) (- (box-h b) top-room bottom-room))))
   (when (and (> (box-w plot) size) (> (box-h plot) size))
     ;; a point by its parts along the two axes, each from 0 to 1
     (define (at a u) (if sideways? (cons (+ (box-x plot) (* u (box-w plot))) (- (box-bottom plot) (* a (box-h plot)))) (cons (+ (box-x plot) (* a (box-w plot))) (- (box-bottom plot) (* u (box-h plot))))))
     (define (rule! color a0 u0 a1 u1) (let ([p (at a0 u0)] [q (at a1 u1)]) (stroke-line! g color (max 0.75 (* 0.75 unit)) (car p) (cdr p) (car q) (cdr q))))
     (define (place-of i) (let ([p (/ (+ i 1/2) count)]) (if (axis-backwards? across) (- 1 p) p)))
 
-    (when top-title (draw-label! g (fit-text top-title (box-w b) f) (box-x b) (box-y b) f ink))
-    (when bottom-title (centred! g bottom-title (+ (box-x plot) (/ (box-w plot) 2)) (- (box-bottom b) line) (box-w plot) f ink))
+    (when top-title (draw-label! g (fit-text top-title (box-w edges) f) (box-x edges) (if whole (- (box-y b) (* 1.3 line)) (box-y b)) f ink))
+    (when bottom-title (centred! g bottom-title (+ (box-x plot) (/ (box-w plot) 2)) (- (box-bottom edges) line) (box-w plot) f ink))
     (gfx-set-smoothing! g 'aligned)
     (when (axis-grid up-a) (for ([t (in-list (scale-ticks up-scale))]) (let ([u (scale-part up-scale t)]) (rule! (axis-grid up-a) 0 u 1 u))))
     (when (axis-grid across)
@@ -233,7 +309,7 @@
         (for ([its (in-list groups)] [r (in-list rows)])
           (define scale (if (and second (group-second? its)) (second-scale second) up-scale))
           (if (eq? (group-kind its) 'bar)
-              (paint-bars! g its r scale count across at)
+              (paint-bars! g its r scale count across at unit)
               (paint-lines! g c its r scale x-scale place-of at unit)))))
 
     (gfx-set-smoothing! g 'aligned)
@@ -242,25 +318,44 @@
     (when (and scatter? (not (axis-hidden? up-a))) (rule! axis-ink 0 0 0 1))
     (gfx-set-smoothing! g 'smoothed)
 
-    (for ([its (in-list groups)] [r (in-list rows)]) (paint-said! g c its r (if (and second (group-second? its)) (second-scale second) up-scale) x-scale count across place-of at f ink line))
+    (for ([its (in-list groups)] [r (in-list rows)]) (paint-said! g c its r (if (and second (group-second? its)) (second-scale second) up-scale) x-scale count across place-of at pen-of))
 
     ;; the words along the axes: as many as there is room for
-    (define (along-bottom! places all)
+    (define (category-words!)
+      (match-define (label-plan turn each high) plan)
+      (match-define (pen f ink line) bottom-pen)
+      (define y (+ (box-bottom plot) gap))
+      (define room (- (* each (/ (box-w plot) count)) (/ line 2)))
+      (for/fold ([taken (- (box-x edges) gap)] #:result (void)) ([i (in-list (let ([shown (range 0 count each)]) (if (axis-backwards? across) (reverse shown) shown)))])
+        (define s (category c i))
+        (define x (car (at (place-of i) 0)))
+        (cond
+          [(not (eq? turn 'level)) (turned! g s x y high turn f line ink) taken]
+          [else
+           ;; one at an end is moved in, and left out where that puts it on the one before it
+           (define half (/ (min room (apply max 0 (map (lambda (l) (width-of l f)) (wrapped s room (lambda (t) (width-of t f)))))) 2))
+           (define middle (max (+ (box-x edges) half) (min x (- (box-right edges) half))))
+           (cond [(< (- middle half) (+ taken (/ gap 2))) taken]
+                 [else (lines! g s middle y room (max 1 (exact-round (/ high line))) f line ink) (+ middle half)])])))
+    (define (along-bottom! places all its)
+      (match-define (pen f ink line) its)
+      (define size (/ line 1.2))
       (define-values (n wide) (values (length places) (if (null? all) 0 (min (* 9 size) (widest (if (> (length all) 300) (take all 300) all) f)))))
       (define step (/ (box-w plot) (max 1 n)))
       (define each (max 1 (exact-ceiling (/ (+ wide gap) step))))
       (for ([p (in-list places)] [s (in-list all)] [i (in-naturals)] #:when (zero? (modulo i each)))
         (centred! g s (car (if sideways? (at 0 p) (at p 0))) (+ (box-bottom plot) gap) (max size (- (* each step) gap)) f ink)))
-    (define (up-side! places all right?)
+    (define (up-side! places all right? its)
+      (match-define (pen f ink line) its)
       (define each (max 1 (exact-ceiling (/ (* 1.1 line) (/ (box-h plot) (max 1 (length places)))))))
       (for ([p (in-list places)] [s (in-list all)] [i (in-naturals)] #:when (zero? (modulo i each)))
         (define t (if right? s (fit-text s (max 1 (- left-room gap)) f)))
         (draw-label! g t (if right? (+ (box-right plot) gap) (- (box-x plot) gap (width-of t f))) (- (cdr (if sideways? (at p 0) (at 0 p))) (/ line 2)) f ink)))
     (define (parts-of scale) (map (lambda (t) (scale-part scale t)) (scale-ticks scale)))
     (define across-places (if scatter? (parts-of x-scale) (for/list ([i (in-range count)]) (place-of i))))
-    (when (labels? across) ((if sideways? (lambda (p a) (up-side! p a #f)) along-bottom!) across-places across-words))
-    (when (labels? up-a) (if sideways? (along-bottom! (parts-of up-scale) up-words) (up-side! (parts-of up-scale) up-words #f)))
-    (when (and second (not sideways?) (labels? (first second))) (up-side! (parts-of (second-scale second)) (third second) #t))))
+    (if plan (category-words!) (when (labels? across) ((if sideways? (lambda (p a) (up-side! p a #f across-pen)) (lambda (p a) (along-bottom! p a across-pen))) across-places across-words)))
+    (when (labels? up-a) (if sideways? (along-bottom! (parts-of up-scale) up-words up-pen) (up-side! (parts-of up-scale) up-words #f up-pen)))
+    (when (and second (not sideways?) (labels? (first second))) (up-side! (parts-of (second-scale second)) (third second) #t second-pen))))
 (define (second-scale s) (cadr s))
 
 (define (filled s blanks) (if (eq? blanks 'zero) (for/vector ([v (in-vector (series-values s))]) (or v 0)) (series-values s)))
@@ -278,7 +373,7 @@
   (if (axis-backwards? across) (values (- 1 from wide) (- 1 from)) (values from (+ from wide))))
 (define (inside v) (max 0 (min 1 v)))
 
-(define (paint-bars! g its rows scale count across at)
+(define (paint-bars! g its rows scale count across at unit)
   (define places (bar-places its count across))
   (for ([s (in-list (group-series its))] [r (in-list rows)] [k (in-naturals)])
     (for ([v (in-vector r)] [i (in-naturals)] #:when v)
@@ -287,7 +382,10 @@
       (define color (part-color s i))
       (define-values (w h) (values (abs (- (car q) (car p))) (abs (- (cdr q) (cdr p)))))
       (unless (or (eq? (hash-ref (series-parts s) i (series-fill s)) 'none) (clear? color) (= w 0) (= h 0))
-        (fill-rect! g color (min (car p) (car q)) (min (cdr p) (cdr q)) w h)))))
+        (define-values (x y) (values (min (car p) (car q)) (min (cdr p) (cdr q))))
+        (fill-rect! g color x y w h)
+        (define l (series-line s))
+        (when l (stroke-rect! g (plain (vector-ref l 1)) (min (/ w 2) (* unit (max 0.5 (min 20 (vector-ref l 0))))) x y w h))))))
 
 ;; The points of a series, each a place or #f.
 (define (points-of its s r scale x-scale place-of at)
@@ -330,10 +428,12 @@
               (list 'line (car q) (cdr q))))))
 
 ;; The values that a chart writes at its points.
-(define (paint-said! g c its rows scale x-scale count across place-of at f ink line)
+(define (paint-said! g c its rows scale x-scale count across place-of at pen-of)
   (define places (bar-places its count across))
   (define sideways? (group-sideways? its))
   (for ([s (in-list (group-series its))] [r (in-list rows)] [k (in-naturals)] #:when (and (pair? (series-said s)) (<= (vector-length r) most-labels)))
+    (match-define (pen f ink line) (pen-of (series-said-look s)))
+    (define own-ink (and (series-said-look s) (lettering-ink (series-said-look s))))
     (define points (if (eq? (group-kind its) 'bar) #f (points-of its s r scale x-scale place-of at)))
     (for ([v (in-vector r)] [i (in-naturals)] #:when v)
       (define said (words-at c s i (or (vector-ref (series-values s) i) 0) #f))
@@ -348,7 +448,7 @@
          (define in? (and (group-stacked its) #t))
          (define p (at middle (if in? (/ (+ u0 u1) 2) u1)))
          (define up? (>= u1 u0))
-         (define color (if in? (if (dark? (part-color s i)) "#ffffff" "#000000") ink))
+         (define color (if (and in? (not own-ink)) (if (dark? (part-color s i)) "#ffffff" "#000000") ink))
          (cond [in? (draw-label! g said (- (car p) (/ wide 2)) (- (cdr p) (/ line 2)) f color)]
                [sideways? (draw-label! g said (if up? (+ (car p) (/ line 4)) (- (car p) wide (/ line 4))) (- (cdr p) (/ line 2)) f color)]
                [else (draw-label! g said (- (car p) (/ wide 2)) (if up? (- (cdr p) line) (cdr p)) f color)])]))))

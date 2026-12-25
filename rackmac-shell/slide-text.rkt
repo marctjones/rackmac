@@ -29,7 +29,7 @@
     [else
      (define low (string-downcase plain))
      (append (list plain) (hash-ref stand-ins low '())
-             (list (cond [(regexp-match? #rx"mono|courier|consolas|menlo|code" low) 'monospace]
+             (list (cond [(regexp-match? #px"mono|courier|consolas|menlo|\\bcode|(source|fira)code" low) 'monospace]
                          [(regexp-match? #rx"sans" low) 'sans-serif]
                          [(regexp-match? #rx"serif|times|georgia|garamond|cambria|palatino|book|roman|baskerville|century|didot|bodoni" low) 'serif]
                          [else 'sans-serif])))]))

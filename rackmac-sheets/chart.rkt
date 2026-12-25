@@ -2,29 +2,39 @@
 ;; The charts in .xlsx files, slides and .docx documents (DrawingML, ECMA-376 part 1, chapter 21.2): one part of the package each, the same in all three.
 ;; Read are bars and columns, lines, pies and scattered points, with the values that the program kept beside them (docs/CHARTS.md). No formula is worked out,
 ;; and nothing outside the file is opened. rackmac-shell/chart-paint.rkt draws a chart.
-(require racket/contract/base racket/list racket/string
+(require racket/contract/base racket/list racket/math racket/string
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "number-format.rkt" "scan.rkt")
 (define ink/c (or/c #f string?))         ; "#rrggbb" or "#aarrggbb"
 (define fill/c any/c)                    ; a colour, a gradient as fill-in gives it, 'none, or #f when the file says nothing
+(define place/c (or/c #f (list/c real? real? (>/c 0) (>/c 0))))
 (define values/c (vectorof (or/c #f real?) #:flat? #t))
 (provide
  (contract-out
   ;; groups: one for each kind of marks in it, such as columns with a line over them; the first drawn first. categories: words along the axis.
   ;; blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
   [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories (vectorof string? #:flat? #t)] [blanks (or/c 'gap 'zero 'span)]
-                 [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)])]
+                 [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)]
+                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)])]
+  ;; How words are written that differ from the chart's others. size: in points.
+  [struct lettering ([ink ink/c] [size (>/c 0)] [bold? boolean?])]
+  ;; Where the file puts what is in the chart, each (list left top width height) in parts of the chart, or #f. The title has only the first two. inner?: whether that
+  ;; of the plot is without the words round it.
+  [struct places ([title (or/c #f (list/c real? real?))] [legend place/c] [plot place/c] [inner? boolean?])]
   ;; stacked: 'percent for parts of a whole. sideways?: bars that lie. gap: between two categories' bars, and overlap: of the bars in one, both in
   ;; widths of a bar. hole: of a ring, in its radius, 0 for a pie. turn: where its first slice begins, in degrees from the top.
   ;; across: the axis of the categories, or of the x values; up: that of the values. second?: whether they are at the other side.
   [struct group ([kind (or/c 'bar 'line 'pie 'scatter)] [series (listof series?)] [stacked (or/c #f 'sum 'percent)] [sideways? boolean?] [gap (>=/c 0)]
                  [overlap (real-in -1 1)] [hole (real-in 0 1)] [turn real?] [across (or/c #f axis?)] [up (or/c #f axis?)] [second? boolean?])]
   ;; xs: of scattered points, or #f. parts: point -> its own fill. line: (vector width fill dash _ _) in points, or #f. mark?: a dot at each point.
+  ;; For bars, line is that round each, and #f where the file says nothing.
   ;; said: which words stand at a point, of 'value 'percent 'category 'series. format: of the values.
   [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts (hash/c exact-nonnegative-integer? any/c)] [line (or/c #f vector?)]
-                  [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?])]
-  ;; low, high, step: #f where the program chooses. grid: the colour of the lines across, or #f for none. log: its base, or #f.
+                  [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)])]
+  ;; low, high, step: #f where the program chooses. grid: the colour of the lines across, or #f for none. log: its base, or #f. turn: of its words, in degrees
+  ;; to the right, and every: 2 for a word at every second category; #f where the program chooses.
   [struct axis ([title (or/c #f string?)] [hidden? boolean?] [labels? boolean?] [low (or/c #f real?)] [high (or/c #f real?)] [step (or/c #f (>/c 0))]
-                [backwards? boolean?] [log (or/c #f (>/c 1))] [grid ink/c] [format (or/c #f number-format?)])]
+                [backwards? boolean?] [log (or/c #f (>/c 1))] [grid ink/c] [format (or/c #f number-format?)]
+                [turn (or/c #f real?)] [every (or/c #f exact-positive-integer?)] [look (or/c #f lettering?)])]
   ;; Of the outermost element of a chart's part. A string says in words for the person why it is not shown. values-at: what a reference such as
   ;; Sheet1!$B$2:$B$7 holds, a list of numbers, strings and #f, for a file whose program kept no values in the chart; or #f.
   [read-chart (->* ((or/c #f x?) palette?) (#:values-at (-> string? (or/c #f list?)) #:date1904? boolean?) (or/c chart? string?))]
@@ -32,10 +42,12 @@
   [chart-in-frame (->* (office-file? x? hash? palette?) (#:values-at (-> string? (or/c #f list?)) #:date1904? boolean?) (or/c #f chart? string?))]
   [chart-words (-> (or/c chart? string?) string?)]))          ; for who cannot see it: its title, its kind and its numbers
 
-(struct chart (title groups categories blanks legend ground ink size) #:transparent)
+(struct chart (title groups categories blanks legend ground ink size title-look legend-look places) #:transparent)
+(struct lettering (ink size bold?) #:transparent)
+(struct places (title legend plot inner?) #:transparent)
 (struct group (kind series stacked sideways? gap overlap hole turn across up second?) #:transparent)
-(struct series (name values xs fill parts line mark? mark-fill smooth? said format) #:transparent)
-(struct axis (title hidden? labels? low high step backwards? log grid format) #:transparent)
+(struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look) #:transparent)
+(struct axis (title hidden? labels? low high step backwards? log grid format turn every look) #:transparent)
 
 (define most-series 256)
 (define most-points 50000)      ; of all series together
@@ -52,9 +64,14 @@
      (define r (hash-ref relations (or (and c (for/or ([a (in-list (x-attrs c))]) (and (regexp-match? #rx"(^|:)id$" (symbol->string (car a))) (cdr a)))) "") #f))
      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a chart was not read: ~a" (exn-message e)) damaged)])      ; what is no XML raises other than what is no zip
       
-       (read-chart (and r (office-tree f (cdr r))) p #:values-at values-at #:date1904? date1904?))]
+       (read-chart (and r (office-tree f (cdr r))) (if r (own-palette f (cdr r) p) p) #:values-at values-at #:date1904? date1904?))]
     [(regexp-match? #rx"/chartex$" uri) (not-shown "of a kind that came with Office 2016")]
     [else #f]))
+;; A chart that was brought from another document can have the colours of that one's theme with it.
+(define (own-palette f part p)
+  (define its (relation-target (office-relations f part) "themeOverride"))
+  (define scheme (and its (first-named (office-tree f its) "clrScheme")))
+  (if scheme (struct-copy palette p [theme (struct-copy theme (palette-theme p) [colors (theme-colors (read-theme (office-tree f its)))])]) p))
 (define (not-shown kind) (format "This chart is ~a. Rackmac does not show it yet; it stays in the file." kind))
 
 ;; ---- small things -----------------------------------------------------------------------------------
@@ -128,7 +145,9 @@
     [else
      (define words (first-named root "txPr"))
      (define-values (ink size) (look-of words p))
-     (define axes (axes-in area p))
+     (define usual (lettering ink size #f))
+     (define axes (axes-in area p usual))
+     (define color (series-colors root p (for/sum ([e (in-list parts)]) (length (named e "ser")))))
      (define left most-points)
      (define categories (vector))
      ;; what a series' data needs is taken from what is left of the points that a chart may have
@@ -146,7 +165,7 @@
              (set! count (add1 count))
              (define-values (names code) (data-in (first-named s "cat") values-at))
              (when (and names (> (vector-length names) (vector-length categories))) (set! categories (words-of names code date1904?)))
-             (series-in s e kind (sub1 count) p take-data)))
+             (series-in s e kind (sub1 count) p take-data color usual)))
          (define ids (map (lambda (a) (x-attr a 'val "")) (named e "axId")))
          (define mine (filter values (map (lambda (id) (hash-ref axes id #f)) ids)))
          (define (axis-of ok?) (let ([a (findf ok? mine)]) (and a (cdr a))))
@@ -173,7 +192,20 @@
                groups categories
                (case (val its "dispBlanksAs" "gap") [("zero") 'zero] [("span") 'span] [else 'gap])
                (and legend (case (val legend "legendPos" "r") [("l") 'left] [("t") 'top] [("b") 'bottom] [else 'right]))
-               (fill-in (first-named root "spPr") p) ink size)])]))
+               (fill-in (first-named root "spPr") p) ink size
+               (let ([t (first-named its "title")])
+                 (look-in (or (first-named t "txPr") (the t "tx" "rich")) p (lettering ink (if (own-size words) (* 1.2 size) 18) #t)))
+               (look-in (first-named legend "txPr") p usual)
+               (let ([title (place-in (first-named its "title"))] [plot (place-in area)] [its-legend (place-in legend)])
+                 (define (whole l) (and l (third l) (fourth l) (> (third l) 0) (> (fourth l) 0) l))
+                 (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner"))))])]))
+;; (list left top width height), the last two #f when they are not there; #f for a place that the program chooses, or that is said as a move from there.
+(define (place-in e)
+  (define l (the e "layout" "manualLayout"))
+  (define (part name) (within (number l name) -1 2 #f))
+  (and l (equal? (val l "xMode") "edge") (equal? (val l "yMode") "edge") (part "x") (part "y")
+       (let ([size (lambda (name mode from) (let ([n (part name)]) (and n (if (equal? (val l mode) "edge") (- n from) n))))])
+         (list (part "x") (part "y") (size "w" "wMode" (part "x")) (size "h" "hMode" (part "y"))))))
 (define (vector-copy* v n) (for/vector #:length n ([x (in-vector v 0 n)]) x))
 (define (flat? a) (member (val (car a) "axPos") '("b" "t")))
 
@@ -185,16 +217,28 @@
   (values (if (string? fill) fill (hash-ref (theme-colors (palette-theme p)) (hash-ref (palette-map p) "tx1" "dk1") #f))
           (/ (within size 400 7200 1000) 100)))
 
+(define (own-size e) (let ([usual (or (the e "p" "pPr" "defRPr") (the e "p" "r" "rPr"))]) (and usual (x-attr usual 'sz))))
+;; Of a txPr or a rich text, whose first words count; what neither says is as in usual. #f for no element.
+(define (look-in e p usual)
+  (define found (filter values (list (the e "p" "r" "rPr") (the e "p" "pPr" "defRPr"))))
+  (define (said name) (ormap (lambda (r) (x-attr r name)) found))
+  (define size (let ([s (said 'sz)]) (and s (read-number s))))
+  (define fill (ormap (lambda (r) (fill-in r p)) found))
+  (lettering (if (string? fill) fill (lettering-ink usual)) (if (real? size) (/ (within size 100 7200 1000) 100) (lettering-size usual)) (let ([b (said 'b)]) (if b (true? b) (lettering-bold? usual)))))
+
 ;; #f for a chart without one. One without words of its own has the name of the only series.
 (define (title-in e values-at only)
   (and e
        (let ([tx (first-named e "tx")])
-         (or (all-text (first-named tx "rich"))
-             (let-values ([(v _code) (data-in tx values-at)]) (and v (positive? (vector-length v)) (vector-ref v 0) (format "~a" (vector-ref v 0))))
-             (and only (not (string=? only "")) only)))))
+         (define rich (first-named tx "rich"))
+         ;; one that was emptied is none
+         (if rich
+             (all-text rich)
+             (or (let-values ([(v _code) (data-in tx values-at)]) (and v (positive? (vector-length v)) (vector-ref v 0) (format "~a" (vector-ref v 0))))
+                 (and only (not (string=? only "")) only))))))
 
 ;; id -> (cons element axis)
-(define (axes-in area p)
+(define (axes-in area p usual)
   (for/hash ([e (in-list (x-elements area))] #:when (regexp-match? #rx"Ax$" (local-name e)))
     (define scaling (first-named e "scaling"))
     (define lines (first-named e "majorGridlines"))
@@ -209,7 +253,26 @@
                           (equal? (val scaling "orientation") "maxMin") (and log (> log 1) log)
                           (and lines (not (eq? ink 'none)) (if (string? ink) ink "#d9d9d9"))
                           ;; one that follows the data's own is that of the first series, which is drawn with
-                          (and format (not (true? (x-attr format 'sourceLinked "0"))) (format-of (x-attr format 'formatCode #f))))))))
+                          (and format (not (true? (x-attr format 'sourceLinked "0"))) (format-of (x-attr format 'formatCode #f)))
+                          (turn-of (the e "txPr" "bodyPr"))
+                          (let ([n (number e "tickLblSkip")]) (and (exact-positive-integer? n) n))
+                          (look-in (first-named e "txPr") p usual))))))
+;; It is written in 60,000ths of a degree; what is more than a quarter turn stands for a choice left to the program.
+(define (turn-of e)
+  (define n (and e (read-number (x-attr e 'rot ""))))
+  (and (real? n) (<= -5400000 n 5400000) (/ n 60000)))
+
+(define darker-or-lighter 1.4)
+;; place -> the colour of a series that names none, by the chart's style, from 1 to 48: every eighth one, and a chart without a style, has the theme's accents, and the
+;; others have one colour from darker to lighter. How far apart those are is as LibreOffice draws them.
+(define (series-colors root p count)
+  (define style (or (number root "style") (number (the root "AlternateContent" "Fallback") "style")))
+  (define k (if (and (exact-integer? style) (<= 1 style 48)) (modulo (sub1 style) 8) 1))
+  (define (faded i n)
+    (define v (- (* darker-or-lighter (/ (add1 i) (add1 n))) (/ darker-or-lighter 2)))
+    (define change (x (if (< v 0) 'a:shade 'a:tint) (list (cons 'val (number->string (exact-round (* 100000 (- 1 (abs v))))))) '()))
+    (color-in (x 'a:solidFill '() (list (x 'a:schemeClr (list (cons 'val (if (= k 0) "dk1" (format "accent~a" (sub1 k))))) (list change)))) p))
+  (lambda (i [n count]) (or (and (not (= k 1)) (< i n) (faded i n)) (accent i p))))
 
 ;; Office's colours for series that name none: the theme's six accents, then the same darker.
 (define (accent i p)
@@ -219,7 +282,7 @@
   (define c (hex->channels base))
   (string-append* "#" (for/list ([v (in-list (take c 3))]) (two (inexact->exact (round (* 255 part v)))))))
 
-(define (series-in s parent kind place p take-data)
+(define (series-in s parent kind place p take-data color-of usual)
   (define tx (first-named s "tx"))
   (define-values (names _code) (take-data tx))
   (define own-name (let ([v (first-named tx "v")]) (and v (x-text v))))      ; written there, and not of a cell
@@ -227,9 +290,10 @@
   (define-values (xs _x-code) (if (eq? kind 'scatter) (take-data (first-named s "xVal")) (values #f #f)))
   (define its-values (if ys (numbers-of ys) (vector)))
   (define look (first-named s "spPr"))
-  (define color (accent (within (number s "idx") 0 100000 place) p))
+  (define color (color-of (within (number s "idx") 0 100000 place)))
   (define fill (fill-in look p))
-  (define line (let ([l (line-of (first-named look "ln") p)])
+  (define own-line (line-of (first-named look "ln") p))
+  (define line (let ([l own-line])
                  (and (not (and l (eq? (vector-ref l 1) 'none)))
                       (vector (or (and l (vector-ref l 0)) 2.25) (or (and l (vector-ref l 1)) color) (and l (vector-ref l 2)) #f #f))))
   ;; a pie's slices differ unless it says otherwise, and bars do when it says so
@@ -238,7 +302,7 @@
     (for*/hasheqv ([d (in-list (named s "dPt"))] [i (in-value (index-of-point d "idx"))] [f (in-value (fill-in (first-named d "spPr") p))] #:when (and i f)) (values i f)))
   (define parts
     (if (and varied? (not fill) (or (eq? kind 'pie) (and (eq? kind 'bar) (null? (cdr (named parent "ser"))))))
-        (for/fold ([all own-parts]) ([i (in-range (vector-length its-values))]) (if (hash-has-key? all i) all (hash-set all i (accent i p))))
+        (for/fold ([all own-parts]) ([i (in-range (vector-length its-values))]) (if (hash-has-key? all i) all (hash-set all i (color-of i (vector-length its-values)))))
         own-parts))
   (define marker (first-named s "marker"))
   (define mark?
@@ -255,12 +319,16 @@
                ;; without numbers they are counted
                (if (and xs (for/or ([x (in-vector xs)]) (real? x))) (numbers-of xs) (for/vector ([i (in-range (vector-length its-values))]) (add1 i))))
           (or fill color) parts
-          (and (memq kind '(line scatter)) (not (and (eq? kind 'scatter) (equal? (val parent "scatterStyle") "marker"))) line)
+          (case kind
+            [(line scatter) (and (not (and (eq? kind 'scatter) (equal? (val parent "scatterStyle") "marker"))) line)]
+            [(bar) (and own-line (string? (vector-ref own-line 1)) line)]
+            [else #f])
           mark? mark-fill (on? s "smooth")
           (if (or (not said) (on? said "delete"))
               '()
               (for/list ([name (in-list '("showSerName" "showCatName" "showVal" "showPercent"))] [what (in-list '(series category value percent))] #:when (on? said name)) what))
-          (or (format-of (or said-format code)) general-format)))
+          (or (format-of (or said-format code)) general-format)
+          (let ([t (first-named said "txPr")]) (and t (look-in t p (lettering #f (lettering-size usual) #f))))))
 
 ;; ---- in words ---------------------------------------------------------------------------------------
 

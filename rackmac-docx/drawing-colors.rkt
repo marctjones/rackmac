@@ -47,7 +47,7 @@
         "accent6" "accent6" "hlink" "hlink" "folHlink" "folHlink"))
 
 (define (read-theme root)
-  (define elements (first-named root "themeElements"))
+  (define elements (or (first-named root "themeElements") root))      ; a chart's own colours stand in no themeElements
   (define nothing (palette (theme usual-colors #f #f '() '() '()) usual-map #f))
   (define colors
     (for/fold ([all usual-colors]) ([e (in-list (let ([s (first-named elements "clrScheme")]) (if s (x-elements s) '())))])
