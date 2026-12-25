@@ -1,6 +1,6 @@
 #lang racket/base
 ;; .ppt files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" "../drawn-outline.rkt" (only-in "../../rackmac-pptx/geometry.rkt" outline-steps) (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
          "../../rackmac-slides/main.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
 
 (define-runtime-path here "files")
@@ -135,9 +135,60 @@
   (check-equal? (its (frame-attrs (first frames)) 'fill) "#00ff00")
   (check-equal? (vector-ref (its (frame-attrs (first frames)) 'line) 1) "#ff0000")
   (check-equal? (let ([b (frame-box (second frames))]) (map near (list (rect-x b) (rect-y b) (rect-w b) (rect-h b)))) '(62.5 37.5 100.0 25.0) "it stands on its side")
-  (check-equal? (its (frame-attrs (third frames)) 'fill) '(linear 90.0 ((0.0 . "#ff0000") (1.0 . "#0000ff"))))
+  (check-equal? (its (frame-attrs (third frames)) 'fill) '(linear 90.0 ((0.0 . "#0000ff") (1.0 . "#ff0000"))) "the first colour is below, unless the focus says otherwise")
   (check-equal? (its (frame-attrs (fourth frames)) 'instead) "Picture")
   (check-equal? (map flow-loss-what (slides-view-losses v)) '(picture)))
+
+(define (frames-of . shapes) (only-frames (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (sheet #x3EE #x80000000 7 0 (apply drawn shapes))))))))
+(define (place-of f) (define b (frame-box f)) (map near (list (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
+(define (corner f) (for/first ([s (in-list (its (frame-attrs f) 'outline))] #:when (eq? 'move (car s))) (map near (cdr s))))
+
+(test-case "a level that says nothing is like the one above it"
+  (define styles (record 1 #xFA3 (n2 2) (n4 0 #x60000) (n2 30) (n4 #xFE0000FF) (n4 0 0)))
+  (define text (bytes-append (record 0 #xF9F (n4 1)) (record 0 #xFA0 (wide "One\rTwo")) (record 0 #xFA1 (n4 4) (n2 0) (n4 0) (n4 4) (n2 1) (n4 0) (n4 8) (n4 0))))
+  (define master (sheet #x3F8 0 0 0 (bytes-append (drawn) styles)))
+  (define a-slide (sheet #x3EE #x80000000 7 0 (drawn (shape 1 title-place #:placeholder 14 #:box text))))
+  (define f (first (only-frames (file (list (list (cons 'document (document)) (cons 2 master) (cons 3 a-slide)))))))
+  (check-equal? (for/list ([p (in-list (paragraphs f))]) (define m (inline-marks (first (text-block-content p)))) (list (its m 'size) (its m 'color))) '((30.0 "#ff0000") (30.0 "#ff0000"))))
+
+(test-case "gradients: where the focus is, which way, and how much is seen through"
+  (define (fill . settings) (its (frame-attrs (first (frames-of (shape 1 title-place #:settings (list* '(#x180 7) '(#x181 #x0000FF) '(#x183 #xFF0000) settings))))) 'fill))
+  (check-equal? (fill '(#x18C 100)) '(linear 90.0 ((0.0 . "#ff0000") (1.0 . "#0000ff"))))
+  (check-equal? (map cdr (third (fill '(#x18C 50)))) '("#ff0000" "#0000ff" "#0000ff" "#ff0000"))
+  (check-equal? (second (fill (list #x18B (* -90 65536)))) 0.0)
+  (check-equal? (its (frame-attrs (first (frames-of (shape 1 title-place #:settings '((#x181 #x0000FF) (#x182 32768)))))) 'fill) "#7fff0000"))
+(test-case "a shape that is mirrored one way is turned the other way"
+  (define (first-corner flags) (corner (first (frames-of (shape 1 '(800 800 1600 1200) #:settings (list (list 4 (* 30 65536))) #:flags flags)))))
+  (check-equal? (length (remove-duplicates (map first-corner '(#xA00 #xA40)))) 2)
+  (check-equal? (place-of (first (frames-of (shape 1 '(0 0 800 1600) #:settings (list (list 4 (* 270 65536))) #:flags #xA40)))) '(-50.0 50.0 200.0 100.0)))
+(test-case "text that runs upwards"
+  (define (words-turn . settings) (its (frame-attrs (first (frames-of (shape 1 title-place #:settings settings #:box (text-of "Up"))))) 'text-turn))
+  (check-false (words-turn))
+  (check-equal? (words-turn '(#x88 2)) 270))
+(test-case "a group that is mirrored and turned takes along what is in it"
+  (define (a-group flags degrees)
+    (holds 0 #xF003
+           (holds 0 #xF004 (record 1 #xF009 (n4 0 0 100 100)) (record 0 #xF00A (n4 5 (+ 1 flags))) (record 1 #xF00B (n2 4) (n4 (* degrees 65536))) (record 0 #xF010 (n2 800 800 1600 1600)))
+           (holds 0 #xF004 (record 1 #xF00A (n4 6 #xA02)) (record 0 #xF00F (n4 0 0 20 10)))))
+  (define (where flags degrees) (place-of (first (frames-of (a-group flags degrees)))))
+  (check-equal? (where 0 0) '(100.0 100.0 20.0 10.0))
+  (check-equal? (where #x40 0) '(180.0 100.0 20.0 10.0))
+  (check-equal? (where 0 180) '(180.0 190.0 20.0 10.0)))
+
+(test-case "what somebody drew freehand"
+  (define square '((0 . 0) (10 . 0) (10 . 10) (0 . 10)))
+  (define (drawing points steps [how 1]) (drawn-outline points steps how '(0 0 10 10) 100 50))
+  (define (what is) (map car (outline-steps (is (drawing square '(#x4000 3 #x6001 #xAA00 #x8000))))))
+  (check-equal? (outline-steps (car (drawing square '()))) '((move 0.0 0.0) (line 100.0 0.0) (line 100.0 50.0) (line 0.0 50.0) (close)))
+  (check-equal? (map car (outline-steps (car (drawing square '() 2)))) '(move curve))
+  (check-equal? (what car) '() "one that says it is not filled")
+  (check-equal? (what cdr) '(move line line line close))
+  (check-equal? (map car (outline-steps (cdr (drawing (append square square) '(#x4000 3 #xAB00 #x8000 #x4000 3 #x8000))))) '(move line line line) "a part without a line")
+  ;; the lower right quarter of an ellipse
+  (define last-step (last (outline-steps (car (drawing '((0 . 0) (10 . 10) (10 . 5) (5 . 10)) '(#xA604 #x8000))))))
+  (check-equal? (map near (take-right last-step 2)) '(50.0 50.0))
+  (check-false (drawing '() '()))
+  (check-equal? (guide-values '((0 5 7 2) (#x2001 #x400 3 2) (#x2001 327 1 0)) (lambda (key) key)) #(10.0 15.0 0.0)))
 
 ;; ---- what cannot be opened --------------------------------------------------------------------------
 
