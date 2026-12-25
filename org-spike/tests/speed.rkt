@@ -23,9 +23,9 @@
       (define at (quotient (* i 7919 37) 1))
       (define place (modulo at n))
       (define next #f)
-      (define t (ms (lambda () (set! next (document-edit d place place "x")))))
+      (define t (ms (lambda () (set! next (org-text-edit d place place "x")))))
       (values (+ total t) (max worst t) next)))
-  (printf "~a  ~a KB, ~a chunks: read ~a ms; keystroke ~a ms on average, ~a at most\n" name (quotient n 1000) (length (document-chunks d))
+  (printf "~a  ~a KB, ~a chunks: read ~a ms; keystroke ~a ms on average, ~a at most\n" name (quotient n 1000) (length (org-text-chunks d))
           (real->decimal-string (best 5 (lambda () (read-document s))) 1) (real->decimal-string (/ total 200) 2) (real->decimal-string worst 1)))
 (module+ main
   (define file (and (positive? (vector-length (current-command-line-arguments))) (vector-ref (current-command-line-arguments) 0)))

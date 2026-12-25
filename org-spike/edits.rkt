@@ -12,7 +12,7 @@
 
 (define (nodes-of n type)
   (append (if (eq? (node-type n) type) (list n) '()) (append* (for/list ([c (in-list (node-children n))]) (nodes-of c type)))))
-(define (headings-of d) (nodes-of (document-tree d) 'headline))
+(define (headings-of d) (nodes-of (org-text-tree d) 'headline))
 (define (at-place? n place) (and (<= (node-begin n) place) (< place (node-end n))))
 (define (blank-from s i) (if (and (< i (string-length s)) (memv (string-ref s i) '(#\space #\tab))) (blank-from s (add1 i)) i))
 ;; The headings around `place`, the outermost first.
@@ -22,16 +22,16 @@
 
 ;; The heading around `place` gets the state `word`, or none for #f.
 (define (set-state d place word)
-  (define path (path-to (document-tree d) place))
+  (define path (path-to (org-text-tree d) place))
   (and (pair? path)
-       (let* ([s (document-text d)] [h (last path)] [stars (+ (node-begin h) (car (node-facts h)))] [old (cadr (node-facts h))] [i (blank-from s stars)])
+       (let* ([s (org-text-text d)] [h (last path)] [stars (+ (node-begin h) (car (node-facts h)))] [old (cadr (node-facts h))] [i (blank-from s stars)])
          (cond [(equal? old word) '()]
                [(and old word) (list (list i (+ i (string-length old)) word))]
                [word (list (list i i (string-append (if (= i stars) " " "") word (if (= i (line-end s i (string-length s))) "" " "))))]
                [else (list (list i (blank-from s (+ i (string-length old))) ""))]))))
 (define (next-state d place)
-  (define path (path-to (document-tree d) place))
-  (define words (settings-todo (document-settings d)))
+  (define path (path-to (org-text-tree d) place))
+  (define words (settings-todo (org-text-settings d)))
   (and (pair? path)
        (let* ([old (cadr (node-facts (last path)))] [rest (if old (cdr (member old words)) words)])
          (set-state d place (and (pair? rest) (car rest))))))
@@ -40,8 +40,8 @@
 
 ;; The heading around `place`, with all under it, goes after the next one of its level.
 (define (move-heading-down d place)
-  (define s (document-text d))
-  (define tree (document-tree d))
+  (define s (org-text-text d))
+  (define tree (org-text-tree d))
   (define path (path-to tree place))
   (define h (and (pair? path) (last path)))
   (define parent (cond [(not h) #f] [(null? (cdr path)) tree] [else (list-ref path (- (length path) 2))]))
@@ -73,8 +73,8 @@
 
 ;; Ticks the box of the item at `place` or unticks it, and brings the boxes and counts above it up to date.
 (define (toggle-checkbox d place)
-  (define s (document-text d))
-  (define tree (document-tree d))
+  (define s (org-text-text d))
+  (define tree (org-text-tree d))
   (define line (let back ([i (min place (string-length s))]) (if (and (> i 0) (not (char=? (string-ref s (sub1 i)) #\newline))) (back (sub1 i)) i)))
   ;; From the outside in: the heading or file, then the items around the place.
   (define path (path-to tree place))
@@ -125,8 +125,8 @@
 
 ;; The cell at `place` says `new`. It keeps its width when the text fits; otherwise the columns of that table are set again.
 (define (set-cell d place new)
-  (define s (document-text d))
-  (define table (for/first ([t (in-list (nodes-of (document-tree d) 'table))] #:when (and (at-place? t place) (eq? (car (node-facts t)) 'org))) t))
+  (define s (org-text-text d))
+  (define table (for/first ([t (in-list (nodes-of (org-text-tree d) 'table))] #:when (and (at-place? t place) (eq? (car (node-facts t)) 'org))) t))
   (define cell (and table (for/first ([c (in-list (nodes-of table 'table-cell))] #:when (at-place? c place)) c)))
   (define text (string-replace (regexp-replace* #px"\\s+" (string-trim new) " ") "|" "\\vert{}"))
   (cond

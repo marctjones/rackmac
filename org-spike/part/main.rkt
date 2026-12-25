@@ -16,7 +16,7 @@
   (define old (unbox last-read))
   (define d (cond [(and old (string=? (car old) s)) (cdr old)]
                   [old (define-values (from to new) (difference (car old) s))
-                       (if (> (+ (- to from) (string-length new)) (quotient (string-length s) 2)) (read-document s) (document-edit (cdr old) from to new))]
+                       (if (> (+ (- to from) (string-length new)) (quotient (string-length s) 2)) (read-document s) (org-text-edit (cdr old) from to new))]
                   [else (read-document s)]))
   (set-box! last-read (cons s d))
   d)
@@ -86,7 +86,7 @@
 (define (work-out value)
   (define s (text-of value))
   (define d (reading s))
-  (define tree (document-tree d))
+  (define tree (org-text-tree d))
   (define all (headings-of d))
   (list (decoration-set
          (append
@@ -104,7 +104,7 @@
 ;; shell: and elisp: lead nowhere.
 (define (link-at record place)
   (define s (text-of (document-record-value record)))
-  (for/first ([l (in-list (nodes-of (document-tree (reading s)) 'link))]
+  (for/first ([l (in-list (nodes-of (org-text-tree (reading s)) 'link))]
               #:when (and (<= (node-begin l) place) (< place (node-end l)))
               [m (in-value (regexp-match #px"^(?:\\[\\[|<)?((?i:https?://|mailto:)[^]>\\s]+)" (substring s (node-begin l) (- (node-end l) (node-blank l)))))] #:when m)
     (document-link (node-begin l) (- (node-end l) (node-blank l)) (cadr m) (if (node-inside l) (substring s (node-inside l) (node-inside-end l)) (cadr m)))))
@@ -117,7 +117,7 @@
    (for/list ([f (in-list (sort (folder-list folder) string<? #:key car))] #:when (and (eq? (cdr f) 'file) (string-suffix? (car f) ".org")))
      (define s (bytes->string/utf-8 (file-read (folder-file folder (car f) 'read)) #\uFFFD))
      (define d (read-document s))
-     (define open-words (remove "DONE" (settings-todo (document-settings d))))
+     (define open-words (remove "DONE" (settings-todo (org-text-settings d))))
      (for/list ([h (in-list (headings-of d))] #:when (member (cadr (node-facts h)) open-words))
        (define date (regexp-match #px"^[^\n]*\n[ \t]*(?:SCHEDULED|DEADLINE):[ \t]*<([0-9-]{10})" (substring s (node-begin h) (node-end h))))
        (panel-item (list (car f) (node-begin h)) (list (title-of s h) (if date (cadr date) "") (car f)) #f '() #f)))))
@@ -130,7 +130,7 @@
 (define (allowed? block) (and (member block (unbox allowed)) #t))
 (define plain-words '("" ":results output" ":exports both" ":exports results" ":results output :exports both"))
 (define (blocks s)                     ; -> list of (block . node)
-  (for/list ([b (in-list (nodes-of (document-tree (reading s)) 'src-block))])
+  (for/list ([b (in-list (nodes-of (org-text-tree (reading s)) 'src-block))])
     (define line (car (regexp-match #px"#\\+(?i:begin_src)[^\n]*" s (node-begin b))))
     (define words (cdr (regexp-match #px"^\\S+[ \t]*(\\S*)[ \t]*(.*?)[ \t\r]*$" line)))
     (define code (regexp-match #px"#\\+(?i:begin_src)[^\n]*\n(.*?)(?m:^[ \t]*#\\+(?i:end_src)[ \t]*\r?$)" s (node-begin b) (node-end b)))
@@ -175,11 +175,12 @@
                                                                   (define line (list->string (filter (lambda (c) (or (char=? c #\tab) (char>=? c #\space))) (string->list l))))
                                                                   (string-append (if (string=? line "") ":" (string-append ": " line)) newline))))]
                          [old (regexp-match-positions #px"^(?:[ \t]*\r?\n)*([ \t]*#\\+(?i:results)[^\n]*(?:\n|$)((?:[ \t]*:(?: [^\n]*)?\r?(?:\n|$))*))" s end)])
-                    (cond [old (list (list (car (cadr old)) (cdr (cadr old)) result))]
+                    (cond [(and old (string=? result (substring s (car (cadr old)) (cdr (cadr old))))) '()]   ; no empty step of Undo
+                          [old (list (list (car (cadr old)) (cdr (cadr old)) result))]
                           [else (list (list end end (string-append (if (char=? (string-ref s (sub1 end)) #\newline) "" newline) newline result)))]))))
            context))
 (define (char>=? a b) (not (char<? a b)))
-(define (document-text* d) (string-append* (map chunk-text (document-chunks d))))
+(define (document-text* d) (string-append* (map chunk-text (org-text-chunks d))))
 (define (previous-line s i) (let loop ([i (sub1 i)]) (if (or (<= i 0) (char=? (string-ref s (sub1 i)) #\newline)) (max i 0) (loop (sub1 i)))))
 
 ;; -------------------------------------------------------------------------------------------------------

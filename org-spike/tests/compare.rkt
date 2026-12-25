@@ -20,7 +20,7 @@
   (lambda (name) (hash-ref names name #f)))
 (define (read-org path entity?)
   (define s (string-replace (call-with-input-file path port->string) "\r\n" "\n"))   ; as Emacs opens it
-  (document-tree (read-document s (struct-copy settings default-settings [entity? entity?]))))
+  (org-text-tree (read-document s (struct-copy settings default-settings [entity? entity?]))))
 
 (define (normal n) (map (lambda (f) (if (null? f) #f f)) (node-facts n)))
 (define (label n) (list (node-type n) (node-begin n) (node-end n) (node-inside n) (node-inside-end n) (node-blank n) (normal n)))

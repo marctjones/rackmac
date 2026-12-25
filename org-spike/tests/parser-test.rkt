@@ -14,4 +14,4 @@
       (differences (without-blank-paragraphs (emacs-tree (build-path trees (string-replace name ".org" ".tree"))) s) (read-org (build-path files f) entity?)))
     (check-equal? (map (lambda (d) (cons (car d) (label (cadr d)))) found) '())
     ;; The chunks are the file.
-    (check-equal? (string-append* (map chunk-text (document-chunks (read-document s)))) s)))
+    (check-equal? (string-append* (map chunk-text (org-text-chunks (read-document s)))) s)))

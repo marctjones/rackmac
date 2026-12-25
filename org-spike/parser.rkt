@@ -6,8 +6,8 @@
 ;; next one. A heading is known by its line alone, so a chunk is read without the others. Positions in a chunk count
 ;; from its start.
 (require racket/list racket/string)
-(provide (struct-out node) (struct-out settings) (struct-out chunk) (struct-out document)
-         default-settings chunk-nodes document-edit document-text read-document document-tree split-chunks read-chunk text-settings node-shift line-end)
+(provide (struct-out node) (struct-out settings) (struct-out chunk) (struct-out org-text)
+         default-settings chunk-nodes org-text-edit org-text-text read-document org-text-tree split-chunks read-chunk text-settings node-shift line-end)
 
 ;; type: symbol. begin, end: with the blank lines or spaces after it. inside, inside-end: its contents, or #f.
 ;; blank: how many blank lines (an element) or spaces (an object) stand after it. facts: a list, by type.
@@ -27,7 +27,7 @@
 ;; property drawer, or the file's own drawer. start: where its elements begin. body: the elements after that.
 ;; radio?: whether <<< stands in it.
 (struct chunk (text level head start body radio?))
-(struct document (settings chunks))
+(struct org-text (settings chunks))
 ;; An element of a body. Its node counts from its own start, so an edit before it changes nothing in it. size: its length.
 ;; reach: how far it was looked at, from its start.
 (struct piece (node size reach))
@@ -879,8 +879,8 @@
   (define (read-all with) (for/list ([c (in-list (split-chunks s))]) (read-chunk (car c) (cdr c) with)))
   (define chunks (read-all own))
   (define radio (radio-texts chunks))
-  (cond [(null? radio) (document own chunks)]
-        [else (define with (with-radio own radio)) (document with (read-all with))]))
+  (cond [(null? radio) (org-text own chunks)]
+        [else (define with (with-radio own radio)) (org-text with (read-all with))]))
 (define (with-radio s radio) (settings (settings-todo s) (settings-links s) (settings-abbreviations s) radio (settings-entity? s) (settings-base s)))
 
 (define (node-shift n by)
@@ -889,9 +889,9 @@
         (for/list ([c (in-list (node-children n))]) (node-shift c by))))
 
 ;; The whole as one tree, with headings inside headings and positions from the start of the file.
-(define (document-tree d)
+(define (org-text-tree d)
   (define-values (placed total)
-    (for/fold ([acc '()] [at 0] #:result (values (reverse acc) at)) ([c (in-list (document-chunks d))])
+    (for/fold ([acc '()] [at 0] #:result (values (reverse acc) at)) ([c (in-list (org-text-chunks d))])
       (values (cons (cons (chunk-level c) (for/list ([n (in-list (chunk-nodes c))]) (node-shift n at))) acc) (+ at (string-length (chunk-text c))))))
   ;; Headings of at least `level`: the nested ones, and the rest.
   (define (nest rest level)
@@ -907,17 +907,17 @@
            (values (cons whole more) left)]))
   (define before (cdr (first placed)))
   (define-values (headings _) (nest (rest placed) 1))
-  (define first-end (string-length (chunk-text (first (document-chunks d)))))
+  (define first-end (string-length (chunk-text (first (org-text-chunks d)))))
   (define children (append (if (null? before) '() (list (node 'section (node-begin (first before)) first-end (node-begin (first before)) first-end 0 '() before))) headings))
   (node 'org-data 0 total (if (pair? children) (node-begin (first children)) total) total 0 '() children))
 ;; ------------------------------------------------------------------------------------------------ edits
 
-(define (document-text d) (apply string-append (map chunk-text (document-chunks d))))
+(define (org-text-text d) (apply string-append (map chunk-text (org-text-chunks d))))
 (define settings-rx #px"#\\+(?i:todo|seq_todo|typ_todo|link):|<<<")
 ;; The document with its text from `from` to `to` replaced by `new`.
-(define (document-edit d from to new)
+(define (org-text-edit d from to new)
   (define-values (before at c after)   ; before: backwards
-    (let loop ([cs (document-chunks d)] [at 0] [before '()])
+    (let loop ([cs (org-text-chunks d)] [at 0] [before '()])
       (define next (+ at (string-length (chunk-text (car cs)))))
       (if (or (null? (cdr cs)) (< from next)) (values before at (car cs) (cdr cs)) (loop (cdr cs) next (cons (car cs) before)))))
   (define s (chunk-text c))
@@ -930,21 +930,21 @@
     (define lines (substring t start (line-end t j (string-length t))))
     (not (or (regexp-match? settings-rx lines) (regexp-match? #px"(?:^|\n)\\*+ " lines))))
   (define changed
-    (and (or (< b n) (and (= b n) (null? after))) (> a 0) (null? (settings-radio (document-settings d))) (not (chunk-radio? c))
+    (and (or (< b n) (and (= b n) (null? after))) (> a 0) (null? (settings-radio (org-text-settings d))) (not (chunk-radio? c))
          (plain? s a b)
          (plain? (string-append (substring s (max 0 (- a 1000)) a) new (substring s b (min n (+ b 1000)))) (min a 1000) (+ (min a 1000) (string-length new)))
-         (chunk-edit c a b new (document-settings d))))
+         (chunk-edit c a b new (org-text-settings d))))
   (if changed
-      (document (document-settings d) (append (reverse before) (cons changed after)))
+      (org-text (org-text-settings d) (append (reverse before) (cons changed after)))
       (edit-chunks d from to new)))
 
 ;; The same for any edit: the chunks that it touches are read again, and the whole file when it changes a setting.
 (define (edit-chunks d from to new)
   (define (size c) (string-length (chunk-text c)))
-  (define same (document-settings d))
+  (define same (org-text-settings d))
   ;; An edit in a heading's own line, or right before one, can join two chunks.
   (define-values (kept at rest)        ; kept: backwards
-    (let loop ([cs (document-chunks d)] [at 0] [kept '()])
+    (let loop ([cs (org-text-chunks d)] [at 0] [kept '()])
       (define next (+ at (size (car cs))))
       (if (or (null? (cdr cs)) (< from next) (<= from (+ next (line-end (chunk-text (cadr cs)) 0 (size (cadr cs))))))
           (values kept at cs)
@@ -957,13 +957,13 @@
   (define old (apply string-append (map chunk-text touched)))
   (define text (string-append (substring old 0 (- from at)) new (substring old (- to at))))
   (define parts (let ([p (split-chunks text)]) (if (and (pair? kept) (= 0 (car (car p))) (string=? (cdr (car p)) "")) (cdr p) p)))
-  (define result (document same (append (reverse kept) (for/list ([p (in-list parts)]) (read-chunk (car p) (cdr p) same)) after)))
+  (define result (org-text same (append (reverse kept) (for/list ([p (in-list parts)]) (read-chunk (car p) (cdr p) same)) after)))
   (cond
     [(or (regexp-match? settings-rx old) (regexp-match? settings-rx text))
-     (define whole (document-text result))
+     (define whole (org-text-text result))
      (define now (text-settings whole (settings-of-base same)))
      (if (and (equal? (settings-todo now) (settings-todo same)) (equal? (settings-abbreviations now) (settings-abbreviations same))
-              (equal? (radio-texts (document-chunks result)) (settings-radio same)))
+              (equal? (radio-texts (org-text-chunks result)) (settings-radio same)))
          result
          (read-document whole (settings-of-base same)))]
     [else result]))
