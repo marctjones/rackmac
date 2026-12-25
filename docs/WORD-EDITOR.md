@@ -142,4 +142,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
   use. Nothing is marked in the text, and a word with a capital that is defined nowhere is not told.
 - A saved file has to be read by others, and this library's reader is not strict. So `package-xdoc` gives every part with Office's usual prefixes, `xdoc->bytes` declares each that is used,
   and the tests read each file that they save with a reader of their own that refuses what others refuse (`file-faults` in `rackmac-docx/tests/build.rkt`).
+- What was deleted is not left in the file, where anybody who unpacks it could read it (`rackmac-docx/leftovers.rkt`): notes without a mark, relationships that nothing names, such as the
+  address of a link, and parts that nothing leads to, such as a picture. With any change the picture of the first page and the list of headings that Word keeps among the properties go
+  too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
 - Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).
