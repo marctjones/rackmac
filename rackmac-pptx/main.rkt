@@ -14,7 +14,7 @@
 ;;   'line         (vector width colour dash head? tail?) or #f
 ;;   'text-box     where its words go, (list x y w h) from the top left of the box
 ;;   'anchor       'top 'middle 'bottom      'wrap?   whether a line that is too long goes on below
-;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits
+;;   'fit          (vector size spacing fits?): parts that PowerPoint made the text smaller by, and whether it saw to it that the text fits, 'grows where the box does for it
 ;;   'crop         of a picture              'alt     words for it
 ;;   'instead      words for what cannot be shown, in its place
 ;;   'chart        of a frame that is one: a chart of rackmac-sheets/chart.rkt
@@ -22,7 +22,7 @@
 ;;                 file has them; 'looks: how they look (text.rkt). 'picture?: whether it is a picture that can be replaced
 ;;   'hint         for a placeholder that nobody filled in: what to say there while the slide is edited
 ;;
-;; For changing it a slide has 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
+;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
          "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
@@ -33,6 +33,7 @@
  (contract-out
   ;; Something on a slide that can be moved. box: in points, before it is turned. resize?: whether it can be made another size; ratio?: whether it then keeps
   ;; its form. degrees, flip-h? and flip-v?: as the file or its layout has them.
+  [thing-id (-> x? (or/c #f string?))]                    ; of an element on a slide, or #f
   [struct movable ([place (listof exact-nonnegative-integer?)] [box rect?] [degrees real?] [flip-h? boolean?] [flip-v? boolean?] [resize? boolean?] [ratio? boolean?])]
   [read-presentation (-> presentation? slides-view?)]                     ; its losses say what is not shown, each with its slide's id
   ;; Of the words of a shape or a cell on that slide, or #f where there are none that can be typed in.
@@ -133,7 +134,7 @@
   (define-values (notes notes-words)
     (let ([n (relation-target (sheet-relations own) "notesSlide")]) (if n (read-notes r n p) (values empty-flow-doc ""))))
   (values (slide id 'blank frames notes
-                 (hasheq 'background (or background "#ffffff") 'under under 'number id 'movables (movables-of own its-layout places) 'part path 'notes-words notes-words 'hidden? (and (member (x-attr (sheet-root own) 'show "1") '("0" "false")) #t)))
+                 (hasheq 'background (or background "#ffffff") 'under under 'number id 'movables (movables-of own its-layout places) 'things (things-of (tree-of own)) 'part path 'notes-words notes-words 'hidden? (and (member (x-attr (sheet-root own) 'show "1") '("0" "false")) #t)))
           (reverse losses)))
 
 ;; A fill as whoever draws needs it: a picture by its name.
@@ -218,6 +219,10 @@
       (for/or ([k (in-list shapes)]) (place-in (first-named (first-named k "spPr") "xfrm")))))
 (define (own-of e) (for/first ([k (in-list (x-elements e))] #:when (regexp-match? #rx"^nv" (local-name k))) k))
 (define (name-of e) (first-named (own-of e) "cNvPr"))
+(define (thing-id e) (let ([n (name-of e)]) (and n (x-attr n 'id))))
+(define (things-of tree)
+  (for/list ([e (in-list (if tree (x-elements tree) '()))] [i (in-naturals)] #:unless (member (local-name e) '("nvGrpSpPr" "grpSpPr" "extLst")))
+    (cons i (thing-id e))))
 (define (hidden? e) (let ([n (name-of e)]) (and n (true? (x-attr n 'hidden)))))
 
 ;; What stands on the slide itself: a group is one. A diagram's drawing would have to be made anew for another size, and a turned frame has its
@@ -361,7 +366,7 @@
                           (hash-set* (for/fold ([all look]) ([(k v) (in-hash to-change)]) (hash-set all k v)) 'text-box box 'wrap? (not (equal? (said 'wrap) "none"))
                                                'anchor (case (said 'anchor) [("ctr" "just" "dist") 'middle] [("b") 'bottom] [else 'top])
                                                'fit (vector (max 0.1 (reduced 'fontScale 1.0)) (reduced 'lnSpcReduction 0.0)
-                                                            (and fit (not (string=? (local-name fit) "noAutofit")) #t)))))])]))
+                                                            (and fit (case (local-name fit) [("noAutofit") #f] [("spAutoFit") 'grows] [else #t]))))))])]))
 
   (define (read-picture e to-slide)
     ;; a film or a sound has a picture too, which shows until it plays

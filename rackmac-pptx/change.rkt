@@ -68,16 +68,29 @@
     (define parts (change (presentation-office p)))
     (if (hash-empty? parts) p (presentation-with p parts))))
 (define (in-turn-within p name . changes)
-  (define old (used-in (root-of (presentation-office p) name)))
+  (define (led-by f) (used-in-part f name))
+  (define old (led-by (presentation-office p)))
   (define new (apply in-turn p changes))
   (define f (presentation-office new))
-  (define gone (remove* (used-in (root-of f name)) old))
+  (define gone (remove* (led-by f) old))
   (define rs (filter (lambda (r) (member (x-attr r 'Id) gone)) (relationships f name)))
   (cond
     [(null? rs) new]
     [else
      (define (without-them f) (hash (relations-name name) (changed f (relations-name name) (lambda (root) (without-elements root (lambda (k) (member (x-attr k 'Id) gone)))))))
      (apply in-turn new without-them (map without-what-only (remove-duplicates (for/list ([r (in-list rs)] #:unless (outside? r)) (without-fragment (named-by name r))))))]))
+;; Those of a part. A diagram's drawing is named in the diagram's data alone, and the old drawing of objects from other programs nowhere.
+(define (used-in-part f name)
+  (define root (root-of f name))
+  (define ids (used-in root))
+  (define (of-type type) (filter (lambda (r) (and (string=? (type-of r) type) (not (outside? r)))) (relationships f name)))
+  (define (has? e names) (and e (or (member (local-name e) names) (for/or ([k (in-list (x-elements e))]) (has? k names))) #t))
+  (append ids
+          (for*/list ([r (in-list (of-type "diagramData"))] #:when (member (x-attr r 'Id) ids)
+                      [ext (in-list (named (first-named (root-of f (named-by name r)) "extLst") "ext"))]
+                      [id (in-value (let ([d (first-named ext "dataModelExt")]) (and d (x-attr d 'relId))))] #:when id)
+            id)
+          (if (has? root '("oleObj" "control")) (map (lambda (r) (x-attr r 'Id)) (of-type "vmlDrawing")) '())))
 ;; The ids of the relationships that an element and all in it name.
 (define (used-in e)
   (if e (append (for/list ([a (in-list (x-attrs e))] #:when (regexp-match? #rx"^r:" (symbol->string (car a)))) (cdr a)) (append-map used-in (x-elements e))) '()))
