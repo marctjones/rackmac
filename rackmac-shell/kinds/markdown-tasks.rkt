@@ -32,7 +32,7 @@
     (cond
       [item (define kind (item-line-kind (outline-item-item item) (outline-item-workflow item)))
             (move! ctx item (if (memq kind '(open in-progress)) 'done 'open) "Mark Done")]
-      [else (define edits (md:toggle-task-edits (parsed (context-value ctx)) (caret ctx)))
+      [else (define edits (md:toggle-task-edits (parsed (context-value ctx)) (or position (caret ctx))))
             (unless (null? edits) (edit-document! ctx (for/list ([e (in-list edits)]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e))) #:label "Mark Done"))])
     (when box (arrange! (view-change (context-view ctx) (with-view (view-now ctx) #:selection (selection-cursor (cdr box))))))))
 (define-command (start-task)

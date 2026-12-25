@@ -5,6 +5,7 @@
          (only-in "../rally/rally/draw.rkt" draw-text-layout-line! fill-rect! font gfx? lay-out-text layout-line-baseline layout-line-from layout-line-height layout-line-to
                   layout-line-top layout-line-width layout-line-x rect-h rect-w rect-x rect-y styled-run text-layout-lines text-layout-rtl?
                   text-layout-selection text-layout-text text-layout-width)
+         (only-in "../rackmac-elements/office-fonts.rkt" office-font)
          (prefix-in flow: (only-in "../rackmac-flow/main.rkt" atom? atom-kind para? run? run-text inline-marks node-attrs text-block? text-block-content)))
 (provide
  (contract-out
@@ -12,27 +13,23 @@
   ;; room: the width that lines have, or #f where they go on and on; size: how many times as large as it says; less: part of the line spacing left out.
   [set-blocks (->* (list? #:room (or/c #f real?)) (#:size real? #:less real?) set-text?)]
   ;; x, y: the top left of its room; wide: the room's width. find: #f, or what gives the places in a text to mark, each (cons from to).
-  ;; For Rally's font: the one of this name, what may stand in for it, and its kind.
+  ;; For Rally's font: the one of this name, or what stands in for it (rackmac-elements/office-fonts.rkt), and its kind.
   [families (-> (or/c #f string?) list?)]
   [draw-set-text! (->* (gfx? set-text? real? real? real?) (#:find (or/c #f (-> string? list?))) void?)]))
 
 ;; ---- fonts ------------------------------------------------------------------------------------------
 
-;; Those that a computer without Office may have in place of Office's own have the same widths, so lines end where they did.
-(define stand-ins
-  (hash "calibri" '("Carlito") "calibri light" '("Calibri" "Carlito") "cambria" '("Caladea") "arial" '("Helvetica" "Liberation Sans") "helvetica" '("Arial" "Liberation Sans")
-        "times new roman" '("Times" "Liberation Serif") "courier new" '("Courier" "Liberation Mono") "aptos" '("Calibri" "Carlito") "aptos display" '("Aptos" "Calibri" "Carlito")))
 (define (families name)
   (define plain (and name (string-trim (regexp-replace* #rx"[,\u0000]" name " "))))
   (cond
     [(or (not plain) (string=? plain "")) '(sans-serif)]
     [else
      (define low (string-downcase plain))
-     (append (list plain) (hash-ref stand-ins low '())
-             (list (cond [(regexp-match? #px"mono|courier|consolas|menlo|\\bcode|(source|fira)code" low) 'monospace]
-                         [(regexp-match? #rx"sans" low) 'sans-serif]
-                         [(regexp-match? #rx"serif|times|georgia|garamond|cambria|palatino|book|roman|baskerville|century|didot|bodoni" low) 'serif]
-                         [else 'sans-serif])))]))
+     (list (office-font plain)
+           (cond [(regexp-match? #px"mono|courier|consolas|menlo|\\bcode|(source|fira)code" low) 'monospace]
+                 [(regexp-match? #rx"sans" low) 'sans-serif]
+                 [(regexp-match? #rx"serif|times|georgia|garamond|cambria|palatino|book|roman|baskerville|century|didot|bodoni" low) 'serif]
+                 [else 'sans-serif]))]))
 (define (font-of marks times)
   (define script (if (hash-ref marks 'script #f) 2/3 1))
   (font #:family (families (hash-ref marks 'font #f)) #:size (max 1/2 (* times script (hash-ref marks 'size 18.0)))

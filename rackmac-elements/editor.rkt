@@ -2,7 +2,8 @@
 ;; Rally's editor for parts, `(require rackmac/editor)`, for a part with the grant (view elements): the text view, its decorations and
 ;; its commands, and what a text view's document is made with. docs/ELEMENTS.md says what is left out. The texts, changes and
 ;; histories of Rackmac's own documents are in rackmac/text and rackmac/undo, and the names that are there are not here too.
-(require "../rally/rally/editor.rkt" "handed.rkt")
+(require "../rally/rally/editor.rkt" "handed.rkt" "office-fonts.rkt" "passed.rkt")
+(provide-through with-office-font text-style)
 (provide-handed
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
  make-editor-state state-field state-filter state-reconfigure effect-type decoration-provider decoration-set-filter
@@ -43,7 +44,7 @@
  state-field-name state-field-ref state-field? state-history state-past state-styled-text state-undo-plan style-range styled
  styled-priority styled-style styled-text styled-text->html styled-text->rtf styled-text-effects styled-text-join
  styled-text-keys styled-text-plain? styled-text-properties styled-text-property? styled-text-split styled-text-string
- styled-text? styled? text-commands text-find-all text-keymap/c text-search text-search-query text-search? text-style
+ styled-text? styled? text-commands text-find-all text-keymap/c text-search text-search-query text-search?
  text-style-background text-style-color text-style-family text-style-font text-style-size text-style-slant text-style-strike
  text-style-underline text-style-weight text-style? text-view-completion-list text-view-completions text-view-document
  text-view-position-at text-view-position-rect text-view-range-rects text-view-selection text-view-state-affinity

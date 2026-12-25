@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-markdown/outline.rkt" date-add-days outline-item-item set-item-field)
-         "../date-words.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../note-tasks.rkt" "../panel.rkt" "../window.rkt" "../workspace.rkt")
+         "../date-words.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../note-tasks.rkt" "../panel.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
 (define now "2027-01-08")      ; a Friday
 (test-case "a day in words"
@@ -53,6 +53,13 @@
   (run! view 'mark-done 13)
   (check-equal? (text-in view) (format "- [ ] One\n- [x] Two done ~a\n" day))
   (check-equal? (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))) 15)
+  (close-all!))
+(test-case "a box that the outline has no task for is ticked where it was clicked too"
+  (define text "- [ ] One\n\n- - [ ] Two\n")
+  (check-false (task-on text 16))
+  (define view (open-file! (put! "nested.md" text)))
+  (run! view 'mark-done 16)
+  (check-equal? (text-in view) "- [ ] One\n\n- - [x] Two\n")
   (close-all!))
 (test-case "a due date in words and a priority; none takes them away; no task says so"
   (define view (open-file! (put! "due.md" "- [ ] One #a\n\nText\n")))
@@ -145,4 +152,11 @@
   (define view (open-file! (put! "elsewhere.md" "- [ ] One\n")))
   (run! view 'mark-done) (turns)
   (check-equal? (now-in "Activity.md") had)
+  (set-setting! 'tasks.log #f)
+  (define inbox (open-file! (note "Inbox.md")))
+  (update-view! inbox #:selection (selection-cursor (string-length (string-append "# Inbox\n\n- [ ] Buy")))) (turns)
+  (run! inbox 'mark-done) (turns)
+  (check-true (string-contains? (text-in inbox) "- [x] Buy stamps"))
+  (check-equal? (now-in "Activity.md") had)
+  (set-setting! 'tasks.log #t)
   (close-all!))
