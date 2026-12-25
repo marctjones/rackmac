@@ -50,6 +50,8 @@
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct (command-link document-link)
     ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?] [command symbol?] [arguments list?])]
+  [struct (pressed-link command-link)
+    ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?] [command symbol?] [arguments list?])]
   [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
   [struct panel-request
@@ -193,6 +195,8 @@
 (struct document-link (from to target words) #:transparent)
 ;; One that runs a command of the part that found it, such as opening what is attached to a message. target: what a pointer that rests on it is told.
 (struct command-link document-link (command arguments) #:transparent)
+;; One that a click without a key presses, such as the box of a task. The pointer is told nothing about it.
+(struct pressed-link command-link () #:transparent)
 
 ;; Something said about a place of a document, beside its text: a comment, or a footnote's words. title: who said it and when, or which
 ;; note it is. name: what its part knows it by, so that a command of the part's can tell which one it was given, or #f. The value of its rows in the
