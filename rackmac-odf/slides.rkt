@@ -27,6 +27,7 @@
   (define common (styles-root own-styles))
   (define masters (for/hash ([e (in-list (elements-of (element common 'office:master-styles) 'style:master-page))]) (values (x-attr e 'style:name "") e)))
   (define pages (elements-of body 'draw:page))
+  (define page-count (number->string (length pages)))
   (define-values (width height) (page-size common (and (pair? pages) (hash-ref masters (x-attr (car pages) 'draw:master-page-name "") #f))))
 
   ;; ---- what is left of the room for a file, and what is read once
@@ -89,8 +90,8 @@
        (define e (style-named st 'draw:fill-image (or (its 'draw:fill-image-name) "")))
        (define name (and e (picture-named (x-attr e 'xlink:href))))
        (define size (and name (not (equal? (its 'style:repeat) "stretch")) (picture-points (hash-ref pictures name))))
-       ;; a small one that is repeated is a pattern, and one large picture of it would show nothing
-       (cond [(and size (< (max (car size) (cdr size)) 100)) (lose! 'fill "A pattern that fills something is not shown.") color]
+       ;; a small one that is repeated is a pattern, and one large picture of it would show nothing; the colour that is said beside it is LibreOffice's usual one
+       (cond [(and size (< (max (car size) (cdr size)) 100)) (lose! 'fill "A pattern that fills something is shown as plain grey.") "#d0d0d0"]
              [size (lose! 'fill "A picture that is repeated to fill something is shown once, as large as what it fills.") (list 'picture name #f)]
              [else (and name (list 'picture name #f))])]
       [("hatch") (lose! 'fill "Hatching is not shown.") (and (equal? (its 'draw:fill-hatch-solid) "true") color (faded color opacity))]
@@ -439,7 +440,7 @@
   (define (read-table t st b ground fields alt)
     ;; its columns or rows, each as often as it is repeated; those without a cell take of the room for cells too
     (define (repeated what groups times most)
-      (define-values (found _left)
+      (define-values (found left)
         (let all ([e t] [found '()] [left (min most (max 0 cells-left))])
           (for/fold ([found found] [left left]) ([k (in-list (x-elements e))] #:break (zero? left))
             (cond [(eq? (x-name k) what)
@@ -447,6 +448,7 @@
                    (values (append (make-list n k) found) (- left n))]
                   [(memq (x-name k) groups) (all k found left)]
                   [else (values found left)]))))
+      (when (and (zero? left) (< cells-left most)) (lose! 'size "A table is too large to be shown whole."))
       (set! cells-left (- cells-left (length found)))
       (reverse found))
     (define columns (repeated 'table:table-column '(table:table-columns table:table-header-columns table:table-column-group) 'table:number-columns-repeated most-columns))
@@ -541,7 +543,7 @@
       (cond [(not e) ""]
             [(and (equal? (x-attr e 'presentation:source) "current-date") (string=? (x-text e) "")) (lose! 'date "The day's date, which LibreOffice writes on this slide, is not shown.") ""]
             [else (x-text e)]))
-    (define fields (hasheq 'text:page-number (number->string id) 'text:page-count (number->string (length pages))))
+    (define fields (hasheq 'text:page-number (number->string id) 'text:page-count page-count))
     (define (shows? what) (equal? (page-says its what) "true"))
     ;; what a slide says itself whether it shows, the rest, and whether that has a slide's number in it
     (define-values (moving still by-number?)
