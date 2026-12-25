@@ -2,7 +2,8 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal signal-peek signal-post! window-root)
+         (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
@@ -37,7 +38,7 @@
   (wait "the start to be over" (lambda () (not (file-exists? mark)))))
 ;; What went wrong. That something took a while says only how busy the machine was.
 (define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))
-                               #:unless (regexp-match? #rx": it was late$" (report-message r))) (report-message r)))
+                               #:unless (regexp-match? #px" failed at [^:]+: it was late$" (report-message r))) (report-message r)))
 
 (define scenes (make-hasheq))
 (define-syntax-rule (scene name body ...) (hash-set! scenes 'name (lambda () body ...)))
@@ -94,11 +95,8 @@
 
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
-;; The workspace has what was computed in the background before the window hears of it, and the window shows only what it heard. That is judged when
-;; every document has had its picture (marctjones/rally#511).
 (define (formatted? w view) (and (hash-ref (document-record-derived (view-record w view)) 'markdown-look #f) #t))
 (scene show
-  (define told? #f)
   (the-shell!)
   (look! "start")
   (for ([path (in-list (write-documents! (build-path person "documents")))])
@@ -112,10 +110,37 @@
       (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
-    (when (regexp-match? #rx"[.]md$" name) (set! told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view)))))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
-    (call-now (lambda () (document-set-close! files view))))
-  (check "the window was told how the note looks" told?))
+    (call-now (lambda () (document-set-close! files view)))))
+
+;; What another thread finished reaches the window, also after a pause, which is when a computation in the background is done
+;; (marctjones/rally#511). The workspace has it before the window hears of it, and the window shows only what it heard. Said beside it: how often a
+;; box-cas! fails here with nobody else at the box.
+(scene news
+  (define-values (_path view) (open-text! "News.md" "# A heading\n\nand **bold** words\n"))
+  (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
+  (sleep 2)
+  (define told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view))))
+  (look! "news")
+  (define times 60)
+  (define pause 0.4)
+  (define (lost-of start)
+    (for/sum ([i (in-range times)])
+      (define s (signal #f))
+      (sleep pause)
+      (start (lambda () (signal-post! s #t)))
+      (sleep 0.1)
+      (define waits? (and (sync/timeout 0 signals-posted-evt) #t))
+      (cond [(call-now (lambda () (signal-peek s))) 0]
+            [else (printf "post ~a was lost; it still waits to be looked at: ~a\n" i waits?) 1])))
+  (define plain (lost-of thread))
+  (define parallel (lost-of (lambda (thunk) (thread #:pool 'own thunk))))
+  (define b (box #f))
+  (define failed (for/sum ([_ (in-range times)]) (sleep pause) (begin0 (if (box-cas! b #f #t) 0 1) (set-box! b #f))))
+  (printf "the note's look was told: ~a; of ~a posts after a pause ~a of a plain thread and ~a of a parallel one were lost; of as many box-cas! ~a failed\n"
+          told? times plain parallel failed)
+  (check "the window was told how the note looks" told?)
+  (check "every post arrived" (zero? (+ plain parallel))))
 
 ;; ---- the keyboard and the mouse ---------------------------------------------------------------------
 

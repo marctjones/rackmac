@@ -81,7 +81,7 @@ that are handed on. For that `passed.rkt` writes a handed name out where the par
 |---|---|
 | `read-picture` | Takes bytes only. Rally's takes a path too, which would go round the grant for a file |
 | `drag-data` | No `#:files` |
-| `set-property!` | Refuses a value that the property does not accept, and a signal. Rally's takes it, and the drawing of the whole window fails then |
+| `set-property!` | Refuses a signal, which is given when the element is made. A value that the property does not accept Rally refuses itself |
 | `request-drag-data` | Not the form `'files`, and no folder to put them in |
 | `write-picture`, `write-pdf`, `pages->pdf` | As they are: they give bytes, and keeping those takes a `file` grant |
 
