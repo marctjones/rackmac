@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string file/zip
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
- max-large plain-characters
+ max-large plain-characters character-pixels
  (contract-out
   ;; path: the part's name in the package, or #f. kind: 'chart for a sheet that is one chart, or else 'sheet. shown?: whether it is not hidden.
   [struct tab ([name string?] [path (or/c #f string?)] [kind (or/c 'chart 'sheet)] [shown? boolean?])]
@@ -87,7 +87,7 @@
            (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
            (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv)))
+  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv) '()))
 
 (define (read-tables b)
   (define p (book-file-file b))
@@ -247,7 +247,8 @@
 (define max-merges 50000)
 (define max-column-groups 1000)      ; what a sheet says of its columns; each may be of all of them
 ;; Excel's measures are for Calibri at 11 points. Rackmac's font is wider and its lines are higher.
-(define (width->pixels w) (max 16 (min 2000 (round (* 8 w)))))
+(define character-pixels 8)
+(define (width->pixels w) (max 16 (min 2000 (inexact->exact (round (* character-pixels w))))))
 (define (height->pixels h) (max 10 (min 1000 (round (* 8/5 h)))))
 
 (define (read-sheet name bs texts looks date1904? most)
@@ -385,7 +386,7 @@
   (values
    (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
           (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv))
+          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '())
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 

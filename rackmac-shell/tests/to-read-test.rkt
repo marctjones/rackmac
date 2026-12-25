@@ -1,16 +1,18 @@
 #lang racket/base
-;; Files of LibreOffice in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
+;; Files of other programs in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view?)
+         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? text-area-text)
+         (only-in "../../rally/elements/text-view.rkt" text-view?)
          (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
+         (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file pages-file runs table) (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
 (define-runtime-path old-powerpoint-file "../../rackmac-old-office/tests/files/deck.ppt")
+(define-runtime-path with-notes-file "../../rackmac-old-office/tests/files/slides.ppt")
 (define-runtime-path secret-file "../../rackmac-old-office/tests/files/secret.xls")
 (start-shell!)
 (define seen #f)
@@ -73,6 +75,25 @@
   (check-regexp-match #rx"secret.xls" (format "~a" asked))
   (close-all!))
 
+(test-case "a Numbers file shows its tables, and its bytes stay as they are"
+  (define bytes
+    (numbers-file '(("Plan" 10 100)) (append (table 10 "Costs" 2 1 `((0 (0 . ,(cell 3 3 1))) (1 (0 . ,(cell 2 1 (real->floating-point-bytes 12.5 8 #f))))) #:lists '((4 ((1 1) (3 "Item")))))
+                                             (table 100 "Rest" 1 1 '()))))
+  (define view (opened "Plan.numbers" bytes))
+  (check-equal? (map sheet-name (computed view 'apple-numbers)) '("Plan \u2013 Costs" "Plan \u2013 Rest"))
+  (void (shown grid-view?))
+  (check-says #rx"^Item$")
+  (check-says #rx"^12.5$")
+  (type-text! shell "9")
+  (press! shell 'enter)
+  (frame!)
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "Plan.numbers")) bytes)
+  (check-false (answering "OK" (open-file! (put! "false.numbers" "not at all"))))
+  (check-regexp-match #rx"false.numbers" (format "~a" asked))
+  (close-all!))
+
 (test-case "an old PowerPoint file shows as slides, and its bytes stay as they are"
   (define bytes (file->bytes old-powerpoint-file))
   (define view (opened "Old.ppt" bytes))
@@ -89,6 +110,11 @@
   (check-says #rx"This slide is hidden")
   (save! (file-of view))
   (check-equal? (file->bytes (file "Old.ppt")) bytes)
+  (void (computed (opened "Notes.ppt" (file->bytes with-notes-file)) 'old-powerpoint))
+  (void (until "the slide" (lambda () (says? #rx"Slide 1 of 3"))))
+  (frame!)
+  (check-equal? (text-area-text (shown text-view?)) "Notes for slide one")
+  (check-true (and (open-file! (put! "messages.pot" "msgid \"Open\"")) (open-file! (put! "graph.dot" "digraph {}")) #t) "text of programmers, with the ending of old templates")
   (check-false (answering "OK" (open-file! (put! "false.ppt" "not at all"))))
   (check-regexp-match #rx"false.ppt" (format "~a" asked))
   (close-all!))
@@ -109,6 +135,22 @@
   (check-false (unsaved? view))
   (save! (file-of view))
   (check-equal? (file->bytes (file "report.odt")) bytes)
+  (close-all!))
+
+(test-case "a Pages document looks as a Word document does, and nothing that is done to it changes it"
+  (define bytes
+    (pages-file '((20 2022 ((11 ((3 20.0) (1 1))) (12 ((27 0) (28 2))))) (21 2022 ((11 ((3 12.0))))) (30 2023 ((11 3) (15 0))) (70 2011 ((4 ((1 71))))) (71 2001 ((3 "In a box"))))
+                #:text `((3 "Report\nFirst\nSecond") (5 ,(runs '(0 20) '(7 21))) (7 ,(runs '(7 30)))) #:floating '((70))))
+  (define view (opened "report.pages" bytes))
+  (for ([what '(word-look word-labels word-pictures word-notes)]) (void (computed view what)))
+  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'word-headings)) '((1 "Report")))
+  (check-equal? (text-in view) "Report\nFirst\nSecond\nIn a box\n")
+  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "report.pages")) bytes)
+  (check-false (answering "OK" (open-file! (put! "wrong.pages" (numbers-file '(("A")) '())))))
+  (check-regexp-match #rx"wrong.pages" (format "~a" asked))
   (close-all!))
 
 (test-case "nothing went wrong on the way, and nothing asked the system to open anything"

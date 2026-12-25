@@ -1,8 +1,8 @@
 #lang racket/base
 ;; `(require rackmac/to-read)` in a part, which takes no grant: files of other programs that become what a Word, an Excel or a PowerPoint file does here, and
-;; so show in the same views, to read only (docs/OPEN-DOCUMENT.md). A format is one entry in a list below, and the parts make a kind of document of each.
+;; so show in the same views, to read only (docs/OPEN-DOCUMENT.md, docs/OLD-OFFICE.md, docs/IWORK.md). A format is one entry in a list below, and the parts make a kind of document of each.
 ;; What such a document holds is the bytes of its file, so it is always written as it was. Nothing here reads or writes a file.
-(require racket/contract/base "../rackmac-odf/main.rkt" "../rackmac-old-office/ppt.rkt" "../rackmac-old-office/xls.rkt" (only-in "../rackmac-sheets/main.rkt" sheet?)
+(require racket/contract/base "../rackmac-iwork/numbers.rkt" "../rackmac-iwork/pages.rkt" "../rackmac-odf/main.rkt" "../rackmac-old-office/ppt.rkt" "../rackmac-old-office/xls.rkt" (only-in "../rackmac-sheets/main.rkt" sheet?)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" (only-in "slide-view.rkt" slides-view->shown))
 (provide
  (contract-out
@@ -35,11 +35,14 @@
 (define sheets-to-read
   (list (made 'open-sheets '("*.ods" "*.ots") "An OpenDocument spreadsheet, as LibreOffice writes it: sheets of cells, to read."
               (empty-odf-bytes 'sheets) (lambda (bytes) (open-odf bytes 'sheets)) read-odf-sheets)
-        (made 'old-excel '("*.xls" "*.xlt") "An Excel file from before 2007: sheets of cells, to read." (empty-xls-bytes) check-xls read-xls)))
+        (made 'old-excel '("*.xls" "*.xlt") "An Excel file from before 2007: sheets of cells, to read." (empty-xls-bytes) check-xls read-xls)
+        (made 'apple-numbers '("*.numbers") "A Numbers spreadsheet: each of its tables, to read." (empty-numbers-bytes) check-numbers read-numbers)))
 ;; Here a reader gives a slides-view, as read-presentation does for a .pptx. What is shown is made of it, on the same processor.
 (define (made-slides name files doc empty check read) (made name files doc empty check (lambda (bytes) (slides-view->shown (read bytes))) #:keep? #f))
 (define slides-to-read
-  (list (made-slides 'old-powerpoint '("*.ppt" "*.pps" "*.pot") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)))
+  (list (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)))
 (define texts-to-read
   (list (made 'open-text '("*.odt" "*.ott") "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, to read." #:keep? #f
-              (empty-odf-bytes 'text) (lambda (bytes) (open-odf bytes 'text)) odt->text)))
+              (empty-odf-bytes 'text) (lambda (bytes) (open-odf bytes 'text)) odt->text)
+        (made 'apple-pages '("*.pages") "A Pages document: its text, and the text boxes, pictures and tables of its pages, to read." #:keep? #f
+              (empty-pages-bytes) check-pages pages->text)))

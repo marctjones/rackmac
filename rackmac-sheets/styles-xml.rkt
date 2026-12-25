@@ -1,10 +1,11 @@
 #lang racket/base
 ;; Another look for a cell's style, in the bytes of xl/styles.xml. A style names its font, fill and number format by their places in lists, and other cells may
 ;; have the same ones, so a changed one is a new last one unless it is there already.
-(require racket/contract/base racket/list racket/match racket/string "changes.rkt" "sheet-xml.rkt")
+(require racket/contract/base racket/list racket/match racket/string "changes.rkt" (only-in "number-format.rkt" built-in-format) "sheet-xml.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide (contract-out
-          ;; Gives the part, and the number of the style that is like this one but for its bold, its fill or its number format; #f when the file has no
+          [style-code (-> bytes? index/c string?)]      ; the code of a style's number format
+          ;; Gives the part, and the number of the style that is like this one but for its bold, its fill, its number format or how its words stand; #f when the file has no
           ;; list to put it in.
           [style-with (-> bytes? index/c looks/c (values bytes? (or/c #f index/c)))]))
 
@@ -50,7 +51,12 @@
     [else
      (define old (list-ref all style))
      (define-values (with changes) (part-of-style bs old its))
-     (if changes (with-item with styles-list style-item (with-attributes old changes)) (values bs #f))]))
+     (define now
+       (case (car its)
+         [(align) (aligned old #"horizontal" (string->bytes/latin-1 (symbol->string (cadr its))))]
+         [(wrap) (aligned old #"wrapText" (if (cadr its) #"1" #"0"))]
+         [else old]))
+     (if changes (with-item with styles-list style-item (with-attributes now changes)) (values bs #f))]))
 
 ;; The part with what the style is to name, and the style's attributes for it; #f when the file has no list to put it in.
 (define (part-of-style bs old its)
@@ -64,11 +70,26 @@
      (cond [(>= n (length fonts)) (values bs #f)]
            [else (define-values (with now) (with-item bs fonts-list font-item (font-bold (list-ref fonts n) on?)))
                  (values with (list (cons #"fontId" (bytes-of now)) (cons #"applyFont" #"1")))])]
+    [(list (or 'align 'wrap) _) (values bs (list (cons #"applyAlignment" #"1")))]
     [(list 'fill color)
      (cond [(null? (items bs fills-list fill-item)) (values bs #f)]
            [else (define-values (with now) (if color (with-item bs fills-list fill-item (fill-of (prefix-of bs) color)) (values bs 0)))      ; the first is none, by the standard
                  (values with (list (cons #"fillId" (bytes-of now)) (cons #"applyFill" (if color #"1" #"0"))))])]))
 
+(define alignment (whole #"alignment"))
+(define (aligned style name-of value)
+  (define at (list (cons name-of value)))
+  (define end (tag-end style))
+  (define open (subbytes style 0 end))
+  (define there (section style alignment))
+  (define name (cadr (regexp-match #px#"^<([^\\s/>]+)" open)))
+  (cond
+    [there (bytes-append (subbytes style 0 (car there)) (with-attributes (subbytes style (car there) (cdr there)) at) (subbytes style (cdr there)))]
+    [else      ; it comes first
+     (define new (with-attributes (bytes-append #"<" (regexp-replace #rx#"[^:]*$" name #"") #"alignment/>") at))
+     (if (regexp-match? #rx#"/>$" open)
+         (bytes-append (subbytes open 0 (- end 2)) #">" new #"</" name #">")
+         (bytes-append open new (subbytes style end)))]))
 (define (font-bold font on?)
   (define end (tag-end font))
   (define plain (regexp-replace* #px#"<(?:[^:<> /]+:)?b(?:\\s[^>]*)?(?:/>|>\\s*</[^>]*>)" font #""))
@@ -85,6 +106,11 @@
 
 ;; ---- number formats ---------------------------------------------------------------------------------
 
+(define (style-code bs style)
+  (define all (items bs styles-list style-item))
+  (define id (if (< style (length all)) (attribute-number (list-ref all style) #"numFmtId") 0))
+  (define own (findf (lambda (e) (= (attribute-number e #"numFmtId") id)) (items bs formats-list format-item)))
+  (if own (unescaped (bytes->string/utf-8 (or (attribute own #"formatCode") #"General") #\?)) (built-in-format id)))
 (define (format-id bs code)
   (define all (items bs formats-list format-item))
   (define written (string->bytes/utf-8 (escaped code)))

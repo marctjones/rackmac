@@ -152,12 +152,14 @@
       (define content
         (normalize-inlines
          (append*
-          (for/list ([a (in-list cuts)] [b (in-list (cdr cuts))])
-            (define r (findf (lambda (r) (and (<= (vector-ref r 0) a) (< a (vector-ref r 1)))) (takef c-now (lambda (r) (<= (vector-ref r 0) a)))))
+          (for/fold ([out '()] [left c-now] #:result (reverse out)) ([a (in-list cuts)] [b (in-list (cdr cuts))])
+            ;; the runs go on with the letters
+            (define now (dropf left (lambda (r) (<= (vector-ref r 1) a))))
+            (define r (and (pair? now) (<= (vector-ref (car now) 0) a) (car now)))
             (define m (marks (if r (vector-ref r 2) (hasheq)) a))
             (define piece (string-append* (for/list ([ch (in-string s a b)] [i (in-naturals a)]) (hash-ref (words-fields w) i (lambda () (string ch))))))
             (define parts (for/list ([t (in-list (regexp-split #rx"\v" piece))]) (list->string (for/list ([c (in-string t)] #:unless (and (char<? c #\space) (not (char=? c #\tab)))) c))))
-            (filter values (add-between (for/list ([t (in-list parts)]) (and (not (string=? t "")) (run t m))) (atom 'break #f "\n" m)))))))
+            (values (cons (filter values (add-between (for/list ([t (in-list parts)]) (and (not (string=? t "")) (run t m))) (atom 'break #f "\n" m))) out) now)))))
       (define empty? (null? content))
       (define first-look (if empty? (marks (if (pair? c-now) (vector-ref (car c-now) 2) (hasheq)) from) (inline-marks (car content))))
       (define numbering (and (pair? n-now) (car n-now)))

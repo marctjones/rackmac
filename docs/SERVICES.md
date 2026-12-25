@@ -397,6 +397,11 @@ command's condition decide.
 | **Default** | today's `status.rkt` ordering and dropping rules |
 | **Absorbs** | `status.rkt`, `rally-bars.rkt`'s status part, part of #892 and #836 |
 
+**As built (2026-12-24, `rackmac-parts/menus`; #955).** One procedure. It is given the names of the segments that say something now, in their order, and gives those to show. It is asked
+when there are other segments and not when one says something else, so not at each key. `message` has the room that is left and cannot be left out: the newest message
+stands there for 8 seconds, or 30 when it is a warning or an error, with a Details button that opens the Activity Log. There is no `view`, `extra`, hint or
+priority, and nothing is dropped in a narrow window but buttons, which go into a menu at the end; the message is cut first.
+
 ### 7.7 Panels
 
 Side panels, the Library sidebar's sections, panel dialogs: views of presented values that sit beside documents.

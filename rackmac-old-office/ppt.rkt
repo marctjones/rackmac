@@ -13,11 +13,13 @@
           [read-ppt (-> bytes? slides-view?)]               ; its losses say what is not shown, each with its slide's id; or exn:fail:user
           [empty-ppt-bytes (-> bytes?)]))
 
-(define most-records 500000)
+(define most-records 3000000)
+(define most-letters 10000000)              ; of all the texts that are shown, one that shows twice twice; a paragraph counts as fifty
+(define most-letters-of-one 200000)
 (define most-slides 5000)
 (define most-frames 100000)
-(define most-pictures (* 512 1024 1024))      ; bytes of all together
 
+(define too-much "This file has more in it than can be shown here.")
 (define (refuse . said) (raise-user-error (string-append* said)))
 (define password "This file needs a password. Rackmac cannot open it.")
 (define (newer? bs) (regexp-match? #rx#"^PK\3\4" bs))
@@ -45,11 +47,15 @@
 ;; from, to: of what it holds.
 (struct rec (instance type from to))
 (define looked (make-parameter #f))           ; a box: how many more may be looked at
+(define letters (make-parameter #f))          ; the same for letters
+(define (charge! purse n)
+  (define left (- (unbox (purse)) n))
+  (set-box! (purse) left)
+  (when (negative? left) (refuse too-much)))
 (define (record-at bs i end)
   (and (<= 0 i (- end 8))
        (let ([to (+ i 8 (u32 bs (+ i 4)))])
-         (set-box! (looked) (sub1 (unbox (looked))))
-         (when (negative? (unbox (looked))) (refuse "This file has more in it than can be shown here."))
+         (charge! looked 1)
          (and (<= to end) (rec (quotient (u16 bs i) 16) (u16 bs (+ i 2)) (+ i 8) to)))))
 (define (records bs from to) (let loop ([i from]) (let ([r (record-at bs i to)]) (if r (cons r (loop (rec-to r))) '()))))
 (define (inside bs r) (if r (records bs (rec-from r) (rec-to r)) '()))
@@ -69,7 +75,7 @@
 (define (read-ppt bs)
   (cond
     [(newer? bs) (read-presentation (open-presentation bs))]
-    [else (parameterize ([looked (box most-records)]) (apply read-document (streams-of bs)))]))
+    [else (parameterize ([looked (box most-records)] [letters (box most-letters)]) (apply read-document (streams-of bs)))]))
 
 (define (read-document bs pictures edit)
   (define places (parts-of bs (or edit (last-edit bs))))
@@ -104,7 +110,9 @@
   (define-values (slides losses)
     (for/fold ([slides '()] [losses '()]) ([p (in-list (persists 0))] [id (in-range 1 (add1 most-slides))])
       (define-values (made lost)
-        (with-handlers ([exn:fail? (lambda (e) (values (slide id 'blank '() empty-flow-doc (hasheq 'number id)) (list (cons 'slide "This slide cannot be shown. It is damaged."))))])
+        (with-handlers ([exn:fail? (lambda (e)
+                                     (values (slide id 'blank '() empty-flow-doc (hasheq 'number id))
+                                             (list (cons 'slide (if (or (negative? (unbox (looked))) (negative? (unbox (letters)))) too-much "This slide cannot be shown. It is damaged.")))))])
           (read-slide r (or (part (first p)) (refuse "")) (third p) id master-of (lambda (n) (let ([its (hash-ref notes-parts n #f)]) (and its (part its)))))))
       (values (cons made slides) (append (reverse (for/list ([l (in-list (remove-duplicates lost))]) (flow-loss id (car l) (cdr l)))) losses))))
   (slides-view (make-deck (reverse slides) #:size (cons width height) #:meta (hasheq 'pictures (for/hash ([(n v) (in-hash (reading-pictures r))] #:when (bytes? v)) (values n v)))) (reverse losses)))
@@ -127,6 +135,7 @@
                       (define head (u32 bs i))
                       (define-values (first count) (values (bitwise-and head #xFFFFF) (quotient head #x100000)))
                       (define end (+ i 4 (* 4 count)))
+                      (charge! looked count)
                       (entries end (for/fold ([places places]) ([k (in-range count)] #:when (<= (+ i 8 (* 4 k)) (rec-to its)))
                                      (if (hash-has-key? places (+ first k)) places (hash-set places (+ first k) (u32 bs (+ i 4 (* 4 k)))))))]))
              places))
@@ -147,7 +156,9 @@
 
 (define (read-pictures bs rs stream)
   (define store (inside bs (of-type (inside bs (of-type (inside bs (of-type rs #x40B)) #xF000)) #xF001)))
-  (define left most-pictures)
+  ;; pictures lie beside each other, so all of them are no longer than where they lie
+  (define left (+ (bytes-length stream) (bytes-length bs)))
+  (define made (make-hash))
   (for/hasheqv ([b (in-list store)] [n (in-naturals 1)])
     (define-values (from-bs at end)
       (cond [(not (and (= (rec-type b) #xF007) (long? b 36))) (values #f 0 0)]
@@ -165,10 +176,13 @@
                  [(memv kind '(#xF01A #xF01B #xF01C)) "A picture in a format that Rackmac does not show (a Windows or Mac drawing) is left out."]
                  [(or (>= from (rec-to p)) (> (- (rec-to p) from) left)) "A picture is too large, or damaged, and is not shown."]
                  [else
-                  (set! left (- left (- (rec-to p) from)))
-                  (define its (subbytes from-bs from (rec-to p)))
-                  (define made (if (= kind #xF01F) (bitmap-file its) its))
-                  (if (and made (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" made)) (bytes->immutable-bytes made) "A picture in a format that Rackmac does not show is left out.")])]))))
+                  (hash-ref! made (cons (eq? from-bs bs) from)
+                             (lambda ()
+                               (set! left (- left (- (rec-to p) from)))
+                               (define its (subbytes from-bs from (rec-to p)))
+                               (define picture (if (= kind #xF01F) (bitmap-file its) its))
+                               (if (and picture (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" picture)) (bytes->immutable-bytes picture)
+                                   "A picture in a format that Rackmac does not show is left out.")))])]))))
 ;; A bitmap without the head that a file of its own has.
 (define (bitmap-file its)
   (and (> (bytes-length its) 40)
@@ -285,9 +299,10 @@
   (define wide (of-type all #xFA0))
   (define narrow (of-type all #xFA8))
   (define s
-    (cond [wide (wide-text bs (rec-from wide) (min (rec-to wide) (+ (rec-from wide) 2000000)))]
-          [narrow (bytes->string/latin-1 (subbytes bs (rec-from narrow) (min (rec-to narrow) (+ (rec-from narrow) 1000000))))]
+    (cond [wide (wide-text bs (rec-from wide) (min (rec-to wide) (+ (rec-from wide) (* 2 most-letters-of-one))))]
+          [narrow (bytes->string/latin-1 (subbytes bs (rec-from narrow) (min (rec-to narrow) (+ (rec-from narrow) most-letters-of-one))))]
           [else #f]))
+  (when s (charge! letters (+ (string-length s) (* 50 (for/sum ([c (in-string s)]) (if (char=? c #\return) 1 0))))))
   (define (its-content type) (let ([r (of-type all type)]) (and r (content bs r))))
   (define links
     (let loop ([left all])
@@ -302,7 +317,7 @@
     (for/hasheqv ([f (in-list all)] #:when (and (memv (rec-type f) '(#xFD8 #xFF7 #xFF8 #xFF9 #xFFA #xFF6)) (long? f 4)))
       (define its (case (rec-type f) [(#xFD8) (and number (number->string number))] [(#xFF8) (hash-ref feet 7 #f)] [(#xFFA) (hash-ref feet 9 #f)] [else #f]))
       (values (u32 bs (rec-from f)) (if (string? its) its ""))))
-  (and s (words s (its-content #xFA1) (its-content #xFA6) (or numbering '()) links fields)))
+  (and s (words s (its-content #xFA1) (its-content #xFA6) (or numbering '()) (take links (min 500 (length links))) fields)))
 ;; Its letters keep their places: one that takes two is followed by a sign that is left out when it is shown.
 (define (wide-text bs from to)
   (define n (quotient (- to from) 2))
@@ -388,7 +403,6 @@
            110 "flowChartDecision" 111 "flowChartInputOutput" 114 "flowChartDocument" 116 "flowChartTerminator" 117 "flowChartPreparation" 118 "flowChartManualInput" 119 "flowChartManualOperation"
            120 "flowChartConnector" 127 "flowChartExtract" 128 "flowChartMerge" 132 "flowChartMagneticDisk" 135 "flowChartDelay" 176 "flowChartAlternateProcess" 177 "flowChartOffpageConnector"
            183 "sun" 184 "moon" 187 "star4" 201 "rect" 202 "rect"))
-(define (line-name? n) (regexp-match? #rx"(?i:line|connector)" n))
 
 ;; The kind of frame that a placeholder is, by its number; #f for one of a master, whose words are only hints.
 (define (placeholder-kind n)

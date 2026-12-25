@@ -31,7 +31,7 @@ with its cells. A sheet that is only a chart shows it as large as the pane.
 
 The **Chart** menu of an Excel file has Insert Column, Bar, Line and Pie Chart. With one cell chosen the chart is of the table round it, without a last row of sums; with more cells, of those. The columns of numbers are the series, the headings
 their names, and the first other column, or a first column of years, the words along the axis. A pie has one column: the chosen one, or the first. The chart comes at the right of the cells, below the charts that are there, and is saved as a real Excel chart.
-The button above a chart at the right deletes it. Both are one Undo step.
+The button above a chart at the right deletes it, and its parts leave the file. Both are one Undo step.
 
 - `charted` in `rackmac-sheets/actions.rkt` decides what a chart takes; `new-chart.rkt` writes its parts; `workbook.rkt` puts them into the file.
 - Every series and every slice of a pie says its colour. A workbook without a theme otherwise shows no bars in LibreOffice.

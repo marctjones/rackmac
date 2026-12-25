@@ -1,6 +1,7 @@
 # Office files from before 2007
 
-Rackmac opens the files of Word (`.doc`, `.dot`, #608), Excel (`.xls`, `.xlt`, #609) and PowerPoint (`.ppt`, `.pps`, `.pot`, #610) from 97 to 2003 to read.
+Rackmac opens the files of Word (`.doc`, #608), Excel (`.xls`, `.xlt`, #609) and PowerPoint (`.ppt`, `.pps`, #610) from 97 to 2003 to read.
+Templates of Word and PowerPoint (`.dot`, `.pot`) are left out: files with these endings are mostly text, of Graphviz and of translators.
 
 ## Word: what a person sees
 
@@ -30,7 +31,7 @@ An old PowerPoint file shows as slides, as a new one does ([SLIDES.md](SLIDES.md
 bullets, numbers and web links; pictures, shapes, groups, backgrounds and what the master has on every slide are there, and hidden slides are left out of a show. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
 
 A line above the slide says what is missing: pictures that are Windows or Mac drawings (EMF, WMF, PICT), a date that PowerPoint fills in as it opens the file, a picture that fills a shape and cannot be shown, turned text, and shapes shown
-as plain boxes, among them every one that somebody drew freehand. **Not shown and not said:** animations, sound, film, comments, shadows, and gradients with more than two colours. An embedded object, such as a chart, is the picture that the file has of it. A table is cells beside each other, as the file keeps it.
+as plain boxes, among them every one that somebody drew freehand. **Not shown and not said:** animations, sound, film, comments, shadows, and gradients with more than two colours. An embedded object, such as a chart, is the picture that the file has of it, which is mostly a Windows drawing: then a box stands in its place. A table is cells beside each other, as the file keeps it.
 
 A file with a password, from before PowerPoint 97, or that is damaged says so. A `.pptx` that somebody named `.ppt` opens.
 
@@ -60,7 +61,7 @@ The file lies in a compound file, which `rackmac-compound/` reads (#604).
 
 **PowerPoint:** `rackmac-old-office/tests/ppt-test.rkt`, and one case in `rackmac-shell/tests/to-read-test.rkt`. Two files that LibreOffice 24.2 made of `.pptx` files were compared with these, shape by shape: places, fills, lines, text and
 its looks, pictures, a group, a link, a numbered list, a hidden slide and the master's logo are the same, but for the colour of the link, which the old file's own scheme gives, and the table. Made by hand, from Microsoft's description of the format, as LibreOffice does not write them: text
-that stands in the outline, a file saved twice, footers and slide numbers, a turned shape, a gradient, a drawing that is not shown, and **a file with a password**. **No file written by PowerPoint itself was tried.**
+that stands in the outline, a file saved twice, footers and slide numbers, a turned shape, a gradient, a drawing that is not shown, and **a file with a password**. Files damaged on purpose, and small ones that ask for endless work, end soon with slides or a sentence. **No file written by PowerPoint itself was tried.**
 
 **Excel:** `rackmac-old-office/tests/xls-test.rkt`, and one case in `rackmac-shell/tests/to-read-test.rkt`. A file that LibreOffice 24.2 made of a `.xlsx` was compared with it cell by cell:
 over 300 formulas, with about 230 functions, and the looks are the same, but for what LibreOffice itself changed. Frozen rows, shared formulas, whole rows and names of add-ins were made by hand,

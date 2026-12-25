@@ -140,3 +140,14 @@
       (lambda (o) (write-bytes (package->bytes (docx->package accepted #:parts parts)) o)))
     (check-equal? (pandoc-words (path->string tmp) "accept") (pandoc-words f "accept"))
     (delete-file tmp)))
+
+(test-case "a column that is inserted or deleted in every row is accepted and rejected, and a single cell is left"
+  (define (cell words mark) (format "<w:tc><w:tcPr><w:tcW w:w=\"1\"/>~a</w:tcPr><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:tc>" (if mark (format "<w:~a w:id=\"1\" w:author=\"A\"/>" mark) "") words))
+  (define (table . rows) (open-docx (make-package (doc-xml (string-append "<w:tbl><w:tblGrid><w:gridCol/><w:gridCol/><w:gridCol/></w:tblGrid>" (apply string-append (for/list ([r rows]) (string-append "<w:tr>" (apply string-append r) "</w:tr>"))) "</w:tbl><w:p/>")))))
+  (define (words bs) (regexp-replace* #rx"[^a-z0-9]+" (blocks-text bs) " "))
+  (define whole (docx-body (table (list (cell "a1" "cellDel") (cell "b1" #f) (cell "c1" "cellIns")) (list (cell "a2" "cellDel") (cell "b2" #f) (cell "c2" "cellIns")))))
+  (check-equal? (words (accept-all whole)) "b1 c1 b2 c2 ")
+  (check-equal? (words (reject-all whole)) "a1 b1 a2 b2 ")
+  (check-false (regexp-match? #rx"cell(Ins|Del)" (format "~s" (list (accept-all whole) (reject-all whole)))))
+  (define single (docx-body (table (list (cell "a1" "cellDel") (cell "b1" #f)) (list (cell "a2" #f) (cell "b2" #f)))))
+  (check-equal? (accept-all single) single))
