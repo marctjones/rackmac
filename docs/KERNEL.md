@@ -762,9 +762,8 @@ the limits an extension runs under and the services it talks to.
 ### 8.5 Keys
 
 A key binding is an entry of kind `key-binding`, keyed by a `key-chord` (`(key-chord "Mod+S")`, spelled as `Mod`
-for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences, the Stop key, and how a person's
-shortcuts file becomes entries are the key service's (`SERVICES.md`). The person's shortcuts are entries owned by the
-person's owner, so they win at equal scope.
+for ⌘ or Ctrl). `resolve` gives the binding for one chord in a chain. Sequences and the Stop key are the shell's (`SERVICES.md`). What the person gave to a command is
+in the setting `keys.own`, which the shell puts over the entries wherever that command resolves (`rackmac-shell/own-keys.rkt`).
 
 | Binding | Contract | Tier |
 |---|---|---|

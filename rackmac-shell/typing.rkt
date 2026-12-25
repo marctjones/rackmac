@@ -22,7 +22,7 @@
 (define turns (make-hasheqv))
 (define last-id 0)
 
-(define-command (take-turn [id number-type])
+(define-command (take-turn [id value-type])     ; nobody is asked for a value, so it is not offered to a person
   #:title "Type" #:help "Makes the next change that was typed." #:repeatable? #f
   (let ([its (hash-ref turns id)])
     (define-values (change version) (if (turn-document its) (waiting-change! (turn-document its) id (current-run-id)) (values #f #f)))

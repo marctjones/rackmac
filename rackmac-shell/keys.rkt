@@ -8,14 +8,14 @@
 ;;   (register! 'key-sequence (list (key-chord "Mod+K") (key-chord "S")) (invocation-template 'sort-lines '()))
 ;;   (register! 'key-preset 'mine (list (cons '("Mod+K" "U") (invocation-template 'undo '()))))
 ;;
-;; An entry wins over the preset's line for the same keys. What each key does is said by the service 'keys, a part
+;; An entry wins over the preset's line for the same keys, and what the person gave a command (own-keys.rkt) over both. What each key does is said by the service 'keys, a part
 ;; (rackmac-parts/keys), as data and before any key is pressed (entries.rkt). So a part can give keys other ways to work, such as
 ;; modes, over the same entries, and none of its code runs between a key and the command. Without that part the single keys still
 ;; work. The Stop keys (stop.rkt) are never bound here.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" computed set-property! shortcut->string signal signal-observe! signal-peek signal-ref signal-set! while-attached!)
-         (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "stop.rkt" "workspace.rkt")
+         (only-in "../rally/rally/element.rkt" menu-label-text shortcut-matches?)
+         "../rackmac-kernel/main.rkt" "entries.rkt" "own-keys.rkt" "registry-changes.rkt" "stop.rkt" "workspace.rkt")
 
 (define sequence/c (non-empty-listof key-chord?))
 (provide
@@ -23,6 +23,8 @@
   [bindings (-> scope-chain? (hash/c sequence/c invocation-template? #:immutable #t))]
   [bound-chords (-> scope-chain? (hash/c symbol? (listof key-chord?) #:immutable #t))]
   [chord->shortcut (-> key-chord? list?)]
+  ;; Each name of the keys that were pressed, as an event has them, such as Mod+Plus and Mod+Shift+=, the best to read first. Asked while the event is heard.
+  [pressed->chords (-> any/c list? (listof key-chord?))]
   [follow-keys! (->* (any/c (-> workspace? (or/c #f view-id?))) (#:also (hash/c list? procedure? #:immutable #t)) any/c)]
   [pending-hint (-> any/c)]))
 
@@ -56,7 +58,18 @@
   (define all
     (for/fold ([table from-preset]) ([line (in-list (reverse (remove-duplicates entries #:key car)))])
       (hash-set table (car line) (cdr line))))
-  (for/hash ([(keys bound) (in-hash all)] #:unless (ormap stop-chord? keys)) (values keys bound)))
+  (for/hash ([(keys bound) (in-hash (with-own-keys all chain))] #:unless (ormap stop-chord? keys)) (values keys bound)))
+
+;; Of two commands that the person gave one key, the one for fewer documents has it, as with entries.
+(define (with-own-keys table chain)
+  (define levels (scope-chain-levels chain))
+  (define lines
+    (for*/list ([line (in-list (own-keys chain))] [e (in-value (resolve 'command (car line) chain))] #:when e)
+      (cons (or (index-of levels (entry-scope e)) (length levels)) line)))
+  (define (its-own? runs) (and (null? (invocation-template-arguments runs)) (assq (invocation-template-command runs) (map cdr lines)) #t))
+  (for*/fold ([table (for/hash ([(keys runs) (in-hash table)] #:unless (its-own? runs)) (values keys runs))])
+             ([line (in-list (sort lines > #:key car))] [chord (in-list (cddr line))])
+    (hash-set table (list chord) (invocation-template (cadr line) '()))))
 
 ;; command -> the single chords bound to it here, without arguments: what a menu can show.
 (define (bound-chords chain)
@@ -82,6 +95,19 @@
   (append (for/list ([m (in-list (key-chord-modifiers chord))])
             (case m [("Mod") 'meta] [("Ctrl") 'control] [("Alt") 'alt] [("Shift") 'shift]))
           (list key)))
+
+;; Every key that can be written, with every set of modifiers: those that Rally would hear in what was pressed.
+(define (pressed->chords key mods)
+  (define names
+    (append (for/list ([c (in-string "abcdefghijklmnopqrstuvwxyz0123456789-=[]\\;',./`*!@#$%^&()_{}|:\"<>?~")]) (string c))
+            '("Plus" "Enter" "Tab" "Escape" "Space" "Backspace" "Delete" "Insert" "Left" "Right" "Up" "Down" "Home" "End" "PageUp" "PageDown")
+            (for/list ([n (in-range 1 25)]) (format "F~a" n))))
+  (define modifiers
+    (for*/list ([main '("Mod+" "Ctrl+" "Mod+Ctrl+" "")] [alt '("" "Alt+")] [shift '("Shift+" "")]) (string-append main alt shift)))
+  (for*/list ([m (in-list modifiers)] [n (in-list names)]
+              [chord (in-value (key-chord (string-append m n)))]
+              #:when (shortcut-matches? (chord->shortcut chord) key mods))
+    chord))
 
 ;; ---- the service ------------------------------------------------------------------------------------
 

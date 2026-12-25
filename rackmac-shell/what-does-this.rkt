@@ -9,7 +9,7 @@
                   signal-ref signal-set! signal-view text window-closed? window-to-front!)
          (only-in "../rally/rally/element.rkt" menu-label-text) (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" names-for-parts)
-         (only-in "../rackmac-kernel/part/text.rkt" document? document-text) "entries.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "picker.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/part/text.rkt" document? document-text) "entries.rkt" "files.rkt" "keys.rkt" "look.rkt" "menus.rkt" "own-keys.rkt" "part-name.rkt" "parts.rkt" "picker.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt" "workspace.rkt")
 (provide what-does-this-do
          (contract-out
           ;; kind: a kind of the registry's, or 'key, 'part or 'name. key: what it is registered under; for a key, the chords in a row.
@@ -88,6 +88,11 @@
 (define (line-of what) (lambda (e) (line (owner-id (entry-owner e)) (string-append (what e) (where-words (entry-scope e))) e)))
 (define (lines-of what es) (map (line-of what) es))
 
+;; What the person gave to commands (own-keys.rkt). says: a command and its chords -> words, or #f.
+(define (own-key-lines says)
+  (for*/list ([e (in-list (registry-entries 'setting-value 'keys.own))] [l (in-list (own-keys-now))] [words (in-value (says (car l) (cdr l)))] #:when words)
+    ((line-of (lambda (_) words)) e)))
+
 (define (thing-lines t)
   (define key (thing-key t))
   (define kind (thing-kind t))
@@ -96,7 +101,8 @@
     [(part) (for*/list ([k (in-list (registry-entries 'kind))] #:unless (memq (entry-key k) '(owner undo-action shipped-provider shipped-part))
                         [e (in-list (reverse (registry-entries (entry-key k))))] #:when (eq? (owner-id (entry-owner e)) key))
               ((line-of (lambda (_) (adds-words e))) e))]
-    [(key) (append (lines-of runs-words (if (null? (cdr key)) (registry-entries 'key-binding (car key)) '()))
+    [(key) (append (own-key-lines (lambda (name chords) (and (null? (cdr key)) (member (car key) chords) (format "has it run ~a" (thing-title (thing 'command name))))))
+                   (lines-of runs-words (if (null? (cdr key)) (registry-entries 'key-binding (car key)) '()))
                    (lines-of runs-words (registry-entries 'key-sequence key))
                    (for*/list ([e (in-list (registry-entries 'key-preset))]
                                [l (in-list (entry-value e))] #:when (equal? (map key-chord (car l)) key))
@@ -111,7 +117,10 @@
       (case kind
         [(command)
          (define (runs-it? e) (eq? (invocation-template-command (entry-value e)) key))
-         (append (lines-of (lambda (e) (format "gives it the key ~a" (keys-title (list (entry-key e))))) (filter runs-it? (registry-entries 'key-binding)))
+         (append (own-key-lines (lambda (name chords)
+                                  (and (eq? name key)
+                                       (if (null? chords) "gives it no key" (format "gives it the key ~a, in place of others" (string-join (map keys-title (map list chords)) ", "))))))
+                 (lines-of (lambda (e) (format "gives it the key ~a" (keys-title (list (entry-key e))))) (filter runs-it? (registry-entries 'key-binding)))
                  (lines-of (lambda (e) (format "gives it the keys ~a" (keys-title (entry-key e)))) (filter runs-it? (registry-entries 'key-sequence)))
                  (for*/list ([e (in-list (registry-entries 'key-preset))] [l (in-list (entry-value e))] #:when (eq? key (invocation-template-command (cdr l))))
                    ((line-of (lambda (_) (format "gives it the key ~a" (keys-title (map key-chord (car l)))))) e))

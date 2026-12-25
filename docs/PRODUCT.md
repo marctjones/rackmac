@@ -179,6 +179,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - **The toolbar follows the tab** (owner, 2026-10-20). One row, at most three groups (owner, 2026-09-25): file, edit, and the document's own. Now that is New, Open, Save; Undo, Redo; and in a note Bold, Italic, Bulleted List.
 - **A person can have it otherwise.** A right click on a button moves it left or right or takes it off, and brings the usual buttons back; so does Settings. Any command gets a button with **Add to Toolbar…**, which is also in the menu of its row in Find a Command. A command without a picture shows its title.
 - **Shortcuts are those of Office, Pages, Notes and Chrome.** Each has ⌘ in it. None is a sequence, none is ⌥ with a letter alone, and none is one that a system keeps for itself.
+- **A person can have other shortcuts.** The panel **Keyboard Shortcuts** (View menu, and a button in Settings) lists every command with its keys and where it can be used. A double-click on one, or **Change Shortcut…** in Find a Command, waits for the new keys to be pressed. It says which command has them now, and that one goes without. Keys that type or move the caret are refused, and so are those of Save, Copy, Settings and the like. Usual Keys takes one change back, and Usual Keyboard Shortcuts all of them.
 
 | Command | Key | | Command | Key |
 |---|---|---|---|---|
@@ -266,7 +267,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **The view of a note** is remembered for each document, and a setting says which one a note opens in. A very large note opens in Source, with a message.
 - **Each system's manners:** the order of a dialog's buttons, Ctrl+Y for Redo and F3 for Find Next on Windows, Settings and About in the Mac's own menu, a Window menu (#67).
 - **Discoverable three ways:** a command shows its menu, its button and its key wherever it is found.
-- **More of the usual menus:** Import, Print, Word Count, Keyboard Shortcuts, About.
+- **More of the usual menus:** Import, Print, Word Count, About.
 - **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
 - **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
