@@ -194,16 +194,17 @@
      (elsewhere 'answer-changes
        (lambda ()
          (define written (told cannot-write exn-message (lambda () (read-again (docx-with-text (open-docx file) (word-text text settings))))))
-         (cond
-           [(string? written) written]
-           [(not (changes-in? written)) "There are no tracked changes in this document."]
-           [else
-            (told cannot-change sentence-of
-                  (lambda ()
-                    (define new (read-again (without-leftovers (with-all-answered written (if accept? 'accept 'reject)))))
-                    (define bytes (bytes->immutable-bytes (docx->bytes new)))
-                    (check-open-text bytes)
-                    (list bytes (text-of bytes new) (changes-in? new))))]))))))
+         (if (string? written)
+             written
+             (told cannot-change sentence-of
+                   (lambda ()
+                     (cond
+                       [(changes-in? written)
+                        (define new (read-again (without-leftovers (with-all-answered written (if accept? 'accept 'reject)))))
+                        (define bytes (bytes->immutable-bytes (docx->bytes new)))
+                        (check-open-text bytes)
+                        (list bytes (text-of bytes new) (changes-in? new))]
+                       [else "There are no tracked changes in this document."])))))))))
 ;; The document as whoever opens its file has it.
 (define (read-again d) (open-docx (docx->package d)))
 (define (say-changes-left!) (say-what-is-left! "Some tracked changes are left that Rackmac cannot answer, such as of single cells in a table. The others are answered."))
