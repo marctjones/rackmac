@@ -2,6 +2,8 @@
 ;; Whom a wrong argument is blamed on (rackmac #950). What a part gives a library for its views, Rackmac's own names and those of
 ;; Rally's that it passes on, is refused with the name of the function, and the one to blame is the part and no module of Rackmac's.
 (require "../../rackmac-shell/tests/isolated.rkt" rackunit racket/list racket/runtime-path
+         (only-in "../../rally/rally/main.rkt" signal-peek signal?) (only-in "../../rally/rally/editor.rkt" text-search) (only-in "../../rally/rally/element.rkt" property)
+         (only-in "../../rally/rally/private/tree/text-decoration.rkt" decoration-source-key)
          "../../rackmac-kernel/main.rkt" "../../rackmac-shell/tests/support.rkt")
 (start-shell!)
 (define-runtime-path here "..")
@@ -115,3 +117,16 @@
   (define-values (variables syntaxes) (exports-of "views.rkt"))
   (check-equal? (for/list ([e (in-list (append variables syntaxes))] #:when (regexp-match? #rx"(^|:)drag-description$" (symbol->string (car e)))) (car e))
                 '(drag-description)))
+
+;; Rally keeps what it worked out of a text's lines by the key of what marks them. Without it a long document is laid out again for each letter typed in Find.
+(test-case "what marks the matches of a search reaches Rally as it is, and one for a pattern with the part's limits"
+  (define marked
+    (part-started
+     (load-approved! (part-folder 'marks `((needs ,@elements)) '(require rackmac/elements rackmac/editor) '(provide start)
+                                  '(define (start grants)
+                                     (lambda (pattern?) (text-view (make-editor-state "a cat") #:decorations (list (search-source (text-search "c.t" #:regexp? pattern?))))))))))
+  (define (key pattern?)
+    (define given (property (marked pattern?) 'decorations))
+    (decoration-source-key (first (if (signal? given) (signal-peek given) given))))
+  (check-equal? (key #f) (list* 'text 'match (text-search "c.t")))
+  (check-false (key #t)))
