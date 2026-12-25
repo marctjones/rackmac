@@ -14,6 +14,7 @@
   ;; The picture in these bytes, drawn anew at this size with so many pixels to a logical one, so that what is kept is no larger than what
   ;; shows. #f when it is in no format that Rally reads, is damaged or has more pixels than fit in memory.
   [picture-shown (-> bytes? (>/c 0) (>/c 0) (or/c 1 2) (or/c #f picture?))]
+  [note-label (-> (or/c 'footnote 'endnote) exact-positive-integer? string?)]             ; the number of the nth one
   ;; Of the styles and lists that a file has, by its bytes (rackmac-docx/looks.rkt says what each gives).
   [style-looks (-> bytes? list?)]
   [list-look (-> bytes? string? (integer-in 0 8) list?)]

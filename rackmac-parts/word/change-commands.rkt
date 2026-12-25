@@ -13,6 +13,8 @@
   (add! 'word-reject "Re&ject Change" "Takes the change here back." (one #f "Reject Change") 30 #:arguments (list note))
   (add! 'word-accept-all "Accept A&ll Changes" "Makes every change in the document final." (all #t "Accept All Changes") 40)
   (add! 'word-reject-all "Reject All Cha&nges" "Takes every change in the document back." (all #f "Reject All Changes") 50)
+  (add! 'word-next-change "Ne&xt Change" "Goes to the next tracked change." (go-to-change #t) 60)
+  (add! 'word-previous-change "&Previous Change" "Goes to the tracked change before this one." (go-to-change #f) 70)
   (register! 'status-segment 'word-tracking
              (status-segment (lambda (ctx) (and (document? (context-value ctx)) (tracking? (context-value ctx)) "Tracking Changes")) 'word-track-changes 25) #:scope here))
 
@@ -25,6 +27,20 @@
   (if (tracking? document)
       (commit-always! ctx "Stop Tracking" (text-change document '() #:remove (list (list 0 n 'word-tracking))))
       (commit-always! ctx "Track Changes" (text-change document '() #:set (list (list 0 n 'word-tracking #t))))))
+
+
+;; Where each change begins that can be answered by itself, in order. One that stands in pieces, as words that had looked different do, is one.
+(define (change-places document)
+  (define all (sort (changes-in document 0 (size document)) < #:key first))
+  (define (name p at) (list at (third p) (take (fourth p) 2)))
+  (define ends (for/hash ([p (in-list all)]) (values (name p (second p)) #t)))
+  (remove-duplicates (for/list ([p (in-list all)] #:unless (hash-ref ends (name p (first p)) #f)) (first p))))
+(define ((go-to-change forward?) ctx)
+  (define places (change-places (context-value ctx)))
+  (define at (first (context-selection ctx)))
+  (when (null? places) (error "There are no tracked changes in this document."))
+  (define place (if forward? (or (findf (lambda (p) (> p at)) places) (first places)) (or (findf (lambda (p) (< p at)) (reverse places)) (last places))))
+  (void (run-named-command 'go-to-heading ctx (outline-entry 1 "Change" place))))
 
 ;; ---- which change ---------------------------------------------------------------------------------------
 

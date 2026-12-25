@@ -156,11 +156,11 @@
                   #:set (for/list ([s (in-list (append breaks words))])
                           (define from (moved-place edits (car s)))
                           (list from (+ from (- (cdr s) (car s))) 'deleted state)))]))
-;; What of a cell's text is to be struck through: no break, no field, and nothing that is deleted already.
+;; What of a cell's text is to be struck through: no break, and nothing that is deleted already.
 (define (words-to-strike document from to)
   (define text (document-text document))
   (define lines (for/list ([i (in-range (rope-offset->line text from) (add1 (rope-offset->line text to)))]) (let ([end (rope-line-end text i)]) (cons end (add1 end)))))
-  (outside from to (append lines (for/list ([p (in-list (property-set-in (document-properties document) from to))] #:when (memq (third p) '(deleted word-field))) (cons (first p) (second p))))))
+  (outside from to (append lines (for/list ([p (in-list (property-set-in (document-properties document) from to))] #:when (eq? (third p) 'deleted)) (cons (first p) (second p))))))
 
 ;; ---- columns ---------------------------------------------------------------------------------------------
 
