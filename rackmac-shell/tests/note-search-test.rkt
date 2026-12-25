@@ -10,7 +10,7 @@
 (define (leads text) (map (lambda (l) (path->string (file-name-from-path (note-link-path l)))) (filter note-link-path (links-in text here))))
 
 (test-case "the links of a note that lead to files"
-  (check-equal? (leads "[[Plan]] [x](Plan.md#a) [y](https://a.b) <https://a.b> [z](#here) ![p](p.png)") '("Plan.md" "Plan.md"))
+  (check-equal? (leads "[[Plan]] [x](Plan.md#a) [y](https://a.b) <https://a.b> [z](#here) ![p](p.png)") '("Plan.md" "Plan.md" "p.png"))
   (check-equal? (leads "[a][b]\n\n[b]: <My%20Plan.md>\n") '("My Plan.md"))
   (check-equal? (leads "> [b]: Plan.md\n") '("Plan.md"))
   (check-equal? (map note-link-heading (links-in "[[#Here now]] [x](#here-now) [[Plan#a]]" #f)) '("Here now" "here-now"))
@@ -43,6 +43,27 @@
   (check-equal? (aliases-in (renamed-from "a: b, c" "x" "")) '("a: b, c"))
   (check-equal? (renamed-from "C" "A" "---\naliases: [A]\n---\n") "---\naliases:\n  - C\n---\n" "back to an old name")
   (check-false (renamed-from "B" "C" "---\naliases: {a: 1}\n---\n") "what cannot be read is left"))
+
+(define (under . steps) (apply build-path folder "Notes" steps))
+(test-case "which note a link means"
+  (define index (make-note-index (list (list (under "Deep" "In" "Plan.md")) (list (under "Old" "Plan.md")) (list (under "Zed.md") "Was") (list (under "Old" "Far.md") "Then"))))
+  (define (means text) (map (lambda (l) (let ([p (link-note index l)]) (and p (path->string (find-relative-path (under) p))))) (links-in text here)))
+  (check-equal? (means "[[Zed]] [x](Zed.md) [[Was]] [x](Was.md) [[Old/Then]]") '("Zed.md" "Zed.md" "Zed.md" "Zed.md" "Old/Far.md"))
+  (check-equal? (means "[[plan]] [[Then]]") '("Old/Plan.md" "Old/Far.md") "in any folder, the shortest path first")
+  (check-equal? (means "[x](Plan.md) [[Gone]] [[In/Plan]]") '(#f #f #f) "but only for a name alone"))
+
+(test-case "the links when a note goes to another folder"
+  (define (moved own text old new . others)
+    (define files (list* own old others))
+    (define (index ps) (make-note-index (map list (remove-duplicates ps))))
+    (for/fold ([text text]) ([e (in-list (reverse (sort (link-edits (index files) (index (map (lambda (p) (if (equal? p old) new p)) files)) text own (links-in text own) old new) < #:key first)))])
+      (made text e)))
+  (define-values (plan to) (values (under "Plan.md") (under "Old stuff" "Plan.md")))
+  (check-equal? (moved here "[[Plan]] [x](Plan.md#a 't') [y]\n\n[y]: <Plan.md>\n" plan to) "[[Plan]] [x](Old%20stuff/Plan.md#a 't') [y]\n\n[y]: Old%20stuff/Plan.md\n")
+  (check-equal? (moved here "[[Plan#H|w]]" plan to (under "Two" "Plan.md")) "[[Plan#H|w]]" "the shortest is still the one")
+  (check-equal? (moved here "[[Plan#H|w]]" plan to (under "A" "Plan.md")) "[[Old stuff/Plan#H|w]]" "another would be meant")
+  (check-equal? (moved plan "![p](pic/a b.png) ![p](pic/a%20b.png) [[a]] [[Plan]] [[Ghost]] [b](a.md) [c](https://x.y/z)" plan to here)
+                "![p](pic/a b.png) ![p](../pic/a%20b.png) [[a]] [[Plan]] [[Ghost]] [b](../a.md) [c](https://x.y/z)"))
 
 (test-case "where words are: all of them, in any capitals, and not as a pattern"
   (check-equal? (places-of "Red and red" '("RED")) '((0 . 3) (8 . 11)))
@@ -225,4 +246,38 @@
   (at! view "it costs")
   (check-exn #rx"another heading" (lambda () (run! view 'rename-heading "Other")))
   (check-exn #rx"needs words" (lambda () (run! view 'rename-heading "  ")))
+  (close-all!))
+
+(test-case "moving a note keeps the links in it and to it right, and Undo Rename moves it back"
+  (define-values (plan jo) (values "[jo](Jo.md) ![p](p.png) [[Far]]\n" "[[Plan]] [x](Plan.md)\n"))
+  (write! (note "Plan.md") plan)
+  (write! (note "Jo.md") jo)
+  (write! (note "p.png") "x")
+  (run! #f 'refresh-notes)
+  (define (move! where)
+    (until "its row" (lambda () (file-row "Plan.md")))
+    (run! #f 'move-note #:subject (chosen-subject (list (presented (panel-item-value (file-row "Plan.md")) (address 'workspace '(folders)) 0 #f))) '#:subject (panel-item-value (file-row where))))
+  (define view (open-file! (note "Plan.md")))
+  (answering "Change Links" (move! "Old") (until "it to be there" (lambda () (and (there? "Old" "Plan.md") (regexp-match? #rx"Old" (now "Jo.md"))))))
+  (check-false (there? "Plan.md"))
+  (check-equal? (now "Jo.md") "[[Plan]] [x](Old/Plan.md)\n")
+  (void (until "it to be saved" (lambda () (equal? (now "Old" "Plan.md") "[jo](../Jo.md) ![p](../p.png) [[Far]]\n"))))
+  (check-equal? view (view-of-file (note "Old" "Plan.md")))
+  (undo!)
+  (check-equal? asked '("Move \u201CPlan.md\u201D back to \u201CNotes\u201D?"))
+  (void (until "it to be back" (lambda () (and (there? "Plan.md") (equal? (now "Plan.md") plan)))))
+  (check-equal? (now "Jo.md") jo)
+  (close-all!))
+
+(test-case "the links that lead nowhere, and only those"
+  (write! (note "Other.md") "[[Nobody]] [a](gone.pdf) ![b](p.png)\n![c](q.png) [[Far]] [d](https://x.y/z) [e](#no)\n")
+  (check-equal? (run! #f 'find-lost-links) 'done)
+  (define w (until "them" (lambda () (found? "Other" "[[Nobody]] [a](gone.pdf) ![b](p.png)" "![c](q.png) [[Far]] [d](https://x.y/z) [e](#no)"))))
+  (check-regexp-match #rx"^[0-9]+ links lead nowhere, in" (first w))
+  (check-false (member "Jo" w)))
+
+(test-case "after [[ the notes in other folders are offered too"
+  (define view (open-file! (put! "Notes/Jo.md" "[[Fa")))
+  (define offer (entry-value (findf (lambda (e) (eq? (entry-key e) 'markdown)) (registry-entries 'text-completions))))
+  (check-equal? (cdr (offer view "[[Fa")) '(("Far" . "Far]]")))
   (close-all!))

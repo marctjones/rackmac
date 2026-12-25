@@ -2,12 +2,19 @@
 ;; The links in the text of a Markdown note that lead to other notes, and the edits that make them lead to a note's new name (rackmac #767).
 ;; From the text and the note's path alone: nothing on the disk is looked at.
 (require racket/contract/base racket/list racket/path racket/string
-         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-links) "links.rkt")
+         (prefix-in md: "../rackmac-markdown/main.rkt") (only-in "../rackmac-markdown/index.rkt" document-images document-links) "links.rkt")
 (provide (contract-out
           ;; from, to: the link in the text. path: the file that it leads to, or #f for a heading of the note itself, by its name alone.
           [struct note-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [path (or/c #f path?)] [heading (or/c #f string?)] [node any/c])]
           [links-in (-> string? (or/c #f path?) (listof note-link?))]            ; the note's file, if it has one
-          [links-to (-> (listof path?) (listof note-link?) (listof note-link?))]     ; those that lead to one of these
+          ;; Which note a link means (docs/OUTLINE-FORMAT.md, 7): the file it names; or the note beside that had the name before; and for [[Name]] with no folder
+          ;; the note of that name in any folder, with the shortest path, or else one that had the name.
+          [make-note-index (-> (listof (cons/c path? (listof string?))) note-index?)]        ; each note's file, and its old names
+          [note-index? (-> any/c boolean?)]
+          [note-at (-> note-index? path? boolean? (or/c #f path?))]         ; anywhere?: whether any folder will do
+          [link-note (-> note-index? note-link? (or/c #f path?))]
+          ;; The edits in a note's text that keep its links right when the file `old` becomes `new`. own: the note's file before.
+          [link-edits (-> note-index? note-index? string? path? (listof note-link?) path? path? (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]
           [aliases-in (-> string? (listof string?))]           ; the names that a note had before
           [alias-edit (-> string? string? string? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))]     ; the text, the old name, the new
           ;; -> (list from to words), for a link to lead to a heading with these words in place of the one it has
@@ -41,8 +48,66 @@
                 (cond [(md:wiki-link? l) (found l (md:inline-start l) (md:inline-end l) (wiki-target l))]
                       [(token-of (md:inline-tokens l) 'link-dest) (found l (md:inline-start l) (md:inline-end l) (md:link-dest l))]
                       [else #f]))            ; an address by itself, or one whose target is in a definition
+              (for/list ([i (in-list (document-images doc))] #:when (token-of (md:inline-tokens i) 'link-dest)) (found i (md:inline-start i) (md:inline-end i) (md:image-dest i)))
               (for/list ([d (in-list (definitions-in (md:document-children doc)))]) (found d (md:block-start d) (md:block-end d) (md:link-ref-def-dest d)))))]))
-(define (links-to paths links) (filter (lambda (l) (and (note-link-path l) (ormap (lambda (p) (same-file? p (note-link-path l))) paths))) links))
+;; ---- which note is meant --------------------------------------------------------------------------------
+
+;; by-file: key of a path -> path. names, had: key of a name -> paths, the best first.
+(struct note-index (by-file names had))
+(define (make-note-index notes)
+  (define in-order (sort (map car notes) (lambda (a b) (let ([x (length (explode-path a))] [y (length (explode-path b))]) (or (< x y) (and (= x y) (path<? a b)))))))
+  (define aliases (for/hash ([n (in-list notes)]) (values (car n) (cdr n))))
+  (define (gathered names-of)
+    (for*/fold ([h (hash)] #:result (for/hash ([(k v) (in-hash h)]) (values k (reverse v)))) ([p (in-list in-order)] [name (in-list (names-of p))])
+      (hash-update h (name-key name) (lambda (l) (cons p l)) '())))
+  (note-index (for/hash ([p (in-list in-order)]) (values (file-key p) p))
+              (gathered (lambda (p) (if (has-ending? (path->string p)) (list (stem-of p)) '())))
+              (gathered (lambda (p) (hash-ref aliases p)))))
+(define (stem-of p) (path->string (path-replace-extension (file-name-from-path p) #"")))
+(define (name-key s) (string-foldcase (string-normalize-nfc s)))
+(define (note-at index path anywhere?)
+  (define name (and (file-name-from-path path) (name-key (stem-of path))))
+  (define (from table) (hash-ref table name '()))
+  (define (beside? p) (same-file? (path-only p) (path-only path)))
+  (or (hash-ref (note-index-by-file index) (file-key path) #f)
+      (and name (has-ending? (path->string path))
+           (or (findf beside? (from (note-index-had index)))
+               (and anywhere? (let ([all (append (from (note-index-names index)) (from (note-index-had index)))]) (and (pair? all) (first all))))))))
+(define (link-note index l) (and (note-link-path l) (note-at index (note-link-path l) (bare? (note-link-node l)))))
+(define (bare? node) (and (md:wiki-link? node) (not (regexp-match? #rx"[/\\]" (md:wiki-link-target node)))))
+
+(define (link-edits before after text own links old new)
+  (define (moved p) (if (same-file? p old) new p))
+  (define its (moved own))
+  (define (leads-to index l) (or (link-note index l) (note-link-path l)))
+  (define (after-move l) (let ([place (link-place (target-of (note-link-node l)) its)]) (and (eq? (first place) 'path) (struct-copy note-link l [path (second place)]))))
+  (define (right? l goal) (and l (same-file? (leads-to after l) goal)))
+  (define (lost-name? l) (and (md:wiki-link? (note-link-node l)) (not (link-note before l))))      ; a name that no note has says no more than itself
+  (for*/list ([l (in-list links)] #:when (and (note-link-path l) (not (lost-name? l)))
+              [goal (in-value (moved (leads-to before l)))]
+              #:unless (right? (after-move l) goal))
+    (define node (note-link-node l))
+    (define (tried e)
+      (define again (links-in (if (md:wiki-link? node) (third e) (string-append "[x](" (third e) ")")) its))
+      (and (pair? again) (right? (first again) goal) e))
+    (or (tried (renamed-link text l (path->string (file-name-from-path goal))))
+        (relocated-link text l (relative goal its)))))
+(define (relative goal from)
+  (define way (path->string (find-relative-path (path-only from) goal)))
+  (if (eq? (system-type) 'windows) (string-replace way "\\" "/") way))
+(define (target-of node)
+  (cond [(md:wiki-link? node) (wiki-target node)] [(md:link? node) (md:link-dest node)] [(md:image? node) (md:image-dest node)] [else (md:link-ref-def-dest node)]))
+;; way: from the note's folder, with /.
+(define (relocated-link text l way)
+  (define node (note-link-node l))
+  (define parts (regexp-match #rx"^(.*/)?([^/]*)$" way))
+  (cond
+    [(md:wiki-link? node) (wiki-to l node (or (second parts) "") (third parts))]
+    [else
+     (define-values (from to) (dest-of node))
+     (define written (substring text from to))
+     (list from to (string-append (in-a-target way) (let ([m (regexp-match #rx"#[^>]*" written)]) (if m (first m) ""))))]))
+
 (define (token-of tokens role) (findf (lambda (t) (eq? (md:token-role t) role)) tokens))
 (define (definitions-in blocks)
   (append* (for/list ([b (in-list blocks)])
@@ -64,7 +129,7 @@
 (define (renamed-link text l name)
   (define node (note-link-node l))
   (cond
-    [(md:wiki-link? node) (renamed-wiki text l node name)]
+    [(md:wiki-link? node) (wiki-to l node (first (regexp-match #rx"^(?:.*[/\\])?" (string-trim (md:wiki-link-target node)))) name)]
     [else
      (define-values (from to) (dest-of node))
      (define-values (open written close)      ; <a target in these> keeps them
@@ -99,16 +164,15 @@
        (not (and f (member "aliases" (md:front-matter-skipped f))))
        (let ([e (md:front-matter-list-edit text "aliases" wanted)]) (list (md:edit-start e) (md:edit-end e) (md:edit-text e)))))
 
-;; A target in brackets has no place for these.
-(define (renamed-wiki text l node name)
+;; To the file of this name in this folder, which ends in / or is "". A target in brackets has no place for some characters.
+(define (wiki-to l node folder name)
   (define target (string-trim (md:wiki-link-target node)))
-  (define folder (first (regexp-match #rx"^(?:.*[/\\])?" target)))
   (define stem (if (has-ending? target) name (regexp-replace #rx"(?i:[.]md)$" name "")))
   (define heading (md:wiki-link-heading node))
   (define alias (md:wiki-link-alias node))
   (list (note-link-from l) (note-link-to l)
         (cond
-          [(or (regexp-match? #rx"[][#|^]" stem) (not (or (has-ending? stem) (has-ending? name))))        ; [[ ]] adds .md to a name with no ending of a note's
+          [(or (regexp-match? #rx"[][#|^]" (string-append folder stem)) (not (or (has-ending? stem) (has-ending? name))))        ; [[ ]] adds .md to a name with no ending of a note's
            (format "[~a](~a~a)" (or alias (regexp-replace* #px"[][\\\\`*_<]" stem "\\\\&")) (string-append (in-a-target folder) (in-a-target name)) (if heading (string-append "#" (slug heading)) ""))]
           [else (string-append "[[" folder stem (if heading (string-append "#" heading) "") (if alias (string-append "|" alias) "") "]]")])))
 (define (in-a-target name)

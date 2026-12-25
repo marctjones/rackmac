@@ -6,7 +6,7 @@
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at)
          (only-in "../../rackmac-markdown/headings.rkt" doc-heading-text document-headings inlines->text)
-         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../completing.rkt") "../files.rkt" "../links.rkt" "../menus.rkt" "../typed-address.rkt" "../workspace.rkt"
+         (only-in "../commands.rkt" edit-document! read-only-document?) (only-in "../completing.rkt") "../files.rkt" (only-in "../folders.rkt" listed-notes) "../links.rkt" "../menus.rkt" "../typed-address.rkt" "../workspace.rkt"
          (only-in "markdown-arrivals.rkt" in-parentheses path->target) (only-in "markdown-look.rkt" link-in-brackets-at?) "markdown-parse.rkt")
 
 (define here (in-kind 'markdown))
@@ -31,6 +31,15 @@
         (headings-of (md:parse-document (string-replace (bytes->string/utf-8 (file->bytes path) #\?) "\r\n" "\n") #:extensions md:all-extensions))
         '())))
 
+;; name -> file, for [[ ]]: the notes beside this one, and those in the added folders, which it finds by their name alone (docs/OUTLINE-FORMAT.md, 7).
+(define (notes-to-name path)
+  (define others
+    (for*/list ([p (in-hash-keys (listed-notes))] [m (in-value (regexp-match note-name (path->string (file-name-from-path p))))]
+                #:when (and m (nameable? (second m)) (not (equal? (string->path p) path))))
+      (cons (second m) (string->path p))))
+  (define beside (for/list ([n (in-list (notes-beside path))]) (cons n (build-path (path-only path) (string-append n ".md")))))
+  (remove-duplicates (append beside (sort others < #:key (lambda (o) (length (explode-path (cdr o)))))) string-ci=? #:key car))
+
 ;; Those with what was typed, first those that start with it.
 (define (matching typed all)
   (define wanted (string-foldcase (string-trim typed #:right? #f)))
@@ -47,10 +56,10 @@
        (let ([path (path-of view)] [name (string-trim (part 1))])
          (define (offered start all) (cons (car (list-ref m start)) (for/list ([s (in-list (matching (part start) all))]) (cons s (string-append s "]]")))))
          (cond
-           [(not (part 2)) (and path (offered 1 (notes-beside path)))]
+           [(not (part 2)) (and path (offered 1 (map car (notes-to-name path))))]
            [(string=? name "") (let ([record (view-record (signal-peek workspace-signal) view)]) (and record (offered 3 (headings-of (parsed (document-record-value record))))))]
-           [else (define note (and path (findf (lambda (n) (string-ci=? n name)) (notes-beside path))))
-                 (and note (offered 3 (headings-in-file (build-path (path-only path) (string-append note ".md")))))]))))
+           [else (define note (and path (findf (lambda (n) (string-ci=? (car n) name)) (notes-to-name path))))
+                 (and note (offered 3 (headings-in-file (cdr note))))]))))
 (void (register! 'text-completions 'markdown names-after #:scope here))
 
 ;; ---- the link at the caret ----------------------------------------------------------------------------

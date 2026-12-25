@@ -1,11 +1,11 @@
 #lang racket/base
-;; Renaming a note (rackmac #767). The person is asked whether the links to it change with it. The note remembers its old name in its front matter, under
+;; Renaming a note, and moving it to another folder (rackmac #767). The person is asked whether the links to it change with it. The note remembers its old name in its front matter, under
 ;; aliases, and a link to a note that is not there opens the one beside it that had the name.
 (require racket/contract/base racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" ask-choice call-soon)
          "../rackmac-kernel/main.rkt"
          "folders.rkt" "links.rkt" "note-changes.rkt" "note-links.rkt" "note-texts.rkt")
-(provide rename-note
+(provide rename-note move-note
          (contract-out
           ;; Asks whether to change the links in so many notes, unless there are none. on-answer: is given whether to; it is not called for Cancel.
           [ask-about-links! (-> string? exact-nonnegative-integer? exact-nonnegative-integer? string? (-> boolean? any) any)]))
@@ -31,27 +31,40 @@
       (unless (string=? (string-foldcase (name-of old)) (string-foldcase full)) (check-free new))
       (call-soon (lambda () (start! old new))))))
 
+(define-command (move-note [note note-file-type #:from-subject] [folder folder-with-notes-type #:prompt "Move to the folder"])
+  #:title "Move Note\u2026" #:help "Puts the note in another of your folders of notes, and keeps the links in it and to it right." #:repeatable? #f
+  (let ()
+    (define old (path-of note))
+    (define new (build-path (path-of folder) (name-of old)))
+    (unless (equal? old new)
+      (check-free new)
+      (call-soon (lambda () (start! old new))))))
+
+;; The links in the note itself change without a question: they say the same as before.
 (define (start! old new)
+  (define renamed? (not (equal? (name-of old) (name-of new))))
   (define (changes-in notes left-out)
-    (define itself (findf (lambda (n) (equal? (note-text-path n) old)) notes))
-    (define names (if itself (names-of-note old (note-text-text itself) notes) (list old)))
-    (define (link-edits n) (for/list ([l (in-list (links-to names (note-text-links n)))]) (renamed-link (note-text-text n) l (name-of new))))
+    (define (moved p) (if (same-file? p old) new p))
+    (define before (notes-index notes left-out))
+    (define after (make-note-index (append (map (lambda (n) (cons (moved (note-text-path n)) (aliases-in (note-text-text n)))) notes) (map (lambda (p) (list (moved p))) left-out))))
+    (define itself (findf (lambda (n) (same-file? (note-text-path n) old)) notes))
     (define alias
-      (and itself (regexp-match? #rx"(?i:[.](?:md|markdown))$" (name-of new)) (not (same-file? old new)) (alias-edit (note-text-text itself) (stem-of old) (stem-of new))))
-    (define (change n edits) (note-change (if (eq? n itself) new (note-text-path n)) (note-text-text n) (sort edits < #:key first)))
-    (define linking (for*/list ([n (in-list notes)] [edits (in-value (link-edits n))] #:when (pair? edits)) (cons n edits)))
-    (define others (filter (lambda (p) (not (eq? (car p) itself))) linking))
-    (define its-own (append (if alias (list alias) '()) (let ([p (assq itself linking)]) (if p (cdr p) '()))))
-    (list (if (pair? its-own) (list (change itself its-own)) '())
-          (map (lambda (p) (change (car p) (cdr p))) others)
-          left-out))
+      (and itself renamed? (regexp-match? #rx"(?i:[.](?:md|markdown))$" (name-of new)) (not (same-file? old new)) (alias-edit (note-text-text itself) (stem-of old) (stem-of new))))
+    (define all
+      (for*/list ([n (in-list notes)]
+                  [links (in-value (link-edits before after (note-text-text n) (note-text-path n) (note-text-links n) old new))]
+                  [edits (in-value (if (and alias (eq? n itself)) (cons alias links) links))] #:when (pair? edits))
+        (note-change (moved (note-text-path n)) (note-text-text n) (sort edits < #:key first))))
+    (define-values (its-own others) (partition (lambda (c) (equal? (note-change-path c) new)) all))
+    (list its-own others (length left-out) (and alias #t)))
+  (define what (if renamed? "The note was not renamed" "The note was not moved"))
   (define (go! answer)
-    (define-values (its-own others left-out) (values (first answer) (second answer) (third answer)))
+    (define-values (its-own others left-out alias?) (apply values answer))
     (ask-about-links! (name-of old) (length others) left-out
-                      (if (null? its-own) "Links that are left lead nowhere then." "Links that are left still work in Rackmac, by the old name.")
+                      (if alias? "Links that are left still work in Rackmac, by the old name." "Links that are left lead nowhere then.")
                       (lambda (change?)
-                        (try! "The note was not renamed"
-                              (lambda () (change-notes! (stem-of old) (stem-of new) (if change? (append its-own others) its-own) #:file (list old new)))))))
+                        (define-values (from to) (if renamed? (values (stem-of old) (stem-of new)) (values (path->string old) (path->string new))))
+                        (try! what (lambda () (change-notes! from to (if change? (append its-own others) its-own) #:file (list old new)))))))
   (call-with-notes! (lambda (grants) (with-note-texts! grants changes-in go!))))
 
 (define (ask-about-links! name n left-out if-left on-answer)
@@ -66,9 +79,8 @@
 ;; ---- an old name in a link -------------------------------------------------------------------------------
 
 (find-notes-with!
- (lambda (path answer)
-   (define (had-it notes _left-out)
-     (for/first ([n (in-list notes)] #:when (ormap (lambda (p) (same-file? p path)) (names-of-note (note-text-path n) (note-text-text n) notes))) (note-text-path n)))
+ (lambda (path target answer)
+   (define anywhere? (regexp-match? #rx"^[.]/[^/]*$" target))         ; as [[Name]] is given (note-links.rkt, wiki-target)
    (if (any-notes-folder?)
-       (call-with-notes! (lambda (grants) (with-note-texts! grants had-it answer)))
+       (call-with-notes! (lambda (grants) (with-note-texts! grants (lambda (notes left-out) (note-at (notes-index notes left-out) path anywhere?)) answer)))
        (answer #f))))
