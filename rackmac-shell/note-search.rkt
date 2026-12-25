@@ -2,11 +2,11 @@
 ;; Two panels about all the notes in the folders that the person added: what a search found (rackmac #898), and what links to the note in front. Each has the
 ;; notes as rows, with the lines in question below them.
 (require racket/contract/base racket/list racket/path racket/string
-         (only-in "../rally/rally/main.rkt" call-soon signal signal-peek signal-ref signal-set!)
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/editor.rkt" rope->string selection-single)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/kernel.rkt" file-facts) (only-in "../rackmac-kernel/part/text.rkt" document? document-text)
-         "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
-(provide search-notes find-lost-links open-note-place
+         "entries.rkt" "files.rkt" "folders.rkt" "keys.rkt" "menus.rkt" (only-in "note-changes.rkt" note-change replace-in-notes!) "note-links.rkt" "note-texts.rkt" "panel.rkt" "panels.rkt" "workspace.rkt")
+(provide search-notes replace-in-all-notes replace-what-was-found find-lost-links open-note-place
          (contract-out
           ;; Where the words are in a text, as (cons from to) in order; '() unless all of them are in it, or in `also`. Capitals do not count.
           [places-of (->* (string? (listof string?)) (string?) (listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]))
@@ -67,7 +67,7 @@
                       (if (positive? more) (list (said 'more (format "and ~a more" more))) '()))
               #t))
 (define (said key words) (panel-item key (list words) words '() #f))
-(define (type-of v) (cond [(grant? v) 'note-file] [(note-place? v) 'note-place] [else #f]))
+(define (type-of v) (cond [(grant? v) 'note-file] [(note-place? v) 'note-place] [(replacing? v) 'replacing] [else #f]))
 
 ;; ---- the search -----------------------------------------------------------------------------------------
 
@@ -128,6 +128,63 @@
         [(null? (words-in words)) (raise-user-error "Type a word to look for.")]
         [else (call-soon (lambda () (search! words)))]))
 
+;; ---- replacing ------------------------------------------------------------------------------------------
+
+;; What Replace in All Notes found. Nothing is written until this is chosen, which is the first row above all the places. changes: with the text that each
+;; note had, and a note that has another one by then is left alone (note-changes.rkt).
+(struct replacing (from to places changes)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title r) (format "Replace ~a in ~a\u2026" (counted (replacing-places r) "place") (counted (length (replacing-changes r)) "note")))
+   (define (present-text r) (present-title r))])
+(define-presentation-type replacing
+  #:contract replacing? #:noun "words to replace" #:default 'replace-what-was-found
+  #:doc "Places in the person's notes where words would be replaced.")
+(define (counted n what) (format "~a ~a~a" n what (if (= n 1) "" "s")))
+
+;; As they are typed, capitals too: what is replaced in many notes at once should be no surprise.
+(define (offer-to-replace! from to)
+  (define exactly (regexp (regexp-quote from)))
+  (look! (lambda (notes left-out)
+           (define hits
+             (for*/list ([n (in-list notes)] [places (in-value (regexp-match-positions* exactly (note-text-text n)))] #:when (pair? places))
+               (cons n places)))
+           (append
+            (cond
+              [(null? hits) (list (said 'said (string-append "No note has \u201C" from "\u201D")))]
+              [else
+               (define changes
+                 (for/list ([h (in-list hits)])
+                   (note-change (note-text-path (car h)) (note-text-text (car h)) (for/list ([p (in-list (cdr h))]) (list (car p) (cdr p) to)))))
+               (define offer (replacing from to (for/sum ([h (in-list hits)]) (length (cdr h))) changes))
+               (cons (panel-item 'replacing (list (present-title offer)) offer '() #f)
+                     (for/list ([h (in-list hits)] [_ (in-range most-notes)]) (note-row (car h) (cdr h))))])
+            (not-looked-at left-out)))))
+
+(define-command (replace-in-all-notes [words string-type #:prompt "Replace in all notes" #:default (lambda (_ctx) last-search)] [with string-type #:prompt "Replace it with"])
+  #:title "Replace in All N&otes\u2026" #:repeatable? #f
+  #:help "Lists the places in your notes that have these words, with the same capitals, and replaces them once you say so. Undo Rename, Move or Replace takes it back."
+  (cond [(not (any-notes-folder?)) (raise-user-error no-folder)]
+        [(string=? words "") (raise-user-error "Type the words to replace.")]
+        [(string=? words with) (raise-user-error "The new words are the same.")]
+        [else (call-soon (lambda () (offer-to-replace! words with)))]))
+(define-command (replace-what-was-found [found replacing-type #:from-subject])
+  #:title "Replace Them\u2026" #:help "Replaces the words in all the notes that are listed, after asking." #:repeatable? #f
+  (call-soon (lambda ()
+               (ask-choice #f
+                           (format (if (string=? (replacing-to found) "") "Delete \u201C~a\u201D~a in ~a?" "Replace \u201C~a\u201D with \u201C~a\u201D in ~a?")
+                                   (replacing-from found) (replacing-to found) (counted (length (replacing-changes found)) "note"))
+                           '("Replace" "Cancel") (lambda (answer) (when (eqv? answer 0) (replace! found))) #:default 0
+                           #:detail "A note that was changed since it was listed is left as it is. Undo Rename, Move or Replace takes it all back."))))
+(define (replace! r)
+  (define (tell! words level) (change-workspace! (message-change (make-message words #:level level))))
+  (with-handlers ([exn:fail? (lambda (e) (tell! (string-append "The words were not replaced. " (exn-message e)) 'warning))])
+    (define n (replace-in-notes! (replacing-from r) (replacing-to r) (replacing-changes r)))
+    (define words (format "\u201C~a\u201D was replaced in ~a." (replacing-from r) (counted n "note")))
+    (set! asked (add1 asked))
+    (signal-set! found (list (said 'said words)))
+    (tell! words 'info)))
+
 ;; ---- links that lead nowhere ----------------------------------------------------------------------------
 
 ;; To a note that there is not, or to a picture or another file that is not there. An address of the web is not looked at, and a heading is not either.
@@ -176,7 +233,8 @@
 
 (void
  (register! 'menu-item 'search-notes (menu-item 'search-notes 'edit 30 40))
+ (register! 'menu-item 'replace-in-all-notes (menu-item 'replace-in-all-notes 'edit 30 42))
  (register! 'menu-item 'find-lost-links (menu-item 'find-lost-links 'edit 30 45))
  (register! 'key-binding (key-chord "Mod+Shift+F") (invocation-template 'search-notes '()))
- (register! 'panel 'note-search (panel "Search Notes" 'sidebar (lambda (_ctx) (signal-ref found)) #:type type-of #:activate-on 'click #:empty "Choose Edit > Search All Notes."))
+ (register! 'panel 'note-search (panel "Search Notes" 'sidebar (lambda (_ctx) (signal-ref found)) #:type type-of #:activate-on 'click #:empty "Choose Edit > Search All Notes or Replace in All Notes."))
  (register! 'panel 'links-here (panel "Links to This Note" 'sidebar links-here #:type type-of #:activate-on 'click #:empty "No other note links to this one.")))

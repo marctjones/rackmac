@@ -1,5 +1,5 @@
 #lang racket/base
-;; Files of Pages as a text with properties: those that a Word document has (rackmac-docx/text.rkt), as rackmac-odf/text.rkt has them. A page layout has no
+;; Files of Pages as a text with properties: those that a Word document has (rackmac-docx/text.rkt), as rackmac-odf/as-word.rkt makes them. A page layout has no
 ;; text that runs through it: there, and after the text of any other document, come the text boxes, pictures and tables of each page, from its top to its bottom.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/objects.rkt" "../rackmac-docx/text-builder.rkt" "../rackmac-sheets/main.rkt"
          "drawn.rkt" "looks.rkt" "main.rkt" "storage.rkt" "tables.rkt" "words.rkt")

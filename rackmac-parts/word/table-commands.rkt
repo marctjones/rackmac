@@ -10,6 +10,7 @@
     (add-command! here name title help
                   (lambda (ctx)
                     (define-values (document selection) (values (context-value ctx) (context-selection ctx)))
+                    (when (tracking? document) (need-record! document))
                     (commit-structure! ctx label
                       (if (tracking? document) (tracked document selection (stamp ctx)) (change document selection))))
                   #f group order #:menu 'word-table))
@@ -30,6 +31,7 @@
   (count columns most-columns "columns")
   (count rows most-rows "rows")
   (define document (context-value ctx))
+  (when (tracking? document) (need-record! document))
   (define at (first (context-selection ctx)))
   (when (and (< at (rope-length (document-text document))) (table-here? document at)) (error "A table cannot be put in a table here."))
   ;; below the last paragraph is still that one
