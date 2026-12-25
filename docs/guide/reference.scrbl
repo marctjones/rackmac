@@ -96,6 +96,8 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@tt{make-text-kind} or @tt{make-document-kind}} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @tt{outline-entry}} "nothing")
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @tt{document-link} or @tt{#f}} "nothing")
+       (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
+             gives whether it takes what is pasted or dropped there} @tt{(documents change)})
        (list @tt{text-source} "the kind of document" @elem{the name of the kind that shows what is written in its files, for Show as Text} "nothing")
        (list @tt{text-instead} "the kind of document" @elem{the name of the kind that opens a file with the same ending when it is text, such as a private key named @tt{.key}} "nothing")
        (list @tt{panel} "a symbol" @tt{panel} @elem{for a view of elements, @tt{(view elements)}})
