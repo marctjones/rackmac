@@ -36,6 +36,9 @@
 (test-case "Rackmac starts with its start screen, and shows a document of each format"
   (check-equal? (play (new-person) 'show) 0))
 
+(test-case "what was computed in the background reaches the window"
+  (check-equal? (play (new-person) 'news) 0))
+
 (test-case "what is typed is there, is saved, is taken back and brought back, and goes over the clipboard"
   (check-equal? (play (new-person) 'edit) 0))
 

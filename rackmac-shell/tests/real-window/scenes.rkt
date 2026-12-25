@@ -2,7 +2,8 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal signal-peek signal-post! window-root)
+         (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
@@ -94,11 +95,8 @@
 
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
-;; The workspace has what was computed in the background before the window hears of it, and the window shows only what it heard. That is judged when
-;; every document has had its picture (marctjones/rally#511).
 (define (formatted? w view) (and (hash-ref (document-record-derived (view-record w view)) 'markdown-look #f) #t))
 (scene show
-  (define told? #f)
   (the-shell!)
   (look! "start")
   (for ([path (in-list (write-documents! (build-path person "documents")))])
@@ -112,10 +110,35 @@
       (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
-    (when (regexp-match? #rx"[.]md$" name) (set! told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view)))))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
-    (call-now (lambda () (document-set-close! files view))))
-  (check "the window was told how the note looks" told?))
+    (call-now (lambda () (document-set-close! files view)))))
+
+;; What another thread finished reaches the window (marctjones/rally#511). The workspace has it before the window hears of it, and the window shows
+;; only what it heard. Said first: how many posts of a plain and of a parallel thread arrive, and whether one more post brings what was missed.
+(scene news
+  (the-shell!)
+  (define (arrived-of n start)
+    (for/sum ([i (in-range 1 (add1 n))])
+      (define s (signal 0))
+      (start (lambda () (signal-post! s i)))
+      (let wait ([tries 40]) (cond [(eqv? i (call-now (lambda () (signal-peek s)))) 1] [(zero? tries) 0] [else (sleep 0.005) (wait (sub1 tries))]))))
+  (define (in-parallel thunk) (thread #:pool 'own thunk))
+  (define (counts when) (printf "~a: of 200 posts ~a of a plain thread arrive, ~a of a parallel one\n" when (arrived-of 200 thread) (arrived-of 200 in-parallel)))
+  (counts "at the start")
+  (define-values (_path view) (open-text! "News.md" "# A heading\n\nand **bold** words\n"))
+  (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
+  (sleep 2)
+  (define (told?) (call-now (lambda () (formatted? (signal-peek workspace-signal) view))))
+  (define at-once? (told?))
+  (define waiting? (and (sync/timeout 0 signals-posted-evt) #t))
+  (look! "news")
+  (define s (signal #f))
+  (void (thread (lambda () (signal-post! s #t))))
+  (sleep 1)
+  (printf "told of the look: ~a; a post was waiting: ~a; one more post arrives: ~a, and then it is told: ~a\n"
+          at-once? waiting? (call-now (lambda () (signal-peek s))) (told?))
+  (counts "after the note")
+  (check "the window was told how the note looks" at-once?))
 
 ;; ---- the keyboard and the mouse ---------------------------------------------------------------------
 
