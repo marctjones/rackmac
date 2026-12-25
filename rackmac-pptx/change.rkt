@@ -11,7 +11,7 @@
   [presentation-slides (-> presentation? (listof string?))]                       ; their names, in order
   [same-name? (-> string? string? boolean?)]
   [place-of (-> presentation? string? exact-nonnegative-integer?)]                ; of a slide, from 0; or exn:fail:user
-  ;; Several changes, each looking at what the one before it made. The small picture of the first slide goes too: it shows what was there before.
+  ;; Several changes, each looking at what the one before it made. The same presentation when they say nothing new. The small picture of the first slide goes too: it shows what was there before.
   [in-turn (->* (presentation?) #:rest (listof change/c) presentation?)]
   ;; The same for changes in one part, which is named first. What only the part's old letters and objects led to is no longer in the file: a link's address, a picture.
   [in-turn-within (->* (presentation? string?) #:rest (listof change/c) presentation?)]
@@ -64,9 +64,12 @@
 (define (relationship-to f name target) (findf (lambda (r) (and (not (outside? r)) (same-name? (named-by name r) target))) (relationships f name)))
 
 (define (in-turn p . changes)
-  (for/fold ([p p]) ([change (in-list (append changes (list without-thumbnail)))])
-    (define parts (change (presentation-office p)))
-    (if (hash-empty? parts) p (presentation-with p parts))))
+  (define (with p change)
+    (define f (presentation-office p))
+    (define parts (for/hash ([(name new) (in-hash (change f))] #:unless (equal? new (office-part f name most-copied))) (values name new)))
+    (if (hash-empty? parts) p (presentation-with p parts)))
+  (define new (for/fold ([p p]) ([change (in-list changes)]) (with p change)))
+  (if (eq? new p) p (with new without-thumbnail)))
 (define (in-turn-within p name . changes)
   (define (led-by f) (used-in-part f name))
   (define old (led-by (presentation-office p)))
