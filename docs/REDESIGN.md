@@ -753,7 +753,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 | Step | On Rally 0.11 | What waits |
 |---|---|---|
 | 3 MVP | All of it | Nothing |
-| 4 Simple word processor | All of it, tables too. Clause and list numbers are counted by Rackmac | Drawing the line spacing of one paragraph, tab stops and paragraph borders (rally #477) |
+| 4 Simple word processor | All of it, tables too. Clause and list numbers are counted by Rackmac | Nothing |
 | 5 Text everywhere | All of it, with row text of our own | Nothing. Rally plans parts that would make it simpler (rally #409, #416, #446) |
 | 6 Changing it live | All of it. The kernel has its own loader | Nothing |
 | 7 Formats, to read | CSV, Excel, pictures, PowerPoint, with full screen | Nothing |
