@@ -1070,6 +1070,15 @@ comes first.
 (map command-title (commands-for (here) (list row)))
 ]}
 
+@defproc[(command-condition [c command?]) any/c]{
+What the @racket[#:applies] of a command is known by, to compare with @racket[equal?]: the same for commands that were registered with the same procedure. Whoever
+asks many commands at once whether they apply, as the menus do after each key, asks once for each condition. So an extension with many commands makes one procedure for all that depend on the same thing.
+
+@examples[#:eval ev
+(define (condition-of name) (command-condition (entry-value (registry-lookup 'command name))))
+(equal? (condition-of 'finish) (condition-of 'drop))
+]}
+
 @subsection{Contexts}
 
 @deftogether[(

@@ -8,7 +8,7 @@
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
          make-invocation check-may-run cancelled cancelled? call-with-answers next-answer have-answers? current-answers
-         fill-arguments complete-arguments (struct-out filled) commands-for)
+         fill-arguments complete-arguments (struct-out filled) commands-for command-condition)
 
 ;; repeatable?: whether Repeat may take a run of it. open?: whether any part may run it, because it touches nothing but its
 ;; arguments; another command takes a grant.
@@ -317,6 +317,11 @@
 (define (applies? c ctx)
   (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
 (provide applies?)
+;; What a command's condition is known by: the same for those that have the same procedure for it, whose answers in one context are the same.
+(struct condition (owner procedure) #:transparent)
+(define (command-condition c)
+  (define asks (command-applies c))
+  (if (owned? asks) (condition (owned-owner asks) (owned-proc asks)) (condition #f asks)))
 
 ;; ---- the asker (§7.6) -----------------------------------------------------------------------------
 

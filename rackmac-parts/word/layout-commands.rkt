@@ -4,10 +4,11 @@
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "file.rkt" "format.rkt" "typing.rkt")
 (provide add-layout-commands!)
 
-(define (always _document) #t)
 (define (add-layout-commands! here)
-  (define (add! name title help run group order #:keys [keys #f] #:arguments [arguments '()] #:applies [applies? always])
-    (add-command! here name title help run keys group order #:menu 'word-layout #:arguments arguments #:applies applies?))
+  (define (add! name title help run group order #:keys [keys #f] #:arguments [arguments '()] #:applies [applies? #f])
+    (if applies?
+        (add-command! here name title help run keys group order #:menu 'word-layout #:arguments arguments #:applies applies?)
+        (add-command! here name title help run keys group order #:menu 'word-layout #:arguments arguments)))
   (register! 'menu 'word-layout (menu-title "&Layout" 26) #:scope here)
   (add! 'word-page-break "&Page Break" "What comes after the caret begins on a new page." page-break! 10 10 #:keys "Mod+Enter")
   (add! 'word-section-break "&Section Break" "What comes after the caret is a section, on a new page, that can have its own paper, margins, header and footer." (section-break 'next-page) 10 20)
@@ -19,11 +20,11 @@
         #:arguments (list (make-argument 'margins string-type #:prompt "Margins: top, bottom, left, right" #:default (lambda (ctx) (margins-said (page-here ctx))))))
   (add! 'word-portrait "P&ortrait" "Has the page upright." (turned #f "Portrait") 20 30)
   (add! 'word-landscape "&Landscape" "Has the page lie on its side." (turned #t "Landscape") 20 40)
-  (define (add-story! name title help kind type order [applies? always])
+  (define (add-story! name title help kind type order [applies? #f])
     (add! name title help (story! kind type) 30 order #:applies applies?
           #:arguments (list (make-argument 'words string-type #:prompt "Words, with {page}, {pages}, {tab}, {line}, and {bold} and {plain} round what is bold" #:default (lambda (ctx) (story-now ctx kind type))))))
-  (define (first-pages? document) (ormap word-section-first-page? (sections-in document)))
-  (define (even-pages? document) (ormap word-section-even-pages? (sections-in document)))
+  (define first-pages? (for-documents (lambda (document) (ormap word-section-first-page? (sections-in document)))))
+  (define even-pages? (for-documents (lambda (document) (ormap word-section-even-pages? (sections-in document)))))
   (add-story! 'word-header "&Header…" "Changes what stands above the text on each page." 'header 'default 10)
   (add-story! 'word-footer "&Footer…" "Changes what stands below the text on each page." 'footer 'default 20)
   (add! 'word-header-picture "Logo &in Header…" "Puts a picture from a file before the words of the header, or in the place of the one there." picture! 30 25
@@ -43,7 +44,7 @@
 
 ;; ---- which section ------------------------------------------------------------------------------------
 
-(define (several? document) (> (length (sections-in document)) 1))
+(define several? (for-documents (lambda (document) (> (length (sections-in document)) 1))))
 (define (sections ctx)
   (define all (sections-in (context-value ctx)))
   (when (null? all) (error "The pages of this document can only be changed in Word."))

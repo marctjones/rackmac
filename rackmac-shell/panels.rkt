@@ -15,7 +15,7 @@
          (only-in "../rally/rally/element.rkt" element-descendants element-focusable?)
          (only-in "../rackmac-elements/kinds.rkt" view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
+         "entries.rkt" "keys.rkt" "label-text.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")
 (provide show-panel
          (contract-out
           [panel-pane (-> symbol? #:on-open (-> view-id? any) any/c)]
@@ -96,7 +96,7 @@
 
 ;; What the view is given of them. The words change less often than what they stand for: a key typed above a heading moves the heading.
 (define (rows-of parts)
-  (for/list ([p (in-list parts)]) (panel-row (part-key p) (part-cells p) (rows-of (part-children p)) (part-open? p) (part-opens? p))))
+  (for/list ([p (in-list parts)]) (panel-row (part-key p) (map label-text (part-cells p)) (rows-of (part-children p)) (part-open? p) (part-opens? p))))
 ;; value-of: gives what the row of a key stands for now.
 (define (source-of rows value-of)
   (define (label r) (let ([cs (panel-row-cells r)]) (if (null? cs) "" (first cs))))

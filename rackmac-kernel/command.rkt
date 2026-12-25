@@ -30,6 +30,7 @@
   [command-asks-for (-> command? string?)]
   [access-to-run (-> registry? (listof symbol?) owner? (or/c 'anyone known-request?))]
   [commands-for (-> context? (listof presented?) (listof command?))]
+  [command-condition (-> command? any/c)]
   [struct context
     ([workspace workspace?] [view (or/c #f view-id?)] [document (or/c #f document-number?)] [subject subject?] [scope scope-chain?]
      [source source/c] [extend? boolean?] [caller symbol?] [run (or/c #f run-id/c)] [addresses hash?])

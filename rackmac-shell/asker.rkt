@@ -4,7 +4,7 @@
 ;; in the system's dialog, and the command is given a grant for that one.
 (require racket/contract/base racket/list racket/match
          (only-in "../rally/rally/main.rkt" call-soon choose-file signal-peek) (only-in "../rally/rally/element.rkt" menu-label-text)
-         "../rackmac-kernel/main.rkt" "entries.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "entries.rkt" "label-text.rkt" "picked.rkt" "picker.rkt" "workspace.rkt")
 (provide (contract-out [can-ask-for? (-> argument? boolean?)]))
 
 ;; A symbol is a name of the program's, which nobody is asked to type.
@@ -48,7 +48,7 @@
        (define request
          (pick-request (menu-label-text (command-title command)) (argument-prompt a) problem
                        (for/list ([v (in-list choices)] [i (in-naturals)])
-                         (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]) #f #f))
+                         (candidate i (cond [(eq? v #t) "Yes"] [(not v) "No"] [else (label-text (present-title v))]) #f #f))
                        (and (null? choices) (presentation-type-read type) #t)
                        (or typed (and (null? choices) (as-typed (proposed a ctx))) "")))
        (pick! request

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Changing a CSV file in its table, as a person does it: typing in cells, rows and columns, sorting, the filter, Replace, copy and paste, Undo and Save. The app
 ;; runs without a window on the screen, and the files are made up here.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-draft grid-view-select! grid-range focus! signal-peek set-clipboard-text! request-clipboard-text)
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
@@ -196,6 +196,19 @@
   (frame!)
   (check-equal? (text-in view) "a,b\nq,x\nqy,x\n")
   (check-true (says? #rx"Replaced in 2 cells"))
+  (close-all!))
+
+(test-case "a value with more letters than Rally can draw in a label is cut only where it is shown (#1000)"
+  (define long (make-string 40000 #\w))
+  (define-values (view grid) (opened "long.csv" (string-append "Name,Note\nTea," long "\nCup,b\n")))
+  (go! grid 1 1)
+  (check-true (says? #rx"^w+\u2026$"))
+  (run-in-focus! view 'copy #:subject (signal-peek subject-signal))
+  (define copied #f)
+  (request-clipboard-text (lambda (t) (set! copied t)))
+  (frame!)
+  (check-equal? copied long)
+  (check-true (string-contains? (text-in view) long))
   (close-all!))
 
 (test-case "nothing failed in the background"

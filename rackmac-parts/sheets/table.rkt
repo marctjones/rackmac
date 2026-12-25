@@ -160,7 +160,7 @@
        (define heading (filter-choices-heading choices))
        (signal-set! asking
                     (lambda ()
-                      (values-bar (if (string=? heading "") (string-append "column " letters) heading) (filter-choices-keys choices)
+                      (values-bar (if (string=? heading "") (string-append "column " letters) (label-text heading)) (filter-choices-keys choices)
                                   (lambda (keys)
                                     ;; asked anew when the sheet has changed meanwhile, as other values may be there
                                     (cond [(not (eq? s (sheet-now))) (ask-values!) (signal-set! said "The sheet has changed. Choose the values again.")]
@@ -259,8 +259,8 @@
     (define cell (sheet-grid-cell grid))
     (when cell (hash-set! places (sheet-name s) cell))
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
-    (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
-    (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
+    (signal-set! content (if cell (one-line (label-text (sheet-cell-content s (car cell) (cdr cell)))) ""))
+    (signal-set! comments (if cell (label-text (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n")) ""))
     (signal-set! prompt (or (and cell (sheet-cell-prompt s (car cell) (cdr cell))) ""))
     (signal-set! listed? (and cell (signal-peek changes?) (sheet-cell-list? s (car cell) (cdr cell))))
     (define chosen (sheet-selection s grid))
