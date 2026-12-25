@@ -76,7 +76,7 @@ It comes in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), sec
 `rackmac-iwork/tests/`, and a case for each program in `rackmac-shell/tests/to-read-test.rkt`. The files of the tests are made there, by hand: nothing of Apple's is in the repository. Beside
 that, the templates that come with version 14.4 were read once, where they are installed, without opening the programs. None was refused. **Numbers:** 40 files with 162 tables, with their values, formats and merged cells, the slowest in 40 ms.
 **Pages:** 294 files, the slowest in 30 ms; a few were looked through, words and settings. None of them has a footnote, a comment, a tracked change or a link: these are only in the files made by hand, from the definitions in the program.
-**Keynote:** 122 themes, each with one slide that is empty, and their 1,890 layouts, read as if they were slides; the slowest took 33 ms. For six themes the layouts were drawn in memory and compared by eye with the
+**Keynote:** 122 themes, each with one slide that is empty, and their 1,890 layouts, read as if they were slides; the slowest took 33 ms. For five themes the first eight to twelve layouts were drawn in memory and compared by eye with the
 small pictures of them that Keynote keeps in the same files: places, sizes, colours, gradients, bullets and the parts of pictures agree. No theme has notes, a table, a chart, an animation, or a second slide, so these are only in the files made by hand.
 At which end of a line its arrow stands is a guess, and the slide says so.
 **No file that a person made was tried**, nor one of another version.
