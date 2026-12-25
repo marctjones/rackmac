@@ -111,6 +111,23 @@
   (save-and-check! again "lists.odt")
   (close-all!))
 
+(test-case "headings that the document numbers"
+  (define (heading s) (format "<text:h text:style-name=\"Heading_20_1\" text:outline-level=\"1\">~a</text:h>" s))
+  (define numbered
+    (odf 'text (string-append (heading "Scope") (p "Words") (heading "Terms") (p "More words"))
+         #:common (string-append "<style:style style:name=\"Heading_20_1\" style:display-name=\"Heading 1\" style:family=\"paragraph\" style:default-outline-level=\"1\"><style:text-properties fo:font-weight=\"bold\"/></style:style>"
+                                 "<text:outline-style style:name=\"Outline\"><text:outline-level-style text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/></text:outline-style>")))
+  (define view (opened "numbered.odt" numbered))
+  (define (labels) (map third (map third (said (word-text-settings (read "numbered.odt")) 'word-number))))
+  (command-on! view "Words" 'word-heading-1)
+  (save-and-check! view "numbered.odt")
+  (check-equal? (labels) '("1." "2." "3."))
+  (command-on! view "Terms" 'word-normal)
+  (type! view "\nParties" (after view "Scope"))
+  (save-and-check! view "numbered.odt")
+  (check-regexp-match #rx"^1" (first (labels)))
+  (close-all!))
+
 (test-case "tables: rows and columns, cells and a new one"
   (define view (opened "table.odt" prices))
   (type! view " and\ncoffee" (after view "Tea"))
