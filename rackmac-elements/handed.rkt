@@ -2,7 +2,7 @@
 ;; How a name of Rally's is passed on to a part (docs/ELEMENTS.md). As it is: `provide`. Where it takes a procedure or changes
 ;; something: `provide-handed`, and then every procedure that the part gives runs as the part, with its limits, and Rally's own
 ;; work runs with the kernel's settings, since it can reach code of the shell's.
-(require (for-syntax racket/base) (only-in "../rally/rally/main.rkt" action?) "../rackmac-kernel/window.rkt")
+(require (only-in "../rally/rally/main.rkt" action?) "../rackmac-kernel/window.rkt" "passed.rkt")
 (provide handed hand provide-handed (struct-out windows-own))
 
 ;; An action is a procedure, and so is a spring for a transition; both are Rally's structs, and what the part put in an action was
@@ -25,8 +25,4 @@
    (or (object-name* f) 'rally)))
 (define (object-name* f) (let ([n (object-name f)]) (and (symbol? n) n)))
 
-(define-syntax (provide-handed stx)
-  (syntax-case stx ()
-    [(_ name ...)
-     (with-syntax ([(its ...) (generate-temporaries #'(name ...))])
-       #'(begin (define its (handed name)) ... (provide (rename-out [its name] ...))))]))
+(define-syntax-rule (provide-handed name ...) (provide-through handed name ...))

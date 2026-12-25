@@ -72,6 +72,9 @@ Every public name of `rally`, `rally/element`, `rally/draw` and `rally/editor` w
 **a name that Rally adds is not passed on until somebody has looked at it**. In both files `provide` passes a name on as it is: values, readers and plain drawing.
 `provide-handed` is for one that takes a procedure or changes something: it wraps the part's procedures and does Rally's work with the kernel's settings.
 
+**A wrong argument is the part's.** The message has the part's name and the function's, and a contract that was broken blames the part's module, for Rackmac's own names and for those of Rally's
+that are handed on. For that `passed.rkt` writes a handed name out where the part uses it. `rackmac-elements/tests/contracts-test.rkt` holds it.
+
 ### Changed when passed on
 
 | Name | For a part |
