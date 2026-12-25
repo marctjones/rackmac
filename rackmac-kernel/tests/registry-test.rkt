@@ -249,6 +249,30 @@
   (define-values (p status2) (as 'pushy (register! 'setting-value 'services.clock 'mine)))
   (check-regexp-match #rx"only the person can" (second status2)))
 
+(test-case "a provider is late by its own time and by long waiting, not by what others did meanwhile"
+  (define chain (lambda () (chain-on 'workspace)))
+  (define do (box void))
+  (define-values (maker _1)
+    (as 'maker
+        (register! 'service-slot 'quick (make-service-slot 'quick (-> any/c) (lambda () 'default) #:deadline 40 #:doc "Is quick."))
+        (register! 'setting 'services.quick (make-setting-spec 'services.quick symbol? 'default #:doc "Which."))))
+  (define-values (o _2) (as 'worker (register! 'service 'quick (make-provider 'mine (lambda () ((unbox do)) 'mine) "Mine"))))
+  (define (work ms) (define end (+ (current-process-milliseconds (current-thread)) ms)) (let loop () (when (< (current-process-milliseconds (current-thread)) end) (loop))))
+  (define (late? proc)
+    (define before (length (reports-about 'worker)))
+    (set-box! do proc)
+    ((service-ref 'quick (chain)))
+    (> (length (reports-about 'worker)) before))
+  (set-setting! 'services.quick 'mine)
+  (define others (for/list ([_ 4]) (thread (lambda () (let loop () (loop))))))
+  (check-false (late? (lambda () (work 25))) "beside four busy threads")
+  (for-each kill-thread others)
+  (check-true (late? (lambda () (work 80))))
+  (check-true (late? (lambda () (sleep 0.5))))
+  (set-setting! 'services.quick 'default)
+  (unload o)
+  (unload maker))
+
 (test-case "a service: chosen by the person's setting, guarded, set aside after three failures"
   (define chain (lambda () (chain-on 'workspace)))
   (define-values (o _)
