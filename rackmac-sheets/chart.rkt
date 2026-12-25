@@ -356,7 +356,7 @@
   (define how
     (saying (let ([between (first-named said "separator")]) (if between (x-text between) (saying-between usual-saying)))
             ;; the format is that of the values where both are shown
-            (or (and (not (memq 'value shown)) (format-of said-format)) (saying-percent usual-saying))
+            (or (and (not (memq 'value shown)) said-format (regexp-match? #rx"%" said-format) (format-of said-format)) (saying-percent usual-saying))
             (for*/hasheqv ([l (in-list (named said "dLbl"))] [i (in-value (index-of-point l "idx"))] [at (in-value (the l "layout" "manualLayout"))]
                            #:when (and i (equal? (val at "xMode") "edge") (equal? (val at "yMode") "edge")))
               (values i (cons (within (number at "x") 0 1 0) (within (number at "y") 0 1 0))))))

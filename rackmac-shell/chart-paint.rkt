@@ -339,7 +339,7 @@
   (define sideways? (group-sideways? (first groups)))
   (define scatter? (eq? (group-kind (first groups)) 'scatter))
   (define count (max 1 (vector-length (chart-categories c)) (for*/fold ([n 0]) ([g (in-list groups)] [s (in-list (group-series g))]) (max n (vector-length (series-values s))))))
-  (define rows (for/list ([g (in-list groups)]) (stack-values (map (lambda (s) (filled s (if (eq? (group-kind g) 'area) 'zero (chart-blanks c)))) (group-series g)) (group-stacked g))))
+  (define rows (for/list ([g (in-list groups)]) (stack-values (map (lambda (s) (filled s (if (eq? (group-kind g) 'area) 'zero (chart-blanks c)) count)) (group-series g)) (group-stacked g))))
   (define to-ends? (and (> count 1) (andmap group-to-ends? groups)))
   (define across (or (group-across (first groups)) no-axis))
   (define (labels? a) (and (not (axis-hidden? a)) (axis-labels? a)))
@@ -487,7 +487,10 @@
     (when (and second (not sideways?) (labels? (first second))) (up-side! (parts-of (second-scale second)) (third second) #t second-pen))))
 (define (second-scale s) (cadr s))
 
-(define (filled s blanks) (if (eq? blanks 'zero) (for/vector ([v (in-vector (series-values s))]) (or v 0)) (series-values s)))
+;; count: how many categories there are, of which a series may have fewer.
+(define (filled s blanks count)
+  (define all (series-values s))
+  (if (eq? blanks 'zero) (for/vector #:length count ([i (in-range count)]) (or (and (< i (vector-length all)) (vector-ref all i)) 0)) all))
 (define (scale-for a all lines zero? percent?)
   (define-values (least most) (values (apply min all) (apply max all)))
   (make-scale least (if percent? (max most (if (< least 0) 0 1)) most) (max 1 (min 10 lines)) #:zero? zero? #:log (axis-log a) #:backwards? (axis-backwards? a) #:step (axis-step a)
@@ -580,7 +583,7 @@
     ;; in the middle of an area, and above a point
     (define points (if (eq? (group-kind its) 'bar) #f (points-of its s (if area? (for/vector ([v (in-vector r)]) (cons 0 (/ (+ (car v) (cdr v)) 2))) r) scale x-scale place-of at)))
     (for ([v (in-vector r)] [i (in-naturals)] #:when v)
-      (define said (words-at c s i (or (vector-ref (series-values s) i) 0) #f))
+      (define said (words-at c s i (or (and (< i (vector-length (series-values s))) (vector-ref (series-values s) i)) 0) #f))
       (define wide (width-of said f))
       (cond
         [(string=? said "") (void)]

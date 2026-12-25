@@ -185,7 +185,14 @@
   (check-colour stacked 110 60 '(0 0 255))
   (define parts (areas "percentStacked"))
   (check-colour parts 110 40 '(0 0 255))
-  (check-colour parts 110 150 '(255 0 0)))
+  (check-colour parts 110 150 '(255 0 0))
+  ;; a series that ends before the others goes down to zero
+  (for* ([grouping '("standard" "stacked" "percentStacked")] [said '("" "<c:dLbls><c:showVal val=\"1\"/></c:dLbls>")] [blanks '("gap" "zero" "span")])
+    (define at
+      (chart-drawn (chart-xml #:more "" (format "<c:areaChart><c:grouping val=\"~a\"/>~a~a</c:areaChart></c:plotArea><c:dispBlanksAs val=\"~a\"/><c:plotArea>" grouping
+                                                (series-xml 0 (string-append (colored "FF0000") said) '("a" "b" "c") 9 9 9) (series-xml 1 (string-append (colored "0000FF") said) '("a" "b" "c") 5 5) blanks))))
+    (check-true (> (count-of at '(255 0 0)) 500) (format "~a ~a ~a" grouping said blanks))
+    (check-true (> (count-of at '(0 0 255)) 500) (format "~a ~a ~a" grouping said blanks))))
 
 (test-case "slices stand apart, with the ground between them, and a label is where the file puts it, inside the chart"
   (define (sliced more) (chart-drawn (string-replace pie "<c:cat>" (string-append more "<c:cat>"))))
