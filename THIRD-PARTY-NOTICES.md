@@ -1,0 +1,41 @@
+# Third-party notices
+
+Rackmac is MIT licensed ([LICENSE](LICENSE)). It includes the following material of others, each under its own licence.
+
+## In the application
+
+`tools/package/main.rkt` puts the licence texts named here into the application, in the folder `licenses` beside Rackmac's files.
+
+### Rally
+
+The toolkit Rackmac is drawn with. MIT, Copyright (c) 2026 Marc Jones. What Rally includes, among it colours of Avalonia's Fluent theme, Microsoft's Fluent UI System Icons and the
+font Inter, is in its own notices: `licenses/rally/THIRD-PARTY-NOTICES.md` in the application, `rally/THIRD-PARTY-NOTICES.md` here. <https://github.com/marctjones/rally>
+
+Its two native libraries hold code of others too:
+
+- **librally_skia:** Skia (BSD-3-Clause, Google and others) through rust-skia (MIT), with Expat, HarfBuzz, ICU, libjpeg-turbo, libpng, Wuffs and zlib. The texts are in `licenses/rally-skia`.
+  This software is based in part on the work of the Independent JPEG Group.
+- **librally_accesskit:** AccessKit (MIT or Apache-2.0, with parts of Chromium under BSD-3-Clause). The texts are in `licenses/rally-accesskit`.
+
+### Racket
+
+The runtime and its libraries, version 9.3. MIT or Apache-2.0, with Chez Scheme under Apache-2.0 and smaller parts under other licences, which `licenses/racket/LICENSE.txt` lists.
+<https://racket-lang.org>
+
+### OpenSSL
+
+Only where Racket comes with it (macOS and Windows): libssl and libcrypto, version 3. Apache-2.0, the text in `licenses/racket/LICENSE-APACHE.txt`. The OpenSSL Project
+Authors. <https://www.openssl.org>
+
+### The names of HTML's characters
+
+`rackmac-markdown/entities.rktd` is the table `entities.json` of the HTML Living Standard, written as Racket data and otherwise unchanged. Copyright (c) WHATWG (Apple, Google, Mozilla, Microsoft).
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). <https://html.spec.whatwg.org/entities.json>
+
+## In the repository only
+
+These are not in the application.
+
+- `rackmac-markdown/tests/spec/spec-0.31.2.json`: the examples of the CommonMark specification, Copyright (C) 2014-16 John MacFarlane, CC BY-SA 4.0. That folder's `LICENSE.md` says what else it holds.
+- `tests/data/docling/*.json`: ten sample documents of docling-project/docling, MIT, © The Docling Contributors. The licence is in `tests/data/docling/LICENSE.docling`.
+- `rackmac/ui/workbench-icons.rktd`: icons of the Skeptical Engineering Workbench set (`skepticalengineering-design`), used by the old core.

@@ -82,7 +82,15 @@
      (define new-places (for/list ([_ (in-list its)] [i (in-naturals first-one)]) (list i)))
      (define put-in (with-changes (things-bytes v) (put-in-changes v (apply bytes-append (add-between all #"\n")))))
      (define placed (as-before put-in source its new-places renamed dx dy))
-     (if placed (values (settled placed) new-places) (values "Rackmac cannot paste this into the drawing." '()))]))
+     (define done (and placed (settled placed)))
+     (if (and done (as-large? (read-things done) new-places source its)) (values done new-places) (values "Rackmac cannot paste this into the drawing, since its size depends on what it stood in." '()))]))
+;; A size that is said as a part of what holds it is another one elsewhere.
+(define (as-large? v places source its)
+  (define (size v p) (match (thing-box v p) [(list l t r b) (list (- r l) (- b t))] [_ '(0 0)]))
+  (and v (for/and ([p (in-list its)] [q (in-list places)])
+           (define-values (old new) (values (size source p) (size v q)))
+           (define most (max 1e-6 (apply max old)))
+           (andmap (lambda (a b) (<= (abs (- a b)) (* 0.05 most))) old new))))
 (define (name-of base n) (bytes-append base #"-" (string->bytes/latin-1 (number->string n))))
 (define (ids-of v) (for*/hash ([s (in-list (spots-under (things-root v)))] [id (in-value (raw s "id"))] #:when id) (values (string->bytes/latin-1 id) s)))
 
@@ -93,7 +101,8 @@
     (for*/list ([k (in-list (spots-under s))] [a (in-list (spot-attrs k))]
                 [m (in-value (regexp-match #rx"^([^:]+):(.+)$" (first a)))]
                 #:when (and m (not (equal? (second m) "xmlns")) (not (declared (second m)))))
-      (if (equal? (first a) "xlink:href")
+      ;; the plain one is stronger, and there may not be two
+      (if (and (equal? (first a) "xlink:href") (not (assoc "href" (spot-attrs k))))
           (list (- (second a) from) (- (+ (second a) (string-length "xlink:href")) from) #"href")
           (list (- (sub1 (second a)) from) (- (third a) from) #""))))
   (with-changes (subbytes (things-bytes source) from (spot-to s)) changes))
