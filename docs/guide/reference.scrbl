@@ -130,6 +130,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{setting} "a symbol, the setting's own" @racket[make-setting-spec] "nothing")
        (list @tt{document-kind} "a symbol, the kind's own" @elem{@racket[make-text-kind] or @racket[make-document-kind]} "nothing")
        (list @tt{text-outline} "a symbol" @elem{a procedure of a document's record that gives a list of @racket[outline-entry]} "nothing")
+       (list @tt{outline-place} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and the view's scroll, that gives the position of the heading there, or @tt{#f}} "nothing")
        (list @tt{text-pages} "a symbol" @elem{a procedure of a document's record that gives a @racket[paper-look], to have it shown on pages, or @tt{#f}. It is asked on every key} @tt{(documents read)})
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that

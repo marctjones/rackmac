@@ -23,6 +23,11 @@
   #:key symbol? #:value (-> document-record? (listof outline-entry?))
   #:doc "The headings of a document, in order, for its outline.")
 
+;; For a kind with a view of its own, whose view keeps in its scroll where it stands: the position of the heading that this is under.
+(define-registry-kind outline-place
+  #:key symbol? #:value (-> document-record? any/c (or/c #f exact-nonnegative-integer?))
+  #:doc "Says which heading of the outline a view of a kind's own is at.")
+
 ;; Given (level . title) of each heading in order, it answers with the rows. The value of a row is the number of its heading, from 0.
 (define slot-doc "Says how the headings of a document are shown in its outline.")
 (void
@@ -74,7 +79,11 @@
 (define (heading-at-caret ctx)
   (define view (and (context-view ctx) (view-of (context-workspace ctx) (context-view ctx))))
   (define selection (and view (view-state-selection view)))
-  (define caret (if selection (sel-range-head (selection-main selection)) 0))
+  (define places (if (and view (not (text? (context-value ctx)))) (resolve-every 'outline-place (context-scope ctx)) '()))
+  (define caret
+    (cond [(pair? places) (or ((entry-value (first places)) (context-record ctx) (view-state-scroll view)) -1)]
+          [selection (sel-range-head (selection-main selection))]
+          [else 0]))
   (let last-before ([items (outline-rows ctx)] [found #f])
     (for/fold ([found found]) ([i (in-list items)])
       (define h (panel-item-value i))

@@ -4,14 +4,14 @@
 ;;
 ;; A page is an element. What is drawn of it is a rough picture of the whole page, made once, and over it sharp tiles for what is in view. Painting takes what there is and
 ;; asks for nothing: after each frame look! sees what is in view and lacking, and says so to the file, which forgets what it was told before.
-(require racket/contract/base racket/list racket/match racket/string
+(require racket/contract/base racket/list racket/match racket/math racket/string
          (only-in "../rally/rally/main.rkt" call-after call-soon scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! set-clipboard-text! while-attached!)
          (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! font gfx-backing-scale pixels->picture stroke-rect! size size-w)
          (only-in "../rally/rally/element.rkt" claim-press! constraints constraints-max-h constraints-max-w constraints-min-w define-element draw-text! edit-event? element-children element-data element-root-of element-size event-mods event-type
                   event-x event-y invalidate! key-event-key key-event? layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property root-add-frame-hook!
                   root-remove-frame-hook! run-callback! semantics shortcut? takes/c zoom-behavior)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "workspace.rkt" change-workspace! message-change))
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "../rackmac-kernel/main.rkt" current-workspace view-state-scroll) (only-in "workspace.rkt" change-workspace! message-change update-view! view-of))
 (define count/c exact-nonnegative-integer?)
 (provide
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
@@ -30,6 +30,7 @@
 ;; -> the element, which takes the keyboard. #:view: the view it is in, for a link out of the file, which opens as links do elsewhere (links.rkt) and only by the person's click: a part cannot
 ;; open one. on-page: the page in the middle, from 0. on-hover: where the link under the pointer goes. (pdf-view-go! el page [top]): top in points. (pdf-view-zoom! el to): 'in, 'out, 'width, 'page or a number, 1 for the size on paper.
 ;; (pdf-view-copy! el) puts the selected words on the clipboard. (pdf-view-find! el words case? tell): marks them everywhere, goes to the first from here on, and calls
+;; Where the pages stand is kept as the view's scroll, (list 'pdf page down zoom): down the page in points, and 'width, 'page or a number. So it comes back with the session and with a closed tab.
 ;; (tell which how-many done?) as pages are read; which is #f while there is none. (pdf-view-find-next! el back?).
 
 ;; ---- reading ----------------------------------------------------------------------------------------
@@ -79,10 +80,12 @@
 
 ;; Only the window's thread uses it. fit: 'width, 'page or #f. next: where to scroll once the pages are laid out again, (cons y x), or #f. backing: device pixels to a unit.
 ;; rough: page -> picture. tiles: key -> (cons picture when last in view), pixels of them in all. failed: keys of what cannot be drawn. wanted: what was asked last.
+;; view: its name. left: where it was when it closed, or the start, until it is there. place: where it is, as the workspace has it or is about to.
 ;; late: page -> whether it is known to take long, once its first picture was asked for. words, links: page -> what there is, or 'asked. from, to: (cons page place) of the selection, or #f. matches: page -> places, searching: which search is on, match: (cons page n) or #f.
 (struct look (shown pages scroll [placed #:mutable] [fit #:mutable] [next #:mutable] [room #:mutable] [backing #:mutable]
                     rough late tiles [clock #:mutable] failed [wanted #:mutable] words links [from #:mutable] [to #:mutable]
-                    [matches #:mutable] [searching #:mutable] [match #:mutable] [tell #:mutable] [page #:mutable] [hover #:mutable]) #:authentic)
+                    [matches #:mutable] [searching #:mutable] [match #:mutable] [tell #:mutable] [page #:mutable] [hover #:mutable]
+                    view [left #:mutable] [place #:mutable]) #:authentic)
 (define (look-of el) (hash-ref (element-data el) 'look))
 (define (count l) (shown-pdf-count (look-shown l)))
 (define (sheet l i) (list-ref* (look-pages l) i))
@@ -186,6 +189,9 @@
              (unless (equal? (look-room l) (cons w h))
                (set-look-room! l (cons w h))
                (when (look-fit l) (place! l (fitted l))))
+             (match (look-left l)
+               [(list _ page down _) (set-look-next! l (cons (max 0 (offset-of l page down)) 0)) (set-look-left! l #f)]
+               [_ (void)])
              (define its (layout-child! scroll c))
              (define next (look-next l))
              (when next
@@ -345,8 +351,39 @@
      ((hash-ref (element-data (look-pages l)) 'open!) said (and (pair? target) (second target)))]))
 
 (define (go! l page [top #f])
-  (define y (+ (vector-ref (pages-placed-tops (look-placed l)) page) (if top (* (points l) (max 0 (min top (cdr (vector-ref (pages-placed-sizes (look-placed l)) page))))) 0)))
-  (scroll-area-scroll-to! (look-scroll l) (max 0 (- y 12))))
+  (define y (max 0 (offset-of l page (or top 0))))
+  (if (look-next l)
+      (set-look-next! l (cons y (cdr (look-next l))))    ; the pages are still to be laid out at another zoom
+      (scroll-area-scroll-to! (look-scroll l) y)))
+(define above 12)                    ; units that show above what is gone to
+(define (offset-of l page down)      ; down: points
+  (define p (look-placed l))
+  (- (+ (vector-ref (pages-placed-tops p) page) (* (points l) (max 0 (min down (cdr (vector-ref (pages-placed-sizes p) page)))))) above))
+
+;; ---- where it stands, for the next time ---------------------------------------------------------------
+
+(define (place-now l)
+  (define p (look-placed l))
+  (define y (+ (scroll-area-offset (look-scroll l)) above))
+  (define page (page-at p y))
+  (list 'pdf page (max 0 (exact-round (/ (- y (vector-ref (pages-placed-tops p) page)) (points l)))) (or (look-fit l) (pages-placed-zoom p))))
+;; Where the view was, if that is a place of this file, which may have changed since.
+(define (place-left view pages)
+  (define v (view-of (current-workspace) view))
+  (match (and v (view-state-scroll v))
+    [(and place (list 'pdf (? count/c page) (? count/c _) (or 'width 'page (? rational? _)))) #:when (< page pages) place]
+    [_ #f]))
+(define place-ms 300)                ; once in this time, and not with every step of a scroll
+(define (keep-place! l)
+  (define now (place-now l))
+  (unless (equal? now (look-place l))
+    (define waits? (eq? (look-place l) 'waits))
+    (set-look-place! l 'waits)
+    (unless waits?
+      (void (call-after place-ms (lambda ()
+                                   (define then (place-now l))
+                                   (set-look-place! l then)
+                                   (update-view! (look-view l) #:scroll then)))))))
 
 ;; ---- after each frame ---------------------------------------------------------------------------------
 
@@ -361,6 +398,7 @@
     (unless (= middle (look-page l))
       (set-look-page! l middle)
       (run-callback! (frame-of l) 'on-page middle))
+    (keep-place! l)
     (set-look-clock! l (add1 (look-clock l)))
     (define pages (for/list ([i (in-range from (add1 to))]) i))
     (define near (filter (lambda (i) (< -1 i (count l))) (list (add1 to) (sub1 from))))
@@ -537,7 +575,9 @@
   (define sheets (for/vector ([i (in-range (shown-pdf-count s))]) (pdf-sheet i)))
   (define pages (apply pdf-pages (vector->list sheets)))
   (define scroll (scroll-area #:scroll 'both #:grow 1 pages))
-  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) 1) 'width #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f))
+  (define left (or (place-left view (vector-length sheets)) '(pdf 0 0 width)))
+  (define zoom (fourth left))
+  (define l (look s pages scroll (place-pages (shown-pdf-sizes s) (if (symbol? zoom) 1 (max smallest-zoom (min largest-zoom zoom)))) (and (symbol? zoom) zoom) #f #f 1 (make-hasheqv) (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f view left #f))
   (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover))
   (for ([e (in-vector sheets)]) (hash-set! (element-data e) 'look l))
   (hash-set*! (element-data pages) 'look l 'sheets sheets 'frame el 'open! (lambda (words address) (open-outside! view words address)))
@@ -545,6 +585,7 @@
   (while-attached! el
     (lambda ()
       (define root (element-root-of el))
+      (unless (symbol? zoom) (run-callback! el 'on-zoom (pages-placed-zoom (look-placed l))))
       (define (hook _root) (look! l))
       (root-add-frame-hook! root hook)
       (lambda ()
