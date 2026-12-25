@@ -41,6 +41,7 @@ There is one Word editor, and it edits both formats. `as-word.rkt` makes a Word 
 | Can be changed | Words, spaces and tabs; styles, headings; bold, sizes, fonts, colours and the other looks of letters; alignment, space and indents; lists and their levels; links; tables, their rows and columns, joined cells; comments with answers; footnotes and endnotes; page breaks before a paragraph; tracked insertions and deletions, to make, accept and reject |
 | Stays as it is, and can be taken away with its paragraph | Pictures, shapes, formulas, charts, text boxes, fields such as a date, bookmarks, sections, contents tables, tracked changes of formatting, macros, page styles, settings |
 | Is refused | New pictures, new cross-references and contents tables, page sizes, headers and footers, comparing into the same file (it gives a Word document); tracking of formatting and of rows and columns, for which the format has no record; deleting with tracking across a table's edge or a page break |
-| Is lost on purpose | A digital signature, and the thumbnail |
+| Is not changed at all | A text with a digital signature, as with Word documents. A copy of it as a Word document can be |
+| Is taken out of a changed file | The small picture of its first page |
 
 Reading a document of 96,000 characters and 400 paragraphs takes 0.04 s, and writing and checking it after a change 0.24 s, on Marc's Mac (2026-12-25).

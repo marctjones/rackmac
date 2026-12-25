@@ -13,7 +13,7 @@
 (define (region kind id . x) (format "<text:changed-region xml:id=\"~a\" text:id=\"~a\"><text:~a>~a~a</text:~a></text:changed-region>" id id kind info (string-append* x) kind))
 (define png #"\211PNG\r\n\32\nnot all of one")
 (define rich
-  (odf 'text #:more (list (cons "Pictures/a.png" png) (cons "Thumbnails/thumbnail.png" png) (cons "META-INF/documentsignatures.xml" "<signatures/>"))
+  (odf 'text #:more (list (cons "Pictures/a.png" png) (cons "Thumbnails/thumbnail.png" png))
        #:common "<style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Base\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"><style:paragraph-properties fo:margin-left=\"72pt\" fo:text-align=\"center\"/><style:text-properties fo:font-size=\"20pt\" fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Heading_20_1\" style:display-name=\"Heading 1\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:default-outline-level=\"1\"/><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><text:outline-style style:name=\"Outline\"><text:outline-level-style text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/></text:outline-style>"
        #:automatic (string-append numbers "<style:style style:name=\"P1\" style:family=\"paragraph\" style:parent-style-name=\"Base\"><style:paragraph-properties fo:text-align=\"end\" fo:break-before=\"page\"/></style:style><style:style style:name=\"T1\" style:family=\"text\"><style:text-properties fo:font-size=\"50%\" fo:font-weight=\"normal\" style:text-position=\"super 58%\"/></style:style>")
        (string-append
@@ -59,12 +59,12 @@
   (define marks (edited rich (typed (sub1 (string-length (words rich))) (sub1 (string-length (words rich))) "end")))
   (has? marks "<text:bookmark text:name=\"m\"/>" "<text:bookmark-start text:name=\"k\"/>q<text:bookmark-end text:name=\"k\"/><draw:custom-shape/>" "<draw:object/>" "<text:reference-mark text:name=\"r\"/>"))
 
-(test-case "the package: the type first and as it is, every part but what is about the text as it was, and each id once"
+(test-case "the package: the type first and as it is, every part but the small picture of the old first page, and each id once"
   (define b (edited rich (typed 0 0 "x")))
   (check-equal? (subbytes b 0 4) #"PK\3\4")
   (check-equal? (bytes->list (subbytes b 8 10)) '(0 0) "stored")
   (check-equal? (subbytes b 28 77) (bytes-append #"\0\0mimetype" #"application/vnd.oasis.opendocument.text"))
-  (for ([gone (in-list '("Thumbnails/thumbnail.png" "META-INF/documentsignatures.xml"))]) (check-equal? (part-text b gone) #f))
+  (check-equal? (part-text b "Thumbnails/thumbnail.png") #f)
   (check-true (string? (part-text b "styles.xml")))
   (define xml-ids (map cadr (regexp-match* #rx"xml:id=\"([^\"]*)\"" (content b) #:match-select values)))
   (check-false (check-duplicates xml-ids)))
@@ -137,6 +137,13 @@
       (define new (with-handlers ([exn:fail:user? (lambda (e) #f)]) (edited b change)))
       (values (or new b) (if new refusals (add1 refusals)))))
   (check-true (< refusals 30) (format "~a of 150" refusals)))
+
+(test-case "a signed text is only shown, and a copy of it as a Word document can be changed"
+  (define b (odf 'text (p "Signed") #:more (list (cons "META-INF/documentsignatures.xml" "<document-signatures/>"))))
+  (check-equal? (edited b) b)
+  (refused #rx"cannot be (saved|changed)" (lambda () (edited b (typed 0 0 "x"))))
+  (define copy (open-docx (word-alone (odt->word b))))
+  (check-equal? (word-text-string (docx->text (docx-with-text copy ((typed 0 0 "x") (docx->text copy))))) "xSigned\n"))
 
 (test-case "a Word document of its own has nothing of the other format"
   (define alone (word-alone (odt->word rich)))

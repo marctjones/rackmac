@@ -1139,18 +1139,17 @@
   (define (xml root) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\"" "\n" '() (with-spaces-declared root) '())))
   (define names (office-part-names f))
   (define new (append (list (cons "content.xml" (xml content))) (if styles (list (cons "styles.xml" (xml styles))) '())))
-  ;; what is about the text as it was: the picture of its first page and its signature
-  (define (outdated? name) (or (string-prefix? name "Thumbnails/") (string=? name "META-INF/documentsignatures.xml")))
+  (define (thumbnail? name) (string-prefix? name "Thumbnails/"))      ; a picture of the first page as it was
   (define manifest (office-tree f "META-INF/manifest.xml" (* 16 1024 1024)))
   (define new-manifest
     (and manifest
-         (let* ([left (filter (lambda (k) (not (and (x? k) (outdated? (x-attr k 'manifest:full-path ""))))) (x-kids manifest))]
+         (let* ([left (filter (lambda (k) (not (and (x? k) (thumbnail? (x-attr k 'manifest:full-path ""))))) (x-kids manifest))]
                 [has? (lambda (name) (ormap (lambda (k) (and (x? k) (equal? (x-attr k 'manifest:full-path) name))) left))]
                 [added (for/list ([p (in-list new)] #:unless (has? (car p))) (x 'manifest:file-entry (list (cons 'manifest:full-path (car p)) '(manifest:media-type . "text/xml")) '()))])
            (struct-copy x manifest [kids (append left added)]))))
   (define parts
     (for/list ([name (in-list (append names (filter (lambda (n) (not (member n names))) (map car new))))]
-               #:unless (or (string=? name "mimetype") (outdated? name) (string-suffix? name "/")))
+               #:unless (or (string=? name "mimetype") (thumbnail? name) (string-suffix? name "/")))
       (cons name
             (cond [(assoc name new) => cdr]
                   [(and new-manifest (string=? name "META-INF/manifest.xml")) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\"" "\n" '() new-manifest '()))]

@@ -45,6 +45,7 @@
     (or (ours? (x-name k))
         (case (x-name k)
           [(w:proofErr) (not (x-attr k 'w:type))]
+          [(w:documentProtection) #t]          ; there for a signature, which the copy does not have
           [(w:object) (null? (x-elements k))]
           [(w:drawing) (not (has-picture? k))]
           [else #f])))
