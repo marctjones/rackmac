@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Messages in the wire format of Protocol Buffers, read without their definitions: a field is asked for by its number. What nobody asks for is left alone,
 ;; so a file of a newer program with more fields is read as well. A message that is damaged ends where the damage is.
-(require racket/contract/base)
+(require racket/contract/base racket/flonum)
 (define field/c exact-positive-integer?)
 (define place/c exact-nonnegative-integer?)
 (provide message?
@@ -22,7 +22,11 @@
           [messages-in (-> message? field/c (listof message?))]
           [strings-in (-> message? field/c (listof string?))]
           [numbers-in (-> message? field/c (listof place/c))]
-          [floats-in (-> message? field/c (listof real?))]))
+          [floats-in (-> message? field/c (listof real?))]
+          [write-varint (-> place/c bytes?)]
+          ;; The bytes of a message, to make a file for a test. fields: (list number value ...), each value one more field of that number. A whole number, true
+          ;; and false are numbers, a flonum is a float of four bytes, and a list is a message.
+          [message->bytes (-> (listof (cons/c field/c (listof (or/c place/c boolean? flonum? bytes? string? list?)))) bytes?)]))
 
 (struct message (bytes parts))
 ;; kind: 'number, with the number as from; 'eight or 'four bytes, or 'bytes, with where they begin and end.
@@ -79,3 +83,16 @@
                [else '()]))))
 (define (floats-in m field) (filter values (for/list ([p (in-list (parts-of m field 'four))]) (real-of m p))))
 (define (append* ls) (apply append ls))
+
+(define (write-varint n) (if (< n 128) (bytes n) (bytes-append (bytes (+ 128 (remainder n 128))) (write-varint (quotient n 128)))))
+(define (message->bytes fields)
+  (apply bytes-append
+         (for*/list ([f (in-list fields)] [v (in-list (cdr f))])
+           (define (key kind) (write-varint (+ kind (* 8 (car f)))))
+           (define (long b) (bytes-append (key 2) (write-varint (bytes-length b)) b))
+           (cond [(exact-integer? v) (bytes-append (key 0) (write-varint v))]
+                 [(boolean? v) (bytes-append (key 0) (bytes (if v 1 0)))]
+                 [(flonum? v) (bytes-append (key 5) (real->floating-point-bytes v 4 #f))]
+                 [(bytes? v) (long v)]
+                 [(string? v) (long (string->bytes/utf-8 v))]
+                 [else (long (message->bytes v))]))))

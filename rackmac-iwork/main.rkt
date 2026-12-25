@@ -22,9 +22,9 @@
           [data-name (-> iwork? (or/c #f exact-nonnegative-integer?) (or/c #f string?))]                 ; of a picture, by its number
           [data-bytes (-> iwork? (or/c #f exact-nonnegative-integer?) exact-nonnegative-integer? (or/c #f bytes?))]     ; up to so many; or exn:fail:user
           [unpack-part (->* (bytes?) (exact-nonnegative-integer?) bytes?)]
-          ;; To make a file, for a test. objects: (list number type message ...), each message bytes.
+          ;; To make a file, for a test. objects: (list number type fields), with the fields that message->bytes takes, or bytes. The first is the document.
           [iwork-bytes (-> (listof (cons/c string? bytes?)) bytes?)]
-          [pack-objects (-> (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? bytes?)) bytes?)]))
+          [pack-objects (-> (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? (or/c bytes? list?))) bytes?)]))
 
 (define most-unpacked (* 512 1024 1024))
 (define most-in-a-part (* 256 1024 1024))
@@ -177,21 +177,18 @@
 
 ;; ---- making one -------------------------------------------------------------------------------------
 
-(define (varint n) (if (< n 128) (bytes n) (bytes-append (bytes (+ 128 (remainder n 128))) (varint (quotient n 128)))))
-(define (field number b) (bytes-append (varint (+ 2 (* 8 number))) (varint (bytes-length b)) b))
 (define (pack-objects objects)
   (define all
     (apply bytes-append
-           (for/list ([o (in-list objects)])
-             (define info (bytes-append (bytes 8) (varint (second o)) (bytes 24) (varint (bytes-length (third o)))))
-             (define head (bytes-append (bytes 8) (varint (first o)) (field 2 info)))
-             (bytes-append (varint (bytes-length head)) head (third o)))))
+           (for*/list ([given (in-list objects)] [o (in-value (list (first given) (second given) (if (bytes? (third given)) (third given) (message->bytes (third given)))))])
+             (define head (message->bytes `((1 ,(first o)) (2 ((1 ,(second o)) (3 ,(bytes-length (third o))))))))
+             (bytes-append (write-varint (bytes-length head)) head (third o)))))
   ;; in pieces of so many letters as they are
   (apply bytes-append
          (for/list ([from (in-range 0 (bytes-length all) 60000)])
            (define its (subbytes all from (min (bytes-length all) (+ from 60000))))
            (define n (sub1 (bytes-length its)))
-           (define packed (bytes-append (varint (add1 n)) (bytes (* 4 61) (remainder n 256) (quotient n 256)) its))
+           (define packed (bytes-append (write-varint (add1 n)) (bytes (* 4 61) (remainder n 256) (quotient n 256)) its))
            (bytes-append (bytes 0) (subbytes (integer->integer-bytes (bytes-length packed) 4 #f #f) 0 3) packed))))
 (define (iwork-bytes parts)
   (define out (open-output-bytes))
