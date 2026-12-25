@@ -11,7 +11,7 @@
                   event-x event-y invalidate! key-event-key key-event? layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property root-add-frame-hook!
                   root-remove-frame-hook! run-callback! semantics shortcut? takes/c zoom-behavior)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "workspace.rkt" change-workspace! do-in-focus! message-change))
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "workspace.rkt" change-workspace! message-change))
 (define count/c exact-nonnegative-integer?)
 (provide
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
@@ -195,7 +195,7 @@
              its)
   #:on-event (lambda (el e) (on-frame el e))
   #:focusable? #t
-  #:edits (lambda (_el) (hasheq 'select-all #t))
+  #:edits (lambda (el) (hasheq 'select-all #t 'copy (pdf-view-selected? el)))
   #:role 'group)
 
 (define (fitted l)
@@ -230,12 +230,17 @@
   (define scroll (look-scroll l))
   (define (by dy [dx 0]) (scroll-area-scroll-to! scroll (+ (scroll-area-offset scroll) dy) (+ (scroll-area-offset-x scroll) dx)) #t)
   (define view (max key-step (- (cdr (look-room l)) (* 2 key-step))))
+  (define (edit! what)
+    (case what
+      [(select-all) (select-all! l) #t]
+      [(copy) (and (pdf-view-selected? el) (begin (pdf-view-copy! el) #t))]
+      [else #f]))
   (cond
-    [(edit-event? e) (and (eq? (event-type e) 'select-all) (begin (select-all! l) #t))]
+    [(edit-event? e) (edit! (event-type e))]
     [(and (key-event? e) (eq? (event-type e) 'key-down))
      (define-values (key mods) (values (key-event-key e) (event-mods e)))
      (cond
-       [(and (shortcut? e) (null? (remq* '(meta control) mods))) (case key [(#\c) (do-in-focus! 'copy)] [(#\a) (select-all! l) #t] [else #f])]
+       [(and (shortcut? e) (null? (remq* '(meta control) mods))) (case key [(#\c) (edit! 'copy)] [(#\a) (edit! 'select-all)] [else #f])]
        [(and (equal? mods '(shift)) (eqv? key #\space)) (by (- view))]
        [(null? mods)
         (case key

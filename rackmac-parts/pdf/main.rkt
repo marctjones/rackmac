@@ -143,7 +143,7 @@
     (lambda ()
       (set! views (hash-set views name view))
       ((document-pane-commands! p)
-       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (pdf-view-copy! view))))
+       (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
       ;; a page of the search in the open tabs, or the number of a heading
       ((document-pane-goes! p)
        (lambda (place)

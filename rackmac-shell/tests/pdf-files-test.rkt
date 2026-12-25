@@ -2,8 +2,8 @@
 ;; PDF files in Rackmac, opened and looked at as a person does, with a stand-in for the program that reads PDF (rackmac-pdf/tests/stand-in.rkt). The part is not among
 ;; those that are shipped until there is such a program, so it is loaded here.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/file racket/list racket/match
-                  (only-in "../../rally/rally/element.rkt" shortcut-mod)
-         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text!)
+                  (only-in "../../rally/rally/element.rkt" root-edits shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
@@ -53,7 +53,10 @@
   (set-clipboard-text! "before")
   ;; the pages get it just after they show
   (until "the keyboard" (lambda () (frame!) (pair? (find-all shell #:name "PDF file" #:states '(focused)))))
+  (define (copy-offered?) (hash-ref (root-edits (window-root shell)) 'copy #f))       ; as Copy in the Edit menu shows
+  (check-false (copy-offered?))
   (press! shell (list (shortcut-mod) #\a))
+  (check-true (copy-offered?))
   (press! shell (list (shortcut-mod) #\c))
   (until "the copy" (lambda () (frame!) (equal? (copied) "Hello world")))
   (click! (find shell #:role 'button #:name "Close Note"))
