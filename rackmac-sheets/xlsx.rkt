@@ -49,7 +49,7 @@
   (define relations (office-relations p path))
   (define tabs
     (for/list ([e (in-list (append-map (lambda (s) (named s "sheet")) (named root "sheets")))] [_ (in-range max-tabs)])
-      (define id (for/first ([a (in-list (list 'r:id 'id))] #:when (x-attr e a)) (x-attr e a)))
+      (define id (for/first ([a (in-list (x-attrs e))] #:when (regexp-match? #rx"^(.*:)?id$" (symbol->string (car a)))) (cdr a)))     ; with any prefix
       (define r (hash-ref relations (or id "") #f))
       (tab (string->immutable-string (x-attr e 'name "Sheet")) (and r (cdr r)) (if (and r (string=? (car r) "chartsheet")) 'chart 'sheet)
            (not (member (x-attr e 'state "visible") '("hidden" "veryHidden"))))))
@@ -446,12 +446,13 @@
   (define pieces (inline))          ; always taken, or they would be the next cell's
   (cond
     [(equal? type "inlineStr") (and (not (string=? pieces "")) pieces)]
-    [(or (not value) (string=? value "")) #f]
+    [(not value) #f]
+    [(member type '("str" "d")) (and (not (string=? value "")) (string->immutable-string (plain-characters value)))]
     [else
+     (define trimmed (string-trim value))           ; some programs write the element over several lines
      (case type
-       [("s") (define i (read-number value))
+       [("s") (define i (read-number trimmed))
               (and (exact-nonnegative-integer? i) (< i (vector-length texts)) (let ([s (vector-ref texts i)]) (and (not (string=? s "")) s)))]
-       [("str" "d") (and (not (string=? value "")) (string->immutable-string (plain-characters value)))]
-       [("b") (if (true? value) 'TRUE 'FALSE)]
-       [("e") (string->symbol value)]
-       [else (or (read-number (string-trim value)) (and (not (string=? value "")) (string->immutable-string value)))])]))
+       [("b") (and (not (string=? trimmed "")) (if (true? trimmed) 'TRUE 'FALSE))]
+       [("e") (and (not (string=? trimmed "")) (string->symbol trimmed))]
+       [else (or (read-number trimmed) (and (not (string=? trimmed "")) (string->immutable-string trimmed)))])]))

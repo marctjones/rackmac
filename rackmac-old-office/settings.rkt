@@ -28,6 +28,8 @@
 (define palette '#("000000" "0000FF" "00FFFF" "00FF00" "FF00FF" "FF0000" "FFFF00" "FFFFFF" "000080" "008080" "008000" "800080" "800000" "808000" "808080" "C0C0C0"))
 (define pens '#("black" "blue" "cyan" "green" "magenta" "red" "yellow" "white" "darkBlue" "darkCyan" "darkGreen" "darkMagenta" "darkRed" "darkYellow" "darkGray" "lightGray"))
 (define (hex2 n) (let ([s (number->string n 16)]) (if (< n 16) (string-append "0" s) s)))
+;; A mark that no style has: 1, or 129 for what the style does not say.
+(define (on? n) (and (memv n '(1 129)) #t))
 (define (read-letter-settings bs [from 0] [to (if bs (bytes-length bs) 0)])
   (gathered bs from to
     (lambda (id at _long)
@@ -42,8 +44,8 @@
         [(#x2A0C) (cons 'highlight (and (<= 1 (byte) 16) (vector-ref pens (sub1 (byte)))))]
         ;; behind the letters: a colour of its own, unless it says that it is none
         [(#xCA71) (cons 'behind (and (= (byte) 10) (not (= (bytes-ref bs (+ at 8)) 255)) (string-append (hex2 (bytes-ref bs (+ at 5))) (hex2 (bytes-ref bs (+ at 6))) (hex2 (bytes-ref bs (+ at 7))))))]
-        [(#x0855) (cons 'special (= 1 (byte)))] [(#x6A09) (cons 'symbol (u16 bs (+ at 2)))]
-        [(#x0800) (cons 'deleted (= 1 (byte)))] [(#x0801) (cons 'inserted (= 1 (byte)))]
+        [(#x0855) (cons 'special (on? (byte)))] [(#x6A09) (cons 'symbol (u16 bs (+ at 2)))]
+        [(#x0800) (cons 'deleted (on? (byte)))] [(#x0801) (cons 'inserted (on? (byte)))]
         [(#x4804) (cons 'inserted-by (u16 bs at))] [(#x6805) (cons 'inserted-at (u32 bs at))] [(#x4863) (cons 'deleted-by (u16 bs at))] [(#x6864) (cons 'deleted-at (u32 bs at))]
         [else #f]))))
 

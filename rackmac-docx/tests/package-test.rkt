@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The zip package: entries in order, sizes in the local headers (no data descriptors, which ODF's
 ;; mimetype rule needs), stored entries on request, and relationship and content-type lookups.
-(require racket/list rackunit "../package.rkt" "build.rkt")
+(require racket/list rackunit "../model.rkt" "../package.rkt" "build.rkt")
 
 ;; Every local file header's general-purpose flags, in archive order.
 (define (local-header-flags bs)
@@ -45,4 +45,23 @@
   (check-equal? (resolve-target "word/document.xml" "/word/media/a.png") "word/media/a.png")
   (check-equal? (content-type p "word/numbering.xml") "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml")
   (check-equal? (content-type p "word/other.xml") "application/xml" "falls back to the extension default")
-  (check-exn #rx"not an Office Open XML package" (lambda () (read-package (package->bytes (pkg (list (part "a.txt" #"x"))))))))
+  (check-exn #rx"^This file cannot be opened: it is damaged, or it is not a file of Word" (lambda () (read-package (package->bytes (pkg (list (part "a.txt" #"x"))))))))
+
+;; ---- files as other programs write them ----
+(define plain (package->bytes (make-package (doc-xml "<w:p><w:r><w:t>Hello</w:t></w:r></w:p>"))))
+(define (words bytes) (document-text (open-docx bytes)))
+
+(test-case "bytes after the end of the zip, and a comment at its end, are passed over"
+  (define end (- (bytes-length plain) 22))
+  (define comment #"a PK\5\6 comment that names the record itself")
+  (define commented (bytes-append (subbytes plain 0 (+ end 20)) (integer->integer-bytes (bytes-length comment) 2 #f #f) comment))
+  (for ([bytes (list (bytes-append plain #"\0") (bytes-append plain #"\r\n and more") commented (bytes-append commented #"\0"))])
+    (check-equal? (words bytes) (words plain))
+    (check-equal? (docx->bytes (open-docx bytes)) (docx->bytes (open-docx plain)) "and it is saved without them")))
+
+(test-case "folders written with a backslash, and names that start with a slash"
+  (define (renamed change) (package->bytes (pkg (for/list ([p (pkg-parts (read-package plain))]) (part (change (part-name p)) (part-data p))))))
+  (define its (renamed (lambda (n) (regexp-replace* #rx"/" n "\\\\"))))
+  (check-equal? (words its) (words plain))
+  (check-equal? (package-names (read-package (docx->bytes (open-docx its)))) (package-names (read-package plain)))
+  (check-equal? (words (renamed string-downcase)) (words plain)))

@@ -4,7 +4,7 @@
 (require racket/contract/base racket/list racket/math
          (only-in "../rally/rally/main.rkt" action action? button choice column element? number-field open-window row scroll-area signal-map
                   switch text text-field window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" "look.rkt" "settings.rkt")
+         "../rackmac-kernel/main.rkt" "look.rkt" "settings.rkt" "stop.rkt")
 (provide (contract-out [settings-action (-> (-> window?) action?)]))   ; Settings…, given what opens the window it is in front of
 
 (define shown #f)
@@ -13,7 +13,7 @@
           #:run (lambda ()
                   (if (and shown (not (window-closed? shown)))
                       (window-to-front! shown)
-                      (set! shown (open-window (settings-page) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
+                      (set! shown (open-window (hear-stop! (settings-page)) #:title "Settings" #:width 520 #:height 620 #:min-width 380 #:min-height 240
                                                #:menu-bar? #f #:follow-appearance window-theme #:owner (owner)))))))
 
 (define (settings-page)

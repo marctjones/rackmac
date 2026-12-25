@@ -2,7 +2,7 @@
 ;; Changing PowerPoint files: what is changed, what stays, and that the package of a changed file holds together as the standard asks. The files are made here.
 (require rackunit racket/list racket/string
          "../main.rkt" "../edit.rkt" "../file.rkt" "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/xml.rkt" "../../rackmac-flow/main.rkt" "../../rackmac-slides/main.rkt"
-         "build.rkt" "deck.rkt")
+         "../../rackmac-docx/tests/other-prefixes.rkt" "build.rkt" "deck.rkt")
 
 (check-whole p "the file of these tests")
 
@@ -260,3 +260,17 @@
   (define-values (gone back) (presentation-apply (presentation-difference p (without-slide p (slide-name 2))) p))
   (define-values (again _) (presentation-apply back gone))
   (check-equal? again p))
+
+;; ---- other prefixes -----------------------------------------------------------------------------------
+
+(test-case "a file that has other prefixes for the standard's namespaces shows the same, can be changed and is whole afterwards (#1002)"
+  (define (file-of q) (open-office-file (presentation-bytes q) #:not-one "" #:locked ""))
+  (define file (file-of p))
+  (define q (saved (presentation-with p (for/hash ([n (in-list (office-part-names file))] #:when (regexp-match? #rx"^ppt/.*[.](xml|rels)$" n))
+                                          (values n (with-other-prefixes (office-part file n 10000000)))))))
+  (check-true (regexp-match? #rx#"zzr:id=" (office-part (file-of q) "ppt/presentation.xml" 10000000)) "the parts are as another program writes them")
+  (check-equal? (length (deck-slides (deck-of q))) 3)
+  (check-equal? (format "~s" (deck-of q)) (format "~s" (deck-of p)))
+  (define changed (saved (with-text "Bolder and thin\nsecond 9" #:from q)))
+  (check-equal? (words-now changed) "Bolder and thin\nsecond 9")
+  (check-whole changed "changed, with other prefixes"))

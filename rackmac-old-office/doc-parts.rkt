@@ -221,7 +221,7 @@
   (define-values (at long) (part-of f 73))
   (define count (if (< long 2) 0 (min (u16 table at) (quotient (- long 2) 28))))
   (define-values (lists _end)
-    (for/fold ([lists (hasheqv)] [i (+ at long)]) ([k (in-range count)])
+    (for/fold ([lists (hasheqv)] [i (+ at 2 (* 28 count))]) ([k (in-range count)])       ; the levels stand after the lists, whether or not long counts them
       (define said (+ at 2 (* 28 k)))
       (define-values (levels next)
         (for/fold ([levels '()] [i i] #:result (values (reverse levels) i)) ([_ (in-range (if (odd? (bytes-ref table (+ said 26))) 1 9))])

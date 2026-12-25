@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The zip package (OPC) of a .docx: its parts in their original order, as bytes
-;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading uses `file/unzip`; writing uses `file/zip`'s
+;; (docs/RICH-DOCUMENTS-DESIGN.md §2.2). Reading goes through office-file.rkt; writing uses `file/zip`'s
 ;; `zip-entry` (Racket 9.2.0.5 and later), which writes entries in the order given and takes a
 ;; per-entry compression level. A part the caller did not replace is written back with its
 ;; bytes unchanged (deflated again, so only the compressed stream may differ).
@@ -8,7 +8,8 @@
 ;; Writing always goes to a file path or a byte string built in memory, never a non-seekable
 ;; port: to one of those `zip->output` sets bit 3 and moves the sizes into a data descriptor
 ;; after the data (file/zip.rkt), which ODF's mimetype rule and some readers do not accept.
-(require racket/date racket/list racket/port racket/set racket/string racket/file file/zip file/unzip "xml.rkt")
+(require racket/date racket/list racket/string racket/file file/zip
+         (only-in "office-file.rkt" office-part office-part-names open-office-file refuse-file) "xml.rkt")
 (provide (struct-out part) (struct-out pkg) (struct-out rel)
          read-package package->bytes write-package!
          package-ref package-xdoc package-set package-without package-names
@@ -23,40 +24,20 @@
 (define max-parts 10000)
 (define max-part-bytes (* 256 1024 1024))
 (define max-total-bytes (* 512 1024 1024))
-(define (refuse why) (raise-user-error (string-append "This file cannot be opened: " why)))
+(define not-one "it is damaged, or it is not a file of Word, Excel or PowerPoint.")
+(define locked "This file needs a password or is in the format from before 2007. Rackmac opens neither here: open it in the program that made it and save it in today's format without a password.")
 
-;; A Word file with a password to open is an OLE compound file (encrypted), as is an old binary
-;; .doc; neither is a zip. Refuse both plainly rather than with a zip error.
-(define ole-signature #"\320\317\21\340\241\261\32\341")
-(define (head-bytes src n)
-  (if (bytes? src) (subbytes src 0 (min n (bytes-length src))) (call-with-input-file src (lambda (in) (let ([b (read-bytes n in)]) (if (eof-object? b) #"" b))))))
-
+;; src: bytes, or the path of a file.
 (define (read-package src)
-  (when (equal? (head-bytes src 8) ole-signature)
-    (raise-user-error 'read-package
-                      "this file is a password-protected (encrypted) Word document or an old binary .doc; Rackmac does not open these, so open it in Word"))
-  (define parts '())
-  (define names (mutable-set))     ; as they are looked up, so in one case
-  (define total 0)
-  (define (reader name-bytes dir? in)
-    (unless dir?
-      (define name (bytes->string/utf-8 name-bytes #\?))
-      (define key (string-foldcase name))
-      (when (set-member? names key) (refuse "it has two parts of the same name, so programs would not agree on what it says."))
-      (when (>= (set-count names) max-parts) (refuse "it has too many parts."))
-      (define room (min max-part-bytes (- max-total-bytes total)))
-      (define data (port->bytes (make-limited-input-port in (add1 room) #f)))
-      (when (> (bytes-length data) room) (refuse "it is too large when it is unpacked."))
-      (set-add! names key)
-      (set! total (+ total (bytes-length data)))
-      (set! parts (cons (part name data) parts))))
-  (cond
-    [(bytes? src) (unzip (open-input-bytes src) reader)]
-    [else (call-with-input-file src (lambda (in) (unzip in reader)))])
+  (define f (open-office-file (if (bytes? src) src (file->bytes src)) #:not-one not-one #:locked locked))
+  (define names (office-part-names f))
+  (when (> (length names) max-parts) (refuse-file "it has too many parts."))
+  (define-values (parts _room)
+    (for/fold ([parts '()] [room max-total-bytes]) ([name (in-list names)])
+      (define data (office-part f name (min room max-part-bytes)))
+      (values (cons (part name data) parts) (- room (bytes-length data)))))
   (define p (pkg (reverse parts)))
-  (unless (package-ref p "[Content_Types].xml")
-    (raise-arguments-error 'read-package "not an Office Open XML package: no [Content_Types].xml"
-                           "source" (if (bytes? src) '<bytes> src)))
+  (unless (package-ref p "[Content_Types].xml") (refuse-file not-one))
   p)
 
 (define (package-names p) (map part-name (pkg-parts p)))
@@ -65,10 +46,14 @@
   (for/first ([pt (in-list (pkg-parts p))] #:when (string-ci=? (part-name pt) name))
     (part-data pt)))
 
+;; The bytes of a part -> its tree, for as long as somebody has them. Styles are asked for many times, and a document can have megabytes of them.
+(define trees (make-weak-hasheq))
 (define (package-xdoc p name)
   (define bs (package-ref p name))
-  (define xd (and bs (bytes->xdoc bs)))
-  (and xd (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))])))
+  (define (read)
+    (define xd (bytes->xdoc bs))
+    (struct-copy xdoc xd [root (with-usual-prefixes (xdoc-root xd))]))
+  (and bs (or (hash-ref trees bs #f) (let ([made (read)]) (hash-set! trees bs made) made))))
 
 ;; Replace a part in place, or append it when it is new. `data` may be bytes or an xdoc.
 (define (package-set p name data)

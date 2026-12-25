@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Workbooks, made here part by part. No file of anybody's is read.
-(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt")
+(require racket/list racket/string rackunit "../main.rkt" "../formula.rkt" "build.rkt" (only-in "../../rackmac-docx/office-file.rkt" office-part office-part-names open-office-file))
 
 (define (sheet-with content #:styles [styles ""] #:texts [texts ""] #:about [about ""] #:most-cells [most 1000])
   (first (read-sheets (open-workbook (workbook-of (list (list "One" "visible" content)) #:styles styles #:texts texts #:about about)) #:most-cells most)))
@@ -14,6 +14,29 @@
   (check-equal? (cell-text s 2 1) "Tea!")
   (check-equal? (cell-content s 2 1) "=A1&\"!\"")
   (check-equal? (list (sheet-rows s) (sheet-columns s)) '(3 6)))
+
+(test-case "values written over several lines, and a number format of no letters"
+  (define s (sheet-with #:texts "<si><t>Tea</t></si>"
+                        #:styles "<numFmts><numFmt numFmtId=\"0\" formatCode=\"\"/></numFmts><fonts><font/></fonts><fills><fill/></fills><borders><border/></borders><cellXfs><xf numFmtId=\"0\"/></cellXfs>"
+                        (string-append "<sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>\n 0\n</v></c><c r=\"B1\"><v>\n 2.5 </v></c><c r=\"C1\" t=\"b\"><v> 1 </v></c><c r=\"D1\"><v>\n</v></c>"
+                                       "<c r=\"E1\" t=\"str\"><f>\" a\"</f><v> a</v></c></row></sheetData>")))
+  (check-equal? (for/list ([c (in-range 5)]) (cell-text s 0 c)) '("Tea" "2.5" "TRUE" "" " a")))
+
+(test-case "a workbook whose folders have a backslash and whose names and prefixes are its own"
+  (define plain (workbook-of (list (list "One" "visible" "<sheetData><row><c><v>7</v></c></row></sheetData>"))))
+  (define p (open-office-file plain #:not-one "" #:locked ""))
+  (define (as-others-write name)
+    (define b (office-part p name 100000))
+    (cons (string-downcase (string-replace name "/" "\\"))
+          (if (regexp-match? #rx"workbook.xml$" name) (regexp-replaces b '([#rx#"xmlns:r=" #"xmlns:q="] [#rx#"r:id=" #"q:id="])) b)))
+  (define its (zip (map as-others-write (office-part-names p))))
+  (define (seven bytes) (cell-text (first (read-sheets (open-workbook bytes))) 0 0))
+  (check-equal? (seven its) "7")
+  (define changed (workbook-bytes (workbook-changed (open-workbook its) "One" '(cells ((1 0 "8"))))))
+  (define now (first (read-sheets (open-workbook changed))))
+  (check-equal? (list (cell-text now 0 0) (cell-text now 1 0)) '("7" "8"))
+  (define names (office-part-names (open-office-file changed #:not-one "" #:locked "")))
+  (check-equal? (sort names string<?) (sort (map string-downcase (office-part-names p)) string<?) "each part once, and with a / between its folders"))
 
 (test-case "cells and rows that do not say where they are"
   (define s (sheet-with "<sheetData><row><c><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row></sheetData>"))

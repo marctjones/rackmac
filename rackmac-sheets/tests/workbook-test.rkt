@@ -42,6 +42,21 @@
   (check-equal? (table-of w) '(("Name" "Price" "Count" "") ("Tea" "3.50" "10" "35") ("Cup" "12.00" "2" "24") ("Bun" "2.00" "7" "14") ("" "" "" "73")) "the workbook of before is as it was")
   (check-equal? (workbook-bytes w) (workbook-bytes (open-workbook (workbook-bytes w)))))
 
+(test-case "formulas that read another workbook keep their values, which only that one can give"
+  (define (cell place formula value) (format "<c r=\"~a\"><f>~a</f>~a</c>" place formula (if value (format "<v>~a</v>" value) "")))
+  (define (book-with . formulas)
+    (define p (read-package (workbook-bytes (book (format "<sheetData><row r=\"1\"><c r=\"A1\"><v>2</v></c>~a</row></sheetData>" (string-append* formulas))))))
+    (define rels "xl/_rels/workbook.xml.rels")
+    (define link #"<Relationship Id=\"x\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink1.xml\"/></Relationships>")
+    (open-workbook (package->bytes (package-set (package-set p rels (regexp-replace #rx#"</Relationships>" (package-ref p rels) link)) "xl/externalLinks/externalLink1.xml" #"<externalLink/>"))))
+  (define asks #rx#"fullCalcOnLoad=\"1\"")
+  (define now (after (book-with (cell "B1" "[1]!Rate*2" 14) (cell "C1" "[1]Defines!Rate" 7) (cell "D1" "[1]!Quote(\"x\")" 9) (cell "E1" "A1*2" 4)) '(cells ((0 0 "5")))))
+  (check-equal? (table-of now) '(("5" "14" "7" "9" "10")))
+  (check-equal? (table-of (open-workbook (workbook-bytes now))) (table-of now))
+  (check-false (regexp-match? asks (part-of now "xl/workbook.xml")) "no program is asked to work them out again")
+  (define hangs (after (book-with (cell "B1" "[1]!Quote(A1)" 9)) '(cells ((0 0 "5")))))
+  (check-true (regexp-match? asks (part-of hangs "xl/workbook.xml")) "but for one that hangs on what was typed"))
+
 (test-case "all else of the file stays, byte for byte"
   (define macro #"\0\1\2 not to be run \377")
   (define about "<definedNames><definedName name=\"Total\">Goods!$D$5</definedName></definedNames><calcPr calcId=\"191029\"/>")
