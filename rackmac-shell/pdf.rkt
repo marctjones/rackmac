@@ -7,26 +7,27 @@
 (require racket/contract/base racket/list racket/match racket/string
          (only-in "../rally/rally/main.rkt" call-soon scroll-area scroll-area-offset scroll-area-offset-x scroll-area-scroll-to! set-clipboard-text! while-attached!)
          (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! font gfx-backing-scale pixels->picture stroke-rect! size size-w)
-         (only-in "../rally/rally/element.rkt" constraints constraints-max-h constraints-max-w constraints-min-w define-element draw-text! edit-event? element-children element-data element-root-of element-size event-mods event-type
-                  event-x event-y has-state? invalidate! key-event-key key-event? layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property root-add-frame-hook!
+         (only-in "../rally/rally/element.rkt" claim-press! constraints constraints-max-h constraints-max-w constraints-min-w define-element draw-text! edit-event? element-children element-data element-root-of element-size event-mods event-type
+                  event-x event-y invalidate! key-event-key key-event? layout-child! place-child! pointer-event-button pointer-event-clicks pointer-event? properties property root-add-frame-hook!
                   root-remove-frame-hook! run-callback! semantics shortcut? takes/c zoom-behavior)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "workspace.rkt" do-in-focus!))
+         "../rackmac-pdf/main.rkt" "../rackmac-pdf/words.rkt" "pdf-place.rkt" "pdf-program.rkt" (only-in "../rackmac-kernel/main.rkt" make-message) (only-in "entries.rkt" document-link) (only-in "links.rkt" follow-target! link-place) (only-in "workspace.rkt" change-workspace! do-in-focus! message-change))
 (define count/c exact-nonnegative-integer?)
 (provide
  shown-pdf? pdf-heading-level pdf-heading-title pdf-heading-page pdf-heading-top
  (contract-out
   ;; It takes its time: for a derived. A string says why the file cannot be shown.
   [read-shown-pdf (-> bytes? (or/c string? shown-pdf?))]
+  [shown-pdf-read (-> bytes? (or/c #f shown-pdf?))]             ; what that gave for these very bytes, while somebody has them
   [shown-pdf-locked? (-> shown-pdf? boolean?)]                  ; it has a password, which nobody gave yet
   [shown-pdf-count (-> shown-pdf? count/c)]                      ; how many pages; 0 while it is locked
   ;; Both wait for the program. A page's text, "" where it has none or cannot be read; and the headings, which may be none.
   [shown-pdf-text (-> shown-pdf? count/c string?)]
   [shown-pdf-outline (-> shown-pdf? (listof pdf-heading?))]))
 ;; (pdf-unlock! shown password answer): tries it, and calls answer with #t, with #f for a wrong one, or with why the file cannot be shown.
-;; (pdf-view shown #:on-page (lambda (i) any) #:on-zoom (lambda (zoom) any) #:on-link (lambda (words address) any) #:on-hover (lambda (address-or-#f) any))
-;; -> the element, which takes the keyboard. on-page: the page in the middle, from 0. on-link: a link to somewhere outside the file was clicked, with the words that show for it; address is #f for one
-;; that asks for something else than to go to a place. (pdf-view-go! el page [top]): top in points. (pdf-view-zoom! el to): 'in, 'out, 'width, 'page or a number, 1 for the size on paper.
+;; (pdf-view shown #:view view #:on-page (lambda (i) any) #:on-zoom (lambda (zoom) any) #:on-hover (lambda (address-or-#f) any))
+;; -> the element, which takes the keyboard. #:view: the view it is in, for a link out of the file, which opens as links do elsewhere (links.rkt) and only by the person's click: a part cannot
+;; open one. on-page: the page in the middle, from 0. on-hover: where the link under the pointer goes. (pdf-view-go! el page [top]): top in points. (pdf-view-zoom! el to): 'in, 'out, 'width, 'page or a number, 1 for the size on paper.
 ;; (pdf-view-copy! el) puts the selected words on the clipboard. (pdf-view-find! el words case? tell): marks them everywhere, goes to the first from here on, and calls
 ;; (tell which how-many done?) as pages are read; which is #f while there is none. (pdf-view-find-next! el back?).
 
@@ -54,7 +55,11 @@
      (cond [(string? start) start]
            [(> (bytes-length bytes) most-bytes) (trouble-words 'too-large)]
            [else (define file (parameterize ([current-custodian home]) (make-pdf-file bytes start)))
-                 (opened! (shown-pdf file #f #f) (pdf-file-open file))]))))
+                 (define s (opened! (shown-pdf file #f #f) (pdf-file-open file)))
+                 (when (shown-pdf? s) (hash-set! read-ones bytes (make-ephemeron bytes s)))
+                 s]))))
+(define read-ones (make-weak-hasheq))
+(define (shown-pdf-read bytes) (let ([e (hash-ref read-ones bytes #f)]) (and e (ephemeron-value e))))
 (define (shown-pdf-locked? s) (not (shown-pdf-sizes s)))
 (define (shown-pdf-count s) (let ([sizes (shown-pdf-sizes s)]) (if sizes (vector-length sizes) 0)))
 (define (words-of s i)          ; waits
@@ -148,11 +153,12 @@
              (define l (look-of el))
              (define-values (i px py) (point-at l x y))
              (define words (and i (words-now l i)))
-             (cond [(and i (not (look-to-held? el)) (link-at l i px py)) 'pointer]
+             (cond [(and i (not (held? el)) (link-at l i px py)) 'pointer]
                    [(and words (words-at? words px py)) 'text]
                    [else #f]))
   #:role 'group)
-(define (look-to-held? el) (and (has-state? el 'pressed) #t))
+;; Whether the button is down. The page that was hit is what is pressed, and not this.
+(define (held? el) (hash-has-key? (element-data el) 'began))
 ;; The page nearest to a point of the pages, and where that is on it, in points.
 (define (point-at l x y)
   (define p (look-placed l))
@@ -165,7 +171,6 @@
 (define-element pdf-frame
   #:properties (properties [on-page void #:contract (takes/c (-> count/c any))]
                            [on-zoom void #:contract (takes/c (-> real? any))]
-                           [on-link void #:contract (takes/c (-> string? (or/c #f string?) any))]
                            [on-hover void #:contract (takes/c (-> (or/c #f string?) any))])
   #:intrinsic (lambda (_el) (size 60 60))
   #:layout (lambda (el c)
@@ -275,6 +280,7 @@
         (cond
           [(eq? (pointer-event-button e) 'left)
            (define link (and (= (pointer-event-clicks e) 1) (null? (event-mods e)) (link-at l i x y)))
+           (claim-press! el)
            (hash-set! data 'link link)
            (hash-set! data 'began (cons (event-x e) (event-y e)))
            (cond
@@ -289,9 +295,9 @@
           [else #f])]
        [(pointer-move)
         (cond
-          [(has-state? el 'pressed)
-           (define began (hash-ref data 'began #f))
-           (when (and began (> (max (abs (- (event-x e) (car began))) (abs (- (event-y e) (cdr began)))) 3))
+          [(hash-ref data 'began #f)
+           => (lambda (began)
+           (when (> (max (abs (- (event-x e) (car began))) (abs (- (event-y e) (cdr began)))) 3)
              (hash-set! data 'link #f)
              (when (and words (look-from l)) (select! l (look-from l) (cons i (words-place-at words x y))))
              ;; past the edge of the view the pages follow
@@ -300,7 +306,7 @@
              (define over (- (event-y e) offset))
              (cond [(< over 0) (scroll-area-scroll-to! (look-scroll l) (- offset (min 60 (- over))))]
                    [(> over high) (scroll-area-scroll-to! (look-scroll l) (+ offset (min 60 (- over high))))]))
-           #t]
+           #t)]
           [else (hover! l (let ([k (link-at l i x y)]) (and k (match (pdf-link-target (car k)) [(list 'address s) s] [_ #f])))) #f])]
        [(pointer-up)
         (define link (hash-ref data 'link #f))
@@ -325,7 +331,7 @@
      (define words (words-now l i))
      (define y (/ (+ top bottom) 2))
      (define said (if words (let ([a (words-place-at words left y)] [b (words-place-at words right y)]) (substring (pdf-words-text words) (min a b) (max a b))) ""))
-     (run-callback! (frame-of l) 'on-link said (and (pair? target) (second target)))]))
+     ((hash-ref (element-data (look-pages l)) 'open!) said (and (pair? target) (second target)))]))
 
 (define (go! l page [top #f])
   (define y (+ (vector-ref (pages-placed-tops (look-placed l)) page) (if top (* (points l) (max 0 (min top (cdr (vector-ref (pages-placed-sizes (look-placed l)) page))))) 0)))
@@ -497,16 +503,22 @@
     (go-to-match! l (list-ref all (modulo ((if back? sub1 add1) at) (length all))))
     (tell-found! l)))
 
+;; Only an address of the web or of mail: a file from somebody else says nothing of the person's own files.
+(define (open-outside! view words address)
+  (if (and address (eq? (first (link-place address #f)) 'web))
+      (follow-target! view (document-link 0 0 address words))
+      (change-workspace! (message-change (make-message "This link asks for something that Rackmac does not do for a PDF file." #:level 'warning)))))
+
 ;; ---- the view ---------------------------------------------------------------------------------------
 
-(define (pdf-view s #:on-page [on-page void] #:on-zoom [on-zoom void] #:on-link [on-link void] #:on-hover [on-hover void] #:name [name "PDF file"] #:grow [grow 1])
+(define (pdf-view s #:view view #:on-page [on-page void] #:on-zoom [on-zoom void] #:on-hover [on-hover void] #:name [name "PDF file"] #:grow [grow 1])
   (define sheets (for/vector ([i (in-range (shown-pdf-count s))]) (pdf-sheet i)))
   (define pages (apply pdf-pages (vector->list sheets)))
   (define scroll (scroll-area #:scroll 'both #:grow 1 pages))
   (define l (look s pages scroll (place-pages (shown-pdf-sizes s) 1) 'width #f #f 1 (make-hasheqv) (make-hash) 0 (make-hash) '() (make-hasheqv) (make-hasheqv) #f #f (hash) #f #f void 0 #f))
-  (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-link on-link #:on-hover on-hover))
+  (define el (pdf-frame scroll #:name name #:grow grow #:on-page on-page #:on-zoom on-zoom #:on-hover on-hover))
   (for ([e (in-vector sheets)]) (hash-set! (element-data e) 'look l))
-  (hash-set*! (element-data pages) 'look l 'sheets sheets 'frame el)
+  (hash-set*! (element-data pages) 'look l 'sheets sheets 'frame el 'open! (lambda (words address) (open-outside! view words address)))
   (hash-set! (element-data el) 'look l)
   (while-attached! el
     (lambda ()

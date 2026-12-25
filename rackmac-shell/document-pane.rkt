@@ -13,7 +13,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
-         "entries.rkt" "files.rkt" "menus.rkt" "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
+         "entries.rkt" "files.rkt" "menus.rkt" (only-in "outline.rkt" go-to-headings-with!) "registry-changes.rkt" "text-pane.rkt" "workspace.rkt")
 (provide
  (contract-out
   ;; attach: is given the element that has the keyboard, whenever the view has one. make-text: gives the pane of the text editor.
@@ -152,6 +152,9 @@
   (set! to-show (and (not go) (cons view place)))
   ;; after the view is in the window
   (when go (call-soon (lambda () (go place)))))
+
+;; From the kernel's loop, as show-place! is not.
+(go-to-headings-with! (lambda (view position) (call-soon (lambda () (when (shows-own-view? (signal-peek workspace-signal) view) (show-place! view position))))))
 
 ;; An element that takes the place of another in the pane with the keyboard, such as a table once it is read, gets it.
 (define (keep-keyboard! view element ground)

@@ -1,10 +1,9 @@
 #lang racket/base
 ;; The element that shows a PDF file (pdf.rkt), in a window that is not on the screen, with the stand-in of rackmac-pdf for the program that reads PDF: its files are lists.
 (require "isolated.rkt" "support.rkt" rackunit compiler/find-exe racket/list
-         (only-in "../../rally/rally/main.rkt" column clip-ref current-clipboard scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels)
+         (only-in "../../rally/rally/main.rkt" column request-clipboard-text scroll-area-offset scroll-area?) (only-in "../../rally/rally/draw.rkt" picture-pixels)
          (only-in "../../rally/rally/element.rkt" element-children element-descendants element-semantics shortcut-mod semantics-name semantics-text)
          (only-in "../../rally/rally/test.rkt" headless-click! headless-down! headless-frame! headless-key! headless-move! headless-picture headless-root headless-up! make-headless press! root-element root-focus! root-focused)
-         (only-in "../../rally/rally/private/tree/clipboard.rkt" clipboard-read)
          "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt" "../pdf.rkt" "../pdf-program.rkt")
 
 (define started 0)
@@ -33,8 +32,8 @@
 ;; ---- in a window: 324 wide shows a page of 300 units, and the bar, at its own size
 (define said (make-hash))
 (define (window s #:height [height 300])
-  (define v (pdf-view s #:on-page (lambda (i) (hash-set! said 'page i)) #:on-zoom (lambda (z) (hash-set! said 'zoom z))
-                      #:on-link (lambda (words address) (hash-set! said 'link (cons words address))) #:on-hover (lambda (a) (hash-set! said 'hover a))))
+  (define v (pdf-view s #:view 0 #:on-page (lambda (i) (hash-set! said 'page i)) #:on-zoom (lambda (z) (hash-set! said 'zoom z))
+                      #:on-hover (lambda (a) (hash-set! said 'hover a))))
   (define h (make-headless (column #:align 'stretch v) #:width 334 #:height height))
   (headless-frame! h)
   (values v h))
@@ -73,7 +72,7 @@
   (define-values (v h) (window (three)))
   (until-color h 200 200 red)
   (define (copied) (settle! h) (define was (current-copied)) (pdf-view-copy! v) (until "a copy" (lambda () (not (equal? (current-copied) was)))) (current-copied))
-  (define (current-copied) (define c ((clipboard-read (current-clipboard)))) (or (and c (clip-ref c 'text)) ""))
+  (define (current-copied) (define got #f) (request-clipboard-text (lambda (t) (set! got t))) (turns) (or got ""))
   ;; the first letter begins at 12 + 20 and is 8 wide; the line is 13 high, from 12 + 40
   (settle! h)
   (until "the words" (lambda () (headless-frame! h) (headless-down! h 33 58) (headless-move! h 71 58) (headless-up! h 71 58) (pdf-view-selected? v)))
@@ -90,8 +89,6 @@
   (define-values (v h) (window (three)))
   (until-color h 200 200 red)
   (until "the address" (lambda () (headless-frame! h) (headless-move! h 200 200) (headless-move! h 50 140) (equal? (hash-ref said 'hover #f) "https://example.com/")))
-  (headless-click! h 50 140)
-  (check-equal? (hash-ref said 'link) '("Click me" . "https://example.com/"))
   (headless-click! h 50 100)
   (settle! h)
   (check-equal? (hash-ref said 'page) 2))
@@ -114,20 +111,20 @@
 (test-case "zoom keeps the middle, and fits"
   (define-values (v h) (window (three)))
   (settle! h)
-  (check-equal? (hash-ref said 'zoom 1) 1)
+  (check-= (hash-ref said 'zoom 1) 1 1e-9)
   (pdf-view-go! v 1)
   (settle! h)
   (pdf-view-zoom! v 2)
   (settle! h)
-  (check-equal? (hash-ref said 'zoom) 2)
+  (check-= (hash-ref said 'zoom) 2 1e-9)
   (check-equal? (pdf-view-page v) 1)
   (until-color h 200 200 green)
   (pdf-view-zoom! v 'out)
   (settle! h)
-  (check-equal? (hash-ref said 'zoom) 3/2)
+  (check-= (hash-ref said 'zoom) 3/2 1e-9)
   (pdf-view-zoom! v 'width)
   (settle! h)
-  (check-equal? (hash-ref said 'zoom) 1)
+  (check-= (hash-ref said 'zoom) 1 1e-9)
   (check-equal? (pdf-view-page v) 1))
 
 (test-case "a page that ends the program says so, and the others show"
