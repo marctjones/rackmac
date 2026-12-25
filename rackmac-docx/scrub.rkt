@@ -2,8 +2,12 @@
 ;; The copy of a document that goes to somebody else (#440): without what is only for the people who wrote it, and with words for the person on what went and what
 ;; is still in it. The document itself is never changed.
 (require racket/contract/base racket/list racket/string
+         (only-in "comment-ops.rkt" plain-delete-comment) (only-in "comments.rkt" comment-id docx-comments) (only-in "ops.rkt" edit-state-docx make-edit-state)
          "leftovers.rkt" "model.rkt" "package.rkt" "revisions.rkt" "xml.rkt")
 (provide (contract-out
+          ;; All tracked changes made final or taken back, in headers, footers, notes, comments and text boxes too. Cells that are inserted or deleted by themselves stay so.
+          [with-all-answered (-> docx? (or/c 'accept 'reject) docx?)]
+          [changes-in? (-> docx? boolean?)]          ; whether anything tracked is in any part of the file, also what shows no words
           ;; changes: what becomes of the tracked ones, in headers and notes too. -> the document, what is no longer in it, and what still is and may matter
           ;; to somebody else. Each is a part of a sentence.
           [docx-to-send (->* (docx?) (#:changes (or/c 'accept 'reject 'keep) #:comments? boolean?) (values docx? (listof string?) (listof string?)))]))
@@ -65,9 +69,20 @@
 (define (with-all-answered d answer)
   (define columns (docx-with-body d (with-columns-answered (docx-body d) (eq? answer 'accept))))
   (define-values (resolved _left) (resolve-docx columns (lambda (kind _attributes) (if (eq? kind 'cell) #f answer))))
-  (open-docx (docx->package resolved #:force? #t)))
+  (define new (open-docx (docx->package resolved #:force? #t)))
+  ;; a comment whose words went goes too
+  (define gone (let ([left (commented new)]) (filter (lambda (id) (not (member id left))) (commented d))))
+  (for/fold ([new new]) ([id (in-list gone)] #:when (member id (map comment-id (docx-comments new))))   ; answers go with what they answer
+    (define-values (st _changes) (plain-delete-comment (make-edit-state new) id))
+    (edit-state-docx st)))
+;; The ids of the comments that have a mark in the document.
+(define (commented d)
+  (let look ([e (xdoc-root (package-xdoc (docx->package d) (docx-main d)))] [ids '()])
+    (cond [(not (x? e)) ids]
+          [(eq? (x-name e) 'w:commentReference) (cons (x-attr e 'w:id) ids)]
+          [else (for/fold ([ids ids]) ([k (in-list (x-kids e))]) (look k ids))])))
 
-(define change-names '(w:ins w:del w:moveFrom w:moveTo w:cellIns w:cellDel w:cellMerge w:numberingChange))
+(define change-names '(w:customXmlInsRangeStart w:customXmlDelRangeStart w:customXmlMoveFromRangeStart w:customXmlMoveToRangeStart w:ins w:del w:moveFrom w:moveTo w:cellIns w:cellDel w:cellMerge w:numberingChange))
 (define (change? e) (and (or (memq (x-name e) change-names) (regexp-match? #rx"^w:.*PrChange$" (symbol->string (x-name e)))) #t))
 
 (define (changes-in? d)

@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; A .docx document as a file and back, and what is done to the file itself.
 (require racket/list racket/string rackmac/docx rackmac/old-office rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
-(provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-open-text encode-open-text open-docx-copy! remake! remade put-in-place! untracked! tracked place-for go-to!)
+(provide prepare-to-send! sending-choices remove-restriction! remove-restriction-with! unforced! decode encode decode-open-text encode-open-text open-docx-copy! remake! remade all-answered put-in-place! untracked! tracked place-for go-to!)
 
 ;; The text also says which file it is from, in 'word-file on all of it: its styles and lists are looked up there, and what is saved is that file with what was
 ;; changed since. 'word-open-text says that this file was made of an OpenDocument text. Typing never takes away the last break of a text, so it is always found.
@@ -11,9 +11,11 @@
   (cond [(string? read) read]
         [else (define (of-all key value) (list 0 (string-length (car read)) key value))
               (make-document (string->rope (car read)) (cons (of-all 'word-file file) (append (if (of-open-text? file) (list (of-all 'word-open-text #t)) '()) (cdr read))))]))
-(define (encode document)
+(define (encode document) (with-its-file document write-docx))
+;; use: is given the file, the text and the settings
+(define (with-its-file document use)
   (define settings (property-set->list (document-properties document)))
-  (write-docx (for/first ([s (in-list settings)] #:when (eq? (third s) 'word-file)) (fourth s)) (rope->string (document-text document)) settings))
+  (use (for/first ([s (in-list settings)] #:when (eq? (third s) 'word-file)) (fourth s)) (rope->string (document-text document)) settings))
 
 (define (decode-open-text bytes)
   (define file (open-text->docx bytes))
@@ -74,6 +76,11 @@
 (define (remade document change)
   (define (or-told v) (if (string? v) (error v) v))
   (or-told (decode (or-told (change (or-told (encode document)))))))
+;; All tracked changes answered in every part of the file. -> the document, and whether some are left
+(define (all-answered document accept?)
+  (define (or-told v) (if (string? v) (error v) v))
+  (define made (or-told (with-its-file document (lambda (file text settings) (all-changes-answered file text settings accept?)))))
+  (values (or-told (decode (first made))) (second made)))
 (define (put-in-place! ctx label new) (commit-structure! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.

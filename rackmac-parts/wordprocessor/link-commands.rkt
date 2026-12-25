@@ -31,7 +31,11 @@
   (define places (words-in document from to))
   (when (null? places) (error (if (< from to) "That part of the document cannot be changed here." "Select the words that are to be a link first.")))
   (when (for/or ([s (in-list places)]) (fixed? document (car s) (cdr s))) (error "A link cannot be put on a field, or on words with a tracked change."))
-  (define settings (for*/list ([s (in-list places)] [p (in-list (cons (cons 'link address) look))]) (list (car s) (cdr s) (car p) (cdr p))))
+  ;; words that were a link before keep their look
+  (define linked (for/list ([l (in-list links)]) (cons (first l) (second l))))
+  (define settings
+    (append (for/list ([s (in-list places)]) (list (car s) (cdr s) 'link address))
+            (for*/list ([s (in-list places)] [new (in-list (outside (car s) (cdr s) linked))] [p (in-list look)]) (list (car new) (cdr new) (car p) (cdr p)))))
   (if (tracking? document) (put-again! ctx "Link" places settings '()) (commit! ctx "Link" settings '())))
 
 (define ((remove-links! others) ctx)

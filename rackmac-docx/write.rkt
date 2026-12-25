@@ -394,14 +394,14 @@
       (hash (line-id l) (lambda (p) (struct-copy para p [kids (linked (para-kids p) from to attributes)]))))))
 
 ;; The kids with from..to in a link of these attributes, or in none for #f. What cannot be in a link, such as a part of a field, is refused; to
-;; take a link off, what is no link is let be.
+;; take a link off, what is no link is let be. One that gets another address looks as before.
 (define (linked kids from to attributes)
   (define-values (before rest _split?) (cut-kids kids '() from))
   (define-values (its after _split-too?) (cut-kids rest '() (- to from)))
   (define (link? k) (and (wrap? k) (eq? (wrap-name k) 'w:hyperlink)))
   (define (without-style k)
     (cond [(run? k) (struct-copy run k [rpr (set-rpr-property (run-rpr k) 'w:rStyle #f)])] [else k]))
-  (define bare (append* (for/list ([k (in-list its)]) (if (link? k) (map without-style (wrap-kids k)) (list k)))))
+  (define bare (append* (for/list ([k (in-list its)]) (cond [(not (link? k)) (list k)] [attributes (wrap-kids k)] [else (map without-style (wrap-kids k))]))))
   (define (can-be-in? k) (if (run? k) (extendable? k) (x? k)))
   (cond
     [(not attributes) (append (filled before) bare (filled after))]
