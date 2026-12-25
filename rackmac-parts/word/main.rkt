@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Word documents (docs/WORD-EDITOR.md). A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
 ;; with the paragraphs that were changed.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -19,6 +19,7 @@
   (add-comment-commands! here)
   (add-change-commands! here)
   (add-compare-commands! here)
+  (add-layout-commands! here)
   (add-reference-commands! here)
   (register! 'derived 'word-look (derived word-look 40) #:scope here #:doc "How a Word document looks: fonts, sizes, colours, numbers.")
   (register! 'derived 'word-numbers (derived word-numbers 40) #:scope here #:doc "The numbers and bullets of a Word document.")

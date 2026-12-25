@@ -5,6 +5,7 @@
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-docx/drawing-colors.rkt" emu number-in)
          (only-in "../rackmac-slides/main.rkt" rect rect-h rect-w rect-x rect-y rect?)
          "body.rkt" "change.rkt" "file.rkt" (only-in "main.rkt" movable-box movable-degrees movable-flip-h? movable-flip-v? movable-place movable?))
+(define parts/c (hash/c string? (or/c bytes? #f)))
 (define place/c (listof exact-nonnegative-integer?))
 (provide
  (contract-out
@@ -12,7 +13,8 @@
   [with-slide-box (-> presentation? string? movable? rect? presentation?)]
   ;; Shows another picture there: a file's bytes, PNG, JPEG, GIF or BMP, and how many pixels wide and high it is. It is as large as fits in the box, which is
   ;; what the reader gave, with its own form and in the middle.
-  [with-slide-picture (-> presentation? string? place/c bytes? (cons/c exact-positive-integer? exact-positive-integer?) rect? presentation?)]))
+  [with-slide-picture (-> presentation? string? place/c bytes? (cons/c exact-positive-integer? exact-positive-integer?) rect? presentation?)]
+  [with-picture-part (-> office-file? string? bytes? (-> string? parts/c) parts/c)]))       ; for things.rkt
 
 (define units 12700)         ; in a point
 (define (whole v) (number->string (inexact->exact (round v))))
@@ -104,20 +106,24 @@
 
 (define (with-slide-picture p slide place bytes extent box)
   (void (place-of p slide))
-  (define kind (kind-of bytes))
-  (when (> (bytes-length bytes) most-picture) (raise-user-error "This picture is too large to be put on a slide."))
   (in-turn-within p slide
                   (lambda (f)
-                    (define its-layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
-                    (define media (free-name f (resolve-target (presentation-name f) (string-append "media/image1." (car kind)))))
-                    (define-values (relations id) (with-relationship f slide (string-append (type-base its-layout) "image") media))
-                    (define parts
-                      ((slide-tree-changed slide
-                                           (lambda (root tree)
-                                             (tree-with-element tree place (lambda (e) (and (string=? (local-name e) "pic") (one-of e "blipFill") (with-blip root e id extent box))))))
-                       f))
-                    (hash-set* parts media bytes (relations-name slide) relations
-                               types-name (with-types f (list (cons media (if (equal? (content-type f media) (cdr kind)) #f (cdr kind)))))))))
+                    (with-picture-part
+                     f slide bytes
+                     (lambda (id)
+                       ((slide-tree-changed slide
+                                            (lambda (root tree)
+                                              (tree-with-element tree place (lambda (e) (and (string=? (local-name e) "pic") (one-of e "blipFill") (with-blip root e id extent box))))))
+                        f))))))
+;; The parts that change when a slide gets a picture's file. change: given the id of the relationship, the others that do.
+(define (with-picture-part f slide bytes change)
+  (define kind (kind-of bytes))
+  (when (> (bytes-length bytes) most-picture) (raise-user-error "This picture is too large to be put on a slide."))
+  (define its-layout (or (relationship-of-type f slide "slideLayout") (raise-user-error moved-on)))
+  (define media (free-name f (resolve-target (presentation-name f) (string-append "media/image1." (car kind)))))
+  (define-values (relations id) (with-relationship f slide (string-append (type-base its-layout) "image") media))
+  (hash-set* (change id) media bytes (relations-name slide) relations
+             types-name (with-types f (list (cons media (if (equal? (content-type f media) (cdr kind)) #f (cdr kind)))))))
 
 ;; What was said of the old picture, how it was cut and coloured, and the words for who does not see it, go with it.
 (define (with-blip root e id extent box)

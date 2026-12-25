@@ -108,10 +108,12 @@
   (define fit (hash-ref attrs 'fit (vector 1.0 0.0 #f)))
   (define room (and (hash-ref attrs 'wrap? #t) bw))
   (define (set-at part) (set-blocks blocks #:room room #:size (* part (vector-ref fit 0)) #:less (vector-ref fit 1)))
-  ;; another computer's fonts may be wider than those that PowerPoint made it fit with
+  ;; another computer's fonts may be wider than those that PowerPoint made it fit with. A box that grows with its words is not as high as PowerPoint will
+  ;; make it when they were typed here.
+  (define least (if (eq? (vector-ref fit 2) 'grows) 0.9 smallest))
   (define t
     (let smaller ([part 1.0] [t (set-at 1.0)])
-      (if (and (vector-ref fit 2) (> (set-text-height t) (* 1.02 bh)) (> part smallest)) (let ([next (* 0.95 part)]) (smaller next (set-at next))) t)))
+      (if (and (vector-ref fit 2) (> (set-text-height t) (* 1.02 bh)) (> part least)) (let ([next (* 0.95 part)]) (smaller next (set-at next))) t)))
   (define free (- bh (set-text-height t)))
   (draw-set-text! g t (+ x bx) (+ y by (case (hash-ref attrs 'anchor 'top) [(middle) (/ free 2)] [(bottom) free] [else 0])) bw #:find find))
 

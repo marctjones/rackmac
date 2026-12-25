@@ -5,7 +5,7 @@
 (provide add-comment-commands!)
 
 (define (add-comment-commands! here)
-  (register! 'menu 'word-review (menu-title "&Review" 28) #:scope here)
+  (register! 'menu 'word-review (menu-title "&Review" 29) #:scope here)
   (define (add! name title help run order #:keys [keys #f] #:arguments [arguments '()])
     (add-command! here name title help run keys 10 order #:menu 'word-review #:arguments arguments))
   (define note (make-argument 'note margin-note-type #:from-subject? #t #:optional? #t))

@@ -4,7 +4,10 @@
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "word-places.rkt")
 (define track/c (or/c #f (list/c string? string?)))
+(define section/c exact-nonnegative-integer?)
 (provide
+ (struct-out page) sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
+ story-kind story-type story-here? story-words
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  (contract-out
   ;; The text and its settings, each (list from to key value); or, in words for the person, why the file cannot be shown.
@@ -33,6 +36,16 @@
   [contents-removed (-> bytes? (or/c string? bytes?))]
   ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
   [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
+  ;; Pages, breaks, headers and footers (rackmac-docx/sections.rkt and headers.rkt). Sections are counted from 0.
+  [pages-changed (-> bytes? (listof section/c) (-> page? page?) (or/c string? bytes?))]
+  [section-break-added (-> bytes? exact-nonnegative-integer? symbol? (or/c string? bytes?))]
+  [section-break-removed (-> bytes? section/c (or/c string? bytes?))]
+  [page-break-added (-> bytes? exact-nonnegative-integer? track/c (or/c string? bytes?))]
+  [story-changed (-> bytes? section/c symbol? symbol? string? (or/c string? bytes?))]
+  [first-page-changed (-> bytes? section/c boolean? (or/c string? bytes?))]
+  [stories-separated (-> bytes? section/c (or/c string? bytes?))]
+  [page-numbers-added (-> bytes? section/c (or/c string? bytes?))]
+  [signatures-added (-> bytes? exact-nonnegative-integer? (non-empty-listof string?) track/c (or/c string? bytes?))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -82,6 +95,15 @@
 (define (note-changed bytes at words) (remade bytes (lambda (d) (with-note-changed d at words))))
 (define (contents-added bytes at) (remade bytes (lambda (d) (with-contents d at))))
 (define (contents-removed bytes) (remade bytes without-contents))
+(define (pages-changed bytes which change) (remade bytes (lambda (d) (with-pages d which change))))
+(define (section-break-added bytes at start) (remade bytes (lambda (d) (with-section-break d at start))))
+(define (section-break-removed bytes section) (remade bytes (lambda (d) (without-section-break d section))))
+(define (page-break-added bytes at track) (remade bytes (lambda (d) (with-page-break d at track))))
+(define (story-changed bytes section kind type words) (remade bytes (lambda (d) (with-story d section kind type words))))
+(define (first-page-changed bytes section on?) (remade bytes (lambda (d) (with-first-page d section on?))))
+(define (stories-separated bytes section) (remade bytes (lambda (d) (with-own-stories d section))))
+(define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))
+(define (signatures-added bytes at parties track) (remade bytes (lambda (d) (with-signatures d at parties track))))
 ;; Cross-references and tables of contents. Those are made and not written by anybody, so they change also while changes are tracked, as no change of a person's.
 (define (references-updated bytes track)
   (remade bytes

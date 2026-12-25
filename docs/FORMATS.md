@@ -50,8 +50,8 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 **PowerPoint.** #743, #740, the smaller part of #742.
 
 - *Read well:* each slide drawn with its theme, text in place, pictures, shapes and tables; thumbnails, notes, and showing it full screen. Charts and SmartArt show the picture kept in the file where there is one, else a placeholder.
-- *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture, words in tables, bold and other basic formatting, moving and resizing what is on a slide.
-- *Left out:* animations and transitions, editing masters and themes, drawing shapes, video.
+- *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture, words in tables, bold and other basic formatting, moving and resizing what is on a slide, adding a text box, picture, shape or table, and deleting them.
+- *Left out:* animations and transitions, editing masters and themes, drawing shapes freely, video.
 - *Needs:* to read, nothing new: Rally 0.11 shows a window full screen on a chosen display and writes PDF. To edit, text edited at its place on a drawn slide, to be checked against Rally when it comes. No native library.
 - *Have:* the slide model (467 lines) and a viewer, sorter and presenter for Markdown slides (1,011, in the old core, part of it drawn with `racket/draw`). Since 2026-12-24 a PowerPoint reader of our own, `rackmac-pptx`, and slides in the new shell ([SLIDES.md](SLIDES.md)); with a slide show full screen, charts, and everything under *Edit*.
 
@@ -63,7 +63,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Nothing |
 | **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). All three do since 2026-12-24 | Nothing |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. All three since 2026-12-24, to read ([OLD-OFFICE.md](OLD-OFFICE.md)) | Files that Office itself wrote, to try them on |
-| **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. Numbers and Pages since 2026-12-24 | Keynote; the formulas of Numbers; files that people made, to try them on |
+| **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. All three since 2026-12-24, to read | The formulas of Numbers; files that people made, to try them on |
 
 ## Rules for all of them
 

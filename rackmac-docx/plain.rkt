@@ -40,7 +40,9 @@
   (define body
     (append (for/list ([line (in-list paragraphs)])
               (x 'w:p '() (if (string=? line "") '() (list (x 'w:r '() (list (x 'w:t '((xml:space . "preserve")) (list line))))))))
-            (list (x 'w:sectPr '() '()))))
+            (list (x 'w:sectPr '()                      ; Letter, an inch at each side
+                     (list (x 'w:pgSz '((w:w . "12240") (w:h . "15840")) '())
+                           (x 'w:pgMar '((w:top . "1440") (w:right . "1440") (w:bottom . "1440") (w:left . "1440") (w:header . "720") (w:footer . "720") (w:gutter . "0")) '()))))))
   (define root (x 'w:document '((xmlns:w . "http://schemas.openxmlformats.org/wordprocessingml/2006/main")) (list (x 'w:body '() body))))
   (define empty (bytes->xdoc (string->bytes/utf-8 (string-append declaration "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>"))))
   (package->bytes
