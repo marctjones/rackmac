@@ -240,6 +240,7 @@ The result is a grant for the value that the service keeps, or @tt{#f} for a ser
        (list @tt{keys} @elem{A state and a list of @tt{key-row}. Gives a hash from a key's name, or @racket['other], to a @tt{key-step}} "100")
        (list @tt{menus} @elem{@tt{menu-bar}: the @tt{menu-heading}s and everything @tt{offered}; gives a list of @tt{menu-section}. @tt{context-menu}: what is offered; gives a list of entries} "100")
        (list @tt{toolbar} @elem{What is @tt{offered}. Gives a list of entries} "100")
+       (list @tt{status} @elem{A list of @tt{offered-segment}. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @tt{panel-item}, each with the number of its heading, from 0, for a value} "200")
        (list @tt{folders} @elem{A list of grants for folders and a procedure to call, from any thread, with a list of @tt{panel-item}} "200")
        (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @tt{panel-request}; gives a view} "200")
@@ -489,6 +490,8 @@ What a key does: the state after it, the keys of the row that is run or @tt{#f},
 @defstruct*[#:link-target? #f menu-heading ([name symbol?] [title string?])]{A menu of the menu bar.}
 @defstruct*[#:link-target? #f offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)] [group real?])]{
 Something for a menu or the toolbar. @tt{menu} is the one it asks to be in. Those with the same @tt{group} belong together.}
+@defstruct*[#:link-target? #f offered-segment ([name symbol?] [clicks? boolean?])]{
+Something for the status line, by the name it was registered with. What it says is not told. @tt{clicks?} says whether a click runs something.}
 @defstruct*[#:link-target? #f menu-section ([title string?] [entries list?])]{A menu with its entries.}
 @defstruct*[#:link-target? #f derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]{
 Something worked out from a document's value in the background, once nothing has changed for @tt{pause} milliseconds. It is found in @tt{document-record-derived}, under the entry's name.}

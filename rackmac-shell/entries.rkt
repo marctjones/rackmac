@@ -32,6 +32,7 @@
   [struct offered ([key exact-nonnegative-integer?] [kind (or/c 'command 'document 'edit 'panel)] [name symbol?] [title string?] [menu (or/c #f symbol?)]
                    [group real?])]
   [struct menu-section ([title string?] [entries list?])]
+  [struct offered-segment ([name symbol?] [clicks? boolean?])]
   [struct derived ([compute (-> any/c any/c)] [pause exact-nonnegative-integer?])]
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
@@ -114,6 +115,11 @@
 ;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate. initial: what
 ;; the field has at first.
 (struct pick-request (title prompt problem candidates typed? initial) #:transparent)
+
+;; What the service `status` is given, a list of these, in the order they were registered to have. clicks?: whether a click runs something. It gives
+;; the names of those to show, in the order from the start of the line, and is not told what they say. 'message has the room that is left, and has to be
+;; among them.
+(struct offered-segment (name clicks?) #:transparent)
 
 ;; ---- keys -------------------------------------------------------------------------------------------
 
