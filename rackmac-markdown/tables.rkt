@@ -1,0 +1,134 @@
+#lang racket/base
+;; A pipe table as a grid of cells, and the edits that make it another grid. A cell's words are its content as GFM reads it, so with | for \|, and
+;; still with its marks, such as **.
+;;
+;; What was typed stays as it is but for what changed (Marc's decision for tables in notes): of a cell that is another only its own characters change,
+;; and a row that is new or gone leaves the other lines alone. A line without a pipe at both ends is written again when a cell of it changes, as | a | b |:
+;; without its first word, a | b would be a row of one cell. When the number of columns changes every line is written again.
+;;
+;; For a table whose lines have nothing before them: not one in a list or a quote.
+(require racket/contract/base racket/list racket/string "ast.rkt" (only-in "../rally/rally/text.rkt" normalize-edits))
+
+(define grid/c (non-empty-listof (non-empty-listof string?)))
+(define alignment/c (or/c 'left 'center 'right #f))
+(provide
+ (contract-out
+  [table-grid (-> table? grid/c)]              ; the head first
+  ;; The edits in the document's text, which can be parsed again to that grid, but for blanks at the ends of a cell and line breaks, which a cell cannot
+  ;; have. Every row has the same number of cells. alignments: when the columns change; without them a new last column has none.
+  [table-grid-edits (->* (document? table? grid/c) (#:alignments (or/c #f (listof alignment/c))) (listof edit?))]
+  [new-table (->* (grid/c) ((listof alignment/c) #:line-break string?) string?)]      ; its lines, without a break after the last
+  [same-cell? (-> string? string? boolean?)]   ; whether two are written alike
+  ;; A place in a cell's words is one in the text, and the other way round: (list row column place), or #f outside every cell.
+  [table-place->position (-> table? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)]
+  [table-position->place (-> table? exact-nonnegative-integer? (or/c #f (list/c exact-nonnegative-integer? exact-nonnegative-integer? exact-nonnegative-integer?)))]))
+
+(define (cell-rows t) (cons (table-head t) (table-rows t)))
+(define (table-grid t) (for/list ([row (in-list (cell-rows t))]) (map content row)))
+(define (content c) (inline-cell-content (table-cell-inlines c)))
+
+;; ---- places -----------------------------------------------------------------------------------------
+
+(define (table-place->position t row column place)
+  (define c (list-ref (list-ref (cell-rows t) row) column))
+  (define in (or (for/last ([g (in-list (table-cell-segments c))] #:when (<= (segment-content-start g) place)) g)
+                 #f))
+  (if in (+ (segment-source-start in) (min (- place (segment-content-start in)) (segment-source-length in))) (block-start c)))
+(define (table-position->place t position)
+  (for*/first ([(row r) (in-indexed (cell-rows t))] [(c n) (in-indexed row)] #:when (<= (block-start c) position (block-end c)))
+    (define in (for/last ([g (in-list (table-cell-segments c))] #:when (<= (segment-source-start g) position)) g))
+    (list r n (if in (+ (segment-content-start in) (min (- position (segment-source-start in)) (segment-content-length in))) 0))))
+
+;; ---- writing ----------------------------------------------------------------------------------------
+
+(define (same-cell? a b) (string=? (written a) (written b)))
+;; A cell's words as they stand between two pipes. A | that has a \ before it already is one that was typed as in a file.
+(define (written words)
+  (define line (string-trim (regexp-replace* #px"[\r\n]+" words " ")))
+  (regexp-replace* #rx"\\\\.|[|]" line (lambda (found) (if (string=? found "|") "\\|" found))))
+(define (row-line cells [more #f])
+  (string-append "|" (string-append* (for/list ([c (in-list cells)]) (let ([w (written c)]) (if (string=? w "") "  |" (string-append " " w " |")))))
+                 (if more (string-append more "|") "")))
+(define (delimiter-line alignments)
+  (string-append "|" (string-append* (for/list ([a (in-list alignments)]) (case a [(left) " :-- |"] [(center) " :-: |"] [(right) " --: |"] [else " --- |"])))))
+(define (new-table grid [alignments (map (lambda (_) #f) (first grid))] #:line-break [break "\n"])
+  (string-join (list* (row-line (first grid)) (delimiter-line alignments) (map row-line (rest grid))) break))
+
+(define (table-grid-edits doc t grid #:alignments [alignments #f])
+  (define text (document-text doc))
+  (define lines (lines-of text (block-start t) (block-end t)))       ; (cons from to) each: the head, the line under it, the rows
+  (define break (if (regexp-match? #rx"^\r\n" text (cdr (first lines))) "\r\n" "\n"))
+  (define old (table-grid t))
+  (define columns (length (table-alignments t)))
+  (define pipes (map token-start (filter (lambda (k) (eq? (token-role k) 'table-pipe)) (block-tokens t))))
+  (define (edit-row cells old-cells new-cells line)
+    (define at (filter (lambda (p) (<= (car line) p (cdr line))) pipes))
+    (define whole? (and (pair? at) (= (first at) (past-blanks text (car line) (cdr line))) (= (add1 (last at)) (before-blanks text (car line) (cdr line)))
+                        (> (length at) columns)))        ; a pipe at both ends, and no cell that is not there
+    (define changed (filter values (for/list ([c (in-list cells)] [a (in-list old-cells)] [b (in-list new-cells)]) (and (not (same-cell? a b)) (cons c b)))))
+    (cond
+      [(null? changed) '()]
+      [whole? (for/list ([change (in-list changed)]) (edit-cell text (car change) (written (cdr change))))]
+      [else
+       (define first-pipe? (and (pair? at) (= (first at) (past-blanks text (car line) (cdr line)))))
+       (define between (if first-pipe? (rest at) at))
+       ;; what is after the last column shows nowhere, and is not lost either
+       (define more (and (>= (length between) columns)
+                         (let ([from (add1 (list-ref between (sub1 columns)))] [to (before-blanks text (car line) (cdr line))])
+                           (and (< from to) (string-trim (substring text from to) "|" #:left? #f)))))
+       (list (edit (past-blanks text (car line) (cdr line)) (cdr line) (row-line new-cells more)))]))
+  (define edits
+    (cond
+      [(= (length (first grid)) columns)
+       (define all-cells (cell-rows t))
+       (define rows (rest lines))              ; without the head; the line under it is first, so that a row is put after something
+       (define-values (before after) (common (rest old) (rest grid)))
+       (define gone (drop-right (drop (rest old) before) after))
+       (define come (drop-right (drop (rest grid) before) after))
+       (define kept (min (length gone) (length come)))
+       (append
+        (edit-row (first all-cells) (first old) (first grid) (first lines))
+        (for/list ([i (in-range before (+ before kept))])
+          (edit-row (list-ref all-cells (add1 i)) (list-ref old (add1 i)) (list-ref grid (add1 i)) (list-ref rows (add1 i))))
+        (for/list ([i (in-range (+ before kept) (+ before (length gone)))])
+          (edit (cdr (list-ref rows i)) (cdr (list-ref rows (add1 i))) ""))
+        (let ([new (drop come kept)] [at (cdr (list-ref rows (+ before kept)))])
+          (if (null? new) '() (edit at at (string-append* (map (lambda (r) (string-append break (row-line r))) new))))))]
+      [else
+       (define its (or alignments (for/list ([_ (in-list (first grid))] [i (in-naturals)]) (and (< i columns) (list-ref (table-alignments t) i)))))
+       (list (edit (car (first lines)) (cdr (last lines)) (new-table grid its #:line-break break)))]))
+  (normalize-edits text (sort (flatten edits) < #:key edit-start)))
+
+;; Only what is another between what is the same at both ends, so that typing is an insertion.
+(define (edit-cell text c new)
+  (define-values (from to) (values (block-start c) (block-end c)))
+  (define old (substring text from to))
+  (define (blank-at? i) (memv (string-ref text i) '(#\space #\tab)))
+  (cond
+    [(= from to) (edit from from (string-append (if (blank-at? (sub1 from)) "" " ") new (if (blank-at? from) "" " ")))]
+    [else
+     (define end? (and (regexp-match? #rx"\\\\$" new) (not (blank-at? to))))     ; a \ right before the pipe would make it one of the cell's
+     (define most (min (string-length old) (string-length new)))
+     (define start (or (for/first ([i (in-range most)] #:unless (char=? (string-ref old i) (string-ref new i))) i) most))
+     (define back (or (for/first ([i (in-range (- most start))]
+                                  #:unless (char=? (string-ref old (- (string-length old) i 1)) (string-ref new (- (string-length new) i 1)))) i)
+                      (- most start)))
+     (if end?
+         (edit from to (string-append new " "))
+         (edit (+ from start) (- to back) (substring new start (- (string-length new) back))))]))
+
+;; How many rows are the same at the start, and at the end of what is left.
+(define (common a b)
+  (define (same? x y) (andmap same-cell? x y))
+  (define (run a b) (for/fold ([n 0]) ([x (in-list a)] [y (in-list b)]) #:break (not (same? x y)) (add1 n)))
+  (cond [(= (length a) (length b)) (values 0 0)]       ; then each is the one that stands where it was
+        [else (define before (run a b))
+              (values before (run (reverse (drop a before)) (reverse (drop b before))))]))
+
+(define (lines-of text from to)
+  (let loop ([start from])
+    (define end (or (for/first ([i (in-range start to)] #:when (memv (string-ref text i) '(#\newline #\return))) i) to))
+    (define next (cond [(>= end to) to] [(regexp-match? #rx"^\r\n" text end) (+ end 2)] [else (add1 end)]))
+    (cons (cons start end) (if (< next to) (loop next) '()))))
+(define (past-blanks text from to) (or (for/first ([i (in-range from to)] #:unless (memv (string-ref text i) '(#\space #\tab))) i) to))
+(define (before-blanks text from to) (or (for/first ([i (in-range to from -1)] #:unless (memv (string-ref text (sub1 i)) '(#\space #\tab))) i) from))
