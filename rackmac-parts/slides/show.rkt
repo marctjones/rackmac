@@ -217,7 +217,7 @@
       ;; without its row or column, the table
       (define chosen (or come (and moved (if (shown-slide-shape v to moved) moved (take moved 1)))))
       (define type? (and come to-type?))
-      (set! to-type? #f)
+      (when come (set! to-type? #f))
       (unless (equal? chosen was) (close-shape!) (slide-view-choose! large #f))
       (slide-view-show! large to v)
       ;; the same slide may have another number now

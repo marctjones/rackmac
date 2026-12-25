@@ -548,7 +548,7 @@
   (until "the new slide" (lambda () (= (at) 3)))
   (shows!)
   (define places (things))
-  (define its-box (movable-box (object 3)))
+  (define its-box (movable-box (last (shown-slide-movables (slides-now) (at)))))
   (mouse! (cons (+ (rect-x its-box) 40) (+ (rect-y its-box) 40)))
   (press! 'escape)
   (until "a place for words to be chosen" (lambda () (and (eq? (focused) (large)) (slide-view-chosen (large)))))
