@@ -7,13 +7,13 @@
 ;; say no, since what becomes of the merged cell is not plain. A new row may have cells merged from left to right, as the one it is like.
 ;;
 ;; While changes are tracked a new row says in 'inserted who put it in and when, which is `state` below, and one that is deleted stays and says 'deleted
-;; (rows-struck). Word's file has no such thing for a column that this program can write.
+;; (rows-struck). Of a column each cell says so by itself, in 'cell-inserted and 'cell-deleted (tracked-columns).
 (require racket/list rackmac/docx rackmac/text "tracked.rkt")
-(provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab)
+(provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab columns-struck tracked-columns columns-left joined)
 
 ;; What is said of one paragraph or one place, and not of what is typed or put in beside it.
 (define of-its-own
-  '(word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row))
+  '(word-paragraph word-break word-object word-moved inserted deleted word-was word-restored word-paragraph-was word-paragraph-restored ends column-span row-span fill column-widths word-table word-columns word-row cell-inserted cell-deleted))
 
 (define (said-at document at) (property-set-at (document-properties document) at))
 (define (table-here? document at) (and (text-table-at document at) #t))
@@ -22,15 +22,17 @@
 
 ;; new: (cons place breaks) each, empty lines put in there; breaks: what each says, all of it. gone: (cons from to) each. marks: (list place key value),
 ;; on breaks that stay. Places are the document's as it is.
-(define (changed document #:new [new '()] #:gone [gone '()] #:marks [marks '()])
+;; words: (list from to key value), on words that stay.
+(define (changed document #:new [new '()] #:gone [gone '()] #:marks [marks '()] #:words [words '()])
   (define edits
     (sort (append (for/list ([n (in-list new)]) (list (car n) (car n) (make-string (length (cdr n)) #\newline)))
                   (for/list ([g (in-list gone)]) (list (car g) (cdr g) "")))
           < #:key first))
   (define (after place)      ; where what is at a place comes to be
     (for/fold ([at place]) ([e (in-list edits)] #:when (<= (first e) place)) (+ at (string-length (third e)) (- (first e) (second e)))))
+  (define words-set (for/list ([w (in-list words)]) (let ([at (after (first w))]) (list at (+ at (- (second w) (first w))) (third w) (fourth w)))))
   (define-values (sets removals)
-    (for*/fold ([sets (for/list ([m (in-list marks)]) (let ([at (after (first m))]) (list at (add1 at) (second m) (third m))))] [removals '()])
+    (for*/fold ([sets (append words-set (for/list ([m (in-list marks)]) (let ([at (after (first m))]) (list at (add1 at) (second m) (third m)))))] [removals '()])
                ([n (in-list new)] [around (in-value (going-on document (car n)))] [(said i) (in-parallel (cdr n) (in-naturals (- (after (car n)) (length (cdr n)))))])
       (values (append (for/list ([(k v) (in-hash said)] #:unless (equal? (hash-ref around k #f) v)) (list i (add1 i) k v)) sets)
               (append (for/list ([k (in-hash-keys around)] #:unless (hash-has-key? said k)) (list i (add1 i) k)) removals))))
@@ -57,6 +59,10 @@
   (define-values (cell) (hash-set (copied said) 'ends 'cell))
   (define with-shape (for/fold ([h cell]) ([k (in-list '(column-span fill))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
   (if (hash-ref said 'word-paragraph #f) (hash-set with-shape 'word-paragraph name) with-shape))
+;; A new row's cell is in a column that can be a tracked change itself, and is as the others of that one.
+(define (cell-of-row said name)
+  (for/fold ([h (cell-like said name)]) ([k (in-list cell-changes)] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
+(define cell-changes '(cell-inserted cell-deleted))
 (define (row-like said state)
   (define of (hash-ref said 'word-row))
   (as-inserted (hash-set* (copied said) 'ends 'row 'word-row (if (= (length of) 2) (append of '(new)) of)) state))
@@ -98,7 +104,7 @@
   (unless (and (andmap own? cells) (text-table-row-break (row-of t n))) (error cannot))
   (define name (cell-names document))
   (changed document
-           #:new (list (cons at (append (for/list ([b (in-list (breaks-of-row document t n))] [i (in-naturals)]) (cell-like (said-at document b) (name i)))
+           #:new (list (cons at (append (for/list ([b (in-list (breaks-of-row document t n))] [i (in-naturals)]) (cell-of-row (said-at document b) (name i)))
                                         (list (row-like (text-table-row-properties (row-of t n)) state)))))))
 
 ;; Tab in the last cell puts in a row of bare breaks (Rally's). The change that does so in a document of this kind; #f when `edits` is not that, or
@@ -172,7 +178,7 @@
 (define (widths-of t) (hash-ref (text-table-properties t) 'column-widths #f))
 
 ;; The table stays as wide as it was.
-(define (column-inserted document selection right?)
+(define (column-inserted document selection right? [state #f])
   (define-values (t a b) (table-of document selection))
   (define c (if right? (max (last-column a) (last-column b)) (min (text-table-cell-column a) (text-table-cell-column b))))
   (define cells (column-cells t c))
@@ -184,7 +190,7 @@
   (changed document
            #:new (for/list ([cell (in-list cells)] [i (in-naturals)])
                    (cons (if right? (add1 (text-table-cell-break cell)) (text-table-cell-from cell))
-                         (list (cell-like (text-table-cell-properties cell) (name i)))))
+                         (list (let ([new (cell-like (text-table-cell-properties cell) (name i))]) (if state (hash-set new 'cell-inserted state) new)))))
            #:marks (column-marks t (with-new columns (if (pair? its) its (list 'new its))) (and widths (as-wide-as (apply + widths) (with-new widths (list-ref widths c)))))))
 (define (last-column cell) (+ (text-table-cell-column cell) (text-table-cell-column-span cell) -1))
 ;; These widths made larger or smaller until they are this wide together, in whole twips, of which 15 are a pixel.
@@ -195,7 +201,6 @@
 (define (columns-deleted document selection)
   (define-values (t a b) (table-of document selection))
   (define gone (range (min (text-table-cell-column a) (text-table-cell-column b)) (add1 (max (last-column a) (last-column b)))))
-  (define (left l) (for/list ([v (in-list l)] [i (in-naturals)] #:unless (memv i gone)) v))
   (cond
     [(= (length gone) (text-table-column-count t)) (table-deleted document selection)]
     [else
@@ -203,7 +208,47 @@
      (changed document
               ;; of a row, those next to each other as one
               #:gone (for/list ([a (in-list (first cells))] [b (in-list (last cells))]) (cons (text-table-cell-from a) (add1 (text-table-cell-break b))))
-              #:marks (column-marks t (left (columns-of t)) (and (widths-of t) (left (widths-of t)))))]))
+              #:marks (columns-left t gone #f))]))
+
+;; What the table's break says when these columns are gone: (list place key value) each. as-wide?: whether the others take their width.
+(define (columns-left t gone as-wide?)
+  (define (left l) (for/list ([v (in-list l)] [i (in-naturals)] #:unless (memv i gone)) v))
+  (define widths (widths-of t))
+  (column-marks t (left (columns-of t)) (and widths (if as-wide? (as-wide-as (apply + widths) (left widths)) (left widths)))))
+
+;; The columns that are inserted or deleted as a tracked change in every row: (list column key cells) each. Others are left as the file has them.
+(define (tracked-columns t)
+  (define (state cell key) (hash-ref (text-table-cell-properties cell) key #f))
+  (if (and (hash-ref (text-table-properties t) 'word-table #f) (columns-of t))
+      (for*/list ([c (in-range (text-table-column-count t))]
+                  [cells (in-value (for/list ([n (in-range (length (text-table-rows t)))]) (text-table-cell-ref t n c)))]
+                  #:when (for/and ([cell (in-list cells)] [n (in-naturals)]) (and cell (one-row? cell n) (= (text-table-cell-column cell) c) (= (text-table-cell-column-span cell) 1) (own? cell)))
+                  [key (in-list cell-changes)] #:when (andmap (lambda (cell) (state cell key)) cells))
+        (list c key cells))
+      '()))
+
+;; The columns of a selection as deleted, with the words in them. Those that the same person put in go.
+(define (columns-struck document selection state)
+  (define-values (t a b) (table-of document selection))
+  (define all (range (min (text-table-cell-column a) (text-table-cell-column b)) (add1 (max (last-column a) (last-column b)))))
+  (define (inserted-by cell) (hash-ref (text-table-cell-properties cell) 'cell-inserted #f))
+  (define-values (gone kept)
+    (partition (lambda (c) (andmap (lambda (cell) (let ([by (inserted-by cell)]) (and by (equal? (first by) (first state))))) (column-cells t c))) all))
+  (define cells (append-map (lambda (c) (column-cells t c)) kept))
+  (when (ormap inserted-by cells) (error "This column is a tracked change of somebody else. Accept or reject that first."))
+  (cond
+    [(= (length gone) (text-table-column-count t)) (whole-table-deleted document t)]
+    [else
+     (changed document
+              #:gone (joined (for*/list ([c (in-list gone)] [cell (in-list (column-cells t c))]) (cons (text-table-cell-from cell) (add1 (text-table-cell-break cell)))))
+              #:marks (append (if (null? gone) '() (columns-left t gone #t))
+                              (for/list ([cell (in-list cells)] #:unless (hash-ref (text-table-cell-properties cell) 'cell-deleted #f)) (list (text-table-cell-break cell) 'cell-deleted state)))
+              #:words (for*/list ([cell (in-list cells)] [w (in-list (words-to-strike document (text-table-cell-from cell) (text-table-cell-break cell)))])
+                        (list (car w) (cdr w) 'deleted state)))]))
+;; Those that touch as one.
+(define (joined stretches)
+  (reverse (for/fold ([l '()]) ([s (in-list (sort stretches < #:key car))])
+             (if (and (pair? l) (= (cdr (first l)) (car s))) (cons (cons (car (first l)) (cdr s)) (rest l)) (cons s l)))))
 
 ;; ---- a whole table ------------------------------------------------------------------------------------------
 

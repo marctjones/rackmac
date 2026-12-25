@@ -71,7 +71,19 @@ time out (`text-to-edit`, with Rally 0.12's `#:cell-edit-text`).
 **8. A look is a new style in the file's list**, like the cell's old one but for its bold, fill or number format, since other cells may have the old one. Rackmac offers bold, three fills, five number formats and three alignments; not every choice that Excel has.
 
 **9. A sheet's name stands in many parts, and with a sheet others go.** So a new name and Delete Sheet change the bytes of the parts, and the file is read again. The formulas, names, charts, links and tables that use a sheet follow its new name.
-A sheet that others use in formulas, names or charts is not deleted; Rackmac says so. The parts that only a deleted sheet or chart had, such as its comments, leave the file. **The texts of deleted cells stay in the file's list of texts** until Excel saves it.
+A sheet that others use in formulas, names or charts is not deleted; Rackmac says so. The parts that only a deleted sheet or chart had, such as its comments, leave the file.
+
+**What a person deletes is not sent along** (`leftovers.rkt`). When a changed file is saved, these copies of its cells go or are brought up to date: the list of texts, the numbers and words kept in charts, the values of another workbook once
+no formula uses it, the order of calculation, the small preview picture, the log of changes of a shared workbook, and the old names of sheets in the file's description of itself.
+
+These stay, on purpose:
+
+- **Pivot tables and data models** keep a copy of their rows until they are refreshed in Excel. The sheet says so after the first change.
+- A comment stays when its cell is only emptied, as in Excel, and goes with its row, column or sheet.
+- The values of another workbook stay, all of them, as long as one formula uses it, and its path stays in any case.
+- The names of the people who wrote comments, and the author in the file's properties.
+- What a chart keeps of cells that it names in a way Rackmac does not read, such as by a defined name.
+- A name with a text or a number of its own, and what an Excel add-in or a macro has put in a part of its own.
 
 **10. Several selected cells show their sum, average and count** in the line above the table, in the number format of the first. Insert Sum adds up the numbers above the chosen empty cell, or left of it, or the selected ones.
 A column whose edge is dragged keeps its width in an Excel file, as one step of Undo; a CSV file has no place for it.

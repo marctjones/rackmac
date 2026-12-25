@@ -44,6 +44,8 @@
 ;; Of one whose rows and columns can be changed (tables.rkt), what each of them is in the file, counted from 0. On the table's break:
 ;;   word-table                       which of the body's tables, or 'new
 ;;   word-columns                     a list with a place for each column: its number, or (list 'new n) for one made since beside that one
+;; On a cell's:
+;;   cell-inserted cell-deleted       (list author time), where the cell is so as a tracked change, as every cell of a column is
 ;; On a row's:
 ;;   word-row                         (list table row), with 'new at the end for one made since beside that one; '(new) in a new table
 (require racket/contract/base racket/list racket/string
@@ -214,6 +216,10 @@
 (define (number-in e name default)
   (define k (and e (x-kid e name)))
   (or (and k (string->number (or (x-attr k 'w:val) "") 10)) default))
+(define (cell-change c name)
+  (define properties (element-in (cell-kids (placed-cell c)) 'w:tcPr))
+  (define e (and properties (x-kid properties name)))
+  (and e (list (x-attr e 'w:author) (x-attr e 'w:date))))
 (define (element-in kids name) (findf (lambda (k) (and (x? k) (eq? (x-name k) name))) kids))
 
 ;; A cell at its column. merge: #f, or 'restart or 'continue of a merge downwards.
@@ -578,7 +584,9 @@
                    #:ends 'cell #:table-style style
                    #:on-break (given (cons 'column-span (and (> (placed-span c) 1) (placed-span c)))
                                      (cons 'row-span (and (> its-rows 1) its-rows))
-                                     (cons 'fill (placed-fill c))))
+                                     (cons 'fill (placed-fill c))
+                                     (cons 'cell-inserted (cell-change c 'w:cellIns))
+                                     (cons 'cell-deleted (cell-change c 'w:cellDel))))
            (for ([_ (in-range (sub1 (placed-span c)))]) (break! 'cell '()))
            (loop (+ column (placed-span c)))]))))
 
