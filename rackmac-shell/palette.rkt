@@ -1,5 +1,6 @@
 #lang racket/base
-;; Find a Command: every command that can be run where the person is, and the documents' own actions, found by typing.
+;; Find a Command: every command that can be run where the person is, and what no command does: the documents' own actions, cut, copy and paste, and
+;; each panel. Found by typing.
 (require racket/contract/base racket/list
          (only-in "../rally/rally/main.rkt" action? action-keys action-title call-soon shortcut->string signal-peek)
          (only-in "../rally/rally/element.rkt" action-offered? menu-label-text)
@@ -20,7 +21,10 @@
 (struct choice (title keys help run) #:authentic)
 
 (define (offer-commands view)
-  (define choices (sort (append (command-choices view) (action-choices)) string-ci<? #:key choice-title))
+  (define commands (command-choices view))
+  ;; the Activity Log has a command of its own beside its panel's action
+  (define more (filter-not (lambda (a) (member (choice-title a) (map choice-title commands))) (action-choices)))
+  (define choices (sort (append commands more) string-ci<? #:key choice-title))
   (pick! (pick-request "Commands" "Find a command" #f
                        (for/list ([c (in-list choices)] [i (in-naturals)]) (candidate i (choice-title c) (choice-keys c) (choice-help c)))
                        #f "")

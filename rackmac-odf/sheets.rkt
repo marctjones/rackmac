@@ -4,7 +4,7 @@
 ;;
 ;; A file says of a cell or a row how many times it is there, and LibreOffice fills every sheet up that way to the last row and column. What is empty is
 ;; therefore never written out, only counted.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt"
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-sheets/main.rkt" "../rackmac-sheets/scan.rkt" (only-in "../rackmac-sheets/formula.rkt" column->letters spread)
          "chart.rkt" "data-style.rkt" "package.rkt" "styles.rkt" "words.rkt")
 (provide (contract-out [read-odf-sheets (->* (bytes?) (#:most-cells exact-positive-integer?) (listof sheet?))]))      ; those that show; or exn:fail:user
 
@@ -31,7 +31,7 @@
   (define all (look-table-looks looks))
   (define shown (filter values (for/list ([d (in-list found)]) (and (draft-shown? d) (draft->sheet d all (hash-ref frozen (draft-name d) '(0 . 0)) f)))))
   (when (null? shown) (refuse-file "it has no sheets."))
-  shown)
+  (with-hidden-sheets shown (count (lambda (d) (not (draft-shown? d))) found)))
 
 ;; ---- looks ------------------------------------------------------------------------------------------
 
@@ -187,6 +187,11 @@
     (set! style (attribute bs from to #"table:style-name"))
     (set! kind (attribute bs from to #"office:value-type"))
     (set! formula (let ([s (attribute bs from to #"table:formula")]) (and s (string->immutable-string (plain-formula s)))))
+    ;; one that fills several cells: only the first has it, and the others their values
+    (when (and formula (attribute bs from to #"table:number-matrix-columns-spanned"))
+      (define-values (down across) (values (times from to #"table:number-matrix-rows-spanned" last-row) (times from to #"table:number-matrix-columns-spanned" last-column)))
+      (define (place r c) (string-append (column->letters c) (number->string (add1 r))))
+      (set! formula (spread formula (string->immutable-string (string-append (place row column) ":" (place (+ row down -1) (+ column across -1)))))))
     (define (said-as name) (attribute bs from to name))
     (set! value
           (case kind
@@ -305,7 +310,7 @@
            #:notes (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))))
-  (without-columns (without-rows s hidden-rows) (reverse (draft-hidden-columns d))))
+  (with-hidden s hidden-rows (reverse (draft-hidden-columns d))))
 
 (define (charts-of d f)
   (define names (office-part-names f))

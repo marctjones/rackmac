@@ -16,6 +16,7 @@
   [row-cells (-> row-xml? (listof cell-xml?))]
   [cell-xml-style (-> cell-xml? index/c)]
   [row-without-height (-> row-xml? (or/c #f row-xml?))]       ; #f when a person has set the height
+  [attribute-of (-> bytes? bytes? (or/c #f string?))]          ; of the element that these bytes begin with
   [row-with-hidden (-> sheet-xml? (or/c #f row-xml?) index/c boolean? row-xml?)]      ; the row of this number, or one that is not there yet, hidden or not
   [row-empty? (-> row-xml? boolean?)]                         ; it says nothing but its number
   [cell->xml (-> bytes? index/c cell? (or/c #f cell-xml?))]   ; with the prefix, for a row; #f for one with nothing to say
@@ -214,3 +215,6 @@
                    (lambda (c) (string-append "_x" (string-upcase (substring (number->string (+ #x10000 (char->integer (string-ref c 0))) 16) 1)) "_"))))
 (define (escaped s) (string-replace (string-replace (string-replace (string-replace s "&" "&amp;") "<" "&lt;") ">" "&gt;") "\"" "&quot;"))
 (define (unescaped s) (let ([b (string->bytes/utf-8 s)]) (text-between b 0 (bytes-length b) #f)))
+(define (attribute-of e name)
+  (define m (regexp-match (byte-pregexp (bytes-append #"^[^>]*?\\s" name #"=(?:\"([^\"]*)\"|'([^']*)')")) e))
+  (and m (string->immutable-string (unescaped (bytes->string/utf-8 (or (cadr m) (caddr m)) #\?)))))

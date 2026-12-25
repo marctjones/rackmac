@@ -8,8 +8,9 @@
          (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
+         (only-in "../../rally/rally/editor.rkt" inline-view) (only-in "../../rally/rally/element.rkt" inputs) (only-in "../text-picture.rkt" names-local-picture? picture-in-text-type)
          (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
-         (prefix-in md: "../../rackmac-markdown/main.rkt"))
+         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/headings.rkt" [inlines->text md:inlines->text]))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
                        [look-headings (-> decoration-set? rope? (listof (list/c (integer-in 1 6) string? exact-nonnegative-integer?)))]))
@@ -50,6 +51,7 @@
   (define hidden '())         ; (cons from to) of marks that say nothing once what they mean is shown
   (define replaced '())       ; (list from to shown), which shows a mark as another text or a picture
   (define fences '())         ; (cons from to) of the marks around a block of code, whose lines stay as its edges
+  (define pictures (make-hash))   ; the target of a picture -> how many of them there were
   (define shaded '())         ; the starts of the lines of blocks of code
   (define hangs (make-hasheqv))   ; the start of a line -> where its text starts, after the marks of its lists and quotes
 
@@ -82,6 +84,7 @@
       [(md:emph? x) (within! 'emphasis (md:emph-children x))]
       [(md:strike? x) (within! struck (md:strike-children x))]
       [(md:link? x) (within! 'link (md:link-children x))]
+      [(and (md:image? x) (names-local-picture? (md:image-dest x))) (picture! x)]
       [(md:image? x) (within! 'link (md:image-children x))]
       [(md:code-span? x)
        (style! from to code)
@@ -95,6 +98,13 @@
       [(or (md:tag? x) (md:date-ref? x)) (style! from to reference)]
       [(md:raw-html? x) (style! from to 'dim)]
       [else (escapes! (md:inline-tokens x))]))
+  ;; In the place of the words that name it. One that is there twice needs two names, and one of them stays the same when another is put before it.
+  (define (picture! x)
+    (define target (md:image-dest x))
+    (define before (hash-ref pictures target 0))
+    (hash-set! pictures target (add1 before))
+    (replace! (md:inline-start x) (md:inline-end x)
+              (inline-view (inputs picture-in-text-type #:key (list 'picture target before) #:target target #:words (md:inlines->text (md:image-children x))))))
   (define (escapes! tokens)
     (for ([t (in-list tokens)] #:when (eq? (md:token-role t) 'escape)) (hide! (md:token-start t) (md:token-end t))))
 

@@ -581,7 +581,7 @@ against the slot's contract at `register!`.
   deadline, the invoker records a **strike** against the provider and answers that call from the next one: Rackmac's own, then the
   default. After three strikes in a minute the next one answers for the rest of the session, and the reporter says so. Where nothing is
   next, the failure goes to the caller and there is no strike.
-- A call is late by the time that it took itself, not by that of the collector, other threads or other programs; and one that waited, when it was away ten times as long.
+- A call is late by the time that it took itself, not by that of the collector, other threads or other programs; and one that waited, when it was away ten times as long. So a provider that only waits, as for a file or a lock, is reported later than one that computes: after 200 ms when its deadline is 20.
 - **A slot may have no default**: `picker` has none, since only a part draws it. So a picker that is turned off does not stay off:
   the shipped one is brought back at the next call, or at once when it was the shipped one that the kernel turned off.
 - **A slot may say what its provider must hold** (`#:provider-needs`), when it hands the provider more than its own request says: `editor` hands it a document's text

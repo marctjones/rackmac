@@ -10,7 +10,7 @@
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
- (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart)
+ (struct-out rulebook) (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart)
  make-sheet     ; the only way to make one: what it does not say is as in an empty sheet, so that a new field breaks none of them
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
@@ -34,6 +34,8 @@
   [column-number (-> sheet? index/c index/c)]
   [visible-index (-> vector? index/c index/c)]                                ; where a row or column of the file shows, given the hidden ones
   [without-rows (-> sheet? (listof index/c) sheet?)]                          ; the sheet with these rows hidden too, which are numbers of the file, in order
+  [with-hidden (-> sheet? (listof index/c) (listof index/c) sheet?)]          ; a file's sheet without these rows and columns, which keeps the one with all of them as its whole
+  [with-hidden-sheets (-> (listof sheet?) exact-nonnegative-integer? (listof sheet?))]     ; says that the file has so many more
   [with-kinds (-> sheet? (hash/c index/c kind/c #:immutable #t #:flat? #t) sheet?)]
   [without-columns (-> sheet? (listof index/c) sheet?)]
   [with-cells (-> sheet? (hash/c index/c (hash/c index/c (or/c #f cell?) #:immutable #t #:flat? #t) #:immutable #t #:flat? #t) sheet?)]     ; row -> column -> its cell now, or #f for none
@@ -56,18 +58,22 @@
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
 ;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
 ;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. whole: the sheet with its hidden rows and columns
-;; too, when it is one of a workbook that shows; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
+;; too, when it is one of a workbook that shows, or of another file that has some; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole)
+               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole rules rulebook)
   #:authentic #:constructor-name whole-sheet)
+;; rules: what the file allows in its cells, as in allowed.rkt. rulebook: the same as it can be asked, of a sheet of a workbook that shows; or #f.
+;; Each is a procedure of a row and a column of the file. lists?: whether there is a list to choose from. choices: (list what-shows what-is-typed-for-it) for each of
+;; its values. prompt: what the file says at the cell, or #f. broken: #f when what is in the cell is allowed, or the words of the answer.
+(struct rulebook (lists? choices prompt broken))
 ;; Nothing is hidden yet: without-rows and without-columns do that.
 (define (make-sheet name lines rows columns looks
                     #:widths [widths (hasheqv)] #:heights [heights (hasheqv)] #:width [width 100] #:height [height 24]
                     #:row-looks [row-looks (hasheqv)] #:column-looks [column-looks (hasheqv)] #:most-rows [most-rows rows] #:most-columns [most-columns columns]
                     #:frozen-rows [frozen-rows 0] #:frozen-columns [frozen-columns 0] #:merges [merges no-merges] #:date1904? [date1904? #f]
-                    #:notes [notes '()] #:charts [charts '()] #:filters [filters '()])
+                    #:notes [notes '()] #:charts [charts '()] #:filters [filters '()] #:rules [rules '()])
   (whole-sheet name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-         (vector) (vector) merges date1904? notes charts (hasheqv) '() filters #f))
+         (vector) (vector) merges date1904? notes charts (hasheqv) '() filters #f rules #f))
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.
@@ -172,6 +178,11 @@
                [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
                [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
 
+(define (with-hidden s rows columns)
+  (if (and (null? rows) (null? columns)) s (struct-copy sheet (without-columns (without-rows s rows) columns) [whole s])))
+(define (with-hidden-sheets sheets n)
+  (define words (if (= n 1) "The file has a hidden sheet, which is not shown." (format "The file has ~a hidden sheets, which are not shown." n)))
+  (if (or (zero? n) (null? sheets)) sheets (cons (struct-copy sheet (car sheets) [notes (append (sheet-notes (car sheets)) (list words))]) (cdr sheets))))
 (define (with-kinds s kinds) (struct-copy sheet s [kinds kinds]))
 (define (without-columns s columns)
   (define away (list->vector (sort (remove-duplicates (append (vector->list (sheet-hidden-columns s)) columns)) <)))

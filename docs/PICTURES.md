@@ -24,6 +24,9 @@ A `.png`, `.jpg`, `.gif` or `.bmp` opens as a document that shows the picture, w
 4. **What can be seen through is on white**, as on paper, in a dark window too.
 5. **File names are compared without regard to large and small letters**, for every kind of document. Before, `IMG_1.JPG` or `Budget.XLSX` opened as text.
 
+6. **A picture in a note** is an element of its own, `rackmac-shell/text-picture.rkt`, which stands in the text. It has no zoom. It finds its file from the note's folder by the rules for links, once it is in view, reads it on a thread
+   and keeps it no finer than it can show. The last twelve are kept.
+
 ## 3. Limits for hostile files
 
 A picture may have 64 million pixels, looked at in the file's header before room is made for any; each takes four bytes while it shows. Above that a sentence gives its size. A damaged file gets a sentence too. The decoding is Skia's, inside

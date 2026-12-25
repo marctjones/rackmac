@@ -10,12 +10,14 @@
 (define menu-content/c (or/c symbol? (list/c 'documents) (list/c 'panels) (cons/c 'standard (listof standard-command/c))))
 ;; A toolbar button: a command by name, or one of the documents' actions.
 (define toolbar-content/c (or/c symbol? (list/c 'document (or/c 'new 'open 'save 'save-as 'close))))
-;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or a button of its own, which is
+;; How a setting is changed: on or off, words of the person's, a whole number in a range, one of some values with their names, or of those that a
+;; procedure gives when the Settings window opens, or a button of its own, which is
 ;; given the Settings window.
 (define control/c
   (or/c 'switch 'text
         (list/c 'number exact-integer? exact-integer?)
         (cons/c 'choice (non-empty-listof (cons/c any/c string?)))
+        (list/c 'choice-of (-> (non-empty-listof (cons/c any/c string?))))
         (list/c 'button string? (-> any/c any))))
 (define side/c (or/c 'sidebar 'right 'bottom))
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
@@ -26,6 +28,10 @@
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]
   [struct pick-request ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?]
                          [initial string?])]
+  [struct (picking pick-request)
+    ([title string?] [prompt string?] [problem (or/c #f string?)] [candidates (listof candidate?)] [typed? boolean?] [initial string?]
+     [find (-> string? (listof candidate?))] [at! (-> (or/c #f candidate?) any)])]
+  [struct matcher ([title string?] [rank (-> string? (listof string?) (listof (or/c #f real?)))])]
   [struct key-row ([keys (non-empty-listof string?)] [shown (listof string?)] [title string?])]
   [struct key-step ([state any/c] [keys (or/c #f (non-empty-listof string?))] [hint (or/c #f string?)])]
   [struct menu-heading ([name symbol?] [title string?])]
@@ -49,6 +55,8 @@
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct (command-link document-link)
+    ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?] [command symbol?] [arguments list?])]
+  [struct (pressed-link command-link)
     ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?] [command symbol?] [arguments list?])]
   [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
@@ -115,6 +123,13 @@
 ;; wrong with the answer before, or #f. typed?: whether what is typed is an answer too, and not only a way to find a candidate. initial: what
 ;; the field has at first.
 (struct pick-request (title prompt problem candidates typed? initial) #:transparent)
+;; What the provider is given: that, with find, which gives the candidates for what is typed, the best first, as the person has chosen to have them
+;; matched; and at!, to tell which one is highlighted, so that the window can offer what else can be done with it.
+(struct picking pick-request (find at!) #:transparent)
+
+;; A way to match what is typed with the titles of what can be picked, an entry of the kind `matcher`. title: for the Settings window. rank: from what is
+;; typed and all the titles, a number for each, the best the highest, or #f for one that does not match.
+(struct matcher (title rank) #:transparent)
 
 ;; What the service `status` is given, a list of these, in the order they were registered to have. clicks?: whether a click runs something. It gives
 ;; the names of those to show, in the order from the start of the line, and is not told what they say. 'message has the room that is left, and has to be
@@ -193,6 +208,8 @@
 (struct document-link (from to target words) #:transparent)
 ;; One that runs a command of the part that found it, such as opening what is attached to a message. target: what a pointer that rests on it is told.
 (struct command-link document-link (command arguments) #:transparent)
+;; One that a click without a key presses, such as the box of a task. The pointer is told nothing about it.
+(struct pressed-link command-link () #:transparent)
 
 ;; Something said about a place of a document, beside its text: a comment, or a footnote's words. title: who said it and when, or which
 ;; note it is. name: what its part knows it by, so that a command of the part's can tell which one it was given, or #f. The value of its rows in the

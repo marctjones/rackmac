@@ -18,6 +18,7 @@
 ;;   list-enter-edits       Enter in a list item: continue the list, or end it on an empty item
 ;;   indent-list-edits / outdent-list-edits   move list items one level in or out
 ;;   toggle-task-edits / set-task-edits       the [ ] [x] [-] marker of a task item
+;;   task-box-at                              the bullet and the marker of the task that a position is in
 ;;   front-matter-field / front-matter-field-edit   one top-level scalar of the `---` block, read and set, on TEXT
 (require racket/list racket/string "ast.rkt" "inlines.rkt"
          (only-in "../rally/rally/text.rkt" apply-edits map-position normalize-edits))
@@ -25,7 +26,7 @@
          toggle-emphasis-edits set-heading-level-edits
          toggle-list-edits toggle-quote-edits
          list-enter-edits indent-list-edits outdent-list-edits
-         toggle-task-edits set-task-edits
+         toggle-task-edits set-task-edits task-box-at
          front-matter-field front-matter-field-edit)
 
 ;; ============================================================================================
@@ -1091,13 +1092,25 @@
      (define p (item-content-pos text item))
      (normalize-edits text (list (edit p p (string-append (if (= p (token-end m)) " " "") "[" (state-char state) "] "))))]))
 
-;; Toggles the task marker of the list item at pos: open becomes done, done (`[x]` or `[X]`) and
+;; Toggles the task marker of the list item at pos: open and in progress become done, done (`[x]` or `[X]`) and
 ;; cancelled become open; an item without one becomes an open task.
 (define (toggle-task-edits doc pos)
   (define text (document-text doc))
   (define item (item-at doc pos))
   (define tp (and item (item-task-pos text item)))
-  (set-task-edits doc pos (if (and tp (eqv? (string-ref text (add1 tp)) #\space)) 'done 'open)))
+  (set-task-edits doc pos (if (and tp (memv (string-ref text (add1 tp)) '(#\space #\/))) 'done 'open)))
+
+;; (cons from to) of the bullet and the marker of the task whose box pos is in, or #f. It goes straight down to pos, so it
+;; can be asked at every move of a pointer.
+(define (task-box-at doc pos)
+  (let find ([b doc])
+    (define tokens (if (and (list-item? b) (list-item-task b)) (block-tokens b) '()))
+    (define (its role) (findf (lambda (t) (eq? (token-role t) role)) tokens))
+    (define marker (its 'task-marker))
+    (define from (and marker (token-start (or (its 'bullet) marker))))
+    (if (and marker (<= from pos) (< pos (token-end marker)))
+        (cons from (token-end marker))
+        (for/or ([k (in-list (block-kids b))]) (and (<= (block-start k) pos) (< pos (block-end k)) (find k))))))
 
 ;; ============================================================================================
 ;; Front matter: one field, read and written on text

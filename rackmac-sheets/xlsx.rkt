@@ -3,8 +3,8 @@
 ;;
 ;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
-(require racket/contract/base racket/list racket/string file/zip
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "file-filter.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+(require racket/contract/base racket/list racket/string
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "allowed.rkt" "calculate.rkt" "file-filter.rkt" (only-in "values.rkt" place?) "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
  max-large plain-characters character-pixels
  (contract-out
@@ -19,13 +19,13 @@
   [read-tables (-> book-file? (listof table?))]
   [all-filters (-> book-file? contents? exact-nonnegative-integer? (listof file-filter?))]      ; of a sheet by its index: its own, and those of its Excel tables
   [table-path (-> book-file? table? (or/c #f string?))]               ; of the part that has it
+  [asked-of (-> book-file? contents? string? (or/c 'value 'range) place? any/c)]      ; what a formula of no cell comes to; see calculate.rkt
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
   [values-in (-> (listof sheet?) (-> string? (or/c #f list?)))]                                 ; what a reference such as Sheet1!$B$2:$B$7 holds, or #f
   [width->pixels (-> real? real?)]                                                             ; of a width in characters
-  [parse-place (-> string? (or/c #f pair?))]                                                   ; "BC23" -> (cons 22 54)
-  [empty-workbook-bytes (-> bytes?)]))
+  [parse-place (-> string? (or/c #f pair?))]))                                                   ; "BC23" -> (cons 22 54)
 
 (struct tab (name path kind shown?) #:transparent)
 (struct book-file (file path relations tabs date1904? names))
@@ -116,13 +116,18 @@
               #:when (and (string=? (car r) "table") (let ([e (office-tree (book-file-file b) (cdr r))]) (and e (string=? (x-attr e 'displayName (x-attr e 'name "")) (table-name t))))))
     (cdr r)))
 (define (worked-out-again b c changed)
+  (calculated b c (lambda (sheets names tables hidden filtered date1904? today)
+                    (recalculated #:sheets sheets #:changed changed #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today))))
+(define (asked-of b c formula as at)
+  (calculated b c (lambda (sheets names tables hidden filtered date1904? today)
+                    (asked #:formula formula #:as as #:at at #:sheets sheets #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today))))
+;; proc: is given all that formulas may ask of a workbook.
+(define (calculated b c proc)
   (define-values (now offset) (let ([s (current-seconds)]) (values s (date-time-zone-offset (seconds->date s)))))
-  (recalculated #:sheets (contents-sheets c) #:changed changed #:names (book-file-names b) #:tables (contents-tables c)
-                #:hidden (for/vector ([h (in-vector (contents-hidden c))]) (car h)) #:date1904? (book-file-date1904? b)
-                #:filtered (let ([known (make-hasheqv)])      ; asked for only by a formula that needs it
-                             (lambda (i)
-                               (hash-ref! known i (lambda () (for/list ([f (in-list (all-filters b c i))] #:when (filter-active? f)) (cons (add1 (file-filter-top f)) (file-filter-bottom f)))))))
-                #:today (+ (/ (+ now offset) 86400) (if (book-file-date1904? b) 24107 25569))))
+  (define filters (make-hasheqv))      ; asked for only by a formula that needs it
+  (proc (contents-sheets c) (book-file-names b) (contents-tables c) (for/vector ([h (in-vector (contents-hidden c))]) (car h))
+        (lambda (i) (hash-ref! filters i (lambda () (for/list ([f (in-list (all-filters b c i))] #:when (filter-active? f)) (cons (add1 (file-filter-top f)) (file-filter-bottom f))))))
+        (book-file-date1904? b) (+ (/ (+ now offset) 86400) (if (book-file-date1904? b) 24107 25569))))
 (define (with-values sheets results)
   (define by-sheet
     (for/fold ([all (hasheqv)]) ([r (in-list results)])
@@ -355,6 +360,7 @@
   (define views 0)
   (define filter-at #f)            ; where the filter begins in the bytes; those of views that somebody has kept come after it
   (define kept-views? #f)
+  (define rules-at #f)             ; where what the file allows begins, both as it always was said and as newer versions say more
   (scan-xml bs
             (lambda (name from to)
               (case name
@@ -365,6 +371,7 @@
                 [(#"col") (open-column! from to)]
                 [(#"mergeCell") (open-merge! from to)]
                 [(#"autoFilter") (unless (or filter-at kept-views?) (set! filter-at (let back ([i from]) (if (= (bytes-ref bs i) 60) i (back (sub1 i))))))]
+                [(#"dataValidations") (unless rules-at (set! rules-at (let back ([i from]) (if (= (bytes-ref bs i) 60) i (back (sub1 i))))))]
                 [(#"customSheetViews") (set! kept-views? #t)]
                 [(#"sheetView") (set! views (add1 views))]
                 [(#"pane")
@@ -410,7 +417,8 @@
           #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if hide-rest? rows last-row) #:most-columns last-column
           #:frozen-rows (min frozen-rows rows) #:frozen-columns frozen-columns #:merges (make-merges merges) #:date1904? date1904?
           #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))
-          #:filters (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '())))
+          #:filters (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '()))
+          #:rules (if rules-at (read-rules (subbytes bs rules-at)) '()))
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 
@@ -447,39 +455,3 @@
        [("b") (if (true? value) 'TRUE 'FALSE)]
        [("e") (string->symbol value)]
        [else (or (read-number (string-trim value)) (and (not (string=? value "")) (string->immutable-string value)))])]))
-
-;; ---- an empty workbook ------------------------------------------------------------------------------
-
-(define (empty-workbook-bytes)
-  (define main "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
-  (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
-  (define type "application/vnd.openxmlformats-officedocument.spreadsheetml")
-  (define (relations . all)
-    (format "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">~a</Relationships>"
-            (string-append* (for/list ([r (in-list all)] [i (in-naturals 1)]) (format "<Relationship Id=\"rId~a\" Type=\"~a/~a\" Target=\"~a\"/>" i office (car r) (cdr r))))))
-  (define out (open-output-bytes))
-  (zip->output
-   (for/list ([(name words)
-               (in-parallel
-                '("[Content_Types].xml" "_rels/.rels" "xl/workbook.xml" "xl/_rels/workbook.xml.rels" "xl/styles.xml" "xl/worksheets/sheet1.xml")
-                (list
-                 (format (string-append "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
-                                        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
-                                        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"~a.sheet.main+xml\"/>"
-                                        "<Override PartName=\"/xl/styles.xml\" ContentType=\"~a.styles+xml\"/>"
-                                        "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"~a.worksheet+xml\"/></Types>")
-                         type type type)
-                 (relations '("officeDocument" . "xl/workbook.xml"))
-                 (format "<workbook xmlns=\"~a\" xmlns:r=\"~a\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" main office)
-                 (relations '("worksheet" . "worksheets/sheet1.xml") '("styles" . "styles.xml"))
-                 (format (string-append "<styleSheet xmlns=\"~a\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>"
-                                        "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
-                                        "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
-                                        "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
-                                        "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs></styleSheet>")
-                         main)
-                 (format "<worksheet xmlns=\"~a\"><sheetData/></worksheet>" main)))])
-     (define content (string->bytes/utf-8 (string-append "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n" words)))
-     (make-zip-entry 'file name content (bytes-length content) (hash) 6))
-   out #:timestamp 1577880000 #:utc-timestamps? #t)
-  (get-output-bytes out))

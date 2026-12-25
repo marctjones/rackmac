@@ -124,21 +124,55 @@
 
 ;; ---- the click ------------------------------------------------------------------------------------------------
 
-(test-case "a click opens a link only with Mod, and only on its words"
-  (define shell (open-shell!))
-  (write-note! "[the page](https://example.com/a) and more")
-  ;; It hides the marks, so the words are somewhere else before it is worked out.
+(define shell (open-shell!))
+;; The text on the screen, once the note's look is worked out: until then its marks show, and all is somewhere else.
+(define (text-shown)
   (until "the note's look" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
   (turns)
   (window-run-frame! shell)
-  (define text (findf text-view? (element-descendants (window-content shell))))
-  (define words (first (text-view-range-rects text 0 33)))
+  (findf text-view? (element-descendants (window-content shell))))
+;; Presses the pointer so far to the right of the middle of what shows for [from, to).
+(define (click-on! text from to #:mods [mods '()] #:clicks [clicks 1] #:right [right 0])
+  (define words (first (text-view-range-rects text from to)))
   (define its (element-absolute-bounds text))
-  (define (click-at x mods)
-    (told (for ([type '(pointer-move pointer-down pointer-up)])
-            (root-pointer! (window-root shell) type (+ (rect-x its) x) (+ (rect-y its) (rect-y words) (/ (rect-h words) 2)) #:mods mods))))
-  (define middle (+ (rect-x words) (/ (rect-w words) 2)))
-  (check-equal? (click-at middle '()) '())
-  (check-equal? (click-at middle (list (shortcut-mod))) '((open-url "https://example.com/a")))
-  (check-equal? (click-at (+ (rect-x words) (rect-w words) 200) (list (shortcut-mod))) '())
+  (for* ([click (in-range 1 (add1 clicks))] [type (in-list '(pointer-move pointer-down pointer-up))])
+    (root-pointer! (window-root shell) type (+ (rect-x its) (rect-x words) (/ (rect-w words) 2) right) (+ (rect-y its) (rect-y words) (/ (rect-h words) 2))
+                   #:mods mods #:clicks click))
+  (turns))
+
+(test-case "a click opens a link only with Mod, and only on its words"
+  (write-note! "[the page](https://example.com/a) and more")
+  (define text (text-shown))
+  (define mod (list (shortcut-mod)))
+  (check-equal? (told (click-on! text 0 33)) '())
+  (check-equal? (told (click-on! text 0 33 #:mods mod)) '((open-url "https://example.com/a")))
+  (check-equal? (told (click-on! text 0 33 #:mods mod #:right 300)) '())
+  (close-all!))
+
+(test-case "a click on the box of a task ticks it, and one beside it does not"
+  (write-note! "- [ ] milk\n- [x] tea\n")
+  (define text (text-shown))
+  (define (caret) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+  (click-on! text 0 5)
+  (check-equal? (text-in view) "- [x] milk\n- [x] tea\n")
+  (check-equal? (caret) 5)
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (text-in view) "- [ ] milk\n- [x] tea\n")
+  (click-on! text 11 16)
+  (check-equal? (text-in view) "- [ ] milk\n- [ ] tea\n")
+  (click-on! text 6 10)
+  (check-equal? (text-in view) "- [ ] milk\n- [ ] tea\n" "its words only take the caret")
+  (click-on! text 11 16 #:clicks 2)
+  (check-equal? (text-in view) "- [ ] milk\n- [ ] tea\n" "twice is there and back")
+  (check-equal? (caret) 16)
+  (update-view! view #:selection (selection-cursor 0))
+  (check-equal? (run! view 'open-link) 'not-applicable "a box is no link")
+  (close-all!))
+
+(test-case "in the source a click among the characters of a box puts the caret there"
+  (write-note! "- [ ] milk\n")
+  (run! view 'show-markdown-source)
+  (define text (text-shown))
+  (click-on! text 2 5)
+  (check-equal? (text-in view) "- [ ] milk\n")
   (close-all!))

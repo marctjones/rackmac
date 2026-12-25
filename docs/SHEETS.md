@@ -46,7 +46,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 When a sheet is changed, all of these stay in the file, shown or not.
 
-Left out in silence, since they change no value: data validation, print settings, macros (which are never run). What waits for Rally is in section 6.
+Left out in silence, since they change no value: print settings, macros (which are never run). What waits for Rally is in section 6.
 
 ## 4. How a file is changed
 
@@ -112,6 +112,15 @@ filter is not applied again by itself when cells change, as in Excel.
 
 **18. Find with All sheets** goes on in the next sheet at the end of one. Replace All in all sheets is one change (`on` in `changes.rkt`), so one Undo takes it back, and it is refused as a whole when one of the sheets that it would change is
 protected.
+
+**19. What a file allows in a cell** (data validation; `allowed.rkt`): the file's own words show above the table, Choose from List puts a value of the list in the cell, and what is typed, pasted or replaced there and not allowed is refused with the
+file's answer. Where the file only warns, the value stays and the answer shows. As in Excel, emptying a cell and filling cells from others are always allowed, and a value that was there before is left alone. What a rule's formula comes to and
+Rackmac cannot work out is allowed. Rules cannot be made or changed here, and are kept.
+
+**20. Tables go in and out of Excel files** (`new-workbook.rkt` writes one from sheets of any reader; `typed-columns.rkt`). New Excel File is in the File menu. **Make an Excel File**, in the Table menu of a CSV file, opens a new one beside it. Each
+column is one kind as a whole, the one that a person gave it or what its cells are: one 007 keeps the column as text, dates are dates in the order that they are written in, and a number keeps its decimals and its currency. Dates that could have the
+day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens an Excel file
+with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
 
 ## 5. Limits for hostile files (#861)
 

@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Spreadsheets of other programs, to read: the same table as an Excel file, with what of its commands changes nothing.
-(require rackmac/documents rackmac/shell rackmac/to-read "commands.rkt" "table.rkt")
+(require rackmac/documents rackmac/sheets rackmac/shell rackmac/to-read "commands.rkt" "table.rkt")
 (provide add-sheets-to-read!)
 
 (define (add-sheets-to-read!)
@@ -18,4 +18,15 @@
                                    #:encode (lambda (bytes _file) bytes)))
     (register! 'derived name (derived (lambda (value) (read (kind-value-data value))) 0) #:scope here #:doc "The sheets of the file.")
     (register! 'document-view name (lambda (p) (table-view p (lambda (value) (now (kind-value-data value))) name #:to-read? #t)) #:scope here #:doc "Shows the file as tables.")
-    (add-reading-commands! here)))
+    (add-reading-commands! here)
+    (define (sheets-of value) (now (kind-value-data value)))
+    (add-save-as-csv! here sheets-of)
+    (register! 'command 'edit-sheet-copy
+               (make-command 'edit-sheet-copy
+                             (lambda (ctx)
+                               (define value (context-value ctx))
+                               (open-excel! ctx (sheets->excel (kind-value-data value) (or (sheets-of value) (error "The file is still being read.")))))
+                             #:title "Edit a &Copy" #:repeatable? #f #:help "Opens a copy as an Excel file, which can be changed, and says what does not come along. This file stays as it is.")
+               #:scope here)
+    (register! 'menu-item 'edit-sheet-copy (menu-item 'edit-sheet-copy 'edit 1 1) #:scope here)
+    (register! 'menu-item 'edit-sheet-copy-here (menu-item 'edit-sheet-copy 'context 1 1) #:scope here)))

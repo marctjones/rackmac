@@ -59,6 +59,7 @@
           [outdent-list-edits (-> document? exact-nonnegative-integer? exact-nonnegative-integer? (listof edit?))]
           [toggle-task-edits (-> document? exact-nonnegative-integer? (listof edit?))]
           [set-task-edits (-> document? exact-nonnegative-integer? (or/c 'open 'in-progress 'done 'cancelled) (listof edit?))]
+          [task-box-at (-> document? exact-nonnegative-integer? (or/c #f (cons/c exact-nonnegative-integer? exact-nonnegative-integer?)))]
           ;; one front-matter field, read and set on TEXT (edits.rkt); the edit is into `text`
           [front-matter-field (-> string? string? (or/c string? #f))]
           [front-matter-field-edit (-> string? string? string? edit?)]))

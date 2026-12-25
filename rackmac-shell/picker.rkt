@@ -1,34 +1,36 @@
 #lang racket/base
 ;; Picking one of many (docs/SERVICES.md §7.2): the service `picker`, whose provider is a part, and the place in the window where it
-;; shows. The part is given titles and gives a view; what they stand for, and what is done with the one picked, it never sees.
+;; shows. The part is given titles and gives a view; what they stand for, and what is done with the one picked, it never sees. Which titles go with what
+;; is typed is said here (matching.rkt), and so is what else can be done with the one that is highlighted: the commands that take what it stands for.
 (require racket/contract/base
-         (only-in "../rally/rally/main.rkt" call-soon column element? focus! popup signal signal-peek signal-set! signal-view)
-         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-height root-width theme-color)
-         (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-x rect-y shadow stroke-rounded-rect!)
+         (only-in "../rally/rally/main.rkt" call-soon column element? focus! menu popup signal signal-peek signal-set! signal-view)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-focused root-height root-open-overlay! root-width theme-color)
+         (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-bottom rect-x rect-y shadow stroke-rounded-rect!)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
-         "entries.rkt" "views.rkt" "workspace.rkt")
+         "entries.rkt" "matching.rkt" "menus.rkt" "views.rkt" "workspace.rkt")
 
 (define answer/c (or/c #f candidate? string?))
 (provide
  (contract-out
   ;; On the interface thread. finish is given one of the request's candidates, or what was typed, or #f, once the window has the focus
-  ;; back where it was. One pick shows at a time: another ends the one before.
-  [pick! (-> pick-request? (-> answer/c any) void?)]
+  ;; back where it was. One pick shows at a time: another ends the one before. values: what each candidate stands for, as a presented, for the
+  ;; menu of its row; without them a row has none.
+  [pick! (->* (pick-request? (-> answer/c any)) (#:values (listof presented?)) void?)]
   [picker-layer (-> element?)]))   ; for the window, once, last in its column: it takes no room there
 
 ;; The answer may come from any thread. Loading the part again, when it was ended, is not in the deadline.
 (register! 'service-slot 'picker
-           (make-service-slot 'picker (-> pick-request? (-> answer/c any) view?) #f #:deadline 200
+           (make-service-slot 'picker (-> picking? (-> answer/c any) view?) #f #:deadline 200
                               #:doc "Shows candidates and has the person pick one.")
            #:doc "Shows candidates and has the person pick one.")
 (register! 'setting 'services.picker
            (make-setting-spec 'services.picker symbol? 'default #:doc "Which provider the service picker uses."))
 
-(struct picking (view finish) #:authentic)
+(struct open-pick (view finish highlighted) #:authentic)   ; highlighted: gives the presented of the row that is, or #f
 (define shown (signal #f #:equal? eq?))
 (define layer #f)
 
-(define (pick! request finish)
+(define (pick! request finish #:values [values #f])
   (define before (signal-peek shown))
   (when before (end! before #f))
   (define (answered answer)
@@ -40,16 +42,24 @@
       (raise-arguments-error 'picker "that is no answer to what was asked" "answer" answer))
     (call-soon (lambda () (end! now its))))
   (define choose (service-ref 'picker (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
-  (define now (picking (choose request (kernels-own answered)) finish))
+  (define candidates (list->vector (pick-request-candidates request)))
+  (define titles (map candidate-title (pick-request-candidates request)))
+  (define at #f)
+  (define asked
+    (picking (pick-request-title request) (pick-request-prompt request) (pick-request-problem request) (pick-request-candidates request)
+             (pick-request-typed? request) (pick-request-initial request)
+             (kernels-own (lambda (typed) (for/list ([i (in-list (matching typed titles))]) (vector-ref candidates i))))
+             (kernels-own (lambda (c) (set! at (and c (for/first ([(its i) (in-indexed candidates)] #:when (eqv? (candidate-key its) (candidate-key c))) i)))))))
+  (define now (open-pick (choose asked (kernels-own answered)) finish (lambda () (and values at (list-ref values at)))))
   (void (signal-set! shown now)))
 
 ;; An answer that comes again, or late, is nothing.
 (define (end! p answer)
   (when (eq? p (signal-peek shown))
     (signal-set! shown #f)
-    (define (finish) (perform (picking-finish p) answer))
-    ;; Once the frame that closes it is laid out the focus is where it was.
-    (if (and layer (element-root-of layer)) (element-after-layout! layer finish) (finish))))
+    (define (finish) (perform (open-pick-finish p) answer))
+    ;; At the turn after the frame that closes it is laid out, the focus is where it was.
+    (if (and layer (element-root-of layer)) (element-after-layout! layer (lambda () (call-soon finish))) (finish))))
 
 (define widest 560)
 (define highest 380)
@@ -67,10 +77,27 @@
   (define height (max 60 (min highest (- (root-height root) from-top 24))))
   (popup #:open? #t #:on-dismiss (lambda () (end! p #f))
          #:anchor (rect (- (/ (- (root-width root) width) 2) (rect-x at)) (- from-top (rect-y at)) width 0)
-         (column #:role 'dialog #:name (view-title (picking-view p)) #:width width #:height height #:padding 8
+         (column #:role 'dialog #:name (view-title (open-pick-view p)) #:width width #:height height #:padding 8
                  #:backdrop ground
                  #:shadow (shadow #:y 8 #:blur 16) #:shadow-radius 8
-                 (view-element (picking-view p) #:on-described focus-first!))))
+                 #:context-menu (lambda () (row-menu p))
+                 #:keys (for/hash ([key (in-list menu-keys)]) (values key (lambda () (open-row-menu! p))))
+                 (view-element (open-pick-view p) #:on-described focus-first!))))
+
+;; What can be done with the highlighted row beside picking it. The picker stays, so that several can be done, one after another.
+(define (row-menu p)
+  (define its ((open-pick-highlighted p)))
+  (and its (value-menu (list its) #:standard '(copy))))
+;; The field with the focus has a menu of its own for these keys; here they are for the row. Control-Return is the Mac's.
+(define menu-keys '((menu) (shift f10) (control enter)))
+(define (open-row-menu! p)
+  (define entries (row-menu p))
+  (define root (element-root-of layer))
+  (define field (root-focused root))
+  (when (and entries field)
+    (define its (menu entries))
+    (define under (element-absolute-bounds field))
+    (root-open-overlay! root its #:anchor (rect (rect-x under) (rect-bottom under) 0 0) #:placement 'pointer #:focus its #:from field)))
 ;; A popup gives the focus to what is in it when it opens, and a described view comes later.
 (define (focus-first! el)
   (define field (findf element-focusable? (element-descendants el)))

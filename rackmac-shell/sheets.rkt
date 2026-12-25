@@ -1,16 +1,17 @@
 #lang racket/base
 ;; `(require rackmac/sheets)` in a part with (view elements): CSV and Excel files as sheets, and the grid that shows one. Nothing here reads or
 ;; writes a file. The grid is made here and not by the part, since it asks for every cell that it draws.
-(require racket/contract/base racket/list (only-in racket/string non-empty-string?)
-         (only-in "../rally/rally/main.rkt" call-after canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
+(require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
+         (only-in "../rally/rally/main.rkt" call-after call-soon canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
          (only-in "../rally/rally/element.rkt" key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
-         (except-in "../rackmac-sheets/main.rkt" cell-style) (only-in "../rackmac-sheets/formula.rkt" column->letters)
-         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
+         (except-in "../rackmac-sheets/main.rkt" cell-style sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters)
+         (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "workspace.rkt")
 (define index/c exact-nonnegative-integer?)
+(define converted/c (or/c string? (list/c bytes? string?)))
 (provide
  bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts placed-chart? placed-chart-id workbook? workbook-names
  (contract-out
@@ -32,6 +33,13 @@
   [sheet-cell-decimals (-> sheet? index/c index/c index/c)]   ; how many a number shows, 0 for all else
   [sheet-cell-comments (-> sheet? index/c index/c (listof string?))]       ; what is said at a cell, each with who says it
   [comment-said (-> sheet? index/c index/c string? non-empty-string? change/c)]    ; at a cell, by whom: a new comment, or an answer to the one there; as of now
+  ;; what the file allows in a cell: whether it has a list to choose from; what the file says there, or #f; and after a change of cells, what it answers to
+  ;; what it lets pass but does not like
+  [sheet-cell-list? (-> sheet? index/c index/c boolean?)]
+  [sheet-cell-prompt (-> sheet? index/c index/c (or/c #f string?))]
+  [sheet-change-answer (-> sheet? change/c (or/c #f string?))]
+  [allowed-value-type any/c]                                  ; of the list of the chosen cell, for a command's argument
+  [allowed-value-typed (-> allowed-value? string?)]           ; what is typed for it
   [sheet-comment-after (-> sheet? (or/c #f (cons/c index/c index/c)) (or/c #f (cons/c index/c index/c)))]      ; the next cell with a comment, and from the last one the first
   [sheet-comment-count (-> sheet? index/c)]                   ; of cells that have some
   [sheet-cell-bold? (-> sheet? index/c index/c boolean?)]
@@ -41,6 +49,11 @@
   [selection-html (-> selected-cells? string?)]
   [selection-in (-> any/c any/c)]                             ; the one of these that a command's context-subject has, or #f
   [sheet->csv-bytes (-> sheet? bytes?)]                       ; the cells that show, for a new file
+  ;; To another kind of file: (list its-bytes what-to-say), the second in words for the person or ""; or a string that says why not. They take their time.
+  [csv->excel (-> rope? (or/c #f sheet?) string? converted/c)]        ; given a sheet with the kinds of its columns, and a name for the new one
+  [sheets->excel (-> bytes? (listof sheet?) converted/c)]             ; given the file that they are from
+  [sheet->csv (-> (listof sheet?) string? converted/c)]               ; the one with this name, with what is hidden or filtered out
+  [say-what-is-left! (-> string? any)]                                ; in the line of messages, unless there is nothing to say
   [selection-sheet (-> selected-cells? sheet?)]
   [selection-area (-> selected-cells? area?)]
   [selection-active (-> selected-cells? (cons/c index/c index/c))]     ; the cell that has the ring
@@ -233,6 +246,28 @@
   (if m (string-length (cadr m)) 0))
 (define (sheet-cell-comments s r c)
   (for/list ([its (in-list (comments-at s r c))]) (string-append "Comment" (if (string=? (comment-author its) "") "" (string-append " by " (comment-author its))) ": " (comment-text its))))
+;; Kernel's own, since a list may be worked out from many cells.
+(define (of-rulebook s get r c [none #f]) (if (sheet-rulebook s) ((get (sheet-rulebook s)) (row-number s r) (column-number s c)) none))
+(define (sheet-cell-list? s r c) (of-rulebook s rulebook-lists? r c))
+(define (sheet-cell-prompt s r c) (of-rulebook s rulebook-prompt r c))
+(define sheet-change-answer
+  (kernels-own (lambda (s change)
+                 (and (sheet-rulebook s) (eq? (car change) 'cells) (= (length (cadr change)) 1)
+                      ((rulebook-broken (sheet-rulebook s)) (first (first (cadr change))) (second (first (cadr change))))))))
+(struct allowed-value (shown typed)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title a) (allowed-value-shown a))
+   (define (present-text a) (allowed-value-shown a))])
+(define allowed-values
+  (kernels-own (lambda (ctx)
+                 (define chosen (selection-in (context-subject ctx)))
+                 (define at (and chosen (selected-cells-active chosen)))
+                 (if at (for/list ([v (in-list (of-rulebook (selected-cells-sheet chosen) rulebook-choices (car at) (cdr at) '()))]) (apply allowed-value v)) '()))))
+(define-presentation-type allowed-value
+  #:contract allowed-value? #:noun "value" #:examples (list (allowed-value "Tea" "Tea"))
+  #:candidates (lambda (ctx) (allowed-values ctx))
+  #:doc "One of the values that an Excel file allows in the chosen cell.")
 (define (comment-said s r c author words)
   (define d (seconds->date (current-seconds) #f))
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
@@ -265,7 +300,43 @@
                  (define a (selected-cells-area x))
                  (range-html (selected-cells-sheet x) (area-top a) (area-left a) (area-bottom a) (area-right a)))))
 ;; With the mark that tells Excel that it is UTF-8.
-(define sheet->csv-bytes (kernels-own (lambda (s) (string->bytes/utf-8 (string-append "\uFEFF" (sheet->csv s))))))
+(define (csv-bytes s) (string->bytes/utf-8 (string-append "\uFEFF" (csv:sheet->csv s))))
+(define sheet->csv-bytes (kernels-own csv-bytes))
+(define (new-file sheets) (let-values ([(file words) (new-workbook sheets)]) (list file words)))
+(define csv->excel
+  (kernels-own (lambda (text about name)
+                 (define read (or (csv-sheet-now text) (read-csv-sheet text)))
+                 (if (string? read)
+                     read
+                     (elsewhere 'csv->excel
+                                (lambda ()
+                                  (define-values (typed words) (with-typed-columns (struct-copy sheet read [name name] [kinds (if about (sheet-kinds about) (hasheqv))])))
+                                  (define made (new-file (list typed)))
+                                  (list (first made) (string-join (filter non-empty-string? (list (second made) words)) " "))))))))
+;; An .xls that is one of today's files under the old name is the copy itself.
+(define sheets->excel
+  (kernels-own (lambda (bytes sheets)
+                 (elsewhere 'sheets->excel
+                            (lambda () (if (with-handlers ([exn:fail? (lambda (_e) #f)]) (open-workbook bytes)) (list bytes "") (new-file sheets)))))))
+(define sheet->csv
+  (kernels-own (lambda (sheets name)
+                 (define s (findf (lambda (s) (string=? (sheet-name s) name)) sheets))
+                 (if s (elsewhere 'sheet->csv (lambda () (list (csv-bytes (or (sheet-whole s) s)) (not-in-csv s (sub1 (length sheets)))))) "This sheet is no longer there."))))
+(define (not-in-csv s others)
+  (define all (or (sheet-whole s) s))
+  (define-values (formulas unknown)
+    (for*/fold ([formulas 0] [unknown 0]) ([l (in-vector (sheet-lines all))] [c (in-vector (line-cells l))])
+      (values (if (cell-formula c) (add1 formulas) formulas) (if (eq? (cell-value c) '?) (add1 unknown) unknown))))
+  (define (some n noun) (and (positive? n) (counted n noun)))
+  (define left-out
+    (filter values (list "how the cells look" (some formulas "formula") (some (length (sheet-charts s)) "chart") (some (length (sheet-comments s)) "comment")
+                         (case others [(0) #f] [(1) "the other sheet"] [else (format "the ~a other sheets" others)]))))
+  (string-append "The CSV file has the values of this sheet, as they are shown. It does not have " (string-join left-out ", " #:before-last " or ") "."
+                 (if (positive? unknown) (format " ~a ? for a formula that Rackmac cannot work out." (if (= unknown 1) "1 cell has" (format "~a cells have" unknown))) "")
+                 (if (sheet-whole s) (if (= (sheet-rows all) (sheet-rows s)) (if (= (sheet-columns all) (sheet-columns s)) "" " Its hidden columns are in it.") " Its hidden rows are in it.") "")))
+;; After the message of what it is about, such as a file that opens.
+(define (say-what-is-left! words)
+  (unless (string=? words "") (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
 (define selection-sheet selected-cells-sheet)
 (define selection-area selected-cells-area)
 (define selection-active selected-cells-active)
