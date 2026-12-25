@@ -113,8 +113,17 @@
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path) (or (kind-that-names path) text-kind))
 (define (kind-that-names path)
-  (define e (findf (lambda (e) (names? (document-kind-files (entry-value e)) path)) (registry-entries 'document-kind)))
-  (and e (entry-value e)))
+  (define found (kinds-found-now))
+  (hash-ref! found path (lambda () (let ([e (findf (lambda (e) (names? (document-kind-files (entry-value e)) path)) (registry-entries 'document-kind))]) (and e (entry-value e))))))
+;; Every pattern of every kind is held against a name, and the menus ask after each key: so it is kept, for as long as the registry is the same.
+(define kinds-found (cons #f #f))        ; (cons generation (path -> kind or #f))
+(define (kinds-found-now)
+  (define generation (registry-generation (current-registry)))
+  (define kept kinds-found)
+  (cond [(eqv? (car kept) generation) (cdr kept)]
+        [else (define new (make-weak-hash))
+              (set! kinds-found (cons generation new))
+              new]))
 (define (names? files path)
   (define-values (_directory file _dir?) (split-path path))
   (define name (string-foldcase (path->string file)))

@@ -31,6 +31,7 @@
   [toolbar-view (-> #:document-action (-> symbol? procedure?) any/c)]
   [context-menu-for (-> view-id? list?)]
   [value-menu (->* ((listof presented?)) (#:more (listof list?) #:standard (listof symbol?)) list?)]
+  [commands-apply (-> context? (-> command? boolean?))]
   [actions-to-find (-> element? list?)]))   ; Rally's editing commands, and showing each panel, for Find a Command
 
 ;; Only a command by name can be another's. The rest is the window's own, under its own titles.
@@ -159,21 +160,29 @@
 
 ;; ---- as Rally's actions -----------------------------------------------------------------------------
 
-(define (applies? w view name subject)
-  (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject subject))
-  (define found (resolve 'command name (context-scope ctx)))
-  ;; a condition that fails has been reported by the kernel; its command stays dimmed
-  (and found
-       (with-handlers ([exn:fail? (lambda (_) #f)]) ((command-applies (entry-value found)) ctx))
-       #t))
+;; Tells of a command whether it applies there. Commands with the same condition are asked once.
+(define (commands-apply ctx)
+  (define answers (make-hash))     ; condition -> boolean
+  (lambda (c)
+    ;; a condition that fails has been reported by the kernel; its command does not apply
+    (hash-ref! answers (command-condition c) (lambda () (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t))))))
+;; A signal of which commands apply, by name, as things are now: for all the items of one menu bar, toolbar or menu, so that a key asks each question once.
+(define (applying-now #:target [target front-view] #:subject [subject subject-signal])
+  (signal-map #:equal? eq?
+              (lambda (w s)
+                (define view (target))
+                (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'menu #:subject s))
+                (define applies? (commands-apply ctx))
+                (lambda (name) (let ([found (resolve 'command name (context-scope ctx))]) (and found (applies? (entry-value found))))))
+              workspace-signal subject))
 
 (define (front-view) (active-view (signal-peek workspace-signal)))
-;; target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
-(define (command-action command source #:icon [icon #f] #:target [target front-view] #:subject [subject subject-signal])
+;; now: as applying-now gives it, for the same target and subject. target: which view it runs in, asked when it runs. subject: a signal of what it acts on there.
+(define (command-action command source now #:icon [icon #f] #:target [target front-view] #:subject [subject subject-signal])
   (define name (shown-name command))
   (action name (shown-title command)
           #:keys (map chord->shortcut (shown-chords command))
-          #:enabled? (signal-map (lambda (w s) (applies? w (target) name s)) workspace-signal subject)
+          #:enabled? (signal-map (lambda (applies?) (applies? name)) now)
           ;; the standard editing commands of those names, which a focused field takes first
           #:edit (and (memq name '(undo redo)) name)
           #:icon icon
@@ -210,14 +219,14 @@
   (parts->text (map presented-value (filter-not inside-another? chosen))))
 
 ;; What a menu or the toolbar shows for a thing.
-(define (drawn thing source #:target [target front-view] #:subject [subject subject-signal])
-  (cond [(shown? thing) (command-action thing source #:target target #:subject subject)]
+(define (drawn thing source now #:target [target front-view] #:subject [subject subject-signal])
+  (cond [(shown? thing) (command-action thing source now #:target target #:subject subject)]
         [(shown-panel? thing) (panel-action thing source)]
         [(standard? thing) (standard-action thing #:subject subject)]
         [(button? thing)
          (define what (button-what thing))
          (if (shown? what)
-             (command-action what source #:icon (button-icon thing))
+             (command-action what source now #:icon (button-icon thing))
              (action (action-id what) (action-title what) #:enabled? (action-enabled? what) #:icon (button-icon thing) #:run what))]
         [else thing]))
 
@@ -237,12 +246,12 @@
 (define (install-menus! #:documents documents #:always [always '()])
   (define now (following (lambda (chain) (menu-plan chain documents)) active-view))
   (define (show! p)
-    (define things (plan-things p))
+    (define-values (things applies) (values (plan-things p) (applying-now)))
     (define sections ((hash-ref (service-ref 'menus (front-chain)) 'menu-bar) (plan-menus p) (plan-offers p)))
     (set-menu-bar!
      (apply menu-bar
             (append (for/list ([s (in-list sections)])
-                      (bar-menu (menu-section-title s) (as-entries (menu-section-entries s) things (lambda (t) (drawn t 'menu)))))
+                      (bar-menu (menu-section-title s) (as-entries (menu-section-entries s) things (lambda (t) (drawn t 'menu applies)))))
                     always))))
   (stop-menus)
   (show! (signal-peek now))
@@ -254,13 +263,16 @@
   (signal-view (following (lambda (chain) (toolbar-plan chain document-action)) active-view)
                (lambda (p)
                  (define arrangement ((service-ref 'toolbar (front-chain)) (plan-offers p)))
-                 (toolbar (as-entries arrangement (plan-things p) (lambda (t) (drawn t 'toolbar))) #:name "Main"))))
+                 (define applies (applying-now))
+                 (toolbar (as-entries arrangement (plan-things p) (lambda (t) (drawn t 'toolbar applies))) #:name "Main"))))
 
 ;; What a right click in a view offers, asked at the click: the items of the menu 'context where the view is.
 (define (context-menu-for view)
   (define chain (chain-at (signal-peek workspace-signal) view))
   (define items (filter (lambda (e) (eq? (menu-item-menu (entry-value e)) 'context)) (applying 'menu-item chain)))
-  (context-entries chain (menu-offers items '() chain (bound-chords chain)) (lambda (t) (drawn t 'context-menu #:target (lambda () view)))))
+  (define (target) view)
+  (define applies (applying-now #:target target))
+  (context-entries chain (menu-offers items '() chain (bound-chords chain)) (lambda (t) (drawn t 'context-menu applies #:target target))))
 (define (context-entries chain found draw)
   (define p (make-plan '() found #f))
   (as-entries ((hash-ref (service-ref 'menus chain) 'context-menu) (plan-offers p)) (plan-things p) draw))
@@ -278,7 +290,9 @@
             (standard-groups standard)
             more))
   (define found (for*/list ([(group n) (in-indexed groups)] [(thing place) (in-indexed group)]) (list 'context n place thing)))
-  (context-entries chain found (lambda (t) (drawn t 'context-menu #:subject (signal acts-on)))))
+  (define subject (signal acts-on))
+  (define applies (applying-now #:subject subject))
+  (context-entries chain found (lambda (t) (drawn t 'context-menu applies #:subject subject))))
 
 ;; What can be done now that no command of the registry is. An editing command goes to what has the keyboard, once that has it again.
 (define (actions-to-find in-window)

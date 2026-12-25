@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
-(provide add-commands! add-command! commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
+(provide add-commands! add-command! for-documents commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
 (define (add-commands! here)
@@ -18,11 +18,16 @@
   (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
   (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
 
-;; applies?: whether it is of any use in this document.
-(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format] #:applies [applies? (lambda (_document) #t)])
-  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies (lambda (ctx) (and (context-selection ctx) (applies? (context-value ctx)) #t))) #:scope here)
+;; applies?: whether it is of any use, of a context. The menus ask after each key, and commands with the same procedure once: so it is made once with for-documents, and not for
+;; each command.
+(define (add-command! here name title help run keys group order #:arguments [arguments '()] #:menu [menu 'word-format] #:applies [applies? in-text?])
+  (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies applies?) #:scope here)
   (register! 'menu-item name (menu-item name menu group order) #:scope here)
   (when keys (register! 'key-binding (key-chord keys) (invocation-template name '()) #:scope here)))
+
+;; Where there is a caret, and in documents that are so.
+(define ((for-documents so?) ctx) (and (context-selection ctx) (so? (context-value ctx)) #t))
+(define in-text? (for-documents (lambda (_document) #t)))
 
 ;; What the person is called at comments and tracked changes, and with the time of now.
 (define (author ctx) (let ([name (string-trim (context-setting ctx 'author.name))]) (if (string=? name "") "Author" (string->immutable-string name))))

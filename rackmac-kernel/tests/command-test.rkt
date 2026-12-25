@@ -118,6 +118,12 @@
   (define found (map command-name (commands-for (context-on ref) (list (present-root (current-workspace) ref)))))
   (check-equal? found '(rename)))
 
+(test-case "commands with the same procedure have the same condition"
+  (define (one applies) (make-command 'one void #:title "One" #:help "One." #:applies applies))
+  (define shared (lambda (_ctx) #t))
+  (check-equal? (command-condition (one shared)) (command-condition (one shared)))
+  (check-not-equal? (command-condition (one shared)) (command-condition (one (lambda (_ctx) #f)))))
+
 (test-case "a command may be another in another scope, and applies where its condition holds"
   (define ref (open! ""))
   (define (hello scope word)
