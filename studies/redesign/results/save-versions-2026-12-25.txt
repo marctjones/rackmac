@@ -3,102 +3,107 @@ version history (#847), after keeps a version at each Save. Median and slowest o
 
 --- before-1
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (9.95 14.96)
-  Save, after something was typed      (9.48 15.37)
-  saved as before                      (7.99 9.91)
-  written whole and flushed            (8.01 10.98)
+  Save, with all it does               (11.14 19.04)
+  Save, after something was typed      (11.42 16.67)
+  saved as before                      (11.96 19.04)
+  written whole and flushed            (11.89 19.98)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (10.08 16.95)
-  Save, after something was typed      (10.37 13.64)
-  saved as before                      (8.02 9.9)
-  written whole and flushed            (8.0 9.9)
+  Save, with all it does               (12.03 22.13)
+  Save, after something was typed      (8.92 19.6)
+  saved as before                      (8.0 10.94)
+  written whole and flushed            (8.01 9.96)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (9.98 15.22)
-  Save, after something was typed      (57.48 66.72)
-  saved as before                      (7.99 9.92)
-  written whole and flushed            (8.0 19.04)
+  Save, with all it does               (8.99 10.18)
+  Save, after something was typed      (48.65 56.51)
+  saved as before                      (6.25 8.61)
+  written whole and flushed            (6.06 8.06)
 
 --- before-2
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (20.48 34.85)
-  Save, after something was typed      (14.22 24.0)
-  saved as before                      (11.01 22.96)
-  written whole and flushed            (8.78 15.04)
+  Save, with all it does               (8.93 9.92)
+  Save, after something was typed      (8.72 15.37)
+  saved as before                      (8.01 11.89)
+  written whole and flushed            (7.99 10.92)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (11.27 23.97)
-  Save, after something was typed      (13.31 19.31)
-  saved as before                      (8.07 15.99)
-  written whole and flushed            (10.92 18.06)
+  Save, with all it does               (9.14 12.62)
+  Save, after something was typed      (9.56 16.45)
+  saved as before                      (8.0 9.95)
+  written whole and flushed            (8.01 9.89)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (10.08 21.94)
-  Save, after something was typed      (70.17 89.67)
-  saved as before                      (8.26 10.75)
-  written whole and flushed            (8.0 9.04)
+  Save, with all it does               (9.06 10.9)
+  Save, after something was typed      (33.97 49.77)
+  saved as before                      (8.03 9.93)
+  written whole and flushed            (7.99 9.09)
 
 --- before-3
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (10.03 15.06)
-  Save, after something was typed      (10.48 19.12)
-  saved as before                      (8.13 23.01)
-  written whole and flushed            (16.05 27.98)
+  Save, with all it does               (9.01 18.27)
+  Save, after something was typed      (8.69 17.79)
+  saved as before                      (7.99 8.98)
+  written whole and flushed            (8.01 9.97)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (19.95 33.85)
-  Save, after something was typed      (16.43 28.1)
-  saved as before                      (12.05 22.22)
-  written whole and flushed            (12.07 20.09)
+  Save, with all it does               (9.03 11.04)
+  Save, after something was typed      (8.76 15.5)
+  saved as before                      (7.99 10.02)
+  written whole and flushed            (8.06 12.4)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (13.84 24.01)
-  Save, after something was typed      (64.16 76.21)
-  saved as before                      (13.03 18.08)
-  written whole and flushed            (12.99 17.02)
+  Save, with all it does               (8.98 15.88)
+  Save, after something was typed      (32.2 53.13)
+  saved as before                      (8.0 9.18)
+  written whole and flushed            (8.01 9.03)
 
 --- after-1
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (11.02 15.95)
-  Save, after something was typed      (11.15 22.84)
-  saved as before                      (8.06 15.61)
-  written whole and flushed            (8.04 9.12)
+  Save, with all it does               (9.22 19.95)
+  Save, after something was typed      (9.27 15.47)
+  saved as before                      (8.02 23.21)
+  written whole and flushed            (8.02 15.9)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (12.0 13.94)
-  Save, after something was typed      (11.15 13.86)
-  saved as before                      (8.02 9.61)
-  written whole and flushed            (7.99 9.98)
+  Save, with all it does               (10.0 11.96)
+  Save, after something was typed      (9.76 16.65)
+  saved as before                      (7.98 9.0)
+  written whole and flushed            (8.01 13.98)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (10.8 12.1)
-  Save, after something was typed      (69.76 83.04)
-  saved as before                      (8.12 12.14)
-  written whole and flushed            (8.18 12.01)
+  Save, with all it does               (9.01 9.99)
+  Save, after something was typed      (35.43 41.53)
+  saved as before                      (8.0 9.0)
+  written whole and flushed            (8.0 8.72)
 
 --- after-2
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (11.12 20.82)
-  Save, after something was typed      (11.0 19.3)
-  saved as before                      (10.93 16.08)
-  written whole and flushed            (8.91 15.94)
+  Save, with all it does               (9.07 18.58)
+  Save, after something was typed      (10.17 13.02)
+  saved as before                      (8.08 13.09)
+  written whole and flushed            (8.14 10.24)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (13.0 25.97)
-  Save, after something was typed      (11.78 18.98)
-  saved as before                      (8.01 11.37)
-  written whole and flushed            (8.0 9.0)
+  Save, with all it does               (10.9 14.04)
+  Save, after something was typed      (9.96 15.68)
+  saved as before                      (8.04 12.01)
+  written whole and flushed            (8.04 11.02)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (10.13 14.14)
-  Save, after something was typed      (58.44 67.6)
-  saved as before                      (8.03 11.84)
-  written whole and flushed            (8.01 9.97)
+  Save, with all it does               (9.1 12.8)
+  Save, after something was typed      (37.41 96.29)
+  saved as before                      (8.02 10.0)
+  written whole and flushed            (8.0 10.0)
 
 --- after-3
 a note.md, 6400 bytes: median and slowest of 41, ms
-  Save, with all it does               (12.89 18.0)
-  Save, after something was typed      (11.19 19.4)
-  saved as before                      (8.07 20.95)
-  written whole and flushed            (8.13 15.94)
+  Save, with all it does               (9.02 11.35)
+  Save, after something was typed      (9.29 13.02)
+  saved as before                      (7.98 8.18)
+  written whole and flushed            (8.0 9.39)
 200 pages.md, 641000 bytes: median and slowest of 41, ms
-  Save, with all it does               (12.94 37.02)
-  Save, after something was typed      (12.05 22.02)
-  saved as before                      (10.9 19.01)
-  written whole and flushed            (10.94 16.97)
+  Save, with all it does               (10.01 12.82)
+  Save, after something was typed      (10.11 15.98)
+  saved as before                      (8.01 9.89)
+  written whole and flushed            (8.0 12.0)
 20 pages.docx, 4760 bytes: median and slowest of 41, ms
-  Save, with all it does               (14.91 23.1)
-  Save, after something was typed      (56.12 106.85)
-  saved as before                      (8.49 15.99)
-  written whole and flushed            (8.98 16.7)
+  Save, with all it does               (9.04 11.05)
+  Save, after something was typed      (37.42 47.59)
+  saved as before                      (8.0 9.54)
+  written whole and flushed            (8.02 11.51)
+
+Save also reads the file that it writes over. That alone, of 11:
+5 MB read: median 1.40185546875 slowest 4.708984375 ms
+20 MB read: median 5.1689453125 slowest 10.301025390625 ms
+50 MB read: median 14.2470703125 slowest 21.806884765625 ms
