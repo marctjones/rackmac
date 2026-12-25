@@ -1,22 +1,25 @@
 #lang rackmac/part
 ;; What a person does to the look of a Word document: bold, italic, underline and strikethrough on letters, and alignment on paragraphs.
 (require racket/list racket/string rackmac/docx rackmac/documents rackmac/shell rackmac/text "tracked.rkt" "typing.rkt")
-(provide add-commands! add-command! for-documents commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
+(provide add-commands! add-letter-commands! add-command! for-documents commit! commit-structure! commit-always! author stamp chosen-words words-in ends-in breaks-of)
 
 ;; The window has a Format menu and commands of these names for notes, so these have names of their own.
-(define (add-commands! here)
+(define (add-letter-commands! here)
   (define (add! name title help run #:keys [keys #f] group order) (add-command! here name title help run keys group order))
   (register! 'menu 'word-format (menu-title "F&ormat" 25) #:scope here)
   (add! 'word-bold "&Bold" "Makes the selected words bold, or no longer bold." (toggle 'bold "Bold") #:keys "Mod+B" 10 10)
   (add! 'word-italic "&Italic" "Makes the selected words italic, or no longer italic." (toggle 'italic "Italic") #:keys "Mod+I" 10 20)
   (add! 'word-underline "&Underline" "Underlines the selected words, or no longer." (toggle 'underline "Underline") #:keys "Mod+U" 10 30)
   (add! 'word-strikethrough "&Strikethrough" "Strikes the selected words through, or no longer." (toggle 'strike "Strikethrough") 10 40)
+  (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
+  (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
+(define (add-commands! here)
+  (define (add! name title help run group order) (add-command! here name title help run #f group order))
+  (add-letter-commands! here)
   (add! 'word-align-left "Align &Left" "Lines the selected paragraphs up at the left." (align #f "Align Left") 20 10)
   (add! 'word-align-center "&Center" "Puts the selected paragraphs in the middle." (align 'center "Center") 20 20)
   (add! 'word-align-right "Align &Right" "Lines the selected paragraphs up at the right." (align 'end "Align Right") 20 30)
-  (add! 'word-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") 20 40)
-  (register! 'toolbar-item 'word-bold (toolbar-item 'word-bold 'text-bold 30 10) #:scope here)
-  (register! 'toolbar-item 'word-italic (toolbar-item 'word-italic 'text-italic 30 20) #:scope here))
+  (add! 'word-justify "&Justify" "Lines the selected paragraphs up at both sides." (align 'justify "Justify") 20 40))
 
 ;; applies?: whether it is of any use, of a context. The menus ask after each key, and commands with the same procedure once: so it is made once with for-documents, and not for
 ;; each command.
@@ -100,12 +103,12 @@
          (values (let back ([i from]) (if (letter? (sub1 i)) (back (sub1 i)) i)) (let on ([i from]) (if (letter? i) (on (add1 i)) i)))]
         [else (values from from)]))
 
-;; The words of from..to in paragraphs that can be changed, without their breaks, as (from . to).
+;; The words of from..to in paragraphs that can be changed, and whose letters can have a look, without their breaks, as (from . to).
 (define (words-in document from to)
   (let loop ([at from] [found '()])
     (define end (and (< at to) (paragraph-end document at)))
     (cond [(not end) (reverse found)]
-          [(and (changeable? document end) (< at (min end to))) (loop (add1 end) (cons (cons at (min end to)) found))]
+          [(and (changeable? document end) (< at (min end to)) (not (hash-ref (property-set-at (document-properties document) end) 'word-plain #f))) (loop (add1 end) (cons (cons at (min end to)) found))]
           [else (loop (add1 end) found)])))
 
 (define (all-of? document key from to)

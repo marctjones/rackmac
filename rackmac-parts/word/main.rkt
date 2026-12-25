@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Word documents (docs/WORD-EDITOR.md), and OpenDocument texts. A .docx opens as a formatted text and is edited as one. What is saved is the file it came from,
-;; with the paragraphs that were changed.
-(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
+;; with the paragraphs that were changed. So is a Docling document (docling.rkt), with those of these commands that its file has a place for.
+(require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "change-commands.rkt" "comment-commands.rkt" "compare-commands.rkt" "docling.rkt" "file.rkt" "format.rkt" "layout-commands.rkt" "link-commands.rkt" "look.rkt" "paragraphs.rkt" "reference-commands.rkt" "table-commands.rkt" "to-read.rkt" "typing.rkt")
 (provide start)
 
 (define (start _grants)
@@ -40,6 +40,7 @@
   (register! 'derived 'word-notes (derived notes 40) #:scope here #:doc "The comments, notes and tracked changes of a Word document.")
   (register! 'text-notes 'word (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here)
   (register! 'text-links 'word link-in #:scope here)
+  (add-docling!)
   (add-texts-to-read!))
 
 (define (its name record) (hash-ref (document-record-derived record) name #f))

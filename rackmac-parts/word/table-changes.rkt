@@ -58,7 +58,9 @@
 (define (cell-like said name)
   (define-values (cell) (hash-set (copied said) 'ends 'cell))
   (define with-shape (for/fold ([h cell]) ([k (in-list '(column-span fill))] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))
-  (if (hash-ref said 'word-paragraph #f) (hash-set with-shape 'word-paragraph name) with-shape))
+  ;; a new cell of a Docling document has only its words, also beside one whose letters have a look
+  (define with-kind (if (hash-ref said 'word-one-piece #f) (hash-set with-shape 'word-plain #t) with-shape))
+  (if (hash-ref said 'word-paragraph #f) (hash-set with-kind 'word-paragraph name) with-kind))
 ;; A new row's cell is in a column that can be a tracked change itself, and is as the others of that one.
 (define (cell-of-row said name)
   (for/fold ([h (cell-like said name)]) ([k (in-list cell-changes)] #:when (hash-has-key? said k)) (hash-set h k (hash-ref said k))))

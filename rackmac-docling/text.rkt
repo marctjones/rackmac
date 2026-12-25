@@ -35,6 +35,13 @@
 ;; Letters that a text here cannot have, each as another one: so that a place in what is shown is that place in the file's words.
 (define (no-line-breaks s) (regexp-replace* #px"[\u0001-\u0008\u000B-\u001F\uFFFC\uFFFE\uFFFF]|\u0000" s " "))
 
+;; What is said of a place never changes, so its strings do not either.
+(define (settled v)
+  (cond [(pair? v) (cons (settled (car v)) (settled (cdr v)))]
+        [(string? v) (string->immutable-string v)]
+        [(bytes? v) (bytes->immutable-bytes v)]
+        [else v]))
+
 (define (document->text root)
   (define items (index root))
   (define older? (older-runs? root))
@@ -43,7 +50,7 @@
   (define at 0)
   (define settings '())
   (define (write! s) (write-string s out) (set! at (+ at (string-length s))))
-  (define (say! from to key value) (when (and value (< from to)) (set! settings (cons (list from to key value) settings))))
+  (define (say! from to key value) (when (and value (< from to)) (set! settings (cons (list from to (settled key) (settled value)) settings))))
   (define seen (make-hash))
   (define comments (comments-in items))
 

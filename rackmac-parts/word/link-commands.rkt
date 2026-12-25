@@ -3,13 +3,11 @@
 (require racket/list rackmac/docx rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-link-commands!)
 
-(define (add-link-commands! here)
-  (add-command! here 'word-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." put-link! "Mod+K" 60 10
+;; look: what else is said of the words of a link. In a Word document it is formatting that a program gives them.
+(define (add-link-commands! here #:look [look '((underline . #t) (word-color . "#0563c1"))])
+  (add-command! here 'word-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." (put-link! look) "Mod+K" 60 10
                 #:arguments (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default address-here)))
-  (add-command! here 'word-remove-link "Remo&ve Link" "Makes the link here ordinary words again." remove-links! #f 60 20))
-
-;; Word's own look of a link.
-(define look '((underline . #t) (word-color . "#0563c1")))
+  (add-command! here 'word-remove-link "Remo&ve Link" "Makes the link here ordinary words again." (remove-links! (map car look)) #f 60 20))
 
 ;; The links that the selection has something of or the caret is at, as (list from to address).
 (define (links-at document selection)
@@ -22,7 +20,7 @@
   (define links (links-at (context-value ctx) (context-selection ctx)))
   (and (pair? links) (third (first links))))
 
-(define (put-link! ctx typed)
+(define ((put-link! look) ctx typed)
   (define document (context-value ctx))
   (define address (typed-address typed))
   (define links (links-at document (context-selection ctx)))
@@ -35,13 +33,13 @@
   (define settings (for*/list ([s (in-list places)] [p (in-list (cons (cons 'link address) look))]) (list (car s) (cdr s) (car p) (cdr p))))
   (if (tracking? document) (put-again! ctx "Link" places settings '()) (commit! ctx "Link" settings '())))
 
-(define (remove-links! ctx)
+(define ((remove-links! others) ctx)
   (define document (context-value ctx))
   (define links (links-at document (context-selection ctx)))
   (when (null? links) (error "There is no link here."))
   (define places (append* (for/list ([l (in-list links)]) (words-in document (first l) (second l)))))
   (when (or (null? places) (for/or ([s (in-list places)]) (fixed? document (car s) (cdr s)))) (error "That part of the document cannot be changed here."))
-  (define removals (for*/list ([s (in-list places)] [key (in-list '(link underline word-color))]) (list (car s) (cdr s) key)))
+  (define removals (for*/list ([s (in-list places)] [key (in-list (cons 'link others))]) (list (car s) (cdr s) key)))
   (if (tracking? document) (put-again! ctx "Remove Link" places '() removals) (commit! ctx "Remove Link" '() removals)))
 
 ;; A link is no formatting, and Word's file has no change of one. So while changes are tracked the words are deleted and stand after that once more, with

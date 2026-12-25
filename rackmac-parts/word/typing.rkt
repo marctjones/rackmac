@@ -153,8 +153,10 @@
   (define level (hash-ref of-paragraph 'word-outline #f))
   (define of-letters
     (let ([h (for/hash ([k (in-list letters)] #:when (hash-ref beside k #f)) (values k (hash-ref beside k)))]) (if level (hash-set h 'heading level) h)))
+  ;; one that is a single piece in its file, as a caption is in a Docling document, gets another line and not a paragraph after it
   (define of-break
-    (hash-set (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v)) 'word-paragraph 'new))
+    (let ([said (for/hash ([(k v) (in-hash of-paragraph)] #:unless (or (memq k of-its-own) (pair? k))) (values k v))])
+      (if (hash-ref of-paragraph 'word-one-piece #f) (hash-set said 'word-break 'line) (hash-set said 'word-paragraph 'new))))
   (define of-this-break
     (if (memq (hash-ref of-paragraph 'ends #f) '(cell cell-paragraph)) (hash-set of-break 'ends 'cell-paragraph) of-break))
   ;; Of letters only a link, the file and the tracking go on by themselves: what is said of the breaks at both sides is not the letters'.

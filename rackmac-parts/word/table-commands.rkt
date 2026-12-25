@@ -3,7 +3,8 @@
 (require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "table-changes.rkt" "tracked.rkt" "typing.rkt")
 (provide add-table-commands!)
 
-(define (add-table-commands! here)
+;; new?: whether there is a command for a new table.
+(define (add-table-commands! here #:new? [new? #t])
   (register! 'menu 'word-table (menu-title "T&able" 28) #:scope here)
   ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too
   (define (add! name title help label change tracked group order)
@@ -14,9 +15,10 @@
                     (commit-structure! ctx label
                       (if (tracking? document) (tracked document selection (stamp ctx)) (change document selection))))
                   #f group order #:menu 'word-table))
-  (add-command! here 'word-insert-table "Insert &Table\u2026" "Puts a new, empty table by the paragraph that the caret is in." insert-table! #f 10 10 #:menu 'word-table
-                #:arguments (list (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_ctx) 3))
-                                  (make-argument 'rows number-type #:prompt "Number of rows" #:default (lambda (_ctx) 3))))
+  (when new?
+    (add-command! here 'word-insert-table "Insert &Table\u2026" "Puts a new, empty table by the paragraph that the caret is in." insert-table! #f 10 10 #:menu 'word-table
+                  #:arguments (list (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_ctx) 3))
+                                    (make-argument 'rows number-type #:prompt "Number of rows" #:default (lambda (_ctx) 3)))))
   (add! 'word-row-above "Insert Row &Above" "Puts an empty row above this one." "Insert Row" (lambda (d s) (row-inserted d s #f)) (lambda (d s state) (row-inserted d s #f state)) 20 10)
   (add! 'word-row-below "Insert Row &Below" "Puts an empty row below this one." "Insert Row" (lambda (d s) (row-inserted d s #t)) (lambda (d s state) (row-inserted d s #t state)) 20 20)
   (add! 'word-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" (lambda (d s) (column-inserted d s #f)) (lambda (d s state) (column-inserted d s #f state)) 20 30)
