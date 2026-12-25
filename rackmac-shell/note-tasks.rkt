@@ -126,7 +126,7 @@
   (define l (outline-item-item item))
   (define (days name) (let ([day (item-line-field-value l name)]) (and day (date-diff now day))))
   (define due (item-line-field-value l 'due))
-  (define warn (item-line-field-value l 'warn))
+  (define warn (let ([w (item-line-field-value l 'warn)]) (and w (positive? (duration-days w)) w)))    ; hours and minutes are for a reminder
   (open-task (item-line-title-text l) (stem-of (note-text-path n)) (and due (day-in-words due now)) (days 'due) (and warn (duration-days warn)) (days 'start)
              (item-line-field-value l 'priority) (item-line-kind l (outline-item-workflow item)) (waits (note-text-path n) item)))
 

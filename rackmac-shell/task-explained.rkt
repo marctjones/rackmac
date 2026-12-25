@@ -23,6 +23,9 @@
       [(due start on done created) (format "~a (~a)" (day-in-words v now) v)]
       [(warn estimate every after) (string-trim (regexp-replace #px"^\\s*\\S+\\s+" (field-raw f) ""))]
       [else (string-trim (field-raw f))]))
+  (define (name-of-field f)
+    (define v (field-value f))
+    (if (and (eq? 'warn (field-name f)) (zero? (duration-days v))) "Reminds before its time" (hash-ref names (field-name f) #f)))
   (define own (map value (filter (lambda (f) (memq (field-name f) '(tag person))) (item-line-fields l))))
   (define above (filter (lambda (s) (not (member s own))) (append (map (lambda (s) (string-append "#" s)) (outline-item-tags item)) (map (lambda (s) (string-append "@" s)) (outline-item-people item)))))
   (filter values
@@ -33,7 +36,7 @@
                                    (cond [(equal? wf builtin-workflow) "Rackmac"] [(equal? wf note-workflow) "the top of the note"] [else "a heading above"])
                                    (workflow->string wf)))
                  (and (item-line-mismatch? l wf) (format "The box and ~a do not agree. The box counts." word)))
-           (for/list ([f (in-list (item-line-fields l))]) (format "~a: ~a" (hash-ref names (field-name f)) (value f)))
+           (for/list ([f (in-list (item-line-fields l))]) (format "~a: ~a" (name-of-field f) (value f)))
            (for/list ([p (in-list (if (item-line-braces l) (braces-pairs (item-line-braces l)) '()))]) (format "~a: ~a" (car p) (cdr p)))
            (list (and (pair? above) (format "From above it in the note: ~a" (string-join above " ")))
                  (let ([new (and (memq kind '(open in-progress)) (fixed-task-line l wf now))])

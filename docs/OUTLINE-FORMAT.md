@@ -223,6 +223,7 @@ The run is the longest run of fields that ends the line and leaves the title one
 | `on 2027-01-08` | a date | the day something happens; also on items that are not tasks (decision 7) |
 | `at 14:00` or `at 14:00-15:30` | a time or a span, 24-hour | the time of day, local to the reader (floating) |
 | `warn 3d`, `warn 1w` | days or weeks | shown in Today that long before `due` |
+| `warn 15m`, `warn 1h30m` | hours and minutes | reminded that long before `at` |
 | `every ...` | a repeat (below) | the task comes back |
 | `done 2027-01-08` | a date | the day it was closed (done or cancelled) |
 | `created 2027-01-02` | a date | the day it was written |
@@ -376,7 +377,9 @@ An estimate counts working time: `d` is 8 hours and `w` is 5 days. A warning cou
 `warn 1w` is 7 days. Each unit appears once, largest first by convention (`1d4h`).
 
 What has an `at` and a day, `on` or else `due`, is reminded of before its time. How long before is a setting of the
-program and not in the file: `warn` takes no minutes in version 1. An event that repeats and is not a task comes back by itself,
+program, unless the line says it: `warn` with hours and minutes, such as `warn 15m`. One `warn` has days and weeks or hours
+and minutes, not both. (Hours and minutes were added on 2026-12-25 and wait for Marc's word; a program that does not know them
+reads the words as part of the title.) An event that repeats and is not a task comes back by itself,
 without a change to its line.
 
 ## 6. Braces: section fields and extension fields

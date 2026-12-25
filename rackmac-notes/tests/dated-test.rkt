@@ -18,6 +18,13 @@
   (check-equal? (told (at "2027-01-11" 9 19) (at "2027-01-11" 9 20)) '(("Stand-up" "2027-01-11")))
   (check-equal? (told (at "2027-01-09" 0 0) (at "2027-01-09" 23 0)) '())
   (check-equal? (told (at "2027-01-10" 23 0) (at "2027-01-10" 23 59) #:lead 600) '(("Stand-up" "2027-01-11"))))
+(test-case "a line's own lead comes before the setting's, also over days"
+  (define own (dated-in "- [ ] Plane due 2027-01-08 at 06:00 warn 30h\n- Gym every monday on 2027-01-04 at 08:00 warn 50h\n- [ ] Tax due 2027-01-08 at 06:00 warn 1w\n"))
+  (define (told from to) (map (lambda (p) (list (dated-title (car p)) (cdr p))) (reminders own #:lead 10 #:from from #:to to)))
+  (check-equal? (map dated-lead own) '(1800 3000 #f))
+  (check-equal? (told (at "2027-01-06" 23 59) (at "2027-01-07" 0 0)) '(("Plane" "2027-01-08")))
+  (check-equal? (told (at "2027-01-09" 5 59) (at "2027-01-09" 6 0)) '(("Gym" "2027-01-11")))
+  (check-equal? (told (at "2027-01-08" 5 49) (at "2027-01-08" 5 50)) '(("Tax" "2027-01-08"))))
 (define (events from to) (calendar-events (calendar-text (map (lambda (d) (calendar-entry d #:note "Week")) all) #:stamp 0) #:from from #:to to #:local (lambda (_) (values 0 0))))
 (test-case "the calendar file has the same days as the notes"
   (check-equal? (map (lambda (e) (list (event-title e) (event-day e))) (events "2027-01-08" "2027-01-12"))

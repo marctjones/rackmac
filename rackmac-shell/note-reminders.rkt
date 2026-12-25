@@ -5,7 +5,7 @@
          (only-in "../rally/rally/main.rkt" action call-soon notification notify! signal-peek)
          (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-markdown/outline.rkt" "../rackmac-notes/calendar.rkt" "../rackmac-notes/dated.rkt"
-         "entries.rkt" "files.rkt" "folders.rkt" "note-calendar.rkt" "note-texts.rkt" "workspace.rkt")
+         "date-words.rkt" "entries.rkt" "files.rkt" "folders.rkt" "note-calendar.rkt" "note-texts.rkt" "workspace.rkt")
 (provide (contract-out
           [start-reminders! (-> void?)]                       ; from now on, looks each minute. Once, for the real program
           ;; Reminds of what came up since it was called last, or since the lead before now at first. seconds: now. done: is called when all are out. For the window's thread.
@@ -15,11 +15,12 @@
  (register! 'setting 'notes.remind
             (make-setting-spec 'notes.remind (or/c 'never 0 5 10 15 30 60) 10 #:doc "How many minutes before its time the person is reminded of what has one in the notes." #:scopes '(everywhere)))
  (register! 'settings-item 'notes.remind
-            (settings-item "Remind me" "Before the time of tasks and events in your notes, such as \u201C- [ ] Call Bob due 2027-01-08 at 14:00\u201D. Only while Rackmac is running." "Notes" 30
+            (settings-item "Remind me" "Before the time of tasks and events in your notes, such as \u201C- [ ] Call Bob due 2027-01-08 at 14:00\u201D. A line can say it for itself, as \u201Cwarn 2h\u201D. Only while Rackmac is running." "Notes" 30
                            '(choice (10 . "10 minutes before") (0 . "At the time") (5 . "5 minutes before") (15 . "15 minutes before") (30 . "30 minutes before") (60 . "1 hour before") (never . "Never")))))
 (define (lead) (setting-ref 'notes.remind (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
 
 (define last-look #f)          ; the minute up to which all were given
+(define a-week (* 7 1440))
 (define longest 60)            ; minutes; after a longer sleep of the computer, what is long over is not told
 
 (define (remind! seconds [done void])
@@ -30,13 +31,18 @@
     [(or (not (exact-integer? before)) (not (any-notes-folder?))) (set! last-look now) (void (done))]
     [else
      ;; a clock that was set back tells nothing twice, and one set far back starts anew
-     (define from (max (- now longest) (if (and last-look (<= last-look (+ now longest))) last-look (- now (max 1 before)))))
+     (define first? (not (and last-look (<= last-look (+ now longest)))))
+     (define from (if first? (- now a-week) (max last-look (- now a-week))))
      (set! last-look (max now from))
      (cond
        [(>= from now) (void (done))]
        [else
+        ;; what is over is not told, but for what went by while the computer slept a while
+        (define oldest (if first? now (- now longest)))
         (define (due notes _left-out)
-          (for*/list ([n (in-list notes)] [r (in-list (reminders (dated-of n) #:lead before #:from from #:to now))]) (cons (note-text-path n) r)))
+          (for*/list ([n (in-list notes)] [r (in-list (reminders (dated-of n) #:lead before #:from from #:to now))]
+                      #:when (<= oldest (+ (* 1440 (day->number (cdr r))) (dated-time (car r)))))
+            (cons (note-text-path n) r)))
         (call-with-notes!
          (lambda (files)
            (with-note-texts! files due
@@ -45,7 +51,7 @@
                (void (done))))))])]))
 
 (define (tell-of! path d on today)
-  (define at (string-append (cond [(= (day->number on) today) "At "] [else "Tomorrow at "]) (clock-words (dated-time d))))
+  (define at (string-append (let ([words (day-in-words on (number->day today))]) (if (= (day->number on) today) "At " (string-append words " at "))) (clock-words (dated-time d))))
   (define body (format "~a  \u2013 ~a" at (stem-of path)))
   (define (go!)
     (call-soon (lambda ()

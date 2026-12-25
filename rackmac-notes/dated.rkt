@@ -5,14 +5,15 @@
  (contract-out
   ;; task?: whether it is one that is left to do; else it is an event, and comes back by itself when it repeats. what: 'on for the day that something happens,
   ;; 'due for a deadline. time, end-time: minutes after midnight, or #f.
+  ;; lead: how many minutes before its time the line itself asks to be reminded, or #f.
   [struct dated ([title string?] [what (or/c 'on 'due)] [task? boolean?] [day date/c] [time (or/c #f exact-nonnegative-integer?)] [end-time (or/c #f exact-nonnegative-integer?)]
-                 [repeats (or/c #f repeat?)] [id (or/c #f string?)] [item outline-item?])]
+                 [repeats (or/c #f repeat?)] [id (or/c #f string?)] [lead (or/c #f exact-positive-integer?)] [item outline-item?])]
   [dated-in (-> string? (listof dated?))]             ; of a note's text; not what is done or cancelled
-  ;; Those whose time comes, less the lead in minutes, after `from` and not after `to`, each with the day it is on. Moments are minutes since 1970 where the reader is.
+  ;; Those whose time comes, less their own lead or else this one, in minutes, after `from` and not after `to`, each with the day it is on. Moments are minutes since 1970 where the reader is.
   [reminders (-> (listof dated?) #:lead exact-nonnegative-integer? #:from exact-integer? #:to exact-integer? (listof (cons/c dated? date/c)))]
   [calendar-entry (-> dated? #:note string? dated-entry?)]))
 
-(struct dated (title what task? day time end-time repeats id item))
+(struct dated (title what task? day time end-time repeats id lead item))
 
 (define may-have #px"(?:due|on) \\d{4}-\\d{2}-\\d{2}")
 (define (dated-in text)
@@ -24,7 +25,9 @@
          (define (value name) (item-line-field-value l name))
          (define-values (on due) (values (value 'on) (value 'due)))
          (define-values (time end-time) (times-of (value 'at)))
-         (define (make what day time end-time) (dated (item-line-title-text l) what (and kind #t) day time end-time (value 'every) (value 'id) i))
+         (define warn (value 'warn))
+         (define lead (and warn (zero? (duration-days warn)) (duration-minutes warn)))
+         (define (make what day time end-time) (dated (item-line-title-text l) what (and kind #t) day time end-time (value 'every) (value 'id) lead i))
          (if (memq kind '(done cancelled)) '()
              ;; the time is of the day that it happens; without one, of the deadline
              (append (if on (list (make 'on on time end-time)) '()) (if due (list (if on (make 'due due #f #f) (make 'due due time end-time))) '())))))
@@ -35,13 +38,18 @@
   (cond [(or (not m) (null? m)) (values #f #f)] [(null? (rest m)) (values (minutes (first m)) #f)] [else (values (minutes (first m)) (minutes (second m)))]))
 
 (define (reminders all #:lead lead #:from from #:to to)
-  (define today (number->day (floor (/ from 1440))))
   (for*/list ([d (in-list all)] #:when (dated-time d)
-              ;; a lead can go back over midnight, so what is on the next day counts too
-              [day (in-list (remove-duplicates (filter values (list (dated-day d) (and (not (dated-task? d)) (dated-repeats d) (string<? (dated-day d) today) (next-from d (date-add-days today -1)))
-                                                                    (and (not (dated-task? d)) (dated-repeats d) (string<=? (dated-day d) today) (next-from d today))))))]
-              #:when (< from (- (+ (* 1440 (day->number day)) (dated-time d)) lead) (add1 to)))
+              [its (in-value (or (dated-lead d) lead))]
+              [day (in-list (days-of d (day-of (- from 1440)) (day-of (+ to its))))]
+              #:when (< from (- (+ (* 1440 (day->number day)) (dated-time d)) its) (add1 to)))
     (cons d day)))
+(define (day-of minutes) (number->day (floor (/ minutes 1440))))
+;; Its days until `last`; of an event that repeats, those after `first` too.
+(define (days-of d first last)
+  (define again? (and (dated-repeats d) (not (dated-task? d))))
+  (define start (if (and again? (string<=? (dated-day d) first)) (next-from d first) (dated-day d)))
+  (let loop ([day start])
+    (cond [(or (not day) (string<? last day)) '()] [again? (cons day (loop (next-from d day)))] [else (list day)])))
 (define (next-from d day) (next-repeat-date (dated-repeats d) (dated-day d) day))
 
 ;; ---- for a calendar ---------------------------------------------------------------------------------
