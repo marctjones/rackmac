@@ -150,7 +150,7 @@
   (define-values (second-one at) (made+ (things-with-added first-one 'diamond)))
   (check-equal? (length (things-places second-one)) 2)
   (check-not-equal? (box second-one '(0)) (box second-one '(1)))
-  (check-equal? (map round (box (made (things-with-box second-one '(0) (thing-box second-one '(0)) '(0 0 100 50))) '(0))) '(0.0 0.0 100.0 50.0) "its corners are sharp, so nearly"))
+  (check-equal? (map (lambda (n) (+ 0.0 (round n))) (box (made (things-with-box second-one '(0) (thing-box second-one '(0)) '(0 0 100 50))) '(0))) '(0.0 0.0 100.0 50.0) "its corners are sharp, so nearly"))
 
 (test-case "a remark in a style does not hide it"
   (define v (things "<rect width='9' height='9' style='/*text*/fill:green/*text*/'/>" (rect 50 50 9 9)))
