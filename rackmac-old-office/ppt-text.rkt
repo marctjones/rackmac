@@ -78,8 +78,8 @@
       (define which (if numbered? (u16 bs i) n))
       (define-values (p after) (read-paragraph bs (if numbered? (+ i 2) i) scheme fonts))
       (define-values (c end) (read-letters bs after scheme fonts))
-      ;; a level is like the one above it but for what it says
-      (when (< which 5) (let ([its (vector-ref all which)]) (vector-set! all which (cons (over (car its) p) (over (cdr its) c)))))
+      ;; a level is like the one above it but for what it says; in a kind that takes after another, like the same level there
+      (when (< which 5) (let ([its (vector-ref all (if numbered? which (max 0 (sub1 which))))]) (vector-set! all which (cons (over (car its) p) (over (cdr its) c)))))
       (loop end (add1 n))))
   (vector->list all))
 
