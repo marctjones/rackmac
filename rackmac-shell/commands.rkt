@@ -6,12 +6,26 @@
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type
-         (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown
+         (contract-out [read-only-document? (-> document-record? boolean?)]   ; whether its kind can only be shown, or it is one that is open only to be read
+                       [only-to-read! (-> document-number? void?)]               ; before it is shown: nothing changes this document
+                       [no-longer-only-to-read! (-> document-number? void?)]
                        [edit-document! (->* (context? edits/c #:label string?) (#:base exact-nonnegative-integer? #:typing? boolean?) void?)]))
 
 (define (read-only-document? record)
   (define kind (registry-lookup 'document-kind (document-record-kind record)))
-  (and kind (document-kind-read-only? (entry-value kind))))
+  (or (hash-has-key? to-read (document-record-ref record)) (and kind (document-kind-read-only? (entry-value kind)))))
+
+;; Such as an earlier version. Its view says so, and the filter refuses what a command would do to it all the same.
+(define to-read (make-hasheqv))      ; document's number -> the entry of its filter
+(define (only-to-read! number)
+  (hash-set! to-read number
+             (register! 'change-filter 'only-to-read (lambda (e _value) (and (eq? (hash-ref (edit-note e) 'purpose 'edit) 'background) (edit-change e)))
+                        #:scope (in-document number))))
+(define (no-longer-only-to-read! number)
+  (define filter (hash-ref to-read number #f))
+  (when filter
+    (unregister! filter)
+    (hash-remove! to-read number)))
 
 ;; Who the person is to others who get their documents: what stands at a comment or a tracked change that they make. Until they say it, the name that
 ;; they log in with.

@@ -1,7 +1,8 @@
 #lang racket/base
 ;; Changes to several notes at once that belong together, as when one is renamed and others link to it, or words are replaced in all of them, and the
-;; command that takes the last of them back (rackmac #767, #897). Before anything is written, what each note has is kept in Rackmac's own folder (files.rkt, keep-original!), and what is about to happen in
-;; a file beside it, so it can be taken back also after the program ended. A note that changed since it was looked at is left alone, both ways.
+;; command that takes the last of them back (rackmac #767, #897). Before anything is written, what each note has and what is about to happen are written in one file of
+;; Rackmac's own, which the next such change replaces, so it can be taken back also after the program ended. Of a note without versions (versions.rkt) no text is
+;; kept there either. A note that changed since it was looked at is left alone, both ways.
 ;;
 ;; In a note that is open the change is a step of Undo. It is saved when the note had nothing unsaved.
 (require racket/contract/base racket/file racket/list racket/path racket/string file/sha1
@@ -9,7 +10,7 @@
          (only-in "../rally/rally/text.rkt" apply-edits edit) (only-in "../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!)
          (only-in "../rackmac-kernel/part/kernel.rkt" file-read file-write! folder-file folder-rename!)
-         "files.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "workspace.rkt")
+         "files.rkt" "folders.rkt" "menus.rkt" "note-texts.rkt" "versions.rkt" "workspace.rkt")
 (provide undo-rename
          (contract-out
           ;; path: where the note is when it is written. before: its text. edits: (list from to words), in order.
@@ -19,16 +20,18 @@
           ;; nothing was done; notes that could not be changed are told. Without a file the first change is in the note whose heading it is.
           [change-notes! (->* (string? string? (listof note-change?)) (#:file (or/c #f (list/c path? path?))) void?)]
           ;; The same for words that are replaced; how many notes were changed.
-          [replace-in-notes! (-> string? string? (non-empty-listof note-change?) exact-nonnegative-integer?)]))
+          [replace-in-notes! (-> string? string? (non-empty-listof note-change?) exact-nonnegative-integer?)]
+          ;; Then the last change cannot be taken back, when it has the text of a file that this is true of.
+          [forget-last-change! (-> (-> path? any/c) void?)]))
 
 (struct note-change (path before edits) #:transparent)
 
 ;; ---- what was done last -----------------------------------------------------------------------------------
 
-;; (done from to file notes): file is (list old new), in strings, or #f for a heading, or 'words when they were replaced; notes is a list of (list path kept after): where its text before is, and the print of
-;; the one it was given.
+;; (done from to file notes): file is (list old new), in strings, or #f for a heading, or 'words when they were replaced; notes is a list of (list path before after): its text before, in UTF-8, or #f
+;; when none may be kept, and the print of the one it was given.
 (struct done (from to file notes) #:prefab)
-(define done/c (struct/c done string? string? (or/c #f 'words (list/c path-string? path-string?)) (listof (list/c path-string? path-string? string?))))
+(define done/c (struct/c done string? string? (or/c #f 'words (list/c path-string? path-string?)) (listof (list/c path-string? (or/c #f bytes?) string?))))
 (define kept-in (build-path (app-dirs-data (app-paths application-name)) "last-rename.rktd"))
 (define (read-done) (with-handlers ([exn:fail? (lambda (_) #f)]) (let ([v (call-with-input-file kept-in read)]) (and ((flat-contract-predicate done/c) v) v))))
 (define last-done (signal (read-done) #:equal? eq?))        ; of an earlier run, at first
@@ -39,10 +42,14 @@
 (define (keep-done! d)
   (make-directory* (path-only kept-in))
   (write-whole-file! kept-in (let ([out (open-output-bytes)]) (write d out) (get-output-bytes out)))
+  (unless (eq? (system-type) 'windows) (file-or-directory-permissions kept-in #o600))       ; it has the person's texts
   (signal-set! last-done d))
 (define (forget-done!)
   (signal-set! last-done #f)
   (when (file-exists? kept-in) (delete-file kept-in)))
+(define (forget-last-change! of?)
+  (define d (signal-peek last-done))
+  (when (and d (ormap (lambda (n) (of? (string->path (first n)))) (done-notes d))) (forget-done!)))
 
 ;; An open note has line ends of one kind, whatever its file has.
 (define (plain-lines s) (string-replace s "\r\n" "\n"))
@@ -70,8 +77,11 @@
      (call-with-writing path
        (lambda (g way)
          (define file (folder-file g way))
-         (check (bytes->string/utf-8 (file-read file)))         ; right before it is written
-         (file-write! file new)))]))
+         (define was (file-read file))
+         (define its-time (file-or-directory-modify-seconds path))
+         (check (bytes->string/utf-8 was))         ; right before it is written
+         (file-write! file new)
+         (when (keeps-versions? path) (saved! path (cons was its-time) new))))]))
 ;; Does each, and gives the names of those that failed, which are told.
 (define (each! notes path-of proc)
   (for/fold ([failed '()] #:result (reverse failed)) ([n (in-list notes)])
@@ -85,7 +95,7 @@
 (define (notes-kept changes)
   (for/list ([c (in-list changes)])
     (define before (note-change-before c))
-    (list (path->string (note-change-path c)) (path->string (keep-original! (note-change-path c) (string->bytes/utf-8 before)))
+    (list (path->string (note-change-path c)) (and (keeps-versions? (note-change-path c)) (string->bytes/utf-8 before))
           (print-of (apply-edits before (map (lambda (e) (apply edit e)) (note-change-edits c)))))))
 (define (put-all! changes) (each! changes note-change-path (lambda (c) (put! (note-change-path c) (note-change-before c) (note-change-edits c)))))
 (define (replace-in-notes! from to changes)
@@ -117,6 +127,7 @@
   (define g (make-grant (list 'folder (string->immutable-string (path->string both)) 'read-write)))
   (define (way-to folder way) (path->string (apply build-path (append (list-tail (explode-path folder) (length (explode-path both))) (list way)))))
   (dynamic-wind void (lambda () (folder-rename! g (way-to from its-way) (way-to to way))) (lambda () (revoke-grant! g)))
+  (file-moved! old new)
   (when view (file-renamed! view new)))
 
 ;; ---- taking it back --------------------------------------------------------------------------------------
@@ -152,7 +163,7 @@
 (define (take-back! d)
   (define (back! note)
     (define path (string->path (first note)))
-    (define before (bytes->string/utf-8 (file->bytes (second note))))
+    (define before (bytes->string/utf-8 (or (second note) (raise-user-error "no earlier versions of it are kept, so its text from before is not known"))))
     (define now (text-now path))
     (cond [(string=? (plain-lines now) (plain-lines before)) (void)]
           [(string=? (print-of now) (third note)) (put! path now (list (difference now (with-line-ends-of now before))))]

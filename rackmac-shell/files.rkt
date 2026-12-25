@@ -7,7 +7,7 @@
 ;; §3.2). It is handed a grant for the one file. Whatever it does, no work is lost by it: what a save left in the file is looked
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
-(require racket/contract/base racket/file racket/list racket/path file/glob (only-in file/sha1 bytes->hex-string)
+(require racket/contract/base racket/file racket/list racket/path file/glob
          (only-in "../rally/rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
                   document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
@@ -16,17 +16,21 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "versions.rkt" "workspace.rkt")
 (provide
+ application-name
  (contract-out
-  [application-name string?]
   [files document-set?]
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
   ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
   ;; which they are told.
-  [open-copy! (-> string? bytes? (or/c #f view-id?))]
+  ;; to-read?: it can be read and copied from, and not changed.
+  [open-copy! (->* (string? bytes?) (#:to-read? boolean?) (or/c #f view-id?))]
+  ;; What the document would be if its file had these bytes; and the file that it would be now, a text in UTF-8. Both raise what is for the person.
+  [content-from-bytes (-> document-record? bytes? any/c)]
+  [bytes-to-save (-> document-record? bytes?)]
   [file-title (-> view-id? signal?)]                          ; for its tab
   ;; Reads the view's file again, by the way of showing it that the view has now. Whether it was read; the person is told when it was not.
   [read-again! (-> view-id? boolean?)]
@@ -40,11 +44,8 @@
   [give-up-file! (-> view-id? void?)]
   ;; A recovery copy of the view's content as it is now, beside the one that Rally keeps, which follows what is typed. It is on the disk
   ;; when this returns, and stays until it is deleted, or another run recovers it.
-  [copy-aside! (-> view-id? slot?)]
-  ;; Keeps what a file has in Rackmac's own folder before something writes over it, once for each content, and says where. Raises when it cannot.
-  [keep-original! (-> path? bytes? path?)]))
+  [copy-aside! (-> view-id? slot?)]))
 
-(define application-name "Rackmac")
 (define files-doc "Opens and saves your files.")
 
 ;; ---- reading and writing ------------------------------------------------------------------------------
@@ -205,22 +206,27 @@
   (define kind (kind-named (document-record-kind record)))
   (define value (document-record-value record))
   (define made (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from)))
-  (when (and from (document-kind-keeps-file? kind) (not (own? path)))
+  (define keeps? (and (not (own? path)) (keeps-versions? path)))
+  ;; Such a file as it was before Rackmac first wrote it stays among its versions for good: for pictures by Marc's decision (#747), and for Word documents
+  ;; until saving them is tested (#900). When it cannot be kept, nothing is saved.
+  (when (and from keeps? (document-kind-keeps-file? kind))
     ;; recovered work was read from its copy, and the original is still in the file
     (define original
       (cond [(document-record-saved-version record) (origin-bytes from)] [(file-exists? path) (file->bytes path)] [else #f]))
     (when (and original (not (equal? made original))) (keep-original! path original)))
-  (save-file! path made))
+  (define before (and keeps? (file-now path)))
+  (save-file! path made)
+  (when keeps? (saved! path before made)))
+;; What the file has before it is written over, which may be another program's, with its time; #f when it has nothing that is kept.
+(define (file-now path)
+  (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
+    (and (file-exists? path) (<= 1 (file-size path) (too-large)) (cons (file->bytes path) (file-or-directory-modify-seconds path)))))
+(define (bytes-to-save record)
+  (define kind (kind-named (document-record-kind record)))
+  (document->bytes kind (document-record-value record) (and (not (utf-8-files? kind)) (document-record-origin record))))
+(define (content-from-bytes record bytes)
+  (content-value (content-of (kind-named (document-record-kind record)) bytes (or (document-record-source record) (string->path "copy")))))
 
-;; The file as it was read is kept in Rackmac's own folder before it is written over, once for each content: for pictures by Marc's decision (#747), and for
-;; Word documents until saving them is tested (#900). When it cannot be kept, nothing is saved.
-(define (keep-original! path bytes)
-  (define folder (build-path (app-dirs-data (app-paths application-name)) "originals"))
-  (make-directory* folder)
-  (define-values (_folder name _dir?) (split-path path))
-  (define kept (build-path folder (string-append (substring (bytes->hex-string (sha256-bytes bytes)) 0 12) " " (path->string name))))
-  (unless (file-exists? kept) (write-whole-file! kept bytes))
-  kept)
 (define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
 ;; Which content it is, of a record or of what stands in for one: the document's number and its version.
 (define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))
@@ -235,6 +241,7 @@
   (define w (current-workspace))
   (define old (view-record w view))
   (define number (call-service 'documents 'open (content-kind c) (content-value c)))
+  (when (new-to-read?) (only-to-read! number))
   (apply change-workspace!
          (open-change number (and old (document-record-source old)) #:origin (content-origin c))
          (view-change view (make-view-state number #:selection (selection-for (content-value c) (view-of w view))
@@ -265,6 +272,7 @@
   (define number (document-record-ref (view-record w view)))
   (hash-remove! copy-names view)
   (change-workspace! (layout-change layout) (close-change number) (focus-change next))
+  (no-longer-only-to-read! number)
   (call-service 'documents 'close number))
 
 ;; ---- the documents ----------------------------------------------------------------------------------
@@ -273,6 +281,7 @@
 (define new-kind (make-parameter text-kind))
 ;; The name and the content of one that is a copy of something, instead of an empty one.
 (define new-copy (make-parameter #f))
+(define new-to-read? (make-parameter #f))
 (define (make-file view)
   (define kind (new-kind))
   (define (stood-in?) (let ([s (signal-peek stand-in)]) (and s (eqv? (car s) view))))
@@ -311,7 +320,7 @@
   (and (document-open! d (signal-peek (document-path d))) #t))
 
 (define copy-names (make-hasheqv))      ; view -> the name of what it is a copy of
-(define (open-copy! name bytes)
+(define (open-copy! name bytes #:to-read? [to-read? #f])
   (with-handlers ([exn:fail? (lambda (e)
                                (change-workspace! (message-change (make-message (format "\u201C~a\u201D was not opened. ~a" name (exn-message e)) #:level 'warning)))
                                #f)])
@@ -319,7 +328,7 @@
     (define kind (or (kind-that-names name) (and (words? bytes) text-kind)
                      (raise-user-error "Rackmac cannot show this kind of file. Save it, and open it in the program that it is for.")))
     (define its (content-of kind bytes (string->path name)))
-    (define view (parameterize ([new-kind kind] [new-copy (cons name its)]) (document-set-new! files)))
+    (define view (parameterize ([new-kind kind] [new-copy (cons name its)] [new-to-read? to-read?]) (document-set-new! files)))
     (hash-set! copy-names view name)
     (signal-set! copies-named (add1 (signal-peek copies-named)))
     view))
@@ -339,10 +348,10 @@
 (define-presentation-type file-content
   #:contract bytes? #:noun "content of a file" #:parent #f #:examples (list #"a") #:doc "The bytes of a file.")
 ;; For a part that has a file inside another one. The kind of file decides what shows it, and one that Rackmac has nothing for is not opened by anything else.
-(define-command (open-copy [name string-type] [content file-content-type])
+(define-command (open-copy [name string-type] [content file-content-type] [to-read? boolean-type #:optional])
   #:title "Open a Copy" #:help "Shows a file that is inside another one." #:repeatable? #f
   (define its-name (or (good-name name) (raise-user-error "This file has no name that can be used.")))
-  (define (open!) (void (open-copy! its-name content)))
+  (define (open!) (void (open-copy! its-name content #:to-read? (and to-read? #t))))
   (call-soon (lambda ()
                (if (or (kind-that-names its-name) (not (words? content)))
                    (open!)

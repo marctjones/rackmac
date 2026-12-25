@@ -32,19 +32,7 @@
 (define (remade document change)
   (define (or-told v) (if (string? v) (error v) v))
   (or-told (decode (or-told (change (or-told (encode document)))))))
-(define (put-in-place! ctx label new)
-  (define document (context-value ctx))
-  (define-values (a b) (values (rope->string (document-text document)) (rope->string (document-text new))))
-  ;; only what is between the same beginning and the same end is put in anew, so that the caret and the scrolled place stay
-  (define shorter (min (string-length a) (string-length b)))
-  (define from (or (for/first ([i (in-range shorter)] #:unless (char=? (string-ref a i) (string-ref b i))) i) shorter))
-  (define end (or (for/first ([i (in-range (- shorter from))]
-                              #:unless (char=? (string-ref a (- (string-length a) i 1)) (string-ref b (- (string-length b) i 1)))) i)
-                  (- shorter from)))
-  (define edits (if (string=? a b) '() (list (list from (- (string-length a) end) (substring b from (- (string-length b) end))))))
-  (define keys (remove-duplicates (map third (property-set->list (document-properties document)))))
-  (commit-structure! ctx label
-    (text-change document edits #:set (property-set->list (document-properties new)) #:remove (for/list ([key (in-list keys)]) (list 0 (string-length b) key)))))
+(define (put-in-place! ctx label new) (commit-structure! ctx label (document-difference (context-value ctx) new)))
 
 ;; What is only in the file, such as the words of a note, a table of contents or a header, has no tracked changes here.
 (define (untracked! ctx) (when (tracking? (context-value ctx)) (error "This cannot be tracked. Turn off Track Changes to do it.")))
