@@ -5,7 +5,7 @@
 ;;   ((password "secret") (outline (1 "One" 0 #f) ...) (page 612 792 item ...) ...)
 ;;
 ;; item: (words "Hello" x y), each letter 6 wide and 10 high; (link (left top right bottom) page top) or (link box "address") or (link box); (color r g b), what the page is
-;; filled with; or what it does when the page is drawn: (crash), (hang), (lie), (hog). (crash-once file) crashes unless that file is there, which it makes: in no sandbox.
+;; filled with; or what it does when the page is drawn: (crash), (hang), (slow seconds), (lie), (hog). (crash-once file) crashes unless that file is there, which it makes: in no sandbox.
 (require json racket/file racket/list racket/match racket/runtime-path "../wire.rkt")
 (provide stand-in-file stand-in-program)
 (define-runtime-path stand-in-program "stand-in.rkt")
@@ -30,7 +30,7 @@
          (cond [(not (list? file)) (answer id (hasheq 'error "damaged"))]
                [(not (equal? password (its 'password))) (answer id (hasheq 'error "password"))]
                [else (set! said file)
-                     (answer id (hasheq 'pages (for/list ([p (in-list (named 'page said))]) (list (second p) (third p)))))])]
+                     (answer id (hasheq 'program "stand-in 1" 'restricted '("copy" "something new") 'pages (for/list ([p (in-list (named 'page said))]) (list (second p) (third p)))))])]
         [("words")
          (define all (for/list ([w (in-list (named 'words (page (its 'page))))] [n (in-naturals)]) (cons (zero? n) w)))
          (define-values (letters places)
@@ -67,6 +67,7 @@
     (match-define (list _ s x y) v)
     (for ([c (in-string s)] [i (in-naturals)] #:unless (char=? c #\space)) (fill! (+ x (* i letter-w)) y (+ x (* i letter-w) letter-w -1) (+ y letter-h) '(0 0 0))))
   (for ([c (in-list (named 'crash-once page))] #:unless (file-exists? (second c))) (display-to-file "" (second c)) (exit 3))
+  (for ([s (in-list (named 'slow page))]) (sleep (second s)))
   (cond [(does? 'crash) (exit 3)]
         [(does? 'hang) (let loop () (loop))]
         [(does? 'hog) (let loop ([all '()]) (loop (cons (make-bytes 10000000 1) all)))]
