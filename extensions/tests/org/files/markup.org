@@ -1,0 +1,12 @@
+*bold* /italic/ _under_ =verb= ~code~ +strike+
+*bold /and italic/ in it*  two spaces after
+(*in parens*) "*quoted*" '*quoted*' {*braces*}
+a*b*c not*bold* *not bold * * not bold*
+*a* *b*, *c*. *d*: *e*; *f*! *g*? *h*- *i*[ *j*\
+=a *b* c= ~=x=~ /=y=/
+*over
+two lines*
+*over
+three
+lines*
+**double** //x// == ~~ *** *a**

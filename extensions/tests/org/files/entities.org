@@ -1,0 +1,3 @@
+\alpha \beta{} \alphabet \alpha1 \alpha_1 \unknown \unknown{} \unknown{a}[b]
+\_ x \_  y \  z \there4 \frac12 \frac{1}{2} \to\to \cmd* \cmd*{x} \cmd {x}
+\alpha* a\beta \Alpha, \nbsp{}x \% \$ \&

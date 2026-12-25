@@ -1,0 +1,16 @@
+Text[fn:1] and [fn:note: an /inline/ one] and [fn::anonymous [with] brackets].
+
+[fn:1] The first.
+
+It goes on.
+[fn:two] The second.
+
+
+Not in it.
+[fn:three]
+[fn:four] 
+
+[fn:five]
+
+text
+ [fn:six] indented

@@ -1,0 +1,15 @@
+#+header: :var x=1
+#+begin_src sh
+echo
+#+end_src
+#+results: thing
+: 42
+#+RESULTS[abc123]:
+| 1 |
+#+plot: title:"x"
+| 1 | 2 |
+#+attr_latex: :float t
+- a list
+- b
+#+name: k
+#+title: not affiliated
