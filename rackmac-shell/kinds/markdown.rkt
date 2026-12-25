@@ -9,7 +9,7 @@
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          (only-in "../commands.rkt" read-only-document?) "../derived.rkt" "../entries.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
          "../links.rkt" (only-in "../note-links.rkt" wiki-target) "../outline.rkt" (only-in "../spelling.rkt")   ; which has prose
-         (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-headings.rkt") (only-in "markdown-tasks.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-headings.rkt") (only-in "markdown-tasks.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-formulas.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind

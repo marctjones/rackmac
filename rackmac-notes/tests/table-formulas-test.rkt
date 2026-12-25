@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Formulas under tables (docs/OUTLINE-FORMAT.md, section 13).
-(require rackunit racket/list racket/string (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/tables.rkt" table-grid) "../table-formulas.rkt" "../expression.rkt")
+(require rackunit racket/file racket/list racket/runtime-path racket/string (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/tables.rkt" table-grid) "../table-formulas.rkt" "../expression.rkt")
 
 (define (lines . all) (string-join all "\n" #:after-last "\n"))
 (define (work text #:function [function (lambda (_) #f)])
@@ -65,6 +65,15 @@
   (define (function name) (and (equal? name "twice") (lambda (x) (* 2 x))))
   (check-equal? (table-after #:function function (lines "| K | V | W |" "|---|---|---|" "| a | 4 | |" "" "```formula" "W = twice(V)" "```"))
                 '(("K" "V" "W") ("a" "4" "8"))))
+(test-case "one that is there and not called now leaves its cells, and nothing is wrong"
+  (define text (lines "| K | V |" "|---|---|" "| a | 4 |" "" "```formula" "V = slow(1)" "```"))
+  (define-values (changed problems) (work text #:function (lambda (_) 'later)))
+  (check-equal? changed text)
+  (check-equal? problems '()))
+(test-case "a problem says where its line is"
+  (define text (lines "| K | V |" "|---|---|" "| a | 4 |" "" "```formula" "V = 1" "V = nosuch(" "```"))
+  (define-values (_e problems) (formula-results (md:parse-document text #:extensions md:all-extensions) #:today "2027-01-08"))
+  (check-equal? (map (lambda (p) (substring text (problem-from p) (problem-to p))) problems) '("V = nosuch(")))
 (test-case "expressions"
   (check-equal? (read-expression "1 + 2 * 3") '(+ 1 (* 2 3)))
   (check-equal? (read-expression "2 weeks") 14)
@@ -72,3 +81,12 @@
   (for ([bad (in-list '("" "1 +" "2027-02-30" "1,000" "#.(exit)" "1 2"))])
     (check-exn exn:fail:user? (lambda () (read-expression bad)) bad))
   (check-exn exn:fail:user? (lambda () (read-expression (string-append (make-string 500 #\() "1" (make-string 500 #\)))))))
+
+;; The numbered examples of docs/OUTLINE-FORMAT.md that are of formulas. Those before them are run by rackmac-markdown/tests/outline-test.rkt.
+(define-runtime-path spec "../../docs/OUTLINE-FORMAT.md")
+(test-case "the examples of the format's document"
+  (define examples (regexp-match* #px"````formula-example (\\d+)\n(.*?)\n=>\n(.*?)\n````" (file->string spec) #:match-select cdr))
+  (check-equal? (map (lambda (e) (string->number (first e))) examples) (range 33 (+ 33 (length examples))))
+  (check-true (>= (length examples) 3))
+  (for ([e (in-list examples)])
+    (check-equal? (table-after (second e)) (cells (third e)) (format "example ~a" (first e)))))

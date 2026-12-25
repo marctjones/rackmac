@@ -14,16 +14,17 @@
 (provide
  (contract-out
   [formula-block? (-> any/c boolean?)]
-  ;; block: where the formula's block starts. words: for the person, what is wrong there.
-  [struct problem ([block exact-nonnegative-integer?] [words string?])]
+  ;; from, to: the line that something is wrong with. words: what, for the person.
+  [struct problem ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [words string?])]
   [table-above (-> (listof md:block?) md:block? (or/c #f md:table?))]          ; the one that a formula block is for
   ;; The edits that make the cells what their formulas come to, and what is wrong. today: "2027-01-08". function: from a name in small letters, a procedure of
-  ;; as many values as the formula gives it, numbers, strings and booleans, or #f; that is for functions that a part adds.
-  [formula-results (->* (md:document? #:today string?) (#:function (-> string? (or/c #f procedure?))) (values (listof md:edit?) (listof problem?)))]
+  ;; as many values as the formula gives it, numbers, strings and booleans, or #f; that is for functions that a part adds. 'later is one that is there and not
+  ;; called now: its cells stay as they are, and nothing is wrong with them.
+  [formula-results (->* (md:document? #:today string?) (#:function (-> string? (or/c #f 'later procedure?))) (values (listof md:edit?) (listof problem?)))]
   ;; The formula that fills the cell of the table that a place is in, as it is written, or #f.
   [formula-at (-> md:document? exact-nonnegative-integer? (or/c #f string?))]))
 
-(struct problem (block words) #:transparent)
+(struct problem (from to words) #:transparent)
 (define most-cells 20000)
 
 (define (formula-block? b)
@@ -36,14 +37,18 @@
 
 ;; what: 'column, 'row or 'cell. row, column: their numbers, or #f; columns: those that a row's rule is for, or #f for all that have numbers. bare: the name of a
 ;; function alone, which is of the cells above. format: a code as in a workbook, or #f.
-(struct rule (what row column columns tree bare format text line) #:transparent)
+(struct rule (what row column columns tree bare format line) #:transparent)
+(struct line (text from to) #:transparent)
 ;; name: what other blocks call the table, or #f. head, labels: the words of its first row and column. cells: a vector of rows, vectors of words.
 (struct sheet (block table name grid cells head labels rules) #:transparent)
 
 (define (plain-words cell) (string-trim (inlines->text (cell-words-inlines cell 0))))
 (define (rule-lines text b)
-  (for*/list ([l (in-list (md:code-block-lines b))] [s (in-value (string-trim (substring text (first l) (second l))))] #:unless (string=? s "")) s))
-(define (name-line s) (let ([m (regexp-match #px"^(?i:table)\\s*:\\s*(.+)$" s)]) (and m (string-trim (cadr m)))))
+  (for*/list ([l (in-list (md:code-block-lines b))] [s (in-value (string-trim (substring text (first l) (second l))))] #:unless (string=? s "")) (line s (first l) (second l))))
+(define (said-of l words) (problem (line-from l) (line-to l) (format "~a: ~a" (line-text l) words)))
+(define (block-problem b words) (problem (md:block-start b) (md:block-end b) words))
+(define (name-line l) (name-in (line-text l)))
+(define (name-in s) (let ([m (regexp-match #px"^(?i:table)\\s*:\\s*(.+)$" s)]) (and m (string-trim (cadr m)))))
 
 (define formats (hash "whole" "0" "money" "#,##0.00" "percent" "0%" "date" "yyyy-mm-dd"))
 ;; The sheet of a block, with the rules that can be read, and the words of what is wrong. others: (cons name sheet-without-rules) of the note.
@@ -54,13 +59,13 @@
     (define found (assoc (string-trim said) names string-ci=?))
     (if found (cdr found) (raise-user-error (format "The table has no ~a named \u201C~a\u201D." what (string-trim said)))))
   (define-values (rules wrong)
-    (for/fold ([rules '()] [wrong '()]) ([line (in-list (rule-lines text (sheet-block s)))] #:unless (name-line line))
-      (with-handlers ([exn:fail:user? (lambda (e) (values rules (cons (format "~a: ~a" line (exn-message e)) wrong)))])
-        (values (cons (read-rule line columns rows index number others) rules) wrong))))
+    (for/fold ([rules '()] [wrong '()]) ([l (in-list (rule-lines text (sheet-block s)))] #:unless (name-line l))
+      (with-handlers ([exn:fail:user? (lambda (e) (values rules (cons (said-of l (exn-message e)) wrong)))])
+        (values (cons (read-rule l columns rows index number others) rules) wrong))))
   (values (struct-copy sheet s [rules (reverse rules)]) (reverse wrong)))
 
-(define (read-rule line columns rows index number others)
-  (define split (regexp-match #px"^([^=]*[^=<>!\\s])\\s*=\\s*(.*\\S)\\s*$" line))
+(define (read-rule written-line columns rows index number others)
+  (define split (regexp-match #px"^([^=]*[^=<>!\\s])\\s*=\\s*(.*\\S)\\s*$" (line-text written-line)))
   (unless split (raise-user-error "A formula is written as Column = what it comes to."))
   (define target (second split))
   (define-values (said format)
@@ -88,7 +93,7 @@
             [mine (with-row mine number (car mine))]
             [(and (eq? kind 'row) (name-at rows s i)) => (lambda (its) (cons (list 'in-row number (car its)) (cdr its)))]
             [else #f])))
-  (define (made what row column columns tree bare) (rule what row column columns tree bare format line line))
+  (define (made what row column columns tree bare) (rule what row column columns tree bare format written-line))
   (define (tree kind s) (read-expression s (names-in kind)))
   (cond
     [(regexp-match #px"^(.*\\S)\\s+(?i:row)$" target)
@@ -127,8 +132,8 @@
   (define first-read
     (for*/list ([b (in-list blocks)] #:when (formula-block? b) [t (in-value (table-above blocks b))])
       (cond
-        [(not t) (problem (md:block-start b) "Formulas work on the table right above them, and there is none.")]
-        [(> (* (length (md:table-alignments t)) (length (md:table-rows t))) most-cells) (problem (md:block-start b) "The table above is too large for formulas.")]
+        [(not t) (block-problem b "Formulas work on the table right above them, and there is none.")]
+        [(> (* (length (md:table-alignments t)) (length (md:table-rows t))) most-cells) (block-problem b "The table above is too large for formulas.")]
         [else
          (define grid (table-grid t))
          (define cells (for/vector ([row (in-list grid)]) (for/vector ([c (in-list row)]) (plain-words c))))
@@ -137,7 +142,7 @@
   (define others (for/list ([s (in-list sheets)] [i (in-naturals)] #:when (sheet-name s)) (list* (sheet-name s) i s)))
   (for/fold ([out '()] [wrong none] #:result (values (reverse out) wrong)) ([s (in-list sheets)] [i (in-naturals)])
     (define-values (read its) (read-rules s i others text))
-    (values (cons read out) (append wrong (map (lambda (w) (problem (md:block-start (sheet-block s)) w)) its)))))
+    (values (cons read out) (append wrong its))))
 
 (define (rule-for s row column)
   (define rules (sheet-rules s))
@@ -164,8 +169,8 @@
   (define worked (make-hash))           ; (list table row column) -> value, or 'working
   (define problems '())
   (define unknown 0)                    ; how often a cell that cannot be worked out was asked for: it has said why, so what hangs on it says nothing
-  (define (say! s r words)
-    (define p (problem (md:block-start (sheet-block s)) (format "~a: ~a" (rule-text r) words)))
+  (define (say! r words)
+    (define p (said-of (rule-line r) words))
     (unless (member p problems) (set! problems (cons p problems))))
   (define (cell-value table row column)
     (define s (vector-ref all table))
@@ -176,13 +181,13 @@
        (define key (list table row column))
        (define known (hash-ref worked key 'new))
        (cond
-         [(eq? known 'working) (say! s r "It needs its own result.") (set! unknown (add1 unknown)) '?]
+         [(eq? known 'working) (say! r "It needs its own result.") (set! unknown (add1 unknown)) '?]
          [(not (eq? known 'new)) (when (eq? known '?) (set! unknown (add1 unknown))) known]
          [else
           (hash-set! worked key 'working)
           (define before unknown)
           (define v
-            (with-handlers ([exn:fail:user? (lambda (e) (when (= before unknown) (say! s r (exn-message e))) '?)])
+            (with-handlers ([exn:fail:user? (lambda (e) (when (= before unknown) (say! r (exn-message e))) '?)])
               (worked-out table row column r)))
           (hash-set! worked key v)
           (when (eq? v '?) (set! unknown (add1 unknown)))
@@ -220,6 +225,7 @@
     (define (added name trees)
       (define f (function (string-downcase name)))
       (unless f (raise-user-error (format "There is no function named ~a." (string-downcase name))))
+      (when (eq? f 'later) (set! unknown (add1 unknown)) (raise-user-error "It is not worked out now."))
       (define given (map result trees))
       (when (memq '? given) (raise-user-error "What it is given cannot be worked out."))
       (as-value (apply f (map plain given)) name))
@@ -287,4 +293,4 @@
     (define t (sheet-table s))
     (define at (and (<= (md:block-start t) position (md:block-end t)) (table-position->place t position)))
     (define r (and at (rule-for s (first at) (second at))))
-    (and r (rule-text r))))
+    (and r (line-text (rule-line r)))))
