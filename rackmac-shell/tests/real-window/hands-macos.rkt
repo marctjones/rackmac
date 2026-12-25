@@ -5,7 +5,7 @@
          (only-in "../../../rally/rally/main.rkt" call-now)
          (only-in "../../../rally/rally/private/host/native/driver.rkt" native-window-handle)
          (only-in "../../../rally/rally/private/host/cocoa/backend.rkt" window-ns-view window-ns-window)
-         (only-in "../../../rally/rally/private/host/cocoa/ffi.rkt" _NSPoint make-NSPoint _NSString))
+         (only-in "../../../rally/rally/private/host/cocoa/ffi.rkt" _NSPoint make-NSPoint NSPoint-x NSPoint-y _NSString))
 (provide make-hands)
 
 (define NSEvent (objc_lookUpClass "NSEvent"))
@@ -46,11 +46,13 @@
     (sleep 0.012)))
 
 (define-values (window x y held) (values #f 0 0 #f))
+;; Where the pointer is in the window, as AppKit counts: from below.
+(define (its-place) (tell #:type _NSPoint (window-ns-view (native-window-handle window)) convertPoint: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y)) toView: #f))
 (define (mouse! type clicks mods)
   (call-now
    (lambda ()
      (define h (native-window-handle window))
-     (define at (tell #:type _NSPoint (window-ns-view h) convertPoint: #:type _NSPoint (make-NSPoint (exact->inexact x) (exact->inexact y)) toView: #f))
+     (define at (its-place))
      (post! (tell NSEvent mouseEventWithType: #:type _ulong type location: #:type _NSPoint at modifierFlags: #:type _ulong (flags mods)
                   timestamp: #:type _double (now) windowNumber: #:type _long (tell #:type _long (window-ns-window h) windowNumber) context: #f
                   eventNumber: #:type _long 0 clickCount: #:type _long clicks pressure: #:type _float (if held 1.0 0.0))))))
@@ -63,7 +65,16 @@
 
 (define graphics (ffi-lib "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics"))
 (define scroll-event (get-ffi-obj "CGEventCreateScrollWheelEvent2" graphics (_fun _pointer _uint32 _uint32 _int32 _int32 _int32 -> _pointer)))
-;; Given to the view, since an event that is made of a scroll knows no window.
+(define CGEventSetLocation (get-ffi-obj "CGEventSetLocation" graphics (_fun _pointer _NSPoint -> _void)))
+(define CGMainDisplayID (get-ffi-obj "CGMainDisplayID" graphics (_fun -> _uint32)))
+(define CGDisplayPixelsHigh (get-ffi-obj "CGDisplayPixelsHigh" graphics (_fun _uint32 -> _size)))
+;; Given to the view, since an event that is made of a scroll knows no window. Its place on the screen, counted from above, is then taken for one in
+;; the window, counted from below, so it is given that.
 (define (wheel notches)
-  (call-now (lambda () (tellv (window-ns-view (native-window-handle window)) scrollWheel: (tell NSEvent eventWithCGEvent: #:type _pointer (scroll-event #f 1 1 (* -3 notches) 0 0))))))
+  (call-now
+   (lambda ()
+     (define e (scroll-event #f 1 1 (* -3 notches) 0 0))
+     (define at (its-place))
+     (CGEventSetLocation e (make-NSPoint (NSPoint-x at) (- (CGDisplayPixelsHigh (CGMainDisplayID)) (NSPoint-y at))))
+     (tellv (window-ns-view (native-window-handle window)) scrollWheel: (tell NSEvent eventWithCGEvent: #:type _pointer e)))))
 (define (make-hands) (vector press text point button wheel void (lambda _ (error 'hands "a drag from another program is not made here"))))

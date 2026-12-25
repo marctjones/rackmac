@@ -10,7 +10,8 @@
 (define (ask . args) (string-trim (with-output-to-string (lambda () (apply system* xdotool args)))))
 (define (n->s v) (number->string (exact-round v)))
 
-;; Where the content of w begins on the screen: w is in front, as it is for a person who clicks in it. GTK's own title bar, where it draws one, is above
+;; Where the content of w begins on the screen. Its window of X is the active one when it comes to the front, and later may lie behind another
+;; program's or a question's. GTK's own title bar, where it draws one, is above
 ;; the content, and what else the window of X has is the same on each side. xwininfo says where that is also when a window manager framed it;
 ;; xdotool does not.
 (define xwininfo (or (find-executable-path "xwininfo") (error 'hands "xwininfo is not installed")))
@@ -22,9 +23,11 @@
 (define (point-in-other title right)
   (define its (measured "-name" title))
   (x! "mousemove" (n->s (+ (its "Absolute upper-left X") (/ (its "Width") 2) right)) (n->s (+ (its "Absolute upper-left Y") (/ (its "Height") 2)))))
+(define ids (make-weak-hasheq))
+(define (front! w) (hash-set! ids w (ask "getactivewindow")))
 (define (origin w)
   (define-values (width height) (call-now (lambda () (values (root-width (window-root w)) (root-height (window-root w))))))
-  (define its (measured "-id" (ask "getactivewindow")))
+  (define its (measured "-id" (hash-ref ids w)))
   (define side (/ (- (its "Width") width) 2))
   (values (+ (its "Absolute upper-left X") side) (+ (its "Absolute upper-left Y") (- (its "Height") height side))))
 
@@ -33,11 +36,17 @@
 (define mod-names (hasheq 'command "ctrl" 'shift "shift" 'alt "alt"))
 (define (key-of k) (if (symbol? k) (hash-ref names k) (hash-ref signs k k)))
 (define (press k mods) (x! "key" (string-join (append (map (lambda (m) (hash-ref mod-names m)) mods) (list (key-of k))) "+")))
-(define (text s) (x! "type" "--delay" "12" "--" s))
+;; A letter that the keyboard lacks is put on a spare key first, and a program that looks late finds the next one there: each has the key to itself.
+(define (text s)
+  (for ([run (in-list (regexp-match* #px"[ -~]+|[^ -~]" s))])
+    (define plain? (char<? (string-ref run 0) #\u7F))
+    (unless plain? (sleep 0.1))
+    (x! "type" "--delay" "12" "--" run)
+    (unless plain? (sleep 0.1))))
 (define (point w x y) (define-values (left top) (origin w)) (x! "mousemove" (n->s (+ left x)) (n->s (+ top y))))
 (define (button which way _clicks mods)
   (when (eq? way 'down) (for ([m (in-list mods)]) (x! "keydown" (hash-ref mod-names m))))
   (x! (if (eq? way 'down) "mousedown" "mouseup") (if (eq? which 'left) "1" "3"))
   (when (eq? way 'up) (for ([m (in-list mods)]) (x! "keyup" (hash-ref mod-names m)))))
 (define (wheel notches) (for ([_ (in-range (abs notches))]) (x! "click" (if (positive? notches) "5" "4"))))
-(define (make-hands) (vector press text point button wheel void point-in-other))
+(define (make-hands) (vector press text point button wheel front! point-in-other))

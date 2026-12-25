@@ -36,7 +36,8 @@
   (wait "the start to begin" (lambda () (file-exists? mark)))
   (wait "the start to be over" (lambda () (not (file-exists? mark)))))
 ;; What went wrong. That something took a while says only how busy the machine was.
-(define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))) (report-message r)))
+(define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))
+                               #:unless (regexp-match? #rx": it was late$" (report-message r))) (report-message r)))
 
 (define scenes (make-hasheq))
 (define-syntax-rule (scene name body ...) (hash-set! scenes 'name (lambda () body ...)))
@@ -93,7 +94,11 @@
 
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
+;; The workspace has what was computed in the background before the window hears of it, and the window shows only what it heard. That is judged when
+;; every document has had its picture (marctjones/rally#511).
+(define (formatted? w view) (and (hash-ref (document-record-derived (view-record w view)) 'markdown-look #f) #t))
 (scene show
+  (define told? #f)
   (the-shell!)
   (look! "start")
   (for ([path (in-list (write-documents! (build-path person "documents")))])
@@ -103,12 +108,14 @@
     (check (format "~a opened" name) view)
     (define opened (current-inexact-monotonic-milliseconds))
     (when (regexp-match? #rx"[.]md$" name)
-      (until "the note to be formatted" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
+      (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
       (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
+    (when (regexp-match? #rx"[.]md$" name) (set! told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view)))))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
-    (call-now (lambda () (document-set-close! files view)))))
+    (call-now (lambda () (document-set-close! files view))))
+  (check "the window was told how the note looks" told?))
 
 ;; ---- the keyboard and the mouse ---------------------------------------------------------------------
 
@@ -192,9 +199,12 @@
   (key! 'home)
   (sleep 0.3)
   (define-values (from _y) (caret-at))
-  (drag! shell from y x y)
+  (for ([_ (in-range 4)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (to _y2) (caret-at))
+  (drag! shell from y to y)
   (type! "pink-")
-  (text-is! view "pink-ite blue")
+  (text-is! view "pink-white blue")
 
   (define-values (_path other) (open-text! "Other.md" "Another"))
   (define (in-front? v) (lambda () (eqv? v (active-view (current-workspace)))))
