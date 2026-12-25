@@ -34,6 +34,55 @@
   (define joined (with-text "Bold and thinsecond 9"))
   (check-equal? (runs joined) '((((b) . "Bold") ((i) . " and thin") ((cap) . "second ") (() . "9")))))
 
+;; Four paragraphs, each with a look of its own, in a shape, a table's cell and the notes: which of the looks each has afterwards.
+(define mixed
+  (string-append "<a:bodyPr/>" (string-append* (for/list ([w '("one" "two" "three" "four")] [look '("algn=\"ctr\"" "lvl=\"1\"" "lvl=\"2\"" "algn=\"r\"")]
+                                                         [bullet '("<a:buNone/>" "<a:buChar char=\"*\"/>" "<a:buAutoNum type=\"arabicPeriod\"/>" "")])
+                                                (format "<a:p><a:pPr ~a>~a</a:pPr><a:r><a:t>~a</a:t></a:r></a:p>" look bullet w)))))
+(define mixed-words "one\ntwo\nthree\nfour")
+(define mixed-looks '((((algn . "ctr")) "buNone") (((lvl . "1")) "buChar") (((lvl . "2")) "buAutoNum") (((algn . "r")))))
+(define mixed-slide
+  (presentation-with p (hash (slide-name 3) (string->bytes/utf-8 (sld (shape #:body mixed) (string-append "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"8\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblGrid><a:gridCol w=\"1270000\"/></a:tblGrid><a:tr h=\"1270000\"><a:tc><a:txBody>" mixed "</a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>")))
+                             "ppt/notesSlides/notesSlide1.xml" (string->bytes/utf-8 (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body mixed))))))
+(define (looks-after new part change)
+  (define q (saved (change new)))
+  (check-whole q new)
+  (for/list ([e (all-in (tree q part) "p")] #:when (string=? (local-name e) "p"))
+    (define s (first-named e "pPr"))
+    (cons (string-append* (map x-text (all-in e "t")))
+          (index-of mixed-looks (cons (x-attrs s) (map local-name (x-elements s)))))))
+(test-case "every line keeps the look of its paragraph, and a new one looks like the line above it"
+  (for* ([where (list (list (slide-name 3) (lambda (new) (with-slide-words mixed-slide (slide-name 3) '(2) mixed-words new)) take)
+                      (list (slide-name 3) (lambda (new) (with-slide-words mixed-slide (slide-name 3) '(3 2 0 0 1 0) mixed-words new)) (lambda (l n) (take-right l n)))
+                      (list "ppt/notesSlides/notesSlide1.xml" (lambda (new) (with-slide-notes mixed-slide (slide-name 2) mixed-words new)) take))]
+         [c '(("one\ntwo\nnew\nthree\nfour" 0 1 1 2 3)             ; Return at the end of a line
+              ("one\ntwo\n\nthree\nfour" 0 1 1 2 3)
+              ("one more\ntwo\nnew\nthree\nfour" 0 1 1 2 3)         ; and a change above it at the same time
+              ("one\ntwo\nnew\nother\nfour" 0 1 2 2 3)                   ; two in the place of one
+              ("one\nt\nwo\nthree\nfour" 0 1 1 2 3)                 ; split in the middle
+              ("one\ntwo\nth\nree\nfour" 0 1 2 2 3)
+              ("new\none\ntwo\nthree\nfour" 0 0 1 2 3)              ; before the first, and after the last
+              ("one\ntwo\nthree\nfour\nnew" 0 1 2 3 3)
+              ("one\ntwothree\nfour" 0 1 3)                          ; joined with the next
+              ("onetwo\nthree\nfour" 0 2 3)
+              ("one\nthree\nfour" 0 2 3)                             ; a line taken out, two, the first, the last
+              ("one\nfour" 0 3)
+              ("two\nthree\nfour" 1 2 3)
+              ("one\ntwo\nthree" 0 1 2)
+              ("ones\ntwos\nthrees\nfours" 0 1 2 3)                  ; all of them typed in
+              ("one\nthree\nfour\nnew" 0 2 3 3))])
+    (define own (length (cdr c)))
+    (define all (looks-after (car c) (first where) (second where)))
+    (check-equal? ((third where) all own) (map cons (string-split (car c) "\n" #:trim? #f) (cdr c)) (car c))))
+(test-case "a line break stays in its paragraph when another line is changed"
+  (define broken (presentation-with p (hash (slide-name 3) (string->bytes/utf-8 (sld (shape #:ph "idx=\"7\"" #:body "<a:bodyPr/><a:p><a:pPr lvl=\"1\"/><a:r><a:t>a</a:t></a:r><a:br/><a:r><a:t>b</a:t></a:r></a:p><a:p><a:r><a:t>c</a:t></a:r></a:p>"))))))
+  (define (after new) (for/list ([e (all-in (tree (with-slide-words broken (slide-name 3) '(2) "a\nb\nc" new) (slide-name 3)) "p")]) (map local-name (x-elements e))))
+  (check-equal? (after "a\nb\nnew\nc") '(("pPr" "r" "br" "r") ("pPr" "r") ("r")))
+  (check-equal? (after "ax\nb\ncx") '(("pPr" "r" "r" "br" "r") ("r" "r")))
+  (for ([new '("a\nnew\nb\nc" "a\nc" "ab\nc" "\n" "c\nb\na" "a\nb\nc\n\n")])
+    (define q (with-slide-words broken (slide-name 3) '(2) "a\nb\nc" new))
+    (check-equal? (hash-ref (frame-attrs (first (slide-frames (third (deck-slides (deck-of q)))))) 'words) new)))
+
 (test-case "the first line taken out whole leaves the second its look"
   (define q (with-text "second 9"))
   (check-equal? (runs q) '((((cap) . "second ") (() . "9"))))
@@ -151,11 +200,53 @@
   (check-equal? (presentation-count (saved none)) 0)
   (check-whole (saved none) "without slides"))
 
+(define (link-run s id) (format "<a:r><a:rPr><a:hlinkClick r:id=\"~a\"/></a:rPr><a:t>~a</a:t></a:r>" id s))
+;; Slide 3 with a comment, words behind a program's tag, two links, a picture and a chart with its workbook, none of them anywhere else, and notes with a link.
+(define full
+  (presentation-with
+   p
+   (hash (slide-name 3)
+         (string->bytes/utf-8
+          (sld (title "Third") (shape #:body (string-append "<a:bodyPr/><a:p><a:r><a:t>See </a:t></a:r>" (link-run "here" "l") "<a:r><a:t> or </a:t></a:r>" (link-run "there" "m") "</a:p>"))
+               (string-append "<p:pic><p:nvPicPr><p:cNvPr id=\"7\" name=\"P\" descr=\"SECRETALT\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"q\"/></p:blipFill><p:spPr>" (box 0 0 50 50) "</p:spPr></p:pic>")
+               chart-frame))
+         "ppt/slides/_rels/slide3.xml.rels"
+         (string->bytes/utf-8 (relations '("rId1" "slideLayout" "../slideLayouts/slideLayout1.xml") '("l" "hyperlink" "http://example.org/SECRETLINK" #t) '("m" "hyperlink" "http://example.org/kept" #t)
+                                         '("q" "image" "../media/image7.png") '("c" "chart" "../charts/chart7.xml") '("k" "comments" "../comments/comment1.xml") '("t" "tags" "../tags/tag1.xml")
+                                         '("n" "notesSlide" "../notesSlides/notesSlide7.xml")))
+         "ppt/media/image7.png" #"SECRETPICTURE"
+         "ppt/charts/chart7.xml" #"<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:v>SECRETNUMBER</c:v></c:chartSpace>"
+         "ppt/charts/_rels/chart7.xml.rels" (string->bytes/utf-8 (relations '("rId1" "package" "../embeddings/book7.xlsx") '("rId2" "chartStyle" "style7.xml")))
+         "ppt/charts/style7.xml" #"<s>SECRETSTYLE</s>"
+         "ppt/embeddings/book7.xlsx" #"SECRETBOOK"
+         "ppt/comments/comment1.xml" #"<p:cmLst xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:text>SECRETCOMMENT</p:text></p:cmLst>"
+         "ppt/tags/tag1.xml" #"<t>SECRETTAG</t>"
+         "ppt/notesSlides/notesSlide7.xml" (string->bytes/utf-8 (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body (string-append "<a:bodyPr/><a:p>" (link-run "SECRETNOTE" "w") "</a:p>"))))
+         "ppt/notesSlides/_rels/notesSlide7.xml.rels" (string->bytes/utf-8 (relations '("rId1" "notesMaster" "../notesMasters/notesMaster1.xml") '("rId2" "slide" "../slides/slide3.xml") '("w" "hyperlink" "http://example.org/SECRETNOTELINK" #t))))))
+(define (secrets q) (for/list ([word '("SECRETALT" "SECRETLINK" "SECRETPICTURE" "SECRETNUMBER" "SECRETSTYLE" "SECRETBOOK" "SECRETCOMMENT" "SECRETTAG" "SECRETNOTE" "SECRETNOTELINK")] #:when (says? (saved q) word)) word))
+(test-case "nothing that was deleted can still be read in the file"
+  (check-equal? (length (secrets full)) 10)
+  (check-equal? (secrets (without-slide full (slide-name 3))) '())
+  (check-false (says? (saved (without-slide full (slide-name 3))) "Third"))
+  (check-equal? (secrets (without-slide (with-slide-moved full (slide-name 3) 0) (slide-name 3))) '())
+  (define words (with-slide-words full (slide-name 3) '(3) "See here or there" "See there"))
+  (check-false (member "SECRETLINK" (secrets words)))
+  (check-true (says? (saved words) "example.org/kept") "the other link stays")
+  (check-equal? (remove* (secrets (with-slide-notes full (slide-name 3) "SECRETNOTE" "")) (secrets full)) '("SECRETNOTE" "SECRETNOTELINK"))
+  (define copied (with-slide-copied full (slide-name 3)))
+  (check-equal? (secrets (without-slide (without-slide copied (slide-name 4)) (slide-name 3))) '()))
+(test-case "the small picture of the first slide does not show what was there before a change"
+  (define pictured (presentation-with p (hash "docProps/thumbnail.png" #"SECRETVIEW")))
+  (check-true (says? pictured "SECRETVIEW"))
+  (for ([q (list (with-slide-words pictured (slide-name 1) '(2) "First" "Other") (with-slide-moved pictured (slide-name 1) 2) (without-slide pictured (slide-name 1)))])
+    (check-false (says? (saved q) "SECRETVIEW"))
+    (check-whole (saved q) "without the small picture")))
+
 ;; ---- Undo, and what is not touched ------------------------------------------------------------------------
 
 (test-case "what was not changed is as it was, and taking the change back gives the file itself"
   (define q (with-text "Other"))
-  (for ([name (in-list (names p))] #:unless (member name (list (slide-name 1) "docProps/app.xml"))) (check-equal? (bytes-of (saved q) name) (bytes-of p name) name))
+  (for ([name (in-list (names p))] #:unless (member name (list (slide-name 1) "docProps/app.xml" "docProps/thumbnail.png" "_rels/.rels"))) (check-equal? (bytes-of (saved q) name) (bytes-of p name) name))
   (check-equal? (presentation-bytes p) deck-bytes)
   (define-values (done back) (presentation-apply (presentation-difference p q) p))
   (check-equal? done q)

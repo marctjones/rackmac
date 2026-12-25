@@ -1,3 +1,5 @@
 (part 1
  (id slides)
- (needs (view elements) (documents read) (documents change)))
+ (needs (view elements) (documents read) (documents change)
+        (replace (key-binding "Mod+B")) (replace (key-binding "Mod+I")) (replace (key-binding "Mod+U"))
+        (replace (key-binding "Mod+Shift+7")) (replace (key-binding "Mod+Shift+8")) (replace (key-binding "Mod+]")) (replace (key-binding "Mod+["))))

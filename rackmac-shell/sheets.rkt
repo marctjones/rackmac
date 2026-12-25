@@ -279,7 +279,8 @@
 (provide-as-kernels (its-typed typed) (its-cleared cleared) (its-with-look with-look) (its-rows-inserted rows-inserted) (its-rows-deleted rows-deleted) (its-columns-inserted columns-inserted)
                     (its-columns-deleted columns-deleted) (its-columns-put columns-put) (its-filled filled) (its-table-at table-at) (its-rows-to-order rows-to-order) (its-has-headings? has-headings?)
                     (its-sorted sorted) (its-repeated-rows repeated-rows) (its-rows-gone rows-gone) (its-pasted pasted) (its-clipboard-cells clipboard-cells)
-                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted) (its-summed summed) (its-totals totals))
+                    (its-replaced replaced) (its-column-split column-split) (its-columns-merged columns-merged) (its-filtered filtered) (its-with-kinds with-kinds) (its-charted charted) (its-summed summed) (its-totals totals)
+                    (its-cells-to-merge cells-to-merge) (its-cells-to-unmerge cells-to-unmerge) (its-rows-to-hide rows-to-hide) (its-columns-to-hide columns-to-hide))
 (provide row-number column-number sheet-rows sheet-columns sheet-frozen-rows cell-text)
 
 ;; (sheet-grid signal #:name string #:on-select (lambda () any) ...) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.

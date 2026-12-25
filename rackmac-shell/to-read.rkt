@@ -40,7 +40,9 @@
 ;; Here a reader gives a slides-view, as read-presentation does for a .pptx. What is shown is made of it, on the same processor.
 (define (made-slides name files doc empty check read) (made name files doc empty check (lambda (bytes) (slides-view->shown (read bytes))) #:keep? #f))
 (define slides-to-read
-  (list (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)
+  (list (made-slides 'open-slides '("*.odp" "*.otp") "An OpenDocument presentation, as LibreOffice writes it: slides, to read."
+                     (empty-odf-bytes 'slides) (lambda (bytes) (open-odf bytes 'slides)) read-odf-slides)
+        (made-slides 'old-powerpoint '("*.ppt" "*.pps") "A PowerPoint file from before 2007: slides, to read." (empty-ppt-bytes) check-ppt read-ppt)
         (made-slides 'apple-keynote '("*.key") "A Keynote presentation: slides, to read." (empty-keynote-bytes) check-keynote read-keynote)))
 (define texts-to-read
   (list (made 'open-text '("*.odt" "*.ott") "An OpenDocument text, as LibreOffice writes it: paragraphs, tables and what is in them, to read." #:keep? #f

@@ -16,7 +16,7 @@
          (only-in "../rally/rally-platform/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         "file-names.rkt" "kinds/text.rkt" "workspace.rkt")
+         "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
@@ -113,11 +113,21 @@
 ;; By the file's name, large letters or small: cameras and Windows write IMG_1.JPG.
 (define (kind-for path) (or (kind-that-names path) text-kind))
 (define (kind-that-names path)
+  (define e (findf (lambda (e) (names? (document-kind-files (entry-value e)) path)) (registry-entries 'document-kind)))
+  (and e (entry-value e)))
+(define (names? files path)
   (define-values (_directory file _dir?) (split-path path))
   (define name (string-foldcase (path->string file)))
-  (define e (for/first ([e (in-list (registry-entries 'document-kind))]
-                        #:when (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) (document-kind-files (entry-value e)))) e))
-  (and e (entry-value e)))
+  (ormap (lambda (pattern) (glob-match? (string-foldcase pattern) name)) files))
+;; The files of each kind there was, and the part it came with. When that part is gone its files are not shown as text instead.
+(define part-of-files (make-hash))
+(void (signal-observe! (registry-signal)
+                       (lambda (_) (for ([e (in-list (registry-entries 'document-kind))])
+                                     (hash-set! part-of-files (document-kind-files (entry-value e)) (owner-id (entry-owner e)))))))
+(define (check-part-is-there path)
+  (define part (and (not (kind-that-names path)) (for/first ([(files part) (in-hash part-of-files)] #:when (names? files path)) part)))
+  (when part
+    (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." part))))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 
 ;; A file can be written in a language, such as a web page, and be shown as what it says. Show as Text shows what is written, to be edited
@@ -129,6 +139,7 @@
   (for/first ([e (in-list (registry-entries 'text-source))] #:when (eq? (entry-key e) (document-kind-name kind))) (kind-named (entry-value e))))
 (define (source-chosen? w view) (let ([v (view-of w view)]) (and v (memq 'as-text (view-state-modes v)) #t)))
 (define (kind-in view path)
+  (check-part-is-there path)
   (define kind (kind-for path))
   (or (and (source-chosen? (current-workspace) view) (source-of kind)) kind))
 (define (source-or-page w view)
@@ -264,6 +275,7 @@
   (with-handlers ([exn:fail? (lambda (e)
                                (change-workspace! (message-change (make-message (format "\u201C~a\u201D was not opened. ~a" name (exn-message e)) #:level 'warning)))
                                #f)])
+    (check-part-is-there name)
     (define kind (or (kind-that-names name) (and (words? bytes) text-kind)
                      (raise-user-error "Rackmac cannot show this kind of file. Save it, and open it in the program that it is for.")))
     (define its (content-of kind bytes (string->path name)))

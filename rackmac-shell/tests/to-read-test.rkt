@@ -7,7 +7,8 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-iwork/tests/build.rkt" cell geometry keynote-file numbers-file pages-file placeholder ref runs table) (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
+         (only-in "../../rackmac-iwork/tests/build.rkt" cell geometry keynote-file numbers-file pages-file placeholder ref runs table) (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
+         (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
@@ -117,6 +118,26 @@
   (check-true (and (open-file! (put! "messages.pot" "msgid \"Open\"")) (open-file! (put! "graph.dot" "digraph {}")) #t) "text of programmers, with the ending of old templates")
   (check-false (answering "OK" (open-file! (put! "false.ppt" "not at all"))))
   (check-regexp-match #rx"false.ppt" (format "~a" asked))
+  (close-all!))
+
+(test-case "a presentation shows as slides, and nothing that is done to it changes it"
+  (define bytes (sample "slides.odp"))
+  (define view (opened "slides.odp" bytes))
+  (define slides (computed view 'open-slides))
+  (check-equal? (for/list ([i (in-range (shown-slides-count slides))]) (shown-slide-title slides i)) '("Old slides é 日本語" "Points" "Table"))
+  (void (until "the slide" (lambda () (says? #rx"Slide 1 of 3"))))
+  (click! (find shell #:role 'button #:name "Next Slide"))
+  (check-says #rx"Slide 2 of 3")
+  (press! shell 'delete)
+  (type-text! shell "x")
+  (frame!)
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "slides.odp")) bytes)
+  (void (computed (opened "none.odp" (empty-odf-bytes 'slides)) 'open-slides))
+  (frame!)
+  (check-false (answering "OK" (open-file! (put! "sheet.odp" (sample "budget.ods")))))
+  (check-regexp-match #rx"sheet.odp" (format "~a" asked))
   (close-all!))
 
 (test-case "a Keynote file shows as slides, and its bytes stay as they are"

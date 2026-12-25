@@ -11,6 +11,7 @@
   ;; What is in the first element of this name in the bytes of a part, read as a tree without the rest of the part; #f when there is none.
   [tree-within (-> bytes? bytes? (or/c #f x?))]
   [element (-> (or/c #f x?) symbol? ... (or/c #f x?))]  ; the first of the first name in it, in that the first of the next name, and so on
+  [place-of (-> string? string?)]                       ; where a link goes, from its xlink:href
   ;; The bytes of a package with these parts, name -> its text: the least that is a file of the kind.
   [odf-bytes (-> kind/c (listof (cons/c string? (or/c string? bytes?))) bytes?)]
   [empty-odf-bytes (-> kind/c bytes?)]))
@@ -48,6 +49,10 @@
 
 (define (element e . names)
   (for/fold ([e e]) ([name (in-list names)]) (and e (for/first ([k (in-list (x-kids e))] #:when (and (x? k) (eq? (x-name k) name))) k))))
+
+;; Where a link goes: LibreOffice writes "#Name|outline" for a heading and says in the same way what else is meant.
+(define (place-of href)
+  (string->immutable-string (if (string-prefix? href "#") (regexp-replace #rx"[|](outline|table|graphic|frame|region|ole|text|sequence)$" href "") href)))
 
 ;; ---- making one -------------------------------------------------------------------------------------
 
