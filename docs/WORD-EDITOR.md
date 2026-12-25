@@ -145,4 +145,12 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - What was deleted is not left in the file, where anybody who unpacks it could read it (`rackmac-docx/leftovers.rkt`): notes without a mark, relationships that nothing names, such as the
   address of a link, and parts that nothing leads to, such as a picture. With any change the picture of the first page and the list of headings that Word keeps among the properties go
   too, as they show the document as it was. A tracked deletion keeps its words until it is accepted. Titles and other properties, and the names of bookmarks, are left.
-- Next: the timing of a long file. Pages, headers and footers wait for Rally's pages (#956).
+- The menu Layout: page breaks, section breaks, paper, margins, upright or on its side, headers and footers, page numbers in the footer, another first page, and a
+  signature block (`rackmac-docx/sections.rkt`, `headers.rkt`, `signatures.rkt`; `rackmac-parts/word/layout-commands.rkt`). All of it is done to the file, as with footnotes.
+  - A section's pages are said in the last paragraph of it, and the text shows a mark there (`word-section`). Typing and deleting never take that paragraph's break away, as the paper
+    and the headers of the section would go with it: Remove Section Break does. Then the section before the break keeps its pages, where Word keeps those of the one behind it.
+  - A header or footer is asked for as one line: `{line}` between two paragraphs, `{cell}` where a cell of a table ends, `{tab}`, and `{page}` and `{pages}` for the numbers. What else is in
+    it has a name too, such as `{picture}`, and can be kept or taken out. Only the letters that differ are written. One that several sections share is changed for all of them, until
+    Separate Header and Footer from Here. The panel Comments lists them.
+  - Of these only page breaks and signature blocks are tracked changes.
+- Next: the timing of a long file. Showing pages waits for Rally's (#956).

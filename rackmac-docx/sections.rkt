@@ -104,26 +104,34 @@
     (cond [(not (cdr n)) (filter (lambda (a) (not (eq? (car a) (car n)))) all)]
           [(assq (car n) all) (map (lambda (a) (if (eq? (car a) (car n)) n a)) all)]
           [else (append all (list n))])))
+;; With its paper and margins written out, also where the file left them to the program that reads it, as each has its own idea of them then.
+(define (page-elements width height margins)
+  (values (x 'w:pgSz (list (cons 'w:w width) (cons 'w:h height)) '())
+          (x 'w:pgMar (append (for/list ([side (in-list '(w:top w:right w:bottom w:left))]) (cons side margins)) '((w:header . "720") (w:footer . "720") (w:gutter . "0"))) '())))
+(define (said e)
+  (define-values (size margins) (page-elements "12240" "15840" "1440"))
+  (for/fold ([e e]) ([k (in-list (list size margins))]) (if (x-kid e (x-name k)) e (with-section-child e k))))
 ;; The numbers that Windows has for a kind of paper, by its short and its long side, which Word gives to the printer.
 (define paper-codes '(((12240 . 15840) . "1") ((15840 . 24480) . "3") ((12240 . 20160) . "5") ((10440 . 15120) . "7") ((16838 . 23811) . "8") ((11906 . 16838) . "9") ((8391 . 11906) . "11")))
 (define (written n) (number->string (inexact->exact (round n))))
-(define (with-page e new)
+(define (with-page e0 new)
+  (define e (said e0))
   (define old (page-of e))
   (define (same? . fields) (for/and ([f (in-list fields)]) (= (f old) (f new))))
-  (define (attributes-of name otherwise) (let ([k (x-kid e name)]) (if k (x-attrs k) otherwise)))
+  (define (attributes-of name) (x-attrs (x-kid e name)))
   (define-values (width height) (values (page-width new) (page-height new)))
   (define sized
     (if (same? page-width page-height)
         e
         (with-section-child e
-          (x 'w:pgSz (with-attributes (attributes-of 'w:pgSz '())
+          (x 'w:pgSz (with-attributes (attributes-of 'w:pgSz)
                        (list (cons 'w:w (written width)) (cons 'w:h (written height)) (cons 'w:orient (and (> width height) "landscape"))
                              (cons 'w:code (cond [(assoc (cons (min width height) (max width height)) paper-codes) => cdr] [else #f]))))
              '()))))
   (if (same? page-top page-bottom page-left page-right)
       sized
       (with-section-child sized
-        (x 'w:pgMar (with-attributes (with-attributes (attributes-of 'w:pgMar '((w:top . "") (w:right . "") (w:bottom . "") (w:left . "") (w:header . "720") (w:footer . "720") (w:gutter . "0")))
+        (x 'w:pgMar (with-attributes (with-attributes (attributes-of 'w:pgMar)
                                        '((w:start . #f) (w:end . #f)))
                       (list (cons 'w:top (written (page-top new))) (cons 'w:right (written (page-right new))) (cons 'w:bottom (written (page-bottom new))) (cons 'w:left (written (page-left new)))))
            '()))))
@@ -167,7 +175,7 @@
       (define-values (p offset) (paragraph-at d0 at))
       (define-values (before after) (neighbours d0 p))
       (define i (section-of d0 p))
-      (define old (list-ref (section-elements d0) i))
+      (define old (said (list-ref (section-elements d0) i)))
       ;; it goes on as it was before the break, with its own headers and footers, and what comes after has them from it. The numbers of the pages go on too.
       (define first-one (without-section-children old '(w:sectPrChange)))
       (define second-one
