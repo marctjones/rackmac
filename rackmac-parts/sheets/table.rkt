@@ -23,18 +23,21 @@
                         [before (shown-now before #f)]
                         [else #f]))
                 (document-pane-value p) (document-pane-derived p)))
-  (define places (make-hasheqv))      ; the number of a sheet -> its chosen cell, for when the pane is made again
+  (define places (make-hash))         ; the name of a sheet -> its chosen cell, for when the pane is made again
   (define shown (signal 0))           ; each pane has its own, as the one of before still follows its sheets for a moment
-  (define count #f)
+  (define names #f)
   ;; made again only when there are other sheets than before, or one has its first chart
   (signal-view #:grow 1 (signal-map (lambda (r) (if (shown-now? r) (map (lambda (s) (list (sheet-name s) (null? (sheet-charts s)) (and (pair? (sheet-charts s)) (sheet-empty? s)))) (shown-now-sheets r)) r)) read)
                (lambda (now)
                  (cond [(not now) (said-instead "Reading the file\u2026")]
                        [(string? now) (said-instead now)]
                        [else
-                        (define its (length now))
-                        (set! shown (signal (if (and count (> its count)) (sub1 its) (signal-peek shown))))      ; a new one is the last
-                        (set! count its)
+                        (define its (map car now))
+                        (define before (and names (< (signal-peek shown) (length names)) (list-ref names (signal-peek shown))))
+                        (set! shown (signal (cond [(and names (> (length its) (length names))) (sub1 (length its))]                       ; a new one is the last
+                                                  [(and names (equal? (sort its string<?) (sort names string<?)) (index-of its before)) => values]      ; the same in another order
+                                                  [else (signal-peek shown)])))
+                        (set! names its)
                         (sheets-pane p read shown places adds? to-read?)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
 
@@ -53,6 +56,7 @@
   (define place (signal ""))
   (define content (signal ""))
   (define added-up (signal ""))      ; of several selected cells
+  (define comments (signal ""))      ; at the chosen cell
 
   ;; Each sheet as its table has it: without the rows that its filter leaves out. The last one stands for a sheet that is just gone.
   (define last-ones (make-hasheqv))
@@ -84,7 +88,7 @@
                                  #:column-menu column-menu)])
           (hash-set! grids i grid)
           ((document-pane-attach! p) grid)
-          (define before (hash-ref places i #f))
+          (define before (hash-ref places (sheet-name s) #f))
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
   (define (paste! text)
@@ -215,9 +219,10 @@
     (define s (sheet-now))
     (define grid (grid-now))
     (define cell (sheet-grid-cell grid))
-    (when cell (hash-set! places (number) cell))
+    (when cell (hash-set! places (sheet-name s) cell))
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
     (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
+    (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
     (define chosen (sheet-selection s grid))
     (define its (and chosen (totals s (selection-area chosen))))
     (signal-set! added-up (cond [(or (not its) (zero? (car its))) ""]
@@ -226,6 +231,11 @@
     (signal-set! said "")
     ((document-pane-chosen! p) (and (signal-peek current?) chosen)))
 
+  (define (next-comment!)
+    (define next (sheet-comment-after (sheet-now) (sheet-grid-cell (grid-now))))
+    (cond [next (sheet-grid-go! (grid-now) (car next) (cdr next)) (focus! (grid-now))]
+          [else (signal-set! said "There are no comments on this sheet.")]))
+  (define commented (signal-map (lambda (i all) (if (< i (length all)) (sheet-comment-count (list-ref all i)) 0)) shown sheets))
   (define find (make-finder sheet-now grid-now change! #:replaces? (not to-read?)))
   (define notes (signal-map (lambda (i all) (if (< i (length all)) (string-join (sheet-notes (list-ref all i)) " ") "")) shown sheets))
   (define pane
@@ -238,8 +248,11 @@
                  (text said #:live 'polite)
                  (text added-up #:foreground 'text-2)
                  (text counted #:foreground 'text-2)
+                 (button (signal-map (lambda (n) (if (= n 1) "1 Comment" (format "~a Comments" n))) commented) #:action next-comment! #:visible? (signal-map positive? commented)
+                         #:tooltip "Goes to the next cell with a comment")
                  (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
                          #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s)))))) shown sheets)))
+            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
             (signal-view #:grow 1 shown pane-of)
             (if (> count 1)
@@ -250,7 +263,7 @@
     (lambda ()
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
-               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated!))
+               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))
       (lambda () (for ([stop (in-list stops)]) (stop)))))

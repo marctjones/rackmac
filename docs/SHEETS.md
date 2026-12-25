@@ -46,7 +46,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 When a sheet is changed, all of these stay in the file, shown or not.
 
-Left out in silence, since they change no value: comments, data validation, print settings, macros (which are never run), filters' arrows. What waits for Rally is in section 6.
+Left out in silence, since they change no value: data validation, print settings, macros (which are never run), filters' arrows. What waits for Rally is in section 6.
 
 ## 4. How a file is changed
 
@@ -79,7 +79,7 @@ no formula uses it, the order of calculation, the small preview picture, the log
 These stay, on purpose:
 
 - **Pivot tables and data models** keep a copy of their rows until they are refreshed in Excel. The sheet says so after the first change.
-- A comment stays when its cell is only emptied, as in Excel, and goes with its row, column or sheet.
+- A comment stays when its cell is only emptied, as in Excel, and goes with its row, column or sheet. The line above the table shows it, and Delete Comment takes it away.
 - The values of another workbook stay, all of them, as long as one formula uses it, and its path stays in any case.
 - The names of the people who wrote comments, and the author in the file's properties.
 - What a chart keeps of cells that it names in a way Rackmac does not read, such as by a defined name.
@@ -88,6 +88,20 @@ These stay, on purpose:
 **10. Several selected cells show their sum, average and count** in the line above the table, in the number format of the first. Insert Sum adds up the numbers above the chosen empty cell, or left of it, or the selected ones.
 A column whose edge is dragged keeps its width in an Excel file, as one step of Undo; a CSV file has no place for it.
 
+**11. The comments of an Excel sheet show above the table** when their cell is chosen (`comments.rkt`), and a button says how many cells have some and goes to the next. Excel 365's threads are read too; the notes that stand in for them in older
+programs are not shown. The cells themselves have no mark yet, as Rally's table has no place for one. Comments cannot be written here, and those of `.ods` and `.xls` files are not read.
+
+**12. Wrapped text makes its row as high as it needs**, unless a person has set the height in Excel: the height that a program worked out is left out of the file, and each works out its own. More and Fewer Decimals change the number format of each
+selected cell, so money stays money. Freeze Headings keeps the rows down to the table's headings, in the file too.
+
+**13. Merging cells loses nothing:** when one of them besides the first has something in it, Rackmac refuses and says what to do, where Excel throws the others away. Cells of an Excel table are not merged.
+
+**14. Hidden rows and columns** are left out of the table as before, and can now be hidden, and shown again all at once. Rows that a filter of Excel's hides are not shown again here, as the filter would still be set.
+SUBTOTAL and AGGREGATE on the same sheet follow.
+
+**15. The Sheet menu** has what is about a whole sheet: a new one, its name, its place among the others, deleting it, what is hidden and what stays in view, and its comments. A sheet moves past the next one that shows. Its place counts for names that are
+one sheet's alone and for the sheet that shows first, so those are counted again (`sheet-moved`).
+
 ## 5. Limits for hostile files (#861)
 
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
@@ -95,7 +109,7 @@ says so. What a file says of its own dimensions is not believed. Nothing outside
 
 ## 6. What Rally 0.11 does not draw
 
-Read in `grid-source.rkt` and `grid-view.rkt`, not tried: **borders of cells**, **a long text running on over the empty cells beside it**, and frozen columns (rally #478). The first two matter for how close a
+Read in `grid-source.rkt` and `grid-view.rkt`, not tried: **borders of cells**, **a long text running on over the empty cells beside it**, frozen columns (rally #478), and a mark on a cell that has a comment. The first two matter for how close a
 sheet looks to Excel, and are reported to Rally's project. The reader has the borders already.
 
 ## 7. The steps, and where the work stands

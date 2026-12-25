@@ -97,6 +97,10 @@
   (add-look! 'sheet-align-left "Align &Left" "Puts what the selected cells show at the left." "Align" (always 'align 'left) 40 10)
   (add-look! 'sheet-align-center "Align &Center" "Puts what the selected cells show in the middle." "Align" (always 'align 'center) 40 20)
   (add-look! 'sheet-align-right "Align Rig&ht" "Puts what the selected cells show at the right." "Align" (always 'align 'right) 40 30)
+  (add-look! 'sheet-wrap "&Wrap Text" "Shows long texts of the selected cells in more lines, or again in one." "Wrap Text" (lambda (s at) (list 'wrap (not (sheet-cell-wraps? s (car at) (cdr at))))) 40 40)
+  (define ((decimals by) s at) (list 'decimals by (sheet-cell-decimals s (car at) (cdr at))))
+  (add-look! 'sheet-more-decimals "&More Decimals" "Shows one more digit after the decimal point." "Decimals" (decimals 1) 30 60)
+  (add-look! 'sheet-fewer-decimals "&Fewer Decimals" "Shows one digit less after the decimal point. The number stays as it is." "Decimals" (decimals -1) 30 70)
   (add! 'sheet-sum "Insert Su&m" "Adds up the numbers above the chosen cell, or left of it, or the selected ones."
         (lambda (ctx)
           (define chosen (selection-in (context-subject ctx)))
@@ -106,15 +110,54 @@
           (commit! ctx (sheet-name s) change "Insert Sum"))
         (lambda (ctx) (and (selection-in (context-subject ctx)) #t)) 'sheet-table 50 5)
   (add! 'sheet-new "&New Sheet\u2026" "Adds an empty sheet after the others."
-        (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-table 60 10
+        (lambda (ctx name) (commit! ctx "" (list 'add-sheet name) "New Sheet")) (lambda (_ctx) #t) 'sheet-sheets 10 10
         #:arguments (list (make-argument 'name string-type #:prompt "Name of the sheet")))
 
   (define (chosen? ctx) (and (selection-in (context-subject ctx)) #t))
   (define (its-sheet ctx) (sheet-name (selection-sheet (selection-in (context-subject ctx)))))
-  (add! 'sheet-rename "R&ename Sheet\u2026" "Gives the sheet another name, in the formulas that use it too."
-        (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'rename-sheet name) "Rename Sheet")) chosen? 'sheet-table 60 20
+  (add! 'sheet-rename "&Rename Sheet\u2026" "Gives the sheet another name, in the formulas that use it too."
+        (lambda (ctx name) (commit! ctx (its-sheet ctx) (list 'rename-sheet name) "Rename Sheet")) chosen? 'sheet-sheets 10 20
         #:arguments (list (make-argument 'name string-type #:prompt "New name of the sheet")))
-  (add! 'sheet-delete "&Delete Sheet" "Takes the sheet away, with all that is on it." (lambda (ctx) (commit! ctx (its-sheet ctx) '(delete-sheet) "Delete Sheet")) chosen? 'sheet-table 60 30)
+  (add! 'sheet-delete "&Delete Sheet" "Takes the sheet away, with all that is on it." (lambda (ctx) (commit! ctx (its-sheet ctx) '(delete-sheet) "Delete Sheet")) chosen? 'sheet-sheets 10 50)
+
+  (add! 'sheet-freeze "&Freeze Headings" "Keeps the rows down to the table's headings in view while the rest scrolls, or lets them scroll again."
+        (lambda (ctx)
+          (define chosen (selection-in (context-subject ctx)))
+          (define s (selection-sheet chosen))
+          (define where (table-at s (car (selection-active chosen)) (cdr (selection-active chosen))))
+          (define count (cond [(positive? (sheet-frozen-rows s)) 0]
+                              [(and (has-headings? s where) (< (row-number s (area-top where)) most-frozen)) (add1 (row-number s (area-top where)))]
+                              [else 1]))
+          (commit! ctx (sheet-name s) (list 'freeze count) (if (zero? count) "Unfreeze Headings" "Freeze Headings")))
+        chosen? 'sheet-sheets 20 40)
+
+  (define (add-comment! name title help run order) (add! name title help run chosen? 'sheet-sheets 30 order))
+  (add-comment! 'sheet-next-comment "Ne&xt Comment" "Goes to the next cell with a comment, which shows above the table." (lambda (_ctx) (error "Click in the table first.")) 10)
+  (add-comment! 'sheet-delete-comment "Delete Co&mment" "Takes away all that is said at the chosen cell."
+                (lambda (ctx)
+                  (define chosen (selection-in (context-subject ctx)))
+                  (define-values (s row column) (values (selection-sheet chosen) (car (selection-active chosen)) (cdr (selection-active chosen))))
+                  (when (null? (sheet-cell-comments s row column)) (error "This cell has no comment."))
+                  (commit! ctx (sheet-name s) (list 'delete-comment (row-number s row) (column-number s column)) "Delete Comment"))
+                20)
+
+  (register! 'menu 'sheet-sheets (menu-title "&Sheet" 29) #:scope here)
+  (define ((moved by) ctx) (commit! ctx (its-sheet ctx) (list 'move-sheet by) "Move Sheet"))
+  (add! 'sheet-move-left "Move Sheet &Left" "Puts the sheet before the one at its left." (moved -1) chosen? 'sheet-sheets 10 30)
+  (add! 'sheet-move-right "Move Sheet Ri&ght" "Puts the sheet after the one at its right." (moved 1) chosen? 'sheet-sheets 10 40)
+
+  ;; change: (sheet area) -> a change
+  (define (add-of-area! name title help label change menu group order)
+    (add! name title help
+          (lambda (ctx)
+            (define chosen (selection-in (context-subject ctx)))
+            (commit! ctx (its-sheet ctx) (change (selection-sheet chosen) (selection-area chosen)) label))
+          chosen? menu group order))
+  (add-of-area! 'sheet-merge-cells "Merge C&ells" "Makes the selected cells one large cell, as for a heading over several columns." "Merge Cells" cells-to-merge 'sheet-format 50 10)
+  (add-of-area! 'sheet-unmerge-cells "&Unmerge Cells" "Makes a merged cell several cells again." "Unmerge Cells" cells-to-unmerge 'sheet-format 50 20)
+  (add-of-area! 'sheet-hide-rows "&Hide Rows" "Hides the selected rows. They stay in the file, and formulas still use them." "Hide Rows" rows-to-hide 'sheet-sheets 20 10)
+  (add-of-area! 'sheet-hide-columns "Hide &Columns" "Hides the selected columns. They stay in the file, and formulas still use them." "Hide Columns" columns-to-hide 'sheet-sheets 20 20)
+  (add! 'sheet-show-hidden "Sho&w Hidden Rows and Columns" "Shows all rows and columns of the sheet again." (lambda (ctx) (commit! ctx (its-sheet ctx) '(show-hidden) "Show Hidden")) chosen? 'sheet-sheets 20 30)
 
   (register! 'menu 'sheet-chart (menu-title "&Chart" 28) #:scope here)
   (define (add-chart! name title kind help order)
@@ -130,6 +173,7 @@
   (add-chart! 'sheet-chart-line "Insert &Line Chart" 'line "Draws the numbers as lines, as for months or years." 30)
   (add-chart! 'sheet-chart-pie "Insert &Pie Chart" 'pie "Draws the chosen column as parts of a whole." 40))
 
+(define most-frozen 30)      ; rows, as a table needs room to scroll
 (define ((sort-by down?) s a active)
   (define-values (rows _headings?) (rows-to-order s a active))
   (sorted s rows (list (cons (cdr active) down?))))

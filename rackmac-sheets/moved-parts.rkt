@@ -17,6 +17,7 @@
   ;; What stands before a sheet's rows, with other widths, in characters, for some columns; and which have them. Those whose width a person has set stay
   ;; as they are, but with all?.
   [columns-widened (-> bytes? bytes? (hash/c exact-nonnegative-integer? real?) boolean? (values bytes? (listof exact-nonnegative-integer?)))]
+  [columns-hidden (-> bytes? bytes? (-> exact-nonnegative-integer? any/c) real? bytes?)]      ; the same with these columns hidden and no others. usual: the width of one that has none
   [sheet-renamed (-> bytes? string? string? bytes?)]                       ; any part that names a sheet, with its new name there
   [pivot-source-moved (-> bytes? string? axis/c moved/c bytes?)]))
 
@@ -85,20 +86,36 @@
                             (bytes-append (put from left) space (if b (put to (+ left (- b a))) to))]
                            [else all]))))
 (define (notes-moved bs axis moved)
-  (elements-changed bs (if (eq? axis 'row) #"x:Row" #"x:Column")
+  (define number (if (eq? axis 'row) #px#"<x:Row>\\s*([0-9]+)\\s*<" #px#"<x:Column>\\s*([0-9]+)\\s*<"))
+  (define (gone? shape) (let* ([m (regexp-match number shape)] [n (and m (string->number (bytes->string/latin-1 (cadr m))))]) (and n (not (moved n n)))))
+  (define left (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?shape)(?=\\s)[^>]*>.*?</\\1>)" bs (lambda (all _name) (if (gone? all) #"" all))))
+  (elements-changed left (if (eq? axis 'row) #"x:Row" #"x:Column")
                     (lambda (s) (let* ([n (string->number (string-trim s))] [now (and n (moved n n))]) (if now (number->string (car now)) s)))))
 
 (define last-column 16384)
 (define cols-rx #px#"(?s:<((?:[^:<> /]+:)?)cols>(.*?)</\\1cols>)")
 (define (columns-rearranged bs which) (columns-with bs (lambda (place old) (let ([from (which place)]) (and from (< from last-column) (vector-ref old from))))))
+(define (with-list-of-columns head prefix)      ; it is the last thing before the rows
+  (if (regexp-match? cols-rx head)
+      head
+      (regexp-replace #px#"<(?:[^:<> /]+:)?sheetData[^<>]*>\\s*$" head (lambda (rows) (bytes-append #"<" prefix #"cols></" prefix #"cols>" rows)))))
+(define (columns-hidden head prefix hide? usual)
+  (define (with-attribute e text) (regexp-replace #px#"^<[^ \t\r\n/>]+" e (lambda (all) (bytes-append all text))))
+  (define width (string->bytes/latin-1 (format " width=\"~a\"" usual)))
+  (columns-with (with-list-of-columns head prefix)
+                (lambda (place old)
+                  (define its (vector-ref old place))
+                  (define hidden? (hide? place))
+                  (cond
+                    [(not (or its hidden?)) #f]
+                    [else
+                     (define plain (regexp-replace* #px#"\\s(?:hidden=(?:\"[^\"]*\"|'[^']*')|width=[\"']0(?:[.]0*)?[\"'])" (or its (bytes-append #"<" prefix #"col/>")) #""))
+                     (define wide (if (regexp-match? #px#"\\swidth=" plain) plain (with-attribute plain width)))
+                     (if hidden? (with-attribute wide #" hidden=\"1\"") wide)]))))
 (define (columns-widened head prefix wanted all?)
   (define wider '())
-  (define with-list      ; it is the last thing before the rows
-    (if (regexp-match? cols-rx head)
-        head
-        (regexp-replace #px#"<(?:[^:<> /]+:)?sheetData[^<>]*>\\s*$" head (lambda (rows) (bytes-append #"<" prefix #"cols></" prefix #"cols>" rows)))))
   (define now
-    (columns-with with-list
+    (columns-with (with-list-of-columns head prefix)
                   (lambda (place old)
                     (define its (vector-ref old place))
                     (define w (hash-ref wanted place #f))

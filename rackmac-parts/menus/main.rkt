@@ -1,11 +1,12 @@
 #lang rackmac/part
-;; Rackmac's menus and toolbar: everything in the menu it asks for, with a line between the groups. A menu with nothing in it is left out.
+;; Rackmac's menus, toolbar and status line: everything in the menu it asks for, with a line between the groups. A menu with nothing in it is left out.
 (require rackmac/shell racket/list)
 (provide start)
 
 (define (start _grants)
   (provide-service! 'menus #:menu-bar menu-bar #:context-menu in-groups)
-  (provide-service! 'toolbar in-groups))
+  (provide-service! 'toolbar in-groups)
+  (provide-service! 'status (lambda (offers) (map offered-segment-name offers))))
 
 (define (menu-bar menus offers)
   (for*/list ([m (in-list menus)]

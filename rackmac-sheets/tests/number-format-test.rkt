@@ -24,3 +24,12 @@
   (check-shown ["General" 1234.5 "1234.5"] ["General" 5 "5"] ["# ?/?" 1.5 "1 1/2"])
   (define-values (text _color) (format-text (parse-number-format "0;0;0;\"<\"@\">\"") "x"))
   (check-equal? text "<x>"))
+
+(test-case "one decimal more or less"
+  (define (more code [shown 0]) (code-with-decimals code 1 shown))
+  (define (fewer code [shown 0]) (code-with-decimals code -1 shown))
+  (check-equal? (map more '("0" "0.00" "#,##0" "0%" "\"$\"#,##0.00" "0.00;[Red](0.00)" "0.00E+00" "\"v1.0 \"0" "_(* #,##0.00_);_(* \\(#,##0.00\\)")) 
+                '("0.0" "0.000" "#,##0.0" "0.0%" "\"$\"#,##0.000" "0.000;[Red](0.000)" "0.000E+00" "\"v1.0 \"0.0" "_(* #,##0.000_);_(* \\(#,##0.000\\)"))
+  (check-equal? (map fewer '("0" "0.0" "0.00%" "#,##0.00" "0.0;\"none\"")) '("0" "0" "0.0%" "#,##0.0" "0;\"none\""))
+  (check-equal? (list (more "General" 2) (fewer "General" 2) (fewer "General" 1) (fewer "General")) '("0.000" "0.0" "0" "0"))
+  (for ([code '("yyyy-mm-dd" "# ?/?" "@" "h:mm")]) (check-equal? (more code) code)))

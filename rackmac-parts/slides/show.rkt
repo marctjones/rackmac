@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/string rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
-(provide slides-in-pane add-show-commands!)
+(provide slides-in-pane add-show-commands! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
 (define (slides-in-pane p name #:to-read? [to-read? #f])
@@ -46,6 +46,11 @@
                    [(slides) (slides-pane p read at to-read?)]
                    [else (said-instead now)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
+
+;; The commands of main.rkt that change how the chosen words look.
+(define look-commands
+  '(slide-bold slide-italic slide-underline slide-larger slide-smaller slide-text-size slide-text-color slide-align-left slide-align-center slide-align-right
+    slide-bullets slide-numbering slide-list-in slide-list-out))
 
 (define thumb-width 144)
 (define (slides-pane p read at to-read?)
@@ -188,12 +193,17 @@
          (writer-read! notes-writer (shown-slide-notes-words v to))
          (when (signal-peek editing?)
            (define words (shown-slide-words v to (cdr (writer-target shape-writer))))
-           (if words (writer-read! shape-writer words) (close-shape!)))]
+           (cond [words (writer-read! shape-writer words) (slide-editor-relook! editor (cdr (writer-target shape-writer)))] [else (close-shape!)]))]
         [else (list-view-scroll-to! small to) (open-notes!)])
       (tell-chosen!)))
   (while-attached! pane
     (lambda ()
-      ((document-pane-commands! p) (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find)))
+      ;; what was typed is in the document first, and then these are about the letters that are selected now
+      (define ((on-words name)) (flush-all!) (tell-chosen!) ((document-pane-run! p) name))
+      ((document-pane-commands! p)
+       (for/fold ([its (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find))])
+                 ([name (in-list (if to-read? '() look-commands))])
+         (hash-set its name (on-words name))))
       (tell! (signal-peek at))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))

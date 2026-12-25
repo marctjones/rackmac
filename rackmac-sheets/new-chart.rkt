@@ -2,7 +2,7 @@
 ;; The parts of a new chart in an Excel file (DrawingML, ECMA-376 part 1, 21.2 and 20.5): the chart itself, and its place on the sheet. Pure: bytes in, bytes out.
 ;;
 ;; Each series and each slice says its colour. Without one it has the theme's, and a file need not have a theme: LibreOffice then draws nothing.
-(require racket/contract/base racket/list racket/string "formula.rkt" "scan.rkt")
+(require racket/contract/base racket/list racket/string "formula.rkt" "tail.rkt")
 (define index/c exact-nonnegative-integer?)
 (provide
  relationships-type
@@ -18,7 +18,6 @@
   [drawing-with-chart (-> bytes? bytes? index/c index/c (or/c #f bytes?))]
   [drawing-end (-> bytes? index/c)]                                       ; the first row below all that is on it
   [drawing-without (-> bytes? index/c (or/c #f bytes?))]                  ; without the so many-th of what is anchored on it
-  [tail-with-drawing (-> bytes? bytes? bytes? bytes?)]                    ; what follows the rows of a worksheet, the prefix of its elements, and the relationship's id
   ;; A chart whose kept values are those of the cells now. values-at: a list for a range, or #f.
   [chart-with-values (-> bytes? (-> string? (or/c #f list?)) bytes?)]))
 
@@ -117,35 +116,11 @@
           "\" r:id=\"" (bytes->string/utf-8 id) "\"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>"))
         (subbytes bs (caar end)))))
 
-(define (tag-start bs i) (if (= (bytes-ref bs i) 60) i (tag-start bs (sub1 i))))
-;; Calls found with the name, the start and the end of each element at this depth, 0 being the outermost, until it gives something else than #f.
-(define (at-depth bs depth found)
-  (define now 0)
-  (define from 0)
-  (let/ec return
-    (scan-xml bs
-              (lambda (_name i _to) (when (= now depth) (set! from (tag-start bs i))) (set! now (add1 now)))
-              (lambda (name after)
-                (set! now (sub1 now))
-                (when (= now depth) (let ([its (found name from after)]) (when its (return its)))))
-              #f)
-    #f))
 (define (drawing-without bs n)
   (define count -1)
   (at-depth bs 1 (lambda (_name from to)
                    (set! count (add1 count))
                    (and (= count n) (bytes-append (subbytes bs 0 from) (subbytes bs to))))))
-
-;; What stands after the drawing in a worksheet, by the standard's order.
-(define after-drawing '(#"legacyDrawing" #"legacyDrawingHF" #"drawingHF" #"picture" #"oleObjects" #"controls" #"AlternateContent" #"webPublishItems" #"tableParts" #"extLst"))
-(define (tail-with-drawing tail prefix id)
-  (define opened (bytes-append #"<" prefix #"w><" prefix #"sheetData>"))      ; the tail begins with the end of the rows
-  (define whole (bytes-append opened tail))
-  (define at
-    (- (or (at-depth whole 1 (lambda (name from _to) (and (member name after-drawing) from)))
-           (caar (regexp-match-positions #px#"</[^<>]*>\\s*$" whole)))
-       (bytes-length opened)))
-  (bytes-append (subbytes tail 0 at) #"<" prefix #"drawing xmlns:r=\"" (string->bytes/utf-8 relationships-type) #"\" r:id=\"" id #"\"/>" (subbytes tail at)))
 
 ;; ---- the values that it keeps -----------------------------------------------------------------------
 

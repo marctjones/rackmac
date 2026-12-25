@@ -4,8 +4,9 @@
 (require racket/contract/base racket/list racket/match)
 (define index/c exact-nonnegative-integer?)
 (define range/c (cons/c index/c index/c))      ; the first and the last
-;; A bold one or not; a fill, "#rrggbb" or none; the code of a number format; or the side that it stands at.
-(define looks/c (or/c (list/c 'bold boolean?) (list/c 'fill (or/c #f #px"^#[0-9a-fA-F]{6}$")) (list/c 'format string?) (list/c 'align (or/c 'left 'center 'right))))
+;; A bold one or not; a fill, "#rrggbb" or none; the code of a number format; the side that it stands at; whether long words go on in more lines;
+;; or one decimal more or less, and how many a number without a format of its own shows now.
+(define looks/c (or/c (list/c 'bold boolean?) (list/c 'fill (or/c #f #px"^#[0-9a-fA-F]{6}$")) (list/c 'format string?) (list/c 'align (or/c 'left 'center 'right)) (list/c 'wrap boolean?) (list/c 'decimals (or/c 1 -1) index/c)))
 (define change/c
   (or/c (list/c 'cells (listof (list/c index/c index/c string?)))                ; row column what is typed; "" empties a cell
         (list/c 'copies (listof (list/c index/c index/c index/c index/c)))       ; row column, and the row and column of the cell that is copied there
@@ -22,11 +23,19 @@
         (list/c 'add-sheet string?)
         (list/c 'rename-sheet string?)                                           ; the sheet that the change is for
         (list/c 'delete-sheet)
+        (list/c 'move-sheet (or/c -1 1))                                         ; past the next sheet that shows, to the left or to the right
         (list/c 'widths (non-empty-listof (cons/c index/c (>/c 0))))             ; a workbook only: columns and their widths in pixels
         ;; a workbook only, too: a chart of some rows, the first and the last. The row of the headings or #f, the column of the words along the axis or #f,
         ;; and the columns of the numbers; and a chart taken away, by its id
         (list/c 'add-chart (or/c 'column 'bar 'line 'pie) (or/c #f index/c) range/c (or/c #f index/c) (non-empty-listof index/c))
         (list/c 'delete-chart index/c)
+        (list/c 'freeze index/c)                                                 ; a workbook only: how many rows stay at the top
+        (list/c 'merge (list/c index/c index/c index/c index/c))                 ; a workbook only: top left bottom right become one cell
+        (list/c 'unmerge (list/c index/c index/c index/c index/c))               ; all merged cells there
+        (list/c 'hide-rows (non-empty-listof range/c))                           ; a workbook only
+        (list/c 'hide-columns (non-empty-listof range/c))
+        (list/c 'show-hidden)                                                    ; all rows and columns of the sheet
+        (list/c 'delete-comment index/c index/c)                                 ; a workbook only: all that is said at a cell
         (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
 (provide
  change/c looks/c

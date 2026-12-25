@@ -10,6 +10,7 @@
   [styles-root (-> styles? (or/c #f x?))]                    ; of styles.xml
   [style-look (-> styles? string? (or/c #f string?) hash?)]  ; family and name; #f for the default of the family
   [look-over (-> styles? hash? string? string? hash?)]       ; a look with a style of this family and name put over it, as for some letters of a paragraph
+  [look-with (-> hash? x? hash?)]                            ; a look with what one style's own element says put over it
   [style-chain (-> styles? string? (or/c #f string?) (listof x?))]      ; the style and those it is based on, the nearest first
   [style-named (-> styles? symbol? string? (or/c #f x?))]    ; another element by its own name and its style:name, or draw:name, such as a list style
   [said (-> hash? symbol? symbol? (or/c #f string?))]        ; in a look: a kind of properties and one of them
@@ -57,10 +58,13 @@
                (for/fold ([look (hasheq)]) ([e (in-list (append (if default (list default) '()) (reverse (style-chain st family name))))])
                  (over look e)))))
 (define (look-over st look family name) (for/fold ([look look]) ([e (in-list (reverse (style-chain st family name)))]) (over look e)))
+(define (look-with look e) (over look e))
 (define (over look e)
-  (for/fold ([look look]) ([p (in-list (x-elements e))] #:when (regexp-match? #rx"^style:.*-properties$" (symbol->string (x-name p))))
-    (hash-set look (x-name p)
-              (for/fold ([its (hash-ref look (x-name p) (hasheq))]) ([a (in-list (x-attrs p))])
+  (for/fold ([look look]) ([p (in-list (x-elements e))] #:when (regexp-match? #rx"^(style|loext):.*-properties$" (symbol->string (x-name p))))
+    ;; LibreOffice writes those that the standard has no place for under a name of its own
+    (define kind (if (eq? (x-name p) 'loext:graphic-properties) 'style:graphic-properties (x-name p)))
+    (hash-set look kind
+              (for/fold ([its (hash-ref look kind (hasheq))]) ([a (in-list (x-attrs p))])
                 (define-values (name v) (values (car a) (cdr a)))
                 (case name
                   ;; a part of the size that is there without it

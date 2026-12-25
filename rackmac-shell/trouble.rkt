@@ -1,0 +1,30 @@
+#lang racket/base
+;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
+;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to Racket's log.
+(require racket/path (only-in "../rally/main.rkt" call-soon) "../rackmac-kernel/main.rkt" "workspace.rkt")
+
+(define (told r)
+  (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f)
+  (define words (for-the-person r))
+  ;; Not here: the kernel may be in the middle of a commit.
+  (when words (call-soon (lambda () (change-workspace! (message-change (make-message words #:level 'warning)))))))
+
+(define (for-the-person r)
+  (define o (report-owner r))
+  (define subject (report-subject r))
+  (define part (format (if (eq? (owner-from o) 'shipped) "Rackmac\u2019s part \u201C~a\u201D" "The part \u201C~a\u201D") (owner-id o)))
+  (cond
+    [(eq? (report-detail r) 'turned-off)
+     (format (if (eq? (owner-from o) 'shipped)
+                 "~a kept failing and was stopped. If something is missing now, start Rackmac again."
+                 "~a kept failing and was turned off. Tools > Parts turns it on again.")
+             part)]
+    [(eq? (report-detail r) 'set-aside) (format "~a kept failing, so another does its work until the next start." part)]
+    ;; the subject is the part's folder, or the service that a part was to provide, or the file with what was allowed
+    [(eq? (report-level r) 'load-failed)
+     (cond [(path-string? subject) (format "The part \u201C~a\u201D did not start. ~a" (file-name-from-path subject) (report-message r))]
+           [(eq? subject 'the-kernel-file) (format "Your own parts are off: ~a" (report-message r))]
+           [else (format "The part that you chose for \u201C~a\u201D could not take its place. ~a" subject (report-message r))])]
+    [else #f]))
+
+(void (register! 'service 'reporter (make-provider 'window told "Rackmac's window")))
