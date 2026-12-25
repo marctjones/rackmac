@@ -674,6 +674,14 @@ and gives @racket[#f].
 (registry-kind-combine greeting-kind)
 ]}
 
+@defstruct*[left-out ([entry entry?] [for entry?]) #:omit-constructor]{
+The detail of a report about an entry that the registry does not have, since the name belongs to the entry @racket[for]:
+one that was left out when it was registered, or that was removed when the kernel registered the name.
+
+@examples[#:eval ev
+(left-out? (registry-lookup 'greeting 'formal))
+]}
+
 @defproc[(entry-wraps [e entry?]) (listof entry?)]{
 The wraps around an entry, oldest first. An entry of the kind @racket['wrap] goes around the procedure
 of another entry, which its key names; its value is given the procedure and gives another.
