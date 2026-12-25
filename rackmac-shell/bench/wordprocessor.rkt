@@ -1,8 +1,8 @@
 #lang racket/base
-;; A Word document in the window, without one on the screen: from asking for the file to the first frame that has it, a key typed in its middle to
+;; A .docx document in the window, without one on the screen: from asking for the file to the first frame that has it, a key typed in its middle to
 ;; the end of the frame, and Save after one change, until the file is another. Run:
-;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/word.rkt FILE.docx
-;;   racket rackmac-shell/bench/word.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
+;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wordprocessor.rkt FILE.docx
+;;   racket rackmac-shell/bench/wordprocessor.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
 (require racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! signal-peek)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
@@ -28,7 +28,7 @@
     (lambda (out) (write-bytes (package->bytes (make-package (doc-xml (string-append (paragraphs 0 1500) (table 500) (paragraphs 1500 1900) "<w:sectPr/>")))) out)))
   (exit 0))
 
-(unless (equal? (getenv "RALLY_HOST") "headless") (error 'word "set RALLY_HOST=headless: this opens no window on the screen"))
+(unless (equal? (getenv "RALLY_HOST") "headless") (error 'wordprocessor "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))
 (define (now) (current-inexact-milliseconds))
 (define (step!) (run-host-step! #:timeout 0.02))
@@ -36,7 +36,7 @@
 (define (why) (for/list ([r (in-list (recent-reports 30))] #:unless (regexp-match? #rx"^took" (report-message r))) (format "~a: ~a" (report-subject r) (report-message r))))
 (define (until what ok?)
   (define end (+ (now) 120000))
-  (let loop () (unless (ok?) (when (> (now) end) (error 'word "~a did not happen: ~s" what (why))) (run-host-step! #:timeout 0.001) (loop))))
+  (let loop () (unless (ok?) (when (> (now) end) (error 'wordprocessor "~a did not happen: ~s" what (why))) (run-host-step! #:timeout 0.001) (loop))))
 (define home (find-system-path 'home-dir))
 (keep-settings! application-name)
 (void (start-parts! #:file (build-path home "k" "kernel.rktd") #:kept-in (build-path home "k" "parts")))
@@ -59,7 +59,7 @@
     (collect-garbage)
     (define before (frames))
     (define start (now))
-    (define view (or (open-file! path) (error 'word "~a was not opened: ~s" path (why))))
+    (define view (or (open-file! path) (error 'wordprocessor "~a was not opened: ~s" path (why))))
     (until "the document" (lambda () (and (> (length-in view) 100000) (> (frames) before))))
     (define time (- (now) start))
     (settle!)
@@ -80,7 +80,7 @@
   (define before (length-in view))
   (define times (for/list ([_ (in-range n)]) (key!)))
   (settle!)
-  (unless (= (length-in view) (+ before n)) (error 'word "~a of ~a keys changed the text: ~s" (- (length-in view) before) n (why)))
+  (unless (= (length-in view) (+ before n)) (error 'wordprocessor "~a of ~a keys changed the text: ~s" (- (length-in view) before) n (why)))
   times)
 (void (keys 50))
 (for ([_ (in-range 3)]) (collect-garbage) (row "a key in its middle" (keys 200)))

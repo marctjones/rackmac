@@ -3,7 +3,7 @@
 ;;
 ;; A kind of document has them when the registry says how to read them from a record, as for the outline (outline.rkt):
 ;;
-;;   (register! 'text-notes 'word (lambda (record) (list (margin-note "A. Doe, 2026-10-02" "Is this realistic?" 120 "3") ...)) #:scope (in-kind 'word))
+;;   (register! 'text-notes 'wordprocessor (lambda (record) (list (margin-note "A. Doe, 2026-10-02" "Is this realistic?" 120 "3") ...)) #:scope (in-kind 'docx))
 ;;
 ;; It is asked after each change while the panel shows, so it reads what was computed in the background (derived.rkt).
 (require racket/contract/base racket/list racket/string

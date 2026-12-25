@@ -1,5 +1,5 @@
 #lang racket/base
-;; A picture file's bytes as what is drawn, pixels or an SVG drawing: for the pictures a person opens (pictures.rkt), those in notes (text-picture.rkt), in Word files
+;; A picture file's bytes as what is drawn, pixels or an SVG drawing: for the pictures a person opens (pictures.rkt), those in notes (text-picture.rkt), in .docx files
 ;; (docx.rkt) and on slides (slide-pictures.rkt).
 (require racket/contract/base racket/math
          (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! gfx-backing-scale gfx? picture-size picture? read-picture render-picture)

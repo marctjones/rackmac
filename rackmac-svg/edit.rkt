@@ -22,6 +22,9 @@
   [thing-holds-words? (-> things? place/c any/c)]                             ; a shape that has words in it, or can have them; things-with-words puts them there
   [thing-to-attach (-> things? place/c point/c point/c (or/c #f place/c))]    ; what this line would be attached to when one end of it is put there; and its other end
   [thing-color (-> things? place/c (or/c 'fill 'stroke) (or/c #f string?))]   ; as the file has it
+  ;; how thick its line is, or how large its letters are, in the drawing's units; #f where it has none
+  [thing-size (-> things? place/c (or/c 'stroke-width 'font-size) (or/c #f real?))]
+  [things-with-size (-> things? place/c (or/c 'stroke-width 'font-size) (>/c 0) result/c)]
   [things-with-box (-> things? place/c sides/c sides/c result/c)]           ; from one box to another
   [things-with-ends (-> things? place/c point/c point/c result/c)]
   [things-with-color (-> things? place/c (or/c 'fill 'stroke) (or/c 'none string?) result/c)]     ; a color as #rrggbb

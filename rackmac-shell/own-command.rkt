@@ -3,7 +3,7 @@
 ;; saves it, asks whether to allow it, and puts it in the place of the version that was loaded.
 (require racket/contract/base racket/file racket/list racket/path racket/string
          (only-in "../rally/rally/main.rkt" call-soon document-save! document-set-ref)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "parts.rkt" "start.rkt" "window.rkt" "workspace.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "menus.rkt" "part-name.rkt" "parts.rkt" "start.rkt" "window.rkt" "workspace.rkt")
 (provide new-command load-this-part customize-a-copy
          (contract-out
           [make-own-command! (-> string? path?)]      ; the folder of a new part whose command has this title
@@ -86,13 +86,13 @@
   (define-values (manifest _hash) (read-part-manifest folder))
   (void (open-file! (build-path folder (part-manifest-main manifest))))
   (change-workspace!
-   (message-change (make-message (format "This is your copy of \u201c~a\u201d. Change it, then choose Tools > Load This Part to use it in place of Rackmac\u2019s own." id)
+   (message-change (make-message (format "This is your copy of \u201c~a\u201d. Change it, then choose Tools > Load This Part to use it in place of Rackmac\u2019s own." (part-name id))
                                  #:level 'info))))
 
 (struct shipped-part (id) #:transparent
   #:methods gen:presentable
-  [(define (present-title p) (symbol->string (shipped-part-id p)))
-   (define (present-text p) (symbol->string (shipped-part-id p)))])
+  [(define (present-title p) (part-name (shipped-part-id p)))
+   (define (present-text p) (part-name (shipped-part-id p)))])
 (define-presentation-type shipped-part
   #:contract shipped-part? #:noun "part" #:examples (list (shipped-part 'editor)) #:candidates (lambda (_ctx) (map shipped-part (shipped-parts)))
   #:doc "One of the parts that Rackmac is made of.")
@@ -115,7 +115,7 @@
                  (define d (document-set-ref files view))
                  (when d (document-save! d (lambda () (load-with-approval! folder #:owner (open-shell!) #:on-allowed told!))))))))
 (define (told! id)
-  (change-workspace! (message-change (make-message (format (if (memq id (shipped-parts)) "Your copy of \u201c~a\u201d is used now, in place of Rackmac\u2019s own." "Your part \u201c~a\u201d is on.") id) #:level 'info))))
+  (change-workspace! (message-change (make-message (format (if (memq id (shipped-parts)) "Your copy of \u201c~a\u201d is used now, in place of Rackmac\u2019s own." "Your part \u201c~a\u201d is on.") (part-name id)) #:level 'info))))
 
 (void (register! 'menu-item 'new-command (menu-item 'new-command 'tools 20 10))
       (register! 'menu-item 'load-this-part (menu-item 'load-this-part 'tools 20 20))

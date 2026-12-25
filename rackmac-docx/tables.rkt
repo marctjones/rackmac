@@ -1,5 +1,5 @@
 #lang racket/base
-;; The rows and columns of a changed text's tables back into the document (docs/WORD-EDITOR.md, step 6): the first thing that write.rkt
+;; The rows and columns of a changed text's tables back into the document (docs/WORD-PROCESSOR.md, step 6): the first thing that write.rkt
 ;; does. The breaks of a table say which row and column of the file each one was, or which one it is like (text.rkt). So a table's own
 ;; rows and cells stay the very ones they were, a new one is an empty copy, and what is in the cells is write.rkt's to compare: the paragraph
 ;; in a new cell gets the id that the text has for it.

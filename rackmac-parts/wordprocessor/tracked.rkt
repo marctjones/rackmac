@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Tracked changes in a Word document's text (rackmac-docx/text.rkt): 'inserted and 'deleted say who and when, and 'word-tracking on all of the text
+;; Tracked changes in a .docx document's text (rackmac-docx/text.rkt): 'inserted and 'deleted say who and when, and 'word-tracking on all of the text
 ;; that further ones are to be tracked. 'word-was and 'word-paragraph-was say it of formatting, with what was there before. What typing becomes then,
 ;; for typing.rkt, and what is said of formatting, for format.rkt. Accepting and rejecting are in change-commands.rkt.
 ;;

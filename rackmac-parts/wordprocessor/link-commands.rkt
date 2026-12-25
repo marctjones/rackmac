@@ -1,12 +1,12 @@
 #lang rackmac/part
-;; Links in a Word document: put on words, given another address, and taken off.
+;; Links in a .docx document: put on words, given another address, and taken off.
 (require racket/list rackmac/docx rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-link-commands!)
 
 (define (add-link-commands! here)
-  (add-command! here 'word-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." put-link! "Mod+K" 60 10
+  (add-command! here 'wordprocessor-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." put-link! "Mod+K" 60 10
                 #:arguments (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default address-here)))
-  (add-command! here 'word-remove-link "Remo&ve Link" "Makes the link here ordinary words again." remove-links! #f 60 20))
+  (add-command! here 'wordprocessor-remove-link "Remo&ve Link" "Makes the link here ordinary words again." remove-links! #f 60 20))
 
 ;; Word's own look of a link.
 (define look '((underline . #t) (word-color . "#0563c1")))

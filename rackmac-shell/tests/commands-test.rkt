@@ -28,7 +28,7 @@
 
 (test-case "it starts with every part of its own, and nothing is reported"
   (define loaded (map owner-id (loaded-owners)))
-  (for ([id '(documents history settings text picker files session keys menus panels outline folders editor word sheets pictures slides)])
+  (for ([id '(documents history settings text picker files session keys menus panels outline folders editor wordprocessor sheets pictures slides)])
     (check-true (and (memq id loaded) #t) (symbol->string id)))
   (check-equal? (filter (lambda (r) (memq (report-level r) '(error load-failed))) (recent-reports 200)) '())
   (check-equal? (messages) '()))

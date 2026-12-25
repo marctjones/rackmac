@@ -1,5 +1,5 @@
 #lang racket/base
-;; The comments of a changed text back into the document (docs/WORD-EDITOR.md, step 6), for write.rkt. A text says of each comment who made
+;; The comments of a changed text back into the document (docs/WORD-PROCESSOR.md, step 6), for write.rkt. A text says of each comment who made
 ;; it, when, its words, which one it answers and whether it is resolved (text.rkt); what differs from the document is done with the operations of
 ;; comment-ops.rkt. A comment whose words in the text are all gone is gone too, as in Word.
 (require racket/contract/base racket/list racket/string "comment-ops.rkt" "comments.rkt" "model.rkt" "ops.rkt" (submod "ops.rkt" internals))

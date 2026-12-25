@@ -48,7 +48,7 @@
         'accept-all t-accept 'numbering t-number 'run-formatting t-format 'round-trip? same?
         'labels (hash-count labels) 'peak-mb (quotient (current-memory-use 'peak) 1048576)))
 
-;; Opening for the Word editor: about 200 pages, which is 400 kB of words, from bytes to a text with properties.
+;; Opening for the word processor: about 200 pages, which is 400 kB of words, from bytes to a text with properties.
 (define (run-text-bench #:paragraphs [n 2000])
   (define bytes0
     (package->bytes (make-package (doc-xml (string-append (string-append* (for/list ([_ (in-range n)]) para)) "<w:sectPr/>"))

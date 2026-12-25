@@ -168,7 +168,7 @@ the *transaction* the home makes from the new value, not of `text->value`, and i
 A document kind implements `gen:document` (`KERNEL.md`) and `gen:presentable`. The kernel refuses to register a
 document kind that does not. The kernel's one built-in kind, text, presents its rope; its `text->value` is the
 identity on the new text with the old value's history and markers carried by the text package's diff. Markdown,
-code and plain text are that kind with a grammar, so they present their source. A Word document kind presents its
+code and plain text are that kind with a grammar, so they present their source. A .docx document kind presents its
 plain text and is not editable as text unless its library supplies a reader.
 
 ## 4. Presentation types

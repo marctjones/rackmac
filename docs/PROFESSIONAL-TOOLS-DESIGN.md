@@ -43,7 +43,7 @@ nothing claims to be legal authority, and a computed result always shows how it 
 | **Record Actions** | Record, Stop, Play; save a recording as a named command with a shortcut. | filed: E7.M2 (RM-121 to RM-124) |
 | **Clause Library** | A sidebar panel of reusable passages (plain Markdown files in a folder the person picks, so a team can share one through OneDrive). Inserting one asks for its fields (`{{client}}`, `{{date}}`) in a small form. | new: `clause-library` |
 | **Replace in Library** | Find All across the Library lists every match with a checkbox and a preview of the change; Replace changes the ticked ones, one undo per file, and reports what changed. | new: `library-replace` (extends E6.M2) |
-| **Compare** | Two notes side by side with changes marked; two Word files produce a third with tracked changes. | filed: #314, #444 |
+| **Compare** | Two notes side by side with changes marked; two .docx files produce a third with tracked changes. | filed: #314, #444 |
 | **Browse Versions** | File ▸ Browse Versions… shows a timeline of saved versions of this file; open one read-only, copy from it, or restore it. Snapshots kept by Rackmac, no version-control vocabulary. | new: `browse-versions` |
 | **Table formulas** | In the table grid, a footer row with Sum, Count, Average and Days Between for a column. No formula language. | new: `tab-footer`, after `tab-grid` (#474) |
 

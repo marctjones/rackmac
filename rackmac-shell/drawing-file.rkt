@@ -3,7 +3,7 @@
 (require racket/contract/base racket/match racket/string (only-in "../rally/rally/draw.rkt" picture? render-picture) "../rackmac-svg/edit.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "../rackmac-kernel/presentation.rkt" "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "elsewhere.rkt" "shown-picture.rkt")
 (provide
- things? same-things? things-places thing-words things-with-color things-with-words things-without-all things-with-added thing-holds-words? things-with-alignment things-with-order things-grouped things-ungrouped thing-group?
+ things? same-things? things-places thing-words things-with-color things-with-words things-without-all things-with-added thing-holds-words? thing-size things-with-size things-with-alignment things-with-order things-grouped things-ungrouped thing-group?
  things-connected things-with-pasted things-with-page-fitted things-bytes empty-drawing bytes-difference bytes-with-difference place/c
  (contract-out
   ;; Of a file's bytes, or #f where it can only be looked at. It takes its time once, and then is kept for as long as somebody has the bytes.

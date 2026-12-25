@@ -1,5 +1,5 @@
 #lang racket/base
-;; Cross-references made and brought up to date (docs/WORD-EDITOR.md), in the document itself. Places are those of the text that text.rkt gives. A reference is
+;; Cross-references made and brought up to date (docs/WORD-PROCESSOR.md), in the document itself. Places are those of the text that text.rkt gives. A reference is
 ;; what Word makes: a hidden bookmark round the paragraph that is meant, and a REF field with its number, or with its words when it has none.
 (require racket/contract/base racket/list racket/string
          "fields.rkt" "model.rkt" "revision-changes.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals) (only-in "ops.rkt" accept call-with-id-source edit-state-docx make-edit-state reject))

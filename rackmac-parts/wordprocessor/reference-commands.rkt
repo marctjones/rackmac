@@ -1,32 +1,32 @@
 #lang rackmac/part
-;; The References menu of a Word document: cross-references to headings and numbered paragraphs, a table of contents, and footnotes. In the file the first two are
+;; The References menu of a .docx document: cross-references to headings and numbered paragraphs, a table of contents, and footnotes. In the file the first two are
 ;; fields of Word's, which say again what is in the document when they are brought up to date, here or in Word.
 (require racket/list racket/string rackmac/docx rackmac/shell rackmac/text "file.rkt" "format.rkt" "look.rkt" "tracked.rkt" "typing.rkt")
 (provide add-reference-commands!)
 
 (define (add-reference-commands! here)
-  (register! 'menu 'word-references (menu-title "Re&ferences" 27) #:scope here)
-  (add-command! here 'word-reference "Cross-&Reference\u2026" "Puts in the number of a numbered paragraph, or the words of a heading, and follows them when they change."
-                refer! #f 10 10 #:menu 'word-references #:arguments (list (make-argument 'place word-place-type #:prompt "Refer to")))
-  (add-command! here 'word-update-references "&Update References" "Brings every cross-reference and the table of contents up to date."
-                (lambda (ctx) (remake! ctx "Update References" (lambda (bytes) (references-updated bytes (tracked ctx))))) #f 10 20 #:menu 'word-references)
-  (add-command! here 'word-contents "Table of &Contents" "Puts in a list of the headings, in front of the paragraph here. Word adds the page numbers when it opens the file."
-                contents! #f 20 10 #:menu 'word-references)
-  (add-command! here 'word-remove-contents "Re&move Table of Contents" "Takes out the table of contents."
-                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu 'word-references)
+  (register! 'menu 'wordprocessor-references (menu-title "Re&ferences" 27) #:scope here)
+  (add-command! here 'wordprocessor-reference "Cross-&Reference\u2026" "Puts in the number of a numbered paragraph, or the words of a heading, and follows them when they change."
+                refer! #f 10 10 #:menu 'wordprocessor-references #:arguments (list (make-argument 'place word-place-type #:prompt "Refer to")))
+  (add-command! here 'wordprocessor-update-references "&Update References" "Brings every cross-reference and the table of contents up to date."
+                (lambda (ctx) (remake! ctx "Update References" (lambda (bytes) (references-updated bytes (tracked ctx))))) #f 10 20 #:menu 'wordprocessor-references)
+  (add-command! here 'wordprocessor-contents "Table of &Contents" "Puts in a list of the headings, in front of the paragraph here. Word adds the page numbers when it opens the file."
+                contents! #f 20 10 #:menu 'wordprocessor-references)
+  (add-command! here 'wordprocessor-remove-contents "Re&move Table of Contents" "Takes out the table of contents."
+                (lambda (ctx) (untracked! ctx) (remake! ctx "Remove Table of Contents" contents-removed)) #f 20 20 #:menu 'wordprocessor-references)
   ;; for a click on an entry of the table: a link can only name a command of the part's own
-  (register! 'command 'word-go-to-entry
-             (make-command 'word-go-to-entry go-to-entry! #:title "Go to Heading of Entry" #:help "Puts the caret at the heading that the entry of the table of contents here is about."
+  (register! 'command 'wordprocessor-go-to-entry
+             (make-command 'wordprocessor-go-to-entry go-to-entry! #:title "Go to Heading of Entry" #:help "Puts the caret at the heading that the entry of the table of contents here is about."
                            #:arguments (list (make-argument 'position number-type #:optional? #t)) #:repeatable? #f
                            #:applies (lambda (ctx) (let ([s (context-selection ctx)]) (and s (heading-of-entry (context-value ctx) (first s)) #t))))
              #:scope here)
-  (add-command! here 'word-terms "&Defined Terms\u2026" "Lists the terms that this document defines and how often each is used, and goes to the definition of the one that is chosen."
-                (lambda (ctx term) (go-to! ctx (word-term-words term) (car (first (word-term-definitions term))))) #f 40 10 #:menu 'word-references
+  (add-command! here 'wordprocessor-terms "&Defined Terms\u2026" "Lists the terms that this document defines and how often each is used, and goes to the definition of the one that is chosen."
+                (lambda (ctx term) (go-to! ctx (word-term-words term) (car (first (word-term-definitions term))))) #f 40 10 #:menu 'wordprocessor-references
                 #:arguments (list (make-argument 'term word-term-type #:prompt "Defined term")))
-  (add-command! here 'word-definition "&Go to Definition" "Goes to where the term here is defined." definition! #f 40 20 #:menu 'word-references)
-  (add-command! here 'word-footnote "Insert &Footnote\u2026" "Puts a footnote at the caret." footnote! "Mod+Alt+F" 30 10 #:menu 'word-references
+  (add-command! here 'wordprocessor-definition "&Go to Definition" "Goes to where the term here is defined." definition! #f 40 20 #:menu 'wordprocessor-references)
+  (add-command! here 'wordprocessor-footnote "Insert &Footnote\u2026" "Puts a footnote at the caret." footnote! "Mod+Alt+F" 30 10 #:menu 'wordprocessor-references
                 #:arguments (list (make-argument 'words string-type #:prompt "Footnote")))
-  (add-command! here 'word-edit-footnote "&Edit Footnote\u2026" "Changes the words of the footnote or endnote here." edit-note! #f 30 20 #:menu 'word-references
+  (add-command! here 'wordprocessor-edit-footnote "&Edit Footnote\u2026" "Changes the words of the footnote or endnote here." edit-note! #f 30 20 #:menu 'wordprocessor-references
                 #:arguments (list (make-argument 'note margin-note-type #:from-subject? #t #:optional? #t)
                                   (make-argument 'words string-type #:prompt "Footnote" #:default (lambda (ctx) (let ([n (clicked-or-here ctx)]) (and n (second (third (third n))))))))))
 

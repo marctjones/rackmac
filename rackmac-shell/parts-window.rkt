@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -146,6 +146,6 @@
            (apply column #:gap 4 #:align 'stretch
                   (for/list ([id (in-list ids)])
                     (row #:gap 16 #:align 'center
-                         (text (symbol->string id) #:grow 1)
-                         (button "Customize a Copy" #:name (format "Customize a Copy: ~a" id)
+                         (text (part-name id) #:grow 1)
+                         (button "Customize a Copy" #:name (format "Customize a Copy: ~a" (part-name id))
                                  #:action (doing (lambda () (customize! id) (void (open-shell!))))))))))

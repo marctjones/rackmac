@@ -24,7 +24,7 @@
     ,@(if (null? icons) '() `((icon ,@icons)))
     (file-type "Markdown document" "text/markdown" "md" "markdown")
     (file-type "Plain text" "text/plain" "txt")
-    (file-type "Word document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
+    (file-type ".docx document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
     (file-type "Excel workbook" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx")
     (file-type "Table" "text/csv" "csv")))
 

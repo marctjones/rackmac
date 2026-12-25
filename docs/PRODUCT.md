@@ -39,10 +39,10 @@ the handoff to those colleagues painless in both directions.
 The owner's order of 2026-12-24 ([DECISIONS.md](DECISIONS.md), entry 25; the steps are in [REDESIGN.md](REDESIGN.md) §11):
 
 1. **The MVP: a notes editor that can be changed while it runs.** Markdown notes in tabs with a folder panel, Find, undo, saving and recovery, a picker for every command, one's own commands, and
-   built-in parts that can be replaced. No Word files, tables or Library yet.
-2. **A simple Word editor**, early after it.
+   built-in parts that can be replaced. No .docx files, tables or Library yet.
+2. **A simple word processor**, early after it.
 3. **The other file formats, the most common first:** Excel, pictures and PowerPoint, and PDF once Rally has its sandbox (entry 26).
-4. **The fuller Word editor**, with pages.
+4. **The fuller word processor**, with pages.
 
 The rest of this page describes the whole product, not the MVP.
 
@@ -69,8 +69,8 @@ ordinary Markdown the whole time; Word, Obsidian, GitHub or a text editor would 
 
 **Sharing with a Word user.** File > Export > Word… writes a `.docx` (with the organization's template if one is set) and
 reveals it; Export > PDF… writes a PDF directly from the formatted view (no extra software); ⌘P prints, and the
-system's print dialog can save a PDF too. A `.docx` that comes back opens as a Word document, is corrected in place and is
-saved as Word (from the simple Word editor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
+system's print dialog can save a PDF too. A `.docx` that comes back opens as a .docx document, is corrected in place and is
+saved as Word (from the simple word processor on); it can also be imported as a Markdown note. Pasting a few paragraphs from Word keeps their bold and bullets; Copy as Rich Text puts formatted
 text into an Outlook reply. Rackmac reads and writes these formats itself (owner, 2026-12-20).
 
 **Reviewing a script.** Opening `rename_exhibits.py` switches the document area to monospace with line numbers and
@@ -103,7 +103,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 ## What it is not
 
-- **Not a replacement for all of Word, Excel, PowerPoint or Acrobat.** A simple Word editor comes early, and a fuller one with pages, headers and footers
+- **Not a replacement for all of Word, Excel, PowerPoint or Acrobat.** A simple word processor comes early, and a fuller one with pages, headers and footers
   after the other common formats (DECISIONS.md, entries 19 and 25). Never: mail merge, macros, text boxes, WordArt, complex columns. What the other
   formats get and leave out is proposed in [FORMATS.md](FORMATS.md).
 - **Comments and tracked changes stay in their own formats** (decided 2026-10-18). Rackmac
@@ -125,7 +125,7 @@ text, and "Add Note About This Line" starts a note that links back to the line.
 
 Rackmac's own features are made of what anyone can add: commands, keys, settings, kinds of document, and services that can be replaced.
 
-For the person who wants more, the path is graded. **Settings…** (⌘,) has every setting, finds one by its name or by what it does, and takes one back to its usual value. Notes and Word documents can have values of their own, such as a larger text; Bigger Text then changes that one. **Tools > New Command…** writes a small program that works at once
+For the person who wants more, the path is graded. **Settings…** (⌘,) has every setting, finds one by its name or by what it does, and takes one back to its usual value. Notes and .docx documents can have values of their own, such as a larger text; Bigger Text then changes that one. **Tools > New Command…** writes a small program that works at once
 and opens it in a tab; **Load This Part** puts a change in place while Rackmac runs. **Tools > Customize a Copy…** copies one of the parts that Rackmac itself is made of, to be changed; the copy is used in place of Rackmac's own once it is loaded, and turning it off has Rackmac's own back. The **Parts** window turns a part off, says what went wrong with it, and puts another one in the
 place of one of Rackmac's own. A part says what it needs, such as a file or the clipboard, and the person is asked before it runs. When a part keeps Rackmac from starting, it starts in safe mode.
 How to make one is in the guide, `docs/guide/parts.scrbl`. **Find a Command** (⇧⌘P) lists every command by its plain name, so power is one search away and never in the way of writing a note.
@@ -245,7 +245,7 @@ Decided or designed for the whole product. They hold when the thing is built, an
 - **More of the usual menus:** Open Recent, Reopen Closed Tab, Import, Print, Word Count, Keyboard Shortcuts, About.
 - **Spelling:** a line under the word, never in code, links or tags; suggestions in the context menu; the system's own dictionary where there is one.
 - **Code documents:** fixed width, line numbers, colours, no wrapping, the current line marked; a way to read without changing; Run (⌘↩) only in code that Rackmac runs.
-- **Word documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a Word document needs ([WORD-EDITOR.md](WORD-EDITOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
+- **.docx documents:** a white page with black text in both looks (owner, 2026-10-20), unless a setting that is off by default darkens it; and a toolbar with what a .docx document needs ([WORD-PROCESSOR.md](WORD-PROCESSOR.md)). In a tab that cannot be edited, the buttons that change something are not there.
 - **A panel for properties**, such as a style or a table: only for several related properties of what is selected, seen in the document while it is open. One choice is a menu item or a button.
   Each change is made at once, is one step of Undo, and can also be made with a command.
 - **Folding:** the triangle beside a heading shows when the pointer is there, and a folded part keeps a "…" (owner, 2026-12-16).

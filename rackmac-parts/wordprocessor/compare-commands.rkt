@@ -4,9 +4,9 @@
 (provide add-compare-commands!)
 
 (define (add-compare-commands! here)
-  (add-command! here 'word-compare "Com&pare with Earlier Version\u2026"
+  (add-command! here 'wordprocessor-compare "Com&pare with Earlier Version\u2026"
                 "Shows in a new document what was changed since an earlier version, as tracked changes. Changes that are tracked already count as accepted."
-                (lambda (ctx earlier) (compare! ctx (file-read earlier) (encode (context-value ctx)))) #f 40 10 #:menu 'word-review
+                (lambda (ctx earlier) (compare! ctx (file-read earlier) (encode (context-value ctx)))) #f 40 10 #:menu 'wordprocessor-review
                 #:arguments (list (make-argument 'earlier file-to-read-type #:prompt "The earlier version"))))
 
 (define (compare! ctx earlier later)
