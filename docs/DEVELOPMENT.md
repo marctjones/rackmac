@@ -41,6 +41,8 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - **A part is not compiled by `raco make`.** The loader does that when Rackmac starts, so a mistake in one shows only then.
 - The guides and the reference for parts: `raco scribble ++main-xref-in --dest DIR docs/guide/parts.scrbl docs/guide/rackmac.scrbl docs/guide/reference.scrbl`. The programs in them are files in `docs/guide/parts/`, read when the page is built.
 - The kernel's manual: `racket -S . -l- raco scribble ++main-xref-in --dest DIR rackmac-kernel/scribblings/rackmac-kernel.scrbl`. Compile first, with `raco make rackmac-kernel/main.rkt rackmac-kernel/window.rkt rackmac-kernel/part/*.rkt`. `-S .` finds the packages in the checkout, which need not be linked, and `++main-xref-in` the links to Racket's own manual. The format libraries have manuals in their `scribblings/`.
+- The application people install: `racket tools/package/main.rkt` makes it in `dist/`, for the system it runs on, and opens nothing. Rackmac's modules and Racket's own libraries go in as compiled files, so a
+  part finds the kernel, and any library of Racket's core, as it does from the source. `raco exe` alone does not do: modules in an executable have no files, and no part would load (#939).
 - `rackmac-shell/bench/key.rkt` times a key through the whole app without a window. Times are compared with the results before (`studies/redesign/results/`), never with a limit.
 - Never start the app, send keystrokes or take pictures of the screen from an automated session, unless Marc asks for it.
 

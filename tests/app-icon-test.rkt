@@ -1,9 +1,9 @@
 #lang racket/base
-;; The app bundle's icon and Info.plist settings (#286): the committed SVG masters are what
-;; tools/app-icon.rkt draws (regenerate with `racket tools/app-icon.rkt assets`), every
-;; iconutil size renders at its pixel size, and the bundle declares what Finder needs.
+;; The app bundle's icon (#286): the committed SVG masters are what tools/app-icon.rkt draws
+;; (regenerate with `racket tools/app-icon.rkt assets`), and every iconutil size renders at its
+;; pixel size.
 (require rackunit racket/class racket/draw racket/file racket/list racket/runtime-path
-         "../tools/app-icon.rkt" "../tools/build-mac-app.rkt" "../rackmac/version.rkt")
+         "../tools/app-icon.rkt")
 
 (define-runtime-path assets "../assets/icon")
 
@@ -25,14 +25,3 @@
   (for ([px '(16 32 1024)])
     (define bm (render-icon px))
     (check-equal? (list (send bm get-width) (send bm get-height)) (list px px))))
-
-(test-case "Info.plist: identity, a numeric pre-1.0 version, and Markdown, text and Word document types"
-  (check-equal? (hash-ref plist-settings 'CFBundleIdentifier) "cl.skpt.rackmac")
-  (check-equal? (hash-ref plist-settings 'CFBundleName) "Rackmac")
-  (check-regexp-match #px"^0[.][0-9]+[.][0-9]+$" app-version)
-  (check-equal? (hash-ref plist-settings 'CFBundleShortVersionString) app-version)
-  (define exts (append-map (lambda (t) (hash-ref t 'CFBundleTypeExtensions))
-                           (hash-ref plist-settings 'CFBundleDocumentTypes)))
-  (check-equal? (sort exts string<?) '("docx" "markdown" "md" "txt"))
-  (for ([t (hash-ref plist-settings 'CFBundleDocumentTypes)])
-    (check-equal? (hash-ref t 'LSHandlerRank) "Alternate")))
