@@ -136,7 +136,7 @@
   (define (goes? said) (hash-has-key? said (if accept? 'deleted 'inserted)))
   (define its (if (eq? what 'columns) '() (changes-in document from to '(inserted deleted))))
   (define edges (sort (remove-duplicates (append (list from to) (filter (lambda (at) (< from at to)) (append (map first its) (map second its))))) <))
-  (define-values (rows-gone rows-kept) (if (eq? what 'columns) (values '() '()) (rows-in document from to goes?)))
+  (define-values (rows-gone rows-kept row-removals row-sets) (if (eq? what 'columns) (values '() '() '() '()) (rows-in document from to goes?)))
   (define-values (cells-gone column-removals column-sets) (if (eq? what 'no-columns) (values '() '() '()) (columns-in document from to accept?)))
   (define parts-gone (outermost (append rows-gone (joined cells-gone))))
   ;; (cons from to) each: what goes, and what stays and is a change no longer
@@ -161,8 +161,8 @@
       (list* at (+ at (- (cdr left) (car left))) (cddr w))))
   (and (or (pair? gone) (pair? plain) (pair? removals) (pair? column-removals))
        (text-change document edits
-                    #:set (moved (append column-sets sets))
-                    #:remove (moved (append (for*/list ([p (in-list plain)] [key (in-list '(inserted deleted word-moved))]) (list (car p) (cdr p) key)) column-removals removals)))))
+                    #:set (moved (append column-sets row-sets sets))
+                    #:remove (moved (append (for*/list ([p (in-list plain)] [key (in-list '(inserted deleted word-moved))]) (list (car p) (cdr p) key)) column-removals row-removals removals)))))
 
 ;; Those that are in no other one of them.
 (define (outermost parts)
@@ -223,29 +223,28 @@
   (define end (paragraph-end document from))
   (if (and end (< (add1 end) to)) (cons (cons from (add1 end)) (by-paragraph document (add1 end) to)) (list (cons from to))))
 
-;; The rows of tables that are inserted or deleted as a whole: those that go, with all in them, and the breaks of those that stay. A row with merged
-;; cells, or one that the file has in a part that is only shown, is left as it is.
+;; The rows of tables that are inserted or deleted as a whole: those that go, with all in them, the breaks of those that stay, and what the merged cells that
+;; get smaller say no longer, (list from to key), and say then, (list from to key value). A row in which a merged cell begins that goes on in one that stays
+;; is left as it is, and so is one that the file has in a part that is only shown.
 (define (rows-in document from to goes?)
-  (define text (document-text document))
   (define breaks
-    (for*/list ([p (in-list (changes-in document from to '(inserted deleted)))] [at (in-range (max from (first p)) (min to (second p)))]
-                #:when (eq? (hash-ref (property-set-at (document-properties document) at) 'ends #f) 'row))
-      at))
-  (define-values (gone kept)
-    (for/fold ([gone '()] [kept '()]) ([at (in-list (remove-duplicates breaks))])
-      (define t (text-table-at document at))
-      (define r (and t (hash-ref (text-table-properties t) 'word-table #f) (findf (lambda (r) (eqv? (text-table-row-break r) at)) (text-table-rows t))))
-      (cond [(not r) (values gone kept)]
-            [(not (goes? (text-table-row-properties r))) (values gone (cons (cons at (add1 at)) kept))]
-            [(for/and ([c (in-range (text-table-column-count t))])
-               (let ([cell (text-table-cell-ref t (text-table-row-index r) c)])
-                 (and cell (= (text-table-cell-row-span cell) 1) (hash-ref (text-table-cell-properties cell) 'word-paragraph #f))))
-             (values (cons (cons (text-table-row-from r) (text-table-row-to r)) gone) kept)]
-            [else (values gone kept)])))
-  ;; a table that has no row left goes too
-  (define whole
     (remove-duplicates
-     (for*/list ([g (in-list gone)] [t (in-value (text-table-at document (car g)))]
-                 #:when (for/and ([r (in-list (text-table-rows t))]) (member (cons (text-table-row-from r) (text-table-row-to r)) gone)))
-       (cons (text-table-from t) (text-table-to t)))))
-  (values (append whole (filter (lambda (g) (not (for/or ([w (in-list whole)]) (<= (car w) (car g) (sub1 (cdr w)))))) gone)) kept))
+     (for*/list ([p (in-list (changes-in document from to '(inserted deleted)))] [at (in-range (max from (first p)) (min to (second p)))]
+                 #:when (eq? (hash-ref (property-set-at (document-properties document) at) 'ends #f) 'row))
+       at)))
+  (define tables
+    (remove-duplicates (filter (lambda (t) (and t (hash-ref (text-table-properties t) 'word-table #f))) (map (lambda (at) (text-table-at document at)) breaks))
+                       #:key text-table-from))
+  (for/fold ([gone '()] [kept '()] [removals '()] [sets '()]) ([t (in-list tables)])
+    (define-values (going staying)
+      (partition (lambda (r) (goes? (text-table-row-properties r))) (filter (lambda (r) (memv (text-table-row-break r) breaks)) (text-table-rows t))))
+    (define rows (rows-that-go t (for/list ([r (in-list going)] #:when (can-be-copied? t (text-table-row-index r))) (text-table-row-index r))))
+    (define whole? (= (length rows) (length (text-table-rows t))))      ; a table that has no row left goes too
+    (define-values (smaller single) (partition third (if whole? '() (spans-without t rows))))
+    (values (append (if whole?
+                        (list (cons (text-table-from t) (text-table-to t)))
+                        (for/list ([r (in-list going)] #:when (memv (text-table-row-index r) rows)) (cons (text-table-row-from r) (text-table-row-to r))))
+                    gone)
+            (append (for/list ([r (in-list staying)]) (cons (text-table-row-break r) (add1 (text-table-row-break r)))) kept)
+            (append (for/list ([m (in-list single)]) (list (first m) (add1 (first m)) (second m))) removals)
+            (append (for/list ([m (in-list smaller)]) (list (first m) (add1 (first m)) (second m) (third m))) sets))))
