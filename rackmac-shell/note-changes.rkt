@@ -1,6 +1,6 @@
 #lang racket/base
-;; Changes to several notes at once that belong together, as when one is renamed and others link to it, and the command that takes the last of them back
-;; (rackmac #767). Before anything is written, what each note has is kept in Rackmac's own folder (files.rkt, keep-original!), and what is about to happen in
+;; Changes to several notes at once that belong together, as when one is renamed and others link to it, or words are replaced in all of them, and the
+;; command that takes the last of them back (rackmac #767, #897). Before anything is written, what each note has is kept in Rackmac's own folder (files.rkt, keep-original!), and what is about to happen in
 ;; a file beside it, so it can be taken back also after the program ended. A note that changed since it was looked at is left alone, both ways.
 ;;
 ;; In a note that is open the change is a step of Undo. It is saved when the note had nothing unsaved.
@@ -17,21 +17,25 @@
           [kept-rename (-> (or/c #f (cons/c string? string?)))]          ; what the next run of Rackmac can undo: the old words and the new
           ;; from, to: the words of what is renamed. old, new: its file before and after, when that is what is renamed. For the window's thread. Raises when
           ;; nothing was done; notes that could not be changed are told. Without a file the first change is in the note whose heading it is.
-          [change-notes! (->* (string? string? (listof note-change?)) (#:file (or/c #f (list/c path? path?))) void?)]))
+          [change-notes! (->* (string? string? (listof note-change?)) (#:file (or/c #f (list/c path? path?))) void?)]
+          ;; The same for words that are replaced; how many notes were changed.
+          [replace-in-notes! (-> string? string? (non-empty-listof note-change?) exact-nonnegative-integer?)]))
 
 (struct note-change (path before edits) #:transparent)
 
 ;; ---- what was done last -----------------------------------------------------------------------------------
 
-;; (done from to file notes): file is #f or (list old new), in strings; notes is a list of (list path kept after): where its text before is, and the print of
+;; (done from to file notes): file is (list old new), in strings, or #f for a heading, or 'words when they were replaced; notes is a list of (list path kept after): where its text before is, and the print of
 ;; the one it was given.
 (struct done (from to file notes) #:prefab)
-(define done/c (struct/c done string? string? (or/c #f (list/c path-string? path-string?)) (listof (list/c path-string? path-string? string?))))
+(define done/c (struct/c done string? string? (or/c #f 'words (list/c path-string? path-string?)) (listof (list/c path-string? path-string? string?))))
 (define kept-in (build-path (app-dirs-data (app-paths application-name)) "last-rename.rktd"))
 (define (read-done) (with-handlers ([exn:fail? (lambda (_) #f)]) (let ([v (call-with-input-file kept-in read)]) (and ((flat-contract-predicate done/c) v) v))))
 (define last-done (signal (read-done) #:equal? eq?))        ; of an earlier run, at first
 (define (kept-rename) (let ([d (read-done)]) (and d (cons (done-from d) (done-to d)))))
 (define (the-last) (signal-ref last-done))
+(define (renamed-file d) (and (pair? (done-file d)) (done-file d)))
+(define (replaced? d) (eq? (done-file d) 'words))
 (define (keep-done! d)
   (make-directory* (path-only kept-in))
   (write-whole-file! kept-in (let ([out (open-output-bytes)]) (write d out) (get-output-bytes out)))
@@ -78,21 +82,26 @@
 
 ;; ---- doing it --------------------------------------------------------------------------------------------
 
+(define (notes-kept changes)
+  (for/list ([c (in-list changes)])
+    (define before (note-change-before c))
+    (list (path->string (note-change-path c)) (path->string (keep-original! (note-change-path c) (string->bytes/utf-8 before)))
+          (print-of (apply-edits before (map (lambda (e) (apply edit e)) (note-change-edits c)))))))
+(define (put-all! changes) (each! changes note-change-path (lambda (c) (put! (note-change-path c) (note-change-before c) (note-change-edits c)))))
+(define (replace-in-notes! from to changes)
+  (keep-done! (done from to 'words (notes-kept changes)))
+  (- (length changes) (length (put-all! changes))))
 (define (change-notes! from to changes #:file [file #f])
-  (define notes
-    (for/list ([c (in-list changes)])
-      (define before (note-change-before c))
-      (list (path->string (note-change-path c)) (path->string (keep-original! (note-change-path c) (string->bytes/utf-8 before)))
-            (print-of (apply-edits before (map (lambda (e) (apply edit e)) (note-change-edits c)))))))
+  (define notes (notes-kept changes))
   (define was (the-last))
   (keep-done! (done from to (and file (map path->string file)) notes))
   (when file
     (with-handlers ([exn:fail? (lambda (e) (if was (keep-done! was) (forget-done!)) (raise e))]) (rename-file! (first file) (second file))))
-  (define failed (each! changes note-change-path (lambda (c) (put! (note-change-path c) (note-change-before c) (note-change-edits c)))))
+  (define failed (put-all! changes))
   (define its-own (if file (second file) (note-change-path (first changes))))
   (define others (count (lambda (c) (not (or (equal? (note-change-path c) its-own) (member (name-of (note-change-path c)) failed)))) changes))
   (when (positive? others)
-    (change-workspace! (message-change (make-message (format "Links were changed in ~a. Undo Rename or Move takes it all back." (if (= others 1) "1 note" (format "~a notes" others))))))))
+    (change-workspace! (message-change (make-message (format "Links were changed in ~a. Undo Rename, Move or Replace takes it all back." (if (= others 1) "1 note" (format "~a notes" others))))))))
 
 ;; From one added folder to another too: then the grant is for the one that has both, for as long as this takes.
 (define (folder-of-both a b)
@@ -113,11 +122,12 @@
 ;; ---- taking it back --------------------------------------------------------------------------------------
 
 (define-command (undo-rename)
-  #:title "Undo Re&name or Move\u2026" #:help "Takes back the last rename of a note or a heading, or the last move of a note, with the links that it changed, after asking." #:repeatable? #f
+  #:title "Undo Re&name, Move or Replace\u2026"
+  #:help "Takes back the last rename of a note or a heading, the last move of a note, or the last Replace in All Notes, in all the notes that it changed, after asking." #:repeatable? #f
   #:applies (lambda (_ctx) (and (the-last) #t))
   (let ([d (the-last)])
-    (unless d (raise-user-error "Nothing was renamed."))
-    (define file (done-file d))
+    (unless d (raise-user-error "Nothing was renamed or replaced."))
+    (define file (renamed-file d))
     (when file
       (define-values (old new) (values (string->path (first file)) (string->path (second file))))
       (unless (file-exists? new) (raise-user-error (format "\u201C~a\u201D is not there any more." (name-of new))))
@@ -125,20 +135,20 @@
     (call-soon
      (lambda ()
        (define n (length (done-notes d)))
-       (ask-choice #f (question-of d) '("Undo Rename" "Cancel")
-                   (lambda (answer) (when (eqv? answer 0) (try! "The rename was not undone" (lambda () (take-back! d)))))
+       (ask-choice #f (question-of d) (list (if (replaced? d) "Undo Replace" "Undo Rename") "Cancel")
+                   (lambda (answer) (when (eqv? answer 0) (try! (if (replaced? d) "The words were not put back" "The rename was not undone") (lambda () (take-back! d)))))
                    #:detail (if (zero? n) "No other note is changed." (format "~a the text from before. A note that was changed since then is left as it is." (if (= n 1) "1 note gets back" (format "~a notes get back" n))))
                    #:default 0)))))
 
 ;; The folder that a note was in, when it was moved and not renamed.
 (define (moved-folder d)
-  (define file (done-file d))
+  (define file (renamed-file d))
   (define-values (was is) (if file (values (path-only (string->path (first file))) (path-only (string->path (second file)))) (values #f #f)))
   (and file (not (equal? was is)) (path->string (last (explode-path was)))))
 (define (question-of d)
-  (if (moved-folder d)
-      (format "Move \u201C~a\u201D back to \u201C~a\u201D?" (name-of (string->path (second (done-file d)))) (moved-folder d))
-      (format "Name \u201C~a\u201D \u201C~a\u201D again?" (done-to d) (done-from d))))
+  (cond [(replaced? d) (format "Put \u201C~a\u201D back where it was replaced with \u201C~a\u201D?" (done-from d) (done-to d))]
+        [(moved-folder d) (format "Move \u201C~a\u201D back to \u201C~a\u201D?" (name-of (string->path (second (renamed-file d)))) (moved-folder d))]
+        [else (format "Name \u201C~a\u201D \u201C~a\u201D again?" (done-to d) (done-from d))]))
 (define (take-back! d)
   (define (back! note)
     (define path (string->path (first note)))
@@ -148,9 +158,10 @@
           [(string=? (print-of now) (third note)) (put! path now (list (difference now (with-line-ends-of now before))))]
           [else (raise-user-error "it was changed since then")]))
   (define failed (each! (done-notes d) (lambda (n) (string->path (first n))) back!))
-  (when (done-file d) (rename-file! (string->path (second (done-file d))) (string->path (first (done-file d)))))
+  (when (renamed-file d) (rename-file! (string->path (second (renamed-file d))) (string->path (first (renamed-file d)))))
   (forget-done!)
-  (when (null? failed) (change-workspace! (message-change (make-message (if (moved-folder d) (format "It is in \u201C~a\u201D again." (moved-folder d)) (format "It is named \u201C~a\u201D again." (done-from d))))))))
+  (when (null? failed) (change-workspace! (message-change (make-message (cond [(replaced? d) (format "\u201C~a\u201D is back." (done-from d))] [(moved-folder d) (format "It is in \u201C~a\u201D again." (moved-folder d))]
+                                                          [else (format "It is named \u201C~a\u201D again." (done-from d))]))))))
 (define (with-line-ends-of now text) (if (string-contains? now "\r\n") text (plain-lines text)))
 ;; One edit that makes the second text of the first.
 (define (difference a b)
