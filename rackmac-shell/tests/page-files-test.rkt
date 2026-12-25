@@ -1,5 +1,5 @@
 #lang racket/base
-;; Web pages and RTF files as the person has them: opened through the app, in a window that is not on the screen. The files are made up here, and no link is
+;; Web pages as the person has them: opened through the app, in a window that is not on the screen. The files are made up here, and no link is
 ;; followed.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list
          (only-in "../../rally/rally/main.rkt" [document-save! save!])
@@ -72,16 +72,3 @@
   (check-equal? (run! view 'show-as-text) 'done "it can be asked for again")
   (answering "OK" (frame!))
   (close-all!))
-
-(test-case "an RTF file shows as a formatted text, and has no source to show"
-  (define view (opened "letter.rtf" "{\\rtf1\\ansi\\pard\\outlinelevel0 Dear all\\par\\pard Some {\\b bold} words.\\par}"))
-  (frame!)
-  (check-eq? (kind view) 'rtf)
-  (check-equal? (text-in view) "Dear all\nSome bold words.\n")
-  (check-equal? (map second (derived-of view 'rtf)) '("Dear all"))
-  (check-not-equal? (run! view 'show-as-text) 'done)
-  (close-all!))
-
-(test-case "what is no RTF is not opened, and the person is told"
-  (check-false (answering "OK" (open-file! (put! "false.rtf" "not at all"))))
-  (check-true (or (pair? asked) (pair? (messages)))))

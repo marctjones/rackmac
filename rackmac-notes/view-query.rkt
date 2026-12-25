@@ -13,10 +13,11 @@
   [struct day ([number exact-integer?])]                     ; a field's value that is a day; the others are numbers, strings, booleans, lists of strings, and #f
   ;; kind: 'task, 'note or 'section. fields: name in small letters -> value. id: a task's, or #f. source: whatever the caller wants back.
   [struct record ([kind (or/c 'task 'note 'section)] [fields (hash/c string? any/c)] [id (or/c #f string?)] [source any/c])]
-  [struct row ([record record?] [cells list?])]              ; a value for each column
+  ;; cells: a value for each column. days: for a calendar and a timeline, the numbers of its first and its last day, or #f when it has none.
+  [struct row ([record record?] [cells list?] [days (or/c #f (cons/c exact-integer? exact-integer?))])]
   [struct group ([name any/c] [rows (listof row?)])]         ; name: the value that they share, or #f when the view does not group
   ;; found: how many there are, of which a limit may show fewer. totals: a number or #f for each column, or #f when none was asked for.
-  [struct answer ([kind (or/c 'task 'note 'section)] [layout (or/c 'list 'table 'board)] [columns (listof string?)] [grouped-by (or/c #f string?)] [groups (listof group?)]
+  [struct answer ([kind (or/c 'task 'note 'section)] [layout (or/c 'list 'table 'board 'calendar 'timeline 'habits)] [columns (listof string?)] [grouped-by (or/c #f string?)] [groups (listof group?)]
                   [found exact-nonnegative-integer?] [totals (or/c #f list?)])]
   ;; today: "2027-01-08". me: the person's name in notes, without @. this: the title of the note that the view is in. function: as for formula-results.
   ;; Raises exn:fail:user, with words for the person, for what cannot be read.
@@ -25,7 +26,7 @@
 
 (struct day (number) #:transparent)
 (struct record (kind fields id source))
-(struct row (record cells))
+(struct row (record cells days))
 (struct group (name rows))
 (struct answer (kind layout columns grouped-by groups found totals))
 
@@ -202,23 +203,36 @@
           (map (lambda (n) (cons n #f)) (second (hash-ref defaults kind))))))
   (define grouped-by (let ([g (clause "group by")]) (and g (named fields g))))
   (define limit (let ([l (clause "limit")]) (and l (let ([n (string->number l 10)]) (if (exact-positive-integer? n) n (refuse "A limit is a number, such as: limit 20"))))))
-  (define-values (layout columns)
-    (let* ([m (regexp-match #px"^(\\S+)(?:\\s+(?i:with)\\s+(.*))?$" (or (clause "show") "list"))])
-      (define its (and m (assoc (string-downcase (second m)) '(("list" . list) ("table" . table) ("board" . board)))))
-      (unless its (refuse "A view can show as list, table or board."))
-      (values (cdr its) (if (third m) (map (lambda (c) (named fields c)) (commas (third m))) (first (hash-ref defaults kind))))))
+  (define-values (layout by columns)
+    (let* ([m (regexp-match #px"^(\\S+)(?:\\s+(?i:by)\\s+(.*?))?(?:\\s+(?i:with)\\s+(.*))?$" (or (clause "show") "list"))])
+      (define its (and m (assoc (string-downcase (second m)) '(("list" . list) ("table" . table) ("board" . board) ("calendar" . calendar) ("timeline" . timeline) ("habits" . habits)))))
+      (unless its (refuse "A view can show as list, table, board, calendar, timeline or habits."))
+      (when (and (third m) (not (memq (cdr its) '(calendar timeline)))) (refuse "Only a calendar and a timeline are shown by a day, such as: show as calendar by due"))
+      (values (cdr its) (and (third m) (named fields (third m))) (if (fourth m) (map (lambda (c) (named fields c)) (commas (fourth m))) (first (hash-ref defaults kind))))))
+  (when (and (eq? layout 'calendar) grouped-by) (refuse "A calendar has its days for groups. Leave out: group by ~a" grouped-by))
   (when (and (eq? layout 'board) (not grouped-by)) (refuse "A board needs to know its columns, such as: group by state"))
   (define summed (let ([t (clause "total")]) (and t (map (lambda (c) (named fields c)) (commas t)))))
   (define order
     (let ([o (clause "order")]) (if o (for/list ([w (in-list (string-split o))]) (if (regexp-match? #rx"^\\^." w) (substring w 1) (refuse "After order: come the names of tasks, such as ^call-bob"))) '())))
 
-  (define found (let ([its (if condition (filter (tester condition today function) mine) mine)]) (sort its (sooner? keys))))
+  (when (and (eq? layout 'habits) (not (eq? kind 'task))) (refuse "Habits are tasks that repeat, such as: tasks where #health show as habits"))
+  (define asked-of (if (eq? layout 'habits) (filter (lambda (r) (field-of r "every")) mine) mine))
+  (define found (let ([its (if condition (filter (tester condition today function) asked-of) asked-of)]) (sort its (sooner? keys))))
   (define ordered
     (if (null? order) found
         (let-values ([(first-ones others) (partition (lambda (r) (member (record-id r) order)) found)])
           (append (sort first-ones < #:key (lambda (r) (index-of order (record-id r)))) others))))
   (define shown (if (and limit (> (length ordered) limit)) (take ordered limit) ordered))
-  (define (as-row r) (row r (map (lambda (c) (field-of r c)) columns)))
+  (define (as-row r) (row r (map (lambda (c) (field-of r c)) columns) (days-of r)))
+  ;; The day that something happens comes before the one that it is due, and a note's own date before the one that its file was changed.
+  (define (days-of r)
+    (define (first-day names) (for/or ([n (in-list names)]) (let ([v (field-of r n)]) (and (day? v) (day-number v)))))
+    (define one (and (memq layout '(calendar timeline)) (first-day (if by (list by) '("on" "due" "date" "modified")))))
+    (cond [(or by (eq? layout 'calendar)) (and one (cons one one))]
+          [(eq? layout 'timeline)
+           (define-values (from to) (values (first-day '("start")) (first-day '("due" "end" "on" "date"))))
+           (cond [(and from to) (cons (min from to) (max from to))] [(or from to) => (lambda (d) (cons d d))] [else #f])]
+          [else #f]))
   (define (in-groups)
     (define all
       (for*/fold ([all (hash)]) ([r (in-list shown)] [v (in-list (let ([v (field-of r grouped-by)]) (cond [(blank? v) '(#f)] [(list? v) v] [else (list v)])))])
@@ -232,7 +246,7 @@
 
 (define (known-fields kind)
   (case kind
-    [(task) (append predicates '("title" "note" "folder" "heading" "state" "keyword" "due" "start" "on" "at" "closed" "created" "every" "estimate" "priority" "tag" "person" "id" "waits for"))]
+    [(task) (append predicates '("title" "note" "folder" "heading" "state" "keyword" "due" "start" "on" "at" "closed" "created" "every" "estimate" "priority" "tag" "person" "id" "waits for" "done days"))]
     [(note) '("title" "folder" "modified" "tag" "open tasks" "done tasks" "overdue tasks" "estimate" "type")]
     [else '("title" "note" "folder" "level" "tag" "person" "open tasks" "done tasks" "overdue tasks" "estimate")]))
 

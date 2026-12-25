@@ -38,11 +38,12 @@
   (define earlier (file-of ctx version))
   (define (whole-text document) (text->docx (rope->string (document-text document))))
   (define compared
-    (cond [(open-text? earlier) (let ([now (or-told (open-text->docx (call-service 'versions 'now (context-document ctx))))]) (docx-compared (or-told (open-text->docx earlier)) now (author ctx)))]
+    (cond [(format-of-file earlier) => (lambda (format)
+                                         (define (as-docx bytes) (or-told (other-format->docx format bytes)))
+                                         (docx-compared (as-docx earlier) (as-docx (call-service 'versions 'now (context-document ctx))) (author ctx)))]
           [(regexp-match? #rx#"^PK\3\4" earlier) (docx-compared earlier (call-service 'versions 'now (context-document ctx)) (author ctx))]
           [else (docx-compared (whole-text (document-of ctx version)) (whole-text (context-value ctx)) (author ctx))]))
   (void (run-named-command 'open-copy ctx "Comparison.docx" (or-told compared))))
-(define (open-text? bytes) (regexp-match? #rx#"^PK.*mimetypeapplication/vnd.oasis.opendocument.text" (subbytes bytes 0 (min 100 (bytes-length bytes)))))
 (define (or-told v) (if (string? v) (error v) v))
 (define (author ctx) (let ([name (string-trim (context-setting ctx 'author.name))]) (if (string=? name "") "Author" (string->immutable-string name))))
 

@@ -1,12 +1,11 @@
 #lang rackmac/part
-;; Web pages and RTF files (docs/PAGES.md), to read: each a formatted text, so Find, Copy, the outline and links work in it as in any other. Show as Text
-;; gives what is written in a web page, to be edited.
+;; Web pages (docs/PAGES.md), to read: a formatted text, so Find, Copy, the outline and links work in it as in any other. Show as Text gives what is written in the
+;; page, to be edited.
 (require racket/list racket/string rackmac/pages rackmac/shell rackmac/text)
 (provide start)
 
 (define (start _grants)
   (add-kind! 'web-page '("*.html" "*.htm" "*.xhtml") "A web page: its words, headings, lists, tables and links. Nothing in it runs." empty-page read-web-page)
-  (add-kind! 'rtf '("*.rtf") "An RTF document: its words, headings, lists, tables and links." empty-rtf read-rtf)
   (register! 'text-source 'web-page 'text))
 
 (define (add-kind! name files help empty read)
