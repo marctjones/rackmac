@@ -9,7 +9,6 @@
          (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "allowed.rkt" "file-filter.rkt" (only-in "values.rkt" place zone? zone-sheet zone-top zone-left zone-bottom zone-right) "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
- empty-workbook-bytes
  (contract-out
   [workbook? (-> any/c boolean?)]
   [workbook-names (-> workbook? (listof string?))]       ; of the sheets that show

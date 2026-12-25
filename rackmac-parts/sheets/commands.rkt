@@ -1,8 +1,8 @@
 #lang rackmac/part
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
-(require racket/list racket/string rackmac/documents rackmac/sheets rackmac/shell)
-(provide add-sheet-commands! add-workbook-commands! add-reading-commands!)
+(require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell)
+(provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! open-excel!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
 ;; are, as in a CSV file, where nothing else says it.
@@ -68,6 +68,26 @@
         (lambda (ctx file) (file-write! file (sheet->csv-bytes (selection-sheet (selection-in (context-subject ctx)))))) 30
         #:arguments (list (make-argument 'file file-to-write-type)))
   (register! 'toolbar-item 'sheet-filter (toolbar-item 'sheet-filter 'filter 30 20) #:scope here))
+
+;; sheets-of: a document's value -> its sheets, or #f while they are still to be read.
+(define (add-save-as-csv! here sheets-of)
+  (register! 'command 'sheet-save-csv
+             (make-command 'sheet-save-csv
+                           (lambda (ctx file)
+                             (define made (sheet->csv (or (sheets-of (context-value ctx)) (error "The file is still being read.")) (sheet-name (selection-sheet (selection-in (context-subject ctx))))))
+                             (when (string? made) (error made))
+                             (file-write! file (first made))
+                             (say-what-is-left! (second made)))
+                           #:title "Save Sheet as CS&V\u2026" #:help "Saves the values of this sheet as a new CSV file, and says what such a file cannot have."
+                           #:arguments (list (make-argument 'file file-to-write-type)) #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
+             #:scope here)
+  (register! 'menu-item 'sheet-save-csv (menu-item 'sheet-save-csv 'sheet-table 40 40) #:scope here))
+
+;; Opens a new Excel file, as csv->excel and sheets->excel give one, beside the one that it is from.
+(define (open-excel! ctx made)
+  (when (string? made) (error made))
+  (run-named-command 'open-copy ctx (copy-name ctx ".xlsx") (first made))
+  (say-what-is-left! (second made)))
 
 ;; What only a workbook has: looks, and more sheets.
 (define (add-workbook-commands! here commit!)
