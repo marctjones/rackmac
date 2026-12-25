@@ -3,6 +3,8 @@
 ;; its commands, and what a text view's document is made with. docs/ELEMENTS.md says what is left out. The texts, changes and
 ;; histories of Rackmac's own documents are in rackmac/text and rackmac/undo, and the names that are there are not here too.
 (require "../rally/rally/editor.rkt" "handed.rkt" "office-fonts.rkt" "passed.rkt")
+;; Rally loads its readers and writers of HTML and RTF when one is first used. A part may do that in the background, where a module can be left half made (#923).
+(void (html->styled-text "") (rtf->styled-text ""))
 (provide-through with-office-font text-style)
 (provide-handed
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
