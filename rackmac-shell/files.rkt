@@ -33,6 +33,8 @@
   ;; Whether the view shows its file by another kind than the one of its source (text-source below): #f, or 'page, or 'source.
   [source-or-page (-> workspace? view-id? (or/c #f 'page 'source))]
   [recover-file! (-> recovery? (or/c #f view-id?))]
+  [show-view! (-> view-id? any)]                              ; brings its tab to the front, with the focus
+  [refusal? (-> string? boolean?)]                            ; whether this is why some content could not be written, and not why the disk took none
   [view-of-file (-> path? (or/c #f view-id?))]                ; the view whose document has this file
   ;; The view's file has another name now. The tab, the text, what is unsaved in it and Undo stay as they are.
   [file-renamed! (-> view-id? path? void?)]
@@ -200,11 +202,15 @@
   (when (and (regexp-match? #rx#"^\357\273\277" written) (not told?))
     (tell! "\u201C~a\u201D has characters now that its old Windows encoding does not have, so it was saved as UTF-8." path))
   written)
+(define refusals (make-hash))            ; the sentences of the kinds that refused, as Rally hands them on (document-not-kept)
+(define (refusal? why) (hash-ref refusals why #f))
 (define (write-record! record path)
   (define from (document-record-origin record))
   (define kind (kind-named (document-record-kind record)))
   (define value (document-record-value record))
-  (define made (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from)))
+  (define made
+    (with-handlers ([exn:fail:user? (lambda (e) (hash-set! refusals (exn-message e) #t) (raise e))])
+      (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from))))
   (when (and from (document-kind-keeps-file? kind) (not (own? path)))
     ;; recovered work was read from its copy, and the original is still in the file
     (define original

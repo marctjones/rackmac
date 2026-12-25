@@ -162,3 +162,21 @@
   ;; but for what Word has nothing of: a shape and an object without a picture
   (check-equal? (word-text-string (docx->text (open-docx alone))) (string-replace (words rich) "abq\uFFFCc\uFFFC" "abqc"))
   (refused #rx"was not read from" (lambda () (word->odt alone))))
+
+(test-case "what files of others have: a heading's style based on another, usual letters under a span, rows with fewer cells"
+  (define (style name parent more) (format "<style:style style:name=\"~a\" style:family=\"paragraph\" style:parent-style-name=\"~a\"~a/>" name parent more))
+  (define headed
+    (odf 'text "<text:h text:style-name=\"Mine\" text:outline-level=\"3\">Terms</text:h><text:p>End</text:p>"
+         #:common (string-append (style "Heading_20_3" "Standard" " style:display-name=\"Heading 3\" style:default-outline-level=\"3\"") (style "Mine" "Heading_20_3" ""))))
+  (has? (edited headed (typed 5 5 "x")) "<text:h text:style-name=\"Mine\" text:outline-level=\"3\">Termsx</text:h>")
+  (define usual
+    (odf 'text "<text:p><text:span text:style-name=\"T\">Ab<text:line-break/></text:span></text:p>"
+         #:common "<style:default-style style:family=\"paragraph\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\"/></style:default-style>"
+         #:automatic "<style:style style:name=\"T\" style:family=\"text\"><style:text-properties fo:font-family=\"Times\" fo:font-size=\"12pt\"/></style:style>"))
+  (check-equal? (words (edited usual (typed 3 3 "x"))) "Ab\nx\n")
+  (define (row . cells) (format "<table:table-row>~a</table:table-row>" (string-append* (for/list ([c cells]) (format "<table:table-cell><text:p>~a</text:p></table:table-cell>" c)))))
+  (define short (odf 'text (string-append "<table:table><table:table-column table:number-columns-repeated=\"3\"/>" (row "a" "b" "c") (row "d") "</table:table><text:p>End</text:p>")))
+  (check-equal? (words short) "a\nb\nc\n\nd\n\n\n\n\nEnd\n")
+  (define filled (edited short (typed 9 9 "x")))
+  (check-equal? (words filled) "a\nb\nc\n\nd\nx\n\n\n\nEnd\n")
+  (has? filled "<text:p>d</text:p></table:table-cell><table:table-cell><text:p>x</text:p></table:table-cell></table:table-row>"))

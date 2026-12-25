@@ -15,19 +15,28 @@
 (define (cannot why) (raise-user-error (string-append "This change cannot be saved in an OpenDocument text: " why ".")))
 
 (define (word->odt bytes)
-  (define original (or (word-original bytes) (raise-user-error "This document was not read from an OpenDocument text.")))
-  (define base (odt->word original))
-  (cond [(equal? bytes base) original]
-        [else (define new (written original (side-of base) (side-of bytes)))
-              (unless (eq? new original) (check-same bytes new))
+  (define word (read-package bytes))
+  (define original (or (package-ref word original-name) (raise-user-error "This document was not read from an OpenDocument text.")))
+  (define base (package-of original))
+  (cond [(equal? word base) original]
+        [else (define new (written original (side-of base) (side-of word)))
+              (unless (eq? new original) (check-same word new))
               new]))
+
+;; A document is written again after each pause in typing, for the copy that a crash leaves, and its original stays the same. So the last one is kept as it was read.
+(define last-read (cons #f #f))         ; (cons original package)
+(define (package-of original)
+  (define kept last-read)
+  (cond [(equal? (car kept) original) (cdr kept)]
+        [else (define made (odt->package original))
+              (set! last-read (cons original made))
+              made]))
 
 ;; ---- the two documents -------------------------------------------------------------------------------
 
 ;; document and the others: outermost elements, or #f. links: id -> where it goes.
 (struct side (document styles numbering comments extended footnotes endnotes settings links))
-(define (side-of bytes)
-  (define p (read-package bytes))
+(define (side-of p)
   (define rels (part-rels p "word/document.xml"))
   (define (root type)
     (define r (findf (lambda (r) (string-suffix? (or (rel-type r) "") (string-append "/" type))) rels))
@@ -1189,11 +1198,12 @@
 (define compared '(ends column-span row-span word-break heading word-outline align space-before space-after inserted deleted bold italic underline strike link word-font word-size word-color word-highlight
                    word-caps word-position word-hidden))
 ;; Read again, the file must give the words that were wanted, in the same paragraphs, cells, lists and changes: a mistake here must not reach a person's file.
-(define (check-same word-bytes odt-bytes)
-  (define-values (wanted got) (values (as-read word-bytes) (as-read (odt->word odt-bytes))))
+(define (check-same word odt-bytes)
+  (define-values (wanted got) (values (as-read word) (as-read (odt->package odt-bytes))))
   ;; A field whose words were changed is no field any longer, so what one of the two has as a field counts for neither.
   (define in-one (let ([a (hash-ref wanted 'in-fields)] [b (hash-ref got 'in-fields)]) (filter (lambda (i) (not (and (hash-ref a i #f) (hash-ref b i #f)))) (append (hash-keys a) (hash-keys b)))))
-  (define (without-fields key its) (if (memq key of-letters) (for/fold ([its its]) ([i (in-list in-one)]) (hash-remove its i)) its))
+  (define but (sort in-one <))
+  (define (without-fields key its) (if (and (pair? but) (memq key of-letters)) (runs-without its but) its))
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
           [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
@@ -1210,27 +1220,57 @@
   (and (= (length wanted) (length got))
        (for/and ([w (in-list wanted)] [g (in-list got)]) (or (= (car w) (car g)) (and (cdr w) (= (add1 (car w)) (car g)))))))
 (define (difference a b)
-  (if (hash? a) (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f))) (list a b)))
+  (if (hash? a)
+      (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f)))
+      (let loop ([a a] [b b])
+        (cond [(and (pair? a) (pair? b) (equal? (car a) (car b))) (loop (cdr a) (cdr b))]
+              [else (list (and (pair? a) (car a)) (and (pair? b) (car b)))]))))
+
+;; Runs, (list from to value) in order, without the letters at these places, which are in order too.
+(define (runs-without runs places)
+  (let loop ([runs runs] [places places])
+    (cond
+      [(or (null? runs) (null? places)) runs]
+      [else
+       (define-values (from to value at) (values (first (first runs)) (second (first runs)) (third (first runs)) (first places)))
+       (cond [(< at from) (loop runs (rest places))]
+             [(>= at to) (cons (first runs) (loop (rest runs) places))]
+             [else (define after (loop (if (< (add1 at) to) (cons (list (add1 at) to value) (rest runs)) (rest runs)) (rest places)))
+                   (if (< from at) (cons (list from at value) after) after)])])))
 
 (define of-letters '(bold italic underline strike word-font word-size word-color word-highlight word-caps word-position word-hidden link))
 ;; What is compared: the words without page breaks, and by their places in these what is said of them.
-(define (as-read bytes)
-  (define t (docx->text (open-docx bytes)))
+(define (as-read package)
+  (define t (docx->text (open-docx package)))
   (define s (word-text-string t))
   (define place (make-vector (add1 (string-length s)) 0))
   (for/fold ([n 0] #:result (vector-set! place (string-length s) n)) ([c (in-string s)] [i (in-naturals)]) (vector-set! place i n) (if (char=? c #\page) n (add1 n)))
   (define (at i) (vector-ref place i))
-  (define (values-of key)
-    (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) key) [i (in-range (first r) (second r))]
-                   #:unless (or (char=? (string-ref s i) #\page)
-                                ;; what a break or an object says of its own letters is not kept
-                                (and (memq key of-letters) (memv (string-ref s i) '(#\newline #\uFFFC)))
-                                (memv (fourth r) '(left auto #f))))
-      (define v (fourth r))
-      (values (at i) (case key [(inserted deleted) (list (first v) (plain-time (second v)))] [(link) (if (string? v) v "")] [(word-size) (exact->inexact v)] [else v]))))
-  (define levels (values-of 'list-level))
-  (define deleted (values-of 'deleted))
-  (define line-breaks (values-of 'word-break))
+  (define by-key (for/fold ([h (hasheq)]) ([r (in-list (reverse (word-text-settings t)))] #:when (symbol? (third r))) (hash-update h (third r) (lambda (l) (cons r l)) '())))
+  (define (settings-of key) (hash-ref by-key key '()))
+  ;; Where it is said, as runs: as long as they can be, so that the same said in other pieces is the same.
+  (define (runs-of key)
+    (define letters? (and (memq key of-letters) #t))
+    ;; what a break or an object says of its own letters is not kept
+    (define (counts? c) (not (or (char=? c #\page) (and letters? (or (char=? c #\newline) (char=? c #\uFFFC))))))
+    (for*/fold ([runs '()] #:result (reverse runs))
+               ([r (in-list (sort (settings-of key) < #:key first))] #:unless (memv (fourth r) '(left auto #f)))
+      (define v (let ([v (fourth r)]) (case key [(inserted deleted) (list (first v) (plain-time (second v)))] [(link) (if (string? v) v "")] [(word-size) (exact->inexact v)] [else v])))
+      (define end (second r))
+      (let loop ([i (first r)] [runs runs])
+        (define from (for/first ([i (in-range i end)] #:when (counts? (string-ref s i))) i))
+        (cond
+          [(not from) runs]
+          [else
+           (define to (or (for/first ([i (in-range from end)] #:unless (counts? (string-ref s i))) i) end))
+           (loop to (if (and (pair? runs) (= (second (car runs)) (at from)) (equal? (third (car runs)) v))
+                        (cons (list (first (car runs)) (at to) v) (cdr runs))
+                        (cons (list (at from) (at to) v) runs)))]))))
+  ;; the same for the ends of paragraphs and for breaks, by their places
+  (define (at-ends key) (for*/hasheqv ([r (in-list (settings-of key))] [i (in-range (first r) (second r))] #:when (char=? (string-ref s i) #\newline)) (values (at i) (fourth r))))
+  (define levels (at-ends 'list-level))
+  (define deleted (at-ends 'deleted))
+  (define line-breaks (at-ends 'word-break))
   (define words (string-replace s "\f" ""))
   (define (ends? i) (and (char=? (string-ref words i) #\newline) (not (hash-ref line-breaks i #f))))
   ;; in a paragraph that a deleted end makes one with another
@@ -1239,11 +1279,11 @@
     (define end (for/first ([j (in-range i (string-length words))] #:when (ends? j)) j))
     (or (and before (hash-ref deleted before #f)) (and end (hash-ref deleted end #f))))
   (for/fold ([all (hash 'words words
-                        'in-fields (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) 'word-field) [i (in-range (first r) (second r))]) (values (at i) #t))
+                        'in-fields (for*/hasheqv ([r (in-list (settings-of 'word-field))] [i (in-range (first r) (second r))]) (values (at i) #t))
                         ;; the numbers and bullets that lists show. Until a deletion over the ends of items is answered, the two formats count them in their own ways
                         'labels (and (not (for/or ([i (in-hash-keys levels)]) (joined? i)))
-                                     (for/list ([r (in-list (sort (word-text-settings t) < #:key first))] #:when (eq? (third r) 'word-number)) (list (at (first r)) (third (fourth r)))))
-                        'notes (for/list ([r (in-list (sort (word-text-settings t) < #:key first))] #:when (and (eq? (third r) 'word-object) (memq (first (fourth r)) '(footnote endnote)))) (list (at (first r)) (fourth r)))
+                                     (for/list ([r (in-list (sort (settings-of 'word-number) < #:key first))]) (list (at (first r)) (third (fourth r)))))
+                        'notes (for/list ([r (in-list (sort (settings-of 'word-object) < #:key first))] #:when (memq (first (fourth r)) '(footnote endnote))) (list (at (first r)) (fourth r)))
                         ;; where each page break is, and whether it is the last thing in its paragraph
                         'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists
@@ -1253,4 +1293,4 @@
                                           (format "~s" (list (at (first r)) (at (second r)) (first v) (plain-time (second v)) (third v) (and (fourth v) #t) (and (fifth v) #t))))
                                         string<?))])
             ([key (in-list compared)])
-    (hash-set all key (values-of key))))
+    (hash-set all key (runs-of key))))

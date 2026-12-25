@@ -13,13 +13,14 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
 ;; when its w14:paraId says the same number. What has no place in a Word document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the Word document too.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
   [word-original (-> bytes? (or/c #f bytes?))]                     ; the .odt that a Word document was made of, or #f
   ;; for from-word.rkt
+  [odt->package (-> bytes? pkg?)]                                  ; the same document, not zipped
   [original-name string?]
   [numbered (-> x? (values (vectorof x?) hash?))]                  ; the elements by their numbers, and the numbers by element
   [paragraph-id (-> exact-nonnegative-integer? string?)]
@@ -238,7 +239,8 @@
 ;; What a paragraph is besides its words, as it stands in a list. number: a w:numPr, or #f. in: (cons indent first-line) of its level, in points, or #f.
 (struct in-list-item (number in))
 
-(define (odt->word bytes)
+(define (odt->word bytes) (package->bytes (odt->package bytes)))
+(define (odt->package bytes)
   (define f (open-odf bytes 'text))
   (define root (office-tree f "content.xml" content-most))
   (define body (element root 'office:body 'office:text))
@@ -783,8 +785,7 @@
   (define (relation id type target outside?) (x 'Relationship (append (list (cons 'Id id) (cons 'Type type) (cons 'Target target)) (if outside? '((TargetMode . "External")) '())) '()))
   (define main-type "application/vnd.openxmlformats-officedocument.wordprocessingml.")
   (define (override name type) (x 'Override (list (cons 'PartName (string-append "/word/" name ".xml")) (cons 'ContentType (string-append main-type type "+xml"))) '()))
-  (package->bytes
-   (pkg
+  (pkg
     (append
      (list (part "[Content_Types].xml"
                  (xml (x 'Types '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
@@ -799,7 +800,7 @@
            (part "word/_rels/document.xml.rels" (xml (x 'Relationships (list (cons 'xmlns relations-space)) (for/list ([r (in-list (reverse relations))]) (relation (first r) (address (second r)) (third r) (fourth r)))))))
      (for/list ([p (in-list parts)]) (part (string-append "word/" (first p) ".xml") (xml (second p))))
      (for/list ([m (in-list (reverse media))]) (part (string-append "word/" (car m)) (cdr m)))
-     (list (part original-name original))))))
+     (list (part original-name original)))))
 
 ;; ---- words only -------------------------------------------------------------------------------------
 
