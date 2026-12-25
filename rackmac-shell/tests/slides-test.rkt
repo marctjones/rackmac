@@ -511,7 +511,8 @@
   (click! (find shell #:role 'list-box-option #:name "None"))
   (until "no line" (lambda () (not (oval-has 'line))))
   (shows!)
-  (press! #\B 'meta 'shift)
+  (headless-window-key! shell #\{ #:mods '(meta shift) #:unshifted #\[)      ; as a keyboard sends it
+  (turns)
   (until "it to be behind all" (lambda () (equal? (cdr (first (things))) (cdr oval))))
   (until "the choice to go with it" (lambda () (equal? (slide-view-chosen (large)) (list (car (first (things)))))))
   (from-menu! 'slide-forward)

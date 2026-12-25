@@ -139,7 +139,7 @@
   (check-equal? (length (found-with 'falling "pear")) 3)
   (check-true (string-prefix? (first (found-with 'letters "bap")) "Bake a Pear"))
   (check-equal? (found-with 'letters "zqx") '())
-  (check-equal? (length (found-with 'nobody "ear")) 3)
+  (check-equal? (length (found-with 'nobody "pear")) 3)
   (reset-settings! '(picker.matcher))
   (end-part! p))
 
