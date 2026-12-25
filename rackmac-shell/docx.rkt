@@ -1,6 +1,6 @@
 #lang racket/base
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
-;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, becomes a Word document in memory, on which all
+;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, becomes a .docx document in memory, on which all
 ;; of this works, and which goes back into it (docs/OPEN-DOCUMENT.md, section 5).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-places.rkt"
@@ -28,12 +28,12 @@
   [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
   [bullets-of (-> bytes? string?)]
   [new-docx (-> bytes?)]                   ; an empty document
-  ;; An OpenDocument text as a Word document, and that one back in the text: only what is different is written anew. Or, in words for the person, why not.
+  ;; An OpenDocument text as a .docx document, and that one back in the text: only what is different is written anew. Or, in words for the person, why not.
   [open-text->docx (-> bytes? (or/c string? bytes?))]
   [docx->open-text (-> bytes? (or/c string? bytes?))]
   [of-open-text? (-> bytes? boolean?)]
   [new-open-text (-> bytes?)]
-  [docx-alone (-> bytes? bytes?)]          ; such a Word document without the text that it is of, for a file of its own
+  [docx-alone (-> bytes? bytes?)]          ; such a .docx document without the text that it is of, for a file of its own
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
   [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
   ;; The document with something done to it in a place of its text, or, in words for the person, why it cannot be. track: (list author time) when it is to be a
@@ -76,7 +76,7 @@
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: an .odt was not written: ~a" (exn-message e))
-                               "This change cannot be saved in an OpenDocument text. Undo it, or choose Open a Copy as Word Document and save that.")])
+                               "This change cannot be saved in an OpenDocument text. Undo it, or choose Open a Copy as .docx and save that.")])
     (word->odt bytes)))
 ;; Now, as Word writes it for a comment or a change: the time where the person is, though it ends as one of Greenwich would.
 (define (time-stamp)
@@ -93,13 +93,13 @@
   (with-handlers ([exn:fail:user? exn-message]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not written: ~a" (exn-message e))
-                               "This change cannot be saved in the Word document. Undo it, or save the text in another format.")])
+                               "This change cannot be saved in the .docx file. Undo it, or save the text in another format.")])
     (docx->bytes (docx-with-text (open-docx (or bytes (new-docx))) (word-text text settings)))))
 (define (read-docx bytes)
   (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not read: ~a" (exn-message e))
-                               "This file cannot be read. It is damaged, or it is not a Word document.")])
+                               "This file cannot be read. It is damaged, or it is not a .docx file.")])
     (define d (open-docx bytes))
     (define t (docx->text d))
     (note-file! bytes d)
@@ -110,7 +110,7 @@
   (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
-                               "These documents cannot be compared. One of them is damaged, or it is not a Word document.")])
+                               "These documents cannot be compared. One of them is damaged, or it is not a .docx file.")])
     (define (as-docx bytes) (if (regexp-match? #rx#"^PK.*mimetypeapplication/vnd.oasis.opendocument.text" (subbytes bytes 0 (min 100 (bytes-length bytes)))) (odt->word bytes) bytes))
     (word-alone (docx->bytes (without-leftovers (compare-docx (as-docx earlier) later #:author author #:date (time-stamp)))))))
 
@@ -119,7 +119,7 @@
   (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not changed: ~a" (exn-message e))
-                               "This cannot be done in this Word document.")])
+                               "This cannot be done in this document.")])
     (define new (docx->bytes (without-leftovers (change (open-docx bytes)))))
     ;; what an OpenDocument text cannot have is said now, and not when it is saved
     (when (word-original new) (word->odt new))
@@ -142,7 +142,7 @@
   (define extent (and (bytes? upright) (with-handlers ([exn:fail:user? exn-message]) (picture-extent upright))))
   (cond [(string? upright) upright]
         [(string? extent) extent]
-        [(not extent) "This file is not a picture that Rackmac can put in a Word document: PNG, JPEG, GIF or BMP."]
+        [(not extent) "This file is not a picture that Rackmac can put in a .docx file: PNG, JPEG, GIF or BMP."]
         [else (remade bytes (lambda (d) (with-story-picture d section kind type upright extent)))]))
 (define (page-start-changed bytes section n) (remade bytes (lambda (d) (with-page-start d section n))))
 (define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))

@@ -18,7 +18,7 @@ A file in UTF-8 with a byte order mark, UTF-16 or the old Windows encoding opens
 **2. An Excel file is a kind of document of its own.** Its value is the file as read: the bytes and the names of the sheets. Opening checks only that much, since it happens on the
 window's thread. The sheets are read in the background on another processor, and the table appears when they are there.
 
-- *Rejected:* a text with tabs between the cells, as a Word document is a rich text. Everything that works on texts would then offer to edit it.
+- *Rejected:* a text with tabs between the cells, as a .docx document is a rich text. Everything that works on texts would then offer to edit it.
 
 **3. One table for both.** `rackmac-sheets`, a library without Rally, makes the same `sheet` of a CSV text and of a sheet of Excel's: rows that have something in them, each with its cells.
 Empty rows cost nothing, so a cell in the last corner of a sheet does no harm. The number format of a cell is applied when the cell is drawn.

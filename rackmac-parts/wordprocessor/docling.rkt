@@ -1,6 +1,6 @@
 #lang rackmac/part
 ;; Docling documents (docs/DOCLING.md): what Docling makes of a PDF or another file, as JSON. One opens as a formatted text with what is said of its places in
-;; the names of a Word document's, so typing, the letters' looks, links, tables and pictures are what they are there. Its own are what a paragraph is, which
+;; the names of a .docx document's, so typing, the letters' looks, links, tables and pictures are what they are there. Its own are what a paragraph is, which
 ;; Docling says in a word of its own, its lists, and how it looks.
 (require racket/list racket/string rackmac/docling rackmac/documents rackmac/editor rackmac/shell rackmac/text
          "comment-data.rkt" "format.rkt" "link-commands.rkt" "look.rkt" "table-commands.rkt" "typing.rkt")
@@ -23,15 +23,15 @@
   (define (computed! what compute help) (register! 'derived what (derived compute 40) #:scope here #:doc help))
   (computed! 'docling-look look "How a Docling document looks.")
   (computed! 'docling-labels labels "The numbers, bullets and boxes of a Docling document.")
-  (computed! 'word-pictures word-pictures "The pictures of a Docling document.")
-  (register! 'text-decorations 'docling (lambda (record) (filter values (for/list ([what (in-list '(docling-look docling-labels word-pictures))]) (its what record)))) #:scope here)
-  (computed! 'word-headings headings "The headings of a Docling document.")
-  (register! 'text-outline 'docling (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'word-headings record) '()))) #:scope here)
-  (computed! 'word-notes comments "The comments in a Docling document.")
-  (register! 'text-notes 'docling (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'word-notes record) '()))) #:scope here)
+  (computed! 'wordprocessor-pictures wordprocessor-pictures "The pictures of a Docling document.")
+  (register! 'text-decorations 'docling (lambda (record) (filter values (for/list ([what (in-list '(docling-look docling-labels wordprocessor-pictures))]) (its what record)))) #:scope here)
+  (computed! 'wordprocessor-headings headings "The headings of a Docling document.")
+  (register! 'text-outline 'docling (lambda (record) (map (lambda (h) (apply outline-entry h)) (or (its 'wordprocessor-headings record) '()))) #:scope here)
+  (computed! 'wordprocessor-notes comments "The comments in a Docling document.")
+  (register! 'text-notes 'docling (lambda (record) (map (lambda (n) (apply margin-note n)) (or (its 'wordprocessor-notes record) '()))) #:scope here)
   (register! 'text-links 'docling link-in #:scope here))
 
-;; The file goes with the text, in 'word-file on all of it, as that of a Word document does (file.rkt).
+;; The file goes with the text, in 'word-file on all of it, as that of a .docx document does (file.rkt).
 (define (decode bytes)
   (define file (bytes->immutable-bytes bytes))
   (define read (read-docling file))

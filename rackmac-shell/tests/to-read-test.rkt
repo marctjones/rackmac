@@ -185,13 +185,13 @@
   (check-false (answering "OK" (open-file! (put! "text.ods" (sample "report.odt")))))
   (check-regexp-match #rx"text.ods" (format "~a" asked)))
 
-(test-case "a Pages document looks as a Word document does, and nothing that is done to it changes it"
+(test-case "a Pages document looks as a .docx document does, and nothing that is done to it changes it"
   (define bytes
     (pages-file '((20 2022 ((11 ((3 20.0) (1 1))) (12 ((27 0) (28 2))))) (21 2022 ((11 ((3 12.0))))) (30 2023 ((11 3) (15 0))) (70 2011 ((4 ((1 71))))) (71 2001 ((3 "In a box"))))
                 #:text `((3 "Report\nFirst\nSecond") (5 ,(runs '(0 20) '(7 21))) (7 ,(runs '(7 30)))) #:floating '((70))))
   (define view (opened "report.pages" bytes))
-  (for ([what '(word-look word-labels word-pictures word-notes)]) (void (computed view what)))
-  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'word-headings)) '((1 "Report")))
+  (for ([what '(wordprocessor-look wordprocessor-labels wordprocessor-pictures wordprocessor-notes)]) (void (computed view what)))
+  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'wordprocessor-headings)) '((1 "Report")))
   (check-equal? (text-in view) "Report\nFirst\nSecond\nIn a box\n")
   (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
   (check-false (unsaved? view))

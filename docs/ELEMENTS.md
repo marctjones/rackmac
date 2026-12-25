@@ -133,15 +133,15 @@ The picker (`rackmac-shell/picker.rkt`) is the first use, and the side panels (`
 `rackmac/shell` (`rackmac-shell/entries.rkt`) is a fourth library: the values that parts and the window exchange, as data, with no grant. It has the picker's
 `pick-request` and `candidate`, the `key-row` and `key-step` of the keys, and the `menu-heading`, `offered` and `menu-section` of the menus and the toolbar, and the `panel-request`, `panel-row`, `panel-item`, `outline-entry` and `margin-note` of the side panels, and the `pane` of the editor. Kinds of entry that parts add to go there too, with their structs; a kind that a part declared would go with that part.
 
-`rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a Word file's text and its properties, or a sentence that says why it cannot be shown, and
-`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. `open-text->docx` makes the bytes of a Word document of an OpenDocument text, and `docx->open-text` the text again with what was changed, each or a sentence that says why it cannot ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 5); `new-open-text` is an empty one, `of-open-text?` says whether a Word document was made of one, and `docx-alone` gives it as a Word file by itself. It takes and gives bytes, and never a path.
+`rackmac/docx` (`rackmac-shell/docx.rkt`) is a fifth, also with no grant: `(read-docx bytes)` gives a .docx file's text and its properties, or a sentence that says why it cannot be shown, and
+`(write-docx bytes text settings)` the same file with its text changed, or a sentence that says why it cannot be saved; `(new-docx)` is an empty one. `style-looks`, `list-look`, `list-kind`, `bullets-of` and `list-labels` say what the file's styles and lists make of a paragraph. `open-text->docx` makes the bytes of a .docx document of an OpenDocument text, and `docx->open-text` the text again with what was changed, each or a sentence that says why it cannot ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 5); `new-open-text` is an empty one, `of-open-text?` says whether a .docx document was made of one, and `docx-alone` gives it as a .docx file by itself. It takes and gives bytes, and never a path.
 
 `rackmac/docling` (`rackmac-shell/docling.rkt`) has no grant either: `(read-docling bytes)` gives a Docling document's text and its properties, `(write-docling bytes text settings)` the same document with its text changed, each or a sentence that says why it cannot,
 and `(new-docling)` an empty one. `docling-mark` finds what every such file has in it ([DOCLING.md](DOCLING.md)).
 
 `rackmac/mail` (`rackmac-shell/mail.rkt`) needs no grant either: `read-mail-document` makes a text of a saved message, and `attachments-in`, `attachment-at` and `attachment-content` are for what came with it ([MAIL.md](MAIL.md)).
 
-`rackmac/old-office` (`rackmac-shell/old-office.rkt`) needs no grant: `old-word->docx` makes the bytes of a `.docx` of an old Word file, or says why it cannot ([OLD-OFFICE.md](OLD-OFFICE.md)).
+`rackmac/old-office` (`rackmac-shell/old-office.rkt`) needs no grant: `old-doc->docx` makes the bytes of a `.docx` of a .doc file, or says why it cannot ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
 `rackmac/pages` (`rackmac-shell/pages.rkt`) needs none too: `read-web-page` and `read-rtf` make a text of a file's bytes, or a sentence that says why it cannot be shown, and `page-file` gives the bytes back ([PAGES.md](PAGES.md)).
 

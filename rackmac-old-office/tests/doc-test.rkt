@@ -1,5 +1,5 @@
 #lang racket/base
-;; Old Word files, read. Those in files/ are made up: macos.doc is from macOS's textutil, the others from LibreOffice 24.2, none from Word itself.
+;; Files of .doc, read. Those in files/ are made up: macos.doc is from macOS's textutil, the others from LibreOffice 24.2, none from Word itself.
 (require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" (only-in "../settings.rkt" read-letter-settings) "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-ref read-package) "../../rackmac-compound/main.rkt")
 (define-runtime-path files "files")
 (define (bytes-of name) (file->bytes (build-path files name)))
@@ -63,8 +63,8 @@
   (says #rx"password" (bytes-of "secret.doc"))
   (says #rx"[.]rtf" #"{\\rtf1 hello}")
   (says #rx"[.]html" #"<html><body>Hello</body></html>")
-  (says #rx"not a Word document" #"plain words")
-  (says #rx"not a Word document" (write-compound '(("Workbook" . #"abc"))))
+  (says #rx"not a [.]doc file" #"plain words")
+  (says #rx"not a [.]doc file" (write-compound '(("Workbook" . #"abc"))))
   (says #rx"password" (write-compound '(("EncryptedPackage" . #"abc") ("EncryptionInfo" . #"abc"))))
   (define old (make-bytes 2048 0))
   (bytes-copy! old 0 (bytes #xDC #xA5 #x68 0))

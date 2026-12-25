@@ -468,7 +468,39 @@ plan: a release of its own, with a security review, after 0.12.
 
 **Where.** A decision card in the project chat, 2026-12-24, 20:25 UTC: the owner chose "System look, theme later". Recorded here from the coordinator's report, not from a card in this thread.
 
-## 30. Docling documents are opened, edited and saved (2026-12-25)
+## 28. Rackmac is under the MIT licence (2026-12-25)
+
+**Decision.** The app is published under the MIT licence, as Rally and the packages in this repository are already. The others offered were Apache-2.0 or MIT, and GPL-3.0.
+
+**Reason.** None was given.
+
+**Where.** A decision card in the project chat, 2026-12-25, 05:38 UTC: the owner chose "MIT". What comes from others is in [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md) (#863).
+
+## 29. Versions of a document now, the Assistant after pages and PDF (2026-12-25)
+
+**Decision.** Rackmac keeps earlier versions of notes, `.docx` and `.odt` files, so that a person can see what changed and bring it back; this is built next (#847). The Assistant (#969) comes after
+pages and PDF, and its first step answers questions about the open document. Edits that the person approves come second.
+
+**Reason.** None was given. The cards said that versions need nothing from Rally, while pages and PDF wait for it, and that reading and writing documents well matters more to office workers than an assistant.
+
+**Not decided by it.** How long versions are kept and how a person deletes them.
+
+**Where.** Two decision cards in the project chat, 2026-12-25, 05:38 and 05:39 UTC: the owner chose "Yes, build it next" and "After pages and PDF".
+
+## 30. The word processor is called that, and files are named after their format (2026-12-25)
+
+**Decision.** The part that edits `.docx`, `.doc` and `.odt` files is `wordprocessor`: its folder, its commands and what else it registers. Where people
+read it, it is "Word Processor". A file goes by its format: "New .docx Document", "Open a Copy as .docx", and `docx` and `doc` as the kinds of document. "Word" stays
+only where Microsoft's program is meant, as in "can only be changed in Word". Entries before this one say "Word editor" and "Word document" for the same things.
+
+**Reason.** Marc: a file "is either a docx or a doc file", and the part is not Word.
+
+**Not decided by it.** That files of Excel and PowerPoint go by `.xlsx`, `.xls`, `.pptx` and `.ppt` is read from the same rule. The properties of a text in
+`rackmac-docx/text.rkt`, such as `word-style`, keep their names, which nobody but a programmer sees.
+
+**Where.** Marc's messages in the project chat, 2026-12-25, 05:27 and 05:28 UTC, recorded here from the coordinator's report.
+
+## 31. Docling documents are opened, edited and saved (2026-12-25)
 
 **Decision.** Rackmac opens, shows, edits and saves Docling documents.
 

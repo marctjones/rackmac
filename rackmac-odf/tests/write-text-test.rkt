@@ -1,5 +1,5 @@
 #lang racket/base
-;; OpenDocument texts that are changed in the Word document made of them and written back (rackmac-odf/from-word.rkt).
+;; OpenDocument texts that are changed in the .docx document made of them and written back (rackmac-odf/from-word.rkt).
 (require racket/list racket/string rackunit "../../rackmac-docx/main.rkt" "../as-word.rkt" "../from-word.rkt" "../package.rkt" "../word-alone.rkt" "build.rkt" "editing.rkt")
 
 (define (p s [style #f]) (if style (format "<text:p text:style-name=\"~a\">~a</text:p>" style s) (format "<text:p>~a</text:p>" s)))
@@ -142,14 +142,14 @@
       (values (or new b) (if new refusals (add1 refusals)))))
   (check-true (< refusals 30) (format "~a of 150" refusals)))
 
-(test-case "a signed text is only shown, and a copy of it as a Word document can be changed"
+(test-case "a signed text is only shown, and a copy of it as a .docx document can be changed"
   (define b (odf 'text (p "Signed") #:more (list (cons "META-INF/documentsignatures.xml" "<document-signatures/>"))))
   (check-equal? (edited b) b)
   (refused #rx"cannot be (saved|changed)" (lambda () (edited b (typed 0 0 "x"))))
   (define copy (open-docx (word-alone (odt->word b))))
   (check-equal? (word-text-string (docx->text (docx-with-text copy ((typed 0 0 "x") (docx->text copy))))) "xSigned\n"))
 
-(test-case "a Word document of its own has nothing of the other format"
+(test-case "a .docx document of its own has nothing of the other format"
   (define alone (word-alone (odt->word rich)))
   (check-false (word-original alone))
   ;; but for what Word has nothing of: a shape and an object without a picture

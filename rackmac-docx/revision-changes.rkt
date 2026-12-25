@@ -1,5 +1,5 @@
 #lang racket/base
-;; Tracked changes of a changed text back into the document (docs/WORD-EDITOR.md, step 6), for write.rkt: which letters, breaks and rows are inserted
+;; Tracked changes of a changed text back into the document (docs/WORD-PROCESSOR.md, step 6), for write.rkt: which letters, breaks and rows are inserted
 ;; or deleted, by whom and when, and what formatting was changed. A state is what the text says of a place (text.rkt): (list author time), or #f.
 (require racket/contract/base racket/list "model.rkt" "revisions.rkt" "track.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (define state/c (or/c #f (list/c (or/c #f string?) (or/c #f string?))))

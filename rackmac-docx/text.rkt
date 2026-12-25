@@ -1,5 +1,5 @@
 #lang racket/base
-;; A Word document as a text with properties (docs/WORD-EDITOR.md, section 3): what an editor shows and changes, while the
+;; A .docx document as a text with properties (docs/WORD-PROCESSOR.md, section 3): what an editor shows and changes, while the
 ;; package stays beside it. The names of the properties that Rally's text has too are Rally's, so that its text view draws them;
 ;; nothing here requires Rally. Every value is plain data that cannot change.
 ;;

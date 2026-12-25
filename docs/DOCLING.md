@@ -8,7 +8,7 @@ Rackmac opens, edits and saves the documents that [Docling](https://github.com/d
 Such a file is an ordinary `.json`. Rackmac knows it by what is in it (`"schema_name": "DoclingDocument"`), and every other `.json` opens as text, also one that says that it is Docling's and cannot be
 read as one. **View > Show as Text** shows the JSON itself, and **Show as Page** the document again.
 
-It looks as a Word document does here, in the order in which Docling reads it: headings with the outline, paragraphs, bold and other looks, links, lists with their markers, tables with merged cells, pictures that are
+It looks as a .docx document does here, in the order in which Docling reads it: headings with the outline, paragraphs, bold and other looks, links, lists with their markers, tables with merged cells, pictures that are
 in the file, captions, footnotes, formulas (as LaTeX), code, check boxes, form fields, and the headers and footers of the pages, in grey italics. Comments stand beside the text.
 
 **What can be changed:** the words of all paragraphs and cells; bold, italic, underline, strikethrough and links; new paragraphs, and those that are deleted or joined; what a paragraph is (Format menu: normal text, title,
@@ -21,7 +21,7 @@ A picture that is a file beside the document or on the web is only named. Rackma
 Pictures and tables cannot be added, cells cannot be merged, and the letters of a cell, of code and of a formula have no looks. In a file of a schema before 1.11 a look begins and ends at a space, since Docling puts one between
 any two runs there: one that begins in a word is moved to the next space when it is saved.
 
-As with a Word document, the file as it was is kept in Rackmac's own folder (`originals`) before it is first written over.
+As with a .docx document, the file as it was is kept in Rackmac's own folder (`originals`) before it is first written over.
 
 ## 2. The file
 
@@ -36,12 +36,12 @@ place in its list. So when an item goes, every later one has another name, where
 | `write.rkt` | A changed text back into the document |
 | `main.rkt` | All of it by bytes |
 
-`rackmac-shell/docling.rkt` offers it to parts as `rackmac/docling`, and `rackmac-parts/word/docling.rkt` makes the kind of document, with its commands and its look. The door by which a `.json` finds its kind is `kind-by-words` in
+`rackmac-shell/docling.rkt` offers it to parts as `rackmac/docling`, and `rackmac-parts/wordprocessor/docling.rkt` makes the kind of document, with its commands and its look. The door by which a `.json` finds its kind is `kind-by-words` in
 `rackmac-shell/files.rkt`.
 
 ## 3. As a text
 
-Each paragraph and each cell is a line, with the property names of a Word document (`rackmac-docx/text.rkt`) where they mean the same, so that typing, looks, links and tables are the same code. A break says which item it ends
+Each paragraph and each cell is a line, with the property names of a .docx document (`rackmac-docx/text.rkt`) where they mean the same, so that typing, looks, links and tables are the same code. A break says which item it ends
 (`word-paragraph`), what that is in Docling's own word (`docling-item`), and of a list which one and how it counts (`docling-list`). The numbers of a list that counts are counted anew as one types, and saved so.
 
 ## 4. Saving

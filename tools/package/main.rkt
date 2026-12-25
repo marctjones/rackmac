@@ -24,7 +24,7 @@
     ,@(if (null? icons) '() `((icon ,@icons)))
     (file-type "Markdown document" "text/markdown" "md" "markdown")
     (file-type "Plain text" "text/plain" "txt")
-    (file-type "Word document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
+    (file-type ".docx document" "application/vnd.openxmlformats-officedocument.wordprocessingml.document" "docx")
     (file-type "Excel workbook" "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" "xlsx")
     (file-type "Table" "text/csv" "csv")))
 
@@ -71,10 +71,11 @@
   (make-parent-directory* to)
   (copy-file from to #t))
 
+(define natives '("rally-skia" "rally-accesskit"))
 ;; Rally's own libraries, where cargo has built them: Rally looks for them at the same place.
 (define (copy-native! rally to)
   (define suffix (bytes->string/utf-8 (system-type 'so-suffix)))
-  (for* ([library (in-list '("rally-skia" "rally-accesskit"))])
+  (for* ([library (in-list natives)])
     (define folder (build-path "native" library "target" "release"))
     (when (directory-exists? (build-path rally folder))
       (for ([file (in-list (directory-list (build-path rally folder)))] #:when (string-suffix? (path->string file) suffix))
@@ -87,6 +88,19 @@
   (make-directory* to)
   (for ([file (in-list (if lib (directory-list lib) '()))] #:when (regexp-match? #rx"^(libssl|libcrypto|ssleay|libeay)" (path->string file)))
     (copy! (build-path lib file) (build-path to file))))
+
+;; The licences of what goes in, which THIRD-PARTY-NOTICES.md describes. Racket keeps its own beside its packages.
+(define (copy-licenses! rally app)
+  (define to (build-path app "licenses"))
+  (define (copy-files! from folder #:named [named #rx""])
+    (define files (if (and from (directory-exists? from)) (filter (lambda (f) (regexp-match? named (path->string f))) (directory-list from)) '()))
+    (when (null? files) (error 'package "no licence texts for ~a in ~a" folder from))
+    (for ([file (in-list files)] #:when (file-exists? (build-path from file))) (copy! (build-path from file) (build-path to folder file))))
+  (for ([file (in-list '("LICENSE" "THIRD-PARTY-NOTICES.md"))])
+    (copy! (build-path root file) (build-path to file))
+    (copy! (build-path rally file) (build-path to "rally" file)))
+  (for ([library (in-list natives)]) (copy-files! (build-path rally "native" library "licenses") library))
+  (copy-files! (find-share-dir) "racket" #:named #rx"^LICENSE"))
 
 ;; Compiled where they are now. The parts are data here: the kernel compiles each when it loads it, and keeps the result in the person's cache.
 (define (compile-all! folder)
@@ -110,6 +124,7 @@
   (copy-packages! rally rallys (build-path app "rally"))
   (copy-native! rally (build-path app "rally"))
   (copy-tls! app)
+  (copy-licenses! rally app)
   (compile-all! app))
 
 ;; ---- the icon --------------------------------------------------------------------------------------

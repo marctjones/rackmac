@@ -173,7 +173,7 @@
   (define turned? (match-let ([(vector a b c d _ _) (whole-matrix p)]) (> (+ (abs b) (abs c)) 1e-6)))
   (cond [turned? 'box]
         [(member (part-name p) '("circle" "ellipse")) 'oval]
-        [(and (equal? (part-name p) "polygon") (= (length (numbers-in (attr p 'points ""))) 8)) 'diamond]
+        [(and (equal? (part-name p) "polygon") (= (length (numbers-in (or (attr p 'points) ""))) 8)) 'diamond]
         [else 'box]))
 ;; With corners, from the side of one box to that of another that faces it.
 (define (cornered from to)
@@ -287,6 +287,22 @@
                     (append (color-changes spot which to (hash-ref (part-ruled q) which #f))
                             ;; the words in it that have one of their own
                             (if (equal? (part-name q) "text") (let in ([s spot]) (append* (for/list ([k (in-list (spot-kids s))]) (append (if (says-itself? k which) (color-changes k which to #f) '()) (in k))))) '()))))])))
+(define (things-with-size v place which size)
+  (with-thing (v place p s)
+    (define its (sized-parts v place which))
+    (cond
+      [(null? its) (if (eq? which 'font-size) "There are no words in this." "There is no line in this. Give it a line color first.")]
+      [else
+       (changed v (append* (for/list ([q (in-list its)])
+                             (define growth (matrix-growth (whole-matrix q)))
+                             (define to ((number-writer v growth) (/ size growth)))
+                             (define spot (spot-of v (part-place q)))
+                             ;; a font that is said in one piece in its style is stronger than an attribute
+                             (define ruled? (or (hash-ref (part-ruled q) which #f) (and (eq? which 'font-size) (regexp-match? #px"(?i:(^|;)\\s*font\\s*:)" (or (raw spot "style") "")))))
+                             (append (color-changes spot which to ruled?)
+                                     (if (eq? which 'font-size)
+                                         (let in ([s spot]) (append* (for/list ([k (in-list (spot-kids s))]) (append (if (says-itself? k which) (color-changes k which to #f) '()) (in k)))))
+                                         '())))))])))
 (define (says-rx which) (byte-pregexp (string->bytes/latin-1 (format "(?i:(^|;)(\\s*)~a\\s*:[^;]*)" which))))
 (define (says-itself? s which) (or (raw s (symbol->string which)) (regexp-match? (says-rx which) (regexp-replace* #rx"/[*].*?[*]/" (or (raw s "style") "") ""))))
 ;; Where the file says it, or where it is stronger than the file's rules.

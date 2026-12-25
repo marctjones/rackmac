@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; The comments of a Word document as its properties say them (rackmac-docx/text.rkt): the key is (comment . id), and the value who made it, when,
+;; The comments of a .docx document as its properties say them (rackmac-docx/text.rkt): the key is (comment . id), and the value who made it, when,
 ;; its words, which one it answers and whether it is resolved.
 (require racket/list rackmac/text)
 (provide comments-of thread-of (struct-out comment) comment-value resolved?)

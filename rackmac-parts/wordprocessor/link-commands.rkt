@@ -1,13 +1,14 @@
 #lang rackmac/part
-;; Links in a Word document: put on words, given another address, and taken off.
+;; Links in a .docx document: put on words, given another address, and taken off.
 (require racket/list rackmac/docx rackmac/documents rackmac/shell rackmac/text "format.rkt" "tracked.rkt" "typing.rkt")
 (provide add-link-commands!)
 
-;; look: what else is said of the words of a link. In a Word document it is formatting that a program gives them.
+;; look: what else is said of the words of a link. In a .docx document it is formatting that a program gives them.
 (define (add-link-commands! here #:look [look '((underline . #t) (word-color . "#0563c1"))])
-  (add-command! here 'word-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." (put-link! look) "Mod+K" 60 10
+  (add-command! here 'wordprocessor-link "Lin&k\u2026" "Makes the selected words a link, or gives the link here another address." (put-link! look) "Mod+K" 60 10
                 #:arguments (list (make-argument 'address string-type #:prompt "Address of a web page or an email address" #:default address-here)))
-  (add-command! here 'word-remove-link "Remo&ve Link" "Makes the link here ordinary words again." (remove-links! (map car look)) #f 60 20))
+  (add-command! here 'wordprocessor-remove-link "Remo&ve Link" "Makes the link here ordinary words again." (remove-links! (map car look)) #f 60 20))
+
 
 ;; The links that the selection has something of or the caret is at, as (list from to address).
 (define (links-at document selection)

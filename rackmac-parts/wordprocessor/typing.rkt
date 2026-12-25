@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; What a change of a Word document's text becomes before it is made. What is typed looks like what is before it, a new paragraph is like
+;; What a change of a .docx document's text becomes before it is made. What is typed looks like what is before it, a new paragraph is like
 ;; the one it came from, and what cannot be written back into the file stays as it is: so nobody finds out at Save that something is lost.
 ;;
 ;; A paragraph can be changed when its break has 'word-paragraph (rackmac-docx/text.rkt). A break of a table is never taken away, nor
@@ -14,7 +14,7 @@
   (define asked (if (document-change? change) (document-change-edits change) '()))
   (cond
     ;; what Undo puts back was there before; a command for formatting puts in no text, and one for tables says itself what its text is
-    [(or (null? asked) (hash-ref (edit-note e) 'word-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
+    [(or (null? asked) (hash-ref (edit-note e) 'wordprocessor-structure #f) (memq (hash-ref (edit-note e) 'purpose 'edit) '(undo redo background))) change]
     [(row-by-tab document asked (and (tracking? document) (list (author-of e) (time-stamp)))) => (lambda (row) (and (not (and (tracking? document) (open-text? document))) row))]
     [else
      (define allowed (append* (map (lambda (one) (allowed-edits document one)) (sort asked < #:key first))))
@@ -31,7 +31,7 @@
 (define (after-heading document edits me)
   (define place (and (pair? edits) (first (first edits))))
   (define end (and place (null? (rest edits)) (equal? (rest (first edits)) (list place "\n")) (paragraph-end document place)))
-  (define said (if (eqv? end place) (said-at document place) (hash)))
+  (define said (if (and end (= end place)) (said-at document place) (hash)))
   (define next (hash-ref said 'word-next #f))
   (cond
     [(and next (> place (line-start (document-text document) place)))
@@ -96,7 +96,7 @@
      (cons (list from (cdr (first gone)) string) (for/list ([g (in-list (rest gone))]) (list (car g) (cdr g) "")))]
     [else (cons (list from from string) (for/list ([g (in-list gone)]) (list (car g) (cdr g) "")))]))
 
-;; Without what a Word file cannot have in it as a letter: the marks that stand for objects, and control characters.
+;; Without what a .docx file cannot have in it as a letter: the marks that stand for objects, and control characters.
 (define (plain s) (regexp-replace* #px"[\u0000-\u0008\u000b-\u001f\uFFFC\uFFFE\uFFFF]" (regexp-replace* #px"\r\n?" s "\n") ""))
 
 ;; The stretches of from..to that can be taken away, as (from . to), none touching the next; and those that something can be said of, with every break.

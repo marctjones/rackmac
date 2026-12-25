@@ -137,7 +137,7 @@
 
 ;; ---- opening and saving --------------------------------------------------------------------
 
-(define not-a-document "it is damaged, or it is not a Word document.")
+(define not-a-document "it is damaged, or it is not a .docx file.")
 (define (open-docx src)
   (define pk (if (pkg? src) src (read-package src)))
   (define main (main-document-name pk))
@@ -146,7 +146,7 @@
   (define root (xdoc-root d))
   (define namespaces (map cdr (x-attrs root)))
   (when (member strict-wml-ns namespaces)
-    (raise-user-error "This document uses Strict Office Open XML, which Rackmac does not open yet: open it in Word and save it as a Word document."))
+    (raise-user-error "This document uses Strict Office Open XML, which Rackmac does not open yet: open it in Word and save it as an ordinary .docx file."))
   (unless (member wml-ns namespaces)
     (refuse-file not-a-document))
   (define body-x (whole-body (x-kids-named root 'w:body)))

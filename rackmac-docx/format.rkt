@@ -1,5 +1,5 @@
 #lang racket/base
-;; Formatting commands for a Word document (docs/RICH-DOCUMENTS-DESIGN.md §3.3 rule 6, rd-surface-edit
+;; Formatting commands for a .docx document (docs/RICH-DOCUMENTS-DESIGN.md §3.3 rule 6, rd-surface-edit
 ;; #449): the policy that ops.rkt's primitives (`set-run-property`, `set-paragraph-property`,
 ;; `apply-style`, `set-list-level`) leave to "the editing commands". Each function takes the edit state
 ;; and a range of locators `((id . offset) . (id . offset))` and returns `(values state changes)`, as the

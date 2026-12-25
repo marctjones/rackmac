@@ -1,11 +1,11 @@
 #lang rackmac/part
-;; The Table menu of a Word document: a new table, and its rows and columns (table-changes.rkt).
+;; The Table menu of a .docx document: a new table, and its rows and columns (table-changes.rkt).
 (require racket/list rackmac/documents rackmac/shell rackmac/text "format.rkt" "table-changes.rkt" "tracked.rkt" "typing.rkt")
 (provide add-table-commands!)
 
 ;; new?: whether there is a command for a new table.
 (define (add-table-commands! here #:new? [new? #t])
-  (register! 'menu 'word-table (menu-title "T&able" 28) #:scope here)
+  (register! 'menu 'wordprocessor-table (menu-title "T&able" 28) #:scope here)
   ;; tracked: what makes the change while changes are tracked, and takes who makes it and when too
   (define (add! name title help label change tracked group order)
     (add-command! here name title help
@@ -14,18 +14,18 @@
                     (when (tracking? document) (need-record! document))
                     (commit-structure! ctx label
                       (if (tracking? document) (tracked document selection (stamp ctx)) (change document selection))))
-                  #f group order #:menu 'word-table))
+                  #f group order #:menu 'wordprocessor-table))
   (when new?
-    (add-command! here 'word-insert-table "Insert &Table\u2026" "Puts a new, empty table by the paragraph that the caret is in." insert-table! #f 10 10 #:menu 'word-table
+    (add-command! here 'wordprocessor-insert-table "Insert &Table\u2026" "Puts a new, empty table by the paragraph that the caret is in." insert-table! #f 10 10 #:menu 'wordprocessor-table
                   #:arguments (list (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_ctx) 3))
                                     (make-argument 'rows number-type #:prompt "Number of rows" #:default (lambda (_ctx) 3)))))
-  (add! 'word-row-above "Insert Row &Above" "Puts an empty row above this one." "Insert Row" (lambda (d s) (row-inserted d s #f)) (lambda (d s state) (row-inserted d s #f state)) 20 10)
-  (add! 'word-row-below "Insert Row &Below" "Puts an empty row below this one." "Insert Row" (lambda (d s) (row-inserted d s #t)) (lambda (d s state) (row-inserted d s #t state)) 20 20)
-  (add! 'word-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" (lambda (d s) (column-inserted d s #f)) (lambda (d s state) (column-inserted d s #f state)) 20 30)
-  (add! 'word-column-right "Insert Column &Right" "Puts an empty column right of this one." "Insert Column" (lambda (d s) (column-inserted d s #t)) (lambda (d s state) (column-inserted d s #t state)) 20 40)
-  (add! 'word-delete-row "Delete Ro&w" "Takes away the selected rows, with what is in them." "Delete Row" rows-deleted rows-struck 30 10)
-  (add! 'word-delete-column "Delete &Column" "Takes away the selected columns, with what is in them." "Delete Column" columns-deleted columns-struck 30 20)
-  (add! 'word-delete-table "&Delete Table" "Takes away the table that the caret is in, with what is in it." "Delete Table" table-deleted table-struck 30 30))
+  (add! 'wordprocessor-row-above "Insert Row &Above" "Puts an empty row above this one." "Insert Row" (lambda (d s) (row-inserted d s #f)) (lambda (d s state) (row-inserted d s #f state)) 20 10)
+  (add! 'wordprocessor-row-below "Insert Row &Below" "Puts an empty row below this one." "Insert Row" (lambda (d s) (row-inserted d s #t)) (lambda (d s state) (row-inserted d s #t state)) 20 20)
+  (add! 'wordprocessor-column-left "Insert Column &Left" "Puts an empty column left of this one." "Insert Column" (lambda (d s) (column-inserted d s #f)) (lambda (d s state) (column-inserted d s #f state)) 20 30)
+  (add! 'wordprocessor-column-right "Insert Column &Right" "Puts an empty column right of this one." "Insert Column" (lambda (d s) (column-inserted d s #t)) (lambda (d s state) (column-inserted d s #t state)) 20 40)
+  (add! 'wordprocessor-delete-row "Delete Ro&w" "Takes away the selected rows, with what is in them." "Delete Row" rows-deleted rows-struck 30 10)
+  (add! 'wordprocessor-delete-column "Delete &Column" "Takes away the selected columns, with what is in them." "Delete Column" columns-deleted columns-struck 30 20)
+  (add! 'wordprocessor-delete-table "&Delete Table" "Takes away the table that the caret is in, with what is in it." "Delete Table" table-deleted table-struck 30 30))
 
 (define-values (most-columns most-rows) (values 63 500))      ; 63 is what Word can have
 (define (insert-table! ctx columns rows)

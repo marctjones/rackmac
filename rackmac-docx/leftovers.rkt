@@ -1,5 +1,5 @@
 #lang racket/base
-;; What a changed document no longer uses goes from its file (docs/WORD-EDITOR.md): anybody who unpacks a .docx can read all of its parts, so what a person deleted
+;; What a changed document no longer uses goes from its file (docs/WORD-PROCESSOR.md): anybody who unpacks a .docx can read all of its parts, so what a person deleted
 ;; must not be in one that nothing shows. These are the words of notes whose mark is gone, relationships that nothing names, such as the address of a link, and the
 ;; parts that nothing leads to then, such as a picture. What a tracked change deleted is in use, and stays.
 (require racket/contract/base racket/list racket/string "model.rkt" "package.rkt" "xml.rkt")
