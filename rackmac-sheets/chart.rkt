@@ -1,8 +1,8 @@
 #lang racket/base
 ;; The charts in .xlsx files, slides and .docx documents (DrawingML, ECMA-376 part 1, chapter 21.2): one part of the package each, the same in all three.
-;; Read are bars and columns, lines, pies and scattered points, with the values that the program kept beside them (docs/CHARTS.md). No formula is worked out,
+;; Read are bars and columns, lines, areas, pies and scattered points, with the values that the program kept beside them (docs/CHARTS.md). No formula is worked out,
 ;; and nothing outside the file is opened. rackmac-shell/chart-paint.rkt draws a chart.
-(require racket/contract/base racket/list racket/math racket/string
+(require racket/contract/base racket/list racket/match racket/math racket/string
          "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "number-format.rkt" "scan.rkt")
 (define ink/c (or/c #f string?))         ; "#rrggbb" or "#aarrggbb"
 (define fill/c any/c)                    ; a colour, a gradient as fill-in gives it, 'none, or #f when the file says nothing
@@ -12,9 +12,10 @@
  (contract-out
   ;; groups: one for each kind of marks in it, such as columns with a line over them; the first drawn first. categories: words along the axis.
   ;; blanks: what a missing value is. legend: where it is, or #f. ground: behind all of it; ink, size: of the words, in points.
+  ;; edge: the line round all of it, as that of a series.
   [struct chart ([title (or/c #f string?)] [groups (non-empty-listof group?)] [categories (vectorof string? #:flat? #t)] [blanks (or/c 'gap 'zero 'span)]
                  [legend (or/c #f 'right 'left 'top 'bottom)] [ground fill/c] [ink ink/c] [size (>/c 0)]
-                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)])]
+                 [title-look (or/c #f lettering?)] [legend-look (or/c #f lettering?)] [places (or/c #f places?)] [edge (or/c #f vector?)])]
   ;; How words are written that differ from the chart's others. size: in points.
   [struct lettering ([ink ink/c] [size (>/c 0)] [bold? boolean?])]
   ;; Where the file puts what is in the chart, each (list left top width height) in parts of the chart, or #f. The title has only the first two. inner?: whether that
@@ -22,19 +23,27 @@
   [struct places ([title (or/c #f (list/c real? real?))] [legend place/c] [plot place/c] [inner? boolean?])]
   ;; stacked: 'percent for parts of a whole. sideways?: bars that lie. gap: between two categories' bars, and overlap: of the bars in one, both in
   ;; widths of a bar. hole: of a ring, in its radius, 0 for a pie. turn: where its first slice begins, in degrees from the top.
+  ;; to-ends?: whether the first point is at the beginning of the axis and the last one at its end, and not each in the middle of its category.
   ;; across: the axis of the categories, or of the x values; up: that of the values. second?: whether they are at the other side.
-  [struct group ([kind (or/c 'bar 'line 'pie 'scatter)] [series (listof series?)] [stacked (or/c #f 'sum 'percent)] [sideways? boolean?] [gap (>=/c 0)]
-                 [overlap (real-in -1 1)] [hole (real-in 0 1)] [turn real?] [across (or/c #f axis?)] [up (or/c #f axis?)] [second? boolean?])]
+  [struct group ([kind (or/c 'bar 'line 'area 'pie 'scatter)] [series (listof series?)] [stacked (or/c #f 'sum 'percent)] [sideways? boolean?] [gap (>=/c 0)]
+                 [overlap (real-in -1 1)] [hole (real-in 0 1)] [turn real?] [across (or/c #f axis?)] [up (or/c #f axis?)] [second? boolean?] [to-ends? boolean?])]
   ;; xs: of scattered points, or #f. parts: point -> its own fill. line: (vector width fill dash _ _) in points, or #f. mark?: a dot at each point.
-  ;; For bars, line is that round each, and #f where the file says nothing.
+  ;; For bars, areas and slices, line is that round each, and #f where the file says nothing. apart: point -> how far its slice stands from the middle, in radii of the pie.
   ;; said: which words stand at a point, of 'value 'percent 'category 'series. format: of the values.
   [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts (hash/c exact-nonnegative-integer? any/c)] [line (or/c #f vector?)]
-                  [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)])]
+                  [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)]
+                  [apart (hash/c exact-nonnegative-integer? (>=/c 0))] [said-how saying?])]
+  ;; How the words at a point are put together and where they stand. between: what is written between them. percent: how a share is written.
+  ;; places: point -> where the top left of its words is, as parts of the chart, for those that the file puts somewhere itself.
+  [struct saying ([between string?] [percent number-format?] [places (hash/c exact-nonnegative-integer? (cons/c real? real?))])]
+  [usual-saying saying?]
   ;; low, high, step: #f where the program chooses. grid: the colour of the lines across, or #f for none. log: its base, or #f. turn: of its words, in degrees
   ;; to the right, and every: 2 for a word at every second category; #f where the program chooses.
+  ;; title-turned?: whether the title of an upright axis is read from below. line: the colour of the axis itself, or #f for none.
   [struct axis ([title (or/c #f string?)] [hidden? boolean?] [labels? boolean?] [low (or/c #f real?)] [high (or/c #f real?)] [step (or/c #f (>/c 0))]
                 [backwards? boolean?] [log (or/c #f (>/c 1))] [grid ink/c] [format (or/c #f number-format?)]
-                [turn (or/c #f real?)] [every (or/c #f exact-positive-integer?)] [look (or/c #f lettering?)])]
+                [turn (or/c #f real?)] [every (or/c #f exact-positive-integer?)] [look (or/c #f lettering?)]
+                [title-look (or/c #f lettering?)] [title-turned? boolean?] [line ink/c])]
   ;; Of the outermost element of a chart's part. A string says in words for the person why it is not shown. values-at: what a reference such as
   ;; Sheet1!$B$2:$B$7 holds, a list of numbers, strings and #f, for a file whose program kept no values in the chart; or #f.
   [read-chart (->* ((or/c #f x?) palette?) (#:values-at (-> string? (or/c #f list?)) #:date1904? boolean?) (or/c chart? string?))]
@@ -44,12 +53,14 @@
   [chart-of-bytes (-> bytes? (or/c #f bytes?) (or/c #f bytes?) (or/c chart? string?))]
   [chart-words (-> (or/c chart? string?) string?)]))          ; for who cannot see it: its title, its kind and its numbers
 
-(struct chart (title groups categories blanks legend ground ink size title-look legend-look places) #:transparent)
+(struct chart (title groups categories blanks legend ground ink size title-look legend-look places edge) #:transparent)
 (struct lettering (ink size bold?) #:transparent)
 (struct places (title legend plot inner?) #:transparent)
-(struct group (kind series stacked sideways? gap overlap hole turn across up second?) #:transparent)
-(struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look) #:transparent)
-(struct axis (title hidden? labels? low high step backwards? log grid format turn every look) #:transparent)
+(struct group (kind series stacked sideways? gap overlap hole turn across up second? to-ends?) #:transparent)
+(struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look apart said-how) #:transparent)
+(struct saying (between percent places) #:transparent)
+(define usual-saying (saying ", " (parse-number-format "0%") (hasheqv)))
+(struct axis (title hidden? labels? low high step backwards? log grid format turn every look title-look title-turned? line) #:transparent)
 
 (define most-series 256)
 (define most-points 50000)      ; of all series together
@@ -133,9 +144,9 @@
 ;; ---- a chart ----------------------------------------------------------------------------------------
 
 (define kinds
-  (hash "barChart" 'bar "bar3DChart" 'bar "lineChart" 'line "line3DChart" 'line "pieChart" 'pie "pie3DChart" 'pie "doughnutChart" 'pie "scatterChart" 'scatter))
+  (hash "barChart" 'bar "bar3DChart" 'bar "lineChart" 'line "line3DChart" 'line "areaChart" 'area "area3DChart" 'area "pieChart" 'pie "pie3DChart" 'pie "doughnutChart" 'pie "scatterChart" 'scatter))
 (define other-kinds
-  (hash "areaChart" "an area chart" "area3DChart" "an area chart" "radarChart" "a radar chart" "bubbleChart" "a bubble chart" "stockChart" "a stock chart"
+  (hash "radarChart" "a radar chart" "bubbleChart" "a bubble chart" "stockChart" "a stock chart"
         "surfaceChart" "a surface chart" "surface3DChart" "a surface chart" "ofPieChart" "a pie with a second one beside it"))
 
 (define (read-chart root p #:values-at [values-at (lambda (_) #f)] #:date1904? [date1904? #f])
@@ -190,13 +201,14 @@
                 (if (string=? (local-name e) "doughnutChart") (/ (within (number e "holeSize") 10 90 50) 100) 0)
                 (within (number e "firstSliceAng") 0 360 0)
                 across up
-                (and up-element (member (val up-element "axPos") (if sideways? '("t") '("r"))) (> (length parts) 1) #t))))
+                (and up-element (member (val up-element "axPos") (if sideways? '("t") '("r"))) (> (length parts) 1) #t)
+                (and (memq kind '(line area)) (equal? (val up-element "crossBetween" (if (eq? kind 'area) "midCat" "between")) "midCat")))))
      (define legend (first-named its "legend"))
      (define only (and (= count 1) (for/or ([g (in-list groups)]) (and (pair? (group-series g)) (series-name (car (group-series g)))))))
      (cond
        [(zero? count) "This chart has no data."]
        [else
-        (chart (title-in (first-named its "title") values-at only)
+        (chart (title-in (first-named its "title") values-at (or only (and (not (on? its "autoTitleDeleted")) "Chart Title")))
                groups categories
                (case (val its "dispBlanksAs" "gap") [("zero") 'zero] [("span") 'span] [else 'gap])
                (and legend (case (val legend "legendPos" "r") [("l") 'left] [("t") 'top] [("b") 'bottom] [else 'right]))
@@ -206,7 +218,8 @@
                (look-in (first-named legend "txPr") p usual)
                (let ([title (place-in (first-named its "title"))] [plot (place-in area)] [its-legend (place-in legend)])
                  (define (whole l) (and l (third l) (fourth l) (> (third l) 0) (> (fourth l) 0) l))
-                 (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner"))))])]))
+                 (places (and title (take title 2)) (whole its-legend) (whole plot) (equal? (val (the area "layout" "manualLayout") "layoutTarget") "inner")))
+               (let ([l (line-of (the root "spPr" "ln") p)]) (and l (string? (vector-ref l 1)) l)))])]))
 ;; (list left top width height), the last two #f when they are not there; #f for a place that the program chooses, or that is said as a move from there.
 (define (place-in e)
   (define l (the e "layout" "manualLayout"))
@@ -234,8 +247,8 @@
   (define fill (ormap (lambda (r) (fill-in r p)) found))
   (lettering (if (string? fill) fill (lettering-ink usual)) (if (real? size) (/ (within size 100 7200 1000) 100) (lettering-size usual)) (let ([b (said 'b)]) (if b (true? b) (lettering-bold? usual)))))
 
-;; #f for a chart without one. One without words of its own has the name of the only series.
-(define (title-in e values-at only)
+;; #f for a chart without one. One without words of its own has the usual ones: the name of the only series, or what Office writes there.
+(define (title-in e values-at usual)
   (and e
        (let ([tx (first-named e "tx")])
          (define rich (first-named tx "rich"))
@@ -243,28 +256,35 @@
          (if rich
              (all-text rich)
              (or (let-values ([(v _code) (data-in tx values-at)]) (and v (positive? (vector-length v)) (vector-ref v 0) (format "~a" (vector-ref v 0))))
-                 (and only (not (string=? only "")) only))))))
+                 (and usual (not (string=? usual "")) usual))))))
+
+;; What Office gives to lines that have no colour of their own.
+(define usual-line "#868686")
+(define (line-ink e p) (let ([l (line-of (the e "spPr" "ln") p)]) (match (and l (vector-ref l 1)) ['none #f] [(? string? ink) ink] [_ usual-line])))
 
 ;; id -> (cons element axis)
 (define (axes-in area p usual)
   (for/hash ([e (in-list (x-elements area))] #:when (regexp-match? #rx"Ax$" (local-name e)))
     (define scaling (first-named e "scaling"))
     (define lines (first-named e "majorGridlines"))
-    (define ink (and lines (let ([l (line-of (the lines "spPr" "ln") p)]) (and l (vector-ref l 1)))))
+    (define title (first-named e "title"))
     (define format (first-named e "numFmt"))
     (define log (number scaling "logBase"))
     (define step (number e "majorUnit"))
     (values (val e "axId" "")
-            (cons e (axis (title-in (first-named e "title") (lambda (_) #f) #f)
+            (cons e (axis (title-in title (lambda (_) #f) "Axis Title")
                           (on? e "delete") (not (equal? (val e "tickLblPos") "none"))
                           (number scaling "min") (number scaling "max") (and step (positive? step) step)
                           (equal? (val scaling "orientation") "maxMin") (and log (> log 1) log)
-                          (and lines (not (eq? ink 'none)) (if (string? ink) ink "#d9d9d9"))
+                          (and lines (line-ink lines p))
                           ;; one that follows the data's own is that of the first series, which is drawn with
                           (and format (not (true? (x-attr format 'sourceLinked "0"))) (format-of (x-attr format 'formatCode #f)))
                           (turn-of (the e "txPr" "bodyPr"))
                           (let ([n (number e "tickLblSkip")]) (and (exact-positive-integer? n) n))
-                          (look-in (first-named e "txPr") p usual))))))
+                          (look-in (first-named e "txPr") p usual)
+                          (look-in (or (first-named title "txPr") (the title "tx" "rich")) p (struct-copy lettering usual [bold? #t]))
+                          (not (eqv? 0 (turn-of (or (the title "tx" "rich" "bodyPr") (the title "txPr" "bodyPr")))))
+                          (line-ink e p))))))
 ;; It is written in 60,000ths of a degree; what is more than a quarter turn stands for a choice left to the program.
 (define (turn-of e)
   (define n (and e (read-number (x-attr e 'rot ""))))
@@ -312,6 +332,14 @@
     (if (and varied? (not fill) (or (eq? kind 'pie) (and (eq? kind 'bar) (null? (cdr (named parent "ser"))))))
         (for/fold ([all own-parts]) ([i (in-range (vector-length its-values))]) (if (hash-has-key? all i) all (hash-set all i (color-of i (vector-length its-values)))))
         own-parts))
+  ;; slices that stand apart, all of them or some
+  (define apart
+    (let ([far (lambda (e) (let ([n (within (number e "explosion") 0 400 #f)]) (and n (/ n 100))))])
+      (if (eq? kind 'pie)
+          (for*/fold ([all (let ([n (far s)]) (if n (for/hasheqv ([i (in-range (vector-length its-values))]) (values i n)) (hasheqv)))])
+                     ([d (in-list (named s "dPt"))] [i (in-value (index-of-point d "idx"))] [n (in-value (far d))] #:when (and i n))
+            (hash-set all i n))
+          (hasheqv))))
   (define marker (first-named s "marker"))
   (define mark?
     (case kind
@@ -321,6 +349,17 @@
   (define mark-fill (let ([f (fill-in (first-named marker "spPr") p)]) (cond [(string? f) f] [(and line (string? (vector-ref line 1))) (vector-ref line 1)] [else color])))
   (define said (or (first-named s "dLbls") (first-named parent "dLbls")))
   (define said-format (let ([f (first-named said "numFmt")]) (and f (not (true? (x-attr f 'sourceLinked "0"))) (x-attr f 'formatCode #f))))
+  (define shown
+    (if (or (not said) (on? said "delete"))
+        '()
+        (for/list ([name (in-list '("showSerName" "showCatName" "showVal" "showPercent"))] [what (in-list '(series category value percent))] #:when (on? said name)) what)))
+  (define how
+    (saying (let ([between (first-named said "separator")]) (if between (x-text between) (saying-between usual-saying)))
+            ;; the format is that of the values where both are shown
+            (or (and (not (memq 'value shown)) (format-of said-format)) (saying-percent usual-saying))
+            (for*/hasheqv ([l (in-list (named said "dLbl"))] [i (in-value (index-of-point l "idx"))] [at (in-value (the l "layout" "manualLayout"))]
+                           #:when (and i (equal? (val at "xMode") "edge") (equal? (val at "yMode") "edge")))
+              (values i (cons (within (number at "x") 0 1 0) (within (number at "y") 0 1 0))))))
   (series (let ([v (or own-name (and names (positive? (vector-length names)) (vector-ref names 0)))]) (if v (format "~a" v) (format "Series ~a" (add1 place))))
           its-values
           (and (eq? kind 'scatter)
@@ -329,14 +368,13 @@
           (or fill color) parts
           (case kind
             [(line scatter) (and (not (and (eq? kind 'scatter) (equal? (val parent "scatterStyle") "marker"))) line)]
-            [(bar) (and own-line (string? (vector-ref own-line 1)) line)]
+            [(bar area pie) (and own-line (string? (vector-ref own-line 1)) line)]
             [else #f])
           mark? mark-fill (on? s "smooth")
-          (if (or (not said) (on? said "delete"))
-              '()
-              (for/list ([name (in-list '("showSerName" "showCatName" "showVal" "showPercent"))] [what (in-list '(series category value percent))] #:when (on? said name)) what))
+          shown
           (or (format-of (or said-format code)) general-format)
-          (let ([t (first-named said "txPr")]) (and t (look-in t p (lettering #f (lettering-size usual) #f))))))
+          (let ([t (first-named said "txPr")]) (and t (look-in t p (lettering #f (lettering-size usual) #f))))
+          apart how))
 
 ;; ---- in words ---------------------------------------------------------------------------------------
 
@@ -346,7 +384,7 @@
     [(string? c) c]
     [else
      (define g (car (chart-groups c)))
-     (define kind (case (group-kind g) [(bar) (if (group-sideways? g) "Bar chart" "Column chart")] [(line) "Line chart"] [(pie) "Pie chart"] [else "Scatter chart"]))
+     (define kind (case (group-kind g) [(bar) (if (group-sideways? g) "Bar chart" "Column chart")] [(line) "Line chart"] [(area) "Area chart"] [(pie) "Pie chart"] [else "Scatter chart"]))
      (define all (append-map group-series (chart-groups c)))
      (define (said s)
        (define n (min (vector-length (series-values s)) (max 1 (quotient most-said (length all)))))

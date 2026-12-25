@@ -69,18 +69,28 @@
 ;; As it is written: 0.3 is 3/10, and not the number nearest to it that a computer has.
 (define (exactly v) (if (exact? v) v (string->number (number->string v) 10 'number-or-false 'decimal-as-exact)))
 
+;; Steps from nice-step's on, each the next larger one.
+(define (next-step s) (nice-step (* s 1.01)))
+
 ;; Exact all through, or a line would be at 0.30000000000000004. Values that are near each other and far from zero have an axis that begins near them,
 ;; as in Excel: when they differ by less than a sixth of the largest.
 (define (plain-scale least most lines low high step zero? backwards?)
   (define near? (and (not zero?) (or (and (> least 0) (< (- most least) (* 1/6 most))) (and (< most 0) (< (- most least) (* -1/6 least))))))
   (define from (or low (if near? least (min 0 least))))
   (define to (let ([to (or high (if near? most (max 0 most)))]) (if (> to from) to (+ from (if (= from 0) 1 (abs from))))))
+  (define (ends its-step)
+    (define start (or low (* its-step (floor (/ from its-step)))))
+    ;; with room above the largest one
+    (define end (or high (let ([e (* its-step (ceiling (/ to its-step)))]) (if (and (= e most) (not (= most 0))) (+ e its-step) e))))
+    (values start (if (> end start) end (+ start its-step))))
   (define its-step
-    (let ([asked (and step (> step 0) (<= (/ (- to from) step) most-ticks) step)]) (or asked (nice-step (/ (- to from) (max 1 lines))))))
-  (define start (or low (* its-step (floor (/ from its-step)))))
-  ;; with room above the largest one
-  (define end (or high (let ([e (* its-step (ceiling (/ to its-step)))]) (if (and (= e most) (not (= most 0))) (+ e its-step) e))))
-  (define stop (if (> end start) end (+ start its-step)))
+    (or (and step (> step 0) (<= (/ (- to from) step) most-ticks) step)
+        (let ([first-one (nice-step (/ (- to from) (max 1 lines)))])
+          ;; the room above can be one step too many; where no step is right, the first one does
+          (let fit ([s first-one] [tries 4])
+            (define-values (start stop) (ends s))
+            (cond [(<= (/ (- stop start) s) lines) s] [(= tries 0) first-one] [else (fit (next-step s) (sub1 tries))])))))
+  (define-values (start stop) (ends its-step))
   (scale start stop (for/list ([i (in-range (add1 (min most-ticks (floor (/ (- stop start) its-step)))))]) (+ start (* i its-step))) #f backwards?))
 
 (define (log-scale least most base low high backwards?)

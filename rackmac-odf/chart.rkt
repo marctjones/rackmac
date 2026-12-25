@@ -33,7 +33,7 @@
   (define (heading i) (if (and (vector? headings) (< i (vector-length headings))) (words-of (vector-ref headings i)) ""))
   (define (kind-of s)
     (case (last (string-split (string-append ":" (x-attr s 'chart:class class)) ":" #:trim? #f))
-      [("bar") 'bar] [("line" "area" "filled-radar" "radar") 'line] [("circle" "ring") 'pie] [("scatter") 'scatter] [else #f]))
+      [("bar") 'bar] [("line" "filled-radar" "radar") 'line] [("area") 'area] [("circle" "ring") 'pie] [("scatter") 'scatter] [else #f]))
   (define kinds (remove-duplicates (map kind-of all)))
   (cond
     [(member class '("stock" "surface" "bubble" "gantt" "radar" "filled-radar")) (format "This chart is of a kind (~a) that Rackmac does not show yet." class)]
@@ -54,16 +54,17 @@
        (define grid (and e (findf (lambda (g) (equal? (x-attr g 'chart:class "major") "major")) (kids e 'chart:grid))))
        (define step (number 'chart:interval-major))
        (axis (title-in (and e (element e 'chart:title))) (not e) (not (equal? (its l 'chart:display-label) "false")) (number 'chart:minimum) (number 'chart:maximum) (and step (positive? step) step)
-             (equal? (its l 'chart:reverse-direction) "true") (and (equal? (its l 'chart:logarithmic) "true") 10) (and grid (or (color-of (said (look grid) 'style:graphic-properties 'svg:stroke-color)) "#b3b3b3")) #f #f #f #f))
+             (equal? (its l 'chart:reverse-direction) "true") (and (equal? (its l 'chart:logarithmic) "true") 10) (and grid (or (color-of (said (look grid) 'style:graphic-properties 'svg:stroke-color)) "#b3b3b3")) #f #f #f #f #f #t
+             (and (not (equal? (said l 'style:graphic-properties 'draw:stroke) "none")) (or (color-of (said l 'style:graphic-properties 'svg:stroke-color)) "#b3b3b3"))))
      (define-values (across up) (values (axis-of "x") (axis-of "y")))
      (define y-look (look (findf (lambda (a) (equal? (x-attr a 'chart:dimension) "y")) (kids plot 'chart:axis))))
      (define (part name) (let ([v (its y-look name)]) (and v (regexp-match? #px"^-?[0-9]{1,4}$" v) (/ (string->number v) 100))))
      (define groups
-       (for/list ([kind (in-list (sort kinds < #:key (lambda (k) (index-of '(pie bar line scatter) k))))])
+       (for/list ([kind (in-list (sort kinds < #:key (lambda (k) (index-of '(pie area bar line scatter) k))))])
          (group kind (for/list ([r (in-list read)] #:when (eq? (car r) kind)) (cdr r))
                 (cond [(equal? (its plot-look 'chart:percentage) "true") 'percent] [(equal? (its plot-look 'chart:stacked) "true") 'sum] [else #f])
                 (and (eq? kind 'bar) (equal? (its plot-look 'chart:vertical) "true")) (max 0 (min 5 (or (part 'chart:gap-width) 1))) (max -1 (min 1 (or (part 'chart:overlap) (if (equal? (its plot-look 'chart:stacked) "true") 1 0))))
-                (if (string=? class "ring") 1/2 0) 0 (and (not (eq? kind 'pie)) across) (and (not (eq? kind 'pie)) up) #f)))
+                (if (string=? class "ring") 1/2 0) 0 (and (not (eq? kind 'pie)) across) (and (not (eq? kind 'pie)) up) #f (eq? kind 'area))))
      (define legend (element c 'chart:legend))
      (define text (look (element c 'chart:legend)))
      (define ground (look c))
@@ -71,7 +72,7 @@
             (case (its plot-look 'chart:treat-empty-cells) [("use-zero") 'zero] [("ignore") 'span] [else 'gap])
             (and legend (case (x-attr legend 'chart:legend-position "end") [("start") 'left] [("top" "top-start" "top-end") 'top] [("bottom" "bottom-start" "bottom-end") 'bottom] [else 'right]))
             (and (equal? (said ground 'style:graphic-properties 'draw:fill) "solid") (color-of (said ground 'style:graphic-properties 'draw:fill-color)))
-            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))) #f #f #f)]))
+            #f (max 6 (min 24 (or (points (said text 'style:text-properties 'fo:font-size)) 10))) #f #f #f #f)]))
 
 (define (series-from st s kind n name numbers xs look its)
   (define l (look s))
@@ -92,7 +93,7 @@
           (and (memq kind '(line scatter)) (or (and symbol (not (string=? symbol "none"))) (not line?)) #t) color
           (and (its l 'chart:interpolation) (not (equal? (its l 'chart:interpolation) "none")) #t)
           (append (case labels [("value") '(value)] [("percentage") '(percent)] [("value-and-percentage") '(value percent)] [else '()]) (if (equal? (its l 'chart:data-label-text) "true") '(category) '()))
-          general-format #f))
+          general-format #f (hasheqv) usual-saying))
 
 (define (title-in e)
   (define s (and e (string-trim (string-join (for/list ([p (in-list (x-elements e))] #:when (eq? (x-name p) 'text:p)) (x-text p)) " "))))
