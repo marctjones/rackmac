@@ -36,16 +36,15 @@
   (define ctx (make-context w #:view (and view (view-of w view) view) #:source 'palette #:subject subject))
   (define chain (context-scope ctx))
   (define chords (bound-chords chain))
+  (define applies? (commands-apply ctx))
   (for*/list ([e (in-list (remove-duplicates (resolve-every 'command chain) #:key entry-key))]
               [c (in-value (entry-value e))]
               #:unless (eq? (command-name c) 'find-command)
-              #:when (and (runs-from-here? c ctx) (applies? c ctx)))
+              #:when (and (runs-from-here? c ctx) (applies? c)))
     (define keys (hash-ref chords (command-name c) '()))
     (choice (menu-label-text (command-title c)) (and (pair? keys) (shortcut->string (chord->shortcut (first keys))))
             (command-help c)
             (lambda () (run-in-focus! view (command-name c) #:source 'palette #:subject subject)))))
-;; A condition that fails has been reported by the kernel.
-(define (applies? c ctx) (with-handlers ([exn:fail? (lambda (_) #f)]) (and ((command-applies c) ctx) #t)))
 
 ;; Whether all that is left can be asked for. A command that needs something else, such as the one that types, is for the program.
 (define (runs-from-here? c ctx)

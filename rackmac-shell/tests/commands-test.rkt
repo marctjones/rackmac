@@ -362,3 +362,13 @@
         (for ([c (in-list chords)] [s (in-list shown)] #:when (regexp-match? #rx"^Mod[+]" (key-chord->string c)))
           (check-regexp-match #rx"^Ctrl[+]" s))))
     (close-all!)))
+
+(test-case "of commands with the same condition it is asked once, and one that fails does not apply"
+  (define ctx (make-context (current-workspace)))
+  (define asked '())
+  (define ((asks name answer) _ctx) (set! asked (cons name asked)) (answer))
+  (define shared (asks 'shared (lambda () 1)))
+  (define (one applies) (make-command 'one void #:title "One" #:help "One." #:applies applies))
+  (define conditions (list shared shared (asks 'no (lambda () #f)) (asks 'fails (lambda () (error "no")))))
+  (check-equal? (map (commands-apply ctx) (map one conditions)) '(#t #t #f #f))
+  (check-equal? (reverse asked) '(shared no fails)))
