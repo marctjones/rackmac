@@ -1,8 +1,10 @@
 #lang racket/base
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
-;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt.
+;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt. An OpenDocument text, .odt, becomes a Word document in memory, on which all
+;; of this works, and which goes back into it (docs/OPEN-DOCUMENT.md, section 5).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "typed-address.rkt" "word-places.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-places.rkt"
+         "../rackmac-odf/main.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (provide
@@ -26,6 +28,12 @@
   [list-kind (-> bytes? string? (integer-in 0 8) symbol?)]
   [bullets-of (-> bytes? string?)]
   [new-docx (-> bytes?)]                   ; an empty document
+  ;; An OpenDocument text as a Word document, and that one back in the text: only what is different is written anew. Or, in words for the person, why not.
+  [open-text->docx (-> bytes? (or/c string? bytes?))]
+  [docx->open-text (-> bytes? (or/c string? bytes?))]
+  [of-open-text? (-> bytes? boolean?)]
+  [new-open-text (-> bytes?)]
+  [docx-alone (-> bytes? bytes?)]          ; such a Word document without the text that it is of, for a file of its own
   ;; The second document with what is different from the first as tracked changes of this author; or, in words for the person, why it cannot be made.
   [docx-compared (-> bytes? bytes? string? (or/c string? bytes?))]
   ;; The document with something done to it in a place of its text, or, in words for the person, why it cannot be. track: (list author time) when it is to be a
@@ -55,6 +63,21 @@
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
+(define (new-open-text) (empty-odf-bytes 'text))
+(define docx-alone word-alone)
+(define (of-open-text? bytes) (and (word-original bytes) #t))
+(define (open-text->docx bytes)
+  (with-handlers ([exn:fail:user? exn-message]
+                  [exn:fail? (lambda (e)
+                               (log-warning "rackmac: an .odt was not read: ~a" (exn-message e))
+                               "This file cannot be read. It is damaged.")])
+    (odt->word bytes)))
+(define (docx->open-text bytes)
+  (with-handlers ([exn:fail:user? exn-message]
+                  [exn:fail? (lambda (e)
+                               (log-warning "rackmac: an .odt was not written: ~a" (exn-message e))
+                               "This change cannot be saved in an OpenDocument text. Undo it, or choose Open a Copy as Word Document and save that.")])
+    (word->odt bytes)))
 ;; Now, as Word writes it for a comment or a change: the time where the person is, though it ends as one of Greenwich would.
 (define (time-stamp)
   (define d (seconds->date (current-seconds)))
@@ -88,7 +111,8 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: two .docx were not compared: ~a" (exn-message e))
                                "These documents cannot be compared. One of them is damaged, or it is not a Word document.")])
-    (docx->bytes (without-leftovers (compare-docx earlier later #:author author #:date (time-stamp))))))
+    (define (as-docx bytes) (if (regexp-match? #rx#"^PK.*mimetypeapplication/vnd.oasis.opendocument.text" (subbytes bytes 0 (min 100 (bytes-length bytes)))) (odt->word bytes) bytes))
+    (word-alone (docx->bytes (without-leftovers (compare-docx (as-docx earlier) later #:author author #:date (time-stamp)))))))
 
 ;; change: document -> document
 (define (remade bytes change)
@@ -96,7 +120,10 @@
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not changed: ~a" (exn-message e))
                                "This cannot be done in this Word document.")])
-    (docx->bytes (without-leftovers (change (open-docx bytes))))))
+    (define new (docx->bytes (without-leftovers (change (open-docx bytes)))))
+    ;; what an OpenDocument text cannot have is said now, and not when it is saved
+    (when (word-original new) (word->odt new))
+    new))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
 (define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))
@@ -148,5 +175,8 @@
   (kernels-own
    (lambda (bytes width height scale)
      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a picture was not read: ~a" (exn-message e)) #f)])
-       (define whole (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
-       (and whole (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g whole 0 0 width height))))))))
+       (cond
+         [(looks-like-svg? bytes) (let ([shown (read-shown bytes)]) (render-picture width height #:scale scale (lambda (g) (draw-shown! g shown 0 0 width height))))]
+         [else
+          (define whole (parameterize ([current-picture-limit most-pixels]) (read-picture bytes)))
+          (and whole (render-picture width height #:scale scale (lambda (g) (draw-image-scaled! g whole 0 0 width height))))])))))

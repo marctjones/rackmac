@@ -90,7 +90,7 @@
   (define view (opened "Again.ods" (sample "budget.ods")))
   (choosing (file "Again.csv") (menu! view 'sheet-save-csv) (until "the CSV file" (lambda () (file-exists? (file "Again.csv")))))
   (check-regexp-match #rx"^\uFEFFItem,Q1,Q2,Total,Due,Share,Paid\r\nItem 1 é日,100.50,200,300.5,2026-01-15,10.0%,FALSE\r\n" (file->string (file "Again.csv")))
-  (check-true (said? #rx"^The CSV file has the values of this sheet, as they are shown[.] It does not have how the cells look, [0-9]+ formulas?, 1 chart or the other sheet[.]"))
+  (until "what is said" (lambda () (said? #rx"^The CSV file has the values of this sheet, as they are shown[.] It does not have how the cells look, [0-9]+ formulas?, 1 chart or the other sheet[.]")))
   (close-all!))
 
 (test-case "nothing failed in the background"

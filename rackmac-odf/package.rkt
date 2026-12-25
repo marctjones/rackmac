@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The zip package of an OpenDocument file (OASIS OpenDocument 1.3, part 2): what kind of file it is, whether it can be opened, and its parts as trees.
 ;; Names are taken with the prefixes that the standard gives them, which a part gets as it is read when its program wrote others.
-(require racket/contract/base racket/string file/zip "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
+(require racket/contract/base racket/list racket/string file/zip "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
   [kind/c flat-contract?]
@@ -12,6 +12,8 @@
   [tree-within (-> bytes? bytes? (or/c #f x?))]
   [element (-> (or/c #f x?) symbol? ... (or/c #f x?))]  ; the first of the first name in it, in that the first of the next name, and so on
   [place-of (-> string? string?)]                       ; where a link goes, from its xlink:href
+  ;; The pictures of one frame, draw:image, in the order to try: SVG drawings last, since a program keeps a complete picture of one beside it.
+  [pixels-first (-> (listof x?) (listof x?))]
   ;; The bytes of a package with these parts, name -> its text: the least that is a file of the kind. type: what the file says that it is, such as a template.
   [odf-bytes (->* (kind/c (listof (cons/c string? (or/c string? bytes?)))) (#:type (or/c #f bytes?)) bytes?)]
   [empty-odf-bytes (-> kind/c bytes?)]))
@@ -35,6 +37,10 @@
   (when (and manifest (regexp-match? #rx#"<([a-z]+:)?encryption-data[ >/]" manifest)) (raise-user-error password))
   (unless (member "content.xml" (office-part-names f)) (refuse-file not-one))
   f)
+
+(define (pixels-first images)
+  (define-values (drawings others) (partition (lambda (i) (regexp-match? #rx"(?i:[.]svg)$" (x-attr i 'xlink:href ""))) images))
+  (append others drawings))
 
 (define (tree-within bs name)
   (define open (regexp-match-positions (byte-regexp (bytes-append #"<" (regexp-quote name) #"(?=[ \t\r\n/>])")) bs))

@@ -193,7 +193,7 @@
   (check-equal? (length (offered)) 1)
   (press 'enter)
   (turns)
-  (find-a-command! "activity log")
+  (find-a-command! "show activity log")
   (check-equal? (length (offered)) 1)
   (press 'escape)
   (close-all!))

@@ -12,7 +12,7 @@
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
          (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
                   status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         "document-pane.rkt" "keys.rkt" "label-text.rkt" (only-in "panel.rkt" panel-in-front?) "registry-changes.rkt" "workspace.rkt")
+         (only-in "activity.rkt") "document-pane.rkt" "keys.rkt" "label-text.rkt" (only-in "panel.rkt" panel-in-front?) "registry-changes.rkt" "workspace.rkt")
 
 ;; What a segment says now. command: what a click runs, or #f.
 (struct shown-segment (name text command) #:transparent)

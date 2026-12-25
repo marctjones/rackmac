@@ -9,7 +9,7 @@
                     [offset->line+col offset->line+col/index]
                     [line+col->offset line+col->offset/index]))
 
-(provide (all-from-out "ast.rkt")
+(provide (except-out (all-from-out "ast.rkt") delayed delayed? delayed-held set-delayed-held! later known known?)
          ;; rally/text's patch functions, contracted there, re-exported unchanged
          apply-edits normalize-edits map-position
          leaf-block?

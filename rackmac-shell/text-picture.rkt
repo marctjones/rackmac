@@ -8,7 +8,7 @@
 ;; Reading and decoding are on a thread of their own. A large picture is kept no larger than it can show.
 (require racket/contract/base racket/list racket/match racket/math
          (only-in "../rally/rally/main.rkt" call-soon signal-map signal-observe! signal-peek)
-         (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! gfx-backing-scale picture-size size size-h size-w stroke-rounded-rect! text-size)
+         (only-in "../rally/rally/draw.rkt" fill-rect! size size-h size-w stroke-rounded-rect! text-size)
          (only-in "../rally/rally/element.rkt" constraints-max-w define-element element-ancestors element-data draw-text! element-look element-type? event-type
                   invalidate! look-properties look-ref pointer-event-button pointer-event-clicks pointer-event? properties property semantics
                   while-attached!)
@@ -66,7 +66,7 @@
   (define scale (min 1 (/ most-wide wide) (/ most-high high)))
   (define finest (max 0 (exact-floor (/ (log (/ 1 (* 2.0 scale))) (log 2)))))
   (define levels (vector->list (shown-picture-levels p)))
-  (shown-picture-with-levels p (list->vector (drop levels (min finest (sub1 (length levels)))))))
+  (if (null? levels) p (shown-picture-with-levels p (list->vector (drop levels (min finest (sub1 (length levels))))))))
 
 ;; ---- the element ------------------------------------------------------------------------------------
 
@@ -123,16 +123,12 @@
   (define s (its el 'state 'waiting))
   (cond
     [(shown-picture? s)
-     (define levels (shown-picture-levels s))
-     (define need (* w (gfx-backing-scale g)))
-     (define level (or (for/last ([p (in-vector levels)] #:when (>= (wide-of p) need)) p) (vector-ref levels 0)))
      (fill-rect! g "#ffffff" 0 0 w h)       ; what can be seen through is on white, in a dark window too
-     (draw-image-scaled! g level 0 0 w h)]
+     (when (and (positive? w) (positive? h)) (draw-shown! g s 0 0 w h))]
     [(its el 'extent) (stroke-rounded-rect! g "#808080" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)]
     [else
      (stroke-rounded-rect! g "#808080" 1 0.5 0.5 (max 0 (- w 1)) (max 0 (- h 1)) 3)
      (draw-text! g w h (words-of el) (element-look el) #:align 'center)]))
-(define (wide-of p) (let-values ([(w _h) (picture-size p)]) w))
 
 ;; A click puts the caret after the picture, and two open it in a tab.
 (define (on-event el e)
@@ -145,7 +141,7 @@
 
 (define-element picture-in-text
   #:properties (append look-properties
-                       (properties [target "" measure paint #:contract string?]
+                       (properties [target "" measure paint accessibility #:contract string?]
                                    [words "" measure paint accessibility #:contract string?]))
   #:intrinsic (lambda (el) (let-values ([(w h) (natural el)]) (size w h)))
   #:layout (lambda (el c)

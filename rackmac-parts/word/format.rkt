@@ -38,6 +38,7 @@
 (define (commit! ctx label set remove)
   (define document (context-value ctx))
   (define-values (marks unmarks) (if (tracking? document) (paragraphs-marked document set remove (stamp ctx)) (values '() '())))
+  (when (pair? marks) (need-record! document))
   (commit-formatting! ctx label (append set marks) (append remove unmarks)))
 (define (commit-formatting! ctx label set remove)
   (unless (and (null? set) (null? remove)) (commit-change! ctx (text-change (context-value ctx) '() #:set set #:remove remove) (hasheq 'label label))))
@@ -83,6 +84,7 @@
        (if (tracking? document)
            (letters-marked document stretches (lambda (said) (if on? (hash-remove said key) (hash-set said key #t))) (author ctx) (time-stamp))
            (values '() '())))
+     (when (pair? marks) (need-record! document))
      (define its (for/list ([s (in-list stretches)]) (list (car s) (cdr s) key)))
      (if on?
          (commit-formatting! ctx label marks (append its unmarks))

@@ -5,9 +5,9 @@ The last section says what is done and what nobody has tried._
 
 ## 1. What it is
 
-A `.png`, `.jpg`, `.gif` or `.bmp` opens as a document that shows the picture, with its size in pixels and the zoom above it. A PNG or a JPEG can be cropped, turned and resized (section 4).
+A `.png`, `.jpg`, `.gif`, `.bmp` or `.svg` opens as a document that shows the picture, with its size in pixels and the zoom above it. A PNG or a JPEG can be cropped, turned and resized (section 4). An SVG drawing has [a page of its own](SVG.md).
 
-- **Fit to Window** is how a picture opens: all of it shows, and a small one is not made larger than it is. It stays so while the window changes its size.
+- **Fit to Window** is how a picture opens: all of it shows, and a small one is not made larger than it is, except a drawing. It stays so while the window changes its size.
 - **Zoom In** and **Zoom Out** go by steps, from 5 to 3,200 percent, with the keys that make text larger and smaller elsewhere. A pinch, and the wheel with Command or Control, zoom at the pointer. **Actual Size**
   shows a pixel of the picture as one of the window's units, as browsers do, so on a sharp screen it takes four of the screen's.
 - A larger picture is moved by dragging, scrolling and the arrow keys. A double click goes between the whole picture and its actual size at that place.
@@ -48,13 +48,13 @@ they move its right and lower side. Enter keeps what is inside, and Escape leave
 1. **A document keeps one change, and no pixels:** what is left of the file's picture, how many quarter turns, and which size then. Each picture that shows, and the one that is saved, is made
    from the file's pixels with it. So ten changes cost no more quality than one, and Undo back to the start saves the very bytes that were opened.
 2. **The file is written only by Save**, in the format it has inside, whatever its name says. The file as it was is kept first, once for each content, in the folder `originals` of Rackmac's own data (`keep-original!` in `rackmac-shell/files.rkt`).
-3. **GIF and BMP can only be looked at**, since Rally 0.11 writes neither. The menu's commands are dim there.
+3. **GIF, BMP and SVG can only be looked at**, since Rally 0.11 writes none of them. The menu's commands are dim there.
 4. **What a changed file loses.** A JPEG is compressed again, at Skia's quality 90, a turn too. What else the file said is left out: a photo's date, camera and place, and the movement of a moving PNG. A PNG is written with 8 bits for each colour, also one that had 16 or a palette.
    What it says of its colours stays (`rackmac-shell/picture-colors.rkt`), or a phone's photo would come out paler.
 
 ## 5. Left for later
 
-SVG, which Rally does not read (#748); next and previous in the folder, which needs a grant for the folder; copying the picture; moving pictures in a GIF, of which the first shows; WebP, HEIC and TIFF; a photo's date and camera in the file that is saved.
+Next and previous in the folder, which needs a grant for the folder; copying the picture; moving pictures in a GIF, of which the first shows; WebP, HEIC and TIFF; a photo's date and camera in the file that is saved.
 
 ## 6. Where the work stands
 

@@ -13,7 +13,8 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
 ;; when its w14:paraId says the same number. What has no place in a Word document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the Word document too.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg package->bytes) "../rackmac-docx/xml.rkt" "lists.rkt" "package.rkt" "styles.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+         "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
@@ -267,7 +268,7 @@
                (lambda ()
                  (define bs (and (< picture-bytes most-picture-bytes) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (office-part f name largest-picture))))      ; #f too for one that is too large
                  (define kind (cond [(not bs) #f] [(regexp-match? #rx#"^\211PNG" bs) "png"] [(regexp-match? #rx#"^\377\330" bs) "jpeg"] [(regexp-match? #rx#"^GIF8" bs) "gif"]
-                                    [(regexp-match? #rx#"^BM" bs) "bmp"] [else #f]))
+                                    [(regexp-match? #rx#"^BM" bs) "bmp"] [(looks-like-svg? bs) "svg"] [else #f]))
                  (cond [kind (set! picture-bytes (+ picture-bytes (bytes-length bs)))
                              (define copy (format "media/image~a.~a" (add1 (length media)) kind))
                              (set! media (cons (cons copy bs) media))
@@ -496,7 +497,7 @@
       (define (box! kids) (set! boxes (cons (cons k kids) boxes)) (hidden! k))
       (case (x-name k)
         [(draw:frame)
-         (define shown (for/or ([i (in-list kids)] #:when (eq? (x-name i) 'draw:image)) (picture-at (x-attr i 'xlink:href))))
+         (define shown (for/or ([i (in-list (pixels-first (filter (lambda (i) (eq? (x-name i) 'draw:image)) kids)))]) (picture-at (x-attr i 'xlink:href))))
          (cond [(one 'draw:text-box) => (lambda (box) (box! (x-kids box)))]
                [shown (drawn picture (x 'pic:pic '() (list (x 'pic:blipFill '() (list (x 'a:blip (list (cons 'r:embed (relation! "image" shown #f))) '()))))))]
                [(one 'draw:image) (drawn picture)]
@@ -786,7 +787,7 @@
      (list (part "[Content_Types].xml"
                  (xml (x 'Types '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
                          (append (for/list ([d (in-list '(("rels" . "application/vnd.openxmlformats-package.relationships+xml") ("xml" . "application/xml") ("odt" . "application/vnd.oasis.opendocument.text")
-                                                          ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp")))])
+                                                          ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp") ("svg" . "image/svg+xml")))])
                                    (x 'Default (list (cons 'Extension (car d)) (cons 'ContentType (cdr d))) '()))
                                  (list (override "document" "document.main"))
                                  (for/list ([p (in-list parts)]) (override (first p) (first p)))))))

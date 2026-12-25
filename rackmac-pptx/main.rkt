@@ -25,7 +25,7 @@
 ;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+         "../rackmac-docx/drawing-colors.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
  paragraph-look? paragraph-look-from paragraph-look-to paragraph-look-align paragraph-look-bullet paragraph-look-level paragraph-look-margin paragraph-look-indent
  paragraph-look-stretches paragraph-look-end                               ; text.rkt
@@ -175,7 +175,7 @@
                  (define bytes (office-part (reading-file r) name (min most-picture (reading-room r))))
                  (cond
                    [(not bytes) "A picture is missing from the file."]
-                   [(regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bytes)
+                   [(or (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bytes) (looks-like-svg? bytes))
                     (set-reading-room! r (- (reading-room r) (bytes-length bytes)))
                     (bytes->immutable-bytes bytes)]
                    [else (format "A picture in a format that Rackmac does not show (~a) is left out." (or (kind-of name) "unknown"))]))))

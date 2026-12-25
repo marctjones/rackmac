@@ -304,7 +304,8 @@ Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it i
        (list "turned off by Rackmac, because it failed too often" "Change it and load it again.")
        (list "off in safe mode" "Help > Restart Normally."))]
 
-What fails while a part runs also shows in the Activity Log: @menu{View > Activity Log}.
+What fails while a part runs also shows in the Activity Log: @menu{View > Activity Log}. The newest is first, with the part, how serious it is and
+the time. What took too long or was refused is there too, for your own parts. A double-click shows all of it, and can turn the part off.
 
 @bold{First mistakes.}
 

@@ -4,8 +4,8 @@
 (require racket/contract/base racket/list (only-in racket/string non-empty-string? string-join)
          (only-in "../rally/rally/main.rkt" call-after call-soon canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
-                  signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal?)
-         (only-in "../rally/rally/element.rkt" key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
+                  signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal? while-attached!)
+         (only-in "../rally/rally/element.rkt" invalidate! key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
@@ -153,6 +153,11 @@
                #:on-column-move (lambda (first last before) (and (signal-peek changes?) (moved! first last before)))
                #:column-menu menu
                #:on-select (lambda (_selection) (on-select))))
+  ;; whether a cell can be changed is told to assistive technology, and is no part of the source's revision
+  (while-attached! grid
+    (lambda ()
+      (invalidate! grid '(accessibility))
+      (signal-observe! changes? (lambda (_) (invalidate! grid '(accessibility))))))
   grid)
 (define (sheet-grid-go! grid row column)
   (grid-view-select! grid (list 'cell row column))

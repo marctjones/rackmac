@@ -1150,12 +1150,17 @@
   (define-values (wanted got) (values (as-read word-bytes) (as-read (odt->word odt-bytes))))
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
-          [else (for/or ([key (in-list (list* 'pages 'levels 'comments compared))])
+          [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
+          [else (for/or ([key (in-list (list* 'levels 'comments compared))])
                   (define-values (a b) (values (hash-ref wanted key) (hash-ref got key)))
                   (and (not (equal? a b)) (list key (difference a b))))]))
   (when wrong
     (log-warning "rackmac-odf: a text would not come out as it is here: ~a" wrong)
     (cannot (if (eq? wrong 'words) "the words would not come out as they are here" "it would not come out as it is here"))))
+;; One at the end of a paragraph may have become one before the next.
+(define (same-pages? wanted got)
+  (and (= (length wanted) (length got))
+       (for/and ([w (in-list wanted)] [g (in-list got)]) (or (= (car w) (car g)) (and (cdr w) (= (add1 (car w)) (car g)))))))
 (define (difference a b)
   (if (hash? a) (for/first ([k (in-list (sort (remove-duplicates (append (hash-keys a) (hash-keys b))) <))] #:unless (equal? (hash-ref a k #f) (hash-ref b k #f))) (list k (hash-ref a k #f) (hash-ref b k #f))) (list a b)))
 
@@ -1178,8 +1183,8 @@
   (define deleted (values-of 'deleted))
   (define words (string-replace s "\f" ""))
   (for/fold ([all (hash 'words words
-                        ;; a page break at the end of a paragraph is one before the next
-                        'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (+ (at i) (if (char=? (string-ref s (add1 i)) #\newline) 1 0)))
+                        ;; where each page break is, and whether it is the last thing in its paragraph
+                        'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists
                         'levels (for*/hasheqv ([(i v) (in-hash levels)] #:unless (or (hash-ref deleted i #f) (let ([before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (char=? (string-ref words j) #\newline)) j)]) (and before (hash-ref deleted before #f))))) (values i v))
                         'comments (sort (for/list ([r (in-list (word-text-settings t))] #:when (and (pair? (third r)) (eq? (car (third r)) 'comment)))

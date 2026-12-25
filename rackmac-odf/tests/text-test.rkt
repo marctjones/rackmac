@@ -1,6 +1,8 @@
 #lang racket/base
-;; OpenDocument texts as a text with properties.
-(require rackunit racket/list racket/string "build.rkt" "../package.rkt" "../text.rkt")
+;; What an OpenDocument text says, through the Word document that is made of it (as-word.rkt): its words, and what is said of them.
+(require rackunit racket/list racket/string "build.rkt" "../as-word.rkt" "../package.rkt" (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string))
+
+(define (odt->text bytes) (let ([t (docx->text (open-docx (odt->word bytes)))]) (cons (word-text-string t) (word-text-settings t))))
 
 (define (doc body #:automatic [automatic ""] #:common [common ""] #:more [more '()]) (odt->text (odf 'text body #:automatic automatic #:common common #:more more)))
 ;; The value of a property at a place, or #f; and all its ranges.
@@ -14,9 +16,9 @@
   (check-equal? (ranges d 'heading) '((0 16 1) (75 82 2)))
   (check-equal? (at d 25 'bold) #t)
   (check-equal? (list (at d 0 'word-size) (at d 0 'word-font) (at d 0 'word-color)) '(14 "Calibri" "#365f91"))
-  (check-equal? (ranges d 'word-label) '((94 95 "•") (107 108 "•") (116 117 "1.") (125 126 "2.")))
+  (check-equal? (for/list ([r (in-list (ranges d 'word-number))]) (list (first r) (second r) (third (third r)))) '((94 95 "•") (107 108 "•") (116 117 "1.") (125 126 "2.")))
   (check-equal? (length (ranges d 'column-widths)) 1)
-  (check-true (string-suffix? (car d) "\f\nSecond page.\n")))
+  (check-true (string-suffix? (car d) "\n\fSecond page.\n")))
 
 (test-case "spaces, tabs, lines and links"
   (define d (doc (p "  a  \n b<text:s text:c=\"3\"/>c<text:tab/>d<text:line-break/>e <text:a xlink:href=\"https://example.com\">here</text:a> <text:a xlink:href=\"#Part|outline\">there</text:a>")))
@@ -34,7 +36,7 @@
 (define numbers
   (string-append "<text:list-style style:name=\"L\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/>"
                  "<text:list-level-style-number text:level=\"2\" style:num-format=\"a\" style:num-suffix=\")\" text:display-levels=\"2\"/></text:list-style>"))
-(define (labels d) (append* (for/list ([r (in-list (ranges d 'word-label))]) (make-list (- (second r) (first r)) (third r)))))
+(define (labels d) (append* (for/list ([r (in-list (ranges d 'word-number))]) (make-list (- (second r) (first r)) (third (third r))))))
 (test-case "lists: levels, items with two paragraphs, and lists that go on"
   (define (item . s) (format "<text:list-item>~a</text:list-item>" (string-append* s)))
   (define d (doc #:automatic numbers
@@ -68,7 +70,7 @@
   (check-equal? (car d) "anewbgonec\nsaid and\uFFFC\n")
   (check-equal? (ranges d 'inserted) '((1 4 ("Ann" "2026-01-02T03:04:05"))))
   (check-equal? (ranges d 'deleted) '((5 9 ("Ann" "2026-01-02T03:04:05"))))
-  (check-equal? (ranges d '(comment . "n")) '((11 15 ("Bo" "2026-01-02" "Why?" #f #f))))
+  (check-equal? (for/list ([s (in-list (cdr d))] #:when (pair? (third s))) (list (first s) (second s) (fourth s))) '((11 15 ("Bo" "2026-01-02" "Why?" #f #f))))
   (check-equal? (ranges d 'word-object) '((19 20 (footnote "Footnote reference" ("1" "Below"))))))
 
 (test-case "pictures, and text in boxes after the paragraph that they are in"
@@ -77,7 +79,14 @@
                  (p (string-append "x<draw:frame svg:width=\"72pt\" svg:height=\"36pt\"><draw:image xlink:href=\"Pictures/a.png\"/><svg:desc>A cat</svg:desc></draw:frame>"
                                    "<draw:frame><draw:text-box>" (p "boxed") "</draw:text-box></draw:frame>y"))))
   (check-equal? (car d) "x\uFFFCy\nboxed\n")
-  (check-equal? (at d 1 'word-object) (list 'image "Picture" (list "Pictures/a.png" 96 48 "A cat" png))))
+  (check-equal? (at d 1 'word-object) (list 'image "Picture" (list "word/media/image1.png" 96 48 "A cat" png)))
+  (define svg #"<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+  (define (with . names)
+    (at (doc #:more (list (cons "Pictures/a.png" png) (cons "Pictures/d.svg" svg))
+             (p (format "x<draw:frame svg:width=\"72pt\" svg:height=\"36pt\">~a</draw:frame>" (string-append* (map (lambda (n) (format "<draw:image xlink:href=\"Pictures/~a\"/>" n)) names)))))
+        1 'word-object))
+  (check-equal? (last (third (with "d.svg"))) svg)
+  (check-equal? (last (third (with "d.svg" "a.png"))) png "what other programs keep beside a drawing is complete"))
 
 (test-case "files made to do harm are refused or shown, and soon"
   (define (refused? body) (check-exn exn:fail:user? (lambda () (doc body))))

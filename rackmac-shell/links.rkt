@@ -125,7 +125,7 @@
       (go!)))
 
 (define notes #px"(?i:[.](?:md|markdown|txt))$")
-;; Files that hold a document and nothing that runs: no web page, which can have a program in it, and none of the older or marked kinds of
+;; Files that hold a document and nothing that runs: no web page or SVG drawing, which can have a program in it, and none of the older or marked kinds of
 ;; Word, Excel and PowerPoint that can have macros. Rally's open-file refuses besides what the system would run in spite of its name.
 (define documents
   #px"(?i:[.](?:pdf|docx|xlsx|pptx|odt|ods|odp|rtf|csv|tsv|png|jpe?g|gif|webp|heic|tiff?|bmp|mp3|m4a|wav|mp4|m4v|mov))$")

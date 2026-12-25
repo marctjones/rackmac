@@ -90,7 +90,7 @@
                  (lambda (_w)
                    (define levels
                      (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: a picture on a slide: ~a" (exn-message e)) #f)])
-                       (define all (vector->list (shown-picture-levels (read-shown bytes))))
+                       (define all (vector->list (shown-picture-levels (with-levels (read-shown bytes)))))
                        (define (fits? p) (let-values ([(w h) (picture-size p)]) (<= (max w h) most-wide)))
                        (list->vector (or (memf fits? all) (take-right all 1)))))
                    (call-soon (lambda () (done levels))))))))
