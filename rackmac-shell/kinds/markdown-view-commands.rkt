@@ -3,7 +3,7 @@
 (require racket/list racket/string
          (only-in "../../rally/rally/main.rkt" call-soon signal-peek) (only-in "../../rally/rally/editor.rkt" rope->string sel-range-from selection-cursor selection-main)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/kernel.rkt" file-write! folder-file) (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/tables.rkt" new-table) "../../rackmac-notes/view-query.rkt"
+         (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-notes/view-query.rkt" "../../rackmac-notes/view-table.rkt"
          (only-in "../commands.rkt" edit-document! read-only-document?) "../files.rkt" "../folders.rkt" "../menus.rkt" "../note-views.rkt" "../workspace.rkt"
          (only-in "markdown-table-commands.rkt" put-below!) "markdown-parse.rkt" "markdown-view.rkt")
 
@@ -34,12 +34,6 @@
     (edit-document! ctx (list (list (md:block-start b) (md:block-end b) (string-append (block-of question (break-in (text-of ctx))) (if (regexp-match? #rx"\n$" (substring (text-of ctx) (md:block-start b) (md:block-end b))) (break-in (text-of ctx)) ""))))
                     #:label "Change View")))
 
-;; The rows as a table of the note's own, which no longer follows the notes. Days are written as dates, since "Friday" is another day next week.
-(define (as-table-text a break)
-  (define grouped (answer-grouped-by a))
-  (define rows (for*/list ([g (in-list (answer-groups a))] [r (in-list (group-rows g))]) (append (if grouped (list (value-words (group-name g))) '()) (map value-words (row-cells r)))))
-  (define totals (if (answer-totals a) (list (append (if grouped '("") '()) (cons "Total" (map (lambda (t) (if t (value-words t) "")) (rest (answer-totals a)))))) '()))
-  (new-table (append (list (map string-titlecase (append (if grouped (list grouped) '()) (answer-columns a)))) rows totals) #:line-break break))
 (define-command (freeze-view)
   #:title "Free&ze Results" #:help "Puts what the view at the caret shows now into the note as a plain table, in the view's place." #:applies in-note? #:scope here
   (let* ([b (the-view ctx)] [text (text-of ctx)] [view (context-view ctx)] [version (document-record-version (context-record ctx))] [source (document-record-source (context-record ctx))])
@@ -51,7 +45,7 @@
                    (lambda (a)
                      (cond [(string? a) (change-workspace! (message-change (make-message a #:level 'warning)))]
                            [(null? (answer-groups a)) (change-workspace! (message-change (make-message "The view shows nothing now, so nothing was put into the note.")))]
-                           [else (run-from-window! view 'replace-text (list (list from to (string-append (as-table-text a (break-in text)) end))) version)])))))))
+                           [else (run-from-window! view 'replace-text (list (list from to (string-append (answer-table a #:line-break (break-in text)) end))) version)])))))))
 
 ;; ---- ready-made views -------------------------------------------------------------------------------
 

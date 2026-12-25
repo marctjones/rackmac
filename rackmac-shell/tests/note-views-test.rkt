@@ -74,6 +74,24 @@
   (until "the table" (lambda () (turns) (equal? (text-in view) "Words.\n\n| Title | Note |\n| --- | --- |\n| Book | Trip |\n\n")))
   (close-all!))
 
+(test-case "a copy with the results, and the note stays as it is"
+  (define out (build-path test-temp-dir "For Ann.md"))
+  (define text "Start.\n\n```view\ntasks where title is \"Book\" show as table with title, note\n```\n\nBetween.\n\n```view\ntasks where dew\n```\n\n```view\ntasks where title is \"Nowhere\"\n```\n\n```python\n1\n```\n\n```view\ntasks where note is Trip sort by title limit 1 show as list with title\n```\nEnd.\n")
+  (define path (put! "Mine too.md" text))
+  (void (open-file! path)) (frame!)
+  (void (choosing out (run! (last (open-views)) 'save-with-results)))
+  (until "the copy" (lambda () (turns) (file-exists? out)))
+  (define made (file->string out))
+  (check-true (string-prefix? made "Start.\n\n| Title | Note |\n| --- | --- |\n| Book | Trip |\n\nBetween.\n\n*This list could not be made: ") made)
+  (check-true (string-suffix? made "*\n\n*Nothing found*\n\n```python\n1\n```\n\n| Title |\n| --- |\n| Book |\n\n*\u2026 and 1 more*\nEnd.\n") made)
+  (check-equal? (file->string path) text)
+  ;; never over a note
+  (define trip (file->string (build-path notes "Trip.md")))
+  (void (choosing (build-path notes "Trip.md") (run! (last (open-views)) 'save-with-results)))
+  (turns 40)
+  (check-equal? (file->string (build-path notes "Trip.md")) trip)
+  (close-all!))
+
 (test-case "Open My Views makes the note once"
   (check-equal? (run! #f 'open-views-note) 'done)
   (define path (build-path notes "Views.md"))
