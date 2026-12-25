@@ -861,6 +861,29 @@
     (check-true (regexp-match? #rx"Roe" (part-of "whole.docx" "word/header1.xml")))
     (close-all!)))
 
+(test-case "Accept All in a long document can be stopped, the window goes on meanwhile, and it is one step to undo"
+  (define one "<w:p><w:r><w:t xml:space=\"preserve\">Kept </w:t></w:r><w:ins w:id=\"2\" w:author=\"Roe\"><w:r><w:rPr><w:b/></w:rPr><w:t>new</w:t></w:r></w:ins></w:p>")
+  (define view (opened "long.docx" (docx-bytes (string-append* (for/list ([_ 6000]) one)))))
+  (define before (document-of view))
+  (define (start!) (run-command-evt 'wordprocessor-accept-all (make-context (current-workspace) #:view view)))
+  (choose! view 0 0)
+  (define stopped (start!))
+  (define steps (for/sum ([_ 10]) (turns 1) (sleep 0.01) (if (sync/timeout 0 stopped) 0 1)))
+  (check-equal? steps 10 "the window has its turns while it runs")
+  (stop!)
+  (until "it to end" (lambda () (sync/timeout 0 stopped)))
+  (turns)
+  (check-eq? (document-of view) before)
+  (check-false (unsaved? view))
+  (define done (start!))
+  (until "it to be done" (lambda () (sync/timeout 0 done)))
+  (check-equal? (marked view 'inserted) '())
+  (check-true (unsaved? view))
+  (save-and-check! view "long.docx")
+  (check-equal? (run! view 'undo) 'done)
+  (check-equal? (length (marked view 'inserted)) 6000)
+  (close-all!))
+
 (test-case "Accept All says when a change is left that cannot be answered"
   (define (cell mark) (format "<w:tc><w:tcPr>~a</w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc>" mark))
   (define view

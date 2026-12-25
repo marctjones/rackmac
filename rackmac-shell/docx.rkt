@@ -4,7 +4,7 @@
 ;; of this works, and which goes back into it (docs/OPEN-DOCUMENT.md, section 5).
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
          (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" draw-shown! picture-extent read-shown) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "typed-address.rkt" "word-places.rkt"
-         "../rackmac-odf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt")
+         "../rackmac-odf/main.rkt" (only-in "sheets.rkt" say-what-is-left!) (only-in "../rackmac-sheets/chart.rkt" chart-of-bytes chart-words) "chart-paint.rkt" "elsewhere.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (provide
@@ -53,8 +53,8 @@
   ;; The tracked changes in these stretches, (from . to) each and each in one paragraph, accepted or rejected.
   [changes-answered (-> bytes? list? boolean? (or/c string? bytes?))]
   ;; All of them, in headers, notes and wherever else they are, and whether any is left in the file.
-  ;; Takes what write-docx takes, and gives the new file and whether any change is left in it, or why not in words for the person.
-  [all-changes-answered (-> bytes? string? list? boolean? (or/c string? (list/c bytes? boolean?)))]
+  ;; Takes what write-docx takes, and gives the new file, what read-docx gives for it, and whether any change is left in it; or why not in words for the person.
+  [all-changes-answered (-> bytes? string? list? boolean? (or/c string? (list/c bytes? (cons/c string? list?) boolean?)))]
   [say-changes-left! (-> any)]             ; that some could not be answered, in the line of messages
   ;; Pages, breaks, headers and footers (rackmac-docx/sections.rkt and headers.rkt). Sections are counted from 0.
   [pages-changed (-> bytes? (listof section/c) (-> page? page?) (or/c string? bytes?))]
@@ -145,20 +145,26 @@
 (define (list-kind bytes id level) (docx-list-kind (definitions-of bytes) id level))
 (define (bullets-of bytes) (docx-bullets (definitions-of bytes)))
 (define (write-docx bytes text settings)
-  (with-handlers ([exn:fail:user? exn-message]
-                  [exn:fail? (lambda (e)
-                               (log-warning "rackmac: a .docx was not written: ~a" (exn-message e))
-                               "This change cannot be saved in the .docx file. Undo it, or save the text in another format.")])
-    (docx->bytes (docx-with-text (open-docx (or bytes (new-docx))) (word-text text settings)))))
+  (told cannot-write exn-message (lambda () (docx->bytes (docx-with-text (open-docx (or bytes (new-docx))) (word-text text settings))))))
+;; What work gives, or in words for the person why it could not. why: of what the libraries say for the person; failure: for the log, and for the person, when it is anything else.
+(define (told failure why work)
+  (with-handlers ([exn:fail:user? why]
+                  [exn:fail? (lambda (e) (log-warning "rackmac: ~a: ~a" (car failure) (exn-message e)) (cdr failure))])
+    (work)))
+(define (sentence-of e) (sentence (exn-message e)))
+(define cannot-write '("a .docx was not written" . "This change cannot be saved in the .docx file. Undo it, or save the text in another format."))
+(define cannot-change '("a .docx was not changed" . "This cannot be done in this document."))
 (define (read-docx bytes)
   (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
                   [exn:fail? (lambda (e)
                                (log-warning "rackmac: a .docx was not read: ~a" (exn-message e))
                                "This file cannot be read. It is damaged, or it is not a .docx file.")])
-    (define d (open-docx bytes))
-    (define t (docx->text d))
-    (note-file! bytes d)
-    (cons (word-text-string t) (word-text-settings t))))
+    (text-of bytes (open-docx bytes))))
+;; What the document d of these bytes says.
+(define (text-of bytes d)
+  (define t (docx->text d))
+  (note-file! bytes d)
+  (cons (word-text-string t) (word-text-settings t)))
 
 ;; Changes that either of them has tracked count as accepted.
 (define (docx-compared earlier later author)
@@ -171,26 +177,35 @@
 
 ;; change: document -> document
 (define (remade bytes change)
-  (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
-                  [exn:fail? (lambda (e)
-                               (log-warning "rackmac: a .docx was not changed: ~a" (exn-message e))
-                               "This cannot be done in this document.")])
-    (define new (docx->bytes (without-leftovers (change (open-docx bytes)))))
-    ;; what an OpenDocument text cannot have is said now, and not when it is saved
-    (when (word-original new) (word->odt new))
-    new))
+  (told cannot-change sentence-of
+        (lambda ()
+          (define new (docx->bytes (without-leftovers (change (open-docx bytes)))))
+          (check-open-text new)
+          new)))
+;; What an OpenDocument text cannot have is said now, and not when it is saved.
+(define (check-open-text bytes) (when (word-original bytes) (word->odt bytes)))
 (define (reference-added bytes at target track) (remade bytes (lambda (d) (with-reference d at target track))))
 (define (changes-answered bytes stretches accept?) (remade bytes (lambda (d) (with-changes-answered d stretches accept?))))
-;; As the kernel, since the whole of a long document is written and read for it, and that can take longer than a part has. Stop ends it.
+;; Away from the threads that the window and the commands run on, since the whole of a long document is written and read for it. Whoever asks waits, so that nothing
+;; else changes the document meanwhile, and Stop ends it. The parts of the document are kept from one step to the next, so that none is read again that is as it was.
 (define all-changes-answered
   (kernels-own
    (lambda (file text settings accept?)
-     (define bytes (write-docx file text settings))
-     (define new
-       (cond [(string? bytes) bytes]
-             [(changes-in? (open-docx bytes)) (remade bytes (lambda (d) (with-all-answered d (if accept? 'accept 'reject))))]
-             [else "There are no tracked changes in this document."]))
-     (if (string? new) new (list new (changes-in? (open-docx new)))))))
+     (elsewhere 'answer-changes
+       (lambda ()
+         (define written (told cannot-write exn-message (lambda () (read-again (docx-with-text (open-docx file) (word-text text settings))))))
+         (cond
+           [(string? written) written]
+           [(not (changes-in? written)) "There are no tracked changes in this document."]
+           [else
+            (told cannot-change sentence-of
+                  (lambda ()
+                    (define new (read-again (without-leftovers (with-all-answered written (if accept? 'accept 'reject)))))
+                    (define bytes (bytes->immutable-bytes (docx->bytes new)))
+                    (check-open-text bytes)
+                    (list bytes (text-of bytes new) (changes-in? new))))]))))))
+;; The document as whoever opens its file has it.
+(define (read-again d) (open-docx (docx->package d)))
 (define (say-changes-left!) (say-what-is-left! "Some tracked changes are left that Rackmac cannot answer, such as of single cells in a table. The others are answered."))
 (define (footnote-added bytes at words track) (remade bytes (lambda (d) (with-footnote d at words track))))
 (define (note-changed bytes at words) (remade bytes (lambda (d) (with-note-changed d at words))))
