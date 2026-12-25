@@ -21,7 +21,7 @@ Once after cloning, and again after a pull that moves `rally/`, get and build wh
     cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
     raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt
 
-The last file is `files-unix.rkt` on Linux and `files-windows.rkt` on Windows.
+The last file is `files-unix.rkt` on Linux and `files-windows.rkt` on Windows. There, build `rally-sandbox` in the same way as `rally-skia`.
 
 When a part keeps Rackmac from starting properly, it comes up in safe mode by itself, at the latest at the third start. There the Parts window
 turns the part off. Stop (Cmd+. on a Mac) ends a command that does not end.
