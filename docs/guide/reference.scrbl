@@ -139,7 +139,7 @@ A setting, for @tt{register!}. @tt{contract} says which values it may have, and 
                                            [#:encode encode (or/c #f (-> document? (or/c #f bytes?) bytes?)) #f]
                                            [#:read-only? read-only? boolean? #f]) document-kind?]{
 A kind of text file. Its documents are texts, so editing, undo and every command for text work in them. @tt{files} are patterns such as @tt{"*.log"}.
-@tt{empty} is what a new one has in it. Files are read and written as UTF-8.
+@tt{empty} is what a new one has in it. Files are read and written as UTF-8; one in Windows-1252 or UTF-16 keeps its encoding, which the kind does not see.
 
 With @tt{decode} and @tt{encode}, which go together, the file is something else that is shown as a text. @tt{decode} gives the document, or a string that says why the
 file cannot be shown. @tt{encode} is given the document and the bytes that were read, or @tt{#f} when it is in no file yet. A document that was not changed is written as it was.

@@ -64,11 +64,11 @@
   (check-regexp-match #rx"New\nReport" (text-in view))
   (close-all!))
 
-(test-case "a page that is not in UTF-8 stays a page, since its text could not be saved as it was"
-  (define view (opened "old.htm" #"<p>Caf\351"))
+(test-case "a page in an encoding that cannot be written stays a page, since its text could not be saved as it was"
+  (define view (opened "old.htm" #"<meta charset=windows-1251><p>\312\356\355"))
   (answering "OK" (begin (void (run! view 'show-as-text)) (frame!)))
   (check-eq? (kind view) 'web-page)
-  (check-regexp-match #rx"Caf\u00E9" (text-in view))
+  (check-regexp-match #rx"\u041A\u043E\u043D" (text-in view))
   (check-equal? (run! view 'show-as-text) 'done "it can be asked for again")
   (answering "OK" (frame!))
   (close-all!))
