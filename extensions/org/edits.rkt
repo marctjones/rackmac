@@ -1,8 +1,9 @@
 #lang rackmac/part
-;; Four commands on an Org text. Each gives the changes to make, as a list of (list from to new) in the order of the text
-;; and with places in the text as it was, or #f when it does not apply. A change covers no more than it has to.
+;; What the commands do to an Org text. Each gives the changes to make, as a list of (list from to new) in the order of the text
+;; and with places in the text as it was, or those in a `moved`, or #f when it does not apply. A change covers no more than it has to.
 (require racket/list racket/string "parser.rkt")
-(provide set-state next-state move-heading-down toggle-checkbox set-cell apply-changes headings-of nodes-of)
+(provide (struct-out moved) heading-at set-state next-state set-priority priority-at set-tags tags-at move-heading-down move-heading-up
+         demote-heading promote-heading set-heading-level toggle-mark apply-changes headings-of nodes-of at-place? path-to blank-from line-start)
 
 (define (apply-changes s changes)
   (define-values (parts at)
@@ -18,6 +19,10 @@
 ;; The headings around `place`, the outermost first.
 (define (path-to tree place) (append* (for/list ([h (in-list (node-children tree))] #:when (and (eq? (node-type h) 'headline) (at-place? h place))) (cons h (path-to h place)))))
 
+(define (heading-at d place)
+  (define path (path-to (org-text-tree d) place))
+  (and (pair? path) (last path)))
+
 ;; ------------------------------------------------------------------------------------------------ states
 
 ;; The heading around `place` gets the state `word`, or none for #f.
@@ -29,138 +34,126 @@
                [(and old word) (list (list i (+ i (string-length old)) word))]
                [word (list (list i i (string-append (if (= i stars) " " "") word (if (= i (line-end s i (string-length s))) "" " "))))]
                [else (list (list i (blank-from s (+ i (string-length old))) ""))]))))
+;; -> the word of the next one, #f for none, or 'nowhere where there is no heading. Emacs goes from a state of #+TYP_TODO to the done one at
+;; once unless the command is repeated; here each goes to the one after it.
 (define (next-state d place)
   (define path (path-to (org-text-tree d) place))
   (define sequences (map append* (settings-states (org-text-settings d))))
-  (and (pair? path)
-       (let* ([old (cadr (node-facts (last path)))]
-              [rest (if old (cdr (ormap (lambda (words) (member old words)) sequences)) (car sequences))])     ; each goes round by itself
-         (set-state d place (and (pair? rest) (car rest))))))
+  (cond
+    [(null? path) 'nowhere]
+    [else
+     (define old (cadr (node-facts (last path))))
+     (define rest (if old (cdr (ormap (lambda (words) (member old words)) sequences)) (car sequences)))     ; each goes round by itself
+     (and (pair? rest) (car rest))]))
+
+;; ------------------------------------------------------------------------------------------------ priorities and tags
+
+;; The heading around `place` gets a priority, a letter or a number as text, or none for #f.
+(define (set-priority d place new)
+  (define h (heading-at d place))
+  (and h
+       (let* ([s (org-text-text d)]
+              [line (line-end s (node-begin h) (string-length s))]
+              [old (regexp-match-positions #px"\\[#[A-Za-z0-9]+\\][ ]?" s (after-state s h) line)])
+         (cond [(and old new) (define inside (+ 2 (caar old)))
+                              (define end (caar (regexp-match-positions #rx"\\]" s inside)))
+                              (if (string=? new (substring s inside end)) '() (list (list inside end new)))]
+               [old (list (list (caar old) (cdar old) ""))]
+               [new (define at (after-state s h))
+                    (define gap? (memv (string-ref s (sub1 at)) '(#\space #\tab)))
+                    (list (list at at (string-append (if gap? "" " ") "[#" new "]" (if (= at line) "" " "))))]
+               [else '()]))))
+(define (priority-at d place) (let ([h (heading-at d place)]) (and h (caddr (node-facts h)))))
+;; Where a heading's words begin: after its stars and its state.
+(define (after-state s h)
+  (define words (blank-from s (+ (node-begin h) (car (node-facts h)))))
+  (define state (cadr (node-facts h)))
+  (if state (blank-from s (+ words (string-length state))) words))
+
+;; The heading around `place` has these tags and no others. They end where the old ones ended, when there is room: many people have
+;; them at the right side.
+(define (set-tags d place tags)
+  (define h (heading-at d place))
+  (and h
+       (let* ([s (org-text-text d)]
+              [line (let ([e (line-end s (node-begin h) (string-length s))]) (if (and (> e 0) (char=? (string-ref s (sub1 e)) #\return)) (sub1 e) e))]
+              [old (and (pair? (cadddr (node-facts h))) (regexp-match-positions #px"[ \t]*(:[^ \t]+:)[ \t]*$" s (node-begin h) line))]
+              [new (if (null? tags) "" (string-append ":" (string-join tags ":") ":"))])
+         (cond [(equal? tags (cadddr (node-facts h))) '()]
+               [old (define from (max (caar old) (+ (node-begin h) (car (node-facts h)) 1)))      ; the space after the stars makes it a heading
+                    (define was (cadr old))
+                    (define gap (max 1 (- (cdr was) from (string-length new))))
+                    (define space (if (= from (car was)) 0 (if (<= (- (car was) from) 1) 1 gap)))        ; one space: they are not at the right side
+                    (list (list from line (if (null? tags) "" (string-append (make-string space #\space) new))))]
+               [else (list (list line line (string-append (if (memv (string-ref s (sub1 line)) '(#\space #\tab)) "" " ") new)))]))))
+(define (tags-at d place) (let ([h (heading-at d place)]) (if h (or (cadddr (node-facts h)) '()) '())))
 
 ;; ------------------------------------------------------------------------------------------------ headings
 
-;; The heading around `place`, with all under it, goes after the next one of its level.
-(define (move-heading-down d place)
+;; Changes, and where the caret goes with what is moved.
+(struct moved (changes caret) #:transparent)
+
+;; The heading around `place`, with all under it, changes places with the one before or after it, of its level.
+(define (move-heading-down d place) (move-heading d place #f))
+(define (move-heading-up d place) (move-heading d place #t))
+(define (move-heading d place up?)
   (define s (org-text-text d))
   (define tree (org-text-tree d))
   (define path (path-to tree place))
   (define h (and (pair? path) (last path)))
   (define parent (cond [(not h) #f] [(null? (cdr path)) tree] [else (list-ref path (- (length path) 2))]))
-  (define after (and h (memq h (node-children parent))))
-  (define next (and after (pair? (cdr after)) (cadr after)))
-  (and next (= (car (node-facts next)) (car (node-facts h)))
-       (let* ([mine (substring s (node-begin h) (node-end h))]
-              [end (node-end next)]
-              [closed? (char=? (string-ref s (sub1 end)) #\newline)])
-         (if closed?
-             (list (list (node-begin h) (node-end h) "") (list end end mine))
-             ;; The last line of the file has no newline: it takes the one of the heading that goes behind it.
-             (let ([newline (if (string-suffix? mine "\r\n") "\r\n" "\n")])
-               (list (list (node-begin h) (node-end h) "") (list end end (string-append newline (substring mine 0 (- (string-length mine) (string-length newline)))))))))))
+  (define (beside l) (for/first ([x (in-list l)] #:when (and (eq? (node-type x) 'headline) (= (car (node-facts x)) (car (node-facts h))))) x))
+  (define other
+    (and h (if up?
+               (beside (cdr (memq h (reverse (node-children parent)))))
+               (let ([after (cdr (memq h (node-children parent)))]) (and (pair? after) (beside (list (car after))))))))
+  (and other
+       (let*-values ([(a b c) (if up? (values (node-begin other) (node-begin h) (node-end h)) (values (node-begin h) (node-end h) (node-end other)))]
+                     [(first-part second-part) (values (substring s a b) (substring s b c))]
+                     ;; The last line of the file may have no newline: it takes the one of what goes behind it.
+                     [(newline) (if (char=? (string-ref s (sub1 c)) #\newline) "" (if (string-suffix? first-part "\r\n") "\r\n" "\n"))])
+         (moved (list (list a b "") (list c c (string-append newline (substring first-part 0 (- (string-length first-part) (string-length newline))))))
+                (if up? (+ a (- place b)) (+ place (string-length second-part) (string-length newline)))))))
 
-;; ------------------------------------------------------------------------------------------------ checkboxes
+;; The heading around `place` and all under it, one level deeper or higher.
+(define (demote-heading d place)
+  (define h (heading-at d place))
+  (and h (for/list ([x (in-list (nodes-of h 'headline))]) (list (node-begin x) (node-begin x) "*"))))
+(define (promote-heading d place)
+  (define h (heading-at d place))
+  (and h (> (car (node-facts h)) 1) (for/list ([x (in-list (nodes-of h 'headline))]) (list (node-begin x) (add1 (node-begin x)) ""))))
 
-(define (box-of item) (cadr (node-facts item)))
-;; Where the box of an item stands, as the place of the character in it.
-(define (box-place s item)
-  (define m (regexp-match-positions #px"^[ \t]*(?:[-+*]|[0-9]+[.)])[ \t]+(?:\\[@(?:start:)?(?:[0-9]+|[A-Za-z])\\][ \t]*)?\\[([ Xx-])\\]" s (node-begin item)))
-  (and m (car (cadr m))))
-(define (items-under n)                ; the items of the lists right under n
-  (append* (for/list ([c (in-list (node-children n))])
-             (case (node-type c) [(plain-list) (node-children c)] [(section) (items-under c)] [else '()]))))
-(define (lists-in n)                   ; the outermost lists anywhere in n, but not under other headings
-  (append* (for/list ([c (in-list (node-children n))])
-             (case (node-type c) [(plain-list) (list c)] [(headline) '()] [else (lists-in c)]))))
-
-;; Ticks the box of the item at `place` or unticks it, and brings the boxes and counts above it up to date.
-(define (toggle-checkbox d place)
+;; The lines from `from` to `to` are headings of this level, or plain text for 0. Lines with nothing in them stay.
+(define (set-heading-level d from to level)
   (define s (org-text-text d))
-  (define tree (org-text-tree d))
-  (define line (let back ([i (min place (string-length s))]) (if (and (> i 0) (not (char=? (string-ref s (sub1 i)) #\newline))) (back (sub1 i)) i)))
-  ;; From the outside in: the heading or file, then the items around the place.
-  (define path (path-to tree place))
-  (define holder (if (null? path) tree (last path)))
-  (define (items-to n)
-    (append* (for/list ([c (in-list (node-children n))] #:when (and (at-place? c line) (not (eq? (node-type c) 'headline))))
-               (if (eq? (node-type c) 'item) (cons c (items-to c)) (items-to c)))))
-  (define items (items-to holder))
-  (define mine (and (pair? items) (last items)))
-  (define (boxed? i) (and (box-place s i) #t))
-  (cond
-    [(not (and mine (= (node-begin mine) line) (boxed? mine))) #f]
-    [(ormap boxed? (items-under mine)) #f]            ; its box follows from those under it
-    [else
-     (define now (if (eq? (box-of mine) 'on) 'off 'on))
-     ;; new: item -> its box from now on, from the inside out.
-     (define new
-       (for/fold ([new (hasheq mine now)]) ([i (in-list (cdr (reverse items)))] #:when (boxed? i))
-         (define states (for/list ([c (in-list (items-under i))] #:when (boxed? c)) (hash-ref new c (box-of c))))
-         (hash-set new i (cond [(null? states) (box-of i)] [(andmap (lambda (x) (eq? x 'on)) states) 'on] [(andmap (lambda (x) (eq? x 'off)) states) 'off] [else 'trans]))))
-     (define boxes
-       (for/list ([(i state) (in-hash new)] #:unless (eq? state (box-of i)))
-         (define p (box-place s i))
-         (list p (add1 p) (case state [(on) "X"] [(off) " "] [else "-"]))))
-     (define (counts under cookies)
-       (define all (filter boxed? under))
-       (define done (count (lambda (i) (eq? (hash-ref new i (box-of i)) 'on)) all))
-       (define total (length all))
-       (for*/list ([c (in-list cookies)]
-                   [text (in-value (if (regexp-match? #rx"%" (car (node-facts c)))
-                                       (format "[~a%]" (if (zero? total) 0 (quotient (* 100 done) total)))
-                                       (format "[~a/~a]" done total)))]
-                   #:unless (string=? text (car (node-facts c))))
-         (list (node-begin c) (+ (node-begin c) (string-length (car (node-facts c)))) text)))
-     (define in-items
-       (append* (for/list ([i (in-list items)] #:unless (eq? i mine))
-                  (define stop (line-end s (node-begin i) (string-length s)))
-                  (counts (items-under i) (filter (lambda (c) (< (node-begin c) stop)) (nodes-of i 'statistics-cookie))))))
-     (define in-title
-       (if (eq? (node-type holder) 'headline)
-           (let ([stop (line-end s (node-begin holder) (string-length s))])
-             (counts (append* (map node-children (lists-in holder)))
-                     (filter (lambda (c) (< (node-begin c) stop)) (append* (for/list ([c (in-list (node-children holder))] #:unless (memq (node-type c) '(section headline))) (nodes-of c 'statistics-cookie))))))
-           '()))
-     (sort (append boxes in-items in-title) < #:key car)]))
+  (define n (string-length s))
+  (let loop ([i (line-start s from)] [changes '()])
+    (define e (line-end s i n))
+    (define stars (cdar (regexp-match-positions #px"^(?:\\*+[ \t]+)?" s i e)))
+    (define blank? (= (blank-from s i) e))
+    (define new (if (zero? level) "" (string-append (make-string level #\*) " ")))
+    (define all (if (or (and blank? (not (= from to))) (string=? new (substring s i stars))) changes (cons (list i stars new) changes)))
+    (if (and (< e to) (< e n)) (loop (add1 e) all) (reverse all))))
+(define (line-start s i) (if (or (= i 0) (char=? (string-ref s (sub1 i)) #\newline)) i (line-start s (sub1 i))))
 
-;; ------------------------------------------------------------------------------------------------ cells
+;; ------------------------------------------------------------------------------------------------ marks
 
-;; The cell at `place` says `new`. It keeps its width when the text fits; otherwise the columns of that table are set again.
-(define (set-cell d place new)
+;; The words from `from` to `to`, or the word at the caret, stand between two marks, or no longer when they did.
+(define mark-types (hash "*" 'bold "/" 'italic "_" 'underline "+" 'strike-through "=" 'verbatim "~" 'code))
+(define (toggle-mark d from to mark)
   (define s (org-text-text d))
-  (define table (for/first ([t (in-list (nodes-of (org-text-tree d) 'table))] #:when (and (at-place? t place) (eq? (car (node-facts t)) 'org))) t))
-  (define cell (and table (for/first ([c (in-list (nodes-of table 'table-cell))] #:when (at-place? c place)) c)))
-  (define text (string-replace (regexp-replace* #px"\\s+" (string-trim new) " ") "|" "\\vert{}"))
+  (define n (string-length s))
+  (define its
+    (for/last ([x (in-list (nodes-of (org-text-tree d) (hash-ref mark-types mark)))] #:when (and (<= (node-begin x) from) (<= to (- (node-end x) (node-blank x))))) x))
+  (define (letter? i) (let ([c (string-ref s i)]) (or (char-alphabetic? c) (char-numeric? c) (memv c '(#\' #\u2019)))))
   (cond
-    [(not cell) #f]
-    [(string=? text (substring s (node-inside cell) (node-inside-end cell))) '()]
+    [its (define end (- (node-end its) (node-blank its)))
+         (moved (list (list (node-begin its) (add1 (node-begin its)) "") (list (sub1 end) end "")) (max (node-begin its) (min (sub1 from) (- end 2))))]
     [else
-     (define bar? (char=? (string-ref s (sub1 (node-end cell))) #\|))
-     (define end (if bar? (sub1 (node-end cell)) (node-end cell)))
-     (define room (- end (node-begin cell)))
-     (if (<= (+ 2 (string-length text)) room)
-         (let ([left (max 1 (min (- (node-inside cell) (node-begin cell)) (- room 1 (string-length text))))])
-           ;; What stood at the right side of its cell stays there.
-           (define right? (and (> left 1) (= 1 (- end (node-inside-end cell)))))
-           (define before (if right? (- room 1 (string-length text)) left))
-           (list (list (node-begin cell) end (string-append (make-string before #\space) text (make-string (- room before (string-length text)) #\space)))))
-         (list (list (node-inside table) (node-inside-end table) (aligned s table cell text))))]))
-(define (aligned s table cell text)
-  (define rows (node-children table))
-  (define (texts r) (for/list ([c (in-list (node-children r))]) (if (eq? c cell) text (substring s (node-inside c) (node-inside-end c)))))
-  (define all (for/list ([r (in-list rows)]) (and (eq? (car (node-facts r)) 'standard) (texts r))))
-  (define columns (apply max 1 (map length (filter values all))))
-  (define widths (for/list ([k (in-range columns)]) (for/fold ([w 1]) ([r (in-list all)] #:when (and r (< k (length r)))) (max w (string-length (list-ref r k))))))
-  (apply string-append
-         (for/list ([r (in-list rows)] [t (in-list all)])
-           (define old (substring s (node-begin r) (node-end r)))
-           (define indent (car (regexp-match #px"^[ \t]*" old)))
-           (define ending (car (regexp-match #px"\r?\n?$" old)))
-           (string-append
-            indent
-            (if t
-                (string-append* "|" (for/list ([w (in-list widths)] [k (in-naturals)])
-                                      (define x (if (< k (length t)) (list-ref t k) ""))
-                                      (define pad (make-string (- w (string-length x)) #\space))
-                                      (if (regexp-match? #px"^[-+]?[0-9.,]+%?$" x) (string-append " " pad x " |") (string-append " " x pad " |"))))
-                (string-append "|" (string-join (for/list ([w (in-list widths)]) (make-string (+ w 2) #\-)) "+") "|"))
-            ending))))
+     (define-values (a b)
+       (if (= from to)
+           (values (let back ([i from]) (if (and (> i 0) (letter? (sub1 i))) (back (sub1 i)) i)) (let on ([i to]) (if (and (< i n) (letter? i)) (on (add1 i)) i)))
+           (values (let on ([i from]) (if (and (< i to) (char-whitespace? (string-ref s i))) (on (add1 i)) i)) (let back ([i to]) (if (and (> i from) (char-whitespace? (string-ref s (sub1 i)))) (back (sub1 i)) i)))))
+     (cond [(< a b) (moved (list (list a a mark) (list b b mark)) (add1 from))]
+           [(= from to) (moved (list (list from from (string-append mark mark))) (add1 from))]
+           [else #f])]))

@@ -1,7 +1,7 @@
 #lang racket/base
 ;; The four commands, at every place of every file where they apply: nothing changes but the lines they are about, the text
 ;; reads as it should afterwards, and undoing gives the file back.
-(require racket/file racket/list racket/port racket/runtime-path racket/string rackunit "parser.rkt" "edits.rkt")
+(require racket/file racket/list racket/port racket/runtime-path racket/string rackunit "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt")
 (define-runtime-path files "files")
 (define (lines s) (regexp-split #rx"(?<=\n)" s))
 ;; The numbers of the lines [a, b) of s that hold the places from i to j.
@@ -24,7 +24,7 @@
     (define (changed changes) (define after (apply-changes s changes)) (check-equal? (apply-changes after (undo s changes)) s "undone") after)
     (define headings (headings-of d))
     (for ([h (in-list (take headings (min 60 (length headings))))])
-      (define c (next-state d (node-begin h)))
+      (define c (change-state d (node-begin h) (next-state d (node-begin h)) "2026-12-25" "10:30"))
       (define after (changed c))
       (set! states (add1 states))
       (check-same-outside "state" s after (list (line-of s (node-begin h))))

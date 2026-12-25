@@ -25,6 +25,7 @@ after a documented command ran on it. `extensions/tests/org/dump.el` and `comman
 | No plain or angle link inside the words of a link; a plain link takes balanced brackets two deep and ends in a letter, `-` or `/`; types are read in any case | `links`, `links-plain` |
 | A range of dates may mix `<…>` and `[…]` | `timestamps` |
 | `src_…` and `call_…` may go over several lines | `babel-inline`, random files |
+| Of several sequences of states, a task without one starts with that of `#+TYP_TODO`, then of `#+TODO`, then of `#+SEQ_TODO`, wherever they stand | `own-states-two-lines` |
 | A radio target counts only where it is read as one | `radio` |
 
 **What commands do** (`org-toggle-checkbox`, `org-move-subtree-down` and the others in `commands.el`) was compared in the same way. Where ours differ on purpose, `edits.rkt` says so.

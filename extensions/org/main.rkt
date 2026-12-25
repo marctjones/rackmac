@@ -2,7 +2,8 @@
 ;; Org files in Rackmac (docs/ORG-EXTENSION-DESIGN.md), as a part from outside: it uses what any part can. parser.rkt reads the text,
 ;; looks.rkt shows it, links.rkt says where a link leads, and edits.rkt says what each command changes. Opening a file, clicking in it and
 ;; editing it run nothing and fetch nothing.
-(require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/editor "parser.rkt" "looks.rkt" "links.rkt")
+(require racket/list racket/string rackmac/text rackmac/documents rackmac/shell rackmac/editor rackmac/days
+         "parser.rkt" "edits.rkt" "lists.rkt" "tables.rkt" "dates.rkt" "looks.rkt" "links.rkt")
 (provide start)
 
 (define here (in-kind 'org))
@@ -57,11 +58,152 @@
 (define (outline record)
   (for/list ([h (in-list (hash-ref (document-record-derived record) 'org-headings '()))]) (outline-entry (first h) (second h) (third h))))
 (define (link-at record place)
-  (define found (link-at-place (reading-of record) place))
-  (and found
+  (define d (reading-of record))
+  (define box (box-at d place))
+  (define found (and (not box) (link-at-place d place)))
+  (if box
+      (pressed-link (car box) (cdr box) "" "" 'org-press-box (list (car box)))
+      (and found
        (let-values ([(from to where words) (apply values found)])
-         (if (string? where) (document-link from to where words) (command-link from to (string-append "#" words) words 'org-go-to (list where))))))
+         (if (string? where) (document-link from to where words) (command-link from to (string-append "#" words) words 'org-go-to (list where)))))))
 (define (go-to context place) (run-named-command 'select-range context place place))
+
+;; ---- commands on the text -----------------------------------------------------------------------------
+
+(define (place-in context) (first (or (context-selection context) '(0 0))))
+;; What a command asks for begins with what is there now.
+(define ((now-there find) context) (or (find (reading (text-of (context-value context))) (place-in context)) ""))
+
+;; edit: a reading and a place -> what edits.rkt says: changes, those in a `moved`, a text that says why not, or #f, for which the person
+;; is told `nothing`. They become one step of Undo.
+(define (change! context document label nothing edit)
+  (define now (call-service 'documents 'read document))
+  (define result (edit (reading (text-of (snapshot-value now))) (place-in context)))
+  (define changes (if (moved? result) (moved-changes result) result))
+  (cond [(not changes) (error nothing)]
+        [(string? changes) (error changes)]
+        [(pair? changes)
+         (unless (call-service 'documents 'commit-one document (snapshot-version now) (text-change (snapshot-value now) changes) (hasheq 'label label))
+           (error "The text cannot be changed here."))
+         (when (moved? result) (go-to context (moved-caret result)))])
+  (void))
+(define document-argument (make-argument 'document document-handle-type))
+(define (plain-title title) (string-replace (string-replace title "&" "") "\u2026" ""))
+;; A command that changes the text. where: the menu, and its group and order there. arguments: what it asks for; edit is given their
+;; values after the reading and the place.
+(define (add-edit! name title help nothing where edit #:key [key #f] . arguments)
+  (register! 'command name
+             (make-command name (lambda (context document . values) (change! context document (plain-title title) nothing (lambda (d place) (apply edit d place values))))
+                           #:title title #:help help #:applies org? #:arguments (cons document-argument arguments))
+             #:scope here)
+  (register! 'menu-item name (menu-item name (first where) (second where) (third where)) #:scope here)
+  (when key (register! 'key-binding (key-chord key) (invocation-template name '()) #:scope here)))
+
+(define no-heading "There is no heading here.")
+(define no-item "There is no list item here.")
+(define no-table "There is no table here.")
+
+(define (add-text-commands!)
+  (register! 'menu 'org-format (menu-title "F&ormat" 25) #:scope here)
+  (for ([m (in-list '(("bold" "&Bold" "*" "Mod+B" "bold") ("italic" "&Italic" "/" "Mod+I" "italic") ("underline" "&Underline" "_" "Mod+U" "underlined")
+                      ("strikethrough" "&Strikethrough" "+" #f "struck through") ("code" "Inline &Code" "~" "Mod+Shift+C" "code")))]
+        [k (in-naturals 1)])
+    (define-values (name title mark key words) (apply values m))
+    (register! 'command (string->symbol (string-append "org-" name))
+               (make-command (string->symbol (string-append "org-" name))
+                             (lambda (context document)
+                               (define its (or (context-selection context) '(0 0)))
+                               (change! context document (plain-title title) "Select some words first." (lambda (d _place) (toggle-mark d (first its) (second its) mark))))
+                             #:title title #:help (format "Makes the selected words ~a, or no longer." words) #:applies org? #:arguments (list document-argument))
+               #:scope here)
+    (define id (string->symbol (string-append "org-" name)))
+    (register! 'menu-item id (menu-item id 'org-format 10 (* 10 k)) #:scope here)
+    (when key (register! 'key-binding (key-chord key) (invocation-template id '()) #:scope here)))
+  (for ([level (in-list '(1 2 3 0))] [k (in-naturals 1)])
+    (define name (if (zero? level) 'org-body-text (string->symbol (format "org-heading-~a" level))))
+    (define title (if (zero? level) "Body &Text" (format "Heading &~a" level)))
+    (register! 'command name
+               (make-command name
+                             (lambda (context document)
+                               (define its (or (context-selection context) '(0 0)))
+                               (change! context document (plain-title title) no-heading (lambda (d _place) (set-heading-level d (first its) (second its) level))))
+                             #:title title
+                             #:help (if (zero? level) "Makes the selected headings ordinary text." (format "Makes the selected lines headings of level ~a." level))
+                             #:applies org? #:arguments (list document-argument))
+               #:scope here)
+    (register! 'menu-item name (menu-item name 'org-format 20 (* 10 k)) #:scope here)
+    (register! 'key-binding (key-chord (format "Mod+Alt+~a" level)) (invocation-template name '()) #:scope here)))
+
+(define (add-heading-commands!)
+  (add-edit! 'org-move-up "Move Heading U&p" "Moves the heading at the caret, with all under it, before the one above it." "There is no heading of this level above it." '(org-format 25 10) move-heading-up)
+  (add-edit! 'org-move-down "Move Heading Do&wn" "Moves the heading at the caret, with all under it, after the one below it." "There is no heading of this level below it." '(org-format 25 20) move-heading-down)
+  (add-edit! 'org-deeper "Inc&rease Level" "Moves the list item at the caret, or else the heading with all under it, one level in." no-heading '(org-format 25 30)
+             (lambda (d place) (if (item-at d place) (indent-item d place) (demote-heading d place))) #:key "Mod+]")
+  (add-edit! 'org-higher "D&ecrease Level" "Moves the list item at the caret, or else the heading with all under it, one level out." "This heading is at the first level." '(org-format 25 40)
+             (lambda (d place) (if (item-at d place) (outdent-item d place) (promote-heading d place))) #:key "Mod+[")
+  (add-edit! 'org-set-tags "Ta&gs\u2026" "Says which tags the heading at the caret has." no-heading '(org-format 25 50)
+             (lambda (d place words)
+               (define tags (string-split words #px"[\\s:,]+"))
+               (define wrong (findf (lambda (t) (not (regexp-match? #px"^[\\p{L}\\p{N}_@#%]+$" t))) tags))
+               (if wrong (format "\u201C~a\u201D cannot be a tag. Tags have letters, digits, _, @, # and %%." wrong) (set-tags d place tags)))
+             (make-argument 'tags string-type #:prompt "Tags, with spaces between them" #:default (now-there (lambda (d place) (string-join (tags-at d place) " "))))))
+
+;; ---- tasks --------------------------------------------------------------------------------------------
+
+(define (in-states d place word) (change-state d place word (today) (clock-time)))
+(define priorities '("A" "B" "C" "None"))
+(define (day-edit word)
+  (lambda (d place words)
+    (define day (and (not (no-day? words)) (day-from-words words (today))))
+    (if (or day (no-day? words)) (set-planning d place word day) (not-a-day words))))
+(define day-prompt "(tomorrow, Friday, in 2 weeks, Dec 21, none)")
+(define (add-task-commands!)
+  (add-edit! 'org-next-state "Ne&xt State" "Gives the task at the caret its next state. One that repeats goes to its next date when it is done." no-heading '(org-format 30 10)
+             (lambda (d place) (define word (next-state d place)) (if (eq? word 'nowhere) #f (in-states d place word))) #:key "Mod+Shift+U")
+  (add-edit! 'org-set-state "St&ate\u2026" "Gives the task at the caret the state that you choose." no-heading '(org-format 30 20)
+             (lambda (d place word) (in-states d place (if (string=? word "None") #f word)))
+             (make-argument 'state (one-of-type "state" (lambda (context) (append (settings-todo (org-text-settings (reading (text-of (context-value context))))) '("None")))) #:prompt "State"))
+  (add-edit! 'org-set-priority "Priorit&y\u2026" "Says how much the task at the caret matters." no-heading '(org-format 30 30)
+             (lambda (d place word) (set-priority d place (if (string=? word "None") #f word)))
+             (make-argument 'priority (one-of-type "priority" priorities) #:prompt "Priority"))
+  (add-edit! 'org-schedule "Sche&duled\u2026" "Says from which day on you mean to do the task at the caret." no-heading '(org-format 30 40) (day-edit "SCHEDULED")
+             (make-argument 'day day-type #:prompt (string-append "Scheduled " day-prompt) #:default (now-there (lambda (d place) (planned-at d place "SCHEDULED")))))
+  (add-edit! 'org-deadline "Dead&line\u2026" "Says when the task at the caret is due." no-heading '(org-format 30 50) (day-edit "DEADLINE")
+             (make-argument 'day day-type #:prompt (string-append "Due " day-prompt) #:default (now-there (lambda (d place) (planned-at d place "DEADLINE")))))
+  (add-edit! 'org-date "Date\u2026" "Puts a date at the caret, or changes the one that is there." "Say which day." '(org-format 50 10)
+             (lambda (d place words)
+               (define day (and (not (no-day? words)) (day-from-words words (today))))
+               (cond [day (set-date d place day)] [(no-day? words) '()] [else (not-a-day words)]))
+             (make-argument 'day day-type #:prompt "Date (tomorrow, Friday, in 2 weeks, Dec 21)" #:default (now-there date-at))))
+
+;; ---- lists and tables ---------------------------------------------------------------------------------
+
+(define (add-list-commands!)
+  (add-edit! 'org-new-item "&New Item" "Puts a list item below the one at the caret and all under it." no-item '(org-format 40 10) new-item #:key "Mod+Enter")
+  (add-edit! 'org-tick "Tic&k" "Ticks the box of the item at the caret, or unticks it, and counts again what is done." "There is no box here." '(org-format 40 20) toggle-checkbox))
+(define (add-table-commands!)
+  (register! 'menu 'org-table (menu-title "T&able" 28) #:scope here)
+  (add-edit! 'org-new-table "&Insert Table\u2026" "Puts an empty table at the caret." "Say how many columns, from 1 to 50." '(org-table 10 10)
+             (lambda (d place columns) (and (exact-integer? columns) (<= 1 columns 50) (new-table d place columns)))
+             (make-argument 'columns number-type #:prompt "Number of columns" #:default (lambda (_) 3)))
+  (add-edit! 'org-set-cell "&Edit Cell\u2026" "Changes what the cell at the caret says." "There is no table cell here." '(org-table 10 20) set-cell
+             (make-argument 'text string-type #:prompt "What the cell says" #:default (now-there cell-text)))
+  (add-edit! 'org-align-table "Line Up &Columns" "Makes the columns of the table at the caret as wide as what is in them." no-table '(org-table 10 30) align-table)
+  (add-edit! 'org-row-above "Insert Row &Above" "Puts an empty row above this one." no-table '(org-table 20 10) (insert-row #t))
+  (add-edit! 'org-row-below "Insert Row &Below" "Puts an empty row below this one." no-table '(org-table 20 20) (insert-row #f))
+  (add-edit! 'org-column-left "Insert Column &Left" "Puts an empty column left of this one." no-table '(org-table 20 30) (insert-column #t))
+  (add-edit! 'org-column-right "Insert Column &Right" "Puts an empty column right of this one." no-table '(org-table 20 40) (insert-column #f))
+  (add-edit! 'org-rule-below "Insert Li&ne Below" "Draws a line below this row." no-table '(org-table 20 50) insert-rule)
+  (add-edit! 'org-delete-row "Delete Ro&w" "Takes away this row, with what is in it." no-table '(org-table 30 10) delete-row)
+  (add-edit! 'org-delete-column "Delete Col&umn" "Takes away this column, with what is in it." no-table '(org-table 30 20) delete-column))
+
+;; A click on a box ticks it.
+(define (box-at d place)
+  (define s (org-text-text d))
+  (define from (line-start s place))
+  (define m (regexp-match-positions #px"^[ \t]*((?:[-+*]|[0-9]+[.)])[ \t]+(?:\\[@[^]]*\\][ \t]*)?\\[[ Xx-]\\])" s from (line-end s from (string-length s))))
+  (define range (and m (second m)))
+  (and range (<= (car range) place) (< place (cdr range)) (let ([item (item-at d place)]) (and item (= (line-start s (node-begin item)) from))) range))
 
 ;; -------------------------------------------------------------------------------------------------------
 
@@ -76,4 +218,14 @@
              (make-command 'org-go-to go-to #:title "Go to a Place in This File" #:help "Shows the place that a link in this file leads to." #:applies org?
                            #:arguments (list (make-argument 'place number-type)) #:repeatable? #f)
              #:scope here)
-  (register! 'text-links 'org link-at #:scope here))
+  (register! 'command 'org-press-box
+             (make-command 'org-press-box (lambda (context place document) (change! context document "Tick" "There is no box here." (lambda (d _place) (toggle-checkbox d place))))
+                           #:title "Tick This Box" #:help "Ticks the box that was clicked, or unticks it." #:applies org? #:repeatable? #f
+                           #:arguments (list (make-argument 'place number-type) document-argument))
+             #:scope here)
+  (register! 'text-links 'org link-at #:scope here)
+  (add-text-commands!)
+  (add-heading-commands!)
+  (add-task-commands!)
+  (add-list-commands!)
+  (add-table-commands!))

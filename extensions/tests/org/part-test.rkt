@@ -6,7 +6,7 @@
          (only-in "../../../rally/rally/platform/files.rkt" test-files-calls)
          "../../../rackmac-kernel/main.rkt"
          (only-in "../../../rackmac-shell/decorations.rkt" selection-decorations-for)
-         (only-in "../../../rackmac-shell/entries.rkt" command-link-arguments command-link? derived-compute document-link-target document-link-words outline-entry-title)
+         (only-in "../../../rackmac-shell/entries.rkt" command-link-arguments command-link? derived-compute document-link-target document-link-words outline-entry-title pressed-link?)
          "../../../rackmac-shell/files.rkt" (only-in "../../../rackmac-shell/links.rkt" follow-click! link-in-view) "../../../rackmac-shell/window.rkt" "../../../rackmac-shell/workspace.rkt")
 (define-runtime-path extension "../../org")
 (define-runtime-path files "files")
@@ -44,6 +44,7 @@
 (define (call-outline view)
   (append* (for/list ([e (in-list (registry-entries 'text-outline))] #:when (eq? (entry-key e) 'org)) ((entry-value e) (record-of view)))))
 
+(define (current-document view) (context-document (make-context (current-workspace) #:view view)))
 (define (selection-place view) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
 
 (test-case "how a file shows, and what shows at the caret"
@@ -83,6 +84,52 @@
   (follow-click! view (add1 (place-of view "[[spot")))
   (turns)
   (check-equal? (selection-place view) (place-of view "<<spot>>") (format "~a" (messages)))
+  (close-all!))
+
+(test-case "each command, by its name: what it does, where the caret goes, and one Undo gives the file back byte for byte"
+  (for ([ending (in-list '("\n" "\r\n"))])
+    (define s (string-replace "* TODO One :x:\n- [ ] a [0/1]\n  - [ ] b\n| x | y |\n* Two\nsome words  \n" "\n" ending))
+    ;; the words that the caret is at, the command, what the text has afterwards, and what is answered
+    (for ([step (in-list '(("One" org-next-state "* DONE One :x:") ("One" org-set-state "* One :x:" "None") ("One" org-set-priority "* TODO [#A] One :x:" "A")
+                           ("One" org-set-tags "* TODO One :home:x:" "home x") ("One" org-move-down "* Two\nsome words  \n* TODO One") ("Two" org-move-up "* Two\nsome words  \n* TODO One")
+                           ("One" org-deeper "** TODO One") ("- [ ] b" org-tick "- [X] a [1/1]\n  - [X] b") ("- [ ] b" org-higher "\n- [ ] b\n") ("- [ ] b" org-new-item "  - [ ] b\n  - [ ] \n| x")
+                           ("One" org-schedule "* TODO One :x:\nSCHEDULED: <2027-01-08 Fri>\n" "2027-01-08") ("One" org-deadline "DEADLINE: <2027-01-08 Fri>\n" "2027-01-08")
+                           ("words" org-date "some <2027-01-08 Fri>words" "2027-01-08") ("words" org-bold "some *words*  ") ("some" org-heading-2 "** some words")
+                           ("Two" org-body-text "\nTwo\n") ("x | y" org-row-below "| x | y |\n|   |   |\n") ("x | y" org-column-right "| x |   | y |") ("x | y" org-delete-column "\n| y |\n")
+                           ("x | y" org-set-cell "| longer | y |" "longer")))])
+      (define path (put! "one.org" s))
+      (define bytes (file->bytes path))
+      (define view (open-file! path))
+      (at! view (place-of view (first step)))
+      (check-equal? (apply run! view (second step) (current-document view) (cdddr step)) 'done (format "~a ~a" (second step) (messages)))
+      (turns)
+      (check-true (string-contains? (text-in view) (string-replace (third step) "\n" (if (string-contains? (text-in view) "\r\n") "\r\n" "\n"))) (format "~s: ~s" step (text-in view)))
+      (when (memq (second step) '(org-move-down org-move-up)) (check-equal? (selection-place view) (place-of view (first step)) "the caret goes with it"))
+      (document-save! (file-of view))
+      (check-equal? (run! view 'undo) 'done)
+      (document-save! (file-of view))
+      (check-equal? (file->bytes path) bytes (format "~a" step))
+      (close-all!))))
+
+(test-case "a command that cannot be done says why and changes nothing"
+  (define s "text\n* One\n- a\n| 1 |\n#+TBLFM: $1=2\n")
+  (define view (open! "no.org" s))
+  (for ([step (in-list '(("text" org-next-state "no heading") ("One" org-move-up "above it") ("One" org-higher "first level") ("- a" org-deeper "first item") ("text" org-tick "no box") ("1 |" org-row-below "formulas")
+                         ("One" org-set-tags "cannot be a tag" "a-b") ("One" org-schedule "not a day" "someday")))])
+    (at! view (place-of view (first step)))
+    (apply run! view (second step) (current-document view) (cdddr step))
+    (turns)
+    (check-true (ormap (lambda (m) (string-contains? m (third step))) (messages)) (format "~s: ~s" step (messages)))
+    (check-equal? (text-in view) s))
+  (close-all!))
+
+(test-case "a click on a box ticks it"
+  (define view (open! "box.org" "- [ ] a\n"))
+  (check-pred pressed-link? (link-in-view (current-workspace) view 3))
+  (follow-click! view 3)
+  (turns)
+  (check-equal? (text-in view) "- [X] a\n")
+  (check-false (link-in-view (current-workspace) view 6))
   (close-all!))
 
 (test-case "every example file is the same when it was opened, edited, taken back and saved"

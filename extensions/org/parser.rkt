@@ -859,10 +859,12 @@
          (define key (and m (string-upcase (group s m 1))))
          (define value (and m (string-trim (group s m 2))))
          (loop (add1 e)
-               (if (and m (member key '("TODO" "SEQ_TODO" "TYP_TODO"))) (append todo (sequence-of value)) todo)
+               (if (and m (member key '("TODO" "SEQ_TODO" "TYP_TODO"))) (append todo (map (lambda (its) (cons key its)) (sequence-of value))) todo)
                (let ([l (and m (string=? key "LINK") (regexp-match #px"^(\\S+)[ \t]+(.+)$" value))]) (if l (hash-set links (cadr l) (caddr l)) links))
                )])))
-  (settings (if (null? todo) (settings-states base) todo) (settings-links base) links
+  ;; Emacs has those of #+TYP_TODO first and those of #+SEQ_TODO last, wherever they stand.
+  (define (of key) (for/list ([t (in-list todo)] #:when (string=? (car t) key)) (cdr t)))
+  (settings (if (null? todo) (settings-states base) (append (of "TYP_TODO") (of "TODO") (of "SEQ_TODO"))) (settings-links base) links
             '() (settings-entity? base) base))
 (define (settings-of-base s) (or (settings-base s) s))
 ;; The texts of the radio targets in chunks, the longest first.

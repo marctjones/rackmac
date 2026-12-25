@@ -41,12 +41,13 @@
   (define done (settings-done settings))
 
   (define (children! x) (for-each show! (node-children x)))
+  (define in-table? (make-parameter #f))         ; the marks of words show there, since the columns were lined up with them
   ;; An object without the spaces after it.
   (define (stop x) (- (node-end x) (node-blank x)))
   ;; A word between marks. The style covers the marks too: without-hiding-at finds them by that.
-  (define (marked! x style [inside (node-inside x)] [inside-end (node-inside-end x)])
+  (define (marked! x style #:hide? [hide? #t] [inside (node-inside x)] [inside-end (node-inside-end x)])
     (style! (node-begin x) (stop x) style)
-    (when (< inside inside-end) (hide! (node-begin x) inside) (hide! inside-end (stop x)))
+    (when (and hide? (< inside inside-end)) (hide! (node-begin x) inside) (hide! inside-end (stop x)))
     (children! x))
   ;; A block's first and last line are dimmed, and what is in it goes on.
   (define (frame! x)
@@ -97,11 +98,11 @@
     (case (node-type x)
       [(headline) (heading! x)]
       [(item) (item! x)]
-      [(bold) (marked! x 'strong)]
-      [(italic) (marked! x 'emphasis)]
-      [(underline) (marked! x underlined)]
-      [(strike-through) (marked! x struck)]
-      [(code verbatim) (marked! x 'code (add1 from) (sub1 (stop x)))]
+      [(bold) (marked! x 'strong #:hide? (not (in-table?)))]
+      [(italic) (marked! x 'emphasis #:hide? (not (in-table?)))]
+      [(underline) (marked! x underlined #:hide? (not (in-table?)))]
+      [(strike-through) (marked! x struck #:hide? (not (in-table?)))]
+      [(code verbatim) (marked! x 'code (add1 from) (sub1 (stop x)) #:hide? (not (in-table?)))]
       [(link)
        (define inside (node-inside x))
        (cond [(and inside (< inside (node-inside-end x))) (marked! x 'link)]
@@ -124,7 +125,7 @@
        (unless (memq (node-type x) '(fixed-width latex-environment)) (frame! x))
        (code-lines! (start-of-line from) to)]
       [(quote-block center-block verse-block special-block dynamic-block) (frame! x) (children! x)]
-      [(table) (style! from (text-end (node-end x) from) 'code) (children! x)]      ; its columns line up as they are typed
+      [(table) (style! from (text-end (node-end x) from) 'code) (parameterize ([in-table? #t]) (children! x))]      ; its columns line up as they are typed
       [(horizontal-rule) (add! (replace-range from (end-of-line from) (make-string 24 #\u2500) #:style 'dim))]
       [(footnote-definition) (style! from (or (node-inside x) (end-of-line from)) reference) (children! x)]
       [else (children! x)]))
