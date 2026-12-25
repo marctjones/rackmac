@@ -32,6 +32,15 @@ Authors. <https://www.openssl.org>
 `rackmac-markdown/entities.rktd` is the table `entities.json` of the HTML Living Standard, written as Racket data and otherwise unchanged. Copyright (c) WHATWG (Apple, Google, Mozilla, Microsoft).
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). <https://html.spec.whatwg.org/entities.json>
 
+### Fonts that stand in for Office's
+
+In `rackmac-elements/fonts`, unmodified, each family in a folder with its licence, and used only where the font that a document names is missing. SIL Open Font License 1.1.
+
+- **Carlito:** Copyright 2013 The Carlito Project Authors, with Reserved Font Name "Carlito". The text is in `carlito/OFL.txt`. <https://github.com/googlefonts/carlito>
+- **Caladea:** Copyright 2012 The Caladea Project Authors. The text is in `caladea/OFL.txt`. <https://github.com/huertatipografica/Caladea>
+- **Liberation Sans, Serif and Mono 2.1.5:** Digitized data copyright (c) 2010 Google Corporation, with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc., with
+  Reserved Font Name Liberation. The text is in `liberation/LICENSE`. <https://github.com/liberationfonts/liberation-fonts>
+
 ## In the repository only
 
 These are not in the application.

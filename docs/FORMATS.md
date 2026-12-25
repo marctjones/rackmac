@@ -70,5 +70,5 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 
 - **What cannot be shown or edited stays in the file, and Rackmac says so.** A file saved without an edit keeps every part it had.
 - **Readers written in Racket have limits** on size and depth (#861 for Word) and run away from typing, in a place when the file is large. **Native readers run in the sandboxed process** (entry 21).
-- **Fonts decide much of the look.** Office's own fonts are missing on a computer without Office. Which free fonts of the same widths to use is open and matters for Word first.
+- **Fonts decide much of the look.** Office's own fonts are missing on a computer without Office. Rackmac brings free ones of the same widths: Carlito for Calibri, Caladea for Cambria, Liberation for Arial, Times New Roman and Courier New (#330, `rackmac-elements/office-fonts.rkt`). One is used only where the font itself is not installed, and what is saved keeps the font's name. Aptos, Office's font since 2023, has none of its widths: Carlito stands in, and lines end elsewhere.
 - **LibreOffice, Apple's apps and Office are references for tests only**, never needed to open a file (2026-12-20).

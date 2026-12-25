@@ -81,6 +81,7 @@ that are handed on. For that `passed.rkt` writes a handed name out where the par
 |---|---|
 | `read-picture` | Takes bytes only. Rally's takes a path too, which would go round the grant for a file |
 | `drag-data` | No `#:files` |
+| `text-style` | A font of Office's in `#:family` that is not installed has a free one of the same widths in its place, or the nearest there is (`office-fonts.rkt`) |
 | `set-property!` | Refuses a signal, which is given when the element is made. A value that the property does not accept Rally refuses itself |
 | `request-drag-data` | Not the form `'files`, and no folder to put them in |
 | `write-picture`, `write-pdf`, `pages->pdf` | As they are: they give bytes, and keeping those takes a `file` grant |

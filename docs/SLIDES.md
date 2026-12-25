@@ -34,7 +34,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
    `rackmac-slides`, the model that Markdown's slides have too, whose text is flowing text as in a .docx file.
 2. **Opening looks at the list of slides only.** The rest is read in the background on another processor.
 3. **A slide is laid out in its own points at every size**, and drawn as a picture as large as it shows. So lines end at the same words in the small slides and the large one.
-4. **Fonts that are missing have stand-ins of the same widths** where there are any, such as Carlito for Calibri. Text that PowerPoint made fit its shape is made a little smaller where it no longer does.
+4. **Fonts that are missing have stand-ins of the same widths** where there are any, which come with Rackmac, such as Carlito for Calibri ([FORMATS.md](FORMATS.md)). Text that PowerPoint made fit its shape is made a little smaller where it no longer does.
 5. **One package reader for Office's files**, `rackmac-docx/office-file.rkt`, is shared with Excel's reader, with its limits.
 6. **The shell opens a slide show's windows**, since a part opens none: `start-slide-show!` of `rackmac/slides`. A part can so fill the screen, with slides only, and Escape always leaves.
 7. **A show goes on when its tab is left** or the file is read again, with the slides it began with. It ends when one of its two windows is closed.
