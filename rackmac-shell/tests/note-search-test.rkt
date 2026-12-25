@@ -3,7 +3,7 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
          (only-in "../../rally/rally/editor.rkt" sel-range-from sel-range-to selection-cursor selection-main)
          (only-in "../../rally/rally/test.rkt" current-choice-answer)
-         "../../rackmac-kernel/main.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
+         "../../rackmac-kernel/main.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../folders.rkt" "../note-changes.rkt" "../note-links.rkt" "../note-search.rkt" "../panel.rkt" "../workspace.rkt")
 
 (define here (build-path folder "Notes" "a.md"))
 (define (renamed text name) (for/list ([l (in-list (links-in text here))]) (let ([e (renamed-link text l name)]) (string-append (substring text 0 (first e)) (third e) (substring text (second e))))))
@@ -133,6 +133,7 @@
   (define view (open-file! (note "Jo.md")))
   (rename-plan! "Change Links")
   (check-equal? (now "Old" "Far.md") new-far)
+  (check-equal? (kept-rename) '("Plan" . "Budget 2027") "for the next run too")
   (check-equal? (now "Budget 2027.md") "---\naliases:\n  - Plan\n---\n# Plan\n\nThe budget is 200.\n\nSee [[Budget 2027#Plan]].\n")
   (check-equal? (now "Other.md") "[[Plans]] and `[[Plan]]`\n")
   (check-equal? (text-in view) new-jo)
@@ -175,6 +176,25 @@
   (define its-view (until "the note" (lambda () (view-of-file (note "Budget 2027.md")))))
   (void (until "the links" (lambda () (member "Jo" (words (rows 'links-here its-view))))))
   (undo!)
+  (close-all!))
+
+(test-case "a note that starts with a link to itself gets its old name above it"
+  (write! (note "Self.md") "[[Self]]")
+  (run! #f (quote refresh-notes))
+  (rename! "Self.md" "Me")
+  (until "the text" (lambda () (and (there? "Me.md") (equal? (now "Me.md") "---\naliases:\n  - Self\n---\n[[Me]]"))))
+  (undo!)
+  (check-equal? (now "Self.md") "[[Self]]"))
+
+(test-case "[[#Heading]] leads to the heading of the note itself"
+  (define words "[[#Other]] and [[#Other|x]]\n\n# First\n\n# Other\n")
+  (define view (open-file! (put! "own.md" words)))
+  (define (caret) (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+  (until "its look" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
+  (for ([at '("Other]]" "x]]")])
+    (at! view at)
+    (check-equal? (run! view 'open-link) 'done)
+    (void (until "the heading" (lambda () (= (caret) (caar (regexp-match-positions #rx"# Other\n" words)))))))
   (close-all!))
 
 (test-case "renaming a heading changes the links to it, in the note in one step of Undo with it, and in others"

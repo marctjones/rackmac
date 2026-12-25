@@ -14,6 +14,7 @@
          (contract-out
           ;; path: where the note is when it is written. before: its text. edits: (list from to words), in order.
           [struct note-change ([path path?] [before string?] [edits (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))])]
+          [kept-rename (-> (or/c #f (cons/c string? string?)))]          ; what the next run of Rackmac can undo: the old words and the new
           ;; from, to: the words of what is renamed. old, new: its file before and after, when that is what is renamed. For the window's thread. Raises when
           ;; nothing was done; notes that could not be changed are told. Without a file the first change is in the note whose heading it is.
           [change-notes! (->* (string? string? (listof note-change?)) (#:file (or/c #f (list/c path? path?))) void?)]))
@@ -27,8 +28,9 @@
 (struct done (from to file notes) #:prefab)
 (define done/c (struct/c done string? string? (or/c #f (list/c path-string? path-string?)) (listof (list/c path-string? path-string? string?))))
 (define kept-in (build-path (app-dirs-data (app-paths application-name)) "last-rename.rktd"))
-(define last-done
-  (signal (with-handlers ([exn:fail? (lambda (_) #f)]) (let ([v (call-with-input-file kept-in read)]) (and ((flat-contract-predicate done/c) v) v))) #:equal? eq?))
+(define (read-done) (with-handlers ([exn:fail? (lambda (_) #f)]) (let ([v (call-with-input-file kept-in read)]) (and ((flat-contract-predicate done/c) v) v))))
+(define last-done (signal (read-done) #:equal? eq?))        ; of an earlier run, at first
+(define (kept-rename) (let ([d (read-done)]) (and d (cons (done-from d) (done-to d)))))
 (define (the-last) (signal-ref last-done))
 (define (keep-done! d)
   (make-directory* (path-only kept-in))

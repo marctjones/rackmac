@@ -21,7 +21,7 @@
 (define (path-of file) (string->path (cadr (grant-request file))))
 (define (note-text-path n) (path-of (note-text-file n)))
 (define (note-text-links n) (force (note-text-the-links n)))
-(define (make file text) (note-text file text (delay/sync (links-in text (path-of file)))))
+(define (make file text) (note-text file text (delay/sync (with-handlers ([exn:fail? (lambda (e) (log-warning "rackmac: the links of ~a were not read: ~a" (path-of file) (exn-message e)) '())]) (links-in text (path-of file))))))
 
 (define (names-of-note path text notes)
   (define-values (folder _name _dir?) (split-path path))
