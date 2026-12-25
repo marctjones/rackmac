@@ -37,7 +37,7 @@ table and goes from cell to cell through what is *shown*: "1,200.00" is found by
 
 | Shown | Not shown, and said above the table when a sheet has it |
 |---|---|
-| Every visible sheet, in the file's order | Pictures and drawings; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
+| Every visible sheet, in the file's order; its charts and pictures beside the table, each under the cell that it begins in | Shapes and text boxes; pictures of the kinds .wmf, .emf and .tiff, which are named with the reason; charts other than bars, columns, lines, pies and scattered points ([CHARTS.md](CHARTS.md)) |
 | Text, numbers, yes and no, errors; dates in both of Excel's calendars | Conditional formatting |
 | The number formats of offices: thousands, decimals, percent, money, dates, times, fractions, `[Red]`, sections for negative, zero and text | |
 | A formula's result as it was saved, worked out again when a cell that it uses changes. The formula itself is in the line above the table | |
@@ -121,6 +121,9 @@ Rackmac cannot work out is allowed. Rules cannot be made or changed here, and ar
 column is one kind as a whole, the one that a person gave it or what its cells are: one 007 keeps the column as text, dates are dates in the order that they are written in, and a number keeps its decimals and its currency. Dates that could have the
 day or the month first are read with the month first, and a message says so. **Save Sheet as CSV** writes the values as they are shown, and says what such a file does not have. **Edit a Copy**, for `.xls`, `.ods` and `.numbers`, opens a .xlsx file
 with the cells, formulas, looks, widths, merged, hidden and frozen parts. The message says what is not in it: charts, hidden sheets, and formulas with names or with something else that cannot be taken along, which are there as their values.
+
+**21. Pictures lie beside the table, as charts do** (`pictures.rkt`, `sheet-picture` in `rackmac-shell/sheets.rkt`): Rally's grid can carry nothing over its cells. They take a quarter of the room, or share the charts' part, and Hide Pictures gives it back. A
+picture that is only linked to is not fetched. The files are kept with the workbook's bytes, since the sheets are made again after every change, and decoded once they show. A picture that is cropped in Excel is shown whole.
 
 ## 5. Limits for hostile files (#861)
 

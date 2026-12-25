@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Workbooks for tests, made part by part. No file of anybody's is read.
 (require racket/list racket/string file/zip)
-(provide main zip relations workbook-of chart-xml chart-parts)
+(provide main zip relations workbook-of chart-xml chart-parts picture-parts)
 
 (define main "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
 (define office "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
@@ -54,3 +54,18 @@
                                                  "<c:chart xmlns:c=\"c\" xmlns:r=\"r\" r:id=\"~a\"/></a:graphicData></a:graphic></xdr:graphicFrame></xdr:twoCellAnchor>")
                                   (+ 1 (* 20 i)) (+ 16 (* 20 i)) n))))))
    (for/list ([n (in-list names)] [c (in-list charts)]) (cons (format "xl/charts/~a.xml" n) c))))
+;; Pictures on the first sheet: lists of a file's name, its bytes, the row that it begins in and what it is said to show. Each is in column B, 40 by 20 points.
+(define (picture-parts . pictures)
+  (define (id i) (format "p~a" i))
+  (append
+   (list (cons "xl/worksheets/_rels/s0.xml.rels" (relations '("d" "drawing" "../drawings/drawing1.xml")))
+         (cons "xl/drawings/_rels/drawing1.xml.rels" (apply relations (for/list ([p (in-list pictures)] [i (in-naturals)]) (list (id i) "image" (string-append "../media/" (first p))))))
+         (cons "xl/drawings/drawing1.xml"
+               (format "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\" xmlns:r=\"~a\">~a</xdr:wsDr>" office
+                       (string-append*
+                        (for/list ([p (in-list pictures)] [i (in-naturals)])
+                          (format (string-append "<xdr:oneCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>~a</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx=\"9\" cy=\"9\"/>"
+                                                 "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"~a\" name=\"P\" descr=\"~a\"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"~a\"/></xdr:blipFill>"
+                                                 "<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"508000\" cy=\"254000\"/></a:xfrm></xdr:spPr></xdr:pic></xdr:oneCellAnchor>")
+                                  (third p) (add1 i) (fourth p) (id i)))))))
+   (for/list ([p (in-list pictures)] #:when (second p)) (cons (string-append "xl/media/" (first p)) (second p)))))

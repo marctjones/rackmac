@@ -55,7 +55,7 @@
                                  (stepped w (state-of before) (car (workbook-steps w)))]))))
 (define (read-sheets w #:most-cells [most #f])
   (cond
-    [most (let ([b (open-book (workbook-file w))]) (shown-sheets b (read-contents b #:most-cells most)))]
+    [most (let ([b (open-book (workbook-file w))]) (shown-sheets b (read-contents b #:most-cells most) (workbook-file w)))]
     [else
      (define st (state-of w))
      (or (state-shown st)
@@ -63,7 +63,7 @@
                 [b (book-of w st)]
                 [whole (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets (state-contents st)))] [i (in-naturals)] #:when (tab-shown? t))
                          (struct-copy sheet s [filters (filters-of b st i)]))]
-                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [(t i) (in-parallel (filter tab-shown? (book-file-tabs b)) (indexes-where (book-file-tabs b) tab-shown?))] [all (in-list whole)])
+                [shown (for/list ([s (in-list (shown-sheets b (state-contents st) (workbook-file w)))] [(t i) (in-parallel (filter tab-shown? (book-file-tabs b)) (indexes-where (book-file-tabs b) tab-shown?))] [all (in-list whole)])
                          (struct-copy sheet s [filters (sheet-filters all)] [whole all] [rulebook (rulebook-of b st i)]
                                       [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
                                       [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))

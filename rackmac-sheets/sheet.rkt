@@ -10,7 +10,7 @@
 (provide
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
- (struct-out rulebook) (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart)
+ (struct-out rulebook) (struct-out cell) (struct-out line) (except-out (struct-out sheet) whole-sheet) (struct-out placed-chart) (struct-out placed-picture)
  make-sheet     ; the only way to make one: what it does not say is as in an empty sheet, so that a new field breaks none of them
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
@@ -63,7 +63,7 @@
 ;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. whole: the sheet with its hidden rows and columns
 ;; too, when it is one of a workbook that shows, or of another file that has some; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole rules rulebook)
+               hidden-rows hidden-columns merges date1904? notes charts pictures kinds comments filters whole rules rulebook)
   #:authentic #:constructor-name whole-sheet)
 ;; rules: what the file allows in its cells, as in allowed.rkt. rulebook: the same as it can be asked, of a sheet of a workbook that shows; or #f.
 ;; Each is a procedure of a row and a column of the file. lists?: whether there is a list to choose from. choices: (list what-shows what-is-typed-for-it) for each of
@@ -74,13 +74,15 @@
                     #:widths [widths (hasheqv)] #:heights [heights (hasheqv)] #:width [width 100] #:height [height 24]
                     #:row-looks [row-looks (hasheqv)] #:column-looks [column-looks (hasheqv)] #:most-rows [most-rows rows] #:most-columns [most-columns columns]
                     #:frozen-rows [frozen-rows 0] #:frozen-columns [frozen-columns 0] #:merges [merges no-merges] #:date1904? [date1904? #f]
-                    #:notes [notes '()] #:charts [charts '()] #:filters [filters '()] #:rules [rules '()])
+                    #:notes [notes '()] #:charts [charts '()] #:pictures [pictures '()] #:filters [filters '()] #:rules [rules '()])
   (whole-sheet name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-         (vector) (vector) merges date1904? notes charts (hasheqv) '() filters #f rules #f))
+         (vector) (vector) merges date1904? notes charts pictures (hasheqv) '() filters #f rules #f))
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.
 (struct placed-chart (chart row column width height id) #:transparent)
+;; picture: the bytes of its file, or a string that says why it is not shown. words: what it shows, for who cannot see it, or "". The rest as for a chart.
+(struct placed-picture (picture words row column width height) #:transparent)
 
 ;; ---- sizes -------------------------------------------------------------------------------------------
 
@@ -191,7 +193,8 @@
                [rows (now (sheet-rows s))] [heights (by-row (sheet-heights s))] [row-looks (by-row (sheet-row-looks s))]
                [most-rows (now (sheet-most-rows s))]
                [frozen-rows (now (sheet-frozen-rows s))] [hidden-rows away] [merges merges]
-               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]))
+               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [row (now (placed-chart-row c))]))]
+               [pictures (for/list ([p (in-list (sheet-pictures s))]) (struct-copy placed-picture p [row (now (placed-picture-row p))]))]))
 
 (define (with-hidden s rows columns)
   (if (and (null? rows) (null? columns)) s (struct-copy sheet (without-columns (without-rows s rows) columns) [whole s])))
@@ -221,7 +224,8 @@
                [columns (now (sheet-columns s))] [widths (by-column (sheet-widths s))] [column-looks (by-column (sheet-column-looks s))] [kinds (by-column (sheet-kinds s))]
                [most-columns (now (sheet-most-columns s))]
                [frozen-columns (now (sheet-frozen-columns s))] [hidden-columns away] [merges merges]
-               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [column (now (placed-chart-column c))]))]))
+               [charts (for/list ([c (in-list (sheet-charts s))]) (struct-copy placed-chart c [column (now (placed-chart-column c))]))]
+               [pictures (for/list ([p (in-list (sheet-pictures s))]) (struct-copy placed-picture p [column (now (placed-picture-column p))]))]))
 
 (define (with-cells s changed)
   ;; two lists in order, the second one's in place of the first one's with the same number

@@ -5,15 +5,16 @@
          (only-in "../rally/rally/main.rkt" call-after call-soon canvas cell-edit-range cell-edit-text cell-style computed grid-range-bottom grid-range-left grid-range-right grid-range-top grid-source grid-view
                   grid-view-active-cell grid-view-editing? grid-view-scroll-to! grid-view-selected-range grid-view-select! grid-range grid-view?
                   signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-update! signal? while-attached!)
-         (only-in "../rally/rally/element.rkt" invalidate! key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
+         (only-in "../rally/rally/draw.rkt" draw-image-scaled! fill-rect! gfx-backing-scale)
+         (only-in "../rally/rally/element.rkt" draw-text! invalidate! key-event-key shortcut?) (only-in "../rally/rally/editor.rkt" text-style)
          (except-in "../rackmac-sheets/main.rkt" cell-style sheet->csv) (only-in "../rackmac-sheets/main.rkt" [sheet->csv csv:sheet->csv]) (only-in "../rackmac-sheets/formula.rkt" column->letters)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type) (only-in "../rackmac-kernel/command.rkt" context-subject) "../rackmac-kernel/presented.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" rope->string rope-length rope?)
-         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "workspace.rkt")
+         (only-in "../rackmac-kernel/value.rkt" make-message) (only-in "../rackmac-kernel/window.rkt" kernels-own) "chart-paint.rkt" "elsewhere.rkt" "slide-pictures.rkt" "workspace.rkt")
 (define index/c exact-nonnegative-integer?)
 (define converted/c (or/c string? (list/c bytes? string?)))
 (provide
- bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts placed-chart? placed-chart-id workbook? workbook-names
+ bytes->text text->bytes sheet? sheet-name sheet-notes sheet-charts sheet-pictures placed-chart? placed-chart-id placed-picture? workbook? workbook-names
  (contract-out
   ;; Both take their time, on another processor: for a derived or start-work. A string says why it cannot be shown.
   [read-csv-sheet (-> rope? (or/c string? sheet?))]
@@ -26,8 +27,9 @@
   [empty-workbook (-> workbook?)]
   [sheet-grid-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
   [sheet-empty? (-> sheet? boolean?)]                         ; no cell has anything in it
-  [placed-chart-missing (-> placed-chart? (or/c #f string?))] ; why it is not shown, or #f
-  [placed-chart-place (-> sheet? placed-chart? string?)]      ; the cell that it begins in
+  [sheet-drawings (-> sheet? (listof (or/c placed-chart? placed-picture?)))]        ; both, as one comes on them from the top
+  [drawing-missing (-> (or/c placed-chart? placed-picture?) (or/c #f string?))]     ; why it is not shown, or #f
+  [drawing-place (-> sheet? (or/c placed-chart? placed-picture?) string?)]          ; the cell that it begins in
   [sheet-place-name (-> sheet? index/c index/c string?)]      ; "B3", as the file counts
   [sheet-cell-wraps? (-> sheet? index/c index/c boolean?)]
   [sheet-cell-decimals (-> sheet? index/c index/c index/c)]   ; how many a number shows, 0 for all else
@@ -174,6 +176,25 @@
       (canvas draw #:height (min height (placed-chart-height p)) #:name (chart-words c))
       (canvas draw #:grow 1 #:name (chart-words c))))
 
+;; In its own shape and no larger than in the file, on white as in the word processor. Decoded once it shows, away from the window's thread.
+(define (sheet-picture p #:height most)
+  (define pictures (make-slide-pictures (hash 'it (placed-picture-picture p))))
+  (define-values (wide high) (values (placed-picture-width p) (placed-picture-height p)))
+  (define (draw g w h look)
+    (define k (min 1 (/ w wide) (/ h high)))
+    (define-values (its-w its-h) (values (* k wide) (* k high)))
+    (when (positive? k)
+      (define-values (picture done?) (slide-picture! pictures 'it (* its-w (gfx-backing-scale g))))
+      (cond [picture (fill-rect! g "#ffffff" 0 0 its-w its-h) (draw-image-scaled! g picture 0 0 its-w its-h)]
+            [done? (draw-text! g w h "This picture cannot be shown." look)])))
+  (define words (placed-picture-words p))
+  (define el (canvas draw #:height (min most high) #:name (if (string=? words "") "Picture" words)))
+  (while-attached! el
+    (lambda ()
+      (slide-pictures-wanted! pictures el '(it))
+      (slide-pictures-listen! pictures el (lambda () (invalidate! el '(paint))))))
+  el)
+
 ;; A sheet of Excel's goes on past its last cell; shown are at least so many.
 (define-values (least-rows least-columns more-rows) (values 100 26 50))
 (define (source-of now changes?)
@@ -233,11 +254,15 @@
   (define (channel i) (string->number (substring color i (+ i 2)) 16))
   (> (+ (* 299 (channel 1)) (* 587 (channel 3)) (* 114 (channel 5))) 140000))
 
-;; ---- charts -----------------------------------------------------------------------------------------
+;; ---- charts and pictures ----------------------------------------------------------------------------
 
 (define (sheet-empty? s) (zero? (sheet-rows s)))
-(define (placed-chart-missing p) (let ([c (placed-chart-chart p)]) (and (string? c) c)))
-(define (placed-chart-place s p) (sheet-place-name s (placed-chart-row p) (placed-chart-column p)))
+(define (row-of p) (if (placed-chart? p) (placed-chart-row p) (placed-picture-row p)))
+(define (column-of p) (if (placed-chart? p) (placed-chart-column p) (placed-picture-column p)))
+(define (sheet-drawings s)
+  (sort (append (sheet-charts s) (sheet-pictures s)) (lambda (a b) (or (< (row-of a) (row-of b)) (and (= (row-of a) (row-of b)) (< (column-of a) (column-of b)))))))
+(define (drawing-missing p) (let ([its (if (placed-chart? p) (placed-chart-chart p) (placed-picture-picture p))]) (and (string? its) its)))
+(define (drawing-place s p) (sheet-place-name s (row-of p) (column-of p)))
 (define pixels-a-point 4/3)
 
 ;; ---- a cell, and what is selected -------------------------------------------------------------------
@@ -334,7 +359,7 @@
       (values (if (cell-formula c) (add1 formulas) formulas) (if (eq? (cell-value c) '?) (add1 unknown) unknown))))
   (define (some n noun) (and (positive? n) (counted n noun)))
   (define left-out
-    (filter values (list "how the cells look" (some formulas "formula") (some (length (sheet-charts s)) "chart") (some (length (sheet-comments s)) "comment")
+    (filter values (list "how the cells look" (some formulas "formula") (some (length (sheet-charts s)) "chart") (some (length (sheet-pictures s)) "picture") (some (length (sheet-comments s)) "comment")
                          (case others [(0) #f] [(1) "the other sheet"] [else (format "the ~a other sheets" others)]))))
   (string-append "The CSV file has the values of this sheet, as they are shown. It does not have " (string-join left-out ", " #:before-last " or ") "."
                  (if (positive? unknown) (format " ~a ? for a formula that Rackmac cannot work out." (if (= unknown 1) "1 cell has" (format "~a cells have" unknown))) "")
@@ -368,4 +393,5 @@
 
 ;; (sheet-grid signal #:name string #:on-select (lambda () any) ...) -> the element. (sheet-grid-go! grid row column): selects a cell and shows it.
 ;; (chart-picture placed-chart #:height h) -> the element that draws it, as wide as it is made; #:height #f for all the room there is.
-(provide-handed sheet-grid sheet-grid-go! chart-picture)
+;; (sheet-picture placed-picture #:height h) -> the element that draws it, at most so high.
+(provide-handed sheet-grid sheet-grid-go! chart-picture sheet-picture)
