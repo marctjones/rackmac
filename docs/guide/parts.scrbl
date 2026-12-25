@@ -96,7 +96,8 @@ A title ends in @tt{…} when the command asks for something, so that you know i
 
 @bold{Keys.} @tt{(key-chord "Mod+Shift+J")} names the keys. @tt{Mod} is Cmd on a Mac and Ctrl elsewhere; the others are
 @tt{Shift} and @tt{Alt}. Add the command before the key that runs it. Choose a key that
-nothing uses. When a command of Rackmac's or of another part has it, your part may be refused, and the message says whose key it is.
+nothing uses. When a command of Rackmac's or of another part has it, yours is there without a key, and a message says which command has it. To take
+the key over, put @tt{(replace (key-binding "Mod+Shift+J"))} into the @tt{needs} of @tt{part.rktd}.
 
 @bold{Menus.} People find the command with @keys["Cmd+Shift+P" "Ctrl+Shift+P"] or by its key. It can be in a menu and in the toolbar too
 (@secref{window}).

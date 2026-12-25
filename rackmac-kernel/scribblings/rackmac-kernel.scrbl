@@ -646,12 +646,13 @@ have been more, for rebuilding a menu.
 @defform[(define-registry-kind name #:key key/c #:value value/c #:doc doc option ...)
          #:grammar [(option (code:line #:combine combine) (code:line #:role role)
                             (code:line #:prepare prepare) (code:line #:access access)
-                            (code:line #:shared? shared?))]]
+                            (code:line #:shared? shared?) (code:line #:taken taken))]]
 @defstruct*[registry-kind ([name symbol?] [key/c contract?] [value/c contract?]
                            [combine (or/c 'resolve 'all)] [doc string?]
                            [role (or/c 'callback 'command 'service 'data 'task)]
                            [prepare (or/c #f procedure?)]
-                           [access (or/c 'anyone 'kernel request? procedure?)] [shared? boolean?])
+                           [access (or/c 'anyone 'kernel request? procedure?)] [shared? boolean?]
+                           [taken (or/c 'refuse 'leave-out)])
             #:omit-constructor]
 )]{
 A new extension point, which others can then @racket[register!] for. Binds @racketidfont{name-kind}.
@@ -663,6 +664,8 @@ gives the value to store or raises. When the kind's owner is unloaded, its entri
 request, or a procedure that gives one of these for a registry and an entry; for @racket['kernel] no part
 may. Whoever has a name first has it: a part that registers it too, in any scope, needs the grant
 @racket[(replace (_kind _name))], unless the kind is @racket[shared?] or all its entries apply.
+Without it @racket[register!] raises; where @racket[taken] is @racket['leave-out], as for a key, it adds no entry, tells the reporter
+and gives @racket[#f].
 
 @examples[#:eval ev
 (define-registry-kind greeting #:key symbol? #:value string? #:doc "Words to start a letter with.")

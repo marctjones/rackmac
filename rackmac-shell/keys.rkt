@@ -29,6 +29,7 @@
 (define-registry-kind key-sequence
   #:key sequence/c #:value invocation-template?
   #:access (lambda (r e) (access-to-run r (list (invocation-template-command (entry-value e))) (entry-owner e)))
+  #:taken 'leave-out
   #:doc "What keys in a row do, in a scope.")
 (define-registry-kind key-preset
   #:key symbol? #:value (listof (cons/c (non-empty-listof string?) invocation-template?))
