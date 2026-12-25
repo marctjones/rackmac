@@ -114,8 +114,8 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 6, tables (#451): the Table menu puts in a table, and puts in and takes away rows and columns (`table-commands.rkt` and `table-changes.rkt` in the part, `rackmac-docx/tables.rkt`
   for the file). Tab in the last cell makes a row. A new row or column is an empty copy of the one beside it. A merged cell that a new
   one goes through gets larger, and one that loses a row or column gets smaller and keeps its words (#993). Merge Cells makes one cell of the selected ones with the words of all, and Split
-  Merged Cell makes it several again with the words in the first. While changes are tracked, a row can go in or out where no merged cell begins in it and goes on below; a .docx file cannot
-  record the rest, so the command says so and does nothing. The same where a merged cell covers words in the file that no program shows. How cells lie in a file's rows is read in
+  Merged Cell makes it several again with the words in the first. While changes are tracked, a row can go in or out where no merged cell begins in it and goes on below; Rackmac does
+  not record the rest as a change (the format has `w:cellMerge` for some of it), so the command says so and does nothing. The same where a merged cell covers words in the file that no program shows. How cells lie in a file's rows is read in
   `rackmac-docx/grid.rkt`. Not there: borders, and column widths by hand. A table with a content control round its rows or cells keeps its rows and columns.
 - Step 6, comments (#499): the Review menu puts a comment on words, answers it, changes it, resolves and deletes it, and a right click on one in the panel Comments does the same
   (`comment-commands.rkt` in the part, `rackmac-docx/comment-changes.rkt` for the file). The name at them is the setting `author.name`, "Your name" in Settings: until it is

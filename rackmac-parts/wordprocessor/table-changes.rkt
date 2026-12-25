@@ -8,8 +8,8 @@
 ;; keeps the words of every cell, and taking a merged cell apart leaves them in the first.
 ;;
 ;; While changes are tracked a new row says in 'inserted who put it in and when, which is `state` below, and one that is deleted stays and says 'deleted
-;; (rows-struck). Of a column each cell says so by itself, in 'cell-inserted and 'cell-deleted (tracked-columns). A .docx file cannot say of a merged cell that
-;; it got larger or smaller, nor that cells were merged, so what would need that is refused then.
+;; (rows-struck). Of a column each cell says so by itself, in 'cell-inserted and 'cell-deleted (tracked-columns). That a merged cell
+;; got larger or smaller, and that cells were merged, is not recorded here, so what would need that is refused then.
 (require racket/list rackmac/docx rackmac/text "tracked.rkt")
 (provide of-its-own table-here? row-inserted column-inserted rows-deleted rows-struck columns-deleted table-deleted table-struck table-inserted row-by-tab columns-struck tracked-columns columns-left joined cells-merged cell-split rows-that-go spans-without can-be-copied?)
 
