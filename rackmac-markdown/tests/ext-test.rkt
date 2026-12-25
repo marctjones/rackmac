@@ -51,6 +51,8 @@
   (check-equal? (inl "a [[T#H|al]] b")
                 '((text 0 2 "a ") (wiki 2 12 "T" "H" "al" (wiki-open 2 4) (wiki-pipe 7 8) (wiki-close 10 12)) (text 12 14 " b")))
   (check-equal? (inl "[[]]") '((text 0 4 "[[]]")))
+  (check-equal? (inl "[[#H]]") '((wiki 0 6 "" "H" #f (wiki-open 0 2) (wiki-close 4 6))) "a heading of the note itself")
+  (check-equal? (inl "[[#]]") '((text 0 5 "[[#]]")))
   (check-equal? (inl "[[a]b]]") '((text 0 7 "[[a]b]]")))
   (check-equal? (inl "[[a\nb]]") '((text 0 3 "[[a") (other 3 4) (text 4 7 "b]]")))
   (check-equal? (inl "*[[a]]*") '((emph 0 7 (emph-delim 0 1) (emph-delim 6 7) (wiki 1 6 "a" #f #f (wiki-open 1 3) (wiki-close 4 6)))))

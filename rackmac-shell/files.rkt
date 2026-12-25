@@ -40,7 +40,9 @@
   [give-up-file! (-> view-id? void?)]
   ;; A recovery copy of the view's content as it is now, beside the one that Rally keeps, which follows what is typed. It is on the disk
   ;; when this returns, and stays until it is deleted, or another run recovers it.
-  [copy-aside! (-> view-id? slot?)]))
+  [copy-aside! (-> view-id? slot?)]
+  ;; Keeps what a file has in Rackmac's own folder before something writes over it, once for each content, and says where. Raises when it cannot.
+  [keep-original! (-> path? bytes? path?)]))
 
 (define application-name "Rackmac")
 (define files-doc "Opens and saves your files.")
@@ -189,7 +191,8 @@
   (make-directory* folder)
   (define-values (_folder name _dir?) (split-path path))
   (define kept (build-path folder (string-append (substring (bytes->hex-string (sha256-bytes bytes)) 0 12) " " (path->string name))))
-  (unless (file-exists? kept) (write-whole-file! kept bytes)))
+  (unless (file-exists? kept) (write-whole-file! kept bytes))
+  kept)
 (define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
 ;; Which content it is, of a record or of what stands in for one: the document's number and its version.
 (define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))

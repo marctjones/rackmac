@@ -27,7 +27,7 @@
          toggle-list-edits toggle-quote-edits
          list-enter-edits indent-list-edits outdent-list-edits
          toggle-task-edits set-task-edits task-box-at
-         front-matter-field front-matter-field-edit)
+         front-matter-field front-matter-field-edit front-matter-list-edit)
 
 ;; ============================================================================================
 ;; Edits
@@ -1170,9 +1170,13 @@
 ;; value), else adds the line before the closing fence, else makes a block at the start of the text.
 ;; Every other line is kept byte for byte. The text's line ending (CRLF if it has any) is kept.
 ;; Offsets are into `text`. Pure: apply it with `apply-edits`, or as one undoable replacement.
-(define (front-matter-field-edit text field value)
+(define (front-matter-field-edit text field value) (fm-entry-edit text field (list (string-append field ": " (fm-value value)))))
+;; The same for a list of values, each on a line of its own.
+(define (front-matter-list-edit text field values)
+  (fm-entry-edit text field (if (null? values) (list (string-append field ": []")) (cons (string-append field ":") (map (lambda (v) (string-append "  - " (fm-value v))) values)))))
+(define (fm-entry-edit text field new-lines)
   (define nl (if (regexp-match? #rx"\r\n" text) "\r\n" "\n"))
-  (define new-line (string-append field ": " (fm-value value)))
+  (define new-line (string-join new-lines nl))
   (cond
     [(fm-block-lines text)
      (let loop ([pos 0] [ls (fm-lines text)] [i 0])
