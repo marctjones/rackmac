@@ -71,6 +71,18 @@
 
 ;; How much of a box is dark.
 (define (dark look l t r b) (for*/sum ([x (in-range l r 1/2)] [y (in-range t b 1/2)]) (if (< (apply + (look x y)) 380) 1 0)))
+;; Pictures that say they are far too large, or are cut off.
+(test-case "a picture in it that cannot be read is said"
+  (define bad (read-shown (svg "<rect width='50' height='50' fill='red'/><image width='9' height='9' href='data:image/png;base64,iVBORw0KGgo='/>")))
+  (check-equal? (shown-picture-missing bad) '("pictures that are too large or damaged"))
+  (check-equal? (shown-picture-missing (read-shown (svg "<rect width='50' height='50'/>"))) '()))
+
+(test-case "of very many masks and layers, none is left out"
+  (define look (at "<mask id='m'><rect width='100' height='100' fill='white'/></mask>" (string-append* (for/list ([i 40]) (format "<g mask='url(#m)'><rect x='~a' width='100' height='100' fill='~a'/></g>" (* 2 i) (if (= i 39) "blue" "red"))))
+                   (string-append* (make-list 40 "<g opacity='.99'>")) "<rect y='90' width='50' height='10'/>" (string-append* (make-list 40 "</g>"))))
+  (check-color look 95 50 blue)
+  (check-true (< (first (look 20 95)) 128)))
+
 (test-case "words stand where the file says, turned ones too"
   (define words (at "<text x='50' y='30' font-size='20' text-anchor='end'>HHH</text><text transform='translate(80 95) rotate(-90)' font-size='20'>HHH</text>"))
   (check-true (> (dark words 5 15 50 31) 100))

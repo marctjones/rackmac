@@ -13,6 +13,7 @@
   [read-svg-picture (-> bytes? (-> bytes? vector?) svg-picture?)]
   [svg-picture-drawing (-> svg-picture? drawing?)]
   ;; So much in it that a window should not draw it again and again.
+  [svg-picture-whole? (-> svg-picture? boolean?)]          ; whether all pictures in it could be read
   [svg-picture-heavy? (-> svg-picture? boolean?)]
   ;; With its top left at x, y, and so wide, in the shape that it has.
   [paint-svg! (-> gfx? svg-picture? real? real? (>/c 0) void?)]))
@@ -20,7 +21,19 @@
 ;; pictures: the bytes of each that is in it -> its levels, or #f. made: (vector width scale items), of the size it was drawn at last.
 (struct svg-picture (drawing pictures [made #:mutable]) #:authentic)
 (define heavy 60000)
-(define (svg-picture-heavy? p) (> (drawing-steps (svg-picture-drawing p)) heavy))
+(define for-all 20000)        ; what one that is worked out as pixels counts for, where it is as large as the drawing
+(define (svg-picture-heavy? p)
+  (define d (svg-picture-drawing p))
+  (define all (max 1e-9 (* (drawing-width d) (drawing-height d))))
+  (define (part-of ops) (match (steps-under ops 1) [#f 1] [(list l t r b) (min 1 (/ (max 0 (* (- (min r (drawing-width d)) (max l 0)) (- (min b (drawing-height d)) (max t 0)))) all))]))
+  (define pixels
+    (let count ([ops (drawing-ops d)])
+      (for/sum ([o (in-list ops)])
+        (match o
+          [(group _ _ cover _ ops) (+ (count ops) (if cover (+ (count cover) (* for-all (part-of cover))) 0))]
+          [(fill (? radial?) _) (* for-all (part-of (list o)))]
+          [_ 0]))))
+  (> (+ (drawing-steps d) pixels) heavy))
 
 (define (read-svg-picture bytes read-levels)
   (define d (read-svg bytes))
@@ -34,6 +47,8 @@
         [_ (void)])))
   (svg-picture d pictures #f))
 
+(define (svg-picture-whole? p) (for/and ([levels (in-hash-values (svg-picture-pictures p))]) (and levels #t)))
+
 (define (paint-svg! g p x y wide)
   (define d (svg-picture-drawing p))
   (define scale (gfx-backing-scale g))
@@ -44,7 +59,7 @@
     (cond
       [(and made (= (vector-ref made 0) wide) (= (vector-ref made 1) scale)) (vector-ref made 2)]
       [else
-       (define new (made-items (drawing-ops d) (sizes k (exact-ceiling wide) (exact-ceiling high) scale (box most-pixels) (svg-picture-pictures p))))
+       (define new (made-items (drawing-ops d) (sizes k (exact-ceiling wide) (exact-ceiling high) scale (box most-pixels) (svg-picture-pictures p) 0)))
        (set-svg-picture-made! p (vector wide scale new))
        new]))
   (call-with-clip g x y wide high
@@ -54,7 +69,10 @@
 
 ;; Items are procedures that take a surface, on which 0, 0 is the drawing's top left. k: how large a unit of the drawing is. wide, high: of all of it, in whole
 ;; units of the surface. scale: how many pixels each of those has. left: a box, how many pixels may still be made.
-(struct sizes (k wide high scale left pictures))
+;; layers: how many layers this is in.
+(struct sizes (k wide high scale left pictures layers))
+(define most-layers 20)            ; one in another; each takes room for its pixels
+(define fewest 40000)              ; of one, so that there is something of it when there have been very many
 (define most-pixels 40000000)
 (define most-of-one 8000000)
 (define (draw-all g items) (for ([i (in-list items)]) (i g)))
@@ -69,7 +87,8 @@
     [(words m x y anchor fit pieces) (words-item (matrix-times (scaling k k) m) x y anchor fit pieces s)]
     [(photo m box fit bytes) (photo-item (matrix-times (scaling k k) m) box fit (hash-ref (sizes-pictures s) bytes #f) s)]
     [(group opacity clip cover by-light? ops)
-     (define items (made-items ops s))
+     (define layer? (and (not cover) (not clip)))
+     (define items (made-items ops (if layer? (struct-copy sizes s [layers (add1 (sizes-layers s))]) s)))
      (cond
        [(null? items) #f]
        [cover
@@ -77,13 +96,11 @@
         (and b (pixels-item b s (lambda (draw) (covered-picture (draw items) (draw (made-items cover s)) by-light?))))]
        [clip (match-define (list l t r b) (map (lambda (v) (* k v)) clip))
              (lambda (g) (call-with-clip g l t (- r l) (- b t) (lambda () (draw-all g items))))]
-       ;; a layer of its own, no larger than it need be, unless there have been very many
-       [(let ([b (region (steps-under ops k) s)]) (and b (spend-layer! b s) b))
+       [(>= (sizes-layers s) most-layers) (lambda (g) (draw-all g items))]
+       ;; a layer of its own, no larger than it need be
+       [(region (steps-under ops k) s)
         => (lambda (b) (match-let ([(list x y w h) b]) (lambda (g) (call-with-opacity g opacity x y w h (lambda () (draw-all g items))))))]
-       [else (lambda (g) (draw-all g items))])]))
-(define (spend-layer! region s)
-  (define left (- (unbox (sizes-left s)) (* 1/10 (third region) (fourth region))))
-  (and (>= left 0) (begin (set-box! (sizes-left s) left) #t)))
+       [else #f])]))
 
 ;; The box round these, times k, or #f where that is not known without drawing them.
 (define (steps-under ops k)
@@ -96,24 +113,22 @@
   (define-values (x y) (values (max 0 (exact-floor (sub1 l))) (max 0 (exact-floor (sub1 t)))))
   (define-values (w h) (values (- (min (sizes-wide s) (exact-ceiling (add1 r))) x) (- (min (sizes-high s) (exact-ceiling (add1 b))) y)))
   (and (> w 0) (> h 0) (list x y w h)))
-;; How many pixels a unit of the region gets: as many as the surface has, unless that makes too many. #f when there may be no more.
+;; How many pixels a unit of the region gets: as many as the surface has, unless that makes too many.
 (define (fineness region s)
   (match-define (list _ _ w h) region)
   (define left (sizes-left s))
   (define want (* w h (sqr (sizes-scale s))))
-  (define may (min most-of-one (/ (unbox left) 2)))
-  (cond [(< may 1000) #f]
-        [else (set-box! left (- (unbox left) (min want may)))
-              (if (<= want may) (sizes-scale s) (sqrt (/ may (* w h 1.0))))]))
+  (define may (max fewest (min most-of-one (/ (unbox left) 2))))
+  (set-box! left (- (unbox left) (min want may)))
+  (if (<= want may) (sizes-scale s) (sqrt (/ may (* w h 1.0)))))
 
 ;; make: is given what draws items on a picture of the region, and gives the picture to show there.
 (define (pixels-item region s make)
   (match-define (list x y w h) region)
   (define fine (fineness region s))
-  (and fine
-       (picture-item
-        (make (lambda (items) (render-picture w h #:scale fine (lambda (g) (gfx-set-smoothing! g 'smoothed) (call-with-translation g (- x) (- y) (lambda () (draw-all g items)))))))
-        x y w h)))
+  (picture-item
+   (make (lambda (items) (render-picture w h #:scale fine (lambda (g) (gfx-set-smoothing! g 'smoothed) (call-with-translation g (- x) (- y) (lambda () (draw-all g items)))))))
+   x y w h))
 (define ((picture-item p x y w h) g) (draw-image-scaled! g p x y w h))
 
 ;; ---- fills ------------------------------------------------------------------------------------------
@@ -251,13 +266,11 @@
         (define base (exact-ceiling (+ pad top)))
         (match-define (vector a b c d _ _) m)
         (define quarter? (or (< (+ (abs a) (abs d)) (* 1e-6 grow)) (< (+ (abs b) (abs c)) (* 1e-6 grow))))
-        (define fine (* (sizes-scale s) (if quarter? 1 2)))
-        (cond
-          [(> (* w h fine fine) most-of-one) #f]
-          [else
+        (define fine (min (* (sizes-scale s) (if quarter? 1 2)) (sqrt (/ most-of-one (* w h 1.0)))))
+        (let ()
            (define p (render-picture w h #:scale fine (lambda (g) (draw-at g pad base))))
            (define at (matrix-times m (matrix-times (moving x y) (matrix-times (scaling (/ grow) (/ grow)) (moving (- (+ back pad)) (- base))))))
-           (turned-item p (if quarter? (on-pixels at (sizes-scale s)) at) w h s)])])]))
+           (turned-item p (if quarter? (on-pixels at (sizes-scale s)) at) w h s))])]))
 ;; A quarter turn that lands on whole pixels keeps the words as sharp as they were.
 (define (on-pixels m scale)
   (match-define (vector a b c d e f) m)

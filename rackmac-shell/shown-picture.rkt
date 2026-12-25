@@ -47,7 +47,7 @@
   (define its (read-svg-picture bytes read-inner))
   (define d (svg-picture-drawing its))
   (define (whole v) (max 1 (exact-round v)))
-  (define shown (shown-picture (whole (drawing-width d)) (whole (drawing-height d)) (vector) its (drawing-missing d)))
+  (define shown (shown-picture (whole (drawing-width d)) (whole (drawing-height d)) (vector) its (append (drawing-missing d) (if (svg-picture-whole? its) '() '("pictures that are too large or damaged")))))
   (if (svg-picture-heavy? its)
       (let ([p (with-levels shown)]) (shown-picture (shown-picture-width p) (shown-picture-height p) (shown-picture-levels p) #f (shown-picture-missing p)))
       shown))

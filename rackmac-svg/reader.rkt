@@ -148,6 +148,7 @@
     [("image") (if shows? (picture-ops n m a (across 'x) (down 'y) (across 'width) (down 'height)) '())]
     [("text") (if shows? (text-ops n style m a) '())]
     [("foreignObject") (if shows? (web-words n style m a (across 'x) (down 'y) (across 'width) (down 'height)) '())]
+    [("flowRoot") (when (regexp-match? #px"\\S" (node-text n)) (note! a "flowing words of Inkscape")) '()]      ; most are empty
     [else (note! a (format "elements that Rackmac does not know (~a)" (substring name 0 (min 30 (string-length name))))) '()]))
 
 (define (local-id n) (let ([m (regexp-match #px"^\\s*#(.+?)\\s*$" (node-attr n 'href ""))]) (and m (second m))))

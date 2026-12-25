@@ -146,6 +146,8 @@
 
 (test-case "what is left out is said"
   (check-regexp-match "scripts" (missing "<script>alert(1)</script>"))
+  (check-regexp-match "Inkscape" (missing "<flowRoot><flowPara>Words</flowPara></flowRoot>"))
+  (check-equal? (missing "<flowRoot><flowPara> </flowPara></flowRoot><metadata/>") "")
   (check-regexp-match "movement" (missing "<rect width='9' height='9'><animate/></rect><animate/>"))
   (check-regexp-match "outside the file" (missing "<image href='http://example.com/a.png' width='5' height='5'/>"))
   (check-regexp-match "outside the file" (missing "<image href='file:///etc/passwd' width='5' height='5'/>"))
@@ -159,6 +161,13 @@
                               (svg "<rect width='9' height='9'/>")))
   (check-true (looks-like-svg? typed))
   (check-equal? (length (drawing-ops (read-svg typed))) 1)
+  ;; Illustrator's names for its styles and addresses; one of another name, or of markup, stays as it is
+  (define named (bytes-append #"<!DOCTYPE svg [<!ENTITY ns 'http://www.w3.org/2000/svg'> <!ENTITY st0 \"fill:#FF0000;font-family:'A'\"> <!ENTITY x '&st0;'> <!ENTITY y '<g/>'>]>"
+                              #"<svg xmlns='&ns;' xmlns:x='&ns_extend;'><rect style='&st0;' width='9' height='9'/><x:thing/></svg>"))
+  (check-equal? (map fill-paint (drawing-ops (read-svg named))) '((255 0 0 1.0)))
+  (check-equal? (drawing-missing (read-svg named)) '())
+  (define many (bytes-append #"<!DOCTYPE svg [<!ENTITY a '" (make-bytes 20000 97) #"'>]><svg><desc>" (apply bytes-append (make-list 10000 #"&a;")) #"</desc></svg>"))
+  (check-true (drawing? (read-svg many)) "no more than so much is put in")
   (check-equal? (length (drawing-ops (read-svg #"<s:svg xmlns:s='http://www.w3.org/2000/svg'><s:rect width='9' height='9'/><rect width='9' height='9'/></s:svg>"))) 1)
   (define wide (let ([c (bytes-open-converter "UTF-8" "UTF-16LE")]) (let-values ([(out _n _s) (bytes-convert c (svg "<rect width='9' height='9'/>"))]) (bytes-append #"\377\376" out))))
   (check-true (looks-like-svg? wide))

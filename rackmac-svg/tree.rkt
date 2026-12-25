@@ -1,6 +1,6 @@
 #lang racket/base
-;; An SVG file's bytes as a tree of elements. It is a stranger's file: a document type is passed over without being read, so nothing is fetched for it and
-;; nothing that it declares ever grows; xml.rkt has the bounds on size, number and nesting.
+;; An SVG file's bytes as a tree of elements. It is a stranger's file: nothing is fetched for its document type. The names that one declares for plain words,
+;; as Illustrator does for its styles, are put in once, within a bound; none can stand for markup or for another name. xml.rkt has the bounds on size, number and nesting.
 (require racket/contract/base racket/list racket/string (only-in "../rackmac-docx/xml.rkt" bytes->xdoc x x? x-attrs x-kids x-name xdoc-root))
 (provide
  (contract-out
@@ -43,6 +43,23 @@
          [(#\<) (if (regexp-match? #rx#"^<!--" bs at) (loop (after #rx#"-->" at) depth) (loop (add1 at) (add1 depth)))]
          [(#\>) (loop (add1 at) (sub1 depth))]
          [else (loop (add1 at) depth)])])))
+
+(define most-names 1000)
+(define most-put-in 4000000)       ; bytes
+(define (declared prolog)
+  (for/hash ([m (in-list (regexp-match* #px#"<!ENTITY\\s+([A-Za-z_][-\\w.]*)\\s+(?:\"([^\"<&%]{0,20000})\"|'([^'<&%]{0,20000})')\\s*>" prolog #:match-select values))] [_ (in-range most-names)])
+    (values (second m) (regexp-replaces (or (third m) (fourth m)) '([#rx#"\"" #"\\&quot;"] [#rx#"'" #"\\&#39;"])))))
+(define (with-names body names)
+  (cond
+    [(hash-empty? names) body]
+    [else
+     (define left most-put-in)
+     (regexp-replace* #px#"&([A-Za-z_][-\\w.]*);" body
+                      (lambda (all name)
+                        (define its (hash-ref names name #f))
+                        (when its (set! left (- left (bytes-length its))))
+                        (if (and its (>= left 0)) its all)))]))
+
 (define svg-rx (byte-pregexp (string->bytes/latin-1 "^<(?:[A-Za-z_][-A-Za-z0-9_.]*:)?svg[\\s>/]")))
 
 ;; Bytes of UTF-8. Another encoding of two bytes says so at its start.
@@ -59,7 +76,7 @@
   (define bs (as-utf-8 given))
   (define start (skip-prolog bs))
   (unless (regexp-match? svg-rx bs start) (raise-user-error "This is not an SVG drawing."))
-  (define body (subbytes bs start))
+  (define body (with-names (subbytes bs start) (declared (subbytes bs 0 start))))
   (define latin? (regexp-match? #px#"(?i:^\\s*<[?]xml[^>]*encoding\\s*=\\s*[\"'](iso-8859-1|windows-1252|latin1))" bs))
   (define root (xdoc-root (bytes->xdoc (if latin? (string->bytes/utf-8 (bytes->string/latin-1 body)) body))))
   (define prefix (let ([m (regexp-match #rx"^(.*:)svg$" (symbol->string (x-name root)))]) (if m (second m) "")))
