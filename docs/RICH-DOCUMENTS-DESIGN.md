@@ -789,7 +789,7 @@ not-checked meanwhile.
 `rackmac-docx/scrub.rkt` (built, #440) makes the copy that goes to somebody else, and File > Prepare to Send opens it. The document itself is never changed.
 - **Tracked changes and comments** are what the person chooses: the finished text without either, the tracked changes, or both. There is no choice made
   beforehand, because accepting changes the text. Whoever wants the changes rejected does that first.
-- **What only concerns the writers always goes:** their names (what stays says "Author"), the author, company and like properties, editing-session
+- **What only concerns the writers always goes:** their names (what stays says "Author"), when changes and comments were made, the author, company and like properties, editing-session
   identifiers (rsids), the path of the template, the source of a mail merge, a digital signature, and parts that nothing in the file uses.
 - **What stays and may matter is said, not removed:** hidden text, the title and subject, other programs' properties (a firm's document-management ID lives
   there) and data, files inside the document, photos that say where they were taken, links to files on a computer.

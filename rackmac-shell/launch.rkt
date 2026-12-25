@@ -6,7 +6,7 @@
          (only-in "../rally/rally/main.rkt" action ask-choice call-after call-soon document-close! document-set-ids document-set-leave! document-set-ref keep-settings!
                   quit-application! signal-peek window-close! window?)
          (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data)
-         "../rackmac-kernel/main.rkt" "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" (only-in "workspace.rkt" show-latest!) "files.rkt" "menus.rkt" "parts.rkt" "program.rkt" "recovery.rkt" "session.rkt" "settings.rkt" "start.rkt" "stop.rkt" (only-in "trouble.rkt") (only-in "version-commands.rkt") "versions.rkt" "window.rkt")
 (provide restart-in-safe-mode restart-normally
          (contract-out
           ;; On the interface thread, as everything that sets a signal. Gives what is to be asked about the person's parts.
@@ -50,6 +50,7 @@
 ;; As when the window is closed, but that what is asked about unsaved work is asked before anything is given up.
 (define (restart! . arguments)
   (define window (open-shell!))
+  (show-latest!)
   (document-set-leave! files
                        (lambda ()
                          (end-session! window)

@@ -37,9 +37,12 @@
   (define written (written-in p0))
   (define comments (let ([name (part-of p0 main "comments")]) (if name (length (x-kids-named (xdoc-root (package-xdoc p0 name)) 'w:comment)) 0)))
   (define names (let ([p (docx->package d0)]) (names-in p (written-in p))))   ; with those of the changes that were just answered
+  (define dates?
+    (for/or ([name (in-list written)])
+      (any? (root-of p0 name) (lambda (e) (and (ormap date? (x-attrs e)) (or comments? (not (eq? (x-name e) 'w:comment))))))))
   (define template? (and (settings-relationship p0 main "attachedTemplate") #t))
   (define p1 (for/fold ([p p0]) ([name (in-list written)]) (with-root p name (lambda (root) (mapped root (private-gone comments?))))))
-  (define p2 (without-relationships p1 main (lambda (e) (apply gone-kind? e (if comments? '("people") '("comments" "commentsExtended" "commentsIds" "commentsExtensible" "people"))))))
+  (define p2 (without-relationships p1 main (lambda (e) (apply gone-kind? e (append '("people" "commentsIds" "commentsExtensible") (if comments? '() '("comments" "commentsExtended")))))))
   (define settings (part-of p2 main "settings"))
   (define p3 (if (and settings (pair? (part-rels p2 settings))) (without-relationships p2 settings (lambda (e) (gone-kind? e "attachedTemplate" "mailMergeSource" "mailMergeHeaderSource"))) p2))
   (define signed? (ormap (lambda (r) (relationship? r "origin")) (part-rels p3 "")))
@@ -51,6 +54,7 @@
                   (list (and (not (eq? changes 'keep)) (changes-in? d0) (not (changes-in? new)) (if (eq? changes 'accept) "the tracked changes, which are accepted" "the tracked changes, which are rejected"))
                         (and (not comments?) (positive? comments) (count-of comments "comment" "comments"))
                         (and (pair? names) (format "the ~a of ~a" (if (null? (rest names)) "name" "names") (string-join names ", ")))
+                        (and dates? "when the changes and comments were made")
                         (and properties? "the author, the company and other properties")
                         (and template? "where its template is kept")
                         (and signed? "the digital signature, which is only good for the document itself")))
@@ -80,12 +84,14 @@
   (sort (filter (lambda (n) (not (member n '("" "Author")))) (remove-duplicates (map string-trim found))) string<?))
 
 (define comment-marks '(w:commentRangeStart w:commentRangeEnd w:commentReference))
+;; Of a change or a comment, when it was made. The format can do without.
+(define (date? a) (and (or (eq? (car a) 'w:date) (regexp-match? #rx":dateUtc$" (symbol->string (car a)))) #t))
 ;; Session numbers say which parts were written at one sitting, and ids which files come from one.
 (define only-for-the-writers '(w:rsid w:rsids w14:docId w15:docId w:attachedTemplate w:mailMerge))
 (define ((private-gone comments?) e)
   (define (mark? k) (and (x? k) (memq (x-name k) comment-marks) #t))
   (define attributes
-    (for/list ([a (in-list (x-attrs e))] #:unless (regexp-match? #rx"^w:rsid" (symbol->string (car a))))
+    (for/list ([a (in-list (x-attrs e))] #:unless (or (regexp-match? #rx"^w:rsid" (symbol->string (car a))) (date? a)))
       (case (car a) [(w:author) '(w:author . "Author")] [(w:initials) '(w:initials . "A")] [else a])))
   (cond
     [(memq (x-name e) only-for-the-writers) #f]
@@ -104,7 +110,7 @@
 
 ;; The title and the subject stay: they are of the document, and not of who wrote it.
 (define private-properties
-  '("creator" "lastModifiedBy" "lastPrinted" "revision" "keywords" "description" "category" "contentStatus" "Company" "Manager" "Template" "TotalTime" "HyperlinkBase"))
+  '("creator" "lastModifiedBy" "created" "modified" "lastPrinted" "revision" "keywords" "description" "category" "contentStatus" "Company" "Manager" "Template" "TotalTime" "HyperlinkBase"))
 (define (without-properties p)
   (define any-gone? #f)
   (define (goes? k)

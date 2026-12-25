@@ -58,9 +58,11 @@
   (check-equal? left '("the title \u201CSettlement\u201D" "1 property that another program put in, such as DocID")))
 
 (test-case "changes that are kept have no names, and comments only stay when they are asked for"
-  (define-values (d _gone left) (sent (fresh) #:changes 'keep))
+  (define-values (d gone-of-kept left) (sent (fresh) #:changes 'keep))
   (check-equal? (length (list-revisions (docx-body d))) 1)
   (check-equal? (docx-comments d) '())
+  (check-false (regexp-match? "2026-10-01" (all-of d)) "when a change was made is not told")
+  (check-not-false (member "when the changes and comments were made" gone-of-kept))
   (check-true (string-contains? (part d "word/document.xml") "w:author=\"Author\""))
   (check-false (regexp-match? "Roe|Doe|Poe" (all-of d)))
   (check-equal? (car left) "the tracked changes, with the words that they delete")

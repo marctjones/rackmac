@@ -266,6 +266,17 @@
   (check-equal? (text-in view) before)
   (close-all!))
 
+(test-case "Save has what a command on another thread has just changed, also before the window was told"
+  (define view (opened "at once.odt" memo))
+  (define w (current-workspace))
+  (define told (run-command-evt 'edit-text (make-context w #:view view) #:arguments (list '((0 0 "Dear all. ")))))
+  (check-not-false (sync/timeout 60 told))
+  (check-true (string-prefix? (text-in view) "Dear all. "))
+  (save! view)
+  (check-equal? (word-text-string (read "at once.odt")) (text-in view))
+  (check-false (unsaved? view))
+  (close-all!))
+
 (test-case "a copy as a .docx document has nothing of the other format, and neither has a comparison"
   (define view (opened "copied.odt" memo))
   (type! view "Typed " 0)

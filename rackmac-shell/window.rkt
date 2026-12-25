@@ -52,7 +52,7 @@
 (define (layout-now w) (start-shown (shown-layout w)))
 (define (dock-edited! edit)
   (cond
-    [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (document-set-close! files (dock-close-edit-pane edit))]
+    [(and (dock-close-edit? edit) (not (panel-pane? (dock-close-edit-pane edit)))) (show-latest!) (document-set-close! files (dock-close-edit-pane edit))]
     [else
      (define layout (layout-change (start-left-out (dock-apply (layout-now (workspace-now)) edit))))
      (if (and (dock-select-edit? edit) (not (panel-pane? (dock-select-edit-pane edit))))
