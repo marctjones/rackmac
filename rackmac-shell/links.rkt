@@ -30,6 +30,7 @@
           [find-notes-with! (-> (-> path? string? (-> (or/c #f path?) any) any) void?)]
           ;; A file that Rackmac does not show itself, for the person's own click: a document opens with the system, any other is shown in its folder.
           [open-outside! (-> path? any)]
+          [make-note! (-> path? any)]                        ; an empty one, and opens it; one that is there is only opened
           [slug (-> string? string?)]                        ; a heading as a link names it
           [says-another-address? (-> string? string? boolean?)]))      ; the words that show, and the target
 
@@ -142,7 +143,8 @@
   (cond
     [(directory-exists? path) (reveal! path)]
     [(file-exists? path)
-     (cond [(regexp-match? notes name) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
+     (cond [(line-named heading path) => (lambda (line) (let ([view (open-file! path)]) (when view (void (run-from-window! view 'go-to-line line)))))]
+           [(regexp-match? notes name) (let ([view (open-file! path)]) (when (and view heading) (go-to! view heading)))]
            [else (open-outside! path)])]
     [(and (regexp-match? notes name) (not (problem-with-name name)) (directory-exists? (or (path-only path) path)))
      (find-note path target
@@ -151,6 +153,12 @@
                       (open-place! found heading target)
                       (ask (format "There is no note \u201C~a\u201D. Make it?" name) (format "It goes in ~a" (path->string (path-only path))) "Make Note" (lambda () (make-note! path))))))]
     [else (tell! (format "\u201C~a\u201D is not there." name))]))
+
+;; The line that a link to a program names, as notes.md writes it: tidy.py#L12. Such a file is shown as text, and nothing runs it. Without a line it is shown in
+;; its folder, as any other. #f for anything else, and for what stands for another file.
+(define (line-named heading path)
+  (define said (and heading (regexp-match #px"^L([1-9][0-9]{0,8})$" heading)))
+  (and said (not (link-exists? path)) (eq? (document-kind-name (kind-for path)) 'code) (string->number (cadr said))))
 
 (define (open-outside! path)
   (define name (name-of path))

@@ -17,7 +17,9 @@
       (if (string-prefix? (cell-content a r c) "=") 1 0)))
   (check-true (> same 300))
   (define-values (a b) (values (last from) (last made)))
-  (check-equal? (list (sheet-hidden-rows b) (sheet-hidden-columns b) (sheet-heights b)) (list (sheet-hidden-rows a) (sheet-hidden-columns a) (sheet-heights a)))
+  (check-equal? (list (sheet-hidden-rows b) (sheet-hidden-columns b)) (list (sheet-hidden-rows a) (sheet-hidden-columns a)))
+  ;; those that LibreOffice made higher for their words are in the old file only
+  (for ([(row high) (in-hash (sheet-heights a))]) (check-equal? (hash-ref (sheet-heights b) row #f) high))
   (for* ([r (sheet-rows a)] [c (sheet-columns a)])
     (check-equal? (cell-text b r c) (cell-text a r c))
     (define-values (x y) (values (look-at a r c (cell-at a r c)) (look-at b r c (cell-at b r c))))
@@ -47,6 +49,28 @@
   ;; damaged, or something that is not known
   (for ([bad (list #"" (bytes 3) (bytes #x1E 1) (bytes #x24 0) (bytes #x21 255 255) (bytes #x22 100 4 0) (bytes 24 1) (bytes #x3A 9 9 0 0 0 0) (bytes #x1E 1 0 #x1E 1 0))]) (check-false (says bad)))
   (check-false (formula-text (bytes #x20 0 0 0 0 0 0 0) #"" (book-names (hasheqv) (vector) (hash)) 0 0)))
+
+(define (drawing version type . said) (let ([b (apply bytes-append said)]) (bytes-append (n2 version type) (n4 (bytes-length b)) b)))
+(test-case "pictures on a sheet, shapes, and the heights that Excel chose"
+  (define png (bytes-append #"\211PNG" (make-bytes 40 7)))
+  (define (stored kind bytes) (drawing 2 #xF007 (make-bytes 36 0) (drawing 0 kind (make-bytes 17 0) bytes)))
+  (define store (drawing 15 #xF000 (drawing 15 #xF001 (stored #xF01E png) (stored #xF01A (make-bytes 40 0)))))
+  (define (shape type settings . corners) (drawing 15 #xF004 (drawing (+ 2 (* 16 type)) #xF00A (n4 1025) (n4 #xA00)) settings (drawing 0 #xF010 (n2 2) (apply n2 corners))))
+  (define (shows n) (drawing #x13 #xF00B (n2 #x4104) (n4 n)))
+  (define drawn
+    (drawing 15 #xF002 (drawing 15 #xF003 (drawing 15 #xF004 (drawing 2 #xF00A (n4 1024) (n4 5))) (shape 75 (shows 1) 1 512 2 0 3 512 4 128) (shape 75 (shows 2) 0 0 0 0 1 0 1 0) (shape 75 (shows 9) 0 0 0 0 1 0 1 0) (shape 1 #"" 0 0 0 0 1 0 1 0))))
+  (define-values (half other-half) (values (subbytes store 0 60) (subbytes store 60)))
+  (define (row n high flags) (record #x208 (n2 n 0 5 high 0 0 flags 0)))
+  (define s (first (read-xls (workbook (bytes-append (record #xEB half) (record #x3C other-half)) (record #x225 (n2 0 255)) (row 0 600 0) (row 1 255 0) (row 2 (+ #x8000 900) 0) (record #x27E (n2 0 0 0) (n4 6)) (record #xEC drawn)))))
+  (check-equal? (sheet-heights s) (hasheqv 0 48))
+  (define-values (one two) (apply values (sheet-pictures s)))
+  (check-equal? (placed-picture-picture one) png)
+  (check-equal? (list (placed-picture-row one) (placed-picture-column one)) '(2 1))
+  (check-equal? (list (placed-picture-width one) (placed-picture-height one)) (list (* 2 (sheet-width s)) (round (* 5/2 (sheet-height s)))))
+  (check-regexp-match #rx"does not show" (placed-picture-picture two))
+  (check-equal? (sheet-notes s) '("Shapes on this sheet are not shown."))
+  ;; a damaged drawing leaves the cells
+  (check-equal? (sheet-rows (first (read-xls (workbook #"" (record #x27E (n2 0 0 0) (n4 6)) (record #xEC (subbytes drawn 0 50)))))) 1))
 
 (test-case "short numbers, one formula of several cells, rows that stay in view, and texts that go on in another record"
   (define texts

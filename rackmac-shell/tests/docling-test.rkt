@@ -47,9 +47,9 @@
 
 (test-case "another .json opens as text, and so does one that only says that it is Docling's"
   (define (kind-of name content) (define view (opened name content)) (begin0 (kind-in-view view) (close-all!)))
-  (check-equal? (kind-of "a.json" "{\"a\": 1}\n") 'text)
-  (check-equal? (kind-of "b.json" "{\"schema_name\": \"DoclingDocument\", ") 'text)
-  (check-equal? (kind-of "c.json" "{\"inside\": {\"schema_name\": \"DoclingDocument\"}}") 'text)
+  (check-equal? (kind-of "a.json" "{\"a\": 1}\n") 'code)
+  (check-equal? (kind-of "b.json" "{\"schema_name\": \"DoclingDocument\", ") 'code)
+  (check-equal? (kind-of "c.json" "{\"inside\": {\"schema_name\": \"DoclingDocument\"}}") 'code)
   (check-equal? (kind-of "d.txt" (sample "hyperlink_02.html.json")) 'text)
   (check-equal? (kind-of "E.JSON" (sample "hyperlink_02.html.json")) 'docling))
 
@@ -57,7 +57,7 @@
   (define view (opened "shown.json" (sample "hyperlink_02.html.json")))
   (check-equal? (source-or-page (current-workspace) view) 'page)
   (check-equal? (run! view 'show-as-text) 'done)
-  (until "the text" (lambda () (eq? (kind-in-view view) 'text)))
+  (until "the text" (lambda () (eq? (kind-in-view view) 'code)))
   (check-regexp-match #rx"\"schema_name\"" (text-in view))
   (check-equal? (source-or-page (current-workspace) view) 'source)
   (check-equal? (run! view 'show-as-page) 'done)

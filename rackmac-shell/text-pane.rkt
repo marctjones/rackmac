@@ -8,7 +8,7 @@
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
          (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
-         (only-in "../rally/rally/editor.rkt" make-editor-state text-style)
+         (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length string->rope)
@@ -72,6 +72,7 @@
        (set-provider-aside! 'editor chain (if (exn? made) (exn-message made) "its view is not an element"))
        (ask (sub1 more))])))
 
+(define numbers (list (line-number-source)))
 (define nothing (new-document-record 1 'text (make-document (string->rope "")) #f))
 
 (define (pane-of view attach)
@@ -120,7 +121,7 @@
                       (unless (inside? view) (set! its-own (and v (view-state-selection v))))
                       its-own)
                     shown-signal)
-        (computed (lambda () (append (signal-ref looks) (signal-ref selection-looks) (signal-ref folded))))
+        (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks) (signal-ref folded))))
         font (signal-map text-look-wrap? look) spacing pages
         (computed (lambda () (read-only-document? (signal-ref record))))
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))

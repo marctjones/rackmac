@@ -15,8 +15,9 @@
   #:doc "Something computed from a document in the background.")
 
 ;; Of one value of one document. asked: the version it was last wanted for, and entry: by which entry, since another of the same name may give
-;; something else. ask: is another each time it is wanted, also of the same version by the same entry (derive-again!). computing?: whether a task is at it; there is never more than one. Only Rally's interface thread uses these.
-(struct job (asked entry ask computing?) #:transparent)
+;; something else. ask: is another each time it is wanted, also of the same version by the same entry (derive-again!). computing?: whether a task is at it; there is never more than one. took: how many
+;; milliseconds the last one took, and the next waits for a pause at least as long, so that in a long document it is not begun after every key. Only Rally's interface thread uses these.
+(struct job (asked entry ask computing? took) #:transparent)
 (define (asked? j version e) (and (eqv? (job-asked j) version) (eq? (job-entry j) e)))
 (define jobs (hash))   ; (cons document name) -> job
 (define (set-job! key j) (set! jobs (hash-set jobs key j)))
@@ -41,14 +42,15 @@
   (set! jobs (for/hash ([(key j) (in-hash jobs)] #:when (hash-has-key? wanted key)) (values key j)))
   (for ([(key e) (in-hash wanted)])
     (define version (document-record-version (workspace-document w (car key))))
-    (define j (hash-ref jobs key (lambda () (job #f #f #f #f))))
+    (define j (hash-ref jobs key (lambda () (job #f #f #f #f 0))))
     (define ask (box #f))
     (unless (asked? j version e)
-      (set-job! key (job version e ask (job-computing? j)))
+      (set-job! key (job version e ask (job-computing? j) (job-took j)))
       (unless (job-computing? j) (compute-after-pause! key e ask)))))
 
 (define (compute-after-pause! key e ask)
-  (void (call-after (derived-pause (entry-value e))
+  (define last-took (let ([j (hash-ref jobs key #f)]) (if j (job-took j) 0)))
+  (void (call-after (max (derived-pause (entry-value e)) last-took)
                     (lambda ()
                       (define j (hash-ref jobs key #f))
                       (when (and j (eq? (job-ask j) ask) (not (job-computing? j))) (compute! key e ask))))))
@@ -56,7 +58,8 @@
 (define (compute! key e ask)
   (define record (workspace-document (signal-peek workspace-signal) (car key)))
   (when record
-    (set-job! key (job (document-record-version record) e ask #t))
+    (define began (current-inexact-monotonic-milliseconds))
+    (set-job! key (job (document-record-version record) e ask #t 0))
     (spawn-task #:name (cdr key) #:parallel? (eq? (owner-from (entry-owner e)) 'kernel)
                 (lambda (_w)
                   ;; whatever becomes of it, the next one may start
@@ -65,11 +68,11 @@
                    (lambda ()
                      (define made ((derived-compute (entry-value e)) (if (eq? (derived-of (entry-value e)) 'record) record (document-record-value record))))
                      (arrange! (derived-change (car key) (document-record-version record) (cdr key) made)))
-                   (lambda () (call-soon (lambda () (ended! key ask)))))))))
-(define (ended! key ask)
+                   (lambda () (call-soon (lambda () (ended! key ask (- (current-inexact-monotonic-milliseconds) began))))))))))
+(define (ended! key ask took)
   (define j (hash-ref jobs key #f))
   (when j
-    (set-job! key (struct-copy job j [computing? #f]))
+    (set-job! key (struct-copy job j [computing? #f] [took took]))
     (unless (eq? (job-ask j) ask) (compute-after-pause! key (job-entry j) (job-ask j)))))
 
 (define (again! name)

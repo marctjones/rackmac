@@ -10,7 +10,7 @@
 ;; Element names are WordprocessingML names with the `w:` prefix. A part that binds the
 ;; namespace to another prefix (or as the default namespace) is renamed on reading (package-xdoc),
 ;; and once it is changed it is written so. Strict OOXML (a different namespace) is refused, as the design says.
-(require racket/list racket/string (only-in "office-file.rkt" refuse-file) "xml.rkt" "package.rkt")
+(require racket/list racket/string (only-in "office-file.rkt" refuse-file) "xml.rkt" "package.rkt" "symbols.rkt")
 (provide (struct-out docx) (struct-out para) (struct-out tbl) (struct-out row) (struct-out cell)
          (struct-out run) (struct-out rev) (struct-out wrap)
          open-docx docx-with-body docx->package docx->bytes save-docx! read-story-blocks
@@ -199,10 +199,16 @@
        [(w:cr) "\n"]
        [(w:noBreakHyphen) (string (integer->char #x2011))]
        [(w:softHyphen) (string (integer->char #xAD))]
-       [(w:sym) (let ([c (x-attr it 'w:char)])
-                  (or (and c (let ([n (string->number c 16)]) (and n (< n #x110000) (string (integer->char (if (>= n #xF000) (- n #xF000) n))))))
-                      ""))]
+       [(w:sym) (sign-text it)]
        [else ""])]))
+
+;; A sign that nothing is known of is a box, one letter as each of them is.
+(define (sign-text e)
+  (define n (let ([c (x-attr e 'w:char)]) (and c (string->number c 16))))
+  (cond [(not (and n (or (< -1 n #xD800) (< #xDFFF n #x110000)))) ""]
+        [else (define c (integer->char n))
+              (define letter (if (place-in-font? c) (integer->char (- n #xF000)) c))
+              (string (cond [(font-sign (x-attr e 'w:font) c)] [(char-iso-control? letter) #\u25A1] [else letter]))]))
 
 (define (run-text r) (string-append* (map item-text (run-items r))))
 

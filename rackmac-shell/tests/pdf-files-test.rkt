@@ -126,6 +126,7 @@
 (test-case "a link to an address opens in the browser when it is clicked, and asks first where its words name another; a link to a file does not open"
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "https://example.com/")) '(((open-url "https://example.com/")) () ()))
   (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "mailto:someone@example.com")) '(((open-url "mailto:someone@example.com")) () ()))
+  (check-equal? (after-click '(words "Click me" 25 15) '(link (0 0 100 40) "www.example.com/a")) '(((open-url "https://www.example.com/a")) () ()))
   (check-match (answering "Cancel" (after-click '(words "www.bank.com" 14 15) '(link (0 0 100 40) "https://example.com/"))) (list '() '() (list (regexp #rx"says .www.bank.com. and goes somewhere else"))))
   (for ([target '("file:///etc/passwd" "javascript:alert(1)" "other.pdf")])
     (check-match (after-click '(words "Click me" 25 15) `(link (0 0 100 40) ,target)) (list '() (list (regexp #rx"^This link asks for something")) '())))

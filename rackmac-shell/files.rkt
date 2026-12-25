@@ -24,6 +24,7 @@
   ;; Each shows the document, in a tab of its own when it has none; #f when there was nothing to show.
   [new-file! (->* () (symbol?) view-id?)]                     ; of the kind that is named
   [open-file! (-> path-string? (or/c #f view-id?))]
+  [kind-for (-> path? document-kind?)]                      ; by the file's name; text when no kind has it
   [named-kind? (-> path? boolean?)]                         ; whether a file with this name is of a kind that Rackmac shows, other than plain text
   ;; What is in no file of the person's, such as an attachment, in a tab with this name. It is in no file until they save it. #f when it cannot be shown,
   ;; which they are told.
@@ -214,12 +215,15 @@
   #:key symbol? #:value (lambda (v) (and (pair? v) (pair? (cdr v)) (null? (cddr v)) (string? (car v)) (or (byte-regexp? (cadr v)) (byte-pregexp? (cadr v)))))
   #:doc "For a kind of document whose files have the ending of any text file: a pattern of their names and a regular expression for bytes, which finds what only they have in them. What cannot be read as that kind opens as text.")
 (define (could-be-in path) (filter (lambda (e) (names? (list (car (entry-value e))) path)) (registry-entries 'kind-by-words)))
-(define (kind-by-its-words path bytes)
-  (for/first ([e (in-list (could-be-in path))] #:when (regexp-match? (cadr (entry-value e)) bytes)) (kind-named (entry-key e))))
+;; named: the kind by the file's name, which is text, or the one that shows what is written in such a file
+(define (kind-by-its-words named path bytes)
+  (for/or ([e (in-list (could-be-in path))] #:when (regexp-match? (cadr (entry-value e)) bytes))
+    (define kind (kind-named (entry-key e)))
+    (and (or (eq? named text-kind) (eq? named (source-of kind))) kind)))
 
 (define (read-content view path) (content-of (kind-in view path) (read-file path) path #:as-text? (source-chosen? (current-workspace) view)))
 (define (content-of named bytes path #:as-text? [as-text? #f])
-  (define by-words (and (eq? named text-kind) (not as-text?) (kind-by-its-words path bytes)))
+  (define by-words (and (not as-text?) (kind-by-its-words named path bytes)))
   (or (and by-words
            (with-handlers ([exn:fail? (lambda (e) (tell! (string-append "\u201C~a\u201D is shown as text. " (regexp-replace* #rx"~" (exn-message e) "~~")) path) #f)]) (content-as by-words bytes path)))
       (content-as named bytes path)))
@@ -461,9 +465,12 @@
     (when (and (open-copy! its-name content #:to-read? (and to-read? #t)) (string? words))
       (change-workspace! (message-change (make-message said)))))
   (call-soon (lambda ()
-               (if (or (kind-that-names its-name) (not (words? content)))
+               (define kind (kind-that-names its-name))
+               ;; a program that somebody sent is worth a question, though it is only shown here
+               (define code? (and kind (eq? (document-kind-name kind) 'code)))
+               (if (or (and kind (not code?)) (not (words? content)))
                    (open!)
-                   (ask-choice #f (format "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?" its-name) '("Open as Text" "Cancel")
+                   (ask-choice #f (format (if code? "\u201C~a\u201D is a program, or data for one. Open it as text?" "Rackmac does not know this kind of file. Open \u201C~a\u201D as text?") its-name) '("Open as Text" "Cancel")
                                (lambda (answer) (when (eqv? answer 0) (open!))) #:detail "It is only shown. Nothing in it runs." #:default 1)))))
 
 ;; Found by the file itself where there is one, since a path can be spelled in several ways.

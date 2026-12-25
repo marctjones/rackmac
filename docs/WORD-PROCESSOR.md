@@ -203,10 +203,11 @@ A `.docx` or `.odt` is shown on pages. Show as One Long Page and Show Pages, in 
 - **Where a page starts is worked out, and never written.** The file says it in three ways: a page break in the text, a paragraph that asks for it, and a section that starts on a new page. `page-breaks.rkt` of the part makes
   Rally's `page-break-before` of them, when a file is read and after every change, for the lines round the change alone. Undo brings back what was there.
 - **One paper for the whole document.** Rally has no sections yet (rally #521). With sections on different paper, or with headers of their own, all is shown as the one with the most text, and the status line says which. The file keeps them all.
-- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and a
-  text box is left out. Headers are changed with the commands of the menu Layout, not on the page.
+- **A header is lines of words**, each with a left, a middle and a right part, bold or not, and the numbers of the pages. Rally's headers have no tab stops, so the parts are moved to their places with spaces. A picture is shown as "[picture]", and the
+  words of a text box, as Word's own page numbers often are, stand below the rest. What a frame puts at the right is at the right. Headers are changed with the commands of the menu Layout, not on the page.
 - **Larger text makes the paper larger too**, so that lines break where they did. Indents and the space between paragraphs do not grow yet (rally #477).
 - **The letters go by the paper.** A document's sizes are for a window whose ordinary letters are 13 pixels. The theme has others, 14 on a Mac, so `paper-text-size` in `paper.rkt` sets that right; without it all is a little too large and the pages are too many.
 - **Pages end elsewhere than in Word.** The fonts, the space between lines and the height of table rows are not quite Word's. Footnotes are not at the foot of the page (rally #520).
+  An empty line, and a row of a table, is at least one line of the usual letters high, also when the file has it at 4 points (rally #531), and every table has lines and the same margins in its cells (rally #532).
 - **Printing and PDF are not in it.** Rally's `paginate-text` takes a pixel for a point, so all would be a third too large on paper (rally #524).
 - Speed: `studies/redesign/results/word-pages-2026-12-25.txt`. Small gaps are on #1025.

@@ -25,7 +25,7 @@
 ;; The kinds of document that can have values of their own: (cons kind words), with #f for all documents.
 (define (kinds-offered)
   (cons '(#f . "All documents")
-        (filter (lambda (k) (registry-lookup 'document-kind (car k))) '((markdown . "Markdown notes") (docx . ".docx documents")))))
+        (filter (lambda (k) (registry-lookup 'document-kind (car k))) '((markdown . "Markdown notes") (docx . ".docx documents") (code . "Code")))))
 (define (for-one-kind? e)
   (define spec (registry-lookup 'setting (entry-key e)))
   (and spec (not (button-item? (entry-value e))) (memq 'kind (setting-spec-scopes (entry-value spec))) #t))

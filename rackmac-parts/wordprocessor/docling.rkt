@@ -12,7 +12,7 @@
                              #:decode decode #:encode (lambda (document _file) (encode document))))
   ;; its files are .json as many others are
   (register! 'kind-by-words 'docling (list "*.json" docling-mark))
-  (register! 'text-source 'docling 'text)
+  (register! 'text-source 'docling 'code)
   (define here (in-kind 'docling))
   (register! 'change-filter 'docling-typing typed-here #:scope here #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")
   (add-letter-commands! here)

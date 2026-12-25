@@ -5,7 +5,7 @@
 ;; A paragraph's attrs: 'align ('left 'center 'right 'justify), 'margin and 'indent (of the first line, from the margin) in points, 'line, 'before and
 ;; 'after, each (cons 'points n) or (cons 'part n) of a line's height, 'bullet (vector text font colour part-of-the-text's-size) or #f, 'size of the
 ;; text it would have, 'rtl?. A piece's marks: 'size 'font 'color 'bold 'italic 'underline 'strike 'script ('up or 'down) 'highlight 'link.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" (only-in "body.rkt" body-pieces))
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/signs.rkt" (only-in "body.rkt" body-pieces))
 (provide
  (contract-out
   ;; What the text of a place looks like, level by level. Laid over it are list styles (an lstStyle, or a master's titleStyle), the nearest last.
@@ -22,9 +22,8 @@
                           [margin real?] [indent real?] [stretches (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? hash?))] [end hash?])]
   [body-looks (-> (or/c #f x?) looks? palette? hash? (listof paragraph-look?))]         ; hash: what the part refers to, for links
   [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
-  ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod"; and a bullet as this computer can show it, with its font.
-  [numbered (-> string? exact-integer? string?)]
-  [plain-bullet (-> string? (or/c #f string?) (values string? (or/c #f string?)))]))
+  ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod".
+  [numbered (-> string? exact-integer? string?)]))
 
 ;; levels: nine pairs of what paragraphs and what pieces look like, each a hash.
 (struct looks (levels))
@@ -200,28 +199,6 @@
     [("m" "oMath" "oMathPara") (list (run (plain (x-text e)) (marks-of h p #f)))]
     [else '()]))
 (define (plain s) (if (for/or ([c (in-string s)]) (char=? c #\nul)) (string-replace s "\u0000" "") s))
-
-;; Bullets are often characters of a font of signs, which another computer may not have. The usual ones have a character of their own.
-(define signs
-  (hash "\u00A7" "\u25AA" "\u00FC" "\u2713" "\u00D8" "\u27A2" "q" "\u2751" "v" "\u2756" "n" "\u25A0" "l" "\u25CF" "u" "\u25C6" "\u00A8" "\u25FB" "o" "\u25A1"
-        "\u00B7" "\u2022" "\u00E0" "\u2192" "\u00F0" "\u21E8" "\u00FB" "\u2717" "\u00E8" "\u2794" "w" "\u25C6" "\u00A1" "\u25CB" "\u00A2" "\u25CB"
-        "\u00FD" "\u2612" "\u00FE" "\u2611"))
-;; The other two have other signs in the same places.
-(define more-signs
-  (hash "Wingdings 2" (hash "\u0096" "\u2022" "\u0097" "\u25CF" "\u0098" "\u25CF" "\u00A0" "\u25AA" "\u00A1" "\u25FE" "\u00A2" "\u25A0" "\u00A3" "\u25A1" "P" "\u2713")
-        "Wingdings 3" (hash "}" "\u25B8" "u" "\u25B6" "\u0084" "\u25B8")
-        "Symbol" (hash "-" "\u2013" "\u00B7" "\u2022" "\u00DE" "\u21D2" "\u00AE" "\u2192")))
-;; Zapf's signs, which Unicode has in the same order but for those that it had already.
-(define dingbats (hash #\l "\u25CF" #\m "\u274D" #\n "\u25A0" #\s "\u25B2" #\t "\u25BC" #\u "\u25C6" #\w "\u25D7" #\H "\u2605" #\% "\u260E" #\* "\u261B" #\+ "\u261E" #\u00D5 "\u2192" #\u00D6 "\u2194" #\u00D7 "\u2195"))
-(define (dingbat c)
-  (define n (char->integer c))
-  (cond [(hash-ref dingbats c #f)] [(<= #x21 n #x7E) (string (integer->char (+ n #x26E0)))]
-        [(or (<= #xA1 n #xA7) (<= #xB6 n #xEF) (<= #xF1 n #xFE)) (string (integer->char (+ n #x26C0)))] [else "\u2022"]))
-(define (plain-bullet s font)
-  (define low (list->string (for/list ([c (in-string s)]) (define n (char->integer c)) (if (<= #xF000 n #xF0FF) (integer->char (- n #xF000)) c))))
-  (cond [(and font (regexp-match? #rx"^(Wingdings|Symbol|Webdings)" font)) (values (hash-ref (hash-ref more-signs font signs) low "\u2022") #f)]
-        [(and font (positive? (string-length low)) (regexp-match? #rx"^(Monotype Sorts|Zapf ?Dingbats|ITC Zapf Dingbats)" font)) (values (dingbat (string-ref low 0)) #f)]
-        [else (values (plain low) font)]))
 
 (define (numbered type n)
   (define base

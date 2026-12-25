@@ -9,7 +9,8 @@
 (define place/c (list/c 'place count/c (or/c #f real?)))
 (provide
  (contract-out
-  [struct pdf-words ([text string?] [places (vectorof flonum? #:immutable #t #:flat? #t)])]
+  ;; What is in places was looked at when it came (wire.rkt), and not again here: it is read for each letter, and this is asked each time.
+  [struct pdf-words ([text string?] [places (and/c vector? immutable?)])]
   [struct pdf-link ([boxes (listof (list/c real? real? real? real?))] [target (or/c place/c (list/c 'address string?) 'other)])]
   [struct pdf-heading ([level exact-positive-integer?] [title string?] [page count/c] [top (or/c #f real?)])]
   ;; sizes: of the pages. asks-not: what the file's author asks readers not to do. It protects nothing: whoever shows the file decides what to make of it.
