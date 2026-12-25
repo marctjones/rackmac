@@ -1,6 +1,6 @@
 # An extension for Org files: design and spike
 
-Status: accepted for a spike, 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32). The steps and how far they are stand in [#1016](https://github.com/marctjones/rackmac/issues/1016).
+Status: the spike was done on 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32; [#1016](https://github.com/marctjones/rackmac/issues/1016)). All five questions were answered yes, with the limits under "What the spike found". Nothing beyond the spike is decided.
 
 ## In short
 
@@ -208,6 +208,71 @@ This is a working rule and not a strict clean room: a language model may have se
 interface. The FSF believes that a program and a plug-in form one combined program when they are linked dynamically, call each other and share data, which is how
 extensions work here. MIT is compatible with the GPL, so this is possible. On that view Rackmac's own files would stay MIT, and the two shipped together would be under GPL terms.
 
+## What the spike found
+
+The code is on the branch [`claude/project-thread-znn4uh`](https://github.com/marctjones/rackmac/tree/claude/project-thread-znn4uh/org-spike), in `org-spike/`, and is not in `develop`.
+It is about 1,360 lines: 969 for the parser, 165 for the four commands and 224 for the extension. Everything ran without a window on the screen, on one Mac.
+
+| Question | Answer |
+|---|---|
+| 1. Does our reading agree with Emacs? | Yes, but the syntax description alone was not enough |
+| 2. Is it fast enough while typing? | Yes for reading. The trial makes all its looks anew after a pause in typing, in the background |
+| 3. Do edits touch only what they should? | Yes |
+| 4. Can an outside extension do it? | Yes, with the additions listed below |
+| 5. Can a code block run safely? | Yes, for blocks of `sh` |
+
+**1. Agreement.** The reference was Emacs 31.1 with Org 9.8.7. All 61 of our files agree on every heading, element and object, and so do 14 real ones, Org's manual among them.
+Of 10,000 fresh random and damaged files, 9,977 agree.
+
+- **The first version, written from the description alone, agreed on 43 of the 61.** The rest came from asking Emacs what it makes of small texts of our own. No code of Org's was read.
+- What still differs was seen only in the random and damaged files. Most often it is a `#+call:` line whose brackets close on the next line, a malformed date, a table's `#+TBLFM` line outside its list item, or a text of nothing but spaces.
+- The list of named characters (`\alpha` and the like) is not in the repository. The full comparison used a list that Emacs wrote on this Mac. Without the list these characters show as they are typed.
+
+**2. Speed.** Milliseconds, on a Mac that was also doing other work. The Markdown column is `rackmac-markdown/tests/bench.rkt`, run right after.
+
+| | Org, with headings | Org, no headings | Markdown |
+|---|---|---|---|
+| Read 150 KB | 12 | 14 | 9 |
+| Read 300 KB | 25 | 26 | 21 |
+| A key at 150 KB, middle of 200 | 0.02 | 0.15 | not measured |
+| A key at 300 KB, middle of 200 | 0.02 | 0.26 | 0.5 (mean) |
+
+- An edit in the first lines under a heading reads that heading's own text again. In a file without headings that is the whole file: 34 ms at 300 KB.
+- After random edits, one after another, in 5,061 files, what was re-read was always the same as a full reading.
+- In the extension, the looks and the outline are made anew after each pause in typing: about 7 to 14 ms at 300 KB, and it grows with the file. A real one should renew only the headings that changed.
+
+**3. Edits.** In 5,061 files, tried at up to 60 headings and 40 cells of each and at every checkbox, the four commands changed only the lines they are about, and reversing the change gave the file back. In Rackmac itself, on
+our 61 files, one Undo and a save gave back the same bytes, with Windows line ends too. Moving a heading matched Emacs in all 56 cases, and ticking a box in 9 of 10. In the tenth Emacs also
+rewrites counts in the text below and inside the ticked item.
+
+**4. As an extension.** It loads as any outside part does and uses nothing of the kernel's. It opens `.org` files, and has the four commands, an outline, links, folding, and a panel with the open tasks of one folder.
+In Rackmac's window without a screen, a fold hid exactly the lines under its heading, moved with it, and was not written to the file.
+
+What was missing, besides the list under "Can an outside extension do it":
+
+- **A place to keep folds.** The trial keeps them as properties of the text. So two views of a file fold together, and after a fold, typing and Undo the file says it is unsaved until it is saved ([#963](https://github.com/marctjones/rackmac/issues/963)).
+- **Putting the caret somewhere.** I found no way, so it does not follow a heading that is moved.
+- **Asking with more than a fixed sentence.** The question before a block runs cannot show the code.
+- **Telling the person why nothing happened.** I found only the Activity Log.
+- **Commands that are not for the person.** Work that ends in the background comes back through a command, and I found no way to keep that one out of the list of commands.
+- **Names that clash.** `require` has no `prefix-in` or `only-in`, so a module that defines a name of `rackmac/text` has to rename it.
+
+**5. Running.** Run asks first, runs the code, and writes the result under the block, in Emacs's form for short results. A changed block asks again. The answer is kept in memory, so it asks again after a restart.
+Three hostile files, with code in blocks, links, macros, dates, formulas, includes and local variables, were opened, searched with Search Open Tabs, listed, folded and saved, and each of their links was looked up. No program ran, nothing
+connected to the address they name, and nothing was handed to the system. A block whose own line has settings that change what runs (`:var`, `:dir`, `:noweb`, `:eval`) is refused. Such settings elsewhere
+in the file are ignored, so a real version has to read them too.
+
+**Sizes, corrected.** Only what the spike touched; the others stand as estimated.
+
+- *Reading the whole syntax:* from L with high risk to S with low risk. What is left is the named characters, inline tasks and the differences above.
+- *Editing structure:* still M, now low risk. Promoting, demoting, lists and table rows remain.
+- *Showing and folding:* still M. The risk is in the missing abilities, not in Org.
+- *Code blocks:* still XL. One language without variables or sessions is S. Finding each language's program and showing the code in the question need additions first.
+
+**Extension or library?** Recommended: a pure extension. Nothing needed the kernel's internals, and the parser is one file that knows nothing of Rackmac, so it can become a library later without being rewritten.
+
+**Not tested:** anything in a real window, Windows and Linux, and files from a person's own Org folder.
+
 ## The spike
 
 It builds one small extension that opens real `.org` files, on its own branch. It is thrown away or rebuilt afterwards, and does not go into `develop`.
@@ -266,7 +331,7 @@ Each stage is useful by itself.
 
 ## Choices that are Marc's
 
-Marc said yes to 1, 2 and 3 on 2026-12-25. 4 went with 3, and 5 waits for question 4 of the spike.
+Marc said yes to 1, 2 and 3 on 2026-12-25. 4 went with 3. For 5 the spike recommends a pure extension. Still open: the ruling on the list of named characters, in 2, and whether to build the first stage.
 
 1. **Does Rackmac get `.org` support at all?** Recommended: yes, as an extension, with PRODUCT.md changed to say that Rackmac's own notes are never `.org` files.
 2. **MIT from the public documents, or a separate GPL extension?** Recommended: MIT, with the rules above, a ruling on the list of named characters,
