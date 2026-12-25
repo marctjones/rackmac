@@ -17,6 +17,7 @@
 (define most-letters 10000000)              ; of all the texts that are shown, one that shows twice twice; a paragraph counts as fifty
 (define most-cells 200000)
 (define max-columns 200)
+(define max-rows 1000)
 (define max-depth 20)                       ; of groups in groups
 (define-values (slide-type number-type mask-type joining-type) (values 5 2043 3006 3009))      ; joining: a line between two things
 (define-values (number-place title-place body-place object-place) (values 1 2 3 4))         ; kinds of a placeholder
@@ -121,6 +122,7 @@
     (define about (drawn-about k n))
     (define d (struct-copy drawn about [x (+ dx (drawn-x about))] [y (+ dy (drawn-y about))]))
     (set-reading-frames! r (sub1 (reading-frames r)))
+    (when own? (for ([words (in-list (names-of k n))]) (lose! 'caption (format "The title or caption \u201C~a\u201D is not shown." (if (> (string-length words) 200) (string-append (substring words 0 200) "\u2026") words)))))
     (cond
       [(negative? (reading-frames r)) (lose! 'size "There is too much on this slide to be shown whole.") '()]
       [(eqv? type placeholder-type)
@@ -196,9 +198,9 @@
   (define (read-table n d)
     (define s (table->sheet k n (table-name k n) (reading-customs r) (reading-cells r) '()))
     (define columns (min max-columns (sheet-columns s)))
-    (define rows (if (zero? columns) 0 (sheet-rows s)))
+    (define rows (min max-rows (if (zero? columns) 0 (sheet-rows s))))
     (define size (table-letter-size k n))
-    (when (> (sheet-columns s) columns) (lose! 'size "A table is too large to be shown whole."))
+    (when (or (> (sheet-columns s) columns) (> (sheet-rows s) (max 1 rows))) (lose! 'size "A table is too large to be shown whole."))
     (for ([note (in-list (sheet-notes s))]) (lose! 'table (string-replace note "Numbers" "Keynote")))
     (lose! 'table-lines "The lines of a table are shown thin and grey.")
     (cond

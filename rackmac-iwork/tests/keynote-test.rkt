@@ -121,6 +121,23 @@
   (check-equal? (map (lambda (r) (map (lambda (c) (string-join (map (lambda (b) (string-append* (map run-text (text-block-content b)))) (cell-children c)) "/")) (row-cells r))) (table-rows its)) '(("Item" "") ("" "12.5")))
   (check-equal? (remove-duplicates (lost v 1)) '(mask film table-lines object)))
 
+(test-case "cells that are one, over a whole row too, and a caption"
+  (define node '((1 67) (40 ((3 ((1 0) (2 1))) (4 ((1 0) (2 1)))))))
+  (define formula `((1 ((1 ,node)))))
+  (define merged `(47 ((2 ((3 ((2 ,formula))))))))
+  (define v
+    (read-keynote
+     (keynote-file `((#f (42 ,@(ref 500 10))) (#f (42 ,@(ref 20))))
+                   `(,@(table 500 "Costs" 3 2 `((0 (0 . ,(cell 3 3 1))) (2 (1 . ,(cell 3 3 1)))) #:lists '((4 ((1 1) (3 "Item")))) #:more (list merged))
+                     (10 3005 ((1 ((1 ,(geometry 0.0 0.0 10.0 10.0)) (10 ((1 12))) (11 ((1 13))) (12 #t))) (11 ((1 5)))))
+                     (12 633 ((1 ((4 ((1 14))))))) (13 633 ((1 ((4 ((1 15))))))) ,(text 14 "Hidden title") ,(text 15 "Our cat")
+                     (20 2011 ,(text-shape (geometry 0.0 0.0 10.0 10.0) 15)))
+                   #:data (list (list 5 "cat.png" png)))))
+  (define its (first (flow-doc-blocks (frame-content (first (slide-frames (first (deck-slides (slides-view-deck v)))))))))
+  (check-equal? (map (lambda (r) (map (lambda (c) (list (cell-colspan c) (cell-rowspan c))) (row-cells r))) (table-rows its)) '(((2 2)) () ((1 1) (1 1))))
+  (check-equal? (map flow-loss-detail (filter (lambda (l) (eq? 'caption (flow-loss-what l))) (slides-view-losses v))) '("The title or caption \u201COur cat\u201D is not shown."))
+  (check-equal? (length (deck-slides (slides-view-deck v))) 2))
+
 (test-case "a picture that is only in Keynote gives its colour"
   (define v (read-keynote (keynote-file '((#f (1 ((1 40))))) `((40 9 ,(plain-style (color 0.0 1.0 0.0)))) #:data (list (list 5 "" #"")))))
   (check-equal? (hash-ref (slide-attrs (first (deck-slides (slides-view-deck v)))) 'background) "#00ff00")
