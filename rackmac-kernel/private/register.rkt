@@ -5,11 +5,15 @@
          racket/match
          "ambient.rkt" "errors.rkt" "grant.rkt" "scope.rkt" "registry.rkt" "invoker.rkt" "service.rkt")
 (provide (for-syntax site-of) registered-value
-         register! register!* unregister! define-registry-kind make-registry-kind own-name? entry-wraps wrapped-value
+         register! register!* unregister! (struct-out left-out) define-registry-kind make-registry-kind own-name? entry-wraps wrapped-value
          add-owner! unload-owner! loaded-owners owner-entries may-manage?)
 
 ;; ---- registering ----------------------------------------------------------------------------------
 
+;; The detail of the report about an entry that the registry does not have, since the name is that of the entry `for`.
+(struct left-out (entry for) #:transparent)
+
+;; Gives the id of the entry, or #f when it was left out (who-has-it).
 (define (register!* kind key value #:scope [scope everywhere] #:doc [doc #f] #:site [site #f])
   (unless (symbol? kind) (raise-argument-error 'register! "symbol?" kind))
   (unless (scope? scope) (raise-argument-error 'register! "scope?" scope))
@@ -32,14 +36,21 @@
        (unless (newest-entry r 'kind kind) (raise-unknown "register!: there is no kind of entry named ~a" kind))
        (define e (entry #f kind key ready scope owner site doc))
        (check-access r spec e)
-       (define prepare (registry-kind-prepare spec))
-       (define stored (if prepare (prepare r e) ready))
-       (define gone (squatters r spec e))
-       (define-values (new id) (registry-add (if (null? gone) r (registry-remove r gone)) kind key stored scope owner site doc))
-       (values new (cons id gone)))))
-  (for ([e (in-list (cdr added))])
+       (define first-one (who-has-it r spec e))
+       (cond
+         [first-one (values r (list #f (left-out e first-one)))]
+         [else
+          (define prepare (registry-kind-prepare spec))
+          (define stored (if prepare (prepare r e) ready))
+          (define gone (squatters r spec e))
+          (define-values (new id) (registry-add (if (null? gone) r (registry-remove r gone)) kind key stored scope owner site doc))
+          (values new (cons id (for/list ([x (in-list gone)]) (left-out x e))))]))))
+  (for ([l (in-list (cdr added))])
+    (define e (left-out-entry l))
     (report! (report 'refused (entry-owner e) key
-                     (format "its ~a ~a was removed: the name is ~a's, and it was not given that name to replace" kind key (owner-id owner)) e)))
+                     (format "its ~a ~a was ~a: the name is ~a's, and it was not given that name to replace"
+                             kind key (if (car added) "removed" "left out") (owner-id (entry-owner (left-out-for l))))
+                     l)))
   (car added))
 
 ;; ---- names that are someone's ---------------------------------------------------------------------
@@ -61,8 +72,13 @@
       ['anyone (void)]
       ['kernel (raise-refused "~a may not ~a: only the kernel does" (owner-id o) doing)]
       [needed (need! o needed doing)])
-    (when (and (names-taken? spec) (pair? (others-of r e)))
+    (when (and (names-taken? spec) (eq? (registry-kind-taken spec) 'refuse) (pair? (others-of r e)))
       (need! o (name-request 'replace kind key) (format "take the name of the ~a ~a from ~a" kind key (owner-id (entry-owner (car (others-of r e)))))))))
+
+;; For a kind that says so a part goes on without the name (#996): the entry that has it, or #f when this one may be registered.
+(define (who-has-it r spec e)
+  (define others (if (and (names-taken? spec) (held? (entry-owner e))) (others-of r e) '()))
+  (and (pair? others) (not (holds? (entry-owner e) (name-request 'replace (entry-kind e) (entry-key e)))) (car others)))
 
 ;; The kernel is refused nothing, so when it registers a name that a part had first, the part's entry goes.
 (define (squatters r spec e)
@@ -110,20 +126,20 @@
 ;; ---- kinds ----------------------------------------------------------------------------------------
 
 (define (make-registry-kind name #:key key/c #:value value/c #:combine [combine 'resolve] #:doc doc
-                            #:role [role 'callback] #:prepare [prepare #f] #:access [access 'anyone] #:shared? [shared? #f])
-  (registry-kind name key/c value/c combine doc role prepare access shared?))
+                            #:role [role 'callback] #:prepare [prepare #f] #:access [access 'anyone] #:shared? [shared? #f] #:taken [taken 'refuse])
+  (registry-kind name key/c value/c combine doc role prepare access shared? taken))
 
 (define-syntax (define-registry-kind stx)
   (syntax-parse stx
     [(_ name:id (~alt (~once (~seq #:key key:expr)) (~once (~seq #:value value:expr)) (~once (~seq #:doc doc:expr))
                       (~optional (~seq #:combine combine:expr)) (~optional (~seq #:role role:expr))
                       (~optional (~seq #:prepare prepare:expr)) (~optional (~seq #:access access:expr))
-                      (~optional (~seq #:shared? shared?:expr))) ...)
+                      (~optional (~seq #:shared? shared?:expr)) (~optional (~seq #:taken taken:expr))) ...)
      #:with kind-id (format-id #'name "~a-kind" #'name #:source #'name)
      #`(define kind-id
          (let ([k (make-registry-kind 'name #:key key #:value value #:combine (~? combine 'resolve) #:doc doc
                                       #:role (~? role 'callback) #:prepare (~? prepare #f)
-                                      #:access (~? access 'anyone) #:shared? (~? shared? #f))])
+                                      #:access (~? access 'anyone) #:shared? (~? shared? #f) #:taken (~? taken 'refuse))])
            (register!* 'kind 'name k #:doc doc #:site #,(site-of stx))
            k))]))
 

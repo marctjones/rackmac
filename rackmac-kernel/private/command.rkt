@@ -51,6 +51,7 @@
 (define-registry-kind key-binding
   #:key key-chord? #:value invocation-template?
   #:access (lambda (r e) (access-to-run r (list (invocation-template-command (entry-value e))) (entry-owner e)))
+  #:taken 'leave-out   ; the command is there without its key
   #:doc "What a key does, in a scope.")
 
 ;; What a part has to have been given to register something that runs these commands with a person's power, such as a key or an

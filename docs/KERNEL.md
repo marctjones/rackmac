@@ -825,7 +825,7 @@ kernel makes of a request that the manifest asks for *and* the approval of that 
 
 | To do this | A part needs |
 |---|---|
-| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))` |
+| Register a name that someone else registered first, in any scope (#936) | `(replace (<kind> <name>))`. Without it a key is left out and the person told, and the part goes on (#996); anything else is refused |
 | Go round another's entry, or hear another's hook (#937) | `(wrap (<kind> <name>))` |
 | Run another's command, name it in a key binding, a row of keys, a key preset, a menu item or a toolbar button, or read another's setting (#937) | `(call (<kind> <name>))`, unless the command is declared `#:open?` |
 | Give another's setting a value | `(replace (setting <name>))`; the kernel's and the choice of services never |
