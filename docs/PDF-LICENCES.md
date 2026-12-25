@@ -50,15 +50,12 @@ of Mozilla's decoder:
 The folder has the notice only. The text of the MPL 1.1 is not in it, and the notice points to <http://www.mozilla.org/MPL/>. What the MPL asks of whoever ships a compiled program, among it where the source can be had, is in
 that text and was not read for these notes.
 
-**Is that code in the program?** Probably not, and this is a sign and no proof. Read out of the macOS file `libSkiaSharp.dylib` (it names itself Skia m119):
+**Is that code in the program?** Excise looked (2026-12-25) and says no, on all three systems:
 
-- It has the messages and class names of **Wuffs**, another GIF decoder, such as `#gif: bad palette` and `wuffs_base__image_decoder`.
-- It has none of `SkGif`, `Netscape` or `mozilla`.
-
-**Open questions:**
-
-4. Can SkiaSharp's makers, or the build files of its version 3.119.4, confirm that Mozilla's GIF code is not compiled in? If it is, the MPL's terms for compiled programs apply.
-5. **Wuffs has no notice in Excise's folder**, though it is in the file. Rackmac's own notices name it for Rally's Skia, with its text. Excise should add it.
+- **Read by Excise:** `build.cake` of SkiaSharp at its tag v3.119.4, and `BUILD.gn`, `skia.gni` and `DEPS` of Skia at the commit it names (mono/skia 7dbfc07dd331). Wuffs is on by default, and no other GIF decoder is named.
+- **Seen by Excise in the libraries:** the symbols of the Windows and Linux files, for x64 and ARM, show Wuffs.
+- **Seen here in the macOS file**, which has no symbols: `#gif: bad palette` and `wuffs_base__image_decoder`, and none of `SkGif`, `Netscape` or `mozilla`. This is the weakest of the checks.
+- **Inferred, not proven:** that Microsoft built its packages from that tag with those files, and that the section is left over from an older or fuller build of Skia.
 
 ## 3. Found in the same file, and not asked before
 
@@ -68,7 +65,8 @@ Two more sections of that list say something of whoever ships it.
 
 > Some of this code is DUAL-LICENSED. If you use MHD without HTTPS/SSL support, you are free to choose between the LGPL and the eCos License […]. If you compile MHD with HTTPS support, you must obey the terms of the GNU LGPL.
 
-The macOS file has neither `microhttpd` nor `MHD_` in it, so it is probably not compiled in. Again a sign and no proof, and the files for Windows and Linux were not looked at.
+Excise's answer is the same: it is not compiled in. In Skia's build files it is only for the tool `skiaserve`, inside `if skia_enable_tools`, which SkiaSharp's build sets to false. The symbols for Windows and Linux show nothing
+of it, and the macOS file has neither `microhttpd` nor `MHD_` in it. What was inferred for the GIF code is inferred here too.
 
 **FreeType**, the FreeType License or the GPL 2, to choose from:
 
@@ -80,12 +78,13 @@ The macOS file has no `FreeType` in it and uses the system's CoreText. On Linux,
 
 **Open question:**
 
-6. For the libraries in the list that are not in the file, is it right to pass the list on as it is, as Excise does, or better to say beside it which of them are there?
+4. For the parts in the list that are not in the program, is it right to pass the list on as it is, as Excise does, or better to say beside it which of them are not there?
+
+**Missing in the trial, and added by Excise for 3.30.0:** the notices of Wuffs (Apache-2.0, copyright 2017 The Wuffs Authors), Vulkan Memory Allocator (MIT; Linux and Windows), D3D12 Memory Allocator (MIT; Windows) and
+SPIRV-Cross (Apache-2.0; Windows). So the trial's folder is not the one to ship.
 
 ## 4. What Rackmac does about it
 
 - The whole licence folder of the program goes into the application unchanged, as `licenses/excise-pages`. The package cannot be made with the program and without that folder (`tools/package/pdf-program.rkt`).
 - `THIRD-PARTY-NOTICES.md` gets a section for the program when it first ships: Excise under MIT, and what it includes by name, with JJ2000's limit in its own words, the credit to the Independent JPEG Group that
   LibJpeg.NET's text gives, and the credit to FreeType.
-
-To ask of Excise: the notice of Wuffs, and the answer to question 4.
