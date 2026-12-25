@@ -47,7 +47,7 @@
 (define several? (for-documents (lambda (document) (> (length (sections-in document)) 1))))
 (define (sections ctx)
   (define all (sections-in (context-value ctx)))
-  (when (null? all) (error "The pages of this document can only be changed in Word."))
+  (when (null? all) (error "The pages of this document cannot be changed here."))
   all)
 (define (number-at ctx place) (min (section-at (context-value ctx) place) (sub1 (length (sections ctx)))))
 (define (number-here ctx) (number-at ctx (first (context-selection ctx))))
