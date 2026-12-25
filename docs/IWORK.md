@@ -1,6 +1,6 @@
 # Files of Numbers, Pages and Keynote
 
-Rackmac opens files of Apple's Numbers (`.numbers`, #607) to read. Pages (#605) and Keynote (#606) are to come.
+Rackmac opens files of Apple's Numbers (`.numbers`, #607) and Pages (`.pages`, #605) to read. Keynote (#606) is to come.
 Apple publishes no description of these files. What is here was found out from the files and from the programs themselves, and a new version of them may change it.
 
 A file with a password, from iWork '09 or before, of another of the three programs, or that is damaged says so. A file that is a folder, as the programs can also save it, is not
@@ -16,6 +16,15 @@ The table's notes say what is not shown: the formulas themselves (their cells sh
 sheets without a table. The words of text boxes beside a table are among the notes. **Not shown and not said:** the lines of cells, the colours of alternating rows, categories, stars and sliders
 (their numbers are there), and the conditions of a person's own format.
 
+## Pages: what a person sees
+
+A Pages document looks as a Word document does here: fonts, sizes, colours, headings with their outline, lists with their numbers and bullets, links, line and page breaks, tables, pictures, footnotes, comments with
+their answers, tracked changes and a table of contents. It cannot be changed, and Rackmac never writes to it. **There is no editable copy yet.**
+
+Rackmac shows no pages. What stands at a place of its own on a page, such as a text box, a picture or a table, comes **after the text**, page by page and from the top to the bottom; a page layout, which has no text that runs
+through it, is only that. Charts, films and equations show as `[Chart]`, `[Embedded object]` and the like. **Not shown and not said:** headers and footers, what a section has on every page, lines and shapes without words that stand on a page,
+columns, tab stops, the cropping of pictures, and looks inside a cell of a table.
+
 ## How it works
 
 `rackmac-iwork/` reads the file with no other program.
@@ -26,7 +35,11 @@ sheets without a table. The words of text boxes beside a table are among the not
 | `main.rkt` | The package, its packed parts, and the objects in them by their numbers; what cannot be opened, in words |
 | `looks.rkt` | Styles that take after others, colours, and number formats as Excel's codes |
 | `words.rkt` | The words of a text without their looks |
-| `numbers.rkt` | Tables, straight into the sheets of `rackmac-sheets` |
+| `storage.rkt` | A text as paragraphs, and these as pieces of one look, with links, changes, comments and what is attached; the labels of lists |
+| `drawn.rkt` | Where pictures, shapes and the like stand, and the bytes of pictures |
+| `tables.rkt` | A table of any of the three programs as a sheet of `rackmac-sheets` |
+| `numbers.rkt` | The tables of a Numbers file |
+| `pages.rkt` | A Pages document as a text with the settings of a Word document (`rackmac-docx/text.rkt`), written with `rackmac-docx/text-builder.rkt`, as `rackmac-odf` does |
 | `dump.rkt` | For programmers: `racket rackmac-iwork/dump.rkt FILE [OBJECT]` prints what is in a file |
 
 A file is a zip package. Its parts `Index/*.iwa` are packed with Snappy, in pieces, without the checksums that Snappy's own files have. Unpacked, each is a row of objects: a number, a
@@ -37,10 +50,14 @@ A table (type 6001) keeps its cells in tiles of 256 rows. A row is a run of byte
 kind, bits 8 to 11 say what follows, in the order of the bits: a number in sixteen bytes (a decimal of IEEE 754), one in eight, seconds since 2001, then numbers of four bytes for the entries of the table's lists: text, rich text,
 styles, the formula, formats, a comment.
 
+A text (type 2001) has its letters in one row, counted as in UTF-16, and lists that say from which letter on a paragraph's style, a list's style, a level, letters' style, a link, a change or a comment holds.
+In the lists for paragraphs, an entry without an object goes on as the one before. A paragraph ends with a line feed, a page with U+0005, a section with U+0004. How far a list's text is from its label is said in the size of its letters.
+
 It comes in through `rackmac/to-read` ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md), section 3), as `.ods` does.
 
 ## What was checked
 
 `rackmac-iwork/tests/`, and one case in `rackmac-shell/tests/to-read-test.rkt`. The files of the tests are made there, by hand: nothing of Apple's is in the repository. Beside
-that, all 40 templates that come with Numbers 14.4 were read once, where they are installed, without opening the program: 162 tables, with their values, formats and merged cells, none refused, the slowest in 40 ms. **No file that
-a person made in Numbers was tried**, nor one of another version.
+that, the templates that come with version 14.4 were read once, where they are installed, without opening the programs. None was refused. **Numbers:** 40 files with 162 tables, with their values, formats and merged cells, the slowest in 40 ms.
+**Pages:** 294 files, the slowest in 30 ms; a few were looked through, words and settings. None of them has a footnote, a comment, a tracked change or a link: these are only in the files made by hand, from the definitions in the program.
+**No file that a person made was tried**, nor one of another version.

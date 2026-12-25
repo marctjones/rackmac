@@ -5,7 +5,7 @@
 ;; A paragraph's attrs: 'align ('left 'center 'right 'justify), 'margin and 'indent (of the first line, from the margin) in points, 'line, 'before and
 ;; 'after, each (cons 'points n) or (cons 'part n) of a line's height, 'bullet (vector text font colour part-of-the-text's-size) or #f, 'size of the
 ;; text it would have, 'rtl?. A piece's marks: 'size 'font 'color 'bold 'italic 'underline 'strike 'script ('up or 'down) 'highlight 'link.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-docx/drawing-colors.rkt" (only-in "body.rkt" body-pieces))
 (provide
  (contract-out
   ;; What the text of a place looks like, level by level. Laid over it are list styles (an lstStyle, or a master's titleStyle), the nearest last.
@@ -16,6 +16,11 @@
   [looks-with (-> looks? hash? looks?)]
   ;; The blocks of a txBody. next!: gives a number for a block. links: id -> (cons type target). slide-number: for a field, or #f.
   [body-blocks (-> (or/c #f x?) looks? palette? (-> exact-nonnegative-integer?) hash? (or/c #f exact-integer?) (listof block?))]
+  ;; How the letters of a txBody look, paragraph by paragraph, by their places in body-words. margin, indent: in points. bullet: #f, 'bullet or 'number. stretches:
+  ;; (list from to marks) of the text in it; end: the marks of what is typed at its end.
+  [struct paragraph-look ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [align symbol?] [bullet (or/c #f 'bullet 'number)] [level (integer-in 0 8)]
+                          [margin real?] [indent real?] [stretches (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? hash?))] [end hash?])]
+  [body-looks (-> (or/c #f x?) looks? palette? (listof paragraph-look?))]
   [font-named (-> (or/c #f string?) theme? (or/c #f string?))]
   ;; For other readers of slides: number n in one of PowerPoint's ways, such as "arabicPeriod"; and a bullet as this computer can show it, with its font.
   [numbered (-> string? exact-integer? string?)]
@@ -120,7 +125,7 @@
   (define counts (make-vector 9 #f))      ; for each level: (cons how number) of the last numbered paragraph
   (for/list ([e (in-list (named body "p"))])
     (define said (first-named e "pPr"))
-    (define level (let ([n (number-in said 'lvl)]) (if (and (exact-nonnegative-integer? n) (< n 9)) n 0)))
+    (define level (level-of said))
     (define its (list-ref (looks-levels l) level))
     (define look (if said (paragraph-over (car its) said p) (car its)))
     (define content (normalize-inlines (append-map (lambda (k) (pieces k (cdr its) p links slide-number)) (x-elements e))))
@@ -149,6 +154,25 @@
                                  (vector text (or font (and (pair? kind) (hash-ref first-look 'font #f))) (or (hash-ref look 'bullet-color #f) (hash-ref first-look 'color))
                                          (or (hash-ref look 'bullet-size #f) 1.0)))))
           'body content)))
+
+(struct paragraph-look (from to align bullet level margin indent stretches end) #:transparent)
+(define (body-looks body l p)
+  (for/fold ([all '()] [start 0] #:result (reverse all)) ([its (in-list (body-pieces body))])
+    (define said (first-named (car its) "pPr"))
+    (define level (level-of said))
+    (define base (list-ref (looks-levels l) level))
+    (define look (if said (paragraph-over (car base) said p) (car base)))
+    (define-values (stretches end)
+      (for/fold ([found '()] [at start]) ([k (in-list (cdr its))])
+        (define to (+ at (second k)))
+        (values (if (and (memq (third k) '(text field)) (< at to)) (cons (list at to (marks-of (piece-over (cdr base) (first-named (first k) "rPr") p) p #f)) found) found) to)))
+    (define kind (hash-ref look 'bullet-text #f))
+    (values (cons (paragraph-look start end (hash-ref look 'align) (cond [(not kind) #f] [(pair? kind) 'number] [else 'bullet]) level
+                                  (hash-ref look 'margin) (hash-ref look 'indent) (reverse stretches)
+                                  (marks-of (piece-over (cdr base) (first-named (car its) "endParaRPr") p) p #f))
+                  all)
+            (add1 end))))
+(define (level-of said) (let ([n (number-in said 'lvl)]) (if (and (exact-nonnegative-integer? n) (< n 9)) n 0)))
 
 (define (pieces e base p links slide-number)
   (define (own-text) (plain (string-append* (map x-text (named e "t")))))

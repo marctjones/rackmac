@@ -4,21 +4,43 @@
 ;;   (register! 'status-segment 'words (status-segment (lambda (ctx) "12 words") 'count-words 30) #:scope (in-kind 'markdown))
 ;;
 ;; text is asked, with the context of the front view, after each change: a string, or #f to show nothing. It runs under the
-;; kernel's limits for a callback, and one that fails is reported and left out. command: what a click runs, or #f. How the
-;; segments are drawn is the service 'status.
-(require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action computed signal-map signal-peek signal-ref signal-view text toolbar)
+;; kernel's limits for a callback, and one that fails is reported and left out. command: what a click runs, or #f. In what
+;; order they stand is said by the service 'status, a part (rackmac-parts/menus), which is given their names.
+(require racket/contract/base racket/list racket/string racket/treelist
+         (only-in "../rally/main.rkt" action call-after call-soon computed signal signal-map signal-observe! signal-peek signal-ref signal-set! signal-view text toolbar)
          (only-in "../rally/editor.rkt" rope-line->offset rope-offset->line sel-range-head selection-main)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text [document? text?])
-         (only-in "entries.rkt" status-segment status-segment? status-segment-text status-segment-command status-segment-order)
-         "document-pane.rkt" "keys.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "entries.rkt" offered-segment offered-segment? offered-segment-name
+                  status-segment status-segment? status-segment-text status-segment-command status-segment-order)
+         "document-pane.rkt" "keys.rkt" (only-in "panel.rkt" panel-in-front?) "registry-changes.rkt" "workspace.rkt")
 
-;; What a segment says now: what the service draws.
+;; What a segment says now. command: what a click runs, or #f.
 (struct shown-segment (name text command) #:transparent)
-(provide
- (contract-out
-  [struct shown-segment ([name symbol?] [text string?] [command (or/c #f symbol?)])]
-  [status-view (-> any/c)]))
+(provide show-activity
+         (contract-out [status-view (-> any/c)]))
+
+;; ---- messages ---------------------------------------------------------------------------------------
+
+;; The newest message stands in the line for a while; the Activity Log keeps them all.
+(define message-shown (signal #f #:equal? eq?))
+(define (stays-for m) (if (eq? (message-level m) 'info) 8000 30000))   ; ms
+(define stop-waiting void)
+(define (show-message! m)
+  (stop-waiting)
+  (set! stop-waiting (if m (call-after (stays-for m) (lambda () (void (signal-set! message-shown #f)))) void))
+  (void (signal-set! message-shown m)))
+(void (signal-observe! (signal-map (lambda (w) (let ([all (workspace-messages w)]) (and (not (treelist-empty? all)) (treelist-last all))))
+                                   workspace-signal #:equal? eq?)
+                       show-message!))
+;; On one line, as the status line has only that.
+(define (message-words m) (if m (string-join (string-split (message-text m))) ""))
+
+(define-command (show-activity)
+  #:title "Show &Activity Log" #:help "Shows what Rackmac and its parts told you since the start." #:repeatable? #f
+  (unless (panel-in-front? (shown-layout (context-workspace ctx)) 'activity)
+    (call-soon (lambda () (run-from-window! (active-view (signal-peek workspace-signal)) 'show-panel 'activity)))))
+
+;; ---- the segments -----------------------------------------------------------------------------------
 
 ;; A click runs the command with the person's power, so a part has its own there, or one that it was given to call.
 (define (access r e)
@@ -39,36 +61,50 @@
               #:when says)
     (shown-segment (entry-key e) says (status-segment-command segment))))
 
-(define (default-status shown)
-  (for/list ([s (in-list shown)])
-    (define command (shown-segment-command s))
-    (if command
-        (action (shown-segment-name s) (shown-segment-text s)
-                #:run (lambda ()
-                        (define view (active-view (signal-peek workspace-signal)))
-                        (when view (run! view command #:source 'menu))))
-        (text (shown-segment-text s)))))
+(define (names offers) (map offered-segment-name offers))
+(define ((arranges? offers) v)
+  (and (list? v) (memq 'message v) (not (check-duplicates v eq?)) (andmap (lambda (name) (memq name (names offers))) v) #t))
+(define slot-doc "Arranges the status line.")
+(void
+ (register! 'service-slot 'status
+            (make-service-slot 'status (->i ([offers (listof offered-segment?)])
+                                            [result (offers) (flat-named-contract 'names-of-what-was-offered-with-message (arranges? offers))])
+                               names #:deadline 100 #:doc slot-doc)
+            #:doc slot-doc)
+ (register! 'setting 'services.status
+            (make-setting-spec 'services.status symbol? 'default #:doc "Which provider the service status uses.")))
 
-(register! 'service-slot 'status
-           (make-service-slot 'status (-> (listof shown-segment?) list?) default-status #:doc "Draws the status line.")
-           #:doc "Draws the status line.")
-(register! 'setting 'services.status
-           (make-setting-spec 'services.status symbol? 'default #:doc "Which provider the service status uses."))
-
-;; The status line as an element of the window.
+;; The status line as an element of the window. Typing changes what a segment says, and neither asks the service nor makes the line again: that
+;; is done when there are other segments, or another says how they stand.
 (define (status-view)
   (define changes (registry-signal))
   (define shown
     (computed (lambda ()
                 (signal-ref changes)
-                ;; read for the hint of a row of keys, which a segment shows
+                ;; read for the hint of a row of keys, which a segment shows, and for the message
                 (pending-hint)
+                (signal-ref message-shown)
                 (segments (signal-ref workspace-signal)))
               #:equal? equal?))
-  (signal-view shown
+  ;; the words of a button are its title, which does not change while it is there
+  (define what
+    (signal-map (lambda (now) (for/list ([s (in-list now)]) (if (shown-segment-command s) s (struct-copy shown-segment s [text ""])))) shown))
+  (define provider (following (lambda (chain) (provider-of 'status chain)) active-view))
+  (define (drawn s)
+    (define name (shown-segment-name s))
+    (define command (shown-segment-command s))
+    (define words
+      (signal-map (lambda (now) (let ([s (findf (lambda (s) (eq? (shown-segment-name s) name)) now)]) (if s (shown-segment-text s) ""))) shown))
+    (cond [(eq? name 'message) (text words #:grow 1 #:live 'polite #:tooltip (signal-map (lambda (s) (and (non-empty-string? s) s)) words))]
+          [command (action name (shown-segment-text s)
+                           #:run (lambda () (run-from-window! (active-view (signal-peek workspace-signal)) command #:source 'menu)))]
+          [else (text words)]))
+  (signal-view (computed (lambda () (list (signal-ref what) (signal-ref provider))) #:equal? equal?)
                (lambda (now)
-                 (define draw (service-ref 'status (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
-                 (toolbar (draw now) #:name "Status" #:style-class 'status))))
+                 (define arrange (service-ref 'status (context-scope (make-context (signal-peek workspace-signal) #:source 'menu))))
+                 (define order (arrange (for/list ([s (in-list (first now))]) (offered-segment (shown-segment-name s) (and (shown-segment-command s) #t)))))
+                 (toolbar (for/list ([name (in-list order)]) (drawn (findf (lambda (s) (eq? (shown-segment-name s) name)) (first now))))
+                          #:name "Status" #:style-class 'status))))
 
 ;; ---- the shell's own segments -----------------------------------------------------------------------
 
@@ -98,6 +134,10 @@
                          "Markdown")]
          [else (symbol->string (document-record-kind record))])))
 
+;; Always there, so that what stands after it stays where it is.
+(register! 'status-segment 'message (status-segment (lambda (_) (message-words (signal-peek message-shown))) #f -20))
+(register! 'status-segment 'message-details
+           (status-segment (lambda (_) (let ([m (signal-peek message-shown)]) (and m (not (eq? (message-level m) 'info)) "Details"))) 'show-activity -10))
 (register! 'status-segment 'keys (status-segment (lambda (_) (pending-hint)) #f 0))
 (register! 'status-segment 'place (status-segment caret-place #f 10))
 (register! 'status-segment 'kind (status-segment kind-name #f 20))

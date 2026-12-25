@@ -1,21 +1,25 @@
 #lang racket/base
 ;; Changing the slides of a PowerPoint file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
 ;; person types words where they stand on the slide.
-(require racket/contract/base
-         (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-set! text-area) (only-in "../rally/editor.rkt" text-view-selection)
+(require racket/contract/base racket/list
+         (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
          (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
          (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" (only-in "../rackmac-pptx/main.rkt" movable?) "../rackmac-pptx/objects.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
-(provide slide-editor slide-editor-show! slide-editor-range leaving
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
+(provide slide-editor slide-editor-show! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
           [slide-file-with-words (-> presentation? string? (or/c #f list?) string? string? (or/c string? presentation?))]
           ;; Another picture there, from a file's bytes; and a thing in another place or as large as that, both as #:on-box of a slide-view gives them.
           [slide-file-with-picture (-> presentation? any/c bytes? (or/c string? presentation?))]      ; chosen: a slide-selection
+          ;; How the chosen words look: change as look-change/c has it (rackmac-pptx/look.rkt), such as 'bold or (cons 'size 24).
+          [slide-file-with-look (-> presentation? any/c look-change/c (or/c string? presentation?))]
+          [slide-color-type any/c]                              ; an argument's: a colour for text, whose slide-color-code is as '#rrggbb
+          [slide-color-code (-> any/c string?)]
           [slide-thing-moved (-> movable? rect? any/c)]         ; the thing and its new box as one value, which a command can be given
           [slide-file-with-box (-> presentation? string? any/c (or/c string? presentation?))]
           [slide-file-with-moved (-> presentation? string? exact-nonnegative-integer? (or/c string? presentation?))]
@@ -30,7 +34,8 @@
           [slide-file-difference (-> presentation? presentation? any/c)]
           [slide-file-apply (-> any/c presentation? (values presentation? any/c))]))
 ;; (slide-editor large #:words signal #:hint signal #:on-change (lambda (words) any) #:on-leave (lambda () any)) -> an element with a slide-view in it and, once
-;; (slide-editor-show! element place) says where, a box over that shape with the words; with #f it goes. on-selection: other letters are selected, which
+;; (slide-editor-show! element place) says where, a box over that shape with the words; with #f it goes. (slide-editor-relook! element place): the slide was read again, and
+;; the words may look otherwise. on-selection: other letters are selected, which
 ;; (slide-editor-range element) says, a pair of places. on-tab: is given whether Shift is
 ;; held too, and says whether it did something; otherwise Tab leaves the box. on-leave: the box lost the keyboard, or Escape was pressed.
 ;; (leaving element (lambda () any) #:on-enter (lambda () any)) -> an element with that one in it, which says when the keyboard has left it, or has come.
@@ -46,6 +51,10 @@
    (define (present-text m) (present-title m))])
 (define (slide-thing-moved m box) (thing-moved m box))
 (define (slide-file-with-box p slide moved) (or-why (lambda () (with-slide-box p slide (thing-moved-thing moved) (thing-moved-box moved)))))
+(define (slide-file-with-look p chosen change)
+  (define range (slide-selection-range chosen))
+  (define-values (slide place words) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-words chosen)))
+  (if (and slide place words) (or-why (lambda () (with-slide-look p slide place (and range words) range change))) "Choose a shape with words first."))
 (define (slide-file-with-picture p chosen bytes)
   (define-values (slide place shape) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-shape chosen)))
   (cond
@@ -87,6 +96,18 @@
   #:contract offered-layout? #:noun "layout" #:examples (list (offered-layout "ppt/slideLayouts/slideLayout1.xml" "Title Slide"))
   #:candidates (lambda (ctx) (offered-layouts (context-value ctx)))
   #:doc "A layout that a slide of the presentation in front can be made from.")
+
+(struct slide-color (name code) #:transparent
+  #:methods gen:presentable
+  [(define (present-title c) (slide-color-name c))
+   (define (present-text c) (slide-color-name c))])
+(define colors
+  (for/list ([c (in-list '(("Black" "#000000") ("White" "#ffffff") ("Gray" "#7f7f7f") ("Dark Red" "#c00000") ("Red" "#ff0000") ("Orange" "#ffc000") ("Yellow" "#ffff00") ("Light Green" "#92d050")
+                           ("Green" "#00b050") ("Light Blue" "#00b0f0") ("Blue" "#0070c0") ("Dark Blue" "#002060") ("Purple" "#7030a0")))])
+    (slide-color (car c) (cadr c))))
+(define-presentation-type slide-color
+  #:contract slide-color? #:noun "color" #:examples (list (car colors)) #:candidates (lambda (_ctx) colors)
+  #:doc "A color for the words on a slide.")
 
 ;; ---- who has the keyboard ---------------------------------------------------------------------------
 
@@ -138,19 +159,63 @@
 (define (slide-editor large #:words words #:hint [hint "Words on the slide"] #:on-change on-change #:on-selection [on-selection void] #:on-tab [on-tab (lambda (_back?) #f)] #:on-leave on-leave #:grow [grow 1])
   (define shown? (signal #f))
   (define its-font (signal (font #:size 16)))
-  (define field (text-area words #:name hint #:font its-font #:on-change on-change #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
+  ;; how the words look, as the slide was read last; what is typed since moves it along
+  (define looks (signal '()))
+  (define before "")
+  (define (typed s)
+    (signal-set! looks (looks-moved (signal-peek looks) before s))
+    (set! before s)
+    (on-change s))
+  (define field (text-area words #:name hint #:font its-font #:on-change typed #:decorations (signal-map looks->source looks) #:on-selection (lambda (_from _to) (on-selection)) #:keys (hash 'escape on-leave) #:grow 1))
   (define holder (leaving-element field #:visible? shown? #:on-leave on-leave #:on-tab on-tab))
   (define el (stage large holder #:grow grow))
   (hash-set! (element-data el) 'field field)
+  ;; not while the words are others than on the slide that was read
+  (define (relook! frame)
+    (define its (hash-ref (frame-attrs frame) 'words #f))
+    (when (and its (string=? its (signal-peek words)))
+      (set! before its)
+      (signal-set! looks (append-map paragraph-look-stretches (hash-ref (frame-attrs frame) 'looks '())))))
+  (hash-set! (element-data el) 'relook! relook!)
   (hash-set! (element-data el) 'show! (lambda (frame)
                           ;; the slide gets the keyboard back, unless the person has gone elsewhere with it
                           (when (and (not frame) (keyboard-in? holder)) (focus! large))
-                          (when frame (signal-set! its-font (font-of large el frame)))
+                          (when frame
+                            (signal-set! its-font (font-of large el frame))
+                            (relook! frame))
                           (signal-set! shown? (and frame #t))
                           (set-property! el 'where (and frame (frame-box frame)))
-                          (when frame (focus! field))))
+                          (when frame
+                            (focus! field)
+                            ;; not where the caret was when these same words were last open
+                            (let ([end (string-length (signal-peek words))]) (text-view-select! field end end)))))
   el)
-(define (slide-editor-range el) (call-with-values (lambda () (text-view-selection (hash-ref (element-data el) 'field))) cons))
+(define (slide-editor-range el)      ; selected backwards too, from the one that comes first
+  (define-values (a b) (text-view-selection (hash-ref (element-data el) 'field)))
+  (cons (min a b) (max a b)))
+;; The slide was read again: the words may look otherwise now.
+(define (slide-editor-relook! el place)
+  (define large (car (element-children el)))
+  (define frame (shown-slide-shape (property large 'shown) (property large 'index) place))
+  (when frame ((hash-ref (element-data el) 'relook!) frame)))
+(define (looks->source looks)
+  (define usual (if (pair? looks) (hash-ref (third (car looks)) 'size 18.0) 18.0))
+  (define all
+    (for/list ([l (in-list looks)])
+      (define marks (third l))
+      (list (first l) (second l)
+            (text-style #:weight (and (hash-ref marks 'bold #f) 'bold) #:slant (and (hash-ref marks 'italic #f) 'italic) #:underline (and (hash-ref marks 'underline #f) 'line)
+                        #:size (max 1/4 (min 4 (/ (hash-ref marks 'size usual) usual)))))))
+  (lambda (_text from to) (for/list ([l (in-list all)] #:when (< (max from (first l)) (min to (second l)))) (style-range (max from (first l)) (min to (second l)) (third l)))))
+;; Where the two differ is one stretch. What was typed looks like the letter before it.
+(define (looks-moved looks old new)
+  (define-values (n m) (values (string-length old) (string-length new)))
+  (define same (let on ([i 0]) (if (and (< i n) (< i m) (char=? (string-ref old i) (string-ref new i))) (on (add1 i)) i)))
+  (define after (let on ([i 0]) (if (and (< i (- (min n m) same)) (char=? (string-ref old (- n i 1)) (string-ref new (- m i 1)))) (on (add1 i)) i)))
+  (define-values (cut by) (values (- n after) (- m n)))
+  (define (moved at end?) (cond [(or (< at same) (and (= at same) (not end?))) at] [(>= at cut) (+ at by)] [else (if end? (- m after) same)]))
+  (for*/list ([l (in-list looks)] [from (in-value (if (and (= (first l) same) (> same 0) (= cut same)) (+ same by) (moved (first l) #f)))] [to (in-value (moved (second l) #t))] #:when (< from to))
+    (list from to (third l))))
 (define (slide-editor-show! el place)
   (define large (car (element-children el)))
   ((hash-ref (element-data el) 'show!) (and place (shown-slide-shape (property large 'shown) (property large 'index) place))))

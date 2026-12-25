@@ -2,11 +2,10 @@
 ;; OpenDocument texts, .odt, as a text with properties: those that a Word document has (rackmac-docx/text.rkt), so what shows one shows the other. Of what
 ;; is there for writing a Word file, such as word-paragraph, nothing is said. One property is only here:
 ;;   word-label      on the break that ends the first line of a list's item, or of a numbered heading: its number or bullet
-(require racket/contract/base racket/list racket/string "../rackmac-docx/objects.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt"
+(require racket/contract/base racket/list racket/string "../rackmac-docx/objects.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/text-builder.rkt" "../rackmac-docx/xml.rkt"
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide (contract-out [odt->text (-> bytes? (cons/c string? (listof list?)))]))      ; the settings, each (list from to key value); or exn:fail:user
 
-(define most-characters 20000000)
 (define most-picture-bytes (* 256 1024 1024))        ; of all pictures of a file together
 (define largest-picture (* 64 1024 1024))
 (define max-columns 200)
@@ -15,26 +14,6 @@
 (define page-mark (string #\page))
 (define (pixels p) (/ (round (* 400/3 (inexact->exact p))) 100))
 (define (given . pairs) (filter cdr pairs))
-
-;; ---- the text as it is written ----------------------------------------------------------------------
-
-;; Neighbours of one key with equal values become one range. open: key -> (vector from to value), its last range.
-(struct builder (out [at #:mutable] open [settings #:mutable]))
-(define (write-text! b s)
-  (write-string s (builder-out b))
-  (set-builder-at! b (+ (builder-at b) (string-length s)))
-  (when (> (builder-at b) most-characters) (refuse-file "it has more text than Rackmac can show.")))
-(define (put! b from to key value)
-  (when (< from to)
-    (define last-one (hash-ref (builder-open b) key #f))
-    (cond [(and last-one (= (vector-ref last-one 1) from) (equal? (vector-ref last-one 2) value)) (vector-set! last-one 1 to)]
-          [else (when last-one (close-range! b key last-one))
-                (hash-set! (builder-open b) key (vector from to value))])))
-(define (close-range! b key r) (set-builder-settings! b (cons (list (vector-ref r 0) (vector-ref r 1) key (vector-ref r 2)) (builder-settings b))))
-(define (put-all! b from to pairs) (for ([p (in-list pairs)]) (put! b from to (car p) (cdr p))))
-(define (built b)
-  (for ([(key r) (in-hash (builder-open b))]) (close-range! b key r))
-  (cons (string->immutable-string (get-output-string (builder-out b))) (sort (builder-settings b) < #:key car)))
 
 ;; ---- looks ------------------------------------------------------------------------------------------
 
@@ -72,7 +51,7 @@
   (unless body (refuse-file "it has no text."))
   (define-values (st _masters) (read-styles f automatic (element root 'office:font-face-decls)))
   (define own-styles (for/hash ([e (in-list (if automatic (x-elements automatic) '()))] #:when (equal? (x-attr e 'style:family) "paragraph")) (values (x-attr e 'style:name "") #t)))
-  (define b (builder (open-output-string) 0 (make-hash) '()))
+  (define b (make-builder))
 
   ;; ---- styles, each worked out once
 
