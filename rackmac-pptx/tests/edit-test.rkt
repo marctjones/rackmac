@@ -34,6 +34,55 @@
   (define joined (with-text "Bold and thinsecond 9"))
   (check-equal? (runs joined) '((((b) . "Bold") ((i) . " and thin") ((cap) . "second ") (() . "9")))))
 
+;; Four paragraphs, each with a look of its own, in a shape, a table's cell and the notes: which of the looks each has afterwards.
+(define mixed
+  (string-append "<a:bodyPr/>" (string-append* (for/list ([w '("one" "two" "three" "four")] [look '("algn=\"ctr\"" "lvl=\"1\"" "lvl=\"2\"" "algn=\"r\"")]
+                                                         [bullet '("<a:buNone/>" "<a:buChar char=\"*\"/>" "<a:buAutoNum type=\"arabicPeriod\"/>" "")])
+                                                (format "<a:p><a:pPr ~a>~a</a:pPr><a:r><a:t>~a</a:t></a:r></a:p>" look bullet w)))))
+(define mixed-words "one\ntwo\nthree\nfour")
+(define mixed-looks '((((algn . "ctr")) "buNone") (((lvl . "1")) "buChar") (((lvl . "2")) "buAutoNum") (((algn . "r")))))
+(define mixed-slide
+  (presentation-with p (hash (slide-name 3) (string->bytes/utf-8 (sld (shape #:body mixed) (string-append "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"8\" name=\"T\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1270000\" cy=\"1270000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblGrid><a:gridCol w=\"1270000\"/></a:tblGrid><a:tr h=\"1270000\"><a:tc><a:txBody>" mixed "</a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>")))
+                             "ppt/notesSlides/notesSlide1.xml" (string->bytes/utf-8 (sheet "notes" (shape #:ph "type=\"body\" idx=\"1\"" #:body mixed))))))
+(define (looks-after new part change)
+  (define q (saved (change new)))
+  (check-whole q new)
+  (for/list ([e (all-in (tree q part) "p")] #:when (string=? (local-name e) "p"))
+    (define s (first-named e "pPr"))
+    (cons (string-append* (map x-text (all-in e "t")))
+          (index-of mixed-looks (cons (x-attrs s) (map local-name (x-elements s)))))))
+(test-case "every line keeps the look of its paragraph, and a new one looks like the line above it"
+  (for* ([where (list (list (slide-name 3) (lambda (new) (with-slide-words mixed-slide (slide-name 3) '(2) mixed-words new)) take)
+                      (list (slide-name 3) (lambda (new) (with-slide-words mixed-slide (slide-name 3) '(3 2 0 0 1 0) mixed-words new)) (lambda (l n) (take-right l n)))
+                      (list "ppt/notesSlides/notesSlide1.xml" (lambda (new) (with-slide-notes mixed-slide (slide-name 2) mixed-words new)) take))]
+         [c '(("one\ntwo\nnew\nthree\nfour" 0 1 1 2 3)             ; Return at the end of a line
+              ("one\ntwo\n\nthree\nfour" 0 1 1 2 3)
+              ("one more\ntwo\nnew\nthree\nfour" 0 1 1 2 3)         ; and a change above it at the same time
+              ("one\ntwo\nnew\nother\nfour" 0 1 2 2 3)                   ; two in the place of one
+              ("one\nt\nwo\nthree\nfour" 0 1 1 2 3)                 ; split in the middle
+              ("one\ntwo\nth\nree\nfour" 0 1 2 2 3)
+              ("new\none\ntwo\nthree\nfour" 0 0 1 2 3)              ; before the first, and after the last
+              ("one\ntwo\nthree\nfour\nnew" 0 1 2 3 3)
+              ("one\ntwothree\nfour" 0 1 3)                          ; joined with the next
+              ("onetwo\nthree\nfour" 0 2 3)
+              ("one\nthree\nfour" 0 2 3)                             ; a line taken out, two, the first, the last
+              ("one\nfour" 0 3)
+              ("two\nthree\nfour" 1 2 3)
+              ("one\ntwo\nthree" 0 1 2)
+              ("ones\ntwos\nthrees\nfours" 0 1 2 3)                  ; all of them typed in
+              ("one\nthree\nfour\nnew" 0 2 3 3))])
+    (define own (length (cdr c)))
+    (define all (looks-after (car c) (first where) (second where)))
+    (check-equal? ((third where) all own) (map cons (string-split (car c) "\n" #:trim? #f) (cdr c)) (car c))))
+(test-case "a line break stays in its paragraph when another line is changed"
+  (define broken (presentation-with p (hash (slide-name 3) (string->bytes/utf-8 (sld (shape #:ph "idx=\"7\"" #:body "<a:bodyPr/><a:p><a:pPr lvl=\"1\"/><a:r><a:t>a</a:t></a:r><a:br/><a:r><a:t>b</a:t></a:r></a:p><a:p><a:r><a:t>c</a:t></a:r></a:p>"))))))
+  (define (after new) (for/list ([e (all-in (tree (with-slide-words broken (slide-name 3) '(2) "a\nb\nc" new) (slide-name 3)) "p")]) (map local-name (x-elements e))))
+  (check-equal? (after "a\nb\nnew\nc") '(("pPr" "r" "br" "r") ("pPr" "r") ("r")))
+  (check-equal? (after "ax\nb\ncx") '(("pPr" "r" "r" "br" "r") ("r" "r")))
+  (for ([new '("a\nnew\nb\nc" "a\nc" "ab\nc" "\n" "c\nb\na" "a\nb\nc\n\n")])
+    (define q (with-slide-words broken (slide-name 3) '(2) "a\nb\nc" new))
+    (check-equal? (hash-ref (frame-attrs (first (slide-frames (third (deck-slides (deck-of q)))))) 'words) new)))
+
 (test-case "the first line taken out whole leaves the second its look"
   (define q (with-text "second 9"))
   (check-equal? (runs q) '((((cap) . "second ") (() . "9"))))

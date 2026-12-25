@@ -49,20 +49,67 @@
 ;; ---- a change ---------------------------------------------------------------------------------------
 
 (define (body-with-words body wanted)
-  (define old (body-words body))
-  (define new (plain wanted))
-  (define-values (from to words) (difference old new))
-  (if (and (= from to) (string=? words "")) body (spliced body from to words)))
+  (for/fold ([body body]) ([e (in-list (edits (body-words body) (plain wanted)))]) (spliced body (first e) (second e) (third e))))
 
 ;; What an XML file cannot hold, and the sign for what is no text, unless it was there.
 (define (plain s) (regexp-replace* #px"[\u0001-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]" (regexp-replace* #rx"\r\n?" (string-replace s "\u0000" "") "\n") ""))
+
+;; What was done to the words, the last of it first: each (list from to words), what is to be there instead. A line that is still there stays, with its
+;; paragraph. New lines come after the one above them, as with Return at its end, and so look like it; those before the first look like the first.
+(define (edits old new)
+  (define (lines-in s) (if (string=? s "") (vector "") (list->vector (string-split s "\n" #:trim? #f))))
+  (define-values (as bs) (values (lines-in old) (lines-in new)))
+  (define starts (let ([at 0]) (for/vector ([l (in-vector as)]) (begin0 at (set! at (+ at (string-length l) 1))))))
+  (define (start i) (vector-ref starts i))
+  (define (end i) (+ (start i) (string-length (vector-ref as i))))
+  ;; the lines from i to i2 are to be those from j to j2
+  (define (between i i2 j j2)
+    (define lines (for/list ([b (in-vector bs j j2)]) b))
+    (cond
+      [(and (= i i2) (= j j2)) '()]
+      [(= i i2) (list (if (zero? i) (list 0 0 (string-append (string-join lines "\n") "\n")) (list (end (sub1 i)) (end (sub1 i)) (string-append "\n" (string-join lines "\n")))))]
+      [(= j j2) (list (if (< i2 (vector-length as)) (list (start i) (start i2) "") (list (end (sub1 i)) (end (sub1 i2)) "")))]
+      [(= (- i2 i) (- j2 j)) (for/list ([k (in-range i i2)] [l (in-list lines)]) (within (start k) (end k) l))]
+      [else (list (within (start i) (end (sub1 i2)) (string-join lines "\n")))]))
+  (define (within from to words)
+    (define-values (a b its) (difference (substring old from to) words))
+    (list (+ from a) (+ from b) its))
+  (define-values (found _i _j)
+    (for/fold ([found '()] [i 0] [j 0]) ([same (in-list (append (same-lines as bs) (list (cons (vector-length as) (vector-length bs)))))])
+      (values (append (reverse (between i (car same) j (cdr same))) found) (add1 (car same)) (add1 (cdr same)))))
+  (for/list ([e (in-list found)] #:unless (and (= (first e) (second e)) (string=? (third e) ""))) (list (first e) (second e) (string-replace (third e) other ""))))
+
+;; The lines that are in both, in their order: each (cons its-place-in-as its-place-in-bs).
+(define most-compared 1000000)
+(define (same-lines as bs)
+  (define-values (n m) (values (vector-length as) (vector-length bs)))
+  (define (same? i j) (string=? (vector-ref as i) (vector-ref bs j)))
+  (define head (let on ([i 0]) (if (and (< i n) (< i m) (same? i i)) (on (add1 i)) i)))
+  (define tail (let on ([i 0]) (if (and (< i (- (min n m) head)) (same? (- n i 1) (- m i 1))) (on (add1 i)) i)))
+  (define-values (high wide) (values (- n head tail) (- m head tail)))
+  (define middle
+    (if (or (zero? high) (zero? wide) (> (* high wide) most-compared))
+        '()
+        ;; most: how many lines are in both from there on
+        (let ([most (make-vector (* (add1 high) (add1 wide)) 0)])
+          (define (place i j) (+ (* i (add1 wide)) j))
+          (define (at i j) (vector-ref most (place i j)))
+          (define (equal-there? i j) (same? (+ head i) (+ head j)))
+          (for* ([i (in-range (sub1 high) -1 -1)] [j (in-range (sub1 wide) -1 -1)])
+            (vector-set! most (place i j) (if (equal-there? i j) (add1 (at (add1 i) (add1 j))) (max (at (add1 i) j) (at i (add1 j))))))
+          (let on ([i 0] [j 0])
+            (cond [(or (= i high) (= j wide)) '()]
+                  [(equal-there? i j) (cons (cons (+ head i) (+ head j)) (on (add1 i) (add1 j)))]
+                  [(>= (at (add1 i) j) (at i (add1 j))) (on (add1 i) j)]
+                  [else (on i (add1 j))])))))
+  (append (for/list ([i (in-range head)]) (cons i i)) middle (for/list ([i (in-range tail 0 -1)]) (cons (- n i) (- m i)))))
 
 ;; -> from, to, and what is to be there instead: the one stretch in which the two differ.
 (define (difference old new)
   (define-values (n m) (values (string-length old) (string-length new)))
   (define same (let on ([i 0]) (if (and (< i n) (< i m) (char=? (string-ref old i) (string-ref new i))) (on (add1 i)) i)))
   (define after (let on ([i 0]) (if (and (< i (- (min n m) same)) (char=? (string-ref old (- n i 1)) (string-ref new (- m i 1)))) (on (add1 i)) i)))
-  (values same (- n after) (string-replace (substring new same (- m after)) other "")))
+  (values same (- n after) (substring new same (- m after))))
 
 (define (spliced body from to words)
   (define all (map lines-of (named body "p")))
