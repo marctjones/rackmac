@@ -9,7 +9,7 @@
   (define (sized w h across down) (and (positive? w) (positive? h) (cons (/ (* 72.0 w) across) (/ (* 72.0 h) down))))       ; across, down: dots in an inch
   (define usual 96.0)
   (cond
-    [(looks-like-svg? bs) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (let ([d (read-svg bs)]) (sized (drawing-width d) (drawing-height d) usual usual)))]
+    [(looks-like-drawing? bs) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (let ([d (read-drawing bs)]) (sized (drawing-width d) (drawing-height d) usual usual)))]
     [(and (regexp-match? #rx#"^\211PNG" bs) (>= n 24))
      (define dots (regexp-match-positions #rx#"pHYs" bs 0 (min n 4096)))
      (define at (and dots (cdar dots)))

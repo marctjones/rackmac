@@ -6,7 +6,7 @@
 ;; notes are signs in the text too.
 ;;
 ;; Every number is somebody else's. Each page is read once, whatever points at it, and a place outside the file raises exn:fail:user.
-(require racket/contract/base racket/list racket/string "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "doc-parts.rkt" "settings.rkt" "write-docx.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-compound/main.rkt" "../rackmac-compound/numbers.rkt" "doc-drawings.rkt" "doc-parts.rkt" "settings.rkt" "write-docx.rkt")
 (provide (contract-out
           [doc->docx (-> bytes? (or/c bytes? string?))]))      ; a string says for the person why not
 
@@ -48,7 +48,7 @@
   (define letters (read-runs f 12 read-letter-page))
   (define paragraphs (read-runs f 13 read-paragraph-page))
   (define names (list->vector (read-names f 51 #t)))      ; whose changes are tracked
-  (define counts (for/list ([at '(76 80 84 88 92 96)]) (u32 main at)))
+  (define counts (for/list ([at '(76 80 84 88 92 96 100 104)]) (u32 main at)))
   (define all (apply max 0 (map piece-to pieces)))
   (when (> all most-letters) (raise-user-error "This document is too long to be shown here."))
   (define (from-start n) (min all (apply + (take counts n))))
@@ -72,33 +72,51 @@
       (define range (hash-ref ranges (u32 table (+ at 26)) #f))
       (comment (car n) (and range (car range)) (and range (cdr range)) (if (< who (vector-length authors)) (vector-ref authors who) "Unknown")
                (utf-16->string table (+ at 2) (+ at 2 (* 2 (min 9 (u16 table at))))) (and (< i (vector-length dates)) (vector-ref dates i)) (cdr n))))
-  ;; Headers and footers: the lines above notes first, then six of each section, of which these are the ordinary ones.
-  (define (story n)
-    (define places (map car (read-places f 11 0)))
+  ;; Headers and footers: the lines above notes first, then six of each section. One that says nothing is as that of the section before.
+  (define (sections)
+    (define places (list->vector (map car (read-places f 11 0))))
     (define base (from-start 2))
     (define last-one (from-start 3))
-    (cond [(> (length places) (add1 n))
-           (define from (min last-one (+ base (list-ref places n))))
-           (define to (min last-one (+ base (list-ref places (add1 n)))))
-           ;; each ends with a break more than it has
-           (if (< (add1 from) to) (text-blocks f pieces letters paragraphs names from (sub1 to)) '())]
-          [else '()]))
+    (define-values (all _pieces)
+      (for/fold ([all '()] [left pieces]) ([its (in-list (read-sections f (from-start 1)))] [n (in-naturals 1)])
+        (define-values (stories rest-pieces)
+          (for/fold ([stories '()] [left left]) ([kind (in-list '((w:headerReference . "even") (w:headerReference . "default") (w:footerReference . "even") (w:footerReference . "default")
+                                                                  (w:headerReference . "first") (w:footerReference . "first")))]
+                                                 [i (in-naturals (* 6 n))]
+                                                 #:when (< (add1 i) (vector-length places)))
+            (define from (min last-one (+ base (vector-ref places i))))
+            (define to (min last-one (+ base (vector-ref places (add1 i)))))
+            (define here (dropf left (lambda (p) (<= (piece-to p) from))))
+            ;; each ends with a break more than it has
+            (values (if (< (add1 from) to) (cons (story (car kind) (cdr kind) (text-blocks f here letters paragraphs names from (sub1 to))) stories) stories) here)))
+        (values (cons (section (car its) (cdr its) (reverse stories)) all) rest-pieces)))
+    (reverse all))
+  ;; The words in shapes, by the number of the shape: those of the text (which 6) or of headers (which 7). part: of the table.
+  (define (boxes which part all)
+    (define base (from-start which))
+    (define end (from-start (add1 which)))
+    (define said (take-up-to (read-places f part 22) most-notes))
+    (for/fold ([all all] [left pieces] #:result all) ([s (in-list said)] [next (in-list (if (null? said) '() (cdr said)))])
+      (define-values (from to) (values (min end (+ base (car s))) (min end (+ base (car next)))))
+      (define here (dropf left (lambda (p) (<= (piece-to p) from))))
+      (values (if (< (add1 from) to) (hash-set all (u32 table (+ (cdr s) 14)) (text-blocks f here letters paragraphs names from (sub1 to))) all) here)))
   (define foot (notes 1 2 3 2))
   (define end-notes (notes 5 46 47 2))
-  (document-parts (blocks 0) (read-styles f) (read-lists f) (read-overrides f) (read-names f 15 #f)
-                  (map cdr foot) (map cdr end-notes) (map car foot) (map car end-notes) (comments) (story 7) (story 9)))
+  (define (inline r) (let ([place (hash-ref (run-looks r) 'drawing #f)]) (and place (read-inline f place (run-looks r)))))
+  (document-parts (blocks 0) (read-styles f) (read-usual-font f) (read-lists f) (read-overrides f) (read-names f 15 #f)
+                  (map cdr foot) (map cdr end-notes) (map car foot) (map car end-notes) (comments) (sections) (read-even-pages? f) (read-floating f (from-start 2)) (boxes 6 56 (boxes 7 58 (hasheqv))) inline))
 
 ;; Each paragraph from one place in the text to another, as (paragraph runs settings style end), end the letter that ends it.
 (define (text-blocks f pieces letters paragraphs names from to)
   (define done '())
   (define runs '())
-  (define (end! code at-place mark-looks)
+  (define (end! code at at-place mark-looks)
     (define its (paragraph-at paragraphs at-place))
     (define own (read-paragraph-settings (cdr its)))
     (define settings (cond [(hash-ref own 'elsewhere #f) => (lambda (place) (let ([more (from-data f place)]) (for/fold ([h own]) ([(k v) (in-hash (read-paragraph-settings more))]) (hash-set h k v))))] [else own]))
     (define columns (and (hash-ref settings 'row-end #f)
                          (or (table-columns (cdr its)) (cond [(hash-ref own 'elsewhere #f) => (lambda (place) (table-columns (from-data f place)))] [else #f]))))
-    (set! done (cons (paragraph (reverse runs) settings (car its) code mark-looks columns) done))
+    (set! done (cons (paragraph (reverse runs) settings (car its) code at mark-looks columns) done))
     (set! runs '()))
   (for ([p (in-list pieces)] #:break (>= (piece-from p) to) #:when (> (piece-to p) from))
     (define step (if (piece-wide? p) 2 1))
@@ -114,10 +132,10 @@
         (for/fold ([start 0] #:result (when (< start (string-length s)) (set! runs (cons (run (substring s start) its (+ at start)) runs))))
                   ([ch (in-string s)] [i (in-naturals)] #:when (or (memv ch '(#\return #\u7)) (and (eqv? ch #\page) (paragraph-ends-at? paragraphs (place (+ at i)) (place (+ at i 1))))))
           (when (< start i) (set! runs (cons (run (substring s start i) its (+ at start)) runs)))
-          (end! ch (place (+ at i)) its)
+          (end! ch (+ at i) (place (+ at i)) its)
           (add1 i))
         (loop its-end))))
-  (unless (null? runs) (end! #\return #f (hasheq)))
+  (unless (null? runs) (end! #\return #f #f (hasheq)))
   (reverse done))
 (define (paragraph-ends-at? paragraphs from to) (let-values ([(r _next) (find-run paragraphs from)]) (and r (= (vector-ref r 1) to))))
 (define (with-names h names)

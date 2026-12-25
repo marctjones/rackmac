@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The pictures that lie on a sheet of an .xlsx file: their files, as they are in the package. Nothing is decoded here, and one that is only linked to is not fetched.
-(require racket/contract/base racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
+(require racket/contract/base racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-drawing?))
 (define picture/c (or/c bytes? string?))      ; the picture's file; or why it is not shown, in words for the person
 (provide
  (contract-out
@@ -25,7 +25,7 @@
          (define kind (cond [(regexp-match #rx"[.]([^./]+)$" path) => (lambda (m) (string-downcase (cadr m)))] [else #f]))
          (string-append "Rackmac cannot show " (if (member kind '("wmf" "emf" "tif" "tiff" "wdp")) (format "pictures of the kind .~a" kind) "this kind of picture") ". It stays in the file.")]))
 ;; By how it begins, as its name may say something else.
-(define (shows? bs) (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM|(?:\357\273\277)?[ \t\r\n]*<(?:[?]xml|svg|!))" bs))
+(define (shows? bs) (or (regexp-match? #rx#"^(?:\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-drawing? bs)))
 
 (define (picture-in e relations read)
   (define blip (first-named (first-named e "blipFill") "blip"))
