@@ -524,3 +524,61 @@ What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-onl
 @tt{attach!} is given the element that has the text, once.}
 @defstruct*[#:link-target? #f place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
 A file that is open in a view, for @tt{session}: what is selected in it, which range is the main one, and how far down it is.}
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "blocks"]{Blocks in a Markdown note that are drawn}
+
+Two kinds of fenced code block are drawn in their place in the formatted view. They are plain text in the file, and in Source they show as it. A block is
+drawn once it has its last line, and only when it is in no list and no quotation. The name after the fence is read without regard to capitals, and what follows
+the name after a blank is ignored.
+
+@subsection[#:tag "chart-block"]{chart}
+
+@verbatim|{
+```chart
+kind: column
+title: Sales by month
+stacked: yes
+columns: Month, North, South
+```
+}|
+
+The numbers come from the last table above the block that is in no list and no quotation. Each line is a name, a colon and a value; blanks around them do not
+count, and neither do capitals in a name. All lines can be left out. Where a name is there twice the first counts.
+
+@tabular[#:sep @hspace[2] #:style 'boxed #:row-properties '(bottom-border ())
+(list (bold-row "Name" "Value")
+      (list @tt{kind} @elem{@tt{column}, @tt{bar} (columns that lie), @tt{line}, @tt{pie} or @tt{scatter}. Without it, @tt{column}.})
+      (list @tt{title} @elem{The words above the chart. A pie without one has the name of its column.})
+      (list @tt{stacked} @elem{@tt{yes}, @tt{true} or @tt{on} puts the series on top of each other. Anything else is no. It counts for @tt{column}, @tt{bar} and @tt{line}.})
+      (list @tt{columns} @elem{The heads of the columns to show, in this order, with commas between them. Without it, all.}))]
+
+The first shown column has the words along the axis, or the x values of a scatter chart. Each other column in which at least one cell is a number is a series,
+and one with none is left out. A pie shows the first series only. A table with one column has no words for the axis. A cell is a number
+when it is written as one: @tt{1,200.50}, @tt{(3)}, @tt{$5} and @tt{12%} are.
+
+@bold{What is not known.} A line with another name, or that has no colon, is ignored. For a @tt{kind} that there is not, a column that the table does not have, no table above, a table of more than
+1000 rows, or one with no numbers, a sentence in the chart's place says so.
+
+@subsection[#:tag "mermaid-block"]{mermaid}
+
+@verbatim|{
+```mermaid
+flowchart TD
+  A[Write a draft] --> B{Good?}
+  B -- yes --> C([Send it])
+  B -->|no| A
+```
+}|
+
+A small part of the flowcharts of @hyperlink["https://mermaid.js.org/syntax/flowchart.html"]{Mermaid} is read:
+
+@itemlist[
+ @item{The first line is @tt{flowchart} or @tt{graph} with a direction: @tt{TD} or @tt{TB} (down), @tt{BT} (up), @tt{LR} (right), @tt{RL} (left).}
+ @item{A node is a name of letters, digits and @tt{_}, with single dashes inside it, and right after it its words in a shape: @tt|{[box]}|, @tt|{(rounded)}|, @tt|{([ends round])}|, @tt|{((circle))}| or @tt|{{diamond}}|.
+       Words in double quotes may have brackets in them. @tt{<br>} begins a new line. A node with no words shows its name; one described twice looks as it was described last.}
+ @item{A link is @tt{-->}, @tt{---}, @tt{-.->}, @tt{-.-}, @tt{==>} or @tt{===}. Its words are inside it, @tt{-- yes -->}, or after it, @tt{-->|yes|}. A longer one, such as @tt{---->}, is drawn as the short one.}
+ @item{Links can follow each other in a line, @tt{A --> B --> C}, and @tt{&} joins nodes, @tt{A & B --> C}.}
+ @item{A line may end in a semicolon. One that begins with @tt{%%} is a comment.}]
+
+@bold{What is not known.} When a block has anything else, such as a subgraph, a style, another shape or another kind of diagram, or more than 100 nodes or 200 links, none of it is drawn: it shows as the code it is. Nothing in a block is ever run, and nothing is fetched.
