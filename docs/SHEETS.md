@@ -134,7 +134,7 @@ filter, or a table's totals, or that mixes a table's rows with others, is refuse
 Only the parts that are needed are unpacked, each up to a limit, whatever the file says of its size. There are limits on sheets, cells, characters, styles and merged ranges; a sheet past them is shown as far as it goes and
 says so. What a file says of its own dimensions is not believed. Nothing outside the file is opened: links to other workbooks are left alone. An encrypted file is refused with a sentence. An old `.xls` is read by `rackmac-old-office` ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
-## 6. What Rally 0.18 does not draw
+## 6. What Rally 0.21 does not draw
 
 Seen on 2026-12-25, when ten workbooks that Excel saved were drawn off screen and laid beside LibreOffice's pages: **a long text does not run on over the empty cells beside it** (rally #485), so that a title in a narrow first column is only "…"; **borders of cells**
 (rally #484); **the indent of a text** in its cell (rally #515); frozen columns (rally #478); and a mark on a cell that has a comment (rally #500). The first two are what tells a sheet here from one in Excel at the first look. The reader has the borders already.

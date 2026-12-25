@@ -223,6 +223,7 @@ The run is the longest run of fields that ends the line and leaves the title one
 | `on 2027-01-08` | a date | the day something happens; also on items that are not tasks (decision 7) |
 | `at 14:00` or `at 14:00-15:30` | a time or a span, 24-hour | the time of day, local to the reader (floating) |
 | `warn 3d`, `warn 1w` | days or weeks | shown in Today that long before `due` |
+| `warn 15m`, `warn 1h30m` | hours and minutes | reminded that long before `at` |
 | `every ...` | a repeat (below) | the task comes back |
 | `done 2027-01-08` | a date | the day it was closed (done or cancelled) |
 | `created 2027-01-02` | a date | the day it was written |
@@ -375,6 +376,12 @@ else `start`; a repeating task with none of them gets `due` set to the next date
 An estimate counts working time: `d` is 8 hours and `w` is 5 days. A warning counts calendar days:
 `warn 1w` is 7 days. Each unit appears once, largest first by convention (`1d4h`).
 
+What has an `at` and a day, `on` or else `due`, is reminded of before its time. How long before is a setting of the
+program, unless the line says it: `warn` with hours and minutes, such as `warn 15m`. One `warn` has days and weeks or hours
+and minutes, not both. (Hours and minutes were added on 2026-12-25 and wait for Marc's word; a program that does not know them
+reads the words as part of the title.) An event that repeats and is not a task comes back by itself,
+without a change to its line.
+
 ## 6. Braces: section fields and extension fields
 
 Any heading or task line may end in braces in pandoc's attribute form: `{key=value key2="two words"}`
@@ -463,22 +470,24 @@ every line (decision 11).
   `DONE` and the line keeps its open state with its dates advanced.
 - **Time log** (`Time Log.md`): Time Tracking's lines, each with a `[[Note]]` link to the task's note.
 
+When a sync program leaves a conflict copy of a log, Rackmac makes one of the two by itself, with each line of both, by their
+time. Of any other note the person chooses what stays where the two differ.
+
 A task ticked in another tool shows up as a changed box with no `done` date and no log line. Rackmac
 leaves it so: it does not add a `done` date or advance a repeat it did not see completed; Fix Task Line
 offers both.
 
 ## 9. Fenced blocks
 
-- ```` ```view ```` holds a saved view's query (Phase 3; the query language gets its own section then).
-- ```` ```formula ```` under a table holds its formulas (Phase 5).
+- ```` ```view ```` holds a view: a question about the tasks, notes or sections of all notes (section 14).
+- ```` ```formula ```` right under a table holds its formulas (section 13).
 - ```` ```racket ````, ```` ```python ```` are code blocks that run only after the person allows it,
   once per note (decision 9 and #770).
 
 ## 10. Not in version 1
 
 Named cuts from Org (decision 15): tangle, code-block sessions, encrypted sections and macros. Also not
-yet: ordinal weekdays in repeats, the view language's grammar (#759, Phase 3), table formula rules
-(Phase 5), export rendering of tasks in Word and PDF (#759).
+yet: ordinal weekdays in repeats, views in what is exported, and as a calendar (#769), export rendering of tasks in Word and PDF (#759).
 
 ## 11. Stability
 
@@ -498,3 +507,213 @@ visible migration command, as decision 13's.
 | `{key=value}` on a heading | pandoc reads attributes; others show the text |
 | `{key=value}` on a task | the text |
 | front matter | a metadata block (Obsidian, pandoc), a table (GitHub) |
+
+## 13. Formulas under a table
+
+Not part of the approved version 1: these rules are built and wait for Marc's word. They change how no
+existing file reads, since a `formula` block was only a block of code before.
+
+A fenced block that is called `formula`, right under a table, says what cells of that table come to. The
+table keeps the values as ordinary words, so every other program shows them.
+
+````formula-example 33
+| Work | Hours | Rate | Amount |
+| --- | --- | --- | --- |
+| June | 10 | 100 | |
+| July | 2.5 | 80 | |
+| Total | | | |
+
+```formula
+Amount = Hours * Rate
+Total row = sum of Hours, Amount
+```
+=>
+| Work | Hours | Rate | Amount |
+| --- | --- | --- | --- |
+| June | 10 | 100 | 1000 |
+| July | 2.5 | 80 | 200 |
+| Total | 12.5 | | 1200 |
+````
+
+Each line is one of these:
+
+| Line | Fills |
+| --- | --- |
+| `Column = expression` | that column, in each row that has no formula of its own |
+| `Label row = expression` | the row whose first cell says Label: each column but the first that has a number, or a formula, in another row |
+| `Label row = sum of A, B` | that row, in these columns only |
+| `Column[Label] = expression` | one cell |
+| `table: Name` | nothing: it names the table for the formulas of others in the note |
+
+- The rule for a cell goes before the one for its row, and that before the one for its column. Of two
+  alike the first counts.
+- `as` at the end says how numbers are written: `whole`, `money`, `percent`, `date`, or a number format as in
+  a workbook, such as `0.000`. Without it a number is written plainly, and one that is there already stays as typed.
+- `sum`, `average`, `count`, `min`, `max` and the like, alone in a row's formula, are of the cells above it.
+- A column's name means its cell in the same row. Inside a function that takes many values, such as `sum`, it means the
+  whole column without the rows that have formulas of their own. `Column[Label]` is one cell, `Column[A:B]` the
+  cells from A to B, and `Name.Column` a column of the table that is called Name.
+- In a row's formula, the label of another row means that row's cell in the same column.
+- Column names and labels are taken without marks such as bold, and small letters and capitals are the same.
+
+````formula-example 34
+| Item | May | June |
+| --- | --- | --- |
+| Income | 900 | 1000 |
+| Costs | 400 | 650 |
+| **Left** | | |
+
+```formula
+Left row = Income - Costs as money
+```
+=>
+| Item | May | June |
+| --- | --- | --- |
+| Income | 900 | 1000 |
+| Costs | 400 | 650 |
+| **Left** | 500.00 | 350.00 |
+````
+
+### Expressions
+
+- Numbers with a point, `50%`, `"text"`, days as `2027-02-01`, `today`, `tomorrow`, `yesterday`, `next Friday`,
+  `next week`, `3 days`, `2 weeks`.
+- `+ - * / ^`, `&` to join texts, `=`, `<>`, `<`, `<=`, `>`, `>=`, and in words `is`, `is not`, `before`, `after`,
+  `on or before`, `on or after`, `contains`, `and`, `or`, `not`.
+- The functions of a workbook, such as `if`, `round`, `sum`, `average` and `sumif`, with commas between what they are given,
+  and those that an extension registered by name. There is no other way to run anything from a formula.
+
+````formula-example 35
+| Step | Start | Days | End | Late |
+| --- | --- | --- | --- | --- |
+| Draft | 2027-01-30 | 3 | | |
+
+```formula
+End = Start + Days
+Late = if(End after 2027-02-01, "late", "")
+```
+=>
+| Step | Start | Days | End | Late |
+| --- | --- | --- | --- | --- |
+| Draft | 2027-01-30 | 3 | 2027-02-02 | late |
+````
+
+A formula that cannot be read, or that needs its own result, changes no cell, and the program says why. A
+result that is an error, as `1 / 0`, is written as a workbook writes it: `#DIV/0!`.
+
+### When they are worked out
+
+Opening a note changes nothing in it. The cells are worked out again when somebody has changed the note, or asks for
+it. That is no step of Undo: the cells follow what they come from. A value that is typed over a cell with a formula
+is replaced the next time.
+
+## 14. Views
+
+Not part of the approved version 1: these rules are built and wait for Marc's word. They change how no
+existing file reads, since a `view` block was only a block of code before.
+
+A fenced block that is called `view` holds a question about the person's notes, in English words. The program
+shows the answer there, and it follows the notes. The note keeps the question alone, so that nothing in the
+file grows old, and nothing is written into a note because somebody looked at it.
+
+````view-example 36
+# Lease
+- [ ] Call Bob due 2027-01-08 !high
+- [ ] Sign due 2027-03-01
+- [x] Read it done 2026-12-20
+
+```view
+tasks where due before 2027-02-01 and not done
+show as table with title, due, priority
+```
+=>
+| Title | Due | Priority |
+| --- | --- | --- |
+| Call Bob | 2027-01-08 | high |
+````
+
+A view starts with `tasks`, `notes` or `sections`. Any of these may follow, each once and in any order, on
+lines of their own or on one line:
+
+| Words | What they do |
+| --- | --- |
+| `where condition` | only those for which this is so |
+| `group by field` | under a heading for each value; one with several tags is under each |
+| `sort by field, field descending` | in this order; what has no value comes last |
+| `limit 20` | no more than so many, and how many more there are is said |
+| `show as list`, `table` or `board`, `with field, field` | the layout and its columns; a board has a column for each group |
+| `total field, field` | the sum of a column under a table, of all that were found, also those past the limit |
+| `order: ^one ^two` | the tasks with these names first, in this order, before `sort by` |
+
+Without them, tasks are a list with title, due and note, sorted by due and then priority; notes are a list with title,
+folder and modified, sorted by title; sections are a list with title and note, sorted by note.
+
+### Conditions
+
+Conditions are written as the expressions of section 13, with the same words for days. Also:
+
+- A field alone asks whether there is one: `due`, `not due`. The states and what follows from them stand alone too: `open`,
+  `in progress`, `done`, `cancelled`, `overdue`, `blocked` (it waits for something that is not done), `ready` (left to
+  do, not blocked, and its start has come).
+- `#home` and `@Jane` ask for a tag and a person; `me` is the name that the person gave in Settings, and `this` the
+  title of the note that the view is in.
+- After `is`, `is not` and `contains`, a single word needs no quotes: `note is Lease`. More words do: `note is "New House"`.
+- Priorities go by what they mean: `priority >= high` is high and highest.
+- What has no due date is neither before nor after a day.
+- A function that an extension registered by name can be called. Nothing else can be run from a view.
+
+````view-example 37
+# Kitchen #house
+- [ ] Paint estimate 3h @Ann
+- [/] Tiles estimate 1h30m
+- [ ] Lamp after [[^tiles]]
+- [ ] Order tiles ^tiles
+# Garden
+- [ ] Hedge estimate 2h
+
+```view
+tasks where #house and not blocked
+sort by title
+show as table with title, estimate, state
+total estimate
+```
+=>
+| Title | Estimate | State |
+| --- | --- | --- |
+| Order tiles | | open |
+| Paint | 3 | open |
+| Tiles | 1.5 | in progress |
+| Total | 4.5 | |
+````
+
+### Fields
+
+| Of | Fields |
+| --- | --- |
+| tasks | `title`, `note`, `folder`, `heading`, `state`, `keyword`, `due`, `start`, `on`, `at`, `closed`, `created`, `every`, `estimate` (in hours), `priority`, `tag`, `person`, `id`, `waits for`, and what stands in the task's braces |
+| notes | `title`, `folder`, `modified`, `tag`, and what stands in the front matter |
+| sections | `title`, `note`, `folder`, `level`, `tag`, `person`, and what stands in the heading's braces |
+| notes and sections | of the tasks in them: `open tasks`, `done tasks`, `overdue tasks`, and `estimate`, the hours that are left |
+
+`note.` before a name is that field of the note that a task or a section is in: `tasks where note.type is Project`.
+A name that no note has is an error, so that a slip does not look like an empty answer.
+
+````view-example 38
+# Kitchen {budget=900}
+- [ ] Paint estimate 3h
+- [x] Plan
+# Garden {budget=200}
+- [ ] Hedge estimate 2h
+
+```view
+sections where budget > 500
+show as table with title, open tasks, done tasks, estimate
+```
+=>
+| Title | Open tasks | Done tasks | Estimate |
+| --- | --- | --- | --- |
+| Kitchen | 1 | 1 | 3 |
+````
+
+Freeze Results puts the answer into the note in the view's place, as a plain table with days written as dates.
+From then on it is the note's own text and follows nothing.

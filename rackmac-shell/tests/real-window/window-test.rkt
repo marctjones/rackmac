@@ -51,6 +51,15 @@
 (test-case "Find a Command runs one, and closing asks about unsaved text"
   (check-equal? (play (new-person) 'finding) 0))
 
+(test-case "the system's spelling checker marks words, and the menu of a right click corrects one"
+  (check-equal? (play (new-person) 'spelling) 0))
+
+(test-case "Today shows the tasks of a folder of notes, and a click on a box does one"
+  (check-equal? (play (new-person) 'today) 0))
+
+(test-case "Control with Tab goes round the tabs, and the Window menu has them"
+  (check-equal? (play (new-person) 'tabs) 0))
+
 (test-case "a click with the command key follows a link"
   (check-equal? (play (new-person) 'link) 0))
 

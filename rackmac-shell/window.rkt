@@ -8,7 +8,7 @@
                   drag-data-files drag-data-forms drop-event-actions drop-event-data drop-target document-set-action document-set-close! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek signal-ref
                   window-closed? window-to-front! window?)
-         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
+         "../rackmac-kernel/main.rkt" (only-in "asker.rkt") (only-in "closed-tabs.rkt") "document-pane.rkt" "files.rkt" "held.rkt" (only-in "folders.rkt") "keys.rkt" "links.rkt" "look.rkt" "menus.rkt" (only-in "note-rename.rkt") (only-in "note-search.rkt") (only-in "note-tasks.rkt") (only-in "note-conflicts.rkt") (only-in "note-reminders.rkt") (only-in "comments.rkt") (only-in "outline.rkt") "palette.rkt" "panel.rkt" "panels.rkt"
          "part-off.rkt" "trouble-bar.rkt" "picker.rkt" "recovery.rkt" "session.rkt" "start-page.rkt" "status.rkt" "stop.rkt" "text-pane.rkt" "views.rkt" "workspace.rkt")
 (provide (contract-out [open-shell! (-> window?)]))
 

@@ -19,7 +19,7 @@ cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.tom
 raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt
 }
 
-The second file is @tt{files-unix.rkt} on Linux and @tt{files-windows.rkt} on Windows.
+The second file is @tt{files-unix.rkt} on Linux and @tt{files-windows.rkt} on Windows. There, build @tt{rally-sandbox} in the same way as @tt{rally-skia}.
 
 Then, with files to open if you like:
 
@@ -53,7 +53,7 @@ parts are not required by anything: the loader reads them when Rackmac starts.
  @item{@bold{The shell} is the program with the window. It keeps what is open in one immutable value, the @italic{workspace}, and
        everything on screen is computed from it. It declares the services that need a window and starts the parts.}]
 
-The format libraries (@tt{rackmac-markdown}, @tt{rackmac-docx}, @tt{rackmac-sheets}, @tt{rackmac-pptx}, @tt{rackmac-odf}, @tt{rackmac-compound}, @tt{rackmac-old-office}, @tt{rackmac-iwork}, @tt{rackmac-docling}, @tt{rackmac-mail}, @tt{rackmac-svg}, @tt{rackmac-flow}, @tt{rackmac-slides}, @tt{rackmac-mdslides}, @tt{rackmac-lens}) read
+The format libraries (@tt{rackmac-markdown}, @tt{rackmac-notes}, @tt{rackmac-docx}, @tt{rackmac-sheets}, @tt{rackmac-pptx}, @tt{rackmac-odf}, @tt{rackmac-compound}, @tt{rackmac-old-office}, @tt{rackmac-iwork}, @tt{rackmac-docling}, @tt{rackmac-mail}, @tt{rackmac-svg}, @tt{rackmac-flow}, @tt{rackmac-slides}, @tt{rackmac-mdslides}, @tt{rackmac-lens}) read
 and write files. They need no part of the editor, so any Racket program can use them.
 
 The folder @tt{rackmac/}, with @tt{main.rkt} and most of @tt{tests/}, is the old core. It is frozen and does not compile. To look at it running, use the

@@ -2,13 +2,13 @@
 ;; What somebody does with Rackmac in a real window, and what must then be so (rackmac #970, #971, #972). A scene runs in a thread of its own beside
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
-         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal signal-peek signal-post! window-root)
+         (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! setting signal signal-peek signal-post! signal-set! window-root)
          (only-in "../../../rally/rally/private/tree/signal.rkt" signals-posted-evt)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
-         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt"
+         "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../spelling.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
 (provide (contract-out [play! (-> symbol? void?)]))   ; ends the process: with 0, or with 1 and a picture of what was not as it should be
 
@@ -262,6 +262,62 @@
   (key! 'enter)
   (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
   (check "the file has the text" (equal? (file->string path) "**Word**")))
+
+;; The system's own checker marks a word that it does not know, and has another for it. Not "teh", which macOS lets pass (rally #528).
+(scene spelling
+  (define-values (_path view) (open-text! "Spelling.md" "The gardn opens at nine, and the wrng gate is shut."))
+  (define (words) (map misspelled-word (misspellings-of (view-record (current-workspace) view))))
+  (until "the misspelled words" (lambda () (equal? '("gardn" "wrng") (words))))
+  (until "the window to know of them" (lambda () (let ([marks (hash-ref (document-record-derived (view-record (signal-peek workspace-signal) view)) 'spelling #f)]) (and marks #t))))
+  (sleep 1)
+  (look! "spelling")
+  (key! 'home)
+  (for ([_ (in-range 6)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (click! shell x y #:button 'right)
+  (sleep 1)
+  (look! "spelling-menu")
+  (unless mac?                                 ; its menu is the system's
+    (click-on! 'menu-item #rx"^garden$")
+    (text-is! view "The garden opens at nine, and the wrng gate is shut.")))
+
+;; A folder of notes is chosen in the system's dialog, so this sets what the dialog would.
+(scene today
+  (define notes (build-path person "documents" "Notes"))
+  (make-directory* notes)
+  (define note (build-path notes "Lease.md"))
+  (display-to-file "- [ ] Call Bob\n- [ ] Sign the lease\n" note)
+  (the-shell!)
+  (call-now (lambda ()
+              (signal-set! (setting 'notes-folders '()) (list (path->string (simplify-path notes))))
+              (run! #f 'refresh-notes)
+              (run! #f 'show-panel 'today)))
+  (until "the tasks" (lambda () (shown 'tree-item #rx"^Sign the lease")))
+  (sleep 1)
+  (look! "today")
+  (click-on! 'checkbox #rx"Call Bob")
+  (until "the task to be done in its note" (lambda () (regexp-match? #rx"- \\[x\\] Call Bob done [-0-9]+\n- \\[ \\] Sign" (file->string note))))
+  (until "it to leave the panel" (lambda () (not (shown 'tree-item #rx"^Call Bob"))))
+  (click-on! 'tree-item #rx"^Sign the lease")
+  (until "its note to be open" (lambda () (let ([v (active-view (current-workspace))]) (and v (regexp-match? #rx"Sign the lease" (text-in v)))))))
+
+;; The Window menu has the open documents, and Control with Tab goes round them.
+(scene tabs
+  (define-values (_a one) (open-text! "One.md" "One"))
+  (define-values (_b two) (open-text! "Two.md" "Two"))
+  (define (in-front! v what) (until what (lambda () (eqv? v (active-view (current-workspace))))) (sleep 0.3))
+  (key! 'tab #:mods '(control))
+  (in-front! one "the next tab")
+  (key! 'tab #:mods '(control shift))
+  (in-front! two "the tab before")
+  (unless mac?
+    (click-on! 'menu-item #rx"^Window$")
+    (until "the menu" (lambda () (shown 'menu-item-checkbox #rx"^One")))
+    (sleep 0.5)
+    (look! "window-menu")
+    (click-on! 'menu-item-checkbox #rx"^One")
+    (in-front! one "the document that the menu names")))
 
 ;; With Control held, or Command, a click on a link opens what it leads to.
 (scene link

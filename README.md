@@ -21,7 +21,7 @@ Once after cloning, and again after a pull that moves `rally/`, get and build wh
     cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
     raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt
 
-The last file is `files-unix.rkt` on Linux and `files-windows.rkt` on Windows.
+The last file is `files-unix.rkt` on Linux and `files-windows.rkt` on Windows. There, build `rally-sandbox` in the same way as `rally-skia`.
 
 When a part keeps Rackmac from starting properly, it comes up in safe mode by itself, at the latest at the third start. There the Parts window
 turns the part off. Stop (Cmd+. on a Mac) ends a command that does not end.
@@ -44,7 +44,7 @@ Then open `../rackmac-guide/parts.html`. `rackmac.html` beside it is the guide t
 | `rackmac-elements` | What parts draw with |
 | `rackmac-kernel` | Names, commands, grants, loading parts, Stop |
 | `rally` | The toolkit, a repository of its own |
-| `rackmac-markdown`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens` | File formats, for any Racket program |
+| `rackmac-markdown`, `rackmac-notes`, `rackmac-docx`, `rackmac-sheets`, `rackmac-pptx`, `rackmac-odf`, `rackmac-compound`, `rackmac-old-office`, `rackmac-iwork`, `rackmac-docling`, `rackmac-mail`, `rackmac-svg`, `rackmac-flow`, `rackmac-slides`, `rackmac-mdslides`, `rackmac-lens` | File formats, for any Racket program |
 | `docs` | The guides, the design and Marc's decisions |
 
 The old core (`rackmac`, `main.rkt`, most of `tests` and `tools`) is frozen and does not compile here. It runs from the tag `old-core`, whose README describes it:

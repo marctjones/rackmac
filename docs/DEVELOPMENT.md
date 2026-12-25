@@ -36,7 +36,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 
 ## Build
 
-- Once after cloning, and after a pull that moves `rally/`: `git submodule update --init`, then `cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml`.
+- Once after cloning, and after a pull that moves `rally/`: `git submodule update --init`, then `cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml`. On Linux and Windows the same for `rally-sandbox`, which holds a sandboxed worker there; macOS has its own.
 - Compile what you changed: `nice raco make -j 2 <files>`. `raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt` compiles the app (`files-unix.rkt` on Linux, `files-windows.rkt` on Windows). Rally loads the second one only when a file, a folder or a link is first handed to the system, so the first does not compile it, and that would then take about 0.3 s longer in every run.
 - **A part is not compiled by `raco make`.** The loader does that when Rackmac starts, so a mistake in one shows only then.
 - The guides, the reference for parts and the manual of the outline grammar: `racket -S . -l- raco scribble ++main-xref-in --dest DIR docs/guide/{parts,rackmac,reference,outline}.scrbl`, with the app compiled first. The programs in them are files in `docs/guide/parts/`, read when the page is built. The reference's examples run as real parts while it is built, and what they show is what came out.
