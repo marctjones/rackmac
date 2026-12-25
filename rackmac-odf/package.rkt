@@ -12,8 +12,8 @@
   [tree-within (-> bytes? bytes? (or/c #f x?))]
   [element (-> (or/c #f x?) symbol? ... (or/c #f x?))]  ; the first of the first name in it, in that the first of the next name, and so on
   [place-of (-> string? string?)]                       ; where a link goes, from its xlink:href
-  ;; The bytes of a package with these parts, name -> its text: the least that is a file of the kind.
-  [odf-bytes (-> kind/c (listof (cons/c string? (or/c string? bytes?))) bytes?)]
+  ;; The bytes of a package with these parts, name -> its text: the least that is a file of the kind. type: what the file says that it is, such as a template.
+  [odf-bytes (->* (kind/c (listof (cons/c string? (or/c string? bytes?)))) (#:type (or/c #f bytes?)) bytes?)]
   [empty-odf-bytes (-> kind/c bytes?)]))
 
 (define kind/c (or/c 'text 'sheets 'slides))
@@ -56,10 +56,10 @@
 
 ;; ---- making one -------------------------------------------------------------------------------------
 
-(define (odf-bytes kind parts)
+(define (odf-bytes kind parts #:type [type #f])
   (define out (open-output-bytes))
   (zip->output
-   (for/list ([p (in-list (cons (cons "mimetype" (string-append prefix (type-of kind))) parts))] [i (in-naturals)])
+   (for/list ([p (in-list (cons (cons "mimetype" (or type (string-append prefix (type-of kind)))) parts))] [i (in-naturals)])
      (define b (if (string? (cdr p)) (string->bytes/utf-8 (cdr p)) (cdr p)))
      (make-zip-entry 'file (car p) b (bytes-length b) (hash) (if (zero? i) 0 6)))
    out #:timestamp 1577880000 #:utc-timestamps? #t)
