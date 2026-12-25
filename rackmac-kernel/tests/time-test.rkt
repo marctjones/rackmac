@@ -100,6 +100,13 @@
   (check-regexp-match #rx"^stopped after 1000 ms, of which it worked [0-9]$" (last (said-of (lambda () (sleep 60)))) "before it was turned off")
   (check-true (turned-off? 'patient)))
 
+(test-case "what a service does has the time of a command, since a command asked for it"   ; 400 ms here (support.rkt)
+  (define-values (o status) (with-part 'worker void))
+  (check-equal? status 'loaded)
+  (check-not-exn (lambda () (call-as-owner o (lambda () (work 250)) #:role 'service)))
+  (check-exn #rx"stopped after 100 ms" (lambda () (call-as-owner o (lambda () (work +inf.0)))))
+  (check-exn #rx"stopped after 400 ms" (lambda () (call-as-owner o (lambda () (work +inf.0)) #:role 'service))))
+
 (test-case "a part's command that is stopped ends at once"
   (define ref (open! ""))
   (define-values (o _s)

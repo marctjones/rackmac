@@ -187,8 +187,9 @@
 (define (role-deadline o role)
   (define l (owner-limits o))
   (case role
-    [(callback service) (limits-callback-ms l)]
-    [(command) (limits-command-ms l)]
+    [(callback) (limits-callback-ms l)]
+    ;; What a service does for a command is a part of that command's work, and grows with the document as it does.
+    [(command service) (limits-command-ms l)]
     [(data load) (limits-load-ms l)]
     [else #f]))
 
