@@ -1,6 +1,6 @@
 # An extension for Org files: design and spike
 
-Status: proposed, 2026-12-25. Nothing is built. The steps and how far they are stand in [#1016](https://github.com/marctjones/rackmac/issues/1016).
+Status: accepted for a spike, 2026-12-25 ([DECISIONS.md](DECISIONS.md), entry 32). The steps and how far they are stand in [#1016](https://github.com/marctjones/rackmac/issues/1016).
 
 ## In short
 
@@ -18,7 +18,7 @@ Rackmac's own notes and tasks stay Markdown ([OUTLINE-FORMAT.md](OUTLINE-FORMAT.
 
 Two rules in [PRODUCT.md](PRODUCT.md) bear on this:
 
-- "No `.org` files." The extension contradicts this sentence as written, so it needs a decision and an amendment.
+- It said "No `.org` files" until 2026-12-25. It now says that Rackmac's own notes are never `.org` files, and that a separate extension may open those.
 - "Every file format is read and written in Racket, and other programs are references for tests only." This settles the question of Emacs as the engine.
 
 The features that were cut from the Markdown notes (tangling, code sessions, encrypted sections, macros) are in scope here.
@@ -266,10 +266,12 @@ Each stage is useful by itself.
 
 ## Choices that are Marc's
 
+Marc said yes to 1, 2 and 3 on 2026-12-25. 4 went with 3, and 5 waits for question 4 of the spike.
+
 1. **Does Rackmac get `.org` support at all?** Recommended: yes, as an extension, with PRODUCT.md changed to say that Rackmac's own notes are never `.org` files.
 2. **MIT from the public documents, or a separate GPL extension?** Recommended: MIT, with the rules above, a ruling on the list of named characters,
    and Org's own test files left out of the repository.
-3. **May Emacs be installed on the Mac as the test reference?** It is not there now. Recommended: yes. Without it, question 1 has no sound answer.
+3. **May Emacs be installed on the Mac as the test reference?** It was not there when this was written. Recommended: yes. Without it, question 1 has no sound answer.
 4. **May the spike run its tests?** `CLAUDE.md` allows tests only on Marc's word, and the spike is mostly tests. Recommended: yes, for the spike, without a window.
 5. **If the pure extension falls short, a library with a thin part, or a wider API?** Recommended: decide after question 4, with its list in hand.
 
