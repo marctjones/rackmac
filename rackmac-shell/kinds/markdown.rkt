@@ -8,7 +8,7 @@
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          (only-in "../commands.rkt" read-only-document?) "../derived.rkt" "../entries.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
-         "../links.rkt" "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-table-commands.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         "../links.rkt" "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind

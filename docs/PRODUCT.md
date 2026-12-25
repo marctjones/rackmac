@@ -187,6 +187,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 - The caret does not stop inside marks that are hidden. Enter goes on with a list. The formatting commands are the same in both views.
 - **A link opens with ⌘-click**, or with Open Link in the menu of a right click and in Find a Command. Resting on it says where it goes, and Rackmac asks first when its words are another address. A note opens in a tab, at its heading; one that is not there can be made.
 - **A link never starts a program** (#862). An address goes to the browser or the mail program, and a file that can only be a document opens. Any other file is shown in its folder. What is on the network or on another disk is refused.
+- **Insert Link (⌘K)** makes the chosen words, or the word the caret is in, a link to what is typed: a web or email address, a note beside this one, a heading of this note or a file in its folder. On a link it changes where that goes, and
+  Remove Link leaves its words. After `[[` and a letter the notes beside this one are offered, and after `#` the headings of the note that is named, or of this one.
 - **A click on the box of a task ticks it** or clears it, as Mark Done does for the task at the caret. What was in progress is done next. In Source the box is three characters like others.
 - **A picture shows in the note** in the place of its words, no wider than the text and no higher than 640. A click puts the caret after it, and two open it in a tab. One that is not there says so in its place.
   A picture on the web or on another computer is not fetched; its words show.

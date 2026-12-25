@@ -15,7 +15,7 @@
          "../../rally/rally/editor.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
          (prefix-in md: "../../rackmac-markdown/main.rkt") "../../rackmac-markdown/tables.rkt" (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
-         (only-in "../commands.rkt" read-only-document?) "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../workspace.rkt")
+         (only-in "../commands.rkt" read-only-document?) "../completing.rkt" "../inside.rkt" "../link-layer.rkt" "../look.rkt" (only-in "../menus.rkt" context-menu-for) "../workspace.rkt")
 (provide (contract-out
           [table-in-text-type element-type?]
           [table-in-text? (-> any/c boolean?)]
@@ -174,6 +174,7 @@
     (text-view state #:name "Table" #:read-only? read-only? #:context-menu (lambda () (context-menu-for (its el 'view))) #:keymap (keymap-for el) #:decorations marks #:font (signal-map text-look-font look) #:line-spacing (signal-map text-look-line-spacing look)
                #:on-change (lambda (after _edit) (typed! el after))
                #:on-selection (lambda (_from _to) (selected! el))))
+  (offer-completions! inner (its el 'view))
   (put! el 'inner inner)
   (set-children! el (list inner))
   (invalidate! el '(measure)))

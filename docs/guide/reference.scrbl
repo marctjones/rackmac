@@ -98,6 +98,8 @@ with that name and the part was not given @tt{(replace (kind name))}. For @tt{te
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @tt{document-link} or @tt{#f}} "nothing")
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
+       (list @tt{text-completions} "a symbol" @elem{a procedure of the view and the text before the caret that gives what could be typed there: @tt{#f}, or a pair of where in that text the typed words start and
+             a list of pairs, each what the list shows and what is put in. It runs on a thread of its own} @tt{(documents read)})
        (list @tt{text-source} "the kind of document" @elem{the name of the kind that shows what is written in its files, for Show as Text} "nothing")
        (list @tt{text-instead} "the kind of document" @elem{the name of the kind that opens a file with the same ending when it is text, such as a private key named @tt{.key}} "nothing")
        (list @tt{panel} "a symbol" @tt{panel} @elem{for a view of elements, @tt{(view elements)}})
