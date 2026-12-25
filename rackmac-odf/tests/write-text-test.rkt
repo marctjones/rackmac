@@ -81,6 +81,10 @@
   (check-equal? (filter (lambda (r) (= (third r) 14)) (settings-of b 'word-size)) '((6 11 14)))
   (check-equal? (settings-of b 'align) '((11 12 center)))
   (has? b "xlink:href=\"https://e.org/\"")
+  ;; a field has one look: on all of it that is kept, and on a part of it nothing is lost in silence
+  (define day (at "1 May"))
+  (has? (edited rich (set-to day (+ day 5) 'bold #t)) "<text:date>1 May</text:date></text:span>")
+  (refused #rx"one look" (lambda () (edited rich (set-to (+ day 2) (+ day 5) 'bold #t))))
   ;; a size that is a part of another says how much it is where the paragraph gets another style
   (define under (edited rich (set-to (at "\na b ") (add1 (at "\na b ")) 'word-style "Standard")))
   (check-equal? (map third (filter (lambda (r) (<= (first r) (at "small") (sub1 (second r)))) (settings-of under 'word-size))) '(10)))

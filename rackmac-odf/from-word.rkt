@@ -610,7 +610,10 @@
          [(w:fldSimple)
           (define its (pieces-in (x-kids k) own link inserted deleted))
           (define e (its-element k))
-          (if (and e (pair? its) (equal? (x-text k) (hash-ref fields e #f))) (list (struct-copy piece (first its) [what (kept e)])) its)]
+          (define same-field? (and e (pair? its) (equal? (x-text k) (hash-ref fields e #f))))
+          (when (and same-field? (pair? (remove-duplicates (map piece-styles its))) (pair? (rest (remove-duplicates (map piece-styles its)))))
+            (cannot "a field, such as a date, can only have one look for all of its words"))
+          (if same-field? (list (struct-copy piece (first its) [what (kept e)])) its)]
          [(w:proofErr w:sdt)
           (define e (its-element k))
           (cond [(not e) (if (eq? (x-name k) 'w:sdt) (cannot "it has a part of a kind that is only in Word documents") '())]
@@ -802,13 +805,13 @@
   (define (start-of! id level)
     (define num (hash-ref nums id #f))
     (cond
-      [(or (not num) (hash-ref nums-used id #f)) #f]
+      [(or (not num) (hash-ref nums-used (cons id level) #f)) #f]
       [else
-       (hash-set! nums-used id #t)
-       (cond [(x-attr num 'odf:start) => values]
+       (hash-set! nums-used (cons id level) #t)
+       (define given (for/or ([o (in-list (x-kids-named num 'w:lvlOverride))]) (and (equal? (x-attr o 'w:ilvl) (digits level)) (val o 'w:startOverride))))
+       (cond [(and given (x-attr num 'odf:start)) => values]
              [(x-attr num 'odf:list) #f]
-             [else (define given (for/or ([o (in-list (x-kids-named num 'w:lvlOverride))]) (and (equal? (x-attr o 'w:ilvl) (digits level)) (val o 'w:startOverride))))
-                   (and given (not (equal? given (or (val (abstract-level num level) 'w:start) "1"))) given)])]))
+             [else (and given (not (equal? given (or (val (abstract-level num level) 'w:start) "1"))) given)])]))
 
   (define used (make-hasheq))          ; the lists and items of the file that are written already
   (define first-frames (make-hash))    ; key of an outermost list -> its first frame
@@ -1164,17 +1167,19 @@
 (define (check-same word-bytes odt-bytes)
   (define-values (wanted got) (values (as-read word-bytes) (as-read (odt->word odt-bytes))))
   ;; A field whose words were changed is no field any longer, so what one of the two has as a field counts for neither.
-  (define in-fields (append (hash-ref wanted 'in-fields) (hash-ref got 'in-fields)))
-  (define (without-fields key its) (if (memq key of-letters) (for/fold ([its its]) ([i (in-list in-fields)]) (hash-remove its i)) its))
+  (define in-one (let ([a (hash-ref wanted 'in-fields)] [b (hash-ref got 'in-fields)]) (filter (lambda (i) (not (and (hash-ref a i #f) (hash-ref b i #f)))) (append (hash-keys a) (hash-keys b)))))
+  (define (without-fields key its) (if (memq key of-letters) (for/fold ([its its]) ([i (in-list in-one)]) (hash-remove its i)) its))
   (define wrong
     (cond [(not (string=? (hash-ref wanted 'words) (hash-ref got 'words))) 'words]
           [(not (same-pages? (hash-ref wanted 'pages) (hash-ref got 'pages))) 'pages]
-          [else (for/or ([key (in-list (list* 'levels 'comments compared))])
+          [else (for/or ([key (in-list (list* 'levels 'comments 'labels 'notes compared))])
                   (define-values (a b) (values (without-fields key (hash-ref wanted key)) (without-fields key (hash-ref got key))))
-                  (and (not (equal? a b)) (list key (difference a b))))]))
+                  (and (not (equal? a b)) (not (and (eq? key 'labels) (not (and a b)))) (list key (difference a b))))]))
   (when wrong
     (log-warning "rackmac-odf: a text would not come out as it is here: ~a" wrong)
-    (cannot (if (eq? wrong 'words) "the words would not come out as they are here" "it would not come out as it is here"))))
+    (cannot (cond [(eq? wrong 'words) "the words would not come out as they are here"]
+                  [(and (pair? wrong) (eq? (car wrong) 'labels)) "the numbers of a list would not come out as they are here"]
+                  [else "it would not come out as it is here"]))))
 ;; One at the end of a paragraph may have become one before the next.
 (define (same-pages? wanted got)
   (and (= (length wanted) (length got))
@@ -1203,14 +1208,21 @@
   (define line-breaks (values-of 'word-break))
   (define words (string-replace s "\f" ""))
   (define (ends? i) (and (char=? (string-ref words i) #\newline) (not (hash-ref line-breaks i #f))))
+  ;; in a paragraph that a deleted end makes one with another
+  (define (joined? i)
+    (define before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (ends? j)) j))
+    (define end (for/first ([j (in-range i (string-length words))] #:when (ends? j)) j))
+    (or (and before (hash-ref deleted before #f)) (and end (hash-ref deleted end #f))))
   (for/fold ([all (hash 'words words
-                        ;; a field has one look, which its first letter has
-                        'in-fields (for*/list ([r (in-list (word-text-settings t))] #:when (eq? (third r) 'word-field) [i (in-range (add1 (first r)) (second r))]) (at i))
+                        'in-fields (for*/hasheqv ([r (in-list (word-text-settings t))] #:when (eq? (third r) 'word-field) [i (in-range (first r) (second r))]) (values (at i) #t))
+                        ;; the numbers and bullets that lists show. Until a deletion over the ends of items is answered, the two formats count them in their own ways
+                        'labels (and (not (for/or ([i (in-hash-keys levels)]) (joined? i)))
+                                     (for/list ([r (in-list (sort (word-text-settings t) < #:key first))] #:when (eq? (third r) 'word-number)) (list (at (first r)) (third (fourth r)))))
+                        'notes (for/list ([r (in-list (sort (word-text-settings t) < #:key first))] #:when (and (eq? (third r) 'word-object) (memq (first (fourth r)) '(footnote endnote)))) (list (at (first r)) (fourth r)))
                         ;; where each page break is, and whether it is the last thing in its paragraph
                         'pages (for/list ([c (in-string s)] [i (in-naturals)] #:when (char=? c #\page)) (cons (at i) (char=? (string-ref s (add1 i)) #\newline)))
                         ;; paragraphs that a deleted end makes one of have one place in the lists
-                        'levels (for*/hasheqv ([(i v) (in-hash levels)] #:unless (let ([before (for/first ([j (in-range (sub1 i) -1 -1)] #:when (ends? j)) j)] [end (for/first ([j (in-range i (string-length words))] #:when (ends? j)) j)])
-                                                                              (or (and before (hash-ref deleted before #f)) (and end (hash-ref deleted end #f))))) (values i v))
+                        'levels (for/hasheqv ([(i v) (in-hash levels)] #:unless (joined? i)) (values i v))
                         'comments (sort (for/list ([r (in-list (word-text-settings t))] #:when (and (pair? (third r)) (eq? (car (third r)) 'comment)))
                                           (define v (fourth r))
                                           (format "~s" (list (at (first r)) (at (second r)) (first v) (plain-time (second v)) (third v) (and (fourth v) #t) (and (fifth v) #t))))

@@ -34,14 +34,16 @@ There is one Word editor, and it edits both formats. `as-word.rkt` makes a Word 
 
 - **What was not changed is written as it was.** The Word document is compared with the one that the file gives when it is read anew. Without a difference the file keeps its very bytes. Otherwise an element whose part did not change is put back as it was read, with all that Rackmac does not know in it, and only the others are written anew, from what the file said of them and what is different now. New looks become automatic styles, as LibreOffice makes them. All other parts of the package stay, but for the small picture of the first page, which would be of the old text.
 - **What cannot be saved is refused at once, in a sentence.** Commands that work on the file, such as those for footnotes and tables, try the way back before they show anything, and the rest is refused when the file is saved.
-- **Nothing wrong reaches the file.** Each file that is written is read again, and its words, paragraphs, lists, cells, looks, comments and tracked changes are compared with those in the window. When they are not the same, the file is not saved and the person is told.
+- **Nothing wrong reaches the file.** Each file that is written is read again, and its words, paragraphs, lists with their numbers, cells, looks, comments, notes and tracked changes are compared with those in the window. When they are not the same, the file is not saved and the person is told.
 
 | | |
 |---|---|
 | Can be changed | Words, spaces and tabs; styles, headings; bold, sizes, fonts, colours and the other looks of letters; alignment, space and indents; lists and their levels; links; tables, their rows and columns, joined cells; comments with answers; footnotes and endnotes; page breaks before a paragraph; tracked insertions and deletions, to make, accept and reject |
 | Stays as it is, and can be taken away with its paragraph | Pictures, shapes, formulas, charts, text boxes, fields such as a date, bookmarks, sections, contents tables, tracked changes of formatting, macros, page styles, settings |
-| Is refused | New pictures, new cross-references and contents tables, page sizes, headers and footers, comparing into the same file (it gives a Word document); tracking of formatting and of rows and columns, for which the format has no record; deleting with tracking across a table's edge or a page break |
+| Is refused | New pictures, new cross-references and contents tables, page sizes, headers and footers, comparing into the same file (it gives a Word document); tracking of formatting and of rows and columns, for which the format has no record; deleting with tracking across a table's edge or a page break; bold or another look on a part of a field; an item put into a numbered list that stands elsewhere, where the numbers would come out otherwise |
 | Is not changed at all | A text with a digital signature, as with Word documents. A copy of it as a Word document can be |
 | Is taken out of a changed file | The small picture of its first page |
 
-Reading a document of 96,000 characters and 400 paragraphs takes 0.04 s, and writing and checking it after a change 0.24 s, on Marc's Mac (2026-12-25).
+Opening a document of 96,000 characters and 400 paragraphs takes 0.045 s, where the reader that could not write took 0.027 s, and writing and checking it after a change 0.2 s, on Marc's Mac (2026-12-25).
+
+Tried on 75 of the 79 text templates and examples that come with LibreOffice: a letter typed in up to 20 places of each was saved. The other four hold styles and no text, and do not open.
