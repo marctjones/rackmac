@@ -33,7 +33,7 @@ A color that nobody knows is as if it were not said, so the one around it or bla
 - **Nothing runs and nothing is fetched.** Scripts are not read. A picture is taken from the file itself (`data:`) and from nowhere else, a file on this computer included.
 - **A document type is allowed**, and nothing is fetched for it. Older programs write one, so refusing it would refuse many good files. Older Illustrator declares names in it for its styles, so names for plain words are put in, once, 4 MB in all.
   A name for markup, for another name or for a file is not.
-- **Limits:** 32 MB, 200,000 elements counted each time one is used, a depth of 200, 1.5 million steps of outline, 4,000 tiles of a pattern, 40 million pixels for the pictures in it together. A drawing inside the drawing is counted with it, by its length too. Beyond them a sentence says that the drawing has too much in it.
+- **Limits:** 32 MB, 200,000 elements counted each time one is used, a depth of 200, 1.5 million steps of outline, 10,000 masks, layers and effects, 4,000 tiles of a pattern, 64 million pixels for the pictures in it together. A drawing inside the drawing is counted with it, by its length too. Beyond them a sentence says that the drawing has too much in it.
   Curves get fewer corners as a drawing grows, so that a large map shows before the limit is met.
 - **A link in a note does not open an SVG file with the system's program**, which would be a browser, and a browser runs its scripts.
 

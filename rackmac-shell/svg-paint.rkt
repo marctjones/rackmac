@@ -21,7 +21,7 @@
 ;; pictures: the bytes of each that is in it -> its levels, or #f. made: (vector width scale items), of the size it was drawn at last.
 (struct svg-picture (drawing pictures [made #:mutable]) #:authentic)
 (define heavy 60000)
-(define for-all 20000)        ; what one that is worked out as pixels counts for, where it is as large as the drawing
+(define-values (for-all for-any) (values 20000 300))        ; what one that is worked out as pixels counts for, where it is as large as the drawing, and at the least
 (define (svg-picture-heavy? p)
   (define d (svg-picture-drawing p))
   (define all (max 1e-9 (* (drawing-width d) (drawing-height d))))
@@ -30,10 +30,11 @@
     (let count ([ops (drawing-ops d)])
       (for/sum ([o (in-list ops)])
         (match o
-          [(group _ _ cover _ ops) (+ (count ops) (if cover (+ (count cover) (* for-all (part-of cover))) 0))]
-          [(fill (? radial?) _) (* for-all (part-of (list o)))]
-          [(mixed _ ops) (+ (count ops) (* 2 for-all (part-of ops)))]
-          [(filtered effects _ _ ops _) (+ (count ops) (* for-all (length effects) (part-of (list o))))]
+          [(group (? (lambda (v) (< v 1))) #f #f _ ops) (+ (count ops) (* 1/100 for-all) (* 1/10 for-all (part-of ops)))]
+          [(group _ _ cover _ ops) (+ (count ops) (if cover (+ (count cover) for-any (* for-all (part-of cover))) 0))]
+          [(fill (? radial?) _) (+ for-any (* for-all (part-of (list o))))]
+          [(mixed _ ops) (+ (count ops) for-any (* 2 for-all (part-of ops)))]
+          [(filtered effects _ _ ops _) (+ (count ops) for-any (* 1/2 for-all (length effects) (part-of (list o))))]
           [_ 0]))))
   (> (+ (drawing-steps d) pixels) heavy))
 

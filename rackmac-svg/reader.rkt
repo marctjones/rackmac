@@ -14,7 +14,7 @@
 ;; none is drawn inside itself. within: the elements round, as css.rkt has them. left, steps: boxes, what may still be drawn. missing: a mutable set.
 ;; pictures: a mutable table, node -> the bytes in it, so that one that is used again is read once. parents: node -> what it is in. looks: node -> its style and
 ;; what it is in as css.rkt has it, for what is drawn by its name and looks as where it stands.
-(struct around (ids rules wide high near chain within left steps missing pictures parents looks))
+(struct around (ids rules wide high near chain within left steps made missing pictures parents looks))
 (define (note! a what) (hash-set! (around-missing a) what #t))
 (define (spend! a)
   (define left (around-left a))
@@ -28,19 +28,25 @@
   (define all (+ (unbox (around-steps a)) n))
   (when (> all most-steps) (too-much))
   (set-box! (around-steps a) all))
+;; Masks, layers, effects and what else takes room for its pixels, which a small file can ask for again and again.
+(define most-made 10000)
+(define (made! a)
+  (define all (add1 (unbox (around-made a))))
+  (when (> all most-made) (too-much))
+  (set-box! (around-made a) all))
 (define (deeper a n) (struct-copy around a [within (cons (element-key n) (around-within a))]))
 
 (define (read-svg bytes)
   (define missing (make-hash))
-  (define steps (box 0))
-  (define-values (w h title ops) (drawing-in (tree-of bytes) (box most-elements) steps missing '() (lambda (w h) (values w h (min 1.0 (/ most-side (max w h)))))))
+  (define-values (steps made) (values (box 0) (box 0)))
+  (define-values (w h title ops) (drawing-in (tree-of bytes) (box most-elements) steps made missing '() (lambda (w h) (values w h (min 1.0 (/ most-side (max w h)))))))
   (drawing w h title ops (sort (hash-keys missing) string<?) (unbox steps)))
 (define (tree-of bytes)
   (with-handlers ([(lambda (e) (and (exn:fail? e) (not (exn:fail:user? e)))) (lambda (_) (raise-user-error "This drawing cannot be shown. The file is damaged."))])
     (read-tree bytes)))
 
 ;; What is drawn of a file, whose root this is. sized: takes the size it asks for, and gives how wide and high it may be, and how many times as large all of it is.
-(define (drawing-in root left steps missing within sized)
+(define (drawing-in root left steps made missing within sized)
   (define ids (make-hash))
   (define parents (make-hasheq))
   (define css (open-output-string))
@@ -60,7 +66,7 @@
           [else (values (or asked-wide 300.0) (or asked-high 150.0))]))
   (define-values (may-wide may-high k) (sized wide high))
   (define-values (w h) (values (max 1e-3 (* k may-wide)) (max 1e-3 (* k may-high))))
-  (define a (around ids (read-rules (get-output-string css)) (if view (third view) wide) (if view (fourth view) high) (/ (max w h) 20000) '() within left steps missing (make-hasheq) parents (make-hasheq)))
+  (define a (around ids (read-rules (get-output-string css)) (if view (third view) wide) (if view (fourth view) high) (/ (max w h) 20000) '() within left steps made missing (make-hasheq) parents (make-hasheq)))
   (define style (style-of root first-style (around-rules a) '()))
   (define fit (matrix-times (scaling k k) (matrix-times (moved-by style 'transform (struct-copy around a [wide wide] [high high])) (if view (view-matrix view 0.0 0.0 wide high (node-attr root 'preserveAspectRatio "")) unmoved))))
   (define ops (as-one root style fit a (inside root style fit a)))
@@ -167,7 +173,8 @@
     [("switch")
      ;; the first that can be shown; words in a web page's layout only when nothing else is there
      (define its (deeper a n))
-     (define ks (filter (lambda (k) (and (node-name k) (not (node-attr k 'requiredExtensions)) (speaks? k))) (node-elements n)))
+     (define (extension? k) (let ([v (node-attr k 'requiredExtensions)]) (and v (not (regexp-match? #rx"www.w3.org/1999/xhtml|www.w3.org/TR/SVG11" v)))))
+     (define ks (filter (lambda (k) (and (node-name k) (not (extension? k)) (speaks? k))) (node-elements n)))
      (define chosen (or (findf (lambda (k) (not (or (equal? (node-name k) "foreignObject") (no-words? k)))) ks) (findf (lambda (k) (equal? (node-name k) "foreignObject")) ks)))
      (if chosen (draw chosen style m its) '())]
     [("svg") (viewport n n style m a (across 'x) (down 'y) (across 'width (around-wide a)) (down 'height (around-high a)))]
@@ -236,11 +243,11 @@
           [(= opacity 1.0) masked]
           [(= opacity 0.0) '()]
           [(match masked [(list (fill (? list? c) steps)) (list (fill (fainter c opacity) steps))] [_ #f])]
-          [else (count! a 200) (list (group opacity #f #f #f masked))]))
+          [else (made! a) (list (group opacity #f #f #f masked))]))
   (define mode (style-ref style 'mix-blend-mode "normal"))
   (cond [(null? seen) '()]
         [(member mode '("multiply" "screen" "overlay" "darken" "lighten" "color-dodge" "color-burn" "hard-light" "soft-light" "difference" "exclusion" "hue" "saturation" "color" "luminosity"))
-         (count! a 1000)
+         (made! a)
          (list (mixed (string->symbol mode) seen))]
         [(and (equal? (style-ref style 'isolation) "isolate") (ormap mixed? seen)) (list (group 1 #f #f #f seen))]
         [else seen]))
@@ -264,21 +271,26 @@
      (define (place x y w h) (steps-box (moved-steps m (box-steps x y w h))))
      (define (side key usual whole) (or (length-in (from-chain ns key) #:whole (if parts? 1.0 whole)) (* usual (if parts? 1.0 whole))))
      (define-values (x y wide high) (values (side 'x -0.1 (around-wide a)) (side 'y -0.1 (around-high a)) (side 'width 1.2 (around-wide a)) (side 'height 1.2 (around-high a))))
-     (define region (if parts? (list (+ l (* x w)) (+ t (* y h)) (+ l (* (+ x wide) w)) (+ t (* (+ y high) h))) (place x y wide high)))
+     (define region (if parts? (roomier (list (+ l (* x w)) (+ t (* y h)) (+ l (* (+ x wide) w)) (+ t (* (+ y high) h))) ops) (place x y wide high)))
      (define effects (effects-of source (lambda (e) (look e a)) across down (/ w (max across 1e-9)) (/ h (max down 1e-9)) place note-it!))
      (define first-one (findf (lambda (k) (regexp-match? #rx"^fe" (or (node-name k) ""))) (node-elements source)))
      (define linear? (not (and first-one (equal? (style-ref (look first-one a) 'color-interpolation-filters) "sRGB"))))
      (cond
        [(or (null? effects) (>= (first region) (third region)) (>= (second region) (fourth region))) '()]
-       [else (count! a (* 500 (length effects)))
+       [else (made! a)
              (list (filtered effects (map ->fl region) linear? ops (if (uses-source? effects) ops '())))])]
     [else
      (define effects (named-effects words (or (style-color style 'color) '(0 0 0 1)) across down note-it!))
      (define reach (for/fold ([far 0.0]) ([e (in-list effects)]) (match e [(list _ _ (or 'blur 'offset) x y) (+ far (* 3 (max (abs x) (abs y))))] [_ far])))
      (cond [(null? effects) ops]
-           [else (count! a (* 500 (length effects)))
+           [else (made! a)
                  (match-define (list l t r b) round)
-                 (list (filtered effects (list (->fl (- l reach)) (->fl (- t reach)) (->fl (+ r reach)) (->fl (+ b reach))) #f ops ops))])]))
+                 (list (filtered effects (map ->fl (roomier (list (- l reach) (- t reach) (+ r reach) (+ b reach)) ops)) #f ops ops))])]))
+;; A box round words is a guess, and none of them may be cut off.
+(define (roomier box ops)
+  (match-define (list l t r b) box)
+  (cond [(ops-box ops) box]
+        [else (define more (* 0.5 (- b t))) (list (- l (- r l) more) (- t more) (+ r (- r l) more) (+ b more))]))
 ;; Whether the picture itself, and not only its shape, is in what the last effect gives.
 (define (uses-source? effects)
   (let from ([name (first (last effects))])
@@ -299,7 +311,7 @@
      (define style (look n a))
      (define at (matrix-times (units n 'clipPathUnits "userSpaceOnUse" ops m) (moved-by style 'transform a)))
      (define cover (clip-shapes (inside (struct-copy node n [kids (filter (lambda (k) (and (node? k) (member (node-name k) shapes))) (node-kids n))]) (hash-set (hash-remove style 'opacity) 'as-clip "yes") at its)))
-     (count! a 1000)
+     (made! a)
      (define cut
        (match cover
          [(list (fill _ steps)) (clipped steps ops)]
@@ -337,11 +349,12 @@
      (define its (struct-copy around a [chain (cons id (around-chain a))]))
      (define style (look n a))
      (define cover (inside n style (units n 'maskContentUnits "userSpaceOnUse" ops m) its))
-     (count! a 1000)
+     (made! a)
      (define parts? (not (equal? (node-attr n 'maskUnits) "userSpaceOnUse")))
      (define (side key usual whole) (or (length-in (node-attr n key) #:whole (if parts? 1.0 whole)) (* usual (if parts? 1.0 whole))))
      (define-values (x y w h) (values (side 'x -0.1 (around-wide a)) (side 'y -0.1 (around-high a)) (side 'width 1.2 (around-wide a)) (side 'height 1.2 (around-high a))))
-     (define region (moved-steps (if parts? (units n 'maskUnits "objectBoundingBox" ops m) m) (box-steps x y (max 0.0 w) (max 0.0 h))))
+     (define exact (moved-steps (if parts? (units n 'maskUnits "objectBoundingBox" ops m) m) (box-steps x y (max 0.0 w) (max 0.0 h))))
+     (define region (match (and parts? (not (ops-box ops)) (steps-box exact)) [(? list? box) (match-let ([(list l t r b) (roomier box ops)]) (box-steps l t (- r l) (- b t)))] [_ exact]))
      (define shows (group 1 #f cover (not (equal? (style-ref style 'mask-type) "alpha")) ops))
      (define more (style-ref style 'mask))
      (cond [(or (null? cover) (null? region)) '()]
@@ -454,7 +467,7 @@
         (cond [(or (null? ops) (member (style-ref its-look 'overflow "hidden") '("visible" "auto"))) ops]
               [(and all (straight-box frame) (>= (first all) (- (first room) 1e-6)) (>= (second all) (- (second room) 1e-6)) (<= (third all) (+ (third room) 1e-6)) (<= (fourth all) (+ (fourth room) 1e-6))) ops]
               [(and all (not (straight-box frame)) (let ([in (matrix-inverse at)]) (and in (let ([b (steps-box (moved-steps in (box-steps (first all) (second all) (- (third all) (first all)) (- (fourth all) (second all)))))]) (and (>= (first b) (* -0.25 w)) (>= (second b) (* -0.25 h)) (<= (third b) (* 1.25 w)) (<= (fourth b) (* 1.25 h))))))) ops]
-              [else (count! a 200) (list (clipped frame ops))])])]))
+              [else (made! a) (list (clipped frame ops))])])]))
 (define (with-context style from) (hash-set* style 'context-stroke (solid from 'stroke) 'context-fill (solid from 'fill)))
 (define (solid style key)
   (define v (style-ref style key "none"))
@@ -476,7 +489,7 @@
      (case (and n (node-name n))
        [("linearGradient" "radialGradient")
         (define paint (gradient-of n opacity its-box m a))
-        (when (radial? paint) (count! a 1000))       ; which is worked out for each pixel
+        (when (radial? paint) (made! a))       ; which is worked out for each pixel
         (if paint (list (fill paint steps)) (plain instead))]
        [("pattern") (pattern-ops n opacity its-box steps m a)]
        [else (plain instead)])]
@@ -611,7 +624,7 @@
     (with-handlers ([exn:fail:user? (lambda (e) (when (regexp-match? #rx"too much" (exn-message e)) (raise e)) (note! a "a damaged drawing inside the drawing") (values 1.0 1.0 #f '()))])
       ;; what it holds costs as much as it is long, so that one in another in another comes to an end
       (count! a (+ 2000 (quotient (bytes-length bytes) 50)))
-      (drawing-in (tree-of bytes) (around-left a) (around-steps a) (around-missing a) (cons (element-key n) (around-within a)) (lambda (w h) (values w h 1.0)))))
+      (drawing-in (tree-of bytes) (around-left a) (around-steps a) (around-made a) (around-missing a) (cons (element-key n) (around-within a)) (lambda (w h) (values w h 1.0)))))
   (define-values (wide high) (cond [(and (> w 0) (> h 0)) (values w h)] [(> w 0) (values w (* w (/ its-h its-w)))] [(> h 0) (values (* h (/ its-w its-h)) h)] [else (values its-w its-h)]))
   (define at (matrix-times m (view-matrix (list 0.0 0.0 its-w its-h) x y wide high how)))
   (if (null? ops) '() (begin (count! a (ops-size ops)) (list (clipped (moved-steps m (box-steps x y wide high)) (moved-ops at ops))))))
@@ -780,7 +793,7 @@
      (define room (* 0.5 (+ (- r l) (- b t))))
      (define around-them (moved-steps m (box-steps (- l room) (- t room) (+ (- r l) room room) (+ (- b t) room room))))
      (define its (paint-ops words style 'fill (style-part style 'fill-opacity) (lambda () box) around-them m a))
-     (count! a 1000)
+     (made! a)
      (cond [(null? its) all] [else (list (group 1 #f (for/list ([w (in-list all)]) (opaque w)) #f its))])]
     [else (when target (note! a "words in more than one color")) all]))
 (define (opaque w) (struct-copy words w [pieces (for/list ([p (in-list (words-pieces w))]) (struct-copy piece p [color '(0 0 0 1)]))]))

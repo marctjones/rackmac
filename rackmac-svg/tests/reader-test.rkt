@@ -167,7 +167,8 @@
     (for/list ([w all]) (list (piece-text (first (words-pieces w))) (words-x w) (words-anchor w))))
   (for ([beside '("[Not supported by viewer]" "Text is not SVG - cannot display" "Pay the..." " ")])
     (check-near (chosen beside) '(("Pay the" 50.0 middle) ("office bill" 50.0 middle))))
-  (check-near (map first (chosen "Pay the bill")) '("Pay the bill")))
+  (check-near (map first (chosen "Pay the bill")) '("Pay the bill"))
+  (check-equal? (length (ops "<switch><foreignObject width='90' height='20' requiredExtensions='http://www.w3.org/1999/xhtml'><p>Seen</p></foreignObject><text>[Not supported by viewer]</text></switch>")) 1))
 
 (test-case "words are never lost for the paint they have"
   (define grad "<linearGradient id='g'><stop stop-color='#fff'/><stop offset='1' stop-color='navy'/></linearGradient>")
@@ -223,6 +224,19 @@
      (check-true linear?)])
   (check-match (only "<rect width='9' height='9' style='filter:drop-shadow(1px 2px 3px red)'/>") (filtered (list _ _ (list 2 '() 'flood '(255 0 0 1) #f) _ _) _ #f _ _))
   (check-match (last (ops "<rect width='9' height='9'/><rect width='9' height='9' style='mix-blend-mode:multiply'/>")) (mixed 'multiply (list (? fill?)))))
+
+(test-case "hundreds of shadows are not too much, and thousands of masks are"
+  (define shadow "<filter id='f'><feOffset/><feGaussianBlur stdDeviation='1'/><feOffset/><feOffset/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>")
+  (define many (ops shadow (string-append* (make-list 900 "<circle r='5' filter='url(#f)'/>"))))
+  (check-equal? (length many) 900)
+  (define (corners-of o) (length (fill-steps (first (filtered-ops o)))))
+  (check-equal? (corners-of (last many)) (corners-of (first many)) "the last is as round as the first")
+  (check-regexp-match "too much" (refused (svg "<mask id='m'><rect width='9' height='9'/></mask>" (string-append* (make-list 11000 "<rect width='9' height='9' mask='url(#m)'/>"))))))
+
+(test-case "the end of words is not cut off by a guess at how long they are"
+  (define words "<text x='5' y='40' font-family='monospace' font-size='20' ~a>illicit lili</text>")
+  (match (only "<filter id='f'><feOffset/></filter>" (format words "filter='url(#f)'")) [(filtered _ (list _ _ r _) _ _ _) (check-true (> r (+ 5 (* 12 12.1))))])
+  (match (only "<mask id='m'><rect width='900' height='90' fill='#fff'/></mask>" (format words "mask='url(#m)'")) [(group _ (list _ _ r _) _ _ _) (check-true (> r (+ 5 (* 12 12.1))))]))
 
 (test-case "letters of other alphabets, from the encoding that the file names"
   (define russian (let ([c (bytes-open-converter "UTF-8" "windows-1251")]) (define-values (out _n _s) (bytes-convert c (string->bytes/utf-8 "Привет"))) (bytes-close-converter c) out))
