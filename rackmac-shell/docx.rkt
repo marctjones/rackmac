@@ -2,7 +2,7 @@
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt.
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "word-places.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "word-places.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (provide
@@ -44,6 +44,10 @@
   [story-changed (-> bytes? section/c symbol? symbol? string? (or/c string? bytes?))]
   [first-page-changed (-> bytes? section/c boolean? (or/c string? bytes?))]
   [stories-separated (-> bytes? section/c (or/c string? bytes?))]
+  ;; A picture from a file's bytes, such as a logo, before the words of a header or footer.
+  [story-picture-added (-> bytes? section/c symbol? symbol? bytes? (or/c string? bytes?))]
+  ;; The number that the first page of a section has. #f: they go on from the section before.
+  [page-start-changed (-> bytes? section/c (or/c #f exact-nonnegative-integer?) (or/c string? bytes?))]
   [page-numbers-added (-> bytes? section/c (or/c string? bytes?))]
   [signatures-added (-> bytes? exact-nonnegative-integer? (non-empty-listof string?) track/c (or/c string? bytes?))]
   [time-stamp (-> string?)]))
@@ -102,6 +106,14 @@
 (define (story-changed bytes section kind type words) (remade bytes (lambda (d) (with-story d section kind type words))))
 (define (first-page-changed bytes section on?) (remade bytes (lambda (d) (with-first-page d section on?))))
 (define (stories-separated bytes section) (remade bytes (lambda (d) (with-own-stories d section))))
+(define (story-picture-added bytes section kind type picture)
+  (define upright (with-handlers ([exn:fail:user? exn-message]) (picture-upright picture)))
+  (define extent (and (bytes? upright) (with-handlers ([exn:fail:user? exn-message]) (picture-extent upright))))
+  (cond [(string? upright) upright]
+        [(string? extent) extent]
+        [(not extent) "This file is not a picture that Rackmac can put in a Word document: PNG, JPEG, GIF or BMP."]
+        [else (remade bytes (lambda (d) (with-story-picture d section kind type upright extent)))]))
+(define (page-start-changed bytes section n) (remade bytes (lambda (d) (with-page-start d section n))))
 (define (page-numbers-added bytes section) (remade bytes (lambda (d) (with-page-numbers d section))))
 (define (signatures-added bytes at parties track) (remade bytes (lambda (d) (with-signatures d at parties track))))
 ;; Cross-references and tables of contents. Those are made and not written by anybody, so they change also while changes are tracked, as no change of a person's.
