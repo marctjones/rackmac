@@ -639,7 +639,7 @@
 
 (define (chart-in? f folder)
   (define bs (and (member (string-append folder "/content.xml") (office-part-names f)) (office-part f (string-append folder "/content.xml") (* 32 1024 1024))))
-  (and bs (regexp-match? #rx#"<chart:chart[ >]" bs)))
+  (and bs (regexp-match? #px#"<(?:[^:<>\\s]+:)?chart[\\s>]" bs)))
 
 ;; ---- colours
 
