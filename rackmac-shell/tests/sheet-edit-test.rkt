@@ -6,7 +6,8 @@
          (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
          (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/test.rkt" accessibility-node-actions click! find handle-node headless-frame! make-headless find-all press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/main.rkt" light-theme signal signal-set!) (only-in "../sheets.rkt" read-csv-sheet sheet-grid) (only-in "../../rackmac-kernel/part/text.rkt" string->rope)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (start-shell!)
@@ -35,6 +36,21 @@
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
 (define text "Name,Price,City\r\n\"Tea, green\",3.50,Oslo\r\nCup,12,Rome\r\nBun,2,Oslo\r\n")
+
+(test-case "assistive technology is told when a table can no longer be changed (Rally 0.17)"
+  (define changes? (signal #t))
+  (define grid
+    (sheet-grid (signal (read-csv-sheet (string->rope "Name\r\nTea\r\n"))) #:name "Small" #:on-select void #:changes? changes? #:on-type void #:on-clear void #:on-add #f
+                #:on-move void #:column-menu #f))
+  (define its (make-headless grid #:width 300 #:height 200 #:theme light-theme))
+  (define (sets?)
+    (headless-frame! its)
+    (and (memq 'set-value (accessibility-node-actions (handle-node (find its #:role 'cell #:name "Tea")))) #t))
+  (check-true (sets?))
+  (signal-set! changes? #f)
+  (check-false (sets?))
+  (signal-set! changes? #t)
+  (check-true (sets?)))
 
 (test-case "typing in a cell changes the file's text there, the table stays, and one Undo takes it back"
   (define-values (view grid) (opened "typing.csv" text))
