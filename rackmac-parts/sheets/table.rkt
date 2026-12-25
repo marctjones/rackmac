@@ -60,6 +60,8 @@
   (define content (signal ""))
   (define added-up (signal ""))      ; of several selected cells
   (define comments (signal ""))      ; at the chosen cell
+  (define prompt (signal ""))        ; what the file says at it
+  (define listed? (signal #f))       ; whether it has a list to choose from
 
   ;; Each sheet as its table has it: without the rows that its filter leaves out. The last one stands for a sheet that is just gone.
   (define last-ones (make-hasheqv))
@@ -77,7 +79,8 @@
   (define (change! change label)
     (define answer (and change ((document-pane-run! p) 'change-sheet (list (sheet-name (sheet-now)) change) label)))
     ;; after the ring has moved on, which empties the line
-    (when (string? answer) (call-soon (lambda () (signal-set! said answer))))
+    (cond [(string? answer) (call-soon (lambda () (signal-set! said answer)))]
+          [change (call-soon (lambda () (let ([words (sheet-change-answer (whole-now) change)]) (when words (signal-set! said words)))))])
     answer)
   (define (grid-of i)
     (or (hash-ref grids i #f)
@@ -258,6 +261,8 @@
     (signal-set! place (if cell (sheet-place-name s (car cell) (cdr cell)) ""))
     (signal-set! content (if cell (one-line (sheet-cell-content s (car cell) (cdr cell))) ""))
     (signal-set! comments (if cell (string-join (sheet-cell-comments s (car cell) (cdr cell)) "\n") ""))
+    (signal-set! prompt (or (and cell (sheet-cell-prompt s (car cell) (cdr cell))) ""))
+    (signal-set! listed? (and cell (signal-peek changes?) (sheet-cell-list? s (car cell) (cdr cell))))
     (define chosen (sheet-selection s grid))
     (define its (and chosen (totals s (selection-area chosen))))
     (signal-set! added-up (cond [(or (not its) (zero? (car its))) ""]
@@ -280,6 +285,7 @@
             (row #:padding 6 #:gap 8 #:align 'center
                  (text place #:width 72)
                  (text content #:grow 1 #:tooltip (signal-map (lambda (s) (if (string=? s "") #f s)) content))
+                 (button "Choose\u2026" #:action (lambda () ((document-pane-run! p) 'sheet-choose)) #:visible? listed? #:tooltip "Shows the values that the file allows in this cell")
                  (text said #:live 'polite)
                  (text added-up #:foreground 'text-2)
                  (text counted #:foreground 'text-2)
@@ -287,6 +293,7 @@
                          #:tooltip "Goes to the next cell with a comment")
                  (button (signal-map (lambda (on?) (if on? "Hide Charts" "Show Charts")) charts?) #:action (lambda () (signal-set! charts? (not (signal-peek charts?))))
                          #:visible? (signal-map (lambda (i all) (and (< i (length all)) (let ([s (list-ref all i)]) (and (pair? (sheet-charts s)) (not (sheet-empty? s)))))) shown sheets)))
+            (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) prompt) #:padding 6 (text prompt #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) comments) #:padding 6 (text comments #:wrap? #t))
             (column #:visible? (signal-map (lambda (s) (not (string=? s ""))) notes) #:padding 6 (text notes #:wrap? #t))
             (signal-view #:grow 1 shown pane-of)
