@@ -154,6 +154,24 @@
   (check-equal? (sort (for/list ([m (in-list (marks))] #:when (eq? (decoration-kind m) 'replace)) (decoration-from m)) <) (list here (add1 here)))
   (close-all!))
 
+(test-case "bullets that would be shown as pictures in colour are the nearest text sign"
+  (define (level n sign) (format "<w:abstractNum w:abstractNumId=\"~a\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"~a\"/><w:rPr><w:rFonts w:ascii=\"Symbol\" w:hAnsi=\"Symbol\"/></w:rPr></w:lvl></w:abstractNum>" n sign))
+  (define signs '("\uF0A8" "\uF0A9" "\uF0AA" "\uF0A7" "\uF0AB" "\uF0B7"))     ; diamond, heart, spade, club, an arrow both ways, and a usual bullet
+  (define lists
+    (string-append "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                   (string-append* (for/list ([s (in-list signs)] [n (in-naturals 1)]) (level n s)))
+                   (string-append* (for/list ([_ (in-list signs)] [n (in-naturals 1)]) (format "<w:num w:numId=\"~a\"><w:abstractNumId w:val=\"~a\"/></w:num>" n n))) "</w:numbering>"))
+  (define (item n) (format "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"~a\"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>" n))
+  (define body (string-append* (for/list ([_ (in-list signs)] [n (in-naturals 1)]) (item n))))
+  (define view (opened "signs.docx" (package->bytes (make-package (doc-xml body) #:parts (list (cons "word/numbering.xml" lists))))))
+  (define (labels)
+    (for*/list ([d (in-list (decorations-for (record-of view) (current-workspace) view))] #:when (decoration-set? d) [m (in-list (decoration-set->list d))] #:when (eq? (decoration-kind m) 'line)
+                [v (in-vector (struct->vector (decoration-spec m)))] #:when (and (string? v) (not (string=? v ""))))
+      (string-trim v)))
+  (until "the labels" (lambda () (turns) (= (length (labels)) (length signs))))
+  (check-equal? (labels) '("\u25C6" "\u2661" "\u2664" "\u2667" "\u27F7" "\u2022"))
+  (close-all!))
+
 (test-case "an OpenDocument text has pages too"
   (define view (opened "text.odt" (empty-odf-bytes 'text)))
   (define p (paper-of view))

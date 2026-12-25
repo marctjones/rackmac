@@ -48,7 +48,7 @@
   (define forget-scroll! void)
   (define view
     (text-view (pane-text p) #:grow 1 #:name "Document" #:keymap (keymap-of p)
-               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:pages (pane-pages p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
+               #:font (pane-font p) #:wrap? (pane-wrap? p) #:line-spacing (pane-line-spacing p) #:pages (pane-pages p) #:gutter (pane-gutter p) #:on-pages (lambda (count) ((pane-counted! p) count)) #:read-only? (pane-read-only? p) #:on-zoom (pane-zoom! p)
                #:decorations (computed (lambda ()
                                          (define its (signal-ref (pane-decorations p)))
                                          (if (signal-ref finding?) (append its (list (signal-ref (signal-ref marks)))) its)))
