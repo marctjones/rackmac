@@ -38,7 +38,7 @@
   (wait "the start to be over" (lambda () (not (file-exists? mark)))))
 ;; What went wrong. That something took a while says only how busy the machine was.
 (define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))
-                               #:unless (regexp-match? #rx": it was late$" (report-message r))) (report-message r)))
+                               #:unless (regexp-match? #px" failed at [^:]+: it was late$" (report-message r))) (report-message r)))
 
 (define scenes (make-hasheq))
 (define-syntax-rule (scene name body ...) (hash-set! scenes 'name (lambda () body ...)))
