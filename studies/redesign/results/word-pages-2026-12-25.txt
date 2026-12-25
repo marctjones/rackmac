@@ -23,3 +23,10 @@ IN PAGES
 
 A profile of 1,500 keys puts the difference in Rally, in finding where the pages after the change start (paged-page-of!, 16% of the time), and nearly all of that in finding again where the
 table starts and ends, for each page that it goes over (table-range). What this app adds to a key, working out which paragraphs start a page, does not show in it.
+
+IN PAGES, as merged into develop (2a4006a), after the letters were given the paper's size, on a quieter machine
+  a key in its middle lowest 4.789  50% 6.004  99% 11.315
+  a key in its middle lowest 5.001  50% 8.075  99% 13.941
+  a key in its middle lowest 6.205  50% 7.797  99% 23.351
+  opening another     lowest 123.480, 50% 139.605
+Select All and one change (430,000 characters): the part's change filter takes 22 to 66 ms, before 3 to 21. Its limit is 100.

@@ -7,7 +7,8 @@
          (only-in "../../rally/rally/editor.rkt" page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes)
+         (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-kernel/part/text.rkt" change-apply document-change-with document-properties document-text make-document property-set->list same-value? string->rope text-change)
          "../entries.rkt" "../files.rkt" "../look.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
@@ -102,6 +103,20 @@
           [else (run! view 'edit-text (list (list here here (list-ref '("x" "\n" "a\nb") (random 3)))))])))
     (check-starts view name (starts view))
     (close-all!)))
+
+(test-case "a style that starts a page does so when it is given, and no longer when it is taken away"
+  (define styles
+    (string-append "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>"
+                   "<w:style w:type=\"paragraph\" w:styleId=\"Title\"><w:name w:val=\"Title\"/><w:pPr><w:pageBreakBefore/></w:pPr></w:style></w:styles>"))
+  (define body "<w:p><w:r><w:t>One</w:t></w:r></w:p><w:p><w:r><w:t>Two</w:t></w:r></w:p>")
+  (define view (opened "styled.docx" (package->bytes (make-package (doc-xml body) #:parts (list (cons "word/styles.xml" styles))))))
+  (define here (at view "Two"))
+  (update-view! view #:selection (selection-single here here))
+  (check-equal? (run! view 'wordprocessor-title) 'done)
+  (check-starts view "styled.docx" '("Two"))
+  (check-equal? (run! view 'wordprocessor-normal) 'done)
+  (check-starts view "styled.docx" '())
+  (close-all!))
 
 (test-case "an OpenDocument text has pages too"
   (define view (opened "text.odt" (empty-odf-bytes 'text)))
