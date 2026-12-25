@@ -167,12 +167,14 @@ after half a second says that it is loading.
 - **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
 - **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
   on this computer. The address shows above the pages while the pointer is on the link.
+- **By keyboard** Tab goes through the links of the pages that show, Enter follows one, and after the last Tab leaves the pages. Where the link goes is said above them, for a screen reader too.
+- **The place is kept.** A file opens again at the page and the zoom it had, with the session and when a closed tab is brought back, and the outline marks the heading that shows.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and is never changed.** Save As writes the same bytes.
 
-**Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.
+**Not there yet:** printing, and more in #1022.
 
 ## 4. Where the code is
 

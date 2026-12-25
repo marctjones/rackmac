@@ -147,8 +147,8 @@
                       (icon-button 'zoom-in #:name "Zoom In" #:action (lambda () (pdf-view-zoom! view 'in)))
                       (button "Fit Width" #:action (lambda () (pdf-view-zoom! view 'width)))
                       (button "Fit Page" #:action (lambda () (pdf-view-zoom! view 'page)))
-                      ;; where the link under the pointer goes
-                      (text (signal-map (lambda (a) (or a "")) hover) #:foreground 'text-2))
+                      ;; where the link goes that is under the pointer, or that Tab went to
+                      (text (signal-map (lambda (a) (or a "")) hover) #:foreground 'text-2 #:live 'polite))
             view))
   (while-attached! pane
     (lambda ()

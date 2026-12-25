@@ -5,9 +5,9 @@
                   (only-in "../../rally/rally/element.rkt" root-edits shortcut-mod)
          (only-in "../../rally/rally/main.rkt" request-clipboard-text set-clipboard-text! window-root)
          (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/rally/test.rkt" click! find find-all press! [type! type-text!] window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-close-box! press! [type! type-text!] window-run-frame!)
          "../../rackmac-kernel/main.rkt" "../../rackmac-pdf/main.rkt" "../../rackmac-pdf/tests/stand-in.rkt"
-         "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../pdf-program.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
+         "../files.rkt" (only-in "../outline.rkt" headings-in outline-entry-title) (only-in "../panel.rkt" panel-current panel-named) "../pdf.rkt" "../pdf-program.rkt" "../session.rkt" "../start.rkt" (only-in "../window.rkt" open-shell!) "../workspace.rkt")
 (start-shell!)
 (define seen #f)
 (define-command (which-system) #:title "Which" #:help "Says what stands for the system." (set! seen (current-files-backend)))
@@ -160,3 +160,18 @@
   (for ([target '("file:///etc/passwd" "javascript:alert(1)" "other.pdf")])
     (check-match (after-click '(words "Click me" 25 15) `(link (0 0 100 40) ,target)) (list '() (list (regexp #rx"^This link asks for something")) '())))
   (check-match (after-click '(words "Click me" 25 15) '(link (0 0 100 40))) (list '() (list (regexp #rx"^This link asks for something")) '())))
+
+;; The last, since the window goes.
+(test-case "a PDF file that was open comes back with the session where it was"
+  (define view (apply opened "session.pdf" book))
+  (until-says at-page-1)
+  (check-equal? (run! view 'pdf-go-to-page 3) 'done)
+  (define (scroll-of v) (view-state-scroll (view-of (current-workspace) v)))
+  (until "the place" (lambda () (frame!) (match (scroll-of view) [(list 'pdf (? positive?) _ _) #t] [_ #f])))
+  (define was (scroll-of view))
+  (headless-close-box! shell)
+  (turns)
+  (check-equal? (open-views) '())
+  (restore-session!)
+  (turns)
+  (check-equal? (map scroll-of (open-views)) (list was)))
