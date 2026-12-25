@@ -1,10 +1,12 @@
 #lang racket/base
 ;; Programs and data files as a kind of document (rackmac #904): text in a font whose characters are all as wide, with line numbers, whose long lines are not
 ;; wrapped, and with colours by the language that the file's name, or a first line such as #!/bin/sh, says. Requiring this module registers it.
-(require racket/contract/base racket/list (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decorations-in decoration-spec sel-range-empty? sel-range-head selection-main styled-style decoration-set-add decoration-set-remove-starting decoration-set? style-range text-style)
+(require racket/contract/base racket/list (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration? decorations-in decoration-spec sel-range-empty? sel-range-head selection-main styled-style decoration-set-add decoration-set-remove-starting decoration-set? style-range text-style)
          "../../rackmac-code/brackets.rkt" "../../rackmac-code/main.rkt" "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/part/text.rkt" "../derived.rkt" "../decorations.rkt"
          (only-in "../files.rkt") (only-in "../look.rkt") "text.rkt")
-(provide (contract-out [language-of (-> document-record? (or/c #f symbol?))]))      ; the one that a document's text is in, of code-languages
+(provide (contract-out
+          [language-of (-> document-record? (or/c #f symbol?))]                     ; the one that a document's text is in, of code-languages
+          [colours-in (-> (or/c #f symbol?) string? (listof decoration?))]))      ; of a text in this language; none without one
 
 ;; A web page has the ending of one of the languages, and shows as a page (rackmac-parts/pages): its text is of this kind when that is asked for.
 (define files (append-map language-files (remq 'html code-languages)))
@@ -42,13 +44,12 @@
 (define grey (text-style #:color 'text-2))
 (define styles (hasheq 'comment grey 'string 'string 'constant 'string 'keyword 'keyword 'name 'keyword))
 
+(define (colours-in language text)
+  (if language
+      (for/list ([s (in-list (code-spans language text))]) (style-range (first s) (second s) (hash-ref styles (third s))))
+      '()))
 (define (colours record)
-  (define language (language-of record))
-  (define now
-    (if language
-        (for/list ([s (in-list (code-spans language (rope->string (document-text (document-record-value record)))))])
-          (style-range (first s) (second s) (hash-ref styles (third s))))
-        '()))
+  (define now (colours-in (language-of record) (rope->string (document-text (document-record-value record)))))
   (define before (colours-of record))
   (if before (changed-to before now) (decoration-set now)))
 ;; The set before, which has moved with the text, with only what is another now taken out and put in: a text's layout passes over what two sets have in common,

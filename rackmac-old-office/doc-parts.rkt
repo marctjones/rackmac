@@ -7,10 +7,15 @@
 (struct file (main table data))
 ;; text: what it says; looks: of its letters; at: its first letter's place in the text.
 (struct run (text looks at) #:transparent)
-;; end: the letter that ends it. columns: of the row that it ends, or #f.
-(struct paragraph (runs settings style end mark-looks columns) #:transparent)
-;; header, footer: paragraphs, those of the first section's ordinary pages.
-(struct document-parts (body styles lists overrides fonts footnotes endnotes footnote-places endnote-places comments header footer))
+;; end: the letter that ends it, and place: its place in the text. columns: of the row that it ends, or #f.
+(struct paragraph (runs settings style end place mark-looks columns) #:transparent)
+;; font: the number of the one that letters have where no style says any. even-pages?: whether they have headers and footers of their own. floating: place -> what floats there.
+;; boxes: the number of a shape -> its paragraphs. inline: a run -> what stands for its letter of a picture.
+(struct document-parts (body styles font lists overrides fonts footnotes endnotes footnote-places endnote-places comments sections even-pages? floating boxes inline))
+;; to: the place after its last letter. stories: its headers and footers, those that it has itself.
+(struct section (to settings stories) #:transparent)
+;; name: 'w:headerReference or 'w:footerReference. on: "default", "first" or "even".
+(struct story (name on paragraphs) #:transparent)
 ;; at: of its sign in the text. from, to: what it is about, or #f where the file says only where its sign is. date: a number of dttm, or #f.
 (struct comment (at from to author initials date paragraphs) #:transparent)
 
@@ -175,6 +180,10 @@
 
 ;; built-in: the number that Word has for its own ones: 0 is Normal, 1 to 9 are headings. base: another's place, or #f. Both settings as in the text.
 (struct style (name kind built-in base letters paragraph) #:transparent)
+;; The number of the font that letters have where no style says any, or #f.
+(define (read-usual-font f)
+  (define-values (at long) (part-of f 1))
+  (and (>= long 20) (>= (u16 (file-table f) at) 18) (u16 (file-table f) (+ at 14))))
 ;; By their places; #f for one that is not there.
 (define (read-styles f)
   (define-values (at long) (part-of f 1))
@@ -210,6 +219,22 @@
   (define of-paragraph (let ([p (if (eq? kind 'paragraph) (part 0) #"")]) (if (> (bytes-length p) 2) (subbytes p 2) #"")))
   (and kind (style (first (string-split (string-append name ",") "," #:trim? #f)) kind (bitwise-and (u16 bs 0) 4095) (and (< base 4095) base)
                    (read-letter-settings (part (if (eq? kind 'paragraph) 1 0))) (read-paragraph-settings of-paragraph))))
+
+;; ---- sections ---------------------------------------------------------------------------------------
+
+(define most-sections 2000)
+;; (cons to settings) of each. text: how long the text is.
+(define (read-sections f text)
+  (define main (file-main f))
+  (define said (take-up-to (read-places f 6 12) most-sections))
+  (for/list ([s (in-list said)] [next (in-list (append (if (null? said) '() (cdr said)) (list #f)))])
+    (define at (u32 (file-table f) (+ (cdr s) 2)))
+    (define long (if (< (+ at 2) (bytes-length main)) (u16 main at) 0))
+    (cons (if next (car next) text) (read-section-settings (if (zero? long) #"" (subbytes main (+ at 2) (min (bytes-length main) (+ at 2 long))))))))
+(define (take-up-to l n) (if (< (length l) n) l (take l n)))
+(define (read-even-pages? f)
+  (define-values (at long) (part-of f 31))
+  (and (> long 0) (odd? (bytes-ref (file-table f) at))))
 
 ;; ---- lists ------------------------------------------------------------------------------------------
 

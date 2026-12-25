@@ -5,7 +5,7 @@ The last section says what is done and what nobody has tried._
 
 ## 1. What it is
 
-A `.png`, `.jpg`, `.gif`, `.bmp` or `.svg` opens as a document that shows the picture, with its size in pixels and the zoom above it. A PNG or a JPEG can be cropped, turned and resized (section 4). An SVG drawing has [a page of its own](SVG.md).
+A `.png`, `.jpg`, `.gif`, `.bmp`, `.svg`, `.emf` or `.wmf` opens as a document that shows the picture, with its size in pixels and the zoom above it. A PNG or a JPEG can be cropped, turned and resized (section 4). An SVG drawing has [a page of its own](SVG.md), which also tells of Windows' `.emf` and `.wmf` files; those are only looked at.
 
 - **Fit to Window** is how a picture opens: all of it shows, and a small one is not made larger than it is, except a drawing. It stays so while the window changes its size.
 - **Zoom In** and **Zoom Out** go by steps, from 5 to 3,200 percent, with the keys that make text larger and smaller elsewhere. A pinch, and the wheel with Command or Control, zoom at the pointer. **Actual Size**

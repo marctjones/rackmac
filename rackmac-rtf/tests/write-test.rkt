@@ -1,6 +1,6 @@
 #lang racket/base
 ;; RTF files that are changed in the .docx document made of them and written back (rackmac-rtf/from-word.rkt).
-(require file/sha1 net/base64 racket/file racket/list racket/runtime-path racket/string rackunit "../../rackmac-docx/made-of.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/sections.rkt" page page-width page-left) "../main.rkt" (only-in "../words.rkt" scope-of) "editing.rkt")
+(require file/sha1 net/base64 racket/file racket/list racket/runtime-path racket/string rackunit "../../rackmac-docx/made-of.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" part-data part-name pkg-parts) (only-in "../../rackmac-docx/sections.rkt" page page-width page-left) "../main.rkt" (only-in "../words.rkt" scope-of) "editing.rkt")
 (define-runtime-path data "data")
 (define (sample name) (file->bytes (build-path data name)))
 (define me '("Me" "2026-02-02T03:04:00Z"))
@@ -161,6 +161,15 @@
 
 (define red          ; a picture that a person can see: 20 by 10 pixels
   (base64-decode #"iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAIAAAA7N+mxAAAAFUlEQVR42mO4oKBANmIY1TyqmRACAMc11IEgBcJdAAAAAElFTkSuQmCC"))
+(test-case "Windows drawings in a file are pictures of the document"
+  (define emf (bytes-append (integer->integer-bytes 1 4 #f #f) (make-bytes 36 0) #" EMF" (make-bytes 44 0)))
+  (define wmf (bytes-append #"\1\0\t\0\0\3" (make-bytes 12 0)))
+  (define (parts kind bs)
+    (define d (open-docx (rtf->word (string->bytes/latin-1 (format "{\\rtf1\\ansi A {\\pict\\~a\\picw2540\\pich1270 ~a} B\\par}" kind (bytes->hex-string bs))))))
+    (for*/list ([p (in-list (pkg-parts (docx-pkg d)))] [m (in-value (regexp-match #rx"media/.*[.]([a-z]+)$" (part-name p)))] #:when m) (cons (cadr m) (part-data p))))
+  (check-equal? (parts "emfblip" emf) (list (cons "emf" emf)))
+  (check-equal? (parts "wmetafile8" wmf) (list (cons "wmf" wmf)))
+  (check-equal? (parts "emfblip" #"no drawing") '()))
 (test-case "a new picture has its own bytes in the file and is as large as it was put there"
   (define b (through rich (lambda (d) (with-picture d (after "Some") red '(20 . 10) "A red one" #f))))
   (has? b "\\pngblip" "\\picwgoal300" "\\pichgoal150")

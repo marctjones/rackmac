@@ -1,7 +1,7 @@
 #lang racket/base
 ;; .ppt files. The two samples were made by LibreOffice 24.2 from the .pptx files beside them. What PowerPoint writes in another way than LibreOffice is made here by hand.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" "../drawn-outline.rkt" (only-in "../../rackmac-pptx/geometry.rkt" outline-steps) (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
-         "../../rackmac-slides/main.rkt" (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
+(require rackunit (only-in file/gzip deflate) racket/file racket/list racket/runtime-path racket/string "../ppt.rkt" "../drawn-outline.rkt" (only-in "../../rackmac-pptx/geometry.rkt" outline-steps) (only-in "../../rackmac-compound/main.rkt" compound-root open-compound read-stream write-compound [node-children streams-in] [node-name stream-name]) "../../rackmac-flow/main.rkt"
+         "../../rackmac-slides/main.rkt" (only-in "../../rackmac-svg/metafile.rkt" metafile-with-size) (only-in "../../rackmac-pptx/main.rkt" open-presentation read-presentation))
 
 (define-runtime-path here "files")
 (define (sample name) (file->bytes (build-path here name)))
@@ -142,6 +142,27 @@
 (define (frames-of . shapes) (only-frames (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (sheet #x3EE #x80000000 7 0 (apply drawn shapes))))))))
 (define (place-of f) (define b (frame-box f)) (map near (list (rect-x b) (rect-y b) (rect-w b) (rect-h b))))
 (define (corner f) (for/first ([s (in-list (its (frame-attrs f) 'outline))] #:when (eq? 'move (car s))) (map near (cdr s))))
+
+(test-case "Windows drawings of the file, packed and not, with the size that the file says"
+  (define rest (bytes-append (n2 1 9 #x300) (n4 12) (n2 0) (n4 0) (n2 0)))
+  (define packed (let ([out (open-output-bytes)]) (deflate (open-input-bytes rest) out) (bytes-append #"x\234" (get-output-bytes out) (make-bytes 4 0))))
+  (define (stored its long packed?)
+    (record 0 #xF01B (make-bytes 16 0) (n4 long 0 0 200 100 914400 457200 (bytes-length its)) (bytes (if packed? 0 254) 254) its))
+  (define (shown . pictures)
+    (define entries
+      (for/list ([p (in-list pictures)] [i (in-naturals)])
+        (record 0 #xF007 (make-bytes 28 0) (n4 (for/sum ([q (in-list (take pictures i))]) (bytes-length q))) (make-bytes 4 0))))
+    (define doc (document #:rest (holds 0 #x40B (holds 0 #xF000 (apply holds 1 #xF001 entries)))))
+    (define a-slide (sheet #x3EE #x80000000 7 0 (apply drawn (for/list ([_ pictures] [i (in-naturals 1)]) (shape 75 '(0 1600 800 2400) #:settings (list (list #x4104 i)))))))
+    (define v (read-ppt (file (list (list (cons 'document doc) (cons 2 plain-master) (cons 3 a-slide))) #:pictures (apply bytes-append pictures))))
+    (list (map frame-kind (slide-frames (first (slides-of v)))) (hash-values (its (deck-meta (slides-view-deck v)) 'pictures)) (length (slides-view-losses v))))
+  (define sized (metafile-with-size rest '(0 0 200 100) 200))
+  (check-equal? (shown (stored packed (bytes-length rest) #t) (stored rest (bytes-length rest) #f)) (list '(image image) (list sized sized) 0))
+  (check-equal? (third (shown (stored #"x\234nothing of it" 100 #t))) 1)
+  (check-equal? (third (shown (stored packed 5 #t))) 1 "more than it says"))
+
+(test-case "a letter that is a place in a font of signs is the sign"
+  (check-equal? (words (first (only-frames (file (list (list (cons 'document (document)) (cons 2 plain-master) (cons 3 (saying "\uF065 = \uF0D62")))))))) "ε = √2"))
 
 (test-case "a level that says nothing is like the one above it"
   (define styles (record 1 #xFA3 (n2 2) (n4 0 #x60000) (n2 30) (n4 #xFE0000FF) (n4 0 0)))

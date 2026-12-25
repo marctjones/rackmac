@@ -11,7 +11,7 @@
          (only-in "../rally/rally/editor.rkt" line-number-source make-editor-state text-style)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
-         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length string->rope)
+         (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length rope-line-count string->rope)
          "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "paper.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
@@ -93,6 +93,13 @@
   (define font (computed (lambda () (let ([l (signal-ref look)]) (if (signal-ref paper) (text-style #:size (paper-text-size (text-look-larger l) (signal-ref letters))) (text-look-font l)))) #:equal? equal?))
   (define spacing (computed (lambda () (let ([p (signal-ref paper)]) (if p (paper-look-line-spacing p) (text-look-line-spacing (signal-ref look)))))))
   (define pages (computed (lambda () (let ([p (signal-ref paper)]) (and p (setup-of p (text-look-larger (signal-ref look)) (signal-ref letters))))) #:equal? eq?))
+  ;; Room for the numbers of the lines, as wide as the last of them; for three figures at least, so that a text that is begun does not move at its tenth line.
+  (define gutter
+    (computed (lambda ()
+                (if (text-look-line-numbers? (signal-ref look))
+                    (list (cons 'numbers (max 3 (string-length (number->string (rope-line-count (document-text (signal-ref value))))))))
+                    '()))
+              #:equal? equal?))
   (define element #f)
   (define (page-moved!) (when element (note-page! view element (signal-peek paper))))
   (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
@@ -119,7 +126,7 @@
                       its-own)
                     shown-signal)
         (computed (lambda () (append (if (text-look-line-numbers? (signal-ref look)) numbers '()) (signal-ref looks) (signal-ref selection-looks))))
-        font (signal-map text-look-wrap? look) spacing pages
+        font (signal-map text-look-wrap? look) spacing pages gutter
         (computed (lambda () (read-only-document? (signal-ref record))))
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)

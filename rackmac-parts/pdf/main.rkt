@@ -23,6 +23,11 @@
              (lambda (record) (for/list ([h (in-list (or (hash-ref (document-record-derived record) 'pdf-headings #f) '()))] [n (in-naturals 1)])
                                 (outline-entry (pdf-heading-level h) (pdf-heading-title h) n)))
              #:scope here)
+  (register! 'outline-place 'pdf
+             (lambda (record scroll)
+               (define hs (or (hash-ref (document-record-derived record) 'pdf-headings #f) '()))
+               (and (pair? scroll) (heading-at hs (cadr scroll) (caddr scroll))))
+             #:scope here)
   (register! 'searched-places 'pdf
              (lambda (record look!)
                (define s (hash-ref (document-record-derived record) 'pdf #f))
@@ -52,6 +57,12 @@
 (define (headings value)
   (define s (shown-pdf-read (kind-value-data value)))
   (and s (not (shown-pdf-locked? s)) (shown-pdf-outline s)))
+
+;; The number of the last heading at or above this place. A point more, since a view scrolls by whole units.
+(define (heading-at hs page down)
+  (for/fold ([found #f] [its -1] [top 0] #:result found) ([h (in-list hs)] [n (in-naturals 1)])
+    (define-values (p t) (values (pdf-heading-page h) (or (pdf-heading-top h) 0)))
+    (if (and (or (< p page) (and (= p page) (<= t (add1 down)))) (or (> p its) (and (= p its) (>= t top)))) (values n p t) (values found its top))))
 
 ;; ---- commands ---------------------------------------------------------------------------------------
 
@@ -136,8 +147,8 @@
                       (icon-button 'zoom-in #:name "Zoom In" #:action (lambda () (pdf-view-zoom! view 'in)))
                       (button "Fit Width" #:action (lambda () (pdf-view-zoom! view 'width)))
                       (button "Fit Page" #:action (lambda () (pdf-view-zoom! view 'page)))
-                      ;; where the link under the pointer goes
-                      (text (signal-map (lambda (a) (or a "")) hover) #:foreground 'text-2))
+                      ;; where the link goes that is under the pointer, or that Tab went to
+                      (text (signal-map (lambda (a) (or a "")) hover) #:foreground 'text-2 #:live 'polite))
             view))
   (while-attached! pane
     (lambda ()

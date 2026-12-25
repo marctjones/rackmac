@@ -1,5 +1,5 @@
 #lang racket/base
-(require rackunit racket/list "../answers.rkt" "../words.rkt")
+(require rackunit racket/list "../answers.rkt" "../wire.rkt" "../words.rkt")
 ;; Lines of letters 6 wide and 10 high, 20 from one to the next.
 (define (page . lines)
   (define text (apply string-append (add-between lines "\n")))
@@ -36,3 +36,15 @@
   (check-equal? (words-find "a contin-\nued line" "continued") '((2 . 13)))
   (check-equal? (words-find "1.5 (x)" "(X)") '((4 . 7)))
   (check-equal? (words-find "abc" "  ") '()))
+(test-case "joined shapes become the letters that are typed, each with its part of the box"
+  (define (answered text . places) (answer->words (hasheq 'text text) (reals->bytes places)))
+  (define fi (answered "a\uFB01" 0 0 6 10 6 0 18 10))
+  (check-equal? (pdf-words-text fi) "afi")
+  (check-equal? (pdf-words-places fi) #(0.0 0.0 6.0 10.0 6.0 0.0 12.0 10.0 12.0 0.0 18.0 10.0))
+  (define arabic (answered "\uFEE7\uFEFB" 20 0 30 10 0 0 20 10))
+  (check-equal? (pdf-words-text arabic) "\u0646\u0644\u0627")
+  (check-equal? (pdf-words-places arabic) #(20.0 0.0 30.0 10.0 10.0 0.0 20.0 10.0 0.0 0.0 10.0 10.0) "from the right")
+  (check-equal? (words-find (pdf-words-text arabic) "\u0644\u0627") '((1 . 3)))
+  (check-equal? (words-find "office" "o\uFB03ce") '((0 . 6)))
+  (check-equal? (plain-letters "\uFE76x") "\u064Ex" "an accent without its space")
+  (check-equal? (plain-letters "x\u00B2") "x\u00B2" "nothing else is changed"))

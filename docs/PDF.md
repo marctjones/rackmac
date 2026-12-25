@@ -96,6 +96,7 @@ answer    {"text":"Hello\nworld"}                       rest: 16 bytes for each 
 - **A character is a Unicode code point**, not a UTF-16 unit: `😀` counts once, though it is two `char` in C#.
 - The text is in reading order, as a person would copy it. Words are parted by a space and lines by `\n`, also where the file has only a gap. A character that stands nowhere, such as `\n`, has 0, 0, 0, 0.
 - A ligature that gives several letters, such as "fi", gives each a part of its box. The box is as high as the line's letters are, not as the ink of this one.
+- Arabic is best given in its letters and not in their joined shapes (U+FE70 to U+FEFC and the like). Rackmac turns such shapes, and `ﬁ` as one character, into the letters that a keyboard types, and parts the box.
 - A page without text, such as a scan, gives `{"text":""}` and an empty rest.
 
 **`links`** gives the links of a page.
@@ -158,20 +159,54 @@ pages, and read no more of the file for `open` than it takes to know the pages.
 A program may draw the whole page when a scale is new and cut the tiles from that. The first tile of a heavy page may then take some seconds; the 30 seconds of section 1 allow for it, and a page that has nothing to show
 after half a second says that it is loading.
 
+### 2.7 Optional: page labels, and turning pages
+
+A program can leave out either or both, and `version` stays 1. Without them Rackmac counts pages from 1 and offers no turning. **Rackmac does not use them yet** (#1022); it passes over them, so a program
+can send them already.
+
+**Page labels** are the names that a file gives its pages, such as iv or A-3. They come in the answer to `open`:
+
+```
+answer    {"pages":[[612,792],[612,792],[612,792]],
+           "labels":["i","ii","1"]}
+```
+
+- One for each page, in order, exactly as many as `pages`. A page without a label has `""`.
+- `labels` is left out when the file has none. If they are damaged, leave them out and open the file all the same.
+- At most 100 characters each; cut what is longer.
+
+**Turning** is for a page that was scanned sideways. The person turns it; the file is not changed. A program that can do it says so in the answer to `open`, with `"turns":true`. Only then are there questions with `turn`:
+
+```
+question  {"ask":"draw","page":0,"turn":90,"scale":2,"x":0,"y":0,"width":512,"height":512}
+question  {"ask":"words","page":0,"turn":90}
+question  {"ask":"links","page":0,"turn":90}
+```
+
+- `turn` is 90, 180 or 270: degrees **clockwise, on top of the rotation that the file gives**. Without `turn`, or with 0, the page is as it always was.
+- Every question says it anew. The program keeps no turn from one to the next, and the same page can be asked for with different ones.
+- **Everything about that page is then measured on it as it stands turned**, from its new top left corner: the tile's `x`, `y`, `width` and `height`, the places of the letters, and the boxes of the links. A page of 612 by 792 with
+  a turn of 90 is 792 wide and 612 high. The answer to `open` keeps the sizes without a turn, and Rackmac swaps them itself.
+- A letter's box is upright all the same: left is less than right and top less than bottom. The text and its order are the same at every turn.
+- **`top` is the exception**, in a link and in `outline`: it is always how far down the page it leads to **without** a turn, since that page can be turned in another way than the one the link is on.
+- Another `turn` than these is answered with `{"error":"unsupported"}`.
+
 ## 3. The view
 
 - **Pages stand one below another**, white in dark mode too. A page is an element of Rally's, so only what is in view is painted.
 - **Drawing:** a rough picture of each page in view and of the ones beside it, then sharp tiles for what is in view, at the window's own number of pixels. Painting asks for nothing. After each frame the view says
   what it lacks, and that replaces what it asked before, so a quick scroll leaves nothing to catch up on. Tiles of about 32 million pixels are kept, and 60 rough pages.
 - **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
-- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
+- **Links** are followed only when the person clicks one or presses Enter on it. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. An address that begins with `www.` is one to the web. Every other link is refused, also one to a file
   on this computer. The address shows above the pages while the pointer is on the link.
+- **By keyboard** Tab goes through the links of the pages that show, Enter follows one, and after the last Tab leaves the pages. Where the link goes is said above them, for a screen reader too.
+- **The place is kept.** A file opens again at the page and the zoom it had, with the session and when a closed tab is brought back, and the outline marks the heading that shows.
 - **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
 - **A file that asks readers not to copy or print** says so in a line above the pages, which can be closed. Copy works all the same, and so will printing once it is there: the person is told and Rackmac refuses nothing.
   Marc decided this on 2026-12-25 ("Use your recommendations", project chat, 15:44 UTC, to the choice between telling and refusing).
 - **The document is the file's bytes and is never changed.** Save As writes the same bytes.
 
-**Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.
+**Not there yet:** printing, and more in #1022.
 
 ## 4. Where the code is
 
