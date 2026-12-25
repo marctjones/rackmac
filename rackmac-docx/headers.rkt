@@ -70,7 +70,12 @@
 ;; what: a letter, or the name of what stands there. from, to: where it is in its paragraph.
 ;; bold?: #f too for what has no letters.
 (struct token (what from to bold?) #:transparent)
-(define (has-letters? what) (not (memq what '(tab break picture object line cell))))
+(define (has-letters? what) (not (memq what '(tab right break picture object line cell))))
+;; 'right: the one tab of a line that has a place at the right alone, as a line without a middle is written. It is "{tab}{tab}" for the person all the same.
+(define (tab? what) (memq what '(tab right)))
+(define (paired? whats) (let ([after (memq 'tab whats)]) (and after (pair? (rest after)) (eq? (second after) 'tab) (not (memq 'tab (cddr after))))))
+(define (with-right whats) (cond [(null? whats) '()] [(eq? (first whats) 'tab) (cons 'right (cddr whats))] [else (cons (first whats) (with-right (rest whats)))]))
+(define (as-typed whats) (append-map (lambda (w) (if (eq? w 'right) '(tab tab) (list w))) whats))
 ;; id: the paragraph, or #f for one that cannot be changed. in-cell?: whether it is the last one of a cell.
 (struct story-line (id tokens in-cell?) #:transparent)
 
@@ -84,7 +89,7 @@
     (for ([p (in-list (word-text-settings t))])
       (when (eq? (third p) 'bold) (for ([i (in-range (first p) (second p))]) (hash-set! bold i #t)))
       (when (eq? (third p) 'word-field) (hash-set! ranges (first p) (cons (fourth p) (second p))))
-      (when (memq (third p) '(word-paragraph word-break word-object ends))
+      (when (memq (third p) '(word-paragraph word-break word-object word-tabs ends))
         (for ([i (in-range (first p) (second p))]) (hash-update! said i (lambda (h) (hash-set h (third p) (fourth p))) (hasheq))))))
   (define (at i key) (hash-ref (hash-ref said i (hasheq)) key #f))
   (let loop ([i 0] [from 0] [tokens '()] [lines '()])
@@ -102,12 +107,17 @@
          [(not (char=? c #\newline)) (one! c (add1 i))]
          ;; those of rows and of the table itself are no paragraphs
          [(memq (at i 'ends) '(row table)) (loop (add1 i) (add1 i) '() lines)]
-         [else (loop (add1 i) (add1 i) '() (cons (story-line (at i 'word-paragraph) (reverse tokens) (eq? (at i 'ends) 'cell)) lines))])])))
+         [else (loop (add1 i) (add1 i) '() (cons (story-line (at i 'word-paragraph) (reverse (if (at i 'ends) tokens (right-told tokens (or (at i 'word-tabs) '())))) (eq? (at i 'ends) 'cell)) lines))])])))
+(define (right-told tokens stops)
+  (define tabs (filter (lambda (t) (eq? (token-what t) 'tab)) tokens))
+  (if (and (= (length tabs) 1) (equal? (map first stops) '("right")))
+      (map (lambda (t) (if (eq? (token-what t) 'tab) (struct-copy token t [what 'right]) t)) tokens)
+      tokens))
 (define (field-name code)
   (define its (string-downcase (car (append (string-split code) '("field")))))
   (cond [(string=? its "numpages") 'pages] [(regexp-match? #px"^[a-z]+$" its) (string->symbol its)] [else 'field]))
 
-(define (name-of what) (if (char? what) (string what) (format "{~a}" what)))
+(define (name-of what) (cond [(char? what) (string what)] [(eq? what 'right) "{tab}{tab}"] [else (format "{~a}" what)]))
 (define (words-in lines)
   (define end-of-line (lambda (l) (token (if (story-line-in-cell? l) 'cell 'line) 0 0 #f)))
   (define all (append* (for/list ([l (in-list lines)]) (append (story-line-tokens l) (list (end-of-line l))))))
@@ -115,7 +125,7 @@
     (for/fold ([names '()] [now #f]) ([t (in-list (if (and (pair? all) (eq? (token-what (last all)) 'line)) (drop-right all 1) all))])
       (define turns? (and (has-letters? (token-what t)) (not (eq? now (token-bold? t)))))
       ;; it ends right behind the last bold letter
-      (define-values (between before) (splitf-at names (lambda (n) (member n '("{tab}" "{break}" "{picture}" "{object}" "{line}" "{cell}")))))
+      (define-values (between before) (splitf-at names (lambda (n) (member n '("{tab}" "{tab}{tab}" "{break}" "{picture}" "{object}" "{line}" "{cell}")))))
       (values (cons (name-of (token-what t)) (cond [(not turns?) names] [now (append between (cons "{plain}" before))] [else (cons "{bold}" names)])) (if turns? (not now) now))))
   (string->immutable-string (string-append* (reverse names))))
 
@@ -130,7 +140,7 @@
   (reverse items))
 ;; As lines of letters and names, in groups that a "{cell}" ends each but the last one.
 (define (typed-groups words known) (map (lambda (group) (parted group 'line)) (parted (map car (typed-items words known)) 'cell)))
-(define (known-in lines) (append '(line cell) can-be-put-in (filter symbol? (append-map (lambda (l) (map token-what (story-line-tokens l))) lines))))
+(define (known-in lines) (append '(line cell) can-be-put-in (filter (lambda (w) (and (symbol? w) (not (eq? w 'right)))) (append-map (lambda (l) (map token-what (story-line-tokens l))) lines))))
 (define (parted l at #:key [key values])
   (let loop ([l l])
     (define-values (one others) (splitf-at l (lambda (o) (not (eq? (key o) at)))))
@@ -167,14 +177,16 @@
         [(delete) (values done (list (first now) (token-to (vector-ref as i)) (third now)) (add1 i))]
         [else (values done (list (first now) (second now) (cons (vector-ref bs (second o)) (third now))) i)])))
   (if open (cons open done) done))
+(define current-counts (make-parameter (hasheq)))      ; 'pages, 'sectionpages -> what is known of how many there are, which shows until a program counts them
+(define (taken-out kids from to) (delete-in-kids kids '() from to (covered-fields kids from to)))
 (define (with-hunk kids a b put-in)
-  (for ([w (in-list put-in)] #:when (and (symbol? w) (not (memq w can-be-put-in))))
+  (for ([w (in-list put-in)] #:when (and (symbol? w) (not (memq w (cons 'right can-be-put-in)))))
     (cannot (format "~a can be kept or taken out here, and not put in or moved." (name-of w))))
-  (define without (if (= a b) kids (delete-in-kids kids '() a b (covered-fields kids a b))))
+  (define without (if (= a b) kids (taken-out kids a b)))
   ;; letters that stand together, and each field by itself; from the last to the first, as all of them go to the same place
   (define pieces
     (for/fold ([pieces '()] #:result (reverse pieces)) ([w (in-list put-in)])
-      (define letter (cond [(char? w) (string w)] [(eq? w 'tab) "\t"] [else #f]))
+      (define letter (cond [(char? w) (string w)] [(tab? w) "\t"] [else #f]))
       (cond [(not letter) (cons w pieces)]
             [(and (pair? pieces) (string? (first pieces))) (cons (string-append letter (first pieces)) (rest pieces))]
             [else (cons letter pieces)])))
@@ -184,14 +196,20 @@
       [else
        (define-values (left right _split?) (cut-kids kids '() a))
        (define beside (or (deep-last-run left) (deep-first-run right)))
-       (append left (field-runs (case piece [(page) "PAGE"] [(pages) "NUMPAGES"] [else "SECTIONPAGES"]) "1" (and beside (strip-rpr-change (run-rpr beside)))) right)])))
+       (append left (field-runs (case piece [(page) "PAGE"] [(pages) "NUMPAGES"] [else "SECTIONPAGES"]) (number->string (hash-ref (current-counts) piece 1)) (and beside (strip-rpr-change (run-rpr beside)))) right)])))
 
 ;; width: between the margins of the page that it is on. A line that gets its first tab gets its places for the middle and the right there.
 (define (with-lines d blocks words width)
   (define lines (lines-in d blocks))
   (define known (known-in lines))
-  (define fit (stops-fitter d))
-  (define (fitted p old new) (if (and (memq 'tab new) (not (memq 'tab (map token-what old))) (or (not (para-id p)) (on-its-own? blocks p))) (fit p width) p))
+  (define-values (ours? placed) (placing d))
+  ;; new, and like, the paragraph that it was or is like, or #f; old, new: what is in them
+  (define (fitted p like old new)
+    (if (and (ormap tab? new) (or (not like) (on-its-own? blocks like))
+             (or (not like) (not (ormap tab? old)) (ours? like width) (and (memq 'right old) (not (memq 'right new)))))
+        (placed p width (or (memq 'right new) (paired? new)))
+        p))
+  (define (meant old new) (if (and (memq 'right old) (paired? new)) (with-right new) new))
   (define groups
     (let loop ([lines lines])
       (define-values (these others) (splitf-at lines (lambda (l) (not (story-line-in-cell? l)))))
@@ -199,8 +217,8 @@
   (define new (typed-groups words known))
   (unless (= (length new) (length groups)) (cannot "This has a table in it. Every {cell} has to stay."))
   (define-values (changes gone added)      ; id -> its new tokens; ids; (cons id lines), what comes after a paragraph
-    (for/fold ([changes (hash)] [gone '()] [added '()]) ([old (in-list groups)] [new (in-list new)] #:unless (equal? (map (lambda (l) (map token-what (story-line-tokens l))) old) (if (null? old) '() new)))
-      (define (says l) (map token-what (story-line-tokens l)))
+    (for/fold ([changes (hash)] [gone '()] [added '()]) ([old (in-list groups)] [new (in-list new)] #:unless (equal? (map (lambda (l) (as-typed (map token-what (story-line-tokens l)))) old) (if (null? old) '() new)))
+      (define (says l) (as-typed (map token-what (story-line-tokens l))))
       (define-values (start end) (same-ends (map says old) new))
       ;; there is always one left for what is new to stand beside
       (define-values (from to) (if (and (pair? old) (= (length old) (+ start end))) (if (positive? start) (values (sub1 start) end) (values start (sub1 end))) (values start end)))
@@ -213,17 +231,22 @@
          (values (for/fold ([h changes]) ([l (in-list was)] [tokens (in-list is)]) (hash-set h (story-line-id l) (cons (story-line-tokens l) tokens)))
                  (append (map story-line-id (drop was both)) gone)
                  (if (> (length is) both) (cons (cons (story-line-id (list-ref was (sub1 both))) (drop is both)) added) added))])))
-  (define had-tabs (for/list ([l (in-list lines)] #:when (memq 'tab (map token-what (story-line-tokens l)))) (story-line-id l)))
+  (define whats-of (for/hash ([l (in-list lines)] #:when (story-line-id l)) (values (story-line-id l) (map token-what (story-line-tokens l)))))
   (define (new-line like tokens)
-    (define p (with-tokens (para #f '() (and like (copied-ppr (para-ppr like))) '()) '() tokens))
-    (if (and like (or (member (para-id like) had-tabs) (not (on-its-own? blocks like)))) p (fitted p '() tokens)))
+    (define old (if like (hash-ref whats-of (para-id like) '()) '()))
+    (define new (meant old tokens))
+    (fitted (with-tokens (para #f '() (and like (copied-ppr (para-ppr like))) '()) '() new) like old new))
+  (define (changed-line p tokens typed)
+    (define old (map token-what tokens))
+    (define new (meant old typed))
+    (fitted (with-tokens p tokens new) p old new))
   (define changed
     (map-paragraphs
      (lambda (p)
        (define change (hash-ref changes (para-id p) #f))
        (define after (assoc (para-id p) added))
        (cond [(member (para-id p) gone) '()]
-             [else (cons (if change (fitted (with-tokens p (car change) (cdr change)) (car change) (cdr change)) p) (map (lambda (tokens) (new-line p tokens)) (if after (cdr after) '())))]))
+             [else (cons (if change (changed-line p (car change) (cdr change)) p) (map (lambda (tokens) (new-line p tokens)) (if after (cdr after) '())))]))
      blocks))
   (define below (assoc #f added))
   (append changed (if below (map (lambda (tokens) (new-line #f tokens)) (cdr below)) '())))
@@ -247,6 +270,11 @@
   new)
 (define (on-its-own? blocks p) (for/or ([b (in-list blocks)]) (and (para? b) (equal? (para-id b) (para-id p)))))      ; and not in a table
 
+;; Of what was typed, one for each of these.
+(define (beside tokens items)
+  (cond [(or (null? tokens) (null? items)) '()]
+        [(and (eq? (token-what (first tokens)) 'right) (pair? (rest items))) (cons (first items) (beside (rest tokens) (cddr items)))]
+        [else (cons (first items) (beside (rest tokens) (rest items)))]))
 ;; The letters as bold as they were typed. All lines are as typed otherwise.
 (define (with-bold d blocks words)
   (define lines (lines-in d blocks))
@@ -254,7 +282,7 @@
   (define wanted (append-map (lambda (group) (parted group 'line #:key car)) (parted (typed-items words (known-in lines)) 'cell #:key car)))
   (define changes
     (for*/fold ([h (hash)]) ([(l w) (in-parallel (in-list lines) (in-list wanted))]
-                             [turns (in-value (stretches (for/list ([t (in-list (story-line-tokens l))] [o (in-list w)] #:unless (eq? (token-bold? t) (cdr o))) (list (token-from t) (token-to t) (cdr o) (symbol? (token-what t))))))]
+                             [turns (in-value (stretches (for/list ([t (in-list (story-line-tokens l))] [o (in-list (beside (story-line-tokens l) w))] #:unless (eq? (token-bold? t) (cdr o))) (list (token-from t) (token-to t) (cdr o) (symbol? (token-what t))))))]
                              #:when (and (pair? turns) (story-line-id l)))
       (hash-set h (story-line-id l)
         (lambda (p)
@@ -273,28 +301,74 @@
 
 ;; ---- the middle and the right ----------------------------------------------------------------------------------
 
-;; Which places there are for tabs in a line, and the same line with one in the middle of this width and one at its end. What its style says and is not wanted is cleared.
+;; A line has a place in the middle and one at the right end, or without a middle only that at the right: with both, a left part that goes over the middle, such as a wide
+;; logo, would have the first tab go to the right end and the second off the page. With a middle its place is then between the two others.
+;; How wide letters are is a guess here, on the large side, as nothing in this library knows fonts.
 (define (stops-of f p) (hash-ref (paragraph-format f p) 'tabs '()))
-(define (stops-fitter d)
+(define (whole n) (inexact->exact (round n)))
+(define (letter-width c)      ; to the size of the font
+  (cond [(memv c (string->list "iljtfrI.,:;'|!()[] ")) 0.33] [(memv c (string->list "mwMW@%")) 0.9] [(char-upper-case? c) 0.68] [(char<? c #\u2E80) 0.54] [else 1]))
+(define (extents-in p)        ; of its pictures, in twips
+  (let walk ([o (para-kids p)])
+    (cond [(pair? o) (append (walk (car o)) (walk (cdr o)))]
+          [(run? o) (walk (run-items o))]
+          [(rev? o) (walk (rev-kids o))]
+          [(wrap? o) (walk (wrap-kids o))]
+          [(and (x? o) (eq? (x-name o) 'wp:extent)) (list (/ (or (string->number (x-attr o 'cx "0") 10) 0) 635))]
+          [(x? o) (walk (x-kids o))]
+          [else '()])))
+(define (placing d)      ; -> (ours? paragraph width), whether its places are as they are made here, and (placed paragraph width right-only?)
   (define f (docx-formatting d))
-  (lambda (p width)
-    (define (whole n) (inexact->exact (round n)))
-    (define wanted (list (list "center" (whole (/ width 2)) #f) (list "right" (whole width) #f)))
+  (define (tokens-of p) (let ([lines (lines-in d (list (struct-copy para p [id "line"])))]) (if (pair? lines) (story-line-tokens (first lines)) '())))
+  (define (middle p width)
+    (define size (* 10 (or (let ([r (deep-first-run (para-kids p))]) (and r (hash-ref (run-format f p r) 'size #f))) 22)))
+    (define-values (parts _pictures)
+      (for/fold ([parts '(0)] [pictures (extents-in p)]) ([t (in-list (tokens-of p))])
+        (define what (token-what t))
+        (define (more w) (cons (+ w (first parts)) (rest parts)))
+        (cond [(tab? what) (values (cons 0 parts) pictures)]
+              [(char? what) (values (more (* size (letter-width what))) pictures)]
+              [(and (eq? what 'picture) (pair? pictures)) (values (more (first pictures)) (rest pictures))]
+              [(has-letters? what) (values (more (* size 1.1)) pictures)]
+              [else (values parts pictures)])))
+    (define-values (left its right) (apply values (take (append (reverse parts) '(0 0 0)) 3)))
+    (define half (/ width 2))
+    (define gap 120)
+    (if (or (> (+ left gap (/ its 2)) half) (> (+ half (/ its 2) gap right) width))
+        (whole (max 1 (min (/ (+ left (- width right)) 2) (sub1 width))))
+        (whole half)))
+  (define (ours? p width)
+    (define stops (stops-of f p))
+    (define (near? s n) (< (abs (- (second s) n)) 20))
+    (cond [(equal? (map first stops) '("right")) (near? (first stops) width)]
+          [(equal? (map first stops) '("center" "right")) (and (near? (second stops) width) (or (near? (first stops) (/ width 2)) (near? (first stops) (middle p width))))]
+          [else #f]))
+  (define (placed p width right-only?)
+    (define tabs (filter (lambda (t) (tab? (token-what t))) (tokens-of p)))
+    (define one-tab
+      (if (and right-only? (= (length tabs) 2))
+          (struct-copy para p [kids (taken-out (para-kids p) (token-from (second tabs)) (token-to (second tabs)))])
+          p))
+    (define wanted (append (if right-only? '() (list (list "center" (middle p width) #f))) (list (list "right" (whole width) #f))))
+    ;; what its style says and is not wanted is cleared
     (define of-style (stops-of f (struct-copy para p [ppr (set-ppr-property (para-ppr p) 'w:tabs #f)])))
     (define cleared (for/list ([s (in-list of-style)] #:unless (member (second s) (map second wanted))) (list "clear" (second s) #f)))
     (define its (sort (append cleared (filter (lambda (s) (not (member s of-style))) wanted)) < #:key second))
     (define element (and (pair? its) (x 'w:tabs '() (for/list ([s (in-list its)]) (x 'w:tab (list (cons 'w:val (first s)) (cons 'w:pos (number->string (second s)))) '())))))
-    (struct-copy para p [ppr (set-ppr-property (para-ppr p) 'w:tabs element)])))
-(define (stops-fit? stops width)
-  (define (near? a b) (< (abs (- a b)) 20))
-  (and (equal? (map first stops) '("center" "right")) (near? (second (first stops)) (/ width 2)) (near? (second (second stops)) width)))
-;; The lines of this part whose places were those of the one width, with those of the other.
-(define (with-width d name was width)
+    (struct-copy para one-tab [ppr (set-ppr-property (para-ppr p) 'w:tabs element)]))
+  (values ours? placed))
+;; These lines of a part, or all, that had their places for the one width, with those for the other. change: what else is done to them.
+(define (with-width d name was width #:lines [which #f] #:change [change values])
   (define blocks (blocks-of d name))
-  (define-values (f fit) (values (docx-formatting d) (stops-fitter d)))
-  (define tabbed (for/list ([l (in-list (lines-in d blocks))] #:when (memq 'tab (map token-what (story-line-tokens l)))) (story-line-id l)))
-  (define new (for/list ([b (in-list blocks)]) (if (and (para? b) (member (para-id b) tabbed) (stops-fit? (stops-of f b) was)) (fit b width) b)))
-  (if (andmap eq? blocks new) d (with-content d name new)))
+  (define-values (ours? placed) (placing d))
+  (define whats (for/hash ([l (in-list (lines-in d blocks))] #:when (story-line-id l)) (values (story-line-id l) (map token-what (story-line-tokens l)))))
+  (define (placed-now b)
+    (define its (hash-ref whats (para-id b) '()))
+    (define fits? (and (on-its-own? blocks b) (ormap tab? its) (ours? b was)))
+    (define changed (change b))
+    (if fits? (placed changed width (or (memq 'right its) (paired? its))) changed))
+  (define new (map-paragraphs (lambda (b) (list (if (or (not which) (member (para-id b) which)) (placed-now b) b))) blocks))
+  (if (equal? blocks new) d (with-content d name new)))
 ;; Name of a header or footer -> how wide the text is in the first section that has it.
 (define (widths-in d)
   (for*/fold ([h (hash)]) ([(references page) (in-parallel (in-list (references-in-effect (section-elements d))) (in-list (docx-pages d)))]
@@ -330,6 +404,19 @@
 (define (part-in-effect d section kind type)
   (define id (hash-ref (list-ref (references-in-effect (section-elements d)) section) (key-of kind type) #f))
   (and id (part-named d id)))
+;; How many pages there are at least: Word's own number for all of them, where the file has it, and the breaks that are in the text.
+(define (counts-in d section)
+  (define t (docx->text d))
+  (define s (word-text-string t))
+  (define ends (append (sort (for*/list ([p (in-list (word-text-settings t))] #:when (eq? (third p) 'word-section) [i (in-range (first p) (second p))]) i) <) (list (string-length s))))
+  (define counted      ; of each section
+    (for/list ([from (in-list (cons 0 ends))] [to (in-list ends)])
+      (add1 (for/sum ([c (in-string s (min from to) to)]) (if (char=? c #\page) 1 0)))))
+  (define on-same-page (for/sum ([p (in-list (rest (docx-pages d)))]) (if (memq (page-start p) '(continuous column)) 1 0)))
+  (define app (package-ref (docx-pkg d) "docProps/app.xml"))
+  (define said (let ([m (and (bytes? app) (regexp-match #rx#"<Pages>([0-9]+)</Pages>" app))]) (if m (string->number (bytes->string/latin-1 (second m))) 1)))
+  (define all (max said (- (apply + counted) on-same-page)))
+  (hasheq 'pages all 'sectionpages (if (= (length counted) 1) all (list-ref counted section))))
 ;; The document with one, which may be new and empty, and its name.
 (define (with-story-there d0 section kind type)
   (define there (part-in-effect d0 section kind type))
@@ -346,7 +433,7 @@
     (lambda ()
       (define-values (d name) (with-story-there d0 section kind type))
       (define blocks (blocks-of d name))
-      (define new (with-lines d blocks words (hash-ref (widths-in d) name)))
+      (define new (parameterize ([current-counts (counts-in d section)]) (with-lines d blocks words (hash-ref (widths-in d) name))))
       (define changed (if (equal? new blocks) d (with-content d name new)))
       ;; read again, for the new lines are known by their names then
       (define as-lines (blocks-of changed name))
@@ -443,6 +530,7 @@
       (define most-wide (/ (hash-ref (widths-in new) name) 2))
       (define one-there? (and (pair? (story-line-tokens line)) (eq? (token-what (first (story-line-tokens line))) 'picture)))
       (define (with-it p)
-        (define-values (left right _split?) (cut-kids (if one-there? (delete-in-kids (para-kids p) '() 0 1 '()) (para-kids p)) '() 0))
+        (define-values (left right _split?) (cut-kids (if one-there? (taken-out (para-kids p) 0 1) (para-kids p)) '() 0))
         (struct-copy para p [kids (append left (list (picture-run relation pixels most-wide)) right)]))
-      (with-content new name (replace-paragraphs (blocks-of new name) (hash (story-line-id line) with-it))))))
+      (define width (hash-ref (widths-in new) name))
+      (with-width new name width width #:lines (list (story-line-id line)) #:change with-it))))
