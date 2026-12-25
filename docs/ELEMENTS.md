@@ -161,6 +161,10 @@ of an SVG drawing does not show, `drawing-things` and what is beside it change w
 `rackmac/slides` (`rackmac-shell/slides.rkt`) is an eighth, with the same grant: `bytes->slide-file` with `read-shown-slides` makes slides of a .pptx file, `slide-view` and `slide-thumb` are the elements that show one, large and small, and
 `slide-selection` and `shown-slides-search` are for Copy and Find, and `start-slide-show!` shows them full screen, in windows that the shell opens. `slide-file-with-words`, `slide-file-with-moved`, `slide-file-with-copied` and `slide-file-without` give the file after a change, or say why not, and `slide-editor` puts a box to type in over a shape ([SLIDES.md](SLIDES.md)).
 
+`rackmac/pdf` (`rackmac-shell/pdf.rkt`) is a ninth, with the same grant: `read-shown-pdf` has the program that reads PDF files open one, or gives a sentence that says why not, `pdf-unlock!` tries a password,
+`shown-pdf-text` and `shown-pdf-outline` give a page's words and the headings, and `pdf-view` is the element that shows the pages. It opens a link itself, by the person's click and by the rules of every
+other link, so a part cannot open one with it ([PDF.md](PDF.md)).
+
 ### What a part adds to the window (#975)
 
 Every part may add these, with nothing asked for but what the last column says. Each goes when the part does: a panel also leaves the window, unless the part is loaded again.

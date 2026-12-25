@@ -12,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "pattern-search.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -109,6 +109,7 @@
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)
         (handed (lambda (edits) (send-edits! view 'replace-text edits)))
+        (handed (lambda (search text with done) (handed (find-apart! search text with done))))
         (handed (lambda (words places) (run-from-window! view 'list-found words places)))
         ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
         (handed (lambda (selection)

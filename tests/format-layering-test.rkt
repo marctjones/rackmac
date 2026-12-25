@@ -28,10 +28,12 @@
     ("rackmac-docling"  ("base") ())
     ("rackmac-iwork"    ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx") ())
     ("rackmac-mail"     ("base" "rackmac-compound") ())
+    ("rackmac-pdf"      ("base") ())
     ("rackmac-svg"      ("base" "rackmac-docx") ())
     ("rackmac-sheets"   ("base" "rackmac-docx") ())
     ("rackmac-pptx"     ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
     ("rackmac-odf"      ("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-svg") ())
+    ("rackmac-rtf"      ("base" "rackmac-docx") ())
     ;; layout.rkt and pdf.rkt are a renderer, not the format: #734 moves them to the flowing-text renderer
     ("rackmac-markdown" ("base" "rally-text" "rackmac-flow") (("pdf.rkt" "draw-lib" 734) ("layout.rkt" "draw-lib" 734)))
     ("rackmac-mdslides" ("base" "rackmac-markdown" "rackmac-flow" "rackmac-slides") ())))

@@ -8,7 +8,7 @@
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" action action? bar-menu element? while-attached!)
          (only-in "../rally/rally/element.rkt" element-root-of root-add-key-hook! root-remove-key-hook! shortcut-matches?)
-         "../rackmac-kernel/main.rkt")
+         "../rackmac-kernel/main.rkt" "pattern-search.rkt")
 (provide
  (contract-out
   [stop-chord? (-> key-chord? boolean?)]
@@ -20,6 +20,11 @@
 (define stop-shortcut '(meta #\.))   ; the same, as Rally writes it
 (define (stop-chord? c) (equal? c chord))
 
+;; A pattern that Find looks for is no command, and is stopped too.
+(define (stop-all!)
+  (stop-finding!)
+  (stop!))
+
 ;; el: an element of the window. Escape stops too, and goes on to whatever else it does there, such as closing a menu. With nothing
 ;; running, Stop does nothing.
 (define (hear-stop! el)
@@ -28,11 +33,11 @@
       (define root (element-root-of el))
       (define (hear type key mods)
         (define own? (and (eq? type 'key-down) (shortcut-matches? stop-shortcut key mods)))
-        (when (or own? (and (eq? type 'key-down) (eq? key 'escape) (null? mods))) (stop!))
+        (when (or own? (and (eq? type 'key-down) (eq? key 'escape) (null? mods))) (stop-all!))
         own?)
       (root-add-key-hook! root hear)
       (lambda () (root-remove-key-hook! root hear)))))
 
-(define ways-out (list (lambda () (action 'stop "&Stop the Running Command" #:keys (list stop-shortcut) #:run stop!))))
+(define ways-out (list (lambda () (action 'stop "&Stop the Running Command" #:keys (list stop-shortcut) #:run stop-all!))))
 (define (add-way-out! make) (set! ways-out (append ways-out (list make))))
 (define (ways-out-menu) (apply bar-menu "&Help" (for/list ([make (in-list ways-out)]) (make))))

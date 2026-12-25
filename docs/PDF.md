@@ -3,13 +3,16 @@
 Rackmac shows PDF files, to read (#224). The pages are drawn by a separate program made from **Excise** ([DECISIONS.md](DECISIONS.md), entry 34). Rackmac starts it in the system's
 sandbox, sends it a file and asks for what it needs. Section 2 is for whoever writes that program, in any language.
 
-**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is being built. The program is not there yet.
+**Where this stands on 2026-12-25:** Rackmac's side of the messages is written and tested with a stand-in. The view is written and tested the same way, and is not in the app yet, since the program is not there.
 
 ## 1. How it is run
 
 - **One program for each open file.** It gets one file and never another. Rackmac starts it when the file is opened, ends it when nothing was asked for a minute, and starts it again when needed.
-- **In the sandbox** (Rally's `launch-sandboxed-worker`): no network, no writing of files, no starting of programs, and reading only of its own program folder. The file comes through a pipe and not
-  as a path. Fonts, tables and libraries that it needs have to be in its own folder, since the system's font folders cannot be read.
+- **In the sandbox** (Rally's `launch-sandboxed-worker`): no network, no writing of files, no starting of programs, and reading only of its own program folder and of the system's. The file comes through a pipe and not
+  as a path. Tables and libraries that it needs have to be in its own folder.
+- **The system's fonts can be read**, and Rackmac keeps it so: a file that does not bring its fonts needs them, for Chinese, Japanese and Korean above all. On macOS that is `/System/Library` and `/Library/Fonts`, and the
+  system's own way of finding a font works; tried on macOS 27 on 2026-12-25, where all three gave letters. On Linux it is `/usr` and `/etc/fonts`, by the rules of Rally's sandbox. On Windows an AppContainer may
+  read what every packaged application may, the Windows folder with its fonts among it. Neither of these two has been tried. Fonts that the person installed in their own folder cannot be read.
 - **No window**, and nothing that needs a display. It runs on macOS, Windows and Linux.
 - **Nothing in the file is run or fetched:** no JavaScript, no launch actions, no addresses, no embedded files.
 - **Limits:** files of up to 500 MB, 1500 MB of memory, and 30 seconds for each answer. Rackmac ends the program when it goes over either.
@@ -42,17 +45,28 @@ Flush after each answer. Names that are not known in a question are ignored, so 
 - **Pages** count from 0.
 - **Places** are in points, 72 to an inch, from the **top left** corner of the page **as it shows**: after its crop box and its rotation. x grows to the right and y **down**. A page of 612 by 792 that the
   file turns by 90 degrees is 792 wide and 612 high, and everything is measured on that.
-- **Numbers** are ordinary JSON numbers. NaN and infinity are not allowed anywhere, in the rest either.
+- **Numbers** are ordinary JSON numbers, between -1,000,000,000 and 1,000,000,000. NaN and infinity are not allowed anywhere, in the rest either.
+- **`page` and `level`** are whole numbers and are written without a decimal point: `4` and not `4.0`.
+- **What is not there** can be left out or be `null`.
+- **Text** has to be proper Unicode. A PDF file can give half of a surrogate pair; write U+FFFD, the replacement character, in its place. A lone `\ud800` makes the whole answer unreadable.
 
 ### 2.3 The questions
 
-**`open`** is always the first. The rest is the whole file. `password` is `""` when none was given. `version` is that of these messages, 1.
+**`open`** is always the first. The rest is the whole file. `password` is `""` when none was given. `version` is that of these messages, 1; a program that does not know the number answers `unsupported`.
 
 ```
 question  {"ask":"open","version":1,"password":""}      rest: the file
-answer    {"pages":[[612,792],[792,612]]}               width and height of each page
+answer    {"pages":[[612,792],[792,612]],
+           "program":"excise 3.31.0",
+           "restricted":["copy","print"]}
           {"error":"password"}                          it needs one, or this is a wrong one
 ```
+
+- `pages` has the width and height of each page.
+- `program` is the program's name and version, for Rackmac's log. It can be left out.
+- `restricted` says what the file's author asks readers not to do: `copy`, `print` or both. It is left out or empty when nothing is, and after the owner's password. Names that Rackmac does not know are passed over.
+  It is no protection: what to do about it is Rackmac's to decide, and so far it does nothing (#1022). The program answers every question all the same.
+- A file without a page is `damaged`.
 
 After an error Rackmac ends the program, and starts another to try a password. The user's and the owner's password both open the file.
 
@@ -126,22 +140,46 @@ The program reads files from strangers, so Rackmac trusts none of its answers. I
 | | At most |
 |---|---|
 | JSON of one answer | 16 MiB |
-| Pages of a file | 20,000, each side over 0 and under 200,000 points |
+| The rest of one answer | 64,000,000 bytes, and exactly as many as 2.3 says |
+| Pages of a file | 20,000 and at least one, each side over 0 and under 200,000 points |
 | Characters of a page | 2,000,000 |
-| Links of a page | 20,000 |
+| Links of a page | 20,000, each with up to 1,000 boxes |
 | Headings | 50,000; of a title the first 500 characters show |
 | An address | 4,000 characters; a longer one counts as no address |
+
+A page that the file does not have, in a link or a heading, is no fault: that link or heading leads nowhere. After the program had to be ended 12 times for one file, Rackmac asks nothing more about it.
 
 ### 2.6 What it takes to be good
 
 These matter most to the person, in this order: the first page soon after opening, then tiles soon after scrolling. So keep the file open and parsed between questions, keep the fonts and pictures of the last
 pages, and read no more of the file for `open` than it takes to know the pages.
 
-## 3. Where the code is
+A program may draw the whole page when a scale is new and cut the tiles from that. The first tile of a heavy page may then take some seconds; the 30 seconds of section 1 allow for it, and a page that has nothing to show
+after half a second says that it is loading.
+
+## 3. The view
+
+- **Pages stand one below another**, white in dark mode too. A page is an element of Rally's, so only what is in view is painted.
+- **Drawing:** a rough picture of each page in view and of the ones beside it, then sharp tiles for what is in view, at the window's own number of pixels. Painting asks for nothing. After each frame the view says
+  what it lacks, and that replaces what it asked before, so a quick scroll leaves nothing to catch up on. Tiles of about 32 million pixels are kept, and 60 rough pages.
+- **Words** are asked for the pages in view, and one page after another for Find, for Search in Open Tabs and for a Copy over many pages. The text stays; the places of the last 60 pages do.
+- **Links** work by click only. One into the file goes there. One to the web or to mail opens as links in notes do, and asks first when its words name another address. Every other link is refused, also one to a file
+  on this computer. The address shows above the pages while the pointer is on the link.
+- **A password** goes to the program and is written nowhere. It stays in memory while the file is open, since the program may have to be started again.
+- **The document is the file's bytes and is never changed.** Save As writes the same bytes.
+
+**Not there yet:** printing, keeping the page when Rackmac is closed, links by keyboard, and more in #1022.
+
+## 4. Where the code is
 
 | | |
 |---|---|
 | `rackmac-pdf/wire.rkt` | The form of a message |
 | `rackmac-pdf/answers.rkt` | Checks each answer |
 | `rackmac-pdf/main.rkt` | Starts and ends the program, and asks it |
+| `rackmac-pdf/words.rkt` | What is under the pointer, what a selection covers, and finding words |
 | `rackmac-pdf/tests/stand-in.rkt` | A program of about 90 lines that speaks these messages, for tests. It reads a made-up file and no PDF |
+| `rackmac-shell/pdf-program.rkt` | Which program is started, and how |
+| `rackmac-shell/pdf-place.rkt` | Where the pages stand at each zoom, and which tiles show |
+| `rackmac-shell/pdf.rkt` | The library `rackmac/pdf`: reading, and the element |
+| `rackmac-parts/pdf/` | The part: the kind of document, the commands, Find and the password. `start.rkt` does not load it until the program is there |

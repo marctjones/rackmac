@@ -2,7 +2,7 @@
 ;; What views ask about (view-query.rkt): the tasks and the sections of a note, and the note itself, as records. Read from its text by docs/OUTLINE-FORMAT.md.
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-markdown/main.rkt" document-children front-matter? front-matter-fields parse-document all-extensions) "../rackmac-markdown/outline.rkt"
-         (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "expression.rkt" iso->number) "view-query.rkt")
+         (only-in "../rackmac-sheets/kinds.rkt" written-number) (only-in "expression.rkt" iso->number) "habits.rkt" "view-query.rkt")
 (provide
  (contract-out
   ;; What is known of a note's text, which stays while the text is the same: its items and its front matter.
@@ -10,8 +10,9 @@
   [note-read (-> string? read-note?)]
   ;; title, folder: as people see them. modified: a day, or #f. waits: from one of the items, the names of what it waits for. source: is given what a record is
   ;; of, an outline-item or #f for the note itself, for the record's source.
-  [note-records (-> read-note? #:title string? #:folder string? #:modified (or/c #f string?) #:today string? #:waits (-> outline-item? (listof string?)) #:source (-> (or/c #f outline-item?) any/c)
-                    (listof record?))]))
+  ;; log: of the activity log, by log-entries.
+  [note-records (->* (read-note? #:title string? #:folder string? #:modified (or/c #f string?) #:today string? #:waits (-> outline-item? (listof string?)) #:source (-> (or/c #f outline-item?) any/c))
+                     (#:log hash?) (listof record?))]))
 
 (struct read-note (items front))
 (define (note-read text)
@@ -34,7 +35,7 @@
 (define (as-day s) (and s (day (iso->number s))))
 (define (tags-of v) (map (lambda (t) (regexp-replace #rx"^#" t "")) (cond [(list? v) (map (lambda (x) (format "~a" x)) v)] [(string? v) (string-split v #px"[,\\s]+")] [else '()])))
 
-(define (note-records n #:title title #:folder folder #:modified modified #:today now #:waits waits #:source source)
+(define (note-records n #:title title #:folder folder #:modified modified #:today now #:waits waits #:source source #:log [log (hash)])
   (define items (read-note-items n))
   (define (kind-of i) (item-line-kind (outline-item-item i) (outline-item-workflow i)))
   (define tasks (filter kind-of items))
@@ -72,6 +73,7 @@
                                "waits for" (and (pair? waiting) waiting)
                                "due" (as-day (own i 'due)) "start" (as-day (own i 'start)) "on" (as-day (own i 'on)) "at" (own i 'at) "closed" (as-day (own i 'done)) "created" (as-day (own i 'created))
                                "every" (let ([f (item-line-field l 'every)]) (and f (string-trim (regexp-replace #px"^\\s*every\\s+" (field-raw f) "")))) "estimate" (hours i)
+                               "done days" (and (own i 'every) (days-done log title #:title (item-line-title-text l) #:id (own i 'id) #:words (cons "DONE" (workflow-done (outline-item-workflow i)))))
                                "priority" (let ([p (own i 'priority)]) (and p (symbol->string p))) "tag" (all-tags i) "person" (people-of i) "id" (own i 'id)))])
         (hash-set all k v)))
     (record 'task (with-braces fields i) (own i 'id) (source i)))
