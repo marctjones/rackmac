@@ -22,7 +22,8 @@
 ;;                                    these properties was where it was another, #f for none; on a paragraph's break, of the break's own letters
 ;;   (comment . id)                   (list author time words parent done?); parent: the id of the comment that it answers, or #f
 ;;   word-object                      (list what label detail), on one U+FFFC. A picture's detail is (list part width height
-;;                                    description bytes), the bytes its file's, in whatever format that is; a note's (list number words)
+;;                                    description bytes), the bytes its file's, in whatever format that is; a chart's the same and two more, the bytes of the
+;;                                    theme and of the colours that the chart brought with it, each #f for none; a note's (list number words)
 ;;   word-break                       'page, on one U+000C
 ;; On all of a document whose changes are to be tracked: word-tracking, #t, or 'always when its author restricted it to that.
 ;; On all of one that is to be read and not changed until the person says so: only-to-read, as protection-only-to-read gives it. The program that shows it keeps
@@ -337,7 +338,7 @@
   (define comment-starts (make-hash))
   (define notes (hash 'footnote (note-words d "footnotes") 'endnote (note-words d "endnotes")))
   (define note-counts (make-hasheq))
-  (define pictures (make-hash))     ; part -> its bytes
+  (define pictures (make-hash))     ; part -> its bytes, of pictures and of charts
 
   ;; What many paragraphs and runs have in common is worked out once.
   (define paragraph-memo (make-hash))
@@ -395,9 +396,19 @@
   (define (picture-detail e)
     (define found (picture-in e))
     (define part (and found (hash-ref targets (first found) #f)))
-    ;; one copy, however often the picture is shown
-    (define its-bytes (and part (hash-ref! pictures part (lambda () (let ([b (package-ref (docx-pkg d) part)]) (and b (bytes->immutable-bytes b)))))))
+    (define its-bytes (bytes-of part))
     (and its-bytes (append (list part) (rest found) (list its-bytes))))
+  (define (chart-detail e)
+    (define found (chart-in e))
+    (define part (and found (hash-ref targets (first found) #f)))
+    (define its-bytes (bytes-of part))
+    (and its-bytes (append (list part) (rest found) (list its-bytes (bytes-of (part-of-type (docx-main d) "/theme")) (bytes-of (part-of-type part "/themeOverride"))))))
+  ;; One copy of a part, however often it is shown.
+  (define (bytes-of part) (and part (hash-ref! pictures part (lambda () (let ([b (package-ref (docx-pkg d) part)]) (and b (bytes->immutable-bytes b)))))))
+  ;; The first part of this type that a part leads to.
+  (define (part-of-type from type)
+    (for/first ([r (in-list (part-rels (docx-pkg d) from))] #:when (and (rel-type r) (string-suffix? (rel-type r) type) (rel-target r) (not (equal? (rel-mode r) "External"))))
+      (resolve-target from (rel-target r))))
 
   ;; ---- a paragraph
 
@@ -500,7 +511,7 @@
         [(w:endnoteReference) (object! '(endnote . #f) (note-detail 'endnote (x-attr e 'w:id)) properties around)]
         [else
          (define c (classify-run-item e))
-         (when c (object! c (or (and (eq? (car c) 'image) (picture-detail e)) (cdr c)) properties around))]))
+         (when c (object! c (or (case (car c) [(image) (picture-detail e)] [(chart) (chart-detail e)] [else #f]) (cdr c)) properties around))]))
 
     (define (inlines! kids around)
       (for ([i (in-list kids)])

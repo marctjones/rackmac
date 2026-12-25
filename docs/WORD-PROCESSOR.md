@@ -98,6 +98,7 @@ the app without a window and compares each saved file with the screen. Nobody ha
 - Step 2: `origin` in the kernel's records, `make-text-kind`'s two doors, `rackmac/docx`, the read-only pane, and `rackmac-parts/wordprocessor`.
 - Step 3: pictures (PNG, JPEG, GIF and BMP; others are named), shaded paragraphs, and the panel Comments (`rackmac-shell/comments.rkt`) with comments and footnotes. A part gives them as
   `text-notes`, for any kind of document. Borders round paragraphs wait for Rally (rally#477). One document's pictures are kept to 48 MiB: past it they are coarser, then only named.
+  Charts are drawn as pictures too, and stay as they are in the file ([CHARTS.md](CHARTS.md)).
 - To be measured: the time and the memory of a long file, against the ten seconds and 256 MiB of a part.
 - Step 4, first half: typing, Save, bold, italic, underline, strikethrough and alignment (`typing.rkt`, `format.rkt` in the part). A save reads the file again two to four times, on
   the thread that writes the copies of unsaved work too. For a long file that is to be measured.

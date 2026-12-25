@@ -49,7 +49,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 
 **PowerPoint.** #743, #740, the smaller part of #742.
 
-- *Read well:* each slide drawn with its theme, text in place, pictures, shapes and tables; thumbnails, notes, and showing it full screen. Charts and SmartArt show the picture kept in the file where there is one, else a placeholder.
+- *Read well:* each slide drawn with its theme, text in place, pictures, shapes and tables; thumbnails, notes, and showing it full screen. Charts are drawn as in Excel files. SmartArt shows the picture kept in the file where there is one, else a placeholder.
 - *Edit:* the words on a slide, its notes, the order of slides, copying and deleting one, adding one from a layout, replacing a picture, words in tables, bold and other basic formatting, moving and resizing what is on a slide, adding, copying and deleting text boxes, pictures, shapes and tables, their colors, links, and the rows and columns of a table.
 - *Left out:* animations and transitions, editing masters and themes, drawing shapes freely, video.
 - *Needs:* to read, nothing new: Rally 0.11 shows a window full screen on a chosen display and writes PDF. To edit, text edited at its place on a drawn slide, to be checked against Rally when it comes. No native library.

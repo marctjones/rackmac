@@ -1,6 +1,6 @@
 # Charts stored in files
 
-_Written by Claude on 2026-12-24 (#991). Showing the charts that .xlsx files and slides have, and making new ones in a .xlsx file (#750). The choices are Claude's; Marc can overrule any of them._
+_Written by Claude on 2026-12-24 (#991). Showing the charts that .xlsx files, slides and .docx documents have, and making new ones in a .xlsx file (#750). The choices are Claude's; Marc can overrule any of them._
 
 ## 1. How it is made
 
@@ -16,6 +16,10 @@ The numbers are those that the program kept in the chart. No formula is worked o
 
 **On a sheet, the charts stand at the right of the table**, from the top one down, each under the name of the cell that it begins in, and a button hides them. In Excel they lie over the cells; Rally's grid has no place for an element that scrolls
 with its cells. A sheet that is only a chart shows it as large as the pane.
+
+**In a .docx document a chart stands in its line, as a picture does**, on white and at the size that the document gives it, and it cannot be changed. One that is not drawn says why there. The text's `word-object` has the bytes of the chart, of the
+document's theme and of the chart's own colours; `chart-shown` of `rackmac-shell/docx.rkt` draws them, with `chart-of-bytes`. A Save leaves the chart and its workbook as they were, and a chart that is deleted goes from the file with them. Tried on
+documents made for the tests, and not yet on one that Word wrote. Charts in .odt and .pages documents only have a name.
 
 ## 2. What is shown
 
@@ -49,7 +53,7 @@ A chart has up to 50,000 points and 256 series, a sheet 200 charts. What a file 
 
 In `develop` since 2026-12-24 for .xlsx files. The tests are `rackmac-sheets/tests/chart-test.rkt` and `rackmac-shell/tests/shown-files-test.rkt`, which opens a workbook with charts in the app and looks for colours at places in drawn ones.
 They pass. Charts on slides are drawn too, by the same two functions. On 2026-12-25 the ten charts of two decks that PowerPoint wrote (bars, lines, and a mix, from the test files of Apache POI) were drawn and compared with LibreOffice's pictures
-of the same slides: marks, numbers, colours, places and steps of the axes agree. The outlines of bars, the places, the looks of words, the styles and the turned words were made for that. Not compared yet: pies, scattered points and charts in .xlsx files that Excel wrote.
+of the same slides: marks, numbers, colours and places agree. So do the steps of the axes, but for one with small words, which has a line at every 50 here and at every 100 there. Lines across are lighter here, and the upright axis has no line of its own. The outlines of bars, the places, the looks of words, the styles and the turned words were made for that. Not compared yet: pies, scattered points and charts in .xlsx files that Excel wrote.
 
 ## In a note
 
