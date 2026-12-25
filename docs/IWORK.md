@@ -10,7 +10,7 @@ opened: saving it as a single file is a choice in their File menu.
 
 Each table is a tab, as a sheet of Excel is. Numbers puts several tables on one sheet; then a tab has the names of both, "Budget – Costs". Values show as Numbers
 shows them: numbers, money, percentages, fractions, dates, durations, check boxes (TRUE and FALSE) and the person's own formats. Fonts, fills, alignment, merged cells, widths, heights, hidden rows and columns
-and frozen headers are there. Nothing can be changed, and Rackmac never writes to the file. **There is no editable copy yet.**
+and frozen headers are there. Nothing can be changed, and Rackmac never writes to the file. **Edit a Copy** opens one as an Excel file, with the values of the formulas ([SHEETS.md](SHEETS.md), point 20).
 
 The table's notes say what is not shown: the formulas themselves (their cells show the values that Numbers had), charts, pictures and drawings beside the table, colours that depend on values, comments, and
 sheets without a table. The words of text boxes beside a table are among the notes. **Not shown and not said:** the lines of cells, the colours of alternating rows, categories, stars and sliders

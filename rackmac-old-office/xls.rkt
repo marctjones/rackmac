@@ -61,7 +61,7 @@
          (define-values (s used) (read-sheet book t g left))
          (values (cons s sheets) (max 0 (- left used)))))
      (when (null? sheets) (refuse "This file has no sheets that show."))
-     (reverse sheets)]))
+     (with-hidden-sheets (reverse sheets) (count (lambda (t) (not (tab-shown? t))) (globals-tabs g)))]))
 
 ;; ---- the workbook -------------------------------------------------------------------------------------
 
@@ -330,7 +330,7 @@
            #:frozen-rows (if frozen? (min 30 (car pane) row-count) 0) #:frozen-columns (if frozen? (min last-column (cdr pane)) 0)
            #:merges (make-merges merges) #:date1904? (globals-date1904? g)
            #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
-  (values (without-columns (without-rows s (remove-duplicates (sort hidden-rows <))) hidden-now) count))
+  (values (with-hidden s (remove-duplicates (sort hidden-rows <)) hidden-now) count))
 ;; Ranges that overlap, which only a damaged file has: the one that begins higher stays.
 (define (apart all)
   (define taken (make-vector last-column -1))       ; column -> the last row that a merged range has there

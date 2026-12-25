@@ -5,6 +5,7 @@
 (provide
  (contract-out
   ;; format: the one that the cell has. Gives the value, the formula or #f, and the code of a number format, or #f to leave the cell's own.
+  [as-in-files (-> string? string?)]       ; a formula with the names of its functions as Excel's files have them
   [text-to-edit (-> sheet? exact-nonnegative-integer? exact-nonnegative-integer? string?)]      ; what a person edits in a cell: typed again it gives the same
   [typed-value (-> string? number-format? #:date1904? boolean? (values (or/c #f real? string? symbol?) (or/c #f string?) (or/c #f string?)))]))
 

@@ -2,11 +2,12 @@
 ;; `(require rackmac/docx)` in a part, which takes no grant: a .docx as bytes, to a text and its properties and back. Nothing here reads
 ;; or writes a file. What the properties are is at the top of rackmac-docx/text.rkt.
 (require racket/contract/base "../rackmac-docx/main.rkt" (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture? read-picture render-picture)
-         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "word-places.rkt")
+         (only-in "../rackmac-kernel/window.rkt" kernels-own) "photo.rkt" (only-in "shown-picture.rkt" picture-extent) "typed-address.rkt" "word-places.rkt")
 (define track/c (or/c #f (list/c string? string?)))
 (define section/c exact-nonnegative-integer?)
 (provide
  (struct-out page) sections-in section-at (struct-out word-section) (struct-out paper) papers paper-type
+ typed-address
  story-kind story-type story-here? story-words
  paragraph-numbers word-place-at word-place-type word-term-words word-term-definitions word-term-uses word-term-type terms-in
  (contract-out

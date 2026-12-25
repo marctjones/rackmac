@@ -87,6 +87,7 @@
     (hash "rPr" look "endParaRPr" look "defRPr" look "pPr" paragraph
           "p" '("pPr" "r" "endParaRPr") "r" '("rPr" "t") "br" '("rPr") "fld" '("rPr" "pPr" "t")
           "txBody" '("bodyPr" "lstStyle" "p") "tc" '("txBody" "tcPr" "extLst") "sp" '("nvSpPr" "spPr" "style" "txBody" "extLst") "pic" '("nvPicPr" "blipFill" "spPr" "style" "extLst")
+          "ln" `(,@fills "prstDash" "custDash" "round" "bevel" "miter" "headEnd" "tailEnd" "extLst") "tcPr" `("lnL" "lnR" "lnT" "lnB" "lnTlToBr" "lnBlToTr" "cell3D" ,@fills "headers" "extLst")
           "spPr" `("xfrm" "custGeom" "prstGeom" ,@fills "ln" "effectLst") "grpSpPr" `("xfrm" ,@fills "effectLst") "graphicFrame" '("nvGraphicFramePr" "xfrm" "graphic" "extLst")
           "xfrm" '("off" "ext" "chOff" "chExt") "blipFill" '("blip" "srcRect" "tile" "stretch"))))
 (define (check-element e where)

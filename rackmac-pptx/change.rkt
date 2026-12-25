@@ -36,7 +36,7 @@
   [content-type (-> office-file? string? (or/c #f string?))]
   [with-types (-> office-file? (listof (cons/c string? (or/c #f string?))) bytes?)]
   [relative-target (-> string? string? string?)]
-  [with-relationship (-> office-file? string? string? string? (values bytes? string?))]
+  [with-relationship (->* (office-file? string? string? string?) (#:outside? boolean?) (values bytes? string?))]        ; outside?: the target is an address
   [new-relations (-> (listof (list/c string? string? string?)) bytes?)]           ; each: id, type and target
   [beside (-> x? string? symbol?)]                                                 ; a name with the prefix that this element has
   [without-what-only (-> string? change/c)]
@@ -158,16 +158,16 @@
         (on (cdr a) (cdr b))
         (string-join (append (map (lambda (_) "..") a) b) "/"))))
 ;; -> the relations of a part with one more, as bytes, and its id.
-(define (with-relationship f name type target)
+(define (with-relationship f name type target #:outside? [outside? #f])
   (define old (relationships f name))
   (define highest (for/fold ([n 0]) ([r (in-list old)]) (let ([m (regexp-match #px"^rId([0-9]{1,9})$" (x-attr r 'Id ""))]) (if m (max n (string->number (cadr m))) n))))
   (define id (format "rId~a" (add1 highest)))
-  (define its (list id type (relative-target name target)))
+  (define its (list* id type (if outside? (list target '(TargetMode . "External")) (list (relative-target name target)))))
   (values (if (office-part f (relations-name name) most-tree)
               (changed f (relations-name name) (lambda (root) (struct-copy x root [kids (append (x-kids root) (list (relationship (beside root "Relationship") its)))])))
               (new-relations (list its)))
           id))
-(define (relationship name its) (x name `((Id . ,(first its)) (Type . ,(second its)) (Target . ,(third its))) '()))
+(define (relationship name its) (x name `((Id . ,(first its)) (Type . ,(second its)) (Target . ,(third its)) ,@(drop its 3)) '()))
 (define (new-relations all)
   (xdoc->bytes (new-part (x 'Relationships '((xmlns . "http://schemas.openxmlformats.org/package/2006/relationships")) (map (lambda (r) (relationship 'Relationship r)) all)))))
 
