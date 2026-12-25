@@ -3,10 +3,10 @@
 ;; reads or writes a file. Rally decodes PNG, JPEG, GIF, of which the first picture shows, and BMP; a photo is turned as its camera says.
 ;; What is done to a picture is a picture-change, beside the file's bytes.
 (require racket/contract/base racket/match racket/math
-         (only-in "../rally/main.rkt" set-property!)
-         (only-in "../rally/behavior.rkt" zoom-behavior)
-         (only-in "../rally/draw.rkt" call-with-clip draw-image-scaled! fill-rect! gfx-backing-scale size stroke-rect!)
-         (only-in "../rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
+         (only-in "../rally/rally/main.rkt" set-property!)
+         "../rally/rally/element.rkt"
+         (only-in "../rally/rally/draw.rkt" call-with-clip draw-image-scaled! fill-rect! gfx-backing-scale size stroke-rect!)
+         (only-in "../rally/rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
                   pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
          (only-in "../rackmac-elements/handed.rkt" provide-handed) (only-in "../rackmac-kernel/window.rkt" kernels-own)

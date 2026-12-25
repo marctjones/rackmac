@@ -6,9 +6,7 @@
 ;; Drawing is not covered: it is the same in both arrangements.
 ;; Run: racket studies/redesign/m-key.rkt
 (require racket/list
-         "../../rally/rally-text/rope.rkt" "../../rally/rally-text/changes.rkt" "../../rally/rally-text/change.rkt"
-         "../../rally/rally-text/properties.rkt" "../../rally/rally-text/document-changes.rkt"
-         "../../rally/rally-text/history.rkt")
+         (only-in "../../rally/rally/editor.rkt" change-apply changes-single empty-property-set history-record history-undo make-history property-set-count property-set-put rope-length string->rope) "../../rally/rally-text/document-changes.rkt")
 
 ;; 200 pages at about 3,000 characters, in paragraphs of about 600, with two properties in each paragraph.
 (define paragraph (string-append (apply string-append (for/list ([i (in-range 100)]) "words ")) "\n"))

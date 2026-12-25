@@ -2,7 +2,7 @@
 ;; Rally's editor for parts, `(require rackmac/editor)`, for a part with the grant (view elements): the text view, its decorations and
 ;; its commands, and what a text view's document is made with. docs/ELEMENTS.md says what is left out. The texts, changes and
 ;; histories of Rackmac's own documents are in rackmac/text and rackmac/undo, and the names that are there are not here too.
-(require "../rally/editor.rkt" "handed.rkt")
+(require "../rally/rally/editor.rkt" "handed.rkt")
 (provide-handed
  text-view text-view-dispatch! text-view-run! text-view-scroll-to! text-view-select! text-view-set-selection! text-document
  make-editor-state state-field state-filter state-reconfigure effect-type decoration-provider decoration-set-filter

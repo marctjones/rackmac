@@ -3,7 +3,7 @@
 ;; made on the real loader with the real part language, and new ones on what that language has and the study's did not; then the
 ;; study's twelve on the guard and the code inspector alone, as if the language had a hole. After each one a plain part is
 ;; loaded and called, so that an attack that only broke the loader is not taken for one that was held.
-(require "../../rally/tests/temp.rkt" rackunit racket/file racket/string "../main.rkt"
+(require "../../rally/rally-tests/temp.rkt" rackunit racket/file racket/string "../main.rkt"
          (only-in "../private/compartment.rkt" call-in-compartment compartment-namespace compartment-owner make-compartment)
          (only-in "../private/part.rkt" compile-module declare-part! part-namespace)
          (only-in "../private/register.rkt" add-owner!))

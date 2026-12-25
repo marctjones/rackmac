@@ -7,8 +7,8 @@
 ;; such a view too can be shown either way: the command show-as-text turns the mode of that name on in a view, and show-as-table off. A web page
 ;; is a text already, and not the one in its file: for such a kind (text-source in files.rkt) the file is read again, as what is written in it.
 (require racket/contract/base racket/treelist
-         (only-in "../rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
-         (only-in "../rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
+         (only-in "../rally/rally/main.rkt" call-soon element? focus! signal-map signal-peek signal-set! signal-view signal-view-child text while-attached!)
+         (only-in "../rally/rally/element.rkt" define-element element-children element-root-of intrinsic-size layout-child! place-child! properties property
                   root-focused)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)

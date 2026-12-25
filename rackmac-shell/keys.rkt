@@ -13,8 +13,8 @@
 ;; modes, over the same entries, and none of its code runs between a key and the command. Without that part the single keys still
 ;; work. The Stop keys (stop.rkt) are never bound here.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" computed set-property! shortcut->string signal signal-observe! signal-peek signal-ref signal-set! while-attached!)
-         (only-in "../rally/element.rkt" menu-label-text)
+         (only-in "../rally/rally/main.rkt" computed set-property! shortcut->string signal signal-observe! signal-peek signal-ref signal-set! while-attached!)
+         (only-in "../rally/rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt" "entries.rkt" "registry-changes.rkt" "stop.rkt" "workspace.rkt")
 
 (define sequence/c (non-empty-listof key-chord?))

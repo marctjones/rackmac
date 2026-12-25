@@ -20,7 +20,7 @@
 ;;   toggle-task-edits / set-task-edits       the [ ] [x] [-] marker of a task item
 ;;   front-matter-field / front-matter-field-edit   one top-level scalar of the `---` block, read and set, on TEXT
 (require racket/list racket/string "ast.rkt" "inlines.rkt"
-         (only-in "../rally/text.rkt" apply-edits map-position normalize-edits))
+         (only-in "../rally/rally/text.rkt" apply-edits map-position normalize-edits))
 (provide apply-edits map-position normalize-edits
          toggle-emphasis-edits set-heading-level-edits
          toggle-list-edits toggle-quote-edits

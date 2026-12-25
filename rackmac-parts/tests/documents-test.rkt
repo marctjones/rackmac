@@ -2,7 +2,7 @@
 ;; The documents and history parts through their services: changes, undo as a model, taking a run back, and a kind that is no text.
 (require rackunit racket/file racket/list racket/runtime-path racket/string rackcheck "../../rackmac-kernel/main.rkt" "../../rackmac-kernel/tests/support.rkt"
          "../../rackmac-kernel/part/documents.rkt"
-         (only-in "../../rackmac-kernel/part/text.rkt" text-change) (only-in "../../rally/text.rkt" gen:change))
+         (only-in "../../rackmac-kernel/part/text.rkt" text-change) (only-in "../../rally/rally/text.rkt" gen:change))
 
 (define (edit-of number at s #:base [base (version-now number)])
   (edit number base (text-change (snapshot-value (call-service 'documents 'read number)) (list (list at at s))) (hasheq)))

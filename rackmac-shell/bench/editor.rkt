@@ -4,11 +4,11 @@
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/editor.rkt [FIND]
 ;; FIND, any word: again with Find open, looking for a word that is all over the text.
 (require racket/file racket/list
-         (only-in "../../rally/main.rkt" focus! keep-settings! signal-peek window-root)
-         (only-in "../../rally/element.rkt" root-focused)
-         (only-in "../../rally/editor.rkt" selection-cursor)
-         (only-in "../../rally/test.rkt" current-host-loop headless-window-type! run-host-step!)
-         (only-in "../../rally/host/native/driver.rkt" native-window-frame-times)
+         (only-in "../../rally/rally/main.rkt" focus! keep-settings! signal-peek window-root)
+         (only-in "../../rally/rally/element.rkt" root-focused)
+         (only-in "../../rally/rally/editor.rkt" selection-cursor)
+         (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-type! run-host-step!)
+         (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'editor "set RALLY_HOST=headless: this opens no window on the screen"))

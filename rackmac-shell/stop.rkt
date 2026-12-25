@@ -6,8 +6,8 @@
 ;; The window hears keys while it does not wait for a command itself: a key or a menu lets it go on after a moment
 ;; (run-from-window!), and typing waits until its edit is made (#932).
 (require racket/contract/base
-         (only-in "../rally/main.rkt" action action? bar-menu element? while-attached!)
-         (only-in "../rally/element.rkt" element-root-of root-add-key-hook! root-remove-key-hook! shortcut-matches?)
+         (only-in "../rally/rally/main.rkt" action action? bar-menu element? while-attached!)
+         (only-in "../rally/rally/element.rkt" element-root-of root-add-key-hook! root-remove-key-hook! shortcut-matches?)
          "../rackmac-kernel/main.rkt")
 (provide
  (contract-out

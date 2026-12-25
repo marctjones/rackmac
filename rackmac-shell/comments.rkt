@@ -7,7 +7,7 @@
 ;;
 ;; It is asked after each change while the panel shows, so it reads what was computed in the background (derived.rkt).
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/editor.rkt" selection-cursor)
+         (only-in "../rally/rally/editor.rkt" selection-cursor)
          "../rackmac-kernel/main.rkt" "entries.rkt" "panel.rkt" "workspace.rkt")
 (provide go-to-note)
 

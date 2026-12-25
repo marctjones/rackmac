@@ -4,10 +4,10 @@
 ;; itself when its input is closed.
 (module+ main
   (require "../support.rkt" racket/file racket/list racket/port
-           (only-in "../../../rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek window-closed?)
-           (only-in "../../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
+           (only-in "../../../rally/rally/main.rkt" document-kept document-path document-save! offer-recovery! recoveries signal-peek window-closed?)
+           (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data)
            "../../../rackmac-kernel/main.rkt"
-           (only-in "../../../rally/test.rkt" click! find)
+           (only-in "../../../rally/rally/test.rkt" click! find)
            "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../entries.rkt" panel-item-cells panel-item-children)
            "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (define arguments (vector->list (current-command-line-arguments)))

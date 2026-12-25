@@ -2,7 +2,7 @@
 ;; The person's own parts as they stand (docs/KERNEL.md §9.6): the folders below `parts` in Rackmac's folder, what the kernel says of each, and
 ;; the parts and providers there are to choose from. No window; everything here is asked and done on the interface thread.
 (require racket/contract/base racket/file racket/list racket/path
-         (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-dirs? app-paths)
+         (only-in "../rally/rally/platform/paths.rkt" app-dirs-cache app-dirs-config app-dirs-data app-dirs? app-paths)
          "../rackmac-kernel/main.rkt" "files.rkt" "recovery.rkt" "settings.rkt" "start.rkt")
 
 (define state/c (or/c 'on 'changed 'off 'stopped 'not-allowed 'failed 'safe-mode))

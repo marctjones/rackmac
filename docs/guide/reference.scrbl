@@ -420,7 +420,7 @@ and a @tt{view-event} comes back with that symbol as @tt{view-event-id}, the ele
        (list "a grid of cells" @tt{grid/data cell-data cells-edited})
        (list "dragging" @tt{drag-description row-drag-description drop-description dropped}))]
 
-Rally's manual, @tt{rally/scribblings/rally.scrbl}, says what each takes. @tt{docs/ELEMENTS.md} has a whole view as an example.
+Rally's manual, @tt{rally/rally/scribblings/rally.scrbl}, says what each takes. @tt{docs/ELEMENTS.md} has a whole view as an example.
 
 @bold{Keys.} A part with @tt{(observe-input)} registers a procedure under the kind @tt{input-observer}. It is called with each key after it was pressed, and can neither take it nor change it.
 

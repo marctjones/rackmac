@@ -2,11 +2,11 @@
 ;; A panel that is only a title, a place and values: choosing, Copy, Find, and the command that opens a value of its type (#894).
 ;; Off screen, on Rally's headless host, with a clipboard in memory.
 (require "isolated.rkt" rackunit racket/file racket/list
-         (only-in "../../rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
+         (only-in "../../rally/rally/main.rkt" action? action-id current-clipboard dock-layout dock-tabs list-view-rows list-view? memory-clipboard
                   request-clipboard screens signal-peek)
-         (only-in "../../rally/element.rkt" element-descendants root-focus!)
-         (only-in "../../rally/test.rkt" headless-frame! headless-key! headless-root make-headless run-host-step!)
-         (only-in "../../rally/item-source.rkt" rows-count)
+         (only-in "../../rally/rally/element.rkt" element-descendants root-focus!)
+         (only-in "../../rally/rally/test.rkt" headless-frame! headless-key! headless-root make-headless run-host-step!)
+         (only-in "../../rally/rally/element.rkt" rows-count)
          "../../rackmac-kernel/main.rkt" "../menus.rkt" "../panel.rkt" "../panels.rkt" "../start.rkt" "../workspace.rkt")
 
 ;; The rows are drawn by a part.

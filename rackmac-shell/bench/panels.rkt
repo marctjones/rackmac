@@ -6,12 +6,12 @@
 ;; KEPT-FOLDER keeps the parts compiled from one run to the next. Whatever the kernel reported goes to the terminal. It stops with an
 ;; error when something did not work.
 (require racket/file racket/list racket/set racket/treelist
-         (only-in "../../rally/main.rkt" action? action-id action-title current-clipboard focus! keep-settings! list-view? list-view-rows memory-clipboard property
+         (only-in "../../rally/rally/main.rkt" action? action-id action-title current-clipboard focus! keep-settings! list-view? list-view-rows memory-clipboard property
                   request-clipboard-text signal-peek window-root)
-         (only-in "../../rally/element.rkt" element-descendants element-parent perform root-element root-focused)
-         (only-in "../../rally/item-source.rkt" rows-count)
-         (only-in "../../rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)
-         (only-in "../../rally/host/native/driver.rkt" native-window-frame-times)
+         (only-in "../../rally/rally/element.rkt" element-descendants element-parent perform root-element root-focused)
+         (only-in "../../rally/rally/element.rkt" rows-count)
+         (only-in "../../rally/rally/test.rkt" current-file-choice current-host-loop headless-window-key! headless-window-type! run-host-step!)
+         (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" "../entries.rkt" "../files.rkt" "../panel.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt"
          (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'panels "set RALLY_HOST=headless: this opens no window on the screen"))

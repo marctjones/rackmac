@@ -58,7 +58,7 @@
 ;; from the rest of Rally: a library may use it and no more of Rally.
 (define (checkout-package rel)
   (define parts (string-split rel "/"))
-  (if (or (string-prefix? rel "rally/rally-text/") (equal? rel "rally/text.rkt")) "rally-text" (car parts)))
+  (if (or (string-prefix? rel "rally/rally-text/") (equal? rel "rally/rally/text.rkt")) "rally-text" (car parts)))
 
 ;; Why one require of the module `rel` (in package `pkg`) breaks the row, or #f.
 (define (require-problem pkg allowed exceptions rel r)

@@ -2,9 +2,9 @@
 ;; The views of parts (docs/ELEMENTS.md), each in a place of its own that clips it, and what the parts that watch the
 ;; keyboard are told. Requiring this offers parts the libraries they draw with.
 (require racket/async-channel racket/contract/base racket/match
-         (only-in "../rally/main.rkt" call-soon element? signal signal-observe! signal-post! signal-view-child stack text while-attached!)
-         (only-in "../rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
-         (only-in "../rally/description.rkt" column/data description-view)
+         (only-in "../rally/rally/main.rkt" call-soon element? signal signal-observe! signal-post! signal-view-child stack text while-attached!)
+         (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-root-of element-semantics root-add-key-hook! root-focused root-remove-key-hook! semantics-states)
+         (only-in "../rally/rally/description.rkt" column/data description-view)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view) (only-in "offered.rkt"))
 (provide
  (contract-out

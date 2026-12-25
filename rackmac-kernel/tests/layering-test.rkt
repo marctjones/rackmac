@@ -5,7 +5,7 @@
 
 (define-runtime-path package-dir "..")
 (define-runtime-path text-dir "../../rally/rally-text")
-(define-runtime-path text-door "../../rally/text.rkt")   ; rally/text, the text package's public module
+(define-runtime-path text-door "../../rally/rally/text.rkt")   ; rally/text, the text package's public module
 
 ;; Lowest first: a private module requires only the text package, libraries and modules above its own line.
 (define order

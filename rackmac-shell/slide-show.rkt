@@ -2,9 +2,9 @@
 ;; A slide show (docs/SLIDES.md): the slides full screen, and with a second display the notes, the next slide and a clock on the other. It goes on when
 ;; the document's pane goes away, as when another tab is chosen, and ends with Escape or when one of its windows is closed. One runs at a time.
 (require racket/contract/base racket/string
-         (only-in "../rally/main.rkt" button call-after column computed focus! host-screen-work open-window row screens scroll-area signal
+         (only-in "../rally/rally/main.rkt" button call-after column computed focus! host-screen-work open-window row screens scroll-area signal
                   signal-map signal-observe! signal-peek signal-ref signal-set! split-pane text window-close! window-closed? window-set-fullscreen! window?)
-         (only-in "../rally/draw.rkt" rect-h rect-w)
+         (only-in "../rally/rally/draw.rkt" rect-h rect-w)
          "look.rkt" "slide-steps.rkt" "slide-view.rkt")
 (provide
  (contract-out

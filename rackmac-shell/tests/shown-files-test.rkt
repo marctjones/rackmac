@@ -2,14 +2,14 @@
 ;; Files that show in a way of their own (document-pane.rkt), as the person has them: a CSV file and an Excel file as tables, and pictures. Each is opened
 ;; through the app and looked for in its window, which is not on the screen. The files are made up here.
 (require "isolated.rkt" "support.rkt" rackunit net/base64 racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
-         (only-in "../../rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
-         (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] canvas? document-path document-save-as! grid-view? signal-peek)
+         (only-in "../../rally/rally/draw.rkt" fill-rect! picture-pixels render-picture write-picture)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-size element-visible? shortcut-mod size-h size-w)
+         (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
+         (only-in "../../rally/rally/test.rkt" click! find find-all headless-picture make-headless press! root-focused [type! type-text!])
          (only-in "../../rackmac-sheets/main.rkt" cell-text open-workbook placed-chart-chart read-sheets sheet-charts sheet? sheet-name) (only-in "../../rackmac-mail/tests/build.rkt" attached-file attached-message message-file person-of) (only-in "../../rackmac-sheets/tests/build.rkt" chart-parts chart-xml workbook-of)
-         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../../rally/rally/editor.rkt" selection-cursor) "../chart-paint.rkt" "../file-names.rkt" "../files.rkt" (only-in "../mail.rkt" read-mail-document) "../pictures.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-word-file "../../rackmac-old-office/tests/files/rich.doc")
 (start-shell!)

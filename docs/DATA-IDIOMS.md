@@ -189,7 +189,7 @@ rally #122) supplies the pieces, all immutable:
 **Example: one edit, with a position mapped through it.**
 
 ```racket
-(require rally/rally-text/main)        ; the text package, in Rally's repository
+(require rally/text)                  ; the text package, in Rally's repository
 (define t (string->text "hello world"))
 (define c (changes (text-length t) (list (list 5 5 ","))))   ; insert "," at 5
 (text->string (changes-apply c t))     ; => "hello, world"

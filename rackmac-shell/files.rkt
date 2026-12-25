@@ -8,13 +8,13 @@
 ;; at here, and written here when it is not what was to be saved, before Rally drops the copy of the unsaved work. Those copies
 ;; never go through the service.
 (require racket/contract/base racket/file racket/list racket/path file/glob (only-in file/sha1 bytes->hex-string)
-         (only-in "../rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
+         (only-in "../rally/rally/main.rkt" ask-choice call-soon computed document document? document-new! document-path document-open! document-recover! document-set document-set-ids document-set-new!
                   document-set-close! document-set-open! document-set-recover! document-set-ref document-set-tab-title document-set? document-unsaved dock-apply dock-close-edit
                   dock-first-group dock-insert dock-panes dock-select-edit dock-selected? recovery-path recovery? signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal?)
-         (only-in "../rally/rally-platform/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
-         (only-in "../rally/rally-platform/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
-         (only-in "../rally/editor.rkt" selection-cursor selection-length-ok?)
+         (only-in "../rally/rally/platform/paths.rkt" app-dirs-config app-dirs-data app-paths)
+         (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
+         (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
          "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide

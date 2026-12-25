@@ -2,9 +2,9 @@
 ;; Picking one of many (docs/SERVICES.md §7.2): the service `picker`, whose provider is a part, and the place in the window where it
 ;; shows. The part is given titles and gives a view; what they stand for, and what is done with the one picked, it never sees.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" call-soon column element? focus! popup signal signal-peek signal-set! signal-view)
-         (only-in "../rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-height root-width theme-color)
-         (only-in "../rally/draw.rkt" fill-rounded-rect! rect rect-x rect-y shadow stroke-rounded-rect!)
+         (only-in "../rally/rally/main.rkt" call-soon column element? focus! popup signal signal-peek signal-set! signal-view)
+         (only-in "../rally/rally/element.rkt" element-absolute-bounds element-after-layout! element-descendants element-focusable? element-root-of element-theme perform root-height root-width theme-color)
+         (only-in "../rally/rally/draw.rkt" fill-rounded-rect! rect rect-x rect-y shadow stroke-rounded-rect!)
          "../rackmac-elements/main.rkt" "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          "entries.rkt" "views.rkt" "workspace.rkt")
 

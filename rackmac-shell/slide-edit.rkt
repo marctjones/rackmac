@@ -2,9 +2,9 @@
 ;; Changing the slides of a PowerPoint file, for the library rackmac/slides (docs/SLIDES.md): what each change makes of the file, and the elements in which a
 ;; person types words where they stand on the slide.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" call-soon focus! set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
-         (only-in "../rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
-         (only-in "../rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
+         (only-in "../rally/rally/main.rkt" call-soon focus! set-property! signal signal-map signal-peek signal-set! text-area) (only-in "../rally/rally/editor.rkt" style-range text-style text-view-select! text-view-selection)
+         (only-in "../rally/rally/draw.rkt" [rect-h bounds-h] [rect-w bounds-w] font)
+         (only-in "../rally/rally/element.rkt" constraints-max-h constraints-max-w define-element element-bounds element-children element-data element-descendants element-root-of event-mods event-type key-event-key
                   has-state? intrinsic-size layout-child! place-child! properties property root-focused run-callback! size size-h size-w takes/c tight)
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)

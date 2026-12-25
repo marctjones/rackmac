@@ -2,11 +2,11 @@
 ;; The copies of unsaved work (rackmac #869). Rally's documents make them and ask about them at the next start; this says how long
 ;; one that nobody recovered stays, deletes them all when asked to, and tells the person when no copy can be made.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action ask-choice computed document-not-kept document-save! document-set-ids document-set-ref
+         (only-in "../rally/rally/main.rkt" action ask-choice computed document-not-kept document-save! document-set-ids document-set-ref
                   document-title document-unsaved element? recoveries recovery-discard! recovery-time signal-map signal-peek signal-ref
                   window?)
          (only-in "../rally/rally-kit/info-bar.rkt" info-bar)
-         (only-in "../rally/rally-platform/rally/platform/recovery.rkt" slot-delete!)
+         (only-in "../rally/rally/platform/recovery.rkt" slot-delete!)
          "../rackmac-kernel/main.rkt" "files.rkt" "settings.rkt")
 (provide
  (contract-out

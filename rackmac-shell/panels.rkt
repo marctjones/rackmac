@@ -10,9 +10,9 @@
 ;; Where a panel goes and how its rows are drawn is the service 'panels, whose provider is a part. It is given the rows' words, never
 ;; what they stand for, so whatever it draws, every panel can be copied and searched as text.
 (require racket/contract/base racket/list racket/set racket/string racket/treelist
-         (only-in "../rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source set-property! signal signal-map
+         (only-in "../rally/rally/main.rkt" action call-soon column computed dock-find dock-layout? focus! has-the-words? list-source set-property! signal signal-map
                   signal-observe! signal-peek signal-ref signal-set! signal-view text text-field tree-source while-attached!)
-         (only-in "../rally/element.rkt" element-descendants element-focusable?)
+         (only-in "../rally/rally/element.rkt" element-descendants element-focusable?)
          (only-in "../rackmac-elements/kinds.rkt" view?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" kernels-own)
          "entries.rkt" "keys.rkt" "menus.rkt" "panel.rkt" "registry-changes.rkt" "views.rkt" "workspace.rkt")

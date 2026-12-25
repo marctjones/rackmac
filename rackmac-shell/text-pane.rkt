@@ -5,9 +5,9 @@
 ;;
 ;; What a person types is an edit-text command; the view then shows the document that the service has, whoever changed it.
 (require racket/contract/base
-         (only-in "../rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
-         (only-in "../rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
-         (only-in "../rally/editor.rkt" make-editor-state)
+         (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
+         (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
+         (only-in "../rally/rally/editor.rkt" make-editor-state)
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document string->rope)

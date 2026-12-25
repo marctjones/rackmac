@@ -4,7 +4,7 @@
 ;; code in whoever applies it (language.rkt). A string that can change is copied, and a property's value is plain data.
 ;; What Rally calls a rich text is a document here.
 (require racket/contract/base racket/list
-         (only-in "../../rally/text.rkt"
+         (only-in "../../rally/rally/text.rkt"
                   change? change-apply change-rebase change-empty? change-places changes changes-replacements
                   rope? empty-rope string->rope bytes->rope rope->string rope->bytes rope-length rope-line-count rope-ref-string
                   rope-offset->line rope-line->offset rope-line-end rope-line-string

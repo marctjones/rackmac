@@ -2,9 +2,9 @@
 ;; Word documents as the person has them (rackmac-parts/word): opened, typed in, formatted by the commands of the Format menu and saved. After
 ;; each save the file is read again by itself, and must say the same as the document on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" document-save! signal-peek) (only-in "../../rally/test.rkt" current-file-choice)
-         (only-in "../../rally/editor.rkt" sel-range-from selection-main selection-single)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally/main.rkt" document-save! signal-peek) (only-in "../../rally/rally/test.rkt" current-file-choice)
+         (only-in "../../rally/rally/editor.rkt" sel-range-from selection-main selection-single)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          (only-in "../../rackmac-docx/main.rkt" docx-body docx-comments docx-fields docx-protection docx->text docx-pkg field-result field-status field-type open-docx protection-track-revisions? word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" doc-xml docx-bytes file-faults make-package wml-namespaces) (only-in "../../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set read-package) (only-in "../docx.rkt" new-docx) (only-in "../word-places.rkt" word-place word-place-type word-term-type)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list)
          (only-in "../entries.rkt" command-link-arguments command-link-command margin-note) (only-in "../links.rkt" link-in-view) "../files.rkt" "../settings.rkt" "../workspace.rkt" (only-in "../window.rkt"))

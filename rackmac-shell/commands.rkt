@@ -2,7 +2,7 @@
 ;; What every command that edits a text does it with, and the one that a text view sends as a person types. Undo and Redo are the
 ;; history part's.
 (require racket/contract/base racket/list racket/string "workspace.rkt"
-         (only-in "../rally/editor.rkt" sel-range-empty? sel-range-from selection-cursor selection-main)
+         (only-in "../rally/rally/editor.rkt" sel-range-empty? sel-range-from selection-cursor selection-main)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
          (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits text-change [document? text?]))
 (provide edit-text replace-text text-edits-type

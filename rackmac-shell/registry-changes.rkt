@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A signal that changes when an entry is added to the registry or taken away, for what the window computes from it; and one of where
 ;; a view is, so that what depends on no more than that is not computed at each key.
-(require racket/contract/base (only-in "../rally/main.rkt" computed signal signal? signal-peek signal-post! signal-ref) "../rackmac-kernel/main.rkt" "workspace.rkt")
+(require racket/contract/base (only-in "../rally/rally/main.rkt" computed signal signal? signal-peek signal-post! signal-ref) "../rackmac-kernel/main.rkt" "workspace.rkt")
 (provide (contract-out
           [registry-signal (-> signal?)]
           ;; plan: what is made of the scope chain of a view, for the resolver alone: again when the chain's scopes or the registry change.

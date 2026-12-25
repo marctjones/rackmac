@@ -6,12 +6,12 @@
 ;; Which files are kept, which come back and where in them, says the service `session`, whose provider is a part. It sees places
 ;; (entries.rkt) and no layout, and can add no file. Where it fails every file is kept.
 (require racket/contract/base racket/list racket/match
-         (only-in "../rally/main.rkt" call-after datum->placement dock-apply dock-close-edit dock-layout dock-layout-center
+         (only-in "../rally/rally/main.rkt" call-after datum->placement dock-apply dock-close-edit dock-layout dock-layout-center
                   dock-layout-sides dock-layout? dock-panes dock-selected? dock-side dock-side-content dock-side-open? dock-side-side dock-side-size
                   dock-split dock-split-axis dock-split-children dock-split-weights dock-tabs dock-tabs-panes dock-tabs-selected
                   dock-tabs? placement->datum placement? setting signal-observe! signal-peek signal-set! window-placement window?
                   with-transaction)
-         (only-in "../rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
+         (only-in "../rally/rally/editor.rkt" make-selection sel-range-anchor sel-range-head selection-length-ok? selection-main-index
                   selection-ranges selection-single selection?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
          "entries.rkt" "files.rkt" "panel.rkt" "workspace.rkt")

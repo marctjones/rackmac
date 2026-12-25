@@ -5,10 +5,10 @@
 ;; formatted-look goes through the whole document, so it runs in the background (markdown.rkt). source-look and look-headings
 ;; make nothing anew: they read what formatted-look made, which moves with every edit.
 (require racket/contract/base racket/list racket/match racket/promise (only-in racket/string string-normalize-spaces)
-         (only-in "../../rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set decoration-set->list decoration-set?
                   decoration-source/c decoration-spec decoration-to decorations-in hide-range inline-image line-decoration replace-range
                   rope? rope-ref-string style-range styled-style styled? text-style)
-         (only-in "../../rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
+         (only-in "../../rally/rally/draw.rkt" render-picture stroke-line! stroke-rounded-rect!)
          (prefix-in md: "../../rackmac-markdown/main.rkt"))
 (provide (contract-out [formatted-look (-> md:document? decoration-set?)]
                        [source-look (-> decoration-set? decoration-source/c)]
