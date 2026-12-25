@@ -19,10 +19,11 @@
   (check-equal? (in-order '(c x a) '(a b) values) '(a b) "those that do not show take no place")
   (check-equal? (in-order '(c b a) '(a b c d) values) '(c b a d)))
 
-;; The names of the buttons, in the order they stand.
+;; The names of the toolbar's buttons, in the order they stand. The status line is a toolbar too.
 (define (buttons)
+  (define status (map handle-element (find-all shell #:name "Status")))
   (for/list ([h (in-list (find-all shell #:role 'button))]
-             #:when (for/or ([a (in-list (element-ancestors (handle-element h)))]) (toolbar? a)))
+             #:when (for/or ([a (in-list (element-ancestors (handle-element h)))]) (and (toolbar? a) (not (memq a status)))))
     (accessibility-node-name (handle-node h))))
 (define (items) (map (lambda (h) (accessibility-node-name (handle-node h))) (find-all shell #:role 'menu-item)))
 (define (menu-of button) (click! (find shell #:role 'button #:name button) #:button 'right) (turns))

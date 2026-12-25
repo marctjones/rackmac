@@ -1,0 +1,17 @@
+#+begin_src
+no language
+#+end_src
+#+begin_src ruby
+never closed
+#+begin_quote
+inside
+#+end_quote
+#+end_example
+#+begin_quote
+#+end_quote
+#+begin_example
+
+#+end_example
+#+begin_src c
+#+end_src trailing
+#+end_src

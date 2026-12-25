@@ -1,0 +1,2 @@
+;; Emacs 31.1, Org 9.8.7
+(org-data 0 67 0 67 0 nil (headline 0 67 18 67 0 (1 "TODO" nil ("tag") nil) (section 18 67 18 67 0 nil (paragraph 18 31 18 30 1 nil (bold 23 29 24 28 0 nil)) (plain-list 31 39 31 39 0 (unordered) (item 31 35 33 35 0 ("- " nil nil) (paragraph 33 35 33 35 0 nil)) (item 35 39 37 39 0 ("- " nil nil) (paragraph 37 39 37 39 0 nil))) (src-block 39 67 nil nil 0 ("sh")))))
