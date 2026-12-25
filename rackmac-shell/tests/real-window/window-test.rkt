@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Rackmac in a real window, on GitHub's machines only (rackmac #970, #971, #972). Each scene (scenes.rkt) is a run of Rackmac, a process of its own,
 ;; for a person whose folder is new or who was there before.
-(require "only-on-github.rkt" rackunit compiler/find-exe racket/file racket/runtime-path
+(require "only-on-github.rkt" rackunit compiler/find-exe racket/file racket/runtime-path racket/system
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data app-paths) "screen.rkt")
 
 (define-runtime-path rackmac.rkt "rackmac.rkt")
@@ -23,6 +23,14 @@
           [(> (current-inexact-monotonic-milliseconds) end) (stop! run) #f]
           [else (loop)])))
 (define (stop! run) (subprocess-kill run #t) (sync run))
+
+;; Nobody here holds the process that Rackmac started, and it would keep the log open. Gives whether there was one to end.
+(define (end-safe-mode!)
+  (if (eq? (system-type 'os) 'windows)
+      (system* (find-executable-path "powershell.exe") "-NoProfile" "-Command"
+               (string-append "$p = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*main.rkt*--safe*' };"
+                              "if (-not $p) { exit 1 }; $p | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }"))
+      (system* (find-executable-path "pkill") "-9" "-f" "main.rkt --safe")))
 
 (test-case "Rackmac starts with its start screen, and shows a document of each format"
   (check-equal? (play (new-person) 'show) 0))
@@ -53,4 +61,5 @@
     (let loop () (cond [(ok?) (void)] [(> (current-inexact-monotonic-milliseconds) end) (fail what)] [else (sleep 0.05) (loop)])))
   (wait "the start in safe mode did not begin" (lambda () (file-exists? mark)))
   (wait "the start in safe mode did not finish" (lambda () (not (file-exists? mark))))
-  (picture! (build-path (getenv "RACKMAC_TEST_PICTURES") "safe-mode.png")))
+  (picture! (build-path (getenv "RACKMAC_TEST_PICTURES") "safe-mode.png"))
+  (check-true (end-safe-mode!) "it was still running"))
