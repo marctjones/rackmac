@@ -179,7 +179,7 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 | New Markdown Note | ⇧⌘N | | Stop the Running Command | ⌘. |
 | Start Slide Show / from This Slide | ⇧⌘Return / ⌘Return | | New Slide / Duplicate Slide | ⌥⌘N / ⇧⌘D |
 | Underline (Word, slides) | ⌘U | | Larger / Smaller Text (slides) | ⇧⌘. / ⇧⌘, |
-| Bring to Front / Send to Back (slides) | ⇧⌘F / ⇧⌘B | | Bring Forward / Send Backward (slides) | ⌥⇧⌘F / ⌥⇧⌘B |
+| Bring to Front / Send to Back (slides) | ⇧⌘] / ⇧⌘[ | | Bring Forward / Send Backward (slides) | ⌥⇧⌘] / ⌥⇧⌘[ |
 
 ### In force: a note
 

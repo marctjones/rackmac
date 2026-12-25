@@ -8,7 +8,7 @@
          (prefix-in md: "../../rackmac-markdown/main.rkt") (only-in "../../rackmac-markdown/links.rkt" link-at) (only-in "../../rackmac-markdown/headings.rkt" inlines->text)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document? document-text empty-rope make-document string->rope)
          (only-in "../commands.rkt" read-only-document?) "../derived.rkt" "../entries.rkt" "../workspace.rkt" "text.rkt" (only-in "../decorations.rkt")   ; which has text-decorations
-         "../links.rkt" "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
+         "../links.rkt" (only-in "../note-links.rkt" wiki-target) "../outline.rkt" (only-in "markdown-arrivals.rkt") (only-in "markdown-commands.rkt") (only-in "markdown-table-commands.rkt") (only-in "markdown-links.rkt") "markdown-look.rkt" "markdown-parse.rkt")
 (provide markdown-kind show-markdown-source)
 
 (define markdown-kind
@@ -53,14 +53,6 @@
              (and box (pressed-link (car box) (cdr box) "" "" 'mark-done (list (car box)))))
            #:scope (in-kind 'markdown))
 (register! 'text-links 'markdown-boxes (lambda (_record _position) #f) #:scope (in-mode 'markdown-source #:kind 'markdown))
-
-(define (wiki-target l)
-  (define (escaped s) (string-replace (string-replace s "%" "%25") "#" "%23"))
-  (define-values (name heading) (values (string-trim (md:wiki-link-target l)) (md:wiki-link-heading l)))
-  (string-append (cond [(string=? name "") ""]
-                       [(regexp-match? #rx"(?i:[.](?:md|markdown))$" name) (string-append "./" (escaped name))]
-                       [else (string-append "./" (escaped name) ".md")])
-                 (if heading (string-append "#" (escaped heading)) "")))
 
 ;; One name in two scopes: where the mode is on its entry is the nearer, and stands in for the kind's.
 (register! 'text-decorations 'markdown (shown-by values) #:scope (in-kind 'markdown))
