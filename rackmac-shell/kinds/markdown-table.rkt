@@ -72,16 +72,28 @@
 ;; A blank typed at the end of a cell is not in the note until something follows it, and stays in the cell. A line break cannot stay.
 (define (alike? a b) (and (same-cell? a b) (not (regexp-match? #rx"\n" a)) (not (regexp-match? #rx"\n" b))))
 
-;; How wide each column would be with its longest words in one line, in the window's units. Where there is no room for all, Rally makes them narrower
-;; in proportion, so that one long text would leave nothing for the others: then none counts for more than this.
+;; For each column how wide its longest word is and how wide its longest words in one line are: (cons least most), in the window's units.
+(define (column-sizes grid font scale)
+  (define (wide words head?)
+    (define-values (its _h) (text-size words font))
+    (+ 18 (* its scale (if head? 1.1 1))))
+  (for/list ([i (in-range (length (first grid)))])
+    (for/fold ([least 28] [most 28] #:result (cons (ceiling least) (ceiling most))) ([row (in-list grid)] [r (in-naturals)])
+      (define words (inlines->text (cell-words-inlines (list-ref row i) 0)))
+      (values (for/fold ([least least]) ([word (in-list (string-split words))]) (max least (wide word (zero? r)))) (max most (wide words (zero? r)))))))
+;; The columns in this much room: as wide as they would be, and where that is too much no column narrower than its longest word, with what is left
+;; shared by what each wants. One long text counts for no more than `widest`, or it would leave nothing for the others.
 (define widest 360)
-(define (column-widths grid font scale)
-  (define wide
-    (for/list ([i (in-range (length (first grid)))])
-      (for/fold ([w 28]) ([row (in-list grid)] [r (in-naturals)])
-        (define-values (its _h) (text-size (inlines->text (cell-words-inlines (list-ref row i) 0)) font))
-        (max w (+ 18 (* its scale (if (zero? r) 1.1 1)))))))
-  (map ceiling (if (> (apply + wide) 700) (map (lambda (w) (min w widest)) wide) wide)))
+(define (fitted sizes room)
+  (define (sum l) (apply + l))
+  (define-values (least most) (values (map car sizes) (map cdr sizes)))
+  (define capped (map (lambda (l m) (max l (min m widest))) least most))
+  (define wanted (if (< (sum capped) room) most capped))
+  (define left (- room (sum least)))
+  (cond [(<= (sum most) room) most]
+        [(<= left 0) least]               ; Rally makes them all narrower
+        [else (define share (/ left (- (sum wanted) (sum least))))
+              (map (lambda (l w) (floor (+ l (* (- w l) (min 1 share))))) least wanted)]))
 
 ;; ---- the element ------------------------------------------------------------------------------------
 
@@ -106,9 +118,11 @@
   #:properties (append look-properties
                        (properties [number 0 #:contract exact-nonnegative-integer?]
                                    [look void #:contract procedure?]))    ; the marks of the cells: (text inlines) -> a decoration set
-  #:intrinsic (lambda (el) (if (its el 'widths) (size (+ (apply + (its el 'widths)) 40) 40) (size 300 40)))
+  #:intrinsic (lambda (el) (if (its el 'sizes) (size (+ (apply + (map cdr (its el 'sizes))) beside) 40) (size 300 40)))
   #:layout (lambda (el c) (lay-out el (constraints-max-w c))))
 
+;; What is beside the columns in Rally's text view: its margins, and the place of its scroll bar.
+(define beside 26)
 (define (lay-out el most)
   (unless (its el 'followed?)
     (put! el 'followed? #t)
@@ -117,7 +131,10 @@
   (cond
     [inner
      ;; Rally's text view has no height of its own that its text decides: with all the room there is it says where the text ends 
-     (define wide most)
+     (unless (equal? (its el 'room) (- most beside))
+       (put! el 'room (- most beside))
+       (call-soon (lambda () (fit-columns! el))))
+     (define wide (min most (+ beside (apply + (or (its el 'widths) (list most))))))
      (layout-child! inner (constraints wide wide 100000 100000))
      (place-child! inner 0 0)          ; it answers only once it has a place
      (define end (text-view-position-rect inner (editor-state-length (text-view-document inner))))
@@ -184,26 +201,34 @@
     (define alignments (md:table-alignments (source-table now)))
     (unless (and (equal? alignments (its el 'alignments)) (same-grid? grid (or (grid-of (signal-peek (its el 'state))) '())))
       (put! el 'alignments alignments)
-      (put! el 'widths (widths-for el grid))
+      (measure! el grid)
       (signal-set! (its el 'state) (state-of grid alignments (its el 'widths)))
       (invalidate! el '(measure))
       (when (focused? el)            ; the caret goes back to its place in the new cells
         (put! el 'mirrored #f)
         (call-soon (lambda () (take-selection! el)))))))
-(define (widths-for el grid)
+(define (measure! el grid)
   (define scale (or (text-style-size (text-look-font (signal-peek (text-look-in (its el 'view))))) 1))
-  (column-widths grid (look-ref (element-look el) 'font) scale))
-;; The columns follow what is typed.
+  (put! el 'sizes (column-sizes grid (look-ref (element-look el) 'font) scale))
+  (put! el 'widths (fitted (its el 'sizes) (its el 'room 700))))
+;; The columns follow what is typed, and the room there is.
 (define (measure-columns! el)
-  (define state (signal-peek (its el 'state)))
-  (define grid (grid-of state))
+  (define grid (grid-of (signal-peek (its el 'state))))
   (when grid
-    (define widths (widths-for el grid))
-    (unless (equal? widths (its el 'widths))
-      (put! el 'widths widths)
-      (define at (text-table-break (table-of state)))
+    (measure! el grid)
+    (fit-columns! el)))
+(define (fit-columns! el)
+  (define state (signal-peek (its el 'state)))
+  (define t (table-of state))
+  (when (and t (its el 'sizes))
+    (define widths (fitted (its el 'sizes) (its el 'room 700)))
+    (put! el 'widths widths)
+    (unless (equal? widths (text-table-column-widths t))
+      (define at (text-table-break t))
       (define tr (rich-text-transaction state (rich-text-change (changes-empty (editor-state-length state)) (list (property-step at (add1 at) 'column-widths widths)))))
-      (when tr (signal-set! (its el 'state) (state-dispatch state tr))))))
+      (when tr
+        (signal-set! (its el 'state) (state-dispatch state tr))
+        (invalidate! el '(measure))))))
 
 (define (typed! el after)
   (define state (its el 'state))
