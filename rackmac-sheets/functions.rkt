@@ -42,8 +42,10 @@
 (define (used v) (cond [(eq? v '?) (give-up)] [(error-value? v) (fail v)] [else v]))
 (define (value-at c sheet row column) ((book-value-at (context-book c)) sheet row column))
 ;; One value: of a range, the one in the formula's own row or column.
+;; Where ranges are worked out value by value there is no such one, and to take any would show a wrong number.
 (define (one v c)
   (cond
+    [(and (context-each? c) (several? v)) (give-up)]
     [(zone? v)
      (define at (context-place c))
      (define-values (row column) (values (place-row at) (place-column at)))
@@ -57,7 +59,7 @@
 
 (define (number v)
   (cond [(not v) 0] [(real? v) v] [(eq? v 'TRUE) 1] [(eq? v 'FALSE) 0]
-        [(string? v) (or (read-number (string-trim v)) (if (or (written-number v) (day-order (list v))) (give-up) (fail no-value)))]
+        [(string? v) (or (read-number (string-trim v)) (if (or (written-number v) (written-time v) (day-order (list v))) (give-up) (fail no-value)))]
         [else (used v)]))
 (define (whole v) (exact-floor (number v)))
 (define (words v)
@@ -147,6 +149,7 @@
   (cond [(zone? v) (zone (zone-sheet v) (+ (zone-top v) top) (+ (zone-left v) left) (+ (zone-top v) top rows -1) (+ (zone-left v) left columns -1))]
         [else (define get (reader v c)) (matrix rows columns (for*/vector ([i (in-range rows)] [j (in-range columns)]) (get (+ top i) (+ left j))))]))
 (define (range? v) (or (zone? v) (matrix? v)))
+(define (several? v) (and (range? v) (< 1 (* (high v) (wide v)))))
 
 ;; The numbers of a function's arguments: in a range only what is a number counts, and what is given itself is made one.
 (define (numbers-in all c)
@@ -314,9 +317,6 @@
    "CHOOSE" (lambda (all c) (define i (whole (one (work (first all) c) c))) (if (< 0 i (length all)) (work (list-ref all i) c) (fail no-value)))
    "IFERROR" (lambda (all c) (with-handlers ([fault? (lambda (_) (work (second all) c))]) (one (work (first all) c) c)))
    "IFNA" (lambda (all c) (with-handlers ([(lambda (e) (and (fault? e) (eq? (fault-error e) not-there))) (lambda (_) (work (second all) c))]) (one (work (first all) c) c)))
-   "ISERROR" (lambda (all c) (said (fault-in (first all) c)))
-   "ISERR" (lambda (all c) (let ([e (fault-in (first all) c)]) (said (and e (not (eq? e not-there))))))
-   "ISNA" (lambda (all c) (said (eq? (fault-in (first all) c) not-there)))
    "SUMPRODUCT" (lambda (all c)
                   (define inside (struct-copy context c [each? #t]))
                   (define its (map (lambda (a) (work a inside)) all))
@@ -326,11 +326,32 @@
                   (define reach (apply min (map (lambda (v) (used-rows v c)) its)))
                   (for*/fold ([t 0]) ([i (in-range reach)] [j (in-range columns)])
                     (plus t (for/fold ([p 1]) ([get (in-list gets)]) (let ([v (used (get i j))]) (* p (if (real? v) (inexact v) 0)))))))
-   "ROW" (lambda (all c) (add1 (if (null? all) (place-row (context-place c)) (zone-top (zone-or-fail (work (car all) c))))))
-   "COLUMN" (lambda (all c) (add1 (if (null? all) (place-column (context-place c)) (zone-left (zone-or-fail (work (car all) c))))))
+   "ROW" (lambda (all c)
+           (define z (if (null? all) #f (zone-or-fail (work (car all) c))))
+           (cond [(not z) (add1 (place-row (context-place c)))]
+                 [(context-each? c) (matrix (high z) 1 (for/vector ([i (in-inclusive-range (zone-top z) (zone-bottom z))]) (add1 i)))]
+                 [else (add1 (zone-top z))]))
+   "COLUMN" (lambda (all c)
+              (define z (if (null? all) #f (zone-or-fail (work (car all) c))))
+              (cond [(not z) (add1 (place-column (context-place c)))]
+                    [(context-each? c) (matrix 1 (wide z) (for/vector ([i (in-inclusive-range (zone-left z) (zone-right z))]) (add1 i)))]
+                    [else (add1 (zone-left z))]))
    "SUBTOTAL" (lambda (all c) (subtotal (whole (one (work (first all) c) c)) (map (lambda (a) (zone-or-fail (work a c))) (cdr all)) c))))
 (define (zone-or-fail v) (if (zone? v) v (fail no-value)))
-(define (fault-in tree c) (with-handlers ([fault? fault-error]) (one (work tree c) c) #f))
+
+;; What kind of value it is: an error is one too, and is not passed on.
+(define about
+  (hash "ISERROR" error-value? "ISERR" (lambda (v) (and (error-value? v) (not (eq? v not-there)))) "ISNA" (lambda (v) (eq? v not-there))
+        "ISBLANK" not "ISNUMBER" real? "ISTEXT" string? "ISNONTEXT" (lambda (v) (not (string? v))) "ISLOGICAL" (lambda (v) (memq v '(TRUE FALSE)))))
+(define (kind-asked is? tree c)
+  (define (answer v) (said (is? (known v))))
+  (define v (with-handlers ([fault? fault-error]) (work tree c)))
+  (cond
+    [(and (context-each? c) (several? v))
+     (when (> (* (high v) (wide v)) 2000000) (give-up))
+     (define get (reader v c))
+     (matrix (high v) (wide v) (for*/vector #:length (* (high v) (wide v)) ([i (in-range (high v))] [j (in-range (wide v))]) (answer (get i j))))]
+    [else (answer (with-handlers ([fault? fault-error]) (one v c)))]))
 ;; Hidden rows count or not by the number; those that a filter hides never do. While one is set Excel takes every hidden row that it is about for its own.
 (define (subtotal which zones c)
   (define kind (if (> which 100) (- which 100) which))
@@ -353,14 +374,17 @@
 
 (define (call name all c)
   (cond
+    [(hash-ref about name #f) => (lambda (is?) (if (= (length all) 1) (kind-asked is? (car all) c) (give-up)))]
     [(hash-ref lazy name #f) => (lambda (f) (f (checked name all) c))]
     [(hash-ref plain name #f)
      => (lambda (f)
           (define its (map (lambda (a) (work a c)) all))
-          (if (procedure-arity-includes? f (length its)) (apply f (map (lambda (v) (one v c)) its)) (give-up)))]
-    [(hash-ref wide-ones name #f) => (lambda (f) (f (map (lambda (a) (work a (struct-copy context c [each? #f]))) all) c))]
+          (if (procedure-arity-includes? f (length its)) (apply each c f its) (give-up)))]
+    [(hash-ref wide-ones name #f) => (lambda (f) (f (map (lambda (a) (work a c)) all) c))]
     [else (give-up)]))
-(define (function-takes name) (cond [(hash-has-key? plain name) 'one] [(or (hash-has-key? lazy name) (hash-has-key? wide-ones name)) 'ranges] [else #f]))
+(define (function-takes name)
+  (cond [(or (hash-has-key? plain name) (member name '("ISBLANK" "ISNUMBER" "ISTEXT" "ISNONTEXT" "ISLOGICAL"))) 'one]
+        [(or (hash-has-key? about name) (hash-has-key? lazy name) (hash-has-key? wide-ones name)) 'ranges] [else #f]))
 (define (checked name all)
   (define least (case name [("ROW" "COLUMN") 0] [("IFERROR" "IFNA" "SUBTOTAL" "IFS" "CHOOSE" "IF") (if (string=? name "IF") 1 2)] [("SWITCH") 3] [else 1]))
   (if (< (length all) least) (give-up) all))
@@ -382,8 +406,7 @@
    "EXP" (lambda (v) (exp (exact->inexact (number v)))) "LN" (lambda (v) (logarithm (number v) #f)) "LOG10" (lambda (v) (logarithm (number v) 10))
    "LOG" (lambda (v [base 10]) (logarithm (number v) (number base)))
    "EVEN" (lambda (v) (let ([n (number v)]) (* (if (negative? n) -2 2) (ceiling (/ (abs (decimal n)) 2)))))
-   "NOT" (lambda (v) (said (not (yes? v)))) "ISBLANK" (lambda (v) (said (not v))) "ISNUMBER" (lambda (v) (said (real? v))) "ISTEXT" (lambda (v) (said (string? v)))
-   "ISNONTEXT" (lambda (v) (said (not (string? v)))) "ISLOGICAL" (lambda (v) (said (and (memq v '(TRUE FALSE)) #t)))
+   "NOT" (lambda (v) (said (not (yes? v))))
    "N" (lambda (v) (cond [(real? v) v] [(eq? v 'TRUE) 1] [else 0])) "T" (lambda (v) (if (string? v) v ""))
    "LEN" (lambda (v) (string-length (words v))) "UPPER" (lambda (v) (string-upcase (words v))) "LOWER" (lambda (v) (string-downcase (words v)))
    "PROPER" (lambda (v) (regexp-replace* #px"\\p{L}+" (words v) (lambda (w) (string-append (string-upcase (substring w 0 1)) (string-downcase (substring w 1))))))
@@ -411,9 +434,11 @@
                                     [else (define p (list-ref all (sub1 k))) (string-append (substring s 0 (car p)) n (substring s (cdr p)))])]))
    "REPLACE" (lambda (v from n new)
                (define s (words v))
-               (define start (min (string-length s) (max 0 (sub1 (whole from)))))
+               (define i (whole from))
+               (when (< i 1) (fail no-value))
+               (define start (min (string-length s) (sub1 i)))
                (string-append (substring s 0 start) (words new) (substring s (min (string-length s) (+ start (counted n))))))
-   "VALUE" (lambda (v) (cond [(string? v) (or (read-number (string-trim v)) (written-number v) (if (day-order (list v)) (give-up) (fail no-value)))] [else (number v)]))
+   "VALUE" (lambda (v) (cond [(string? v) (or (read-number (string-trim v)) (written-number v) (written-time v) (if (day-order (list v)) (give-up) (fail no-value)))] [else (number v)]))
    "CHAR" (lambda (v) (let ([n (whole v)]) (if (< 0 n 128) (string (integer->char n)) (give-up))))
    "CODE" (lambda (v) (let ([s (words v)]) (cond [(string=? s "") (fail no-value)] [(< (char->integer (string-ref s 0)) 128) (char->integer (string-ref s 0))] [else (give-up)])))
    "DAYS" (lambda (to from) (- (whole to) (whole from)))
