@@ -74,6 +74,7 @@ Words in the title that would be fields at the end of the line, each with where 
 @defthing[field-name/c contract?]{@racket['due], @racket['start], @racket['on], @racket['at], @racket['done], @racket['created], @racket['warn], @racket['every],
 @racket['estimate], @racket['after], @racket['person], @racket['tag], @racket['priority] or @racket['id].}
 @defthing[field-words (listof string?)]{The words that begin a field.}
+@defthing[priorities (listof symbol?)]{What a priority can be, the highest first. In a note each has a @tt{!} before it: @tt{!high}.}
 @defstruct*[field ([name field-name/c] [value any/c] [lead string?] [raw string?]) #:transparent]{
 One field. @tt{raw} is its text in the line, and @tt{lead} the blanks before it.}
 @defstruct*[repeat ([n exact-positive-integer?] [unit symbol?] [from-done? boolean?] [until (or/c date/c #f)]) #:transparent]{The value of @tt{every}.}
@@ -106,7 +107,9 @@ again
 (define after (item-line-field-value (parse-item-line "- [ ] File after ^lease") 'after))
 (list (task-ref-kind after) (task-ref-target after))
 (braces-pairs (item-line-braces line))
-(and (field-name/c 'due) (member "due" field-words) #t)]
+(and (field-name/c 'due) (member "due" field-words) #t)
+priorities
+(item-line->string (set-item-field line 'priority 'high))]
 
 @section[#:tag "dates"]{Dates, repeats and durations}
 @declare-exporting[rackmac-markdown/outline]

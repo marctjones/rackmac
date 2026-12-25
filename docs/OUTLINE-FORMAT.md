@@ -1,8 +1,9 @@
 # The outline format: tasks, fields and workflows in Markdown
 
-Version 1, approved by the owner on 2026-12-21 as written (rackmac #755, #759), including three
-calls this spec made: `!1` is the highest priority, an estimate's day is 8 hours and its week 5 days,
-and ordinal weekdays in repeats (`every 2nd tuesday`) wait for version 2 (#815). Status: written 2026-12-21 from the
+Version 1, approved by the owner on 2026-12-21 as written (rackmac #755, #759), including two
+calls this spec made: an estimate's day is 8 hours and its week 5 days, and ordinal weekdays in repeats
+(`every 2nd tuesday`) wait for version 2 (#815). Amended the same day by the owner: a priority is written in
+words, `!highest` to `!lowest`, and not in digits (#915). Status: written 2026-12-21 from the
 [design](https://claude.ai/artifact/UQm59xVD1kzREDjcbyfarv) and the owner's 18 decisions on the
 [review](https://claude.ai/artifact/E8bpfRt9rmbDKJUz8hmtKP). The grammar is one Racket module,
 `rackmac-markdown/outline.rkt`; `rackmac-markdown/tests/outline-test.rkt` runs every numbered example
@@ -229,7 +230,7 @@ The run is the longest run of fields that ends the line and leaves the title one
 | `after ^draft` or `after [[Lease#Budget]]` | a task id or a link | blocked until that is done |
 | `@Jane`, `@[[Jane Smith]]` | a person | someone the task involves |
 | `#client`, `#client/acme` | a tag | nested with `/` |
-| `!1` ... `!5` | a priority | `!1` is the highest; no priority sorts after `!5` |
+| `!highest`, `!high`, `!medium`, `!low`, `!lowest` | a priority | in words, not digits (owner, 2026-12-21, #915); no priority sorts after `!lowest` |
 | `^draft-1` | an id | the task's identity (section 7) |
 
 Dates are `YYYY-MM-DD` naming a real day. People type words (`due friday`, `every other week`);
@@ -238,9 +239,9 @@ form is read from the file, so another tool's `due tomorrow` stays prose until F
 canonical form; nothing is rewritten silently.
 
 ```example 14
-- [ ] Call Bob due 2027-01-08 @Jane #client !2
+- [ ] Call Bob due 2027-01-08 @Jane #client !high
 =>
-(checkbox open #f "Call Bob" "due 2027-01-08" "@Jane" "#client" "!2")
+(checkbox open #f "Call Bob" "due 2027-01-08" "@Jane" "#client" "!high")
 ```
 
 ```example 15
