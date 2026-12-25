@@ -149,13 +149,33 @@
 
 ;; ---- the values that it keeps -----------------------------------------------------------------------
 
-(define kept #px#"(<((?:[^:<> /]+:)?)f>([^<]*)</\\2f>\\s*<\\2(num|str)Cache>)(\\s*<\\2formatCode>[^<]*</\\2formatCode>)?(.*?)(</\\2\\4Cache>)")
+(define kept #px#"(?s:(<((?:[^:<> /]+:)?)f>([^<]*)</\\2f>\\s*<\\2(num|str)Cache>)(\\s*<\\2formatCode>[^<]*</\\2formatCode>)?(.*?)(</\\2\\4Cache>))")
 (define (plain t) (for/fold ([t t]) ([p (in-list '(("&lt;" . "<") ("&gt;" . ">") ("&quot;" . "\"") ("&apos;" . "'") ("&amp;" . "&")))]) (string-replace t (car p) (cdr p))))
+;; Words in several levels are of several columns. When one of them is in no cell any more they go, and Excel makes them again; so do those of the charts that
+;; came with Office 2016, which name their cells in ways that are not read here.
+(define levels #px#"(?s:(<((?:[^:<> /]+:)?)f>([^<]*)</\\2f>\\s*)<\\2multiLvlStrCache(?:\\s[^>]*)?>.*?</\\2multiLvlStrCache>)")
+(define newer-levels #px#"(?s:(<(cx:)f(?:\\s[^>]*)?>[^<]*</cx:f>\\s*)(?:<cx:lvl(?:\\s[^>]*)?(?:(?<=/)>|>.*?</cx:lvl>)\\s*)+)")
+(define (columns-of range)
+  (define m (regexp-match #px"^(.*!)[$]?([A-Z]{1,3})([$]?[0-9]+):[$]?([A-Z]{1,3})([$]?[0-9]+)$" range))
+  (if m
+      (for/list ([c (in-inclusive-range (letters->column (list-ref m 2)) (letters->column (list-ref m 4)))]) (format "~a~a~a:~a~a" (cadr m) (column->letters c) (list-ref m 3) (column->letters c) (list-ref m 5)))
+      (list range)))
+(define (without-old-levels bs values-at)
+  (define (words-now range)
+    (for*/hash ([column (in-list (columns-of range))] [v (in-list (or (values-at column) '()))] #:when v) (values (if (real? v) (number->xml v) v) #t)))
+  (regexp-replace* newer-levels
+                   (regexp-replace* levels bs
+                                    (lambda (all before _prefix range)
+                                      (define now (words-now (plain (bytes->string/utf-8 range #\?))))
+                                      (define its (regexp-match* #px#"<(?:[^:<> /]+:)?v>([^<]*)<" all #:match-select cadr))
+                                      (if (andmap (lambda (v) (hash-has-key? now (plain (bytes->string/utf-8 v #\?)))) its) all before)))
+                   #"\\1"))
 (define (chart-with-values bs values-at)
-  (regexp-replace* kept bs
+  (regexp-replace* kept (without-old-levels bs values-at)
                    (lambda (all before prefix range kind code _points end)
-                     (define now (values-at (plain (bytes->string/utf-8 range #\?))))
+                     (define where (plain (bytes->string/utf-8 range #\?)))
+                     (define now (or (values-at where) (and (string-contains? where "#REF!") '())))      ; its cells are gone
                      (define its (and now (if (equal? kind #"num") (map (lambda (v) (and (real? v) v)) now) (map (lambda (v) (if (real? v) (number->xml v) v)) now))))
-                     (if (and its (ormap values its))
+                     (if its
                          (bytes-append before (or code #"") (regexp-replace* #rx#"(</?)c:" (string->bytes/utf-8 (points its)) (bytes-append #"\\1" prefix)) end)
                          all))))
