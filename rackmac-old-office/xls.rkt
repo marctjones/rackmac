@@ -325,10 +325,11 @@
   (define near (+ column-count 50 (length hidden-now)))        ; what is said of columns further on is about nothing that shows
   (define (by-column h) (for/hasheqv ([(c v) (in-hash h)] #:when (< c near)) (values c v)))
   (define s
-    (sheet (tab-name t) lines row-count column-count looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
-           (if rest-hidden? row-count last-row) last-column (if frozen? (min 30 (car pane) row-count) 0) (if frozen? (min last-column (cdr pane)) 0) (vector) (vector)
-           (make-merges merges) (globals-date1904? g)
-           (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '() '() #f))
+    (make-sheet (tab-name t) lines row-count column-count looks #:widths (by-column widths) #:heights heights #:width (width->pixels width) #:height (height->pixels height)
+           #:row-looks row-looks #:column-looks (by-column column-looks) #:most-rows (if rest-hidden? row-count last-row) #:most-columns last-column
+           #:frozen-rows (if frozen? (min 30 (car pane) row-count) 0) #:frozen-columns (if frozen? (min last-column (cdr pane)) 0)
+           #:merges (make-merges merges) #:date1904? (globals-date1904? g)
+           #:notes (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes))))
   (values (without-columns (without-rows s (remove-duplicates (sort hidden-rows <))) hidden-now) count))
 ;; Ranges that overlap, which only a damaged file has: the one that begins higher stays.
 (define (apart all)

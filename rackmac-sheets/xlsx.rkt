@@ -89,7 +89,7 @@
            (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
            (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv) '() '() #f))
+  (make-sheet (tab-name t) (vector) 0 0 looks #:notes words))
 
 (define (read-tables b)
   (define p (book-file-file b))
