@@ -68,6 +68,14 @@
                                          (red "<a:ln><a:noFill/></a:ln>") (numbers 1.5 2.5) (numbers 10 20)))))
   (check-equal? (list (series-xs (only c)) (series-values (only c)) (series-line (only c)) (series-mark? (only c))) '(#(1.5 2.5) #(10 20) #f #t)))
 
+(test-case "the marks at a line's points have a shape, a size and a line of their own"
+  (define (of marker) (series-marker (only (chart-of (chart-xml (format "<c:lineChart>~a</c:lineChart>" (ser 0 "Tea" quarters (numbers 1 2 3) (string-append solid-line marker))))))))
+  (define solid-line (red "<a:ln w=\"28575\"><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>"))
+  (define own (of (string-append "<c:marker><c:symbol val=\"square\"/><c:size val=\"6\"/>" (red "<a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>") "</c:marker>")))
+  (check-equal? (list (marker-shape own) (marker-size own) (vector-ref (marker-edge own) 0) (vector-ref (marker-edge own) 1)) '(square 6 1.0 "#0000cc"))
+  (check-equal? (list (marker-shape (of "")) (marker-edge (of ""))) '(diamond #f))
+  (check-equal? (vector-ref (marker-edge (of (string-append "<c:marker>" (red "<a:ln><a:solidFill><a:srgbClr val=\"0000CC\"/></a:solidFill></a:ln>") "</c:marker>"))) 0) 0.75 "an edge that does not say how wide it is"))
+
 (test-case "a chart without values of its own has those of its cells"
   (define (at reference) (format "<c:numRef><c:f>~a</c:f></c:numRef>" reference))
   (define c (chart-of (chart-xml (format "<c:barChart><c:ser><c:idx val=\"0\"/><c:cat>~a</c:cat><c:val>~a</c:val></c:ser></c:barChart>" (at "'My data'!$A$1:$A$2") (at "'My data'!$B$1:$B$2")))))
@@ -102,7 +110,10 @@
   (check-equal? (ticks 3 47 5) '(0 10 20 30 40 50))
   (check-equal? (ticks 0 50 5) '(0 20 40 60))
   (check-equal? (ticks 0 50 6) '(0 10 20 30 40 50 60))
-  (check-equal? (ticks -5 12 4) '(-5 0 5 10 15))
+  (check-equal? (ticks -5 12 5) '(-10 -5 0 5 10 15))
+  (check-equal? (ticks 36 59.4 7) '(0 10 20 30 40 50 60 70))      ; 59.4 is too near to 60
+  (check-equal? (ticks 1000 1010 5) '(1000 1005 1010 1015))
+  (check-equal? (scale-ticks (make-scale 1000 1010 5 #:under? #t)) '(995 1000 1005 1010 1015))
   (check-equal? (ticks 0.1 0.3 4) '(0 1/10 2/10 3/10 4/10))
   (check-true (> (first (ticks 1000 1010 5)) 900))
   (check-equal? (first (scale-ticks (make-scale 1000 1010 5 #:zero? #t))) 0)

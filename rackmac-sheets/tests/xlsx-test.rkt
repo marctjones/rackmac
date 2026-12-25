@@ -62,6 +62,19 @@
   (check-equal? (list (string-downcase (look-color l)) (string-downcase (look-fill l)) (look-align l)) '("#ff0000" "#00ff00" center))
   (check-equal? (look-size l) 2))
 
+(test-case "a theme's colour made lighter or darker keeps its hue"
+  (define (fill-with color)
+    (define s (sheet-with #:styles (string-append "<fonts><font/></fonts><fills><fill/><fill/><fill><patternFill patternType=\"solid\"><fgColor " color "/></patternFill></fill></fills>"
+                                                  "<borders><border/></borders><cellXfs><xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\"/></cellXfs>")
+                          "<sheetData><row r=\"1\"><c r=\"A1\" s=\"0\"><v>1</v></c></row></sheetData>"))
+    (look-fill (look-of s (cell-at s 0 0))))
+  ;; what Excel shows for the 2007 theme's tan, 50% darker, and its dark blue, 40% lighter, is 948A54 and 538DD5
+  (define (near? a b) (for/and ([i '(1 3 5)]) (<= (abs (- (string->number (substring a i (+ i 2)) 16) (string->number (substring b i (+ i 2)) 16))) 2)))
+  (check-true (near? (fill-with "rgb=\"FFEEECE1\" tint=\"-0.499984740745262\"") "#948a54"))
+  (check-true (near? (fill-with "rgb=\"FF1F497D\" tint=\"0.39997558519241921\"") "#538dd5"))
+  (check-equal? (fill-with "rgb=\"FFFFFFFF\" tint=\"-0.25\"") "#bfbfbf")
+  (check-equal? (fill-with "rgb=\"FF000000\" tint=\"0.5\"") "#808080"))
+
 (test-case "hidden rows and columns are left out, and the rest keep their names"
   (define s (sheet-with (string-append "<cols><col min=\"2\" max=\"2\" width=\"9\" hidden=\"1\"/></cols><sheetData>"
                                        "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c><c r=\"C1\"><v>3</v></c></row>"

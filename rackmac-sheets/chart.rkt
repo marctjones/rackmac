@@ -32,7 +32,10 @@
   ;; said: which words stand at a point, of 'value 'percent 'category 'series. format: of the values.
   [struct series ([name string?] [values values/c] [xs (or/c #f values/c)] [fill fill/c] [parts (hash/c exact-nonnegative-integer? any/c)] [line (or/c #f vector?)]
                   [mark? boolean?] [mark-fill fill/c] [smooth? boolean?] [said (listof symbol?)] [format number-format?] [said-look (or/c #f lettering?)]
-                  [apart (hash/c exact-nonnegative-integer? (>=/c 0))] [said-how saying?])]
+                  [apart (hash/c exact-nonnegative-integer? (>=/c 0))] [said-how saying?] [marker marker?])]
+  ;; What is drawn at each point where mark? is so: size: across, in points. edge: the line round it, as that of a series, or #f.
+  [struct marker ([shape (or/c 'circle 'square 'diamond 'triangle)] [size (>/c 0)] [edge (or/c #f vector?)])]
+  [usual-marker marker?]
   ;; How the words at a point are put together and where they stand. between: what is written between them. percent: how a share is written.
   ;; places: point -> where the top left of its words is, as parts of the chart, for those that the file puts somewhere itself.
   [struct saying ([between string?] [percent number-format?] [places (hash/c exact-nonnegative-integer? (cons/c real? real?))])]
@@ -57,7 +60,9 @@
 (struct lettering (ink size bold?) #:transparent)
 (struct places (title legend plot inner?) #:transparent)
 (struct group (kind series stacked sideways? gap overlap hole turn across up second? to-ends?) #:transparent)
-(struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look apart said-how) #:transparent)
+(struct series (name values xs fill parts line mark? mark-fill smooth? said format said-look apart said-how marker) #:transparent)
+(struct marker (shape size edge) #:transparent)
+(define usual-marker (marker 'circle 5.5 #f))
 (struct saying (between percent places) #:transparent)
 (define usual-saying (saying ", " (parse-number-format "0%") (hasheqv)))
 (struct axis (title hidden? labels? low high step backwards? log grid format turn every look title-look title-turned? line) #:transparent)
@@ -340,13 +345,22 @@
                      ([d (in-list (named s "dPt"))] [i (in-value (index-of-point d "idx"))] [n (in-value (far d))] #:when (and i n))
             (hash-set all i n))
           (hasheqv))))
-  (define marker (first-named s "marker"))
+  (define its-marker (first-named s "marker"))
+  (define symbol (val its-marker "symbol" "auto"))
   (define mark?
     (case kind
-      [(line) (if (val marker "symbol") (not (equal? (val marker "symbol") "none")) (on? parent "marker"))]
-      [(scatter) (not (equal? (val marker "symbol") "none"))]
+      [(line) (if (val its-marker "symbol") (not (string=? symbol "none")) (on? parent "marker"))]
+      [(scatter) (not (string=? symbol "none"))]
       [else #f]))
-  (define mark-fill (let ([f (fill-in (first-named marker "spPr") p)]) (cond [(string? f) f] [(and line (string? (vector-ref line 1))) (vector-ref line 1)] [else color])))
+  (define mark-edge (let ([l (line-of (first-named (first-named its-marker "spPr") "ln") p)]) (and l (string? (vector-ref l 1)) (vector (or (vector-ref l 0) 0.75) (vector-ref l 1)))))
+  ;; the programs before Excel 2013 left the shape to the place among the series, and made those a little larger
+  (define mark-shape
+    (match symbol
+      ["auto" (case place [(0) 'diamond] [(1) 'square] [(2) 'triangle] [else 'circle])]
+      [(or "diamond" "square" "triangle") (string->symbol symbol)]
+      [_ 'circle]))
+  (define mark-size (within (number its-marker "size") 2 72 (if (string=? symbol "auto") 7 5)))
+  (define mark-fill (let ([f (fill-in (first-named its-marker "spPr") p)]) (cond [(or (string? f) (and mark-edge (eq? f 'none))) f] [(and line (string? (vector-ref line 1))) (vector-ref line 1)] [else color])))
   (define said (or (first-named s "dLbls") (first-named parent "dLbls")))
   (define said-format (let ([f (first-named said "numFmt")]) (and f (not (true? (x-attr f 'sourceLinked "0"))) (x-attr f 'formatCode #f))))
   (define shown
@@ -374,7 +388,7 @@
           shown
           (or (format-of (or said-format code)) general-format)
           (let ([t (first-named said "txPr")]) (and t (look-in t p (lettering #f (lettering-size usual) #f))))
-          apart how))
+          apart how (marker mark-shape mark-size mark-edge)))
 
 ;; ---- in words ---------------------------------------------------------------------------------------
 

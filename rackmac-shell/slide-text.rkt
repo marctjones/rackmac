@@ -12,6 +12,7 @@
   [struct set-text ([lines list?] [height real?]) #:omit-constructor]
   ;; room: the width that lines have, or #f where they go on and on; size: how many times as large as it says; less: part of the line spacing left out.
   [set-blocks (->* (list? #:room (or/c #f real?)) (#:size real? #:less real?) set-text?)]
+  [set-text-width (-> set-text? real?)]             ; of its longest line, with what it is moved in by
   ;; x, y: the top left of its room; wide: the room's width. find: #f, or what gives the places in a text to mark, each (cons from to).
   ;; For Rally's font: the one of this name, or what stands in for it (rackmac-elements/office-fonts.rkt), and its kind.
   [families (-> (or/c #f string?) list?)]
@@ -57,6 +58,11 @@
       (values (append its-lines lines) end (gap 'after))))
   (set-text (reverse lines) height))
 
+(define (set-text-width t)
+  (for/fold ([most 0]) ([l (in-list (set-text-lines t))])
+    (define line (list-ref (text-layout-lines (set-line-layout l)) (set-line-i l)))
+    (max most (+ (set-line-left l) (set-line-right l) (layout-line-x line) (layout-line-width line)))))
+
 ;; Its lines, the last first, and where it ends.
 (define (set-paragraph b attrs start room times less size)
   (define (its key usual) (hash-ref attrs key usual))
@@ -77,8 +83,6 @@
     (cond [sign (define end (+ sign-at (text-layout-width sign)))
                 (if (<= (+ end (* 1/10 size)) margin) 0 (- (+ end (* 1/4 size)) margin))]
           [else (max (- margin) indent)]))
-  (define wide (and room (max 1 (- room margin))))
-  (define-values (left right) (if rtl? (values 0 margin) (values margin 0)))
   (for/fold ([lines '()] [y start]) ([segment (in-list (segments (flow:text-block-content b)))] [n (in-naturals)])
     (define pieces (filter (lambda (p) (not (string=? (car p) ""))) segment))
     (define runs
@@ -87,6 +91,10 @@
           (for/list ([p (in-list pieces)])
             (define marks (cdr p))
             (styled-run (car p) (font-of marks times) (hash-ref marks 'color "#000000") #:underline? (and (hash-ref marks 'underline #f) #t)))))
+    ;; Rally begins a first line that hangs out at 0, and moves the others in
+    (define beside (if (zero? n) (+ margin (min 0 first-indent)) margin))
+    (define wide (and room (max 1 (- room beside))))
+    (define-values (left right) (if rtl? (values 0 beside) (values beside 0)))
     (define layout (lay-out-text runs #:width wide #:direction direction #:indent (if (zero? n) first-indent 0) #:justify? (eq? align 'justify)))
     (define marks
       (for/fold ([out '()] [at 0] #:result (reverse out)) ([p (in-list pieces)])
@@ -122,11 +130,13 @@
     (define layout (set-line-layout l))
     (define line (list-ref (text-layout-lines layout) (set-line-i l)))
     (define-values (left right) (values (set-line-left l) (set-line-right l)))
-    (define free (- wide left right (layout-line-width line)))
+    ;; what the line itself is moved in by, where it is read from the left
+    (define in (if (text-layout-rtl? layout) 0 (layout-line-x line)))
+    (define free (- wide left right in (layout-line-width line)))
     (define at-x                    ; of the line's left end
       (+ x (case (set-line-align l)
-             [(center) (+ left (/ free 2))]
-             [(right) (+ left free)]
+             [(center) (+ left in (/ free 2))]
+             [(right) (+ left in free)]
              [(sign) left]
              [(sign-right) (- wide right (layout-line-width line))]
              [else (if (text-layout-rtl? layout) left (+ left (layout-line-x line)))])))
