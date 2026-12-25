@@ -20,6 +20,12 @@
              #:scope (in-kind 'open-text))
   (register! 'menu-item 'wordprocessor-copy-as-docx (menu-item 'wordprocessor-copy-as-docx 'file 20 20) #:scope (in-kind 'open-text))
   (define here (in-kind 'docx))
+  (register! 'command 'wordprocessor-prepare-to-send
+             (make-command 'wordprocessor-prepare-to-send prepare-to-send! #:title "Prepare to &Send\u2026" #:repeatable? #f
+                           #:help "Opens a copy for somebody else, as a .docx file: without names, comments and what else is only for the people who wrote it. The document itself stays as it is."
+                           #:arguments (list (make-argument 'keep (one-of-type "content" sending-choices) #:prompt "What the copy has")))
+             #:scope here)
+  (register! 'menu-item 'wordprocessor-prepare-to-send (menu-item 'wordprocessor-prepare-to-send 'file 20 30) #:scope here)
   (register! 'change-filter 'wordprocessor-typing typed #:scope here
              #:doc "Gives new text the look of what is round it, and leaves what could not be saved as it is.")
   (add-commands! here)

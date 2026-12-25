@@ -66,6 +66,9 @@
   [page-start-changed (-> bytes? section/c (or/c #f exact-nonnegative-integer?) (or/c string? bytes?))]
   [page-numbers-added (-> bytes? section/c (or/c string? bytes?))]
   [signatures-added (-> bytes? exact-nonnegative-integer? (non-empty-listof string?) track/c (or/c string? bytes?))]
+  ;; For somebody else: nothing that is only for the people who wrote it. keep: the tracked changes, or these and the comments, or neither, so that the changes are
+  ;; accepted. -> the file, what is no longer in it, and what still is and may matter; or why not, in words for the person
+  [docx-for-sending (-> bytes? (or/c 'neither 'changes 'changes-and-comments) (or/c string? (list/c bytes? (listof string?) (listof string?))))]
   [time-stamp (-> string?)]))
 
 (define (new-docx) (plain-docx-bytes ""))
@@ -91,6 +94,14 @@
   (define (two n) (if (< n 10) (format "0~a" n) (number->string n)))
   (string->immutable-string
    (format "~a-~a-~aT~a:~a:~aZ" (date-year d) (two (date-month d)) (two (date-day d)) (two (date-hour d)) (two (date-minute d)) (two (date-second d)))))
+
+(define (docx-for-sending bytes keep)
+  (with-handlers ([exn:fail:user? (lambda (e) (sentence (exn-message e)))]
+                  [exn:fail? (lambda (e)
+                               (log-warning "rackmac: a copy to send was not made: ~a" (exn-message e))
+                               "A copy to send cannot be made of this document.")])
+    (define-values (d gone left) (docx-to-send (open-docx bytes) #:changes (if (eq? keep 'neither) 'accept 'keep) #:comments? (eq? keep 'changes-and-comments)))
+    (list (docx->bytes d) gone left)))
 
 (define (style-looks bytes) (docx-style-looks (definitions-of bytes)))
 (define (list-look bytes id level) (docx-list-look (definitions-of bytes) id level))
