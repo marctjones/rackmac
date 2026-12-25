@@ -3,9 +3,7 @@
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
-         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y write-picture)
-         (only-in "../../../rally/rally/private/host/native/driver.rkt" native-window-damage native-window-frame native-window-frames)
-         (only-in "../../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
+         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
@@ -94,22 +92,13 @@
   (until "the text to have the keyboard" (lambda () (text-view? (root-focused (window-root shell)))))
   (values path view))
 
-;; What Rackmac drew by its own account, beside the screen's picture (Garden-Open-Day-md): the tree drawn again, and how many frames there were.
-(define (say-frames! what)
-  (call-now
-   (lambda ()
-     (define root (window-root shell))
-     (define (looks w) (for/list ([r (in-list (hash-values (workspace-documents w)))]) (and (hash-ref (document-record-derived r) 'markdown-look #f) #t)))
-     (printf "~a: ~a frames, the last damage ~s; formatted: ~a; told so: ~a\n" what (native-window-frames shell) (native-window-damage shell)
-             (looks (current-workspace)) (looks (signal-peek workspace-signal)))
-     (call-with-output-file (build-path pictures (format "drawn-~a.png" (regexp-replace* #rx"[, ]+" what "-"))) #:exists 'truncate
-       (lambda (out)
-         (define f (native-window-frame shell))
-         (write-bytes (write-picture ((drawing-backend-read-frame (frame-backend f)) f)) out))))))
-
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
+;; The workspace has what was computed in the background before the window hears of it, and the window shows only what it heard. That is judged when
+;; every document has had its picture (marctjones/rally#511).
+(define (formatted? w view) (and (hash-ref (document-record-derived (view-record w view)) 'markdown-look #f) #t))
 (scene show
+  (define told? #f)
   (the-shell!)
   (look! "start")
   (for ([path (in-list (write-documents! (build-path person "documents")))])
@@ -119,13 +108,14 @@
     (check (format "~a opened" name) view)
     (define opened (current-inexact-monotonic-milliseconds))
     (when (regexp-match? #rx"[.]md$" name)
-      (until "the note to be formatted" (lambda () (hash-ref (document-record-derived (view-record (current-workspace) view)) 'markdown-look #f)))
+      (until "the note to be formatted" (lambda () (formatted? (current-workspace) view)))
       (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
-    (when (regexp-match? #rx"[.]md$" name) (say-frames! "note") (sleep 3) (look! "note-later") (say-frames! "note, later"))
+    (when (regexp-match? #rx"[.]md$" name) (set! told? (call-now (lambda () (formatted? (signal-peek workspace-signal) view)))))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
-    (call-now (lambda () (document-set-close! files view)))))
+    (call-now (lambda () (document-set-close! files view))))
+  (check "the window was told how the note looks" told?))
 
 ;; ---- the keyboard and the mouse ---------------------------------------------------------------------
 
