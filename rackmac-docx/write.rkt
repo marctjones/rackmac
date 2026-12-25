@@ -13,12 +13,13 @@
 ;;   characters           what their formatting was where that is tracked, and then their formatting
 ;;   changes              which of them are tracked as inserted or deleted, and whether further ones are to be (revision-changes.rkt)
 ;;   comments             new ones, answers, changed ones and those that are gone (comment-changes.rkt)
+;; Last, what the document no longer uses goes from its file (leftovers.rkt).
 ;; After each the document is read again. Its words must be exactly those that are wanted, or it is refused: a mistake here must not
 ;; reach a file.
 ;;
 ;; Only what differs from what the styles already say is written.
 (require racket/contract/base racket/list racket/string
-         "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "looks.rkt" "model.rkt" "ops.rkt" (only-in "protection.rkt" with-track-revisions) "revision-changes.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
+         "comment-changes.rkt" "diff.rkt" (only-in "format.rkt" with-link-rel) "leftovers.rkt" "looks.rkt" "model.rkt" "ops.rkt" (only-in "protection.rkt" with-track-revisions) "revision-changes.rkt" "styles.rkt" "tables.rkt" "text.rkt" "xml.rkt" (submod "ops.rkt" internals))
 (provide (contract-out
           ;; An exn:fail:user says why it cannot be written.
           [docx-with-text (-> docx? word-text? docx?)]))
@@ -34,7 +35,7 @@
         (define-values (d wanted) (with-tables d0 all-wanted))
         (define want (read-in wanted))
         (define first-read (read-in (docx->text d)))
-        (for/fold ([d d] [now first-read] #:result (with-comment-changes d first-read now want)) ([step (in-list (list with-words with-links with-answers with-paragraphs with-old-letters with-characters with-revisions with-cells with-tracking))])
+        (for/fold ([d d] [now first-read] #:result (let ([changed (with-comment-changes d first-read now want)]) (if (eq? changed given) given (without-leftovers changed)))) ([step (in-list (list with-words with-links with-answers with-paragraphs with-old-letters with-characters with-revisions with-cells with-tracking))])
           (define next (step d now want))
           (cond [(eq? next d) (check-words now want step) (values d now)]
                 [else (define its (read-in (docx->text next)))
