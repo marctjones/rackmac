@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The lists of OpenDocument texts and slides (part 3, 16.30 to 16.32): what stands before an item, and where the item stands.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/numbering.rkt" "../rackmac-docx/xml.rkt" (only-in "../rackmac-pptx/text.rkt" plain-bullet) "package.rkt" "styles.rkt")
+(require racket/contract/base racket/list racket/string "../rackmac-docx/numbering.rkt" "../rackmac-docx/xml.rkt" "../rackmac-docx/signs.rkt" "package.rkt" "styles.rkt")
 (define level/c (integer-in 0 9))        ; from 0
 (define levels/c (vectorof (or/c #f x?)))
 (provide

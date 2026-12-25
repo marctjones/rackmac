@@ -44,11 +44,16 @@
   (index-of lengths (apply max lengths)))
 
 ;; A text view has one line spacing for all of a text (rally #477): here the one that most of the text has. A value of "auto" is in 240ths of a line.
+;; "exact" and "atLeast" are in twips, and a line of letters without more space takes about 1.2 of their size.
 (define (usual-spacing t)
   (define words (word-text-string t))
-  (define at-break (for*/hasheqv ([s (in-list (word-text-settings t))] #:when (eq? (third s) 'word-line-spacing) [at (in-range (first s) (second s))]) (values at (fourth s))))
+  (define (at-breaks key)
+    (for*/hasheqv ([s (in-list (word-text-settings t))] #:when (eq? (third s) key) [at (in-range (first s) (second s))] #:when (char=? (string-ref words at) #\newline)) (values at (fourth s))))
+  (define-values (spacings sizes) (values (at-breaks 'word-line-spacing) (at-breaks 'word-size)))
+  (define (lines-of said at)
+    (cond [(not said) 1] [(equal? (second said) "auto") (/ (first said) 240)] [else (max 1 (/ (first said) 20 (* 6/5 (hash-ref sizes at 10))))]))
   (define counts
     (for/fold ([h (hash 1 1)]) ([m (in-list (regexp-match-positions* #rx"[^\n]*\n" words))])
-      (define said (hash-ref at-break (sub1 (cdr m)) #f))
-      (hash-update h (if (and said (equal? (second said) "auto")) (/ (first said) 240) 1) (lambda (n) (+ n (- (cdr m) (car m)))) 0)))
+      (define at (sub1 (cdr m)))
+      (hash-update h (lines-of (hash-ref spacings at #f) at) (lambda (n) (+ n (- (cdr m) (car m)))) 0)))
   (max 1 (min 3 (car (argmax cdr (hash->list counts))))))

@@ -37,7 +37,10 @@
 
 (test-case "run items: tabs, breaks, symbols, hyphens"
   (define pa (car (docx-body (open-body (p "<w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/><w:t>c</w:t><w:br w:type=\"page\"/><w:noBreakHyphen/><w:sym w:font=\"Symbol\" w:char=\"F0A7\"/></w:r>")))))
-  (check-equal? (para-text pa) (string-append "a\tb\nc\f" (string (integer->char #x2011)) (string (integer->char #xA7)))))
+  (check-equal? (para-text pa) (string-append "a\tb\nc\f" (string (integer->char #x2011)) "\u2663"))
+  (define (sign font char) (para-text (car (docx-body (open-body (p (format "<w:r><w:sym w:font=\"~a\" w:char=\"~a\"/></w:r>" font char)))))))
+  (check-equal? (list (sign "Wingdings 2" "F097") (sign "Wingdings" "F0E0") (sign "Wingdings" "00FC") (sign "Symbol" "F094") (sign "Other" "F041") (sign "Other" "20AC"))
+                (list "\u2022" "\u2192" "\u2713" "\u25A1" "A" "\u20AC")))
 
 (test-case "paragraph-mark revisions join paragraphs in the views that remove the mark"
   (define d (open-body (string-append
