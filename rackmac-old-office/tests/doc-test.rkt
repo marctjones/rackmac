@@ -1,6 +1,6 @@
 #lang racket/base
 ;; Old Word files, read. Those in files/ are made up: macos.doc is from macOS's textutil, the others from LibreOffice 24.2, none from Word itself.
-(require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-ref read-package) "../../rackmac-compound/main.rkt")
+(require rackunit racket/file racket/list racket/runtime-path racket/string "../doc.rkt" (only-in "../settings.rkt" read-letter-settings) "../../rackmac-docx/main.rkt" (only-in "../../rackmac-docx/package.rkt" package-ref read-package) "../../rackmac-compound/main.rkt")
 (define-runtime-path files "files")
 (define (bytes-of name) (file->bytes (build-path files name)))
 (define (read name) (docx->text (open-docx (doc->docx (bytes-of name)))))
@@ -51,6 +51,12 @@
         (integer->integer-bytes (+ 400 (integer-bytes->integer its #f #f at (+ at 4))) 4 #f #f its at))
       (cons (node-name n) its)))
   (check-equal? (docx->text (open-docx (doc->docx (write-compound changed)))) (read "report.doc")))
+
+(test-case "marks of tracked changes that say the opposite of the style"
+  (define-values (as-one as-opposite) (values (bytes #x00 #x08 1 #x01 #x08 1) (bytes #x00 #x08 129 #x01 #x08 129)))
+  (check-equal? (read-letter-settings as-opposite) (read-letter-settings as-one))
+  (check-equal? (hash-ref (read-letter-settings as-opposite) 'deleted) #t)
+  (check-equal? (hash-ref (read-letter-settings (bytes #x00 #x08 128)) 'deleted) #f))
 
 (test-case "files that cannot be read say why"
   (define (says rx bytes) (check-regexp-match rx (doc->docx bytes)))

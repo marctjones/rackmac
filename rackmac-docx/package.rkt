@@ -21,6 +21,7 @@
 
 ;; What a file may hold (#861). A zip of a few kilobytes can inflate to gigabytes, so a part is read only as far as this and the
 ;; file is refused when there is more. The largest real documents, full of pictures, stay well below.
+(define max-parts 10000)
 (define max-part-bytes (* 256 1024 1024))
 (define max-total-bytes (* 512 1024 1024))
 (define not-one "it is damaged, or it is not a file of Word, Excel or PowerPoint.")
@@ -29,8 +30,10 @@
 ;; src: bytes, or the path of a file.
 (define (read-package src)
   (define f (open-office-file (if (bytes? src) src (file->bytes src)) #:not-one not-one #:locked locked))
+  (define names (office-part-names f))
+  (when (> (length names) max-parts) (refuse-file "it has too many parts."))
   (define-values (parts _room)
-    (for/fold ([parts '()] [room max-total-bytes]) ([name (in-list (office-part-names f))])
+    (for/fold ([parts '()] [room max-total-bytes]) ([name (in-list names)])
       (define data (office-part f name (min room max-part-bytes)))
       (values (cons (part name data) parts) (- room (bytes-length data)))))
   (define p (pkg (reverse parts)))

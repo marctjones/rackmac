@@ -32,7 +32,11 @@
   (define its (zip (map as-others-write (office-part-names p))))
   (define (seven bytes) (cell-text (first (read-sheets (open-workbook bytes))) 0 0))
   (check-equal? (seven its) "7")
-  (check-equal? (seven (workbook-bytes (open-workbook its))) "7"))
+  (define changed (workbook-bytes (workbook-changed (open-workbook its) "One" '(cells ((1 0 "8"))))))
+  (define now (first (read-sheets (open-workbook changed))))
+  (check-equal? (list (cell-text now 0 0) (cell-text now 1 0)) '("7" "8"))
+  (define names (office-part-names (open-office-file changed #:not-one "" #:locked "")))
+  (check-equal? (sort names string<?) (sort (map string-downcase (office-part-names p)) string<?) "each part once, and with a / between its folders"))
 
 (test-case "cells and rows that do not say where they are"
   (define s (sheet-with "<sheetData><row><c><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row></sheetData>"))
