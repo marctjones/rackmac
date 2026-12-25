@@ -16,6 +16,8 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
 - **The menu Slide** duplicates the slide that shows (⇧⌘D), deletes it, and moves it up or down. A small slide can be dragged to another place, and Delete takes it out. Undo takes back each of these, and typing in steps, one for each pause.
 - **New Slide** (⌥⌘N, and the button below the slide) adds one after the slide that shows, from the layout that PowerPoint would take; the menu has one that asks for the layout.
 - **A click on a shape's edge, a picture or a table chooses it**, and Escape does so from its words. Then it can be dragged, made larger or smaller at its eight grips, and moved with the arrow keys (6 points, with ⌥ one, with ⇧ its size). Tab goes to the next one.
+- **The menu Insert** puts a text box, a picture, a simple shape, a line or a table in the middle of the slide. A text box opens to type in at once, and goes again when nothing was typed.
+- **Delete** takes what is chosen off the slide. The menu Slide, and a right click, bring it to the front or send it to the back.
 - **Replace Picture** puts another picture in the place of the chosen one, as large as fits there.
 - **The menu Format** is about the letters that are selected, the word at the caret, or all words of a chosen shape: Bold, Italic, Underline (⌘B, ⌘I, ⌘U), larger and smaller (⇧⌘. and ⇧⌘,), a size, a color, left, center and right,
   bullets and numbers (⇧⌘8, ⇧⌘7), and a list's level (⌘] and ⌘[). The toolbar has Bold, Italic and Bulleted List.
@@ -42,6 +44,9 @@ PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFIC
 13. **The pane stays while the file is read again** after a change, so that the keyboard stays where the person types.
 14. **What a person makes bold or larger is written on those letters**, and the layout and the master stay as they are. The box that words are typed in shows bold, italic, underlined and sizes; a color is seen on the slide.
 15. **A line that joins two shapes stays where it is** when one of them moves. PowerPoint would move it along.
+16. **A line keeps the look of its paragraph** when the lines around it change, and a new line looks like the one above it: lines are compared as a whole first, and then the letters in those that differ.
+17. **What stands on a slide is known by its id** when a command is about it, since its place changes when something comes, goes or is put on top. Animations of what is deleted go with it.
+18. **A text box is as high as one line until PowerPoint opens it.** What is typed after that shows below it, and PowerPoint makes the box as high as its words when they are changed there.
 
 | Shown | Not shown yet, or not as it is |
 |---|---|
@@ -60,7 +65,7 @@ or as far as it goes, with a sentence; the others show. A shape that cannot be d
 
 ## 4. Left for later
 
-Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, adding a shape, a picture or a table to a slide, taking one out, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Turned text and pictures, outlines that clip a picture, and raised text
+Making a PDF or pictures of slides, zooming in on a slide, choosing text on a slide with the pointer, rows and columns of a table, copying a shape, the color of a shape, and hiding a slide. After each change the whole file is read again in the background, which a large one may show. Turned text and pictures, outlines that clip a picture, and raised text
 wait for Rally's drawing. During a show the pointer stays in sight and the computer may turn its display off, since Rally can prevent neither.
 
 ## 5. Where the work stands
@@ -70,6 +75,6 @@ The reader is in `develop` since 2026-12-24. Its tests pass since the same day, 
 and `rackmac-shell/tests/slide-steps-test.rkt` for the way through a show and the choice of displays. **No file that PowerPoint itself wrote has been opened, and nobody has looked
 at slides in the window.** **A slide show has been tried on no real display:** not full screen as macOS does it, nor two displays, nor swapping them, nor the system's own way out of full screen. The tests have one display that is made up. Copy from the menu, the wheel, right-to-left text, and large files have no test.
 
-Changing files has tests too: `rackmac-pptx/tests/edit-test.rkt` changes made-up files and looks whether the package of each still holds together and whether anything deleted can still be read in it, `objects-test.rkt` and `look-test.rkt` do so for frames, pictures, cells and how words look, and `slides-test.rkt` types, formats, drags, copies, deletes, undoes and saves in a window that is not on the screen. **No changed file has been opened in PowerPoint**, and nobody has typed on a slide in the real window.
+Changing files has tests too: `rackmac-pptx/tests/edit-test.rkt` changes made-up files and looks whether the package of each still holds together and whether anything deleted can still be read in it, `objects-test.rkt`, `things-test.rkt` and `look-test.rkt` do so for frames, pictures, cells, what is added and deleted, and how words look, and `slides-test.rkt` types, formats, drags, copies, deletes, undoes and saves in a window that is not on the screen. LibreOffice 24.2 opened five changed files and showed them as they should be, but for a list level, which is put right. **No changed file has been opened in PowerPoint**, and nobody has typed on a slide in the real window.
 
-Where it is: `rackmac-pptx/` reads and changes files (`edit.rkt`, `objects.rkt`, `look.rkt`) and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-view.rkt`, `slide-edit.rkt`, `slide-frame.rkt`, `photo.rkt`, `slide-show.rkt`, `slide-steps.rkt`, `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.
+Where it is: `rackmac-pptx/` reads and changes files (`edit.rkt`, `objects.rkt`, `things.rkt`, `look.rkt`) and has no window; `rackmac-shell/slides.rkt` is the library `rackmac/slides`, with `slide-view.rkt`, `slide-edit.rkt`, `slide-frame.rkt`, `photo.rkt`, `slide-show.rkt`, `slide-steps.rkt`, `slide-paint.rkt`, `slide-text.rkt` and `slide-pictures.rkt` beside it; `rackmac-parts/slides/` is the part.
