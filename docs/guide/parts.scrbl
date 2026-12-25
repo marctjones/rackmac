@@ -266,7 +266,7 @@ If your part fails three times within a minute, Rackmac uses its own again until
 which has every open document, and @tt{history}, which has all that you can undo. A part in their place is @italic{on trial}. Rackmac keeps what was there before until you
 press @menu{Keep}, and @menu{Go Back} brings it back.
 
-These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolbar}, @tt{panels}, @tt{outline}, @tt{folders},
+These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolbar}, @tt{panels}, @tt{outline}, @tt{folders}, @tt{today},
 @tt{editor}, @tt{status}, @tt{files}, @tt{session}, @tt{settings}, @tt{documents} and @tt{history}. What each is given and has to answer is in
 @tt{docs/SERVICES.md}. The best start is Rackmac's own part for it, in @tt{rackmac-parts}.
 

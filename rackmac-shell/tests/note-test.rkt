@@ -9,7 +9,7 @@
          (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused window-run-frame!)
          (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
+         "../date-words.rkt" "../files.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -163,7 +163,7 @@
     (close-all!)))
 
 (test-case "the commands that change what is there already, and their Undo"
-  (for ([e '((body-text "## One\n" "One\n" 4) (mark-done "- [ ] One\n" "- [x] One\n" 7) (indent-item "- One\n- Two\n" "- One\n  - Two\n" 9)
+  (for ([e `((body-text "## One\n" "One\n" 4) (mark-done "- [ ] One\n" ,(format "- [x] One done ~a\n" (today)) 7) (indent-item "- One\n- Two\n" "- One\n  - Two\n" 9)
              (outdent-item "- One\n  - Two\n" "- One\n- Two\n" 12))])
     (define-values (command before after place) (apply values e))
     (define view (open! "change.md" before))

@@ -3,11 +3,12 @@
 ;; step of undo, in both views of the note. rackmac-markdown works out the edits from the note's tree; here they become commands
 ;; with their menu, keys and buttons.
 (require racket/list racket/string
-         (only-in "../../rally/rally/editor.rkt" rope-line-string rope-offset->line sel-range-from sel-range-to selection-cursor
+         (only-in "../../rally/rally/editor.rkt" rope-line-string rope-offset->line rope-ref-string sel-range-from sel-range-to selection-cursor
                   selection-main selection-single)
          "../../rackmac-kernel/main.rkt" (prefix-in md: "../../rackmac-markdown/main.rkt")
          (only-in "../../rackmac-kernel/part/text.rkt" document-text)
-         (only-in "../commands.rkt" edit-document! text-edits-type) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt")
+         (only-in "../commands.rkt" edit-document! text-edits-type) "../menus.rkt" "../workspace.rkt" "markdown-parse.rkt"
+         (only-in "../../rackmac-markdown/outline.rkt" builtin-workflow outline-item parse-item-line) (only-in "../date-words.rkt" due-in-numbers today) (only-in "../note-tasks.rkt" line-edits))
 
 (define here (in-kind 'markdown))
 (define (in-note? ctx)
@@ -89,13 +90,6 @@
   (toggle-list ctx 'task "- [ ] " "Checklist"))
 (define-format-command (quote-lines) 30 40 "Mod+Shift+9" "&Quote" "Makes the selected lines a quotation, or ordinary text again."
   (change-lines ctx md:toggle-quote-edits "> " "Quote"))
-;; position: in the box that was clicked. Without it, it is the item at the caret. The second click of two selects something, and what is typed
-;; next must not take the box's place: the caret goes after the box.
-(define-format-command (mark-done [position number-type #:optional]) 40 10 "Mod+Shift+U" "Mark &Done" "Checks the box of the item at the caret, or clears it."
-  (let* ([tree (parsed (context-value ctx))] [box (and position (md:task-box-at tree position))])
-    (if box
-        (changed ctx (md:toggle-task-edits tree position) (selection-cursor (cdr box)) "Mark Done")
-        (change-lines ctx (lambda (tree from _to) (md:toggle-task-edits tree from)) "" "Mark Done"))))
 (define-format-command (indent-item) 40 20 "Mod+]" "Inc&rease List Level" "Moves the selected items of a list one level in."
   (change-lines ctx md:indent-list-edits "" "Increase List Level"))
 (define-format-command (outdent-item) 40 30 "Mod+[" "D&ecrease List Level" "Moves the selected items of a list one level out."
@@ -120,10 +114,19 @@
                 [(item-edits caret)
                  (if (and place (regexp-match? may-be-item (line-at value place)))
                      (md:list-enter-edits (parsed value) place)
-                     (values #f #f))])
+                     (values #f #f))]
+                [(due) (if item-edits (due-edits value place) '())])
     (if item-edits
-        (changed ctx item-edits (selection-cursor caret) "New List Item")
+        (changed ctx (append due item-edits) (selection-cursor (+ caret (for/sum ([e (in-list due)]) (- (string-length (md:edit-text e)) (- (md:edit-end e) (md:edit-start e))))))
+                 "New List Item")
         (edit-document! ctx edits #:base (or version now) #:label "Typing" #:typing? #t))))
+;; A day typed in words becomes a date when the line of a task is finished: `due friday`.
+(define (due-edits value place)
+  (define line (line-at value place))
+  (define at (- place (string-length line)))           ; where the line starts, when the place is its end
+  (define ends? (let ([text (document-text value)]) (and (>= at 0) (string=? (rope-ref-string text at place) line))))
+  (define new (and ends? (regexp-match? #px"^[ \t>]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+\\[[ /]\\]" line) (due-in-numbers line (today))))
+  (if new (for/list ([e (in-list (line-edits (outline-item 1 at (parse-item-line line) builtin-workflow '() '() '()) (parse-item-line new)))]) (apply md:edit e)) '()))
 ;; Where a single line break is put in, when that is all the edits do.
 (define (line-break-place edits)
   (and (= (length edits) 1) (equal? (rest (first edits)) (list (first (first edits)) "\n")) (first (first edits))))

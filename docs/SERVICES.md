@@ -434,6 +434,8 @@ provided by a part that comes back when it is ended.
   headings are and which one the caret is under.
 - **`folders`**: from grants to read the folders that the person added, to rows, which it gives from a thread of its own. Picking the folder in the
   system's dialog is the approval. A row's value is a grant for that one file or folder, and ends when the folder is removed from the list.
+- **`today`** (`note-tasks.rkt`, `rackmac-parts/today`; #899): from the open tasks of all notes, as plain data with the days until each is due, to rows. The window reads the notes, changes
+  them and knows which row is which task, so its provider needs no grant.
 
 A `panel` has a type for its rows, or a procedure that gives one for each row; opening a row runs the type's default command, and a row whose type has none
 shows or hides what is below it. Not as above: which panels show is kept with the session but is not undoable; there is no place `dialog`; the panels of a

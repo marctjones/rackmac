@@ -68,6 +68,9 @@
   [struct (pressed-link command-link)
     ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?] [command symbol?] [arguments list?])]
   [struct panel-item ([key any/c] [cells (listof string?)] [value any/c] [children list?] [open? boolean?])]
+  [struct open-task
+    ([text string?] [note string?] [due (or/c #f string?)] [days (or/c #f exact-integer?)] [warn (or/c #f exact-nonnegative-integer?)] [starts (or/c #f exact-integer?)]
+     [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]
   [struct panel-row ([key any/c] [cells (listof string?)] [children list?] [open? boolean?] [opens? boolean?])]
   [struct panel-request
     ([title string?] [columns (or/c #f list?)] [activate-on (or/c 'double 'click)] [empty string?]
@@ -268,6 +271,10 @@
    (define (present-key i) (panel-item-key i))
    (define (present-cells i) (panel-item-cells i))
    (define (present-parts i) (list->treelist (panel-item-children i)))])
+
+;; A task in one of the person's notes, as the service `today` is given it. note: the note's name. due: its day in words, such as "Friday", or #f. days: from today
+;; until then, less than 0 when it is late, or #f. warn: how many days before that it wants to be seen, or #f. starts: the days until it can be begun, or #f.
+(struct open-task (text note due days warn starts priority state) #:transparent)
 
 ;; What the service `panels` is asked to draw. It is given the words of the rows, and not what they stand for.
 ;; rows: a signal of the panel-rows that show; source: a signal of the same as the source of a list-view, whose items they are.

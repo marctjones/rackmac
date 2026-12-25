@@ -1,0 +1,142 @@
+#lang racket/base
+;; Tasks in notes (rackmac #899): days in words, what is done to the task at the caret, the panel Today, Capture and the log.
+(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+         (only-in "../../rally/rally/editor.rkt" sel-range-from selection-cursor selection-main)
+         "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-markdown/outline.rkt" date-add-days outline-item-item set-item-field)
+         "../date-words.rkt" (except-in "../entries.rkt" panel) "../files.rkt" "../note-tasks.rkt" "../panel.rkt" "../window.rkt" "../workspace.rkt")
+
+(define now "2027-01-08")      ; a Friday
+(test-case "a day in words"
+  (for ([e '(("tomorrow" "2027-01-09") ("Today" "2027-01-08") ("friday" "2027-01-15") ("next Mon" "2027-01-11") ("in 2 weeks" "2027-01-22") ("in 1 month" "2027-02-08")
+             ("Dec 21" "2027-12-21") ("7 January" "2028-01-07") ("21st of march, 2029" "2029-03-21") ("end of month" "2027-01-31") ("2027-02-03" "2027-02-03")
+             ("feb 30" #f) ("12/11" #f) ("mo" #f) ("the weather" #f) ("29 feb" "2028-02-29") ("" #f))])
+    (check-equal? (day-from-words (first e) now) (second e) (first e)))
+  (for ([e '(("2027-01-08" "Today") ("2027-01-07" "Yesterday") ("2027-01-14" "Thursday") ("2027-01-15" "15 Jan") ("2026-12-21" "21 Dec 2026"))])
+    (check-equal? (day-in-words (first e) now) (second e))))
+(test-case "a due day in words at the end of a task's line becomes a date, and other words stay"
+  (for ([e '(("- [ ] Call due friday" "- [ ] Call due 2027-01-15") ("- [ ] Call Due in 2 weeks #law !high" "- [ ] Call due 2027-01-22 #law !high")
+             ("- [ ] Postponed due to the weather" #f) ("- [ ] Rent due friday for May" #f) ("- [ ] Call due 2027-01-15" #f) ("- [ ] Overdue friday" #f) ("- [ ] due" #f))])
+    (check-equal? (due-in-numbers (first e) now) (second e) (first e))))
+(test-case "only what differs in a line is changed"
+  (define text "x\n- [ ] Call due 2027-01-08 @Jo\n")
+  (define item (task-on text 5))
+  (check-equal? (line-edits item (set-item-field (outline-item-item item) 'due "2027-01-15")) '((25 27 "15")))
+  (check-false (task-on text 0)))
+
+;; ---- in Rackmac -------------------------------------------------------------------------------------------
+
+(start-shell!)
+(define notes (build-path folder "Notes"))
+(define (note . steps) (apply build-path notes steps))
+(define (write! path words) (make-parent-directory* path) (call-with-output-file path #:exists 'truncate (lambda (out) (void (write-string words out)))))
+(define (now-in . steps) (let ([p (apply note steps)]) (if (file-exists? p) (file->string p) "")))
+(define day (today))
+(define (days n) (date-add-days day n))
+
+(test-case "the task at the caret, and one step of Undo for each"
+  (for ([e (list (list 'mark-done "- [ ] One\n" (format "- [x] One done ~a\n" day)) (list 'mark-done "- [x] One done 2027-01-01\n" "- [ ] One\n")
+                 (list 'mark-done "## TODO One\n" (format "## DONE One done ~a\n" day)) (list 'mark-done "- One\n" "- [ ] One\n")
+                 (list 'mark-done (format "- [ ] Rent every week due ~a\n" day) (format "- [ ] Rent every week due ~a\n" (days 7)))
+                 (list 'start-task "- [ ] One\n" "- [/] One\n") (list 'cancel-task "1. [ ] One\n" (format "1. [-] One done ~a\n" day))
+                 (list 'mark-done "---\nworkflow: TODO | DOING | FILED | GONE\n---\n## TODO One\n" (format "---\nworkflow: TODO | DOING | FILED | GONE\n---\n## FILED One done ~a\n" day)))])
+    (define-values (command before after) (apply values e))
+    (define view (open-file! (put! "task.md" before)))
+    (define at (caar (regexp-match-positions #rx"One|Rent" before)))
+    (update-view! view #:selection (selection-cursor at)) (turns)
+    (check-equal? (run! view command) 'done before)
+    (check-equal? (text-in view) after)
+    (check-equal? (run! view 'undo) 'done)
+    (check-equal? (text-in view) before)
+    (close-all!)))
+(test-case "a due date in words and a priority; none takes them away; no task says so"
+  (define view (open-file! (put! "due.md" "- [ ] One #a\n\nText\n")))
+  (update-view! view #:selection (selection-cursor 8)) (turns)
+  (run! view 'due-date "tomorrow")
+  (check-equal? (text-in view) (format "- [ ] One #a due ~a\n\nText\n" (days 1)))
+  (define high (findf (lambda (p) (equal? (present-text p) "high")) ((presentation-type-candidates (entry-value (registry-lookup 'presentation-type 'task-priority))) #f)))
+  (run! view 'priority high)
+  (check-equal? (text-in view) (format "- [ ] One #a due ~a !high\n\nText\n" (days 1)))
+  (run! view 'due-date "none")
+  (check-equal? (text-in view) "- [ ] One #a !high\n\nText\n")
+  (check-exn #rx"is not a day" (lambda () (run! view 'due-date "soonish")))
+  (update-view! view #:selection (selection-cursor (- (string-length (text-in view)) 2))) (turns)
+  (check-exn #rx"no task at the caret" (lambda () (run! view 'due-date "tomorrow")))
+  (close-all!))
+(test-case "Enter at the end of a task turns the day into a date, in one step"
+  (define view (open-file! (put! "enter.md" "- [ ] One due tomorrow")))
+  (update-view! view #:selection (selection-cursor 22)) (turns)
+  (run! view 'edit-text '((22 22 "\n")))
+  (check-equal? (text-in view) (format "- [ ] One due ~a\n- [ ] " (days 1)))
+  (check-equal? (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))) (string-length (text-in view)))
+  (run! view 'undo)
+  (check-equal? (text-in view) "- [ ] One due tomorrow")
+  (close-all!))
+
+(define (rows) ((panel-content (panel-named 'today)) (make-context (current-workspace) #:source 'menu #:view (active-view (current-workspace)))))
+(define (shown) (for/list ([g (in-list (rows))]) (cons (first (panel-item-cells g)) (map panel-item-cells (panel-item-children g)))))
+(define (all-rows rows) (append-map (lambda (r) (cons r (all-rows (panel-item-children r)))) rows))
+(define (row-of words) (findf (lambda (r) (string-prefix? (first (panel-item-cells r)) words)) (all-rows (rows))))
+(define (on-row command words . arguments)
+  (define r (until words (lambda () (row-of words))))
+  (check-equal? (apply run! #f command #:subject (chosen-subject (list (presented (panel-item-value r) (address 'workspace '(today)) 0 #f))) '#:subject arguments) 'done))
+(define (gone? words) (until (string-append "not " words) (lambda () (let ([r (rows)]) (not (findf (lambda (r) (string-prefix? (first (panel-item-cells r)) words)) (all-rows r)))))))
+
+(test-case "without a folder of notes there is nothing in Today, and Capture says so"
+  (check-equal? (rows) '())
+  (check-exn #rx"no folder of notes" (lambda () (run! #f 'capture "x"))))
+
+(write! (note "Lease.md") (format "# Lease\n\n- [ ] Call Bob due ~a !low\n- [ ] Sign due ~a !high\n- [x] Old due ~a\n- [ ] Rent every week due ~a\n```\n- [ ] No task\n```\n" day day day (days -3)))
+(write! (note "Sub" "Trip.md") (format "## TODO Book due ~a\n- [/] Pack\n- [ ] Hidden start ~a\n- [ ] Visa due ~a warn 3w\n- [ ] Far due ~a\n" (days 5) (days 2) (days 20) (days 90)))
+(void (choosing notes (run! #f 'add-notes-folder)))
+
+(test-case "Today has the open tasks of all notes, by day and by what matters"
+  (check-equal? (until "the tasks" (lambda () (and (row-of "Call Bob") (shown))))
+                (list (list "Overdue (1)" (list "Rent  \u2013 Lease" (day-in-words (days -3) day)))
+                      '("Today (2)" ("Sign  \u2013 Lease" "Today") ("Call Bob  \u2013 Lease" "Today"))
+                      (list "Next 7 Days (1)" (list "Book  \u2013 Trip" (day-in-words (days 5) day)))
+                      (list "Coming Up (1)" (list "Visa  \u2013 Trip" (day-in-words (days 20) day)))
+                      (list "Later (1)" (list "Far  \u2013 Trip" (day-in-words (days 90) day)))
+                      '("No Date (1)" ("\u25B8 Pack  \u2013 Trip" "")))))
+(test-case "a task done in Today is done in its note, which need not be open, and is in the log"
+  (on-row 'finish-the-task "Call Bob")
+  (void (until "the note" (lambda () (string-contains? (now-in "Lease.md") (format "- [x] Call Bob due ~a !low done ~a\n" day day)))))
+  (gone? "Call Bob")
+  (check-regexp-match (pregexp (format "^# Activity\n\n- ~a [0-9]{2}:[0-9]{2} DONE \\[\\[Lease\\]\\] Call Bob\n$" day)) (now-in "Activity.md")))
+(test-case "one that repeats moves on, and says when"
+  (on-row 'finish-the-task "Rent")
+  (void (until "the note" (lambda () (string-contains? (now-in "Lease.md") (format "- [ ] Rent every week due ~a\n" (days 4))))))
+  (void (until "the log" (lambda () (regexp-match? #rx"DONE \\[\\[Lease\\]\\] Rent\n$" (now-in "Activity.md"))))))
+(test-case "in an open note it is a step of Undo, also when lines were typed above it"
+  (define view (open-file! (note "Sub" "Trip.md")))
+  (void (until "Pack" (lambda () (row-of "\u25B8 Pack"))))
+  (define before (panel-item-value (row-of "\u25B8 Pack")))
+  (type! view "First\n\n")
+  (check-equal? (run! #f 'cancel-the-task #:subject (chosen-subject (list (presented before (address 'workspace '(today)) 0 #f))) '#:subject) 'done)
+  (void (until "it" (lambda () (string-contains? (text-in view) (format "- [-] Pack done ~a\n" day)))))
+  (run! view 'undo)
+  (check-true (string-contains? (text-in view) "- [/] Pack\n"))
+  (on-row 'move-the-task "\u25B8 Pack" "tomorrow")
+  (void (until "the day" (lambda () (string-contains? (text-in view) (format "- [/] Pack due ~a\n" (days 1))))))
+  (close-all!))
+(test-case "a row opens the note at the task"
+  (on-row 'open-the-task "Sign")
+  (define view (until "the note" (lambda () (view-of-file (note "Lease.md")))))
+  (turns)
+  (define at (sel-range-from (selection-main (view-state-selection (view-of (current-workspace) view)))))
+  (check-true (string-suffix? (substring (text-in view) 0 at) "!high"))
+  (close-all!))
+(test-case "Capture adds a task to the Inbox, and Today has it"
+  (check-equal? (run! #f 'capture "Buy  stamps due tomorrow") 'done)
+  (void (until "it" (lambda () (equal? (now-in "Inbox.md") (format "# Inbox\n\n- [ ] Buy stamps due ~a\n" (days 1))))))
+  (void (until "the row" (lambda () (row-of "Buy stamps"))))
+  (define view (open-file! (note "Inbox.md")))
+  (run! view 'capture "Call Jo")
+  (void (until "the second" (lambda () (string-suffix? (text-in view) "- [ ] Call Jo\n"))))
+  (void (until "it to be saved" (lambda () (string-suffix? (now-in "Inbox.md") "- [ ] Call Jo\n"))))
+  (close-all!))
+(test-case "without the log nothing is written in Activity, nor for a note in no folder of notes"
+  (define had (now-in "Activity.md"))
+  (define view (open-file! (put! "elsewhere.md" "- [ ] One\n")))
+  (run! view 'mark-done) (turns)
+  (check-equal? (now-in "Activity.md") had)
+  (close-all!))

@@ -453,7 +453,7 @@ tags: [home]
 Logs are notes of their own, append-only, one line per entry, so two devices merge them by keeping
 every line (decision 11).
 
-- **Activity log** (`Activity.md` in the first Library folder): one line per state change Rackmac
+- **Activity log** (`Activity.md` in the first folder of the Notes panel; a setting turns it off): one line per state change Rackmac
   makes:
 
       - 2027-01-08 14:03 DONE [[Lease]] Call Bob ^lease-call

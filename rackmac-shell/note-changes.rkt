@@ -15,6 +15,9 @@
          (contract-out
           ;; path: where the note is when it is written. before: its text. edits: (list from to words), in order.
           [struct note-change ([path path?] [before string?] [edits (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?))])]
+          ;; Changes a note that is open or not, as if it were one of those, but the last change stays the one to take back. It raises when the note has another text.
+          [change-note! (-> note-change? void?)]
+          [text-now (-> path? string?)]
           [kept-rename (-> (or/c #f (cons/c string? string?)))]          ; what the next run of Rackmac can undo: the old words and the new
           ;; from, to: the words of what is renamed. old, new: its file before and after, when that is what is renamed. For the window's thread. Raises when
           ;; nothing was done; notes that could not be changed are told. Without a file the first change is in the note whose heading it is.
@@ -99,7 +102,8 @@
     (define before (note-change-before c))
     (list (path->string (note-change-path c)) (back-edits before (note-change-edits c)) (print-of before)
           (print-of (apply-edits before (map (lambda (e) (apply edit e)) (note-change-edits c)))))))
-(define (put-all! changes) (each! changes note-change-path (lambda (c) (put! (note-change-path c) (note-change-before c) (note-change-edits c)))))
+(define (change-note! c) (void (put! (note-change-path c) (note-change-before c) (note-change-edits c))))
+(define (put-all! changes) (each! changes note-change-path change-note!))
 (define (replace-in-notes! from to changes)
   (keep-done! (done from to 'words (notes-kept changes)))
   (- (length changes) (length (put-all! changes))))

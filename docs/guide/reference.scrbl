@@ -425,6 +425,7 @@ This is a part that provides a service in earnest, the one with Undo that comes 
        (list @tt{status} @elem{A list of @racket[offered-segment]. Gives the names of those to show, from the start of the line; @racket['message] has to be among them} "100")
        (list @tt{outline} @elem{A list of pairs, each a heading's level and title. Gives a list of @racket[panel-item], each with the number of its heading, from 0, for a value} "200")
        (list @tt{folders} @elem{A list of grants for folders and a procedure to call, from any thread, with a list of @racket[panel-item]} "200")
+       (list @tt{today} @elem{A list of @racket[open-task]. Gives a list of @racket[panel-item], each task's with its number, from 0, for a value} "200")
        (list @tt{panels} @elem{@tt{place}: a panel's name, where it wants to be, and the layout; gives the layout with it. @tt{view}: a @racket[panel-request]; gives a view} "200")
        (list @tt{editor} @elem{A @racket[pane]. Gives an @racket[element-view]. Its provider also needs @tt{(view elements)}, @tt{(documents read)} and @tt{(documents change)}} "200")
        (list @tt{session} @elem{@tt{keep} and @tt{bring-back}: a list of @tt{place}. Each gives those that stay} "200")
@@ -977,6 +978,25 @@ What @tt{editor} is given for one view of a text. From @tt{text} to @tt{read-onl
 recording does not have it.}
 @defstruct*[place ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof pair?)] [main exact-nonnegative-integer?] [scroll any/c])]{
 A file that is open in a view, for @tt{session}: what is selected in it, which range is the main one, and how far down it is.}
+
+@defstruct*[open-task ([text string?] [note string?] [due (or/c #f string?)] [days (or/c #f exact-integer?)] [warn (or/c #f exact-nonnegative-integer?)] [starts (or/c #f exact-integer?)]
+                                  [priority (or/c #f 'highest 'high 'medium 'low 'lowest)] [state (or/c 'open 'in-progress)])]{
+A task in one of the person's notes, for @tt{today}. @tt{due} is its day in words, and @tt{days} how many days away that is, less than 0 when it is late. It wants to be seen @tt{warn} days before, and
+not before @tt{starts} days from now. This part shows the tasks by note instead:}
+
+@example[#:libraries '(rackmac/shell racket/list) #:provides '(today)]|{
+(define (by-note tasks)
+  (define numbered (for/list ([t (in-list tasks)] [n (in-naturals)]) (cons n t)))
+  (for/list ([its (in-list (group-by (lambda (p) (open-task-note (cdr p))) numbered))])
+    (define note (open-task-note (cdr (first its))))
+    (panel-item note (list note "") #f
+                (for/list ([p (in-list its)]) (panel-item (open-task-text (cdr p)) (list (open-task-text (cdr p)) (or (open-task-due (cdr p)) "")) (car p) '() #f))
+                #t)))
+(provide-service! 'today by-note)
+(define call (open-task "Call Bob" "Lease" "Friday" 3 #f #f 'high 'open))
+(map panel-item-cells (by-note (list call)))
+(list (open-task-days call) (open-task-warn call) (open-task-starts call) (open-task-priority call) (open-task-state call))
+}|
 
 Rackmac's own parts for these services are @tt{rackmac-parts/picker/main.rkt}, @tt{rackmac-parts/panels/main.rkt} and @tt{rackmac-parts/editor/main.rkt}, and
 @tt{rackmac-parts/pictures/main.rkt} has a view for a kind of document.
