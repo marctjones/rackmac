@@ -57,8 +57,8 @@ changes its size, Option or Alt goes a pixel at a time. Tab goes to the next one
    A change is that piece of bytes, and Undo has the piece that was there.
 2. **A thing is given another place in the simplest way that holds**: numbers of its own for a plain rectangle, oval or line made larger, and else a `transform` in front of its own.
 3. **A color is written where it wins**, also over a style sheet in the file. Such a sheet is left as it is, since others use it.
-4. **What cannot be followed is only looked at**: a file that is not UTF-8, one with entities of its own, and one with so much in it that it is shown as pixels. A thing that stands in the drawing more than once, through `use`, or that is not where it is written cannot be moved, and the
-   command says why.
+4. **What cannot be followed is only looked at**: a file in UTF-16, one where Rackmac's two ways of reading it do not find the same elements, and one with so much in it that it is shown as pixels. A thing that a style sheet has put in its place
+   can be chosen, colored and taken out, and not moved; its frame has nothing to take hold of. One that others are made of goes into `defs` when it is taken out.
 5. While the file is read again after a change, the old drawing stays with the frame in its new place.
 
 `rackmac-shell/drawing-hold.rkt` is the pointer and the keys, `drawing-file.rkt` what a part is offered, and `rackmac-parts/pictures/drawing.rkt` the commands.
