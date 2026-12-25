@@ -2,13 +2,15 @@
 ;; OpenDocument texts as the person has them: opened, changed by the commands of the word processor (rackmac-parts/wordprocessor), saved and opened again. What goes back into the
 ;; file is tested in rackmac-odf/tests; here it is that each command does its work on such a document, or says why not before the person saves.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/rally/main.rkt" document-save!) (only-in "../../rally/rally/test.rkt" current-file-choice)
+         (only-in "../../rally/rally/main.rkt" document-not-kept document-save! signal-peek) (only-in "../../rally/rally/test.rkt" click! current-file-choice find-all)
          (only-in "../../rally/rally/editor.rkt" selection-single)
          (only-in "../../rackmac-docx/main.rkt" docx->text open-docx word-text-settings word-text-string) (only-in "../../rackmac-docx/tests/build.rkt" file-faults)
          (only-in "../../rackmac-odf/main.rkt" odt->word) "../../rackmac-odf/tests/build.rkt"
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-properties property-set->list) (only-in "../entries.rkt" margin-note)
-         "../files.rkt" "../workspace.rkt" (only-in "../window.rkt"))
+         "../files.rkt" "../workspace.rkt" "../window.rkt")
 (start-shell!)
+(define shell (open-shell!))
+(turns)
 
 (define (document-of view) (document-record-value (view-record (current-workspace) view)))
 (define (save! view) (document-save! (file-of view)))
@@ -236,3 +238,17 @@
   (define compared (first (remove* all (open-views))))
   (check-equal? (length (said (property-set->list (document-properties (document-of compared))) 'inserted)) 1)
   (close-all!))
+
+(test-case "a change that cannot be saved is said soon after it was made, with why, and Undo in that message takes it back"
+  (define view (opened "dated.odt" (odf 'text (string-append (p "On <text:date>1 May</text:date> we meet.") (p "Regards")))))
+  (define (told) (find-all shell #:name #rx"dated.odt.* cannot be saved as it is now[.] .*one look"))
+  (check-equal? (told) '())
+  (command! view 3 4 'wordprocessor-bold)
+  (until "the refusal" (lambda () (signal-peek (document-not-kept (file-of view)))))
+  (turns)
+  (check-equal? (length (told)) 1)
+  (check-equal? (find-all shell #:name #rx"disk may be full") '())
+  (click! (last (find-all shell #:role 'button #:name "Undo")))
+  (turns)
+  (check-false (unsaved? view))
+  (check-equal? (told) '()))
