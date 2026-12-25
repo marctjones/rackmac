@@ -117,7 +117,7 @@
   (define this asked)
   (signal-set! found (list (said 'looking "Looking\u2026")))
   (define w (signal-peek workspace-signal))
-  (unless (panel-in-front? (shown-layout w) 'note-search) (run! (active-view w) 'show-panel 'note-search))
+  (unless (panel-in-front? (shown-layout w) 'note-search) (run-from-window! (active-view w) 'show-panel 'note-search))
   (call-with-notes!
    (lambda (files) (with-note-texts! files rows-for (lambda (rows) (when (= this asked) (signal-set! found rows)))))))
 

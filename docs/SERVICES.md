@@ -250,7 +250,7 @@ These hold with any provider in any slot, because the kernel implements them and
    and goes on to what else it does. A binding for Cmd-. is ignored. Help > Stop the Running Command and the restart in safe mode are in a menu that no
    service arranges. A command begun by a key, a menu or Find a Command holds the window for a quarter of a second at most, so that Stop can be reached.
    Typing in a text waits about a frame (#932): what is not made by then is shown at once, made in its turn, and moved past what others changed meanwhile.
-   **Not yet:** typing in a table of a note still waits for its edit, and so does Replace in Files. In a Word document, a sheet and the other kinds that a part shows
+   Typing in a table of a note, Rename Heading and Replace in All Notes do the same (#1007). **Not yet:** in a Word document, a sheet and the other kinds that a part shows
    (`document-pane.rkt`) a key waits for a quarter of a second at most, but what it did is seen only when it is made. And only the main window hears Stop.
 2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.

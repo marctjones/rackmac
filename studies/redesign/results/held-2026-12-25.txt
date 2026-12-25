@@ -1,0 +1,31 @@
+Typing in a table of a note, and Replace in All Notes, while a slow command runs (#1007), 2026-12-25.
+rackmac-shell/bench/held.rkt, on the Mac without a window. The slow command holds the kernel's loop for a second. The note has 6,000 places to replace.
+Rally 0.18 both times. Before: 791ea94. After: the same with the change that this file came with. The Mac had a load of 4 to 6 from other work.
+
+BEFORE
+Racket 9.3. Milliseconds that the window stands still.
+  a key in a table                   median 2.54  99% 5.79  slowest 5.79
+  the same, a command runs           median 2.41  99% 1012.47  slowest 1012.47
+  a key in a table                   median 2.22  99% 4.46  slowest 4.46
+  the same, a command runs           median 2.45  99% 1012.68  slowest 1012.68
+  a key in a table                   median 2.20  99% 4.34  slowest 4.34
+  the same, a command runs           median 4.39  99% 1012.61  slowest 1012.61
+  Replace in All Notes               median 3566.95  99% 3676.12  slowest 3676.12
+  the same, a command runs           median 4093.08  99% 4671.59  slowest 4671.59
+
+AFTER
+Racket 9.3. Milliseconds that the window stands still.
+  a key in a table                   median 2.44  99% 3.59  slowest 3.59
+  the same, a command runs           median 1.99  99% 26.06  slowest 26.06
+  a key in a table                   median 5.27  99% 10.93  slowest 10.93
+  the same, a command runs           median 3.43  99% 24.86  slowest 24.86
+  a key in a table                   median 2.35  99% 4.45  slowest 4.45
+  the same, a command runs           median 2.10  99% 26.08  slowest 26.08
+  Replace in All Notes               median 79.35  99% 81.33  slowest 81.33
+  the same, a command runs           median 66.10  99% 66.32  slowest 66.32
+
+What changed: these edits go the way that typing does (typing.rkt). They wait about a frame, are shown at once, and are made in their turn. Replace alone was slow
+too, since what takes it back was worked out by reading the note from its start for every place; now the note is read once.
+
+bench/editor.rkt, the key in a text, median of three runs, before and after: an empty text 1.39 to 2.31 and 1.21 to 1.47; 200 pages 3.19 to 5.95 and 2.21 to 2.30;
+a note of 100 KB 2.67 to 5.30 and 2.48 to 2.80. This change does not touch that path; the Mac was busier before.

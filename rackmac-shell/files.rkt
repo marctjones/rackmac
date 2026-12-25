@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "application.rkt" "commands.rkt" "file-names.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "versions.rkt" (only-in "waiting.rkt" waiting-content-version?) "workspace.rkt")
 (provide
  application-name
  (contract-out
@@ -250,7 +250,13 @@
 (define (content-from-bytes record bytes)
   (content-value (content-of (kind-named (document-record-kind record)) bytes (or (document-record-source record) (string->path "copy")))))
 
-(define (same-content? a b) (or (eq? a b) (and a b (equal? (state-of a) (state-of b)))))
+;; What was saved while it waited for its turn (waiting.rkt) had another number then, so that is compared by what is in it.
+(define (same-content? a b)
+  (define (waited? c) (and (document-record? c) (waiting-content-version? (document-record-content-version c))))
+  (or (eq? a b)
+      (and a b (equal? (state-of a) (state-of b)))
+      (and (document-record? a) (document-record? b) (not (eq? (waited? a) (waited? b))) (= (document-record-ref a) (document-record-ref b))
+           (same-value? (document-record-value a) (document-record-value b)))))
 ;; Which content it is, of a record or of what stands in for one: the document's number and its version.
 (define (state-of c) (if (document-record? c) (list (document-record-ref c) (document-record-content-version c)) c))
 

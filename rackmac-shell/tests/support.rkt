@@ -11,7 +11,7 @@
          (only-in "../host.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
-         type! text-in unsaved? file-of close-all! open-views messages copies
+         hold! let-go! type! text-in unsaved? file-of close-all! open-views messages copies
          part-folder load-approved! with-provider start-shell! run-until-ready)
 
 ;; ---- Rackmac ----------------------------------------------------------------------------------------
@@ -44,12 +44,13 @@
 ;; ---- the person -------------------------------------------------------------------------------------
 
 (define (turns [n 12]) (for ([_ (in-range n)]) (run-host-step!)))
-;; Turns the loop until ok? gives something, which it returns. The minute is for a machine that hangs, not a limit on speed.
+;; Turns the loop until ok? gives something, which it returns, and has the window show what is there then: a command may have made it since the
+;; window's last turn, and Save writes what the window shows. The minute is for a machine that hangs, not a limit on speed.
 (define (until what ok?)
   (define end (+ (current-inexact-monotonic-milliseconds) 60000))
   (let loop ()
     (run-host-step! #:timeout 0.01)
-    (cond [(ok?)]
+    (cond [(ok?) => (lambda (it) (show-latest!) it)]
           [(> (current-inexact-monotonic-milliseconds) end) (fail (format "waited in vain for ~a" what))]
           [else (loop)])))
 
@@ -63,6 +64,14 @@
 ;; path: a path, or #f for Cancel.
 (define-syntax-rule (choosing path body ...)
   (parameterize ([current-file-choice (lambda _ (and path (list (path->string path))))]) (begin0 (let () body ...) (turns))))
+
+;; A command that holds the kernel's loop from hold! until let-go!.
+(define-values (began let-go) (values (make-semaphore) (make-semaphore)))
+(define-command (hold) #:title "Hold" #:help "Waits to be let go." (begin (semaphore-post began) (void (sync/timeout 20 let-go))))
+(define (hold! view)
+  (void (run-command-evt 'hold (make-context (current-workspace) #:view view)))
+  (sync began))
+(define (let-go!) (semaphore-post let-go))
 
 ;; ---- the open documents -----------------------------------------------------------------------------
 
