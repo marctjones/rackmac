@@ -22,8 +22,8 @@ A .xls file shows as tables, as a new one does: its sheets as tabs, number forma
 the formula of a cell in the line above the table. It cannot be changed, and Rackmac never writes to it. **Edit a Copy** opens one as a new .xlsx file ([SHEETS.md](SHEETS.md), point 20). A formula shows
 the value that the program that wrote the file had for it; one that cannot be put in words shows only its value, and the sheet says so.
 
-A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Charts, conditional formatting, comments,
-links and pictures of an old file are not shown; the sheet says so of the first two.
+A file with a password, from before Excel 97, or that is really a web page says so. A `.xlsx` that somebody named `.xls` opens. Its pictures
+lie beside the table, as those of a .xlsx file do. Charts, conditional formatting, shapes, comments and links of an old file are not shown; the sheet says so of the first three.
 
 ## PowerPoint: what a person sees
 
@@ -48,6 +48,7 @@ A file with a password, from before PowerPoint 97, or that is damaged says so. A
 | `xls.rkt` | The records of a .xls file, straight into the sheets of `rackmac-sheets` |
 | `ppt.rkt` | The records of a .ppt file, straight into a deck of `rackmac-slides`: where each part is after the last save, masters, shapes, pictures, notes |
 | `ppt-text.rkt` | The words of a slide with their looks: the master's five levels, the shape's ruler, and what the text says itself |
+| `drawing-records.rkt` | The records of drawings and the store of pictures, for .ppt and .xls files alike |
 | `drawn-outline.rkt` | The outline of a freehand drawing from its points and steps, and the formulas in it |
 | `xls-formula.rkt` | A formula's steps as text, with the table of functions |
 
@@ -67,7 +68,8 @@ files of Apache POI, 238 slides, were drawn and compared by eye with LibreOffice
 
 **Excel:** `rackmac-old-office/tests/xls-test.rkt`, and one case in `rackmac-shell/tests/to-read-test.rkt`. A file that LibreOffice 24.2 made of a `.xlsx` was compared with it cell by cell:
 over 300 formulas, with about 230 functions, and the looks are the same, but for what LibreOffice itself changed. Frozen rows, shared formulas, whole rows and names of add-ins were made by hand,
-as LibreOffice did not write them. **No file written by Excel itself was tried.**
+as LibreOffice did not write them. On 25 December 2026, 79 real files from the test files of Apache POI were read
+and their sheets compared by eye with LibreOffice's pictures of them, not with Excel's: rows are now as high as the file says, and pictures show.
 
 **Word:**
 

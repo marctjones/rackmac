@@ -523,7 +523,10 @@
     (tell-found! l)))
 
 ;; Only an address of the web or of mail: a file from somebody else says nothing of the person's own files.
-(define (open-outside! view words address)
+;; Many files leave out the https:// before www, and other readers follow such a link.
+(define (whole-address address) (if (regexp-match? #rx"^(?i:www[.])" address) (string-append "https://" address) address))
+(define (open-outside! view words said)
+  (define address (and said (whole-address said)))
   (if (and address (eq? (first (link-place address #f)) 'web))
       (follow-target! view (document-link 0 0 address words))
       (change-workspace! (message-change (make-message "This link asks for something that Rackmac does not do for a PDF file." #:level 'warning)))))
