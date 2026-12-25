@@ -1,11 +1,11 @@
 #lang racket/base
 ;; Changes to several notes at once that belong together, as when one is renamed and others link to it, or words are replaced in all of them, and the
 ;; command that takes the last of them back (rackmac #767, #897). Before anything is written, what each note has and what is about to happen are written in one file of
-;; Rackmac's own, which the next such change replaces, so it can be taken back also after the program ended. Of a note without versions (versions.rkt) no text is
-;; kept there either. A note that changed since it was looked at is left alone, both ways.
+;; Rackmac's own, which the next such change replaces, so it can be taken back also after the program ended. Of a note's text it has only the
+;; words that were changed. A note that changed since it was looked at is left alone, both ways.
 ;;
 ;; In a note that is open the change is a step of Undo. It is saved when the note had nothing unsaved.
-(require racket/contract/base racket/file racket/list racket/path racket/string file/sha1
+(require racket/contract/base racket/file racket/list racket/match racket/path racket/string file/sha1
          (only-in "../rally/rally/main.rkt" ask-choice call-soon document-save! document-set-ref document-unsaved signal signal-peek signal-ref signal-set!)
          (only-in "../rally/rally/text.rkt" apply-edits edit) (only-in "../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/files.rkt" write-whole-file!)
@@ -28,10 +28,11 @@
 
 ;; ---- what was done last -----------------------------------------------------------------------------------
 
-;; (done from to file notes): file is (list old new), in strings, or #f for a heading, or 'words when they were replaced; notes is a list of (list path before after): its text before, in UTF-8, or #f
-;; when none may be kept, and the print of the one it was given.
+;; (done from to file notes): file is (list old new), in strings, or #f for a heading, or 'words when they were replaced; notes is a list of (list path back before after): the edits that make its text of
+;; before out of the one it was given, in positions that count every line's end as one, and the prints of both.
 (struct done (from to file notes) #:prefab)
-(define done/c (struct/c done string? string? (or/c #f 'words (list/c path-string? path-string?)) (listof (list/c path-string? (or/c #f bytes?) string?))))
+(define edits/c (listof (list/c exact-nonnegative-integer? exact-nonnegative-integer? string?)))
+(define done/c (struct/c done string? string? (or/c #f 'words (list/c path-string? path-string?)) (listof (list/c path-string? edits/c string? string?))))
 (define kept-in (build-path (app-dirs-data (app-paths application-name)) "last-rename.rktd"))
 (define (read-done) (with-handlers ([exn:fail? (lambda (_) #f)]) (let ([v (call-with-input-file kept-in read)]) (and ((flat-contract-predicate done/c) v) v))))
 (define last-done (signal (read-done) #:equal? eq?))        ; of an earlier run, at first
@@ -95,7 +96,7 @@
 (define (notes-kept changes)
   (for/list ([c (in-list changes)])
     (define before (note-change-before c))
-    (list (path->string (note-change-path c)) (and (keeps-versions? (note-change-path c)) (string->bytes/utf-8 before))
+    (list (path->string (note-change-path c)) (back-edits before (note-change-edits c)) (print-of before)
           (print-of (apply-edits before (map (lambda (e) (apply edit e)) (note-change-edits c)))))))
 (define (put-all! changes) (each! changes note-change-path (lambda (c) (put! (note-change-path c) (note-change-before c) (note-change-edits c)))))
 (define (replace-in-notes! from to changes)
@@ -163,24 +164,32 @@
 (define (take-back! d)
   (define (back! note)
     (define path (string->path (first note)))
-    (define before (bytes->string/utf-8 (or (second note) (raise-user-error "no earlier versions of it are kept, so its text from before is not known"))))
+    (match-define (list _path back before-print after-print) note)
     (define now (text-now path))
-    (cond [(string=? (plain-lines now) (plain-lines before)) (void)]
-          [(string=? (print-of now) (third note)) (put! path now (list (difference now (with-line-ends-of now before))))]
+    (define its (print-of now))
+    (cond [(string=? its before-print) (void)]
+          [(string=? its after-print) (put! path now (edits-in now back))]
           [else (raise-user-error "it was changed since then")]))
   (define failed (each! (done-notes d) (lambda (n) (string->path (first n))) back!))
   (when (renamed-file d) (rename-file! (string->path (second (renamed-file d))) (string->path (first (renamed-file d)))))
   (forget-done!)
   (when (null? failed) (change-workspace! (message-change (make-message (cond [(replaced? d) (format "\u201C~a\u201D is back." (done-from d))] [(moved-folder d) (format "It is in \u201C~a\u201D again." (moved-folder d))]
                                                           [else (format "It is named \u201C~a\u201D again." (done-from d))]))))))
-(define (with-line-ends-of now text) (if (string-contains? now "\r\n") text (plain-lines text)))
-;; One edit that makes the second text of the first.
-(define (difference a b)
-  (define most (min (string-length a) (string-length b)))
-  (define start (let loop ([i 0]) (if (and (< i most) (char=? (string-ref a i) (string-ref b i))) (loop (add1 i)) i)))
-  (define end
-    (let loop ([i 0])
-      (if (and (< i (- most start)) (char=? (string-ref a (- (string-length a) i 1)) (string-ref b (- (string-length b) i 1)))) (loop (add1 i)) i)))
-  (list start (- (string-length a) end) (substring b start (- (string-length b) end))))
+;; The edits that take these back, of a text that these were made in.
+(define (back-edits before edits)
+  (define plain (plain-lines before))
+  (define (place at) (string-length (plain-lines (substring before 0 at))))
+  (for/fold ([back '()] [shift 0] #:result (reverse back)) ([e (in-list edits)])
+    (define-values (from to words) (values (place (first e)) (place (second e)) (plain-lines (third e))))
+    (define start (+ from shift))
+    (values (cons (list start (+ start (string-length words)) (substring plain from to)) back) (+ shift (- (string-length words) (- to from))))))
+;; The same in a text whose lines may end in two characters.
+(define (edits-in now edits)
+  (cond [(string-contains? now "\r\n")
+         (define places          ; of each character of the plain text in this one, and of the end
+           (for/vector ([c (in-string now)] [i (in-naturals)] #:unless (and (char=? c #\newline) (positive? i) (char=? (string-ref now (sub1 i)) #\return))) i))
+         (define (place at) (if (< at (vector-length places)) (vector-ref places at) (string-length now)))
+         (for/list ([e (in-list edits)]) (list (place (first e)) (place (second e)) (string-replace (third e) "\n" "\r\n")))]
+        [else edits]))
 
 (void (register! 'menu-item 'undo-rename (menu-item 'undo-rename 'file 20 7)))

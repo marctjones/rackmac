@@ -205,6 +205,37 @@
   (check-equal? (its-files path) '("xylophone six" "xylophone five"))
   (close-all!))
 
+;; The document is the file as it was read, too, and that must not come back.
+(test-case "what was cleared does not come back with the next Save of a .docx that is still open"
+  (define path (put! "photo.docx" (text->docx "bassoon first")))
+  (define view (open-file! path))
+  (define (type-over! s) (check-equal? (run! view 'edit-text (list (list 0 (string-length "bassoon first") s))) 'done) (save! view))
+  (type-over! "clarinet here")
+  (type-over! "trombone here")
+  (answering "Delete" (run! view 'clear-versions) (turns))
+  (type-over! "the last ones")
+  (define (words v) (car (read-docx (version-bytes kept-versions path (version-id v)))))
+  (check-equal? (map words (versions-of kept-versions path)) '("the last ones\n" "trombone here\n"))
+  (run! view 'stop-keeping-versions)
+  (type-over! "never kept it")
+  (run! view 'keep-versions-again)
+  (type-over! "is kept again")
+  (check-equal? (map words (versions-of kept-versions path)) '("is kept again\n" "never kept it\n" "the last ones\n" "trombone here\n"))
+  (close-all!))
+
+(test-case "a rename and a replacement are taken back also where no versions are kept, with either end of a line"
+  (set-setting! 'versions.keep #f)
+  (define text "# One\r\nsee [[old]] and\r\n[[old]]\r\n")
+  (define-values (linking path new) (values (put! "links.md" text) (put! "old.md" "it") (file "new.md")))
+  (define places (regexp-match-positions* #rx"old" text))
+  (change-notes! "old" "newer" (list (note-change linking text (for/list ([p (in-list places)]) (list (car p) (cdr p) "newer")))) #:file (list path new))
+  (turns)
+  (check-equal? (file->string linking) "# One\r\nsee [[newer]] and\r\n[[newer]]\r\n")
+  (answering "Undo Rename" (run! #f 'undo-rename) (turns))
+  (check-equal? (list (file->string linking) (file-exists? path) (file-exists? new)) (list text #t #f))
+  (check-equal? (its-files linking) '())
+  (reset-settings! '(versions.keep)))
+
 (test-case "a folder is cleared and turned off, with the files in the folders in it, and turned on from one of them"
   (make-directory* (file "client/deep"))
   (define-values (one two) (values (put! "client/one.md" "oboe one") (put! "client/deep/two.md" "oboe two")))

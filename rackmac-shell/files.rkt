@@ -225,20 +225,19 @@
   (define value (document-record-value record))
   (define made (if (and from (utf-8-files? kind)) (in-its-encoding (document->bytes kind value #f) from path) (document->bytes kind value from)))
   (define keeps? (and (not (own? path)) (keeps-versions? path)))
+  ;; What is written over, which may be another program's. Not what was opened: that may have been cleared from the versions since.
+  (define before (and keeps? (file-now path (document-kind-keeps-file? kind))))
   ;; Such a file as it was before Rackmac first wrote it stays among its versions for good: for pictures by Marc's decision (#747), and for .docx documents
   ;; until saving them is tested (#900). When it cannot be kept, nothing is saved.
-  (when (and from keeps? (document-kind-keeps-file? kind))
-    ;; recovered work was read from its copy, and the original is still in the file
-    (define original
-      (cond [(document-record-saved-version record) (origin-bytes from)] [(file-exists? path) (file->bytes path)] [else #f]))
-    (when (and original (not (equal? made original))) (keep-original! path original)))
-  (define before (and keeps? (file-now path)))
+  (when (and before (document-kind-keeps-file? kind) (not (equal? made (car before)))) (keep-original! path (car before)))
   (save-file! path made)
   (when keeps? (saved! path before made)))
-;; What the file has before it is written over, which may be another program's, with its time; #f when it has nothing that is kept.
-(define (file-now path)
-  (with-handlers ([exn:fail:filesystem? (lambda (_) #f)])
-    (and (file-exists? path) (<= 1 (file-size path) (too-large)) (cons (file->bytes path) (file-or-directory-modify-seconds path)))))
+;; What the file has, with its time; #f when there is none, or it is too large to be a version and does not have to be kept.
+(define (file-now path has-to-be-kept?)
+  (and (file-exists? path)
+       (or has-to-be-kept? (<= (file-size path) (too-large)))
+       (with-handlers ([(lambda (e) (and (exn:fail:filesystem? e) (not has-to-be-kept?))) (lambda (_) #f)])
+         (cons (file->bytes path) (file-or-directory-modify-seconds path)))))
 (define (bytes-to-save record)
   (define kind (kind-named (document-record-kind record)))
   (document->bytes kind (document-record-value record) (and (not (utf-8-files? kind)) (document-record-origin record))))

@@ -23,7 +23,8 @@
   [forget-versions! (-> store? path? void?)]
   [forget-everything! (-> store? void?)]
   ;; Deletes what is not to stay: see `thinned`, and then the oldest until all of it is no more than so many bytes.
-  [thin-out! (-> store? #:now exact-integer? #:days exact-positive-integer? #:bytes exact-nonnegative-integer? void?)]
+  ;; only: the one file to look at for the first of these, or #f for all.
+  [thin-out! (->* (store? #:now exact-integer? #:days exact-positive-integer? #:bytes exact-nonnegative-integer?) (#:only (or/c #f path?)) void?)]
   [thinned (-> (listof version?) exact-integer? exact-positive-integer? (listof version?))]
   [in-folder? (-> path? path? boolean?)]))       ; whether the first is in the second, or is it
 
@@ -99,7 +100,8 @@
     (set-store-all?! s #t))
   (filter (lambda (h) (pair? (history-versions h))) (hash-values (store-histories s))))
 
-(define (versions-of s path) (history-versions (locked s (history-of s path))))
+;; Without the lock when it is known, so that the window's thread does not wait for what is being written.
+(define (versions-of s path) (history-versions (or (hash-ref (store-histories s) (key-of path) #f) (locked s (history-of s path)))))
 (define (version-bytes s path id)
   (define file (version-file s path id))
   (and (file-exists? file) (file->bytes file)))
@@ -194,11 +196,15 @@
             [else (values kept slots)])))
   (reverse kept))
 
-(define (thin-out! s #:now now #:days days #:bytes limit)
+(define (thin-out! s #:now now #:days days #:bytes limit #:only [only #f])
   (locked s
     ;; of a file that is gone, nothing but what has a name stays once all of it is too old
     (define (left h)
       (define versions (history-versions h))
+      (if (and only (not (string=? (key-of only) (key-of (history-path h)))))
+          versions
+          (left-by-age h versions)))
+    (define (left-by-age h versions)
       (if (and (> (- now (version-time (first versions))) (* days day)) (not (file-exists? (history-path h))))
           (filter version-name versions)
           (thinned versions now days)))

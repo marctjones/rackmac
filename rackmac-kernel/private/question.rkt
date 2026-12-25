@@ -122,7 +122,7 @@
     [(list 'provide name) (format "Stand in for the ~a. It sees all that the ~a is given" name name)]
     [(list 'replace n) (format "Replace the ~a" (named n))]
     [(list 'wrap n) (format "Step in before and after the ~a" (named n))]
-    ['(call (service versions)) "See and name the earlier versions of your open documents"]
+    ['(call (service versions)) "Read your open documents and their earlier versions, and give those names"]
     [(list 'call n) (format "Use the ~a" (named n))]
     ['(view data) "Show a panel of its own"]
     ['(view elements) "Draw its own controls. If it hangs, the window hangs, and Stop cannot end it"]
