@@ -41,6 +41,7 @@
         (list/c 'show-hidden)                                                    ; all rows and columns of the sheet
         (list/c 'comment index/c index/c string? non-empty-string? string?)      ; a workbook only: row column, who says what, and when, as 2026-12-24T09:30:00.00
         (list/c 'delete-comment index/c index/c)                                 ; a workbook only: all that is said at a cell
+        (list/c 'on string? (recursive-contract change/c #:flat))                ; a workbook only: a change of the sheet of this name, whatever sheet the whole is for
         (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
 (provide
  change/c looks/c

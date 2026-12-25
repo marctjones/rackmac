@@ -97,7 +97,7 @@
   (unless (eq? (tab-kind (list-ref (book-file-tabs b) i)) 'sheet) (refuse "This sheet is a chart and has no cells."))
   (define with (with-xml w st i))
   (when (regexp-match? #px#"<(?:[^:<> /]+:)?sheetProtection\\s[^>]*\\bsheet=[\"'](?:1|true)[\"']" (sheet-xml-tail (hash-ref (state-xml with) i)))
-    (refuse "This sheet is protected. Turn the protection off in Excel to change it."))
+    (refuse (format "The sheet ~a is protected. Turn the protection off in Excel to change it." (car step))))
   (changed w with i (cdr step)))
 
 ;; With the bytes of a sheet ready to be changed.
@@ -139,6 +139,7 @@
 (define (changed w st i change)
   (case (car change)
     [(all) (for/fold ([st st]) ([c (in-list (cdr change))]) (changed w st i c))]
+    [(on) (sheet-changed w st (cons (cadr change) (caddr change)))]
     [(cells) (rows-fitted (cells-typed w st i (cadr change)) i (cadr change))]
     [(copies) (cells-copied w st i (cadr change))]
     [(order-rows) (apply rows-ordered w st i (cdr change))]
