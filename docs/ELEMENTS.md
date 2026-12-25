@@ -190,4 +190,3 @@ The service `editor` (`rackmac-shell/text-pane.rkt`) is given a `pane` for one v
 - A description that is malformed is reported by Rally's log, without the part's name.
 - A part that writes a description's value as a prefab structure can put a file's path into a drag. Then the program it is dropped on reads that file, if the person drags it there.
 - A procedure that is a transparent structure is taken for Rally's own, and is not wrapped. The part language cannot make one; a part with `(full)` can.
-- A packaged app cannot load the libraries yet, since they are found by their files' paths, like the part language (#939).

@@ -16,7 +16,9 @@
          "../menus.rkt" "../workspace.rkt")
 (provide (contract-out
           ;; What stands for a file in a note that is in the folder. picture?: whether it shows.
-          [markdown-for-file (-> path? path? boolean? string?)]))
+          [markdown-for-file (-> path? path? boolean? string?)]
+          [path->target (-> path? path? string?)]          ; what a link to the first says in a note that is in the second, a folder
+          [in-parentheses (-> string? string?)]))          ; an address as it stands in a link
 
 (define here (in-kind 'markdown))
 (define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp))$")

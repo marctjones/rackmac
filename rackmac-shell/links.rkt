@@ -25,6 +25,7 @@
           ;; Where a target leads, for a document in this file, or in none yet. Nothing on any disk is looked at.
           [link-place (->* (string? (or/c #f path?)) ((or/c 'windows 'unix 'macosx))
                            (or/c (list/c 'web string?) (list/c 'heading string?) (list/c 'path path? (or/c #f string?)) (list/c 'refused string?)))]
+          [slug (-> string? string?)]                        ; a heading as a link names it
           [says-another-address? (-> string? string? boolean?)]))      ; the words that show, and the target
 
 (define-registry-kind text-links

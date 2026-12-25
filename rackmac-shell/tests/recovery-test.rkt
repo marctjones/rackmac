@@ -5,7 +5,7 @@
          (only-in "../../rally/rally/main.rkt" document-kept document-not-kept document-path document-save! offer-recovery! recoveries signal-peek)
          (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
          (only-in "../../rally/rally/test.rkt" click! find-all)
-         "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../recovery.rkt" "../settings.rkt" "../window.rkt")
+         "../../rackmac-kernel/main.rkt" "../files.rkt" "../parts.rkt" "../program.rkt" "../recovery.rkt" "../settings.rkt" "../window.rkt")
 
 (start-shell!)
 (define shell (open-shell!))
@@ -207,3 +207,10 @@
   (with-documents-on-trial (lambda (_view) (check-equal? (go-back! 'documents) '()))))
 (test-case "the copies from before a part's documents go when the person keeps the part"
   (with-documents-on-trial (lambda (_view) (keep-choice! 'documents))))
+
+(test-case "another run is started by Racket, or by the packaged application's own program"
+  (define-values (racket main) (apply values (program-and-arguments)))
+  (check-true (and (file-exists? racket) (file-exists? main)))
+  (define application (build-path test-temp-dir "Rackmac"))
+  (run-by! application)
+  (check-equal? (program-and-arguments) (list application)))
