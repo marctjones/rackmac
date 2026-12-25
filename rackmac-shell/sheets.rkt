@@ -26,6 +26,8 @@
   [change-workbook (-> workbook? string? change/c (or/c string? workbook?))]
   [empty-workbook (-> workbook?)]
   [sheet-grid-cell (-> grid-view? (or/c #f (cons/c index/c index/c)))]
+  ;; Calls (look! place name text) for each cell with something in it. place: the sheet's name and the cell's row and column, as the file counts them.
+  [sheets-look-through (-> (listof sheet?) procedure? void?)]
   [sheet-empty? (-> sheet? boolean?)]                         ; no cell has anything in it
   [sheet-drawings (-> sheet? (listof (or/c placed-chart? placed-picture?)))]        ; both, as one comes on them from the top
   [drawing-missing (-> (or/c placed-chart? placed-picture?) (or/c #f string?))]     ; why it is not shown, or #f
@@ -268,6 +270,18 @@
 ;; ---- a cell, and what is selected -------------------------------------------------------------------
 
 (define (sheet-place-name s r c) (string-append (column->letters (column-number s c)) (number->string (add1 (row-number s r)))))
+(define sheets-look-through
+  (kernels-own
+   (lambda (sheets look!)
+     (define several? (and (pair? sheets) (pair? (cdr sheets))))
+     (for ([s (in-list sheets)] #:unless (or (zero? (sheet-rows s)) (zero? (sheet-columns s))))
+       (for-cells s 0 0 (sub1 (sheet-rows s)) (sub1 (sheet-columns s))
+                  (lambda (r cell)
+                    (define c (cell-column cell))
+                    (define-values (text _color) (cell-shown s cell))
+                    (unless (string=? text "")
+                      (define name (sheet-place-name s r c))
+                      (look! (list (sheet-name s) (row-number s r) (column-number s c)) (if several? (string-append (sheet-name s) " " name) name) text))))))))
 (define (sheet-cell-content s r c) (cell-content s r c))
 (define (sheet-cell-wraps? s r c) (look-wrap? (look-at s r c (cell-at s r c))))
 (define (sheet-cell-decimals s r c)

@@ -2,7 +2,7 @@
 ;; What a person does to a table: the Table menu, and what the Edit menu has more for one. Every change is made by change-sheet or by commit!, as one step
 ;; of undo. What needs the table itself, such as its filter, the pane does while it has the keyboard (table.rkt).
 (require racket/list racket/string rackmac/documents rackmac/old-office rackmac/sheets rackmac/shell)
-(provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! open-xlsx!)
+(provide add-sheet-commands! add-workbook-commands! add-reading-commands! add-save-as-csv! add-search! open-xlsx!)
 
 ;; commit!: (ctx name change label) makes a change of the sheet of that name in the document. kinds?: whether a person can say what the texts of a column
 ;; are, as in a CSV file, where nothing else says it.
@@ -53,6 +53,14 @@
         [place (in-naturals)])
     (register! 'menu-item (string->symbol (format "~a-here" name)) (menu-item name 'context (+ 30 (quotient place 2)) place) #:scope here))
   (register! 'toolbar-item 'sheet-sort-up (toolbar-item 'sheet-sort-up 'arrow-sort 30 10) #:scope here))
+
+;; sheets-of: gives the sheets of a document's value, or #f while they are still to be read.
+(define (add-search! here name sheets-of)
+  (register! 'searched-places name
+             (lambda (record look!)
+               (define sheets (sheets-of (document-record-value record)))
+               (and sheets (sheets-look-through sheets look!) #t))
+             #:scope here #:doc "The cells of the tables."))
 
 ;; What changes nothing, so a table that can only be read has it too: the filter, and saving the rows that it shows.
 (define (add-reading-commands! here)

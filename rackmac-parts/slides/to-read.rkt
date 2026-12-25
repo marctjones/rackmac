@@ -17,6 +17,7 @@
                                    #:encode (lambda (bytes _file) bytes)))
     (register! 'derived name (derived (lambda (value) (read (kind-value-data value))) 0) #:scope here #:doc "The slides of the file.")
     (register! 'document-view name (lambda (p) (slides-in-pane p name #:to-read? #t)) #:scope here #:doc "Shows the file as slides.")
-    (add-show-commands! here))
+    (add-show-commands! here)
+    (add-search! here name name))
   ;; private keys have Keynote's ending too
   (register! 'text-instead 'apple-keynote 'text))

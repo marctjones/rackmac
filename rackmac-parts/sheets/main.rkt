@@ -15,6 +15,7 @@
   (register! 'document-view 'csv (lambda (p) (table-view p (lambda (document) (let ([s (csv-sheet-now (document-text document))]) (and s (list s)))) 'csv-sheet #:adds? #t)) #:scope (in-kind 'csv) #:doc "Shows a CSV file as a table.")
 
   (add-sheet-commands! (in-kind 'csv) change-csv! #:kinds? #t)
+  (add-search! (in-kind 'csv) 'csv (lambda (document) (let ([s (csv-sheet-now (document-text document))]) (and s (list s)))))
   (register! 'command 'csv-to-xlsx
              (make-command 'csv-to-xlsx csv-to-xlsx! #:title "Make a .&xlsx File" #:repeatable? #f
                            #:help "Opens a new .xlsx file with this table: numbers and dates as such, and codes such as 007 as they are written. The CSV file stays as it is.")
@@ -36,6 +37,7 @@
   (add-sheet-commands! (in-kind 'xlsx) change-xlsx!)
   (add-workbook-commands! (in-kind 'xlsx) change-xlsx!)
   (add-save-as-csv! (in-kind 'xlsx) (lambda (value) (workbook-sheets-now (kind-value-data value))))
+  (add-search! (in-kind 'xlsx) 'xlsx (lambda (value) (workbook-sheets-now (kind-value-data value))))
   (add-sheets-to-read!))
 
 ;; By the kinds that the person gave the columns, which the table that shows has.

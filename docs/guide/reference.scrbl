@@ -150,6 +150,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
              @elem{@tt{(wrap (command save))}, unless the entry is the part's own})
        (list @tt{derived} "a symbol" @tt{derived} @tt{(documents read)})
        (list @tt{document-view} "a symbol" @elem{a procedure from a @tt{document-pane} to a view: it shows the documents of a kind in place of the text editor} @tt{(documents read)})
+       (list @tt{searched-places} "a symbol" @elem{for a kind with a @tt{document-view}: a procedure of a document's record and @tt{look!}. It calls @tt{(look! place name text)} for each thing with words, such as a cell, where @tt{name} says where it is, and gives @tt{#f} when the file has not been read yet. Search Open Tabs asks it, and hands the place to @tt{document-pane-goes!}} @tt{(documents read)})
        (list @tt{text-decorations} "a symbol" "a procedure of a document's record that gives a list of decorations" @tt{(documents read)})
        (list @tt{selection-decorations} "a symbol" @elem{the same, also given what is selected in the view, or @tt{#f}, and asked again when that moves} @tt{(documents read)})
        (list @tt{prose} "the kind of document" @elem{a procedure of a document's record and two places, where a line starts and where one ends. It says what is to be known of ranges between them, each a list of two places and @tt{'other} for what is not prose, such as code, @tt{'gone} for what is not part of the words, such as deleted text, or a language, such as @tt{"en-GB"}; or it gives @tt{#f} when nothing in the document is prose. Spelling is checked in the rest, in the system's own language where none is named. A kind without one is not checked} @tt{(documents read)})
@@ -846,10 +847,11 @@ An earlier version of a document, as the service @tt{versions} lists it. @tt{tim
 @defthing[kept-version-type presentation-type?]{The type of a @racket[kept-version], for an argument.}
 @defproc[(time-in-words [seconds exact-integer?] [now exact-integer? (current-seconds)]) string?]{A time as the person reads it, such as "Yesterday, 14:05".}
 @defstruct*[document-pane ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
-                           [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]{
+                           [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)])]{
 What an entry of @tt{document-view} is given, for the window's thread. @tt{value} and @tt{derived} are signals of the document's value and of what was worked out from it.
 Tell @tt{chosen!} what is chosen, which Copy takes, or @racket[#f]. @tt{commands!} takes the commands that the view does itself while it has the keyboard, by name. @tt{attach!} is given each
-element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.}
+element that has the keyboard, once. @tt{run!} runs a command of the part's as the person's own act, and gives @racket['done], @racket['running], or in words why it failed.
+@tt{goes!} takes what the view does to go to a place that the kind's entry of @tt{searched-places} named. When one is waiting, it is called with it at once.}
 
 @example[#:libraries '(rackmac/shell rackmac/text)]|{
 (register! 'command 'tidy-lines

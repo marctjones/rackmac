@@ -301,8 +301,20 @@
                 (tabs (for/list ([s (in-list (signal-peek sheets))]) (tab (sheet-name s) (lambda () (row))))
                       #:selected shown #:on-change (lambda (i) (signal-set! asking #f) (signal-set! shown i)) #:name "Sheets")
                 (row))))
+  ;; place: as sheets-look-through names it
+  (define (go-to-place! place)
+    (define-values (name row column) (apply values place))
+    (define i (index-where showing (lambda (s) (string=? (sheet-name (signal-peek s)) name))))
+    (when i
+      (define s (signal-peek (list-ref showing i)))
+      (define r (for/first ([r (in-range (sheet-rows s))] #:when (= (row-number s r) row)) r))
+      (define c (for/first ([c (in-range (sheet-columns s))] #:when (= (column-number s c) column)) c))
+      (focus! (grid-now))      ; the table of another sheet takes the keyboard from it, once it is in the window
+      (cond [(and r c) (go-to! i r c)]
+            [else (signal-set! shown i) (call-soon (lambda () (signal-set! said "That cell does not show. It may be hidden, or left out by the filter.")))])))
   (while-attached! pane
     (lambda ()
+      ((document-pane-goes! p) go-to-place!)
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
                'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-filter-values ask-values! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))

@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; Slides in a pane: small ones down the left, the chosen one large, and its notes below it. Words are typed where they stand on the slide. Find opens a bar above.
 (require racket/list racket/string rackmac/documents rackmac/elements rackmac/shell rackmac/slides "writer.rkt")
-(provide slides-in-pane add-show-commands! look-commands)
+(provide slides-in-pane add-show-commands! add-search! look-commands)
 
 ;; name: under which the slides are in what was computed from the document; a string says why there are none. to-read?: nothing of them can be changed.
 (define (slides-in-pane p name #:to-read? [to-read? #f])
@@ -18,6 +18,17 @@
     (register! 'key-binding (key-chord chord) (invocation-template name '()) #:scope here))
   (add! 'start-slide-show "Start S&lide Show" "Shows the slides full screen from the first, with the notes on a second display where there is one." 'first 10 "Mod+Shift+Enter")
   (add! 'start-slide-show-here "Start Slide Show from &This Slide" "Shows the slides full screen from the one that shows now." 'here 20 "Mod+Enter"))
+
+;; name: that of the kind. computed: under which its slides are among what was worked out.
+(define (add-search! here name computed)
+  (register! 'searched-places name
+             (lambda (record look!)
+               (define v (hash-ref (document-record-derived record) computed #f))
+               (and (shown-slides? v)
+                    (for ([i (in-range (shown-slides-count v))])
+                      (look! (cons (shown-slide-name v i) i) (format "Slide ~a" (add1 i)) (string-append (shown-slide-text v i) "\n" (shown-slide-notes v i))))
+                    #t))
+             #:scope here #:doc "The words and the notes of the slides."))
 
 ;; view -> what starts a slide show of what it shows, from the slide it is at or from the first. Only the window's thread uses it.
 (define starters (hash))
@@ -282,6 +293,11 @@
          (hash-set its name
                    (cond [(memq name add-commands) (adds name)] [(memq name thing-commands) (on-thing name)] [else (on-words name)]))))
       (tell! (signal-peek at))
+      ;; place: the slide's name in the file, where it has one, and its number when it was found
+      ((document-pane-goes! p)
+       (lambda (place)
+         (go! (or (and (not (string=? (car place) "")) (index-of-name (now) (car place))) (cdr place)))
+         (focus! large)))
       (define name (document-pane-view p))
       (set! starters (hash-set starters name start))
       (define stops (list (signal-observe! at (lambda (i) (unless (= i (slide-view-index large)) (tell! i)))) (signal-observe! read read-again!)))

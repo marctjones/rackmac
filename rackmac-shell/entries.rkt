@@ -53,7 +53,7 @@
      [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
-     [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]
+     [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)] [goes! (-> (-> any/c any) any)])]
   [struct place
     ([view exact-positive-integer?] [path string?] [ranges (non-empty-listof (cons/c exact-nonnegative-integer? exact-nonnegative-integer?))]
      [main exact-nonnegative-integer?] [scroll any/c])]
@@ -204,7 +204,8 @@
 ;; element that has the keyboard, once, for the keys and the menu there. Copy, cut and paste can be among the commands too, and paste is given
 ;; the clipboard's text, or with 'paste-forms, which gives the forms that are wanted, best first, the form that there is and what is in it. run!: runs a command that the same part registered as the person's own act, such as a change that was typed in a cell, with
 ;; what is chosen there; gives 'done, 'running when it takes longer, what became of it, or in words why it failed, which the person is told too.
-(struct document-pane (view value derived chosen! commands! attach! run!))
+;; goes!: takes what the view does to go to a place of the document, which is one that the kind's entry of `searched-places` named.
+(struct document-pane (view value derived chosen! commands! attach! run! goes!))
 
 ;; ---- what is computed from a document -----------------------------------------------------------------
 
