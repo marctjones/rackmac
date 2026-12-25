@@ -1203,6 +1203,22 @@ step
 (step-datum? '(run))
 ]}
 
+@defproc[(call-invocation [i invocation?]) (listof invocation?)]{
+Runs it inside the command that is running, so that a recording that is played is one step of undo. Its arguments are found
+as they are for a run of its own; one that is missing is an error, since nobody can be asked then. The result is what the
+command returned, to be returned by the one that is running.
+
+@examples[#:eval ev
+(define-command (shout-as-one)
+  #:title "Shout as One" #:help "Shouts and shouts."
+  (append (call-invocation (step->invocation '(run shout "! ") ctx))
+          (call-invocation (step->invocation '(run shout "? ") (context-refresh ctx)))))
+(run-command 'shout-as-one (here))
+(words)
+(call-service 'history 'undo note)
+(words)
+]}
+
 @; ===================================================================================================
 @section[#:tag "hooks"]{Hooks}
 
@@ -1387,13 +1403,17 @@ its own, from a snapshot of the workspace.
 @defproc[(run-command [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                       [#:key key (or/c #f key-chord?) #f])
          (or/c 'done cancelled? 'not-applicable 'stopped 'asking)]
+@defproc[(run-command-evt [name symbol?] [ctx context?] [#:arguments arguments list? '()]
+                          [#:key key (or/c #f key-chord?) #f])
+         evt?]
 @defproc[(invoke [name symbol?] [ctx context?] [#:arguments arguments list? '()]
                  [#:key key (or/c #f key-chord?) #f])
          void?]
 )]{
 Runs a command and waits until it and those it asked for next have ended, or only queues it. What a command that
 raises, or is stopped, did to documents is taken back. @racket[run-command] raises what the command
-raised, and gives @racket['asking] without waiting when the person is asked for an argument; it cannot be used inside a command, which calls the other command's procedure or returns an
+raised, and gives @racket['asking] without waiting when the person is asked for an argument. @racket[run-command-evt] starts
+it and gives an event that is ready once with the same answer, for a thread that hears other things meanwhile. Neither can be used inside a command, which calls the other command's procedure or returns an
 invocation.
 
 @examples[#:eval ev
@@ -1565,7 +1585,8 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 
 @deftogether[(
 @defstruct*[part-manifest ([id symbol?] [provides (listof list?)] [needs (listof request?)]
-                           [compartment (or/c 'language 'place 'process)] [main string?])
+                           [compartment (or/c 'language 'place 'process)] [main string?]
+                           [copy-of (or/c #f string?)])
             #:omit-constructor]
 @defproc[(exn:fail:rackmac:part? [v any/c]) boolean?]
 @defproc[(exn:fail:rackmac:part-field [e exn:fail:rackmac:part?]) symbol?]
@@ -1573,9 +1594,13 @@ Ends a part: its threads stop and its memory is given back. It can also be ended
 What a manifest says. What it asks for is not granted by being asked. Only the @racket['language] compartment is built, so a part that asks for another is not loaded. What is
 wrong in a manifest is an exception that names the field.
 
+@racket[part-manifest-copy-of] is for the person's copy of a shipped part, whose id it has: the hash of the content it was copied from. Such a part asks, besides what it
+needs, to take that part's place.
+
 @examples[#:eval ev
 (part-manifest-compartment (part-declaration adder))
 (part-manifest-needs (part-declaration adder))
+(part-manifest-copy-of (part-declaration adder))
 ]}
 
 @deftogether[(
@@ -1635,7 +1660,7 @@ loaded, whoever asks.
 @defproc[(approvals-now) (listof approval?)]
 @defproc[(withdraw-approval! [a approval?]) void?]
 @defproc[(load-part-again! [path path-string?] [#:from from (or/c 'person 'installed)] [#:approval approval approval?]) part?]
-@defproc[(turn-off-part! [id symbol?]) void?]
+@defproc[(turn-off-part! [id symbol?]) list?]
 @defproc[(turn-on-part! [id symbol?]) void?]
 @defproc[(part-off? [id symbol?]) boolean?]
 )]{
@@ -1645,7 +1670,9 @@ for other content of that part, and an answer takes the place of earlier ones fo
 
 @racket[load-part-again!] loads a part as its files are now and then ends the copy that was loaded; when it does not load, that
 copy goes on. @racket[turn-off-part!] ends a part that the person does not want now and keeps it from being loaded at the next
-start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again.
+start, with its approval as it was; @racket[turn-on-part!] only allows it to be loaded again. When the part is the person's copy of a
+shipped one, the shipped one is loaded first and takes back what the copy provided; the result lists the changes made while the copy was
+on trial that no longer fit.
 
 @examples[#:eval ev
 (define q (part-question asking))
@@ -1727,6 +1754,13 @@ and gets the value back. One whose part has ended, or has no grant for views any
 @examples[#:eval ev
 (handed-over? (hand-over add1 (lambda (p) #f)))
 (handed-over-ended? add1)
+]}
+
+@defproc[(names-for-parts) (hash/c symbol? (listof symbol?))]{
+The names that a part can write and that are not Racket's, by the library that has them. Those of the language itself stand under @racket['rackmac/part].
+
+@examples[#:eval ev
+(memq 'register! (hash-ref (names-for-parts) 'rackmac/part))
 ]}
 
 @defproc[(call-window [thunk (-> any)]) any]{

@@ -1,5 +1,5 @@
 #lang racket/base
-;; Changing an Excel file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
+;; Changing a .xlsx file in its table, as a person does it: typing, rows, sorting, Undo and Save, with formulas and a chart that follow. The app runs without
 ;; a window on the screen, and the workbooks are made up here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? grid-view-active-cell grid-view-cell-rect grid-view-column-width grid-view-draft grid-view-select! focus! signal-peek)

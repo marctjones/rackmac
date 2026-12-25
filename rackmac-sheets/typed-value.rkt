@@ -17,7 +17,7 @@
   (define negative? (regexp-match? #px"^[-(]" t))
   (cond
     [(string=? s "") (values #f #f #f)]
-    [(> (string-length s) most-characters) (raise-user-error (string-append "A cell of an Excel file holds " (number->string most-characters) " characters at most."))]
+    [(> (string-length s) most-characters) (raise-user-error (string-append "A cell of a .xlsx file holds " (number->string most-characters) " characters at most."))]
     [(text-format? format) (text)]
     [(char=? (string-ref s 0) #\') (values (string->immutable-string (substring s 1)) #f #f)]
     [(and (char=? (string-ref s 0) #\=) (> (string-length t) 1))

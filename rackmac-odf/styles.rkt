@@ -7,6 +7,7 @@
   [styles? (-> any/c boolean?)]
   ;; Two sets of a file: of what is in its content, and of what is in its styles.xml, such as master pages. Each has names of its own beside the common ones.
   [read-styles (-> office-file? (or/c #f x?) (or/c #f x?) (values styles? styles?))]      ; of content.xml: its automatic styles and its fonts
+  [styles-in (-> (or/c #f x?) (or/c #f x?) (or/c #f x?) (values styles? styles?))]       ; the same, of the outermost element of styles.xml
   [styles-with (-> styles? x? boolean? styles?)]             ; with one more style, automatic or common
   [styles-root (-> styles? (or/c #f x?))]                    ; of styles.xml
   [style-look (-> styles? string? (or/c #f string?) hash?)]  ; family and name; #f for the default of the family
@@ -26,8 +27,8 @@
 ;; named: (cons element's-name name) -> the element, and for a style (cons family name). defaults: family -> its element. fonts: name -> family.
 (struct styles (root named defaults fonts looks))
 
-(define (read-styles f automatic font-faces)
-  (define root (office-tree f "styles.xml"))
+(define (read-styles f automatic font-faces) (styles-in (office-tree f "styles.xml") automatic font-faces))
+(define (styles-in root automatic font-faces)
   (define common (element root 'office:styles))
   (define fonts
     (for*/fold ([all (hash)]) ([faces (in-list (list (element root 'office:font-face-decls) font-faces))] #:when faces [e (in-list (x-elements faces))])

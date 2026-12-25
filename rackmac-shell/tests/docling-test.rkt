@@ -145,3 +145,34 @@
     (check-exn #rx"cannot be changed here" (lambda () (run! view 'edit-text (list (list at at "x"))))))
   (check-equal? (text-in view) all)
   (close-all!))
+
+;; A cell with two paragraphs in it can only be read, and is what it was when the table round it changes.
+(define two-in-a-cell #<<JSON
+{"schema_name": "DoclingDocument", "version": "1.10.0", "name": "t",
+ "furniture": {"self_ref": "#/furniture", "children": [], "content_layer": "furniture", "name": "_root_", "label": "unspecified"},
+ "body": {"self_ref": "#/body", "children": [{"$ref": "#/tables/0"}], "content_layer": "body", "name": "_root_", "label": "unspecified"},
+ "groups": [{"self_ref": "#/groups/0", "parent": {"$ref": "#/tables/0"}, "children": [{"$ref": "#/texts/0"}, {"$ref": "#/texts/1"}], "content_layer": "body", "name": "cell", "label": "unspecified"}],
+ "texts": [{"self_ref": "#/texts/0", "parent": {"$ref": "#/groups/0"}, "children": [], "content_layer": "body", "label": "text", "prov": [], "orig": "one", "text": "one"},
+           {"self_ref": "#/texts/1", "parent": {"$ref": "#/groups/0"}, "children": [], "content_layer": "body", "label": "text", "prov": [], "orig": "two", "text": "two"}],
+ "pictures": [],
+ "tables": [{"self_ref": "#/tables/0", "parent": {"$ref": "#/body"}, "children": [{"$ref": "#/groups/0"}], "content_layer": "body", "label": "table", "prov": [], "captions": [], "references": [], "footnotes": [],
+   "data": {"table_cells": [
+     {"row_span": 1, "col_span": 1, "start_row_offset_idx": 0, "end_row_offset_idx": 1, "start_col_offset_idx": 0, "end_col_offset_idx": 1, "text": "plain", "column_header": false, "row_header": false, "row_section": false},
+     {"row_span": 1, "col_span": 1, "start_row_offset_idx": 0, "end_row_offset_idx": 1, "start_col_offset_idx": 1, "end_col_offset_idx": 2, "text": "one two", "column_header": false, "row_header": false, "row_section": false, "ref": {"$ref": "#/groups/0"}}],
+    "num_rows": 1, "num_cols": 2}}],
+ "key_value_items": [], "form_items": [], "pages": {}}
+JSON
+  )
+(test-case "a row and a column beside a cell that can only be read"
+  (define view (opened "rich.json" two-in-a-cell))
+  (define (cells bytes) (jref (jref (first (jref (jdoc-value (bytes->jdoc bytes)) "tables")) "data") "table_cells"))
+  (command-on! view "plain" 'wordprocessor-row-below)
+  (check-equal? (length (cells (saved view "rich.json"))) 4)
+  (command-on! view "plain" 'wordprocessor-column-right)
+  (define its (cells (saved view "rich.json")))
+  (check-equal? (length its) 6)
+  (check-equal? (for/list ([c (in-list its)] #:when (jref c "ref")) (list (jstring (jref c "text")) (jinteger (jref c "start_col_offset_idx")))) '(("one two" 2)))
+  (command-on! view "plain" 'wordprocessor-delete-row)
+  (check-equal? (length (cells (saved view "rich.json"))) 3)
+  (check-false (text-with (file->bytes (file "rich.json")) "two") "what only that cell had goes with it")
+  (close-all!))

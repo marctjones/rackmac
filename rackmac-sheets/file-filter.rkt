@@ -1,5 +1,5 @@
 #lang racket/base
-;; The filter that an Excel file has for a sheet or an Excel table: which values of a column show. It is kept in the file, and the rows that do not pass are
+;; The filter that a .xlsx file has for a sheet or an Excel table: which values of a column show. It is kept in the file, and the rows that do not pass are
 ;; hidden there, so every program shows the same ones. (The filter by conditions is Rackmac's own, and only of the view: actions.rkt.)
 (require racket/contract/base racket/list racket/string "formula.rkt" "number-format.rkt" "scan.rkt" "sheet.rkt" (only-in "sheet-xml.rkt" attribute-of escaped unescaped))
 (define index/c exact-nonnegative-integer?)

@@ -4,7 +4,7 @@
 ;; anywhere: a door changes shared state only by one compare-and-set, and holds no lock.
 ;;
 ;; A context's scope chain, workspace and registry are not here: they reach every document.
-(require racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
+(require (for-syntax racket/base) racket/list "ambient.rkt" "cell.rkt" "command.rkt" "context.rkt" "document-services.rkt" "errors.rkt" "grant.rkt" "invoker.rkt" "key-chord.rkt" "kinds.rkt"
          "loop.rkt" "part-kind.rkt" "person-settings.rkt" "presentation-type.rkt" "presented.rkt" "provide.rkt" "register.rkt" "registry.rkt" "resolve.rkt" "scope.rkt" "service.rkt" "settings.rkt" "text.rkt" "value.rkt")
 (provide (rename-out [part-register! register!] [part-context-setting context-setting] [string->key-chord key-chord]
                      [make-part-kind make-document-kind])
@@ -18,8 +18,15 @@
          text-type string-type number-type boolean-type symbol-type value-type document-handle-type
          invocation-template make-setting-spec kind-value? kind-value-data kind-change)
 
-(define (part-register! kind key value #:scope [scope everywhere] #:doc [doc #f])
-  (void (register!* kind key value #:scope scope #:doc doc)))
+;; Where it is written goes with the entry; not when it is given to another procedure, as in (for-each register! ...).
+(define-syntax (part-register! stx)
+  (syntax-case stx ()
+    [(_ argument ...) #`(register-at #,(site-of stx) argument ...)]
+    [_ (identifier? stx) #'register-somewhere]))
+(define (register-at site kind key value #:scope [scope everywhere] #:doc [doc #f])
+  (void (register!* kind key value #:scope scope #:doc doc #:site site)))
+(define register-somewhere
+  (let ([register! (lambda (kind key value #:scope [scope everywhere] #:doc [doc #f]) (register-at #f kind key value #:scope scope #:doc doc))]) register!))
 
 ;; (provide-service! 'picker search), or by operation: (provide-service! 'documents #:read read #:commit commit).
 (define provide-service!

@@ -158,7 +158,7 @@
 (define (with-tokens p old new)
   (define hunks (hunks-between old new))
   (when (and (pair? hunks) (let tracked? ([ks (para-kids p)]) (for/or ([k (in-list ks)]) (or (rev? k) (and (wrap? k) (tracked? (wrap-kids k)))))))
-    (cannot "There are tracked changes in this line. It can only be changed in Word."))
+    (cannot "There are tracked changes in this line. It cannot be changed here."))
   ;; from the last to the first, so that the places before stay right
   (struct-copy para p [kids (for/fold ([kids (para-kids p)]) ([h (in-list hunks)]) (apply with-hunk kids h))]))
 ;; (list from to put-in) each, the last one first: the place in the paragraph that goes, and what comes there.
@@ -223,7 +223,7 @@
       ;; there is always one left for what is new to stand beside
       (define-values (from to) (if (and (pair? old) (= (length old) (+ start end))) (if (positive? start) (values (sub1 start) end) (values start (sub1 end))) (values start end)))
       (define-values (was is) (values (drop-right (drop old from) to) (drop-right (drop new from) to)))
-      (for ([l (in-list was)]) (unless (story-line-id l) (cannot "This line can only be changed in Word.")))
+      (for ([l (in-list was)]) (unless (story-line-id l) (cannot "This line has something in it that cannot be changed here, such as a text box.")))
       (cond
         [(null? old) (if (equal? new '(())) (values changes gone added) (values changes gone (cons (cons #f new) added)))]
         [else
@@ -522,7 +522,7 @@
     (lambda ()
       (define-values (d name) (with-story-there d0 section kind type))
       (define line (let ([lines (lines-in d (blocks-of d name))]) (and (pair? lines) (first lines))))
-      (unless (and line (story-line-id line)) (cannot "The first line here can only be changed in Word."))
+      (unless (and line (story-line-id line)) (cannot "The first line has something in it that cannot be changed here, such as a text box."))
       (define folder (cadr (regexp-match #rx"^(.*/|)[^/]*$" (docx-main d))))
       (define media (for*/first ([n (in-naturals 1)] [m (in-value (format "~amedia/image~a.~a" folder n end))] #:unless (package-ref (docx-pkg d) m)) m))
       (define-values (pk relation) (package-with-new-part (docx-pkg d) name media bytes (relationship-of 'image) type-of-it))

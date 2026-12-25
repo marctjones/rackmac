@@ -50,6 +50,7 @@
   [struct invocation ([command symbol?] [arguments list?] [context context?] [key (or/c #f key-chord?)] [by owner?]) #:omit-constructor]
   [make-invocation (->* (symbol? context?) (#:arguments list? #:key (or/c #f key-chord?)) invocation?)]
   [struct invocation-template ([command symbol?] [arguments list?])]
+  [call-invocation (-> invocation? (listof invocation?))]
   [step-datum? (-> any/c boolean?)]
   [invocation->step (-> invocation? step-datum?)]
   [step->invocation (-> step-datum? context? invocation?)]))

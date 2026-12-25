@@ -1,5 +1,5 @@
 #lang racket/base
-;; What an editor does to the text of a Docling document, for the tests: letters with what is said of each. It does as rackmac-parts/word/typing.rkt does.
+;; What an editor does to the text of a Docling document, for the tests: letters with what is said of each. It does as rackmac-parts/wordprocessor/typing.rkt does.
 (require racket/list "../main.rkt")
 (provide open-text as-text place type erase mark-up say line-end line-start)
 
@@ -19,7 +19,7 @@
 (define (line-end text at) (+ at (index-where (list-tail text at) line?)))
 (define (line-start text at) (let loop ([i at]) (if (or (= i 0) (line? (list-ref text (sub1 i)))) i (loop (sub1 i)))))
 
-(define own '(word-paragraph word-break word-object word-field ends column-span row-span fill column-widths word-table word-columns word-row))
+(define own '(docling-cell word-paragraph word-break word-object word-field ends column-span row-span fill column-widths word-table word-columns word-row))
 (define letters '(bold italic underline strike word-font word-position link))
 (define (type text at words)
   (define end (line-end text at))

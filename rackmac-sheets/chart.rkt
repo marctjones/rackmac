@@ -1,5 +1,5 @@
 #lang racket/base
-;; The charts in Excel files, slides and .docx documents (DrawingML, ECMA-376 part 1, chapter 21.2): one part of the package each, the same in all three.
+;; The charts in .xlsx files, slides and .docx documents (DrawingML, ECMA-376 part 1, chapter 21.2): one part of the package each, the same in all three.
 ;; Read are bars and columns, lines, pies and scattered points, with the values that the program kept beside them (docs/CHARTS.md). No formula is worked out,
 ;; and nothing outside the file is opened. rackmac-shell/chart-paint.rkt draws a chart.
 (require racket/contract/base racket/list racket/string

@@ -1,5 +1,5 @@
 #lang racket/base
-;; What an Excel file allows in a cell (data validation): a list of values, or numbers, dates and texts of some size. Here are its rules as the file has them, and
+;; What a .xlsx file allows in a cell (data validation): a list of values, or numbers, dates and texts of some size. Here are its rules as the file has them, and
 ;; whether a value keeps one. What a rule's formulas come to, the workbook works out (workbook.rkt).
 (require racket/contract/base racket/list racket/string "formula.rkt" "scan.rkt" "sheet-xml.rkt" (only-in "values.rkt" zone?))
 (define index/c exact-nonnegative-integer?)

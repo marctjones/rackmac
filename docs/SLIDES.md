@@ -1,4 +1,4 @@
-# PowerPoint files: how they are shown, and in which steps
+# .pptx files: how they are shown, and in which steps
 
 _Written by Claude on 2026-12-24, on Rally 0.11. What is decided is in [FORMATS.md](FORMATS.md): a reader first, very good and not perfect. The choices below are Claude's; Marc can overrule any of them.
 The last section says what is done and what nobody has tried._
@@ -26,7 +26,7 @@ A `.pptx`, `.ppsx` or `.potx` file, or one of these with macros, opens as slides
   Fill Color, Line Color and Line Width are about the chosen shape, line, picture or cell.
 - **A line above the slide says what it does not show**, such as a film, and that a slide is hidden.
 
-PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFICE.md](OLD-OFFICE.md)).
+.ppt files, from before 2007, are shown in the same way, to read only ([OLD-OFFICE.md](OLD-OFFICE.md)).
 
 ## 2. The choices
 

@@ -269,6 +269,41 @@ These can be replaced: @tt{picker}, @tt{asker}, @tt{keys}, @tt{menus}, @tt{toolb
 @tt{editor}, @tt{status}, @tt{files}, @tt{session}, @tt{settings}, @tt{documents} and @tt{history}. What each is given and has to answer is in
 @tt{docs/SERVICES.md}. The best start is Rackmac's own part for it, in @tt{rackmac-parts}.
 
+@subsection[#:tag "recorded"]{A command from a recording}
+
+You can have the first version of a command written for you.
+
+@itemlist[#:style 'ordered
+ @item{Choose @menu{Tools > Record Actions}, and do once what the command is to do. Use the keys to move, since the mouse is not recorded.}
+ @item{Choose @menu{Tools > Stop Recording}, and try it with @menu{Tools > Play Recording}.}
+ @item{Choose @menu{Tools > Save Recording as a Command…} and give it a name. The part opens, with a line for each step:}]
+
+@verbatim|{
+(define (run context document)
+  (define (do command . values) (apply run-named-command command context values))
+  (do 'move-caret 'row-start)
+  (do 'type-at-caret "- ")
+  (do 'move-caret 'down)
+  (void))
+}|
+
+Change what you like, and choose @menu{Tools > Load This Part}. A line that is commented out gives it a key, and another a button in the toolbar. Any part can use
+@tt{type-at-caret}, @tt{move-caret} and @tt{delete-at-caret} when its manifest asks for them, as the saved one does.
+
+@subsection[#:tag "copy"]{Changing one of Rackmac's own parts}
+
+To change something small in a part of Rackmac's own, change a copy of it. This works for every part that Rackmac is made of, also for those that
+only add commands.
+
+@itemlist[#:style 'ordered
+ @item{Choose @menu{Tools > Customize a Copy…} and pick the part. Its files are copied to your parts folder, and the main one opens. Nothing has changed yet.}
+ @item{Change it, and choose @menu{Tools > Load This Part}. The question says that your copy takes the place of Rackmac's own part.}
+ @item{Your copy is used from then on, also after the next start.}
+ @item{To have Rackmac's own back, turn your copy off in the Parts window.}]
+
+If your copy cannot be loaded, Rackmac's own goes on. If it fails too often, Rackmac's own takes over. The line @tt{(copy-of "…")} in @tt{part.rktd} says which version of
+Rackmac's part yours was made from: leave it as it is. When a new Rackmac brings another version of that part, the Parts window says so. Yours is still used, without what is new.
+
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "showing"]{Two ways to show something}
 
@@ -289,6 +324,13 @@ Begin with data. Go over to elements when there is something you cannot describe
 @tt{docs/ELEMENTS.md}.
 
 Either kind can be shown in a panel of the part's own (@secref{window}), or where the part takes the place of something, such as the picker.
+
+@; ------------------------------------------------------------------------------------------------
+@section[#:tag "who"]{What does this do?}
+
+Choose @menu{Tools > What Does This Do?} and type a command, a key, a setting, a part, or a name you saw in a program. The window that opens says what it does, which part
+made it, and which others change it, stand in for it or give it a key. @menu{Show Source} opens the file at the line where that is written, also in Rackmac's own parts, which
+are good examples. For a part it lists all that the part adds; @menu{What It Adds} in the Parts window shows the same.
 
 @; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}

@@ -46,7 +46,9 @@ Each paragraph and each cell is a line, with the property names of a .docx docum
 
 ## 4. Saving
 
-The old text is read again from the file's bytes, and only the items whose lines differ are written. `text` and `orig` change together where they were the same; where `orig` differs, it is what stood on the page, and stays. What is typed
+The old text is read again from the file's bytes, and only the items whose lines differ are written. Only `text` changes: `orig` is the text
+as Docling found it in the source, and `charspan` counts the letters of `orig`, so both stay as they are. (Docling's own export to DocLang takes the words of a paragraph that runs over two pages from `orig`, so it does not show what was
+changed there; its Markdown and HTML do.) What is typed
 between two items goes after the one before it in the tree; in the middle of a list that is no item, it parts the list in two. At the end the new document is read, and unless it has the very words on the screen, nothing is saved
 and a message says so. The schema version of a file is never changed, or an older Docling could not read it any more.
 

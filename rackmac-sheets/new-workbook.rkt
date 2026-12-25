@@ -1,5 +1,5 @@
 #lang racket/base
-;; A new Excel file (.xlsx) from sheets, wherever they were read. Rows and columns are written where their file had them, the hidden ones too.
+;; A new .xlsx file from sheets, wherever they were read. Rows and columns are written where their file had them, the hidden ones too.
 (require racket/contract/base racket/list racket/math racket/string file/zip "formula.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt"
          "sheet.rkt" (only-in "typed-value.rkt" as-in-files))
 (provide
@@ -24,7 +24,7 @@
   (define sheets (for/list ([s (in-list shown)]) (or (sheet-whole s) s)))
   (for ([s (in-list sheets)])
     (when (or (> (sheet-rows s) most-rows) (> (sheet-columns s) most-columns))
-      (raise-user-error (format "An Excel sheet has ~a rows and ~a columns at most, and this table has more." most-rows most-columns))))
+      (raise-user-error (format "A sheet of a .xlsx file has ~a rows and ~a columns at most, and this table has more." most-rows most-columns))))
   (define names (sheet-names (map sheet-name sheets)))
   (define renamed (for/list ([s (in-list sheets)] [now (in-list names)] #:unless (string=? (sheet-name s) now)) (cons (sheet-name s) now)))
   (define known (for/hash ([s (in-list sheets)]) (values (string-foldcase (sheet-name s)) #t)))
@@ -141,7 +141,7 @@
                   (and (positive? lost-formulas) (if (= lost-formulas 1)
                            "1 formula is there as its value, since it uses a name or something else that cannot be taken along."
                            (format "~a formulas are there as their values, since they use names or other things that cannot be taken along." lost-formulas)))
-                  (and (positive? cut-texts) (format "~a cut off, as a cell of an Excel file holds ~a characters." (string-append (counted cut-texts "long text") (if (= cut-texts 1) " is" " are")) most-letters)))))
+                  (and (positive? cut-texts) (format "~a cut off, as a cell of a .xlsx file holds ~a characters." (string-append (counted cut-texts "long text") (if (= cut-texts 1) " is" " are")) most-letters)))))
   (values file (string-join (append missing (remove-duplicates (append* (map sheet-notes shown)))) " ")))
 
 (define known-words '(? TRUE FALSE |#NULL!| |#DIV/0!| |#VALUE!| |#REF!| |#NAME?| |#NUM!| |#N/A|))

@@ -3,7 +3,7 @@
 ;; requires Rally. What a part adds to the window with is here too: a kind of entry that a part declared would go with that part.
 (require racket/contract/base (only-in racket/treelist list->treelist) (only-in "../rackmac-elements/kinds.rkt" view?)
          (only-in "../rackmac-kernel/command.rkt" context?) "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type presentation-type?)
-         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value))
+         (only-in "../rackmac-kernel/value.rkt" document-record-derived document-record-kind document-record-value) "time-words.rkt")
 
 (define standard-command/c (or/c 'cut 'copy 'paste 'select-all))
 ;; What a menu item shows: a command by name, the documents' own entries, every panel, or editing commands that Rally has.
@@ -23,6 +23,7 @@
 (define columns/c (listof (list/c string? (or/c #f (>/c 0)))))
 
 (provide
+ time-in-words
  document-record-kind document-record-value document-record-derived
  (contract-out
   [struct candidate ([key exact-nonnegative-integer?] [title string?] [detail (or/c #f string?)] [help (or/c #f string?)])]
@@ -43,7 +44,7 @@
   [struct pane
     ([view any/c] [text any/c] [selection any/c] [decorations any/c] [font any/c] [wrap? any/c] [line-spacing any/c] [read-only? any/c]
      [scroll (-> any/c)] [edit! (-> list? any)] [replace! (-> list? any)] [selected! (-> any/c any)] [scrolled! (-> any/c any)]
-     [zoom! (-> real? any)] [attach! (-> any/c any)])]
+     [zoom! (-> real? any)] [attach! (-> any/c any)] [key-did! (-> symbol? boolean? any)])]
   [struct document-pane
     ([view any/c] [value any/c] [derived any/c] [chosen! (-> any/c any)] [commands! (-> (hash/c symbol? procedure? #:immutable #t) any)]
      [attach! (-> any/c any)] [run! (->* (symbol?) () #:rest list? any)])]
@@ -52,6 +53,8 @@
      [main exact-nonnegative-integer?] [scroll any/c])]
   [struct margin-note ([title string?] [words string?] [position exact-nonnegative-integer?] [name (or/c #f string?)])]
   [margin-note-type presentation-type?]
+  [struct kept-version ([id exact-positive-integer?] [time exact-integer?] [size exact-nonnegative-integer?] [name (or/c #f string?)] [original? boolean?])]
+  [kept-version-type presentation-type?]
   [struct outline-entry ([level exact-positive-integer?] [title string?] [position exact-nonnegative-integer?])]
   [struct document-link ([from exact-nonnegative-integer?] [to exact-nonnegative-integer?] [target string?] [words string?])]
   [struct (command-link document-link)
@@ -173,8 +176,9 @@
 ;; decorations, a list; font; wrap?; line-spacing; read-only?, for a document that can only be shown. scroll: gives the place kept, or #f.
 ;; edit!: what was typed, as (list from to new) each. replace!: the same, as one step of undo of its own. selected!: a selection.
 ;; scrolled!: a place. zoom!: a factor. attach!: is given the element that has the text, once, for the keys and the menu there.
+;; key-did!: a key moved the caret or deleted something, by the name of the text command, and whether it selected; for a recording.
 ;; Opaque, so that what is in it goes to the part as it is.
-(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach!))
+(struct pane (view text selection decorations font wrap? line-spacing read-only? scroll edit! replace! selected! scrolled! zoom! attach! key-did!))
 
 ;; What a part's own view of a document is given (document-pane.rkt), all of it for the window's thread. view: its name. value and derived: signals
 ;; of the document's value and of what was computed from it, a hash by name. chosen!: is told what is selected, a value whose text Copy
@@ -220,6 +224,20 @@
 (define-presentation-type margin-note
   #:contract margin-note? #:noun "comment" #:default 'go-to-note #:examples (list (margin-note "A. Doe" "Is this realistic?" 0 #f))
   #:doc "A comment or a footnote of the document in front.")
+
+;; An earlier version of the document in front, as the service `versions` lists it (version-commands.rkt). id: what the service knows it by. time: when it was saved,
+;; in seconds. name: what the person called it. original?: what the file was before Rackmac first wrote it.
+(struct kept-version (id time size name original?)
+  #:transparent
+  #:methods gen:presentable
+  [(define (present-title v) (time-in-words (kept-version-time v)))
+   (define (present-text v) (string-append (present-title v) (if (string=? (called v) "") "" (string-append ": " (called v)))))
+   (define (present-key v) (kept-version-id v))
+   (define (present-cells v) (list (present-title v) (called v)))])
+(define (called v) (or (kept-version-name v) (if (kept-version-original? v) "Before Rackmac changed it" "")))
+(define-presentation-type kept-version
+  #:contract kept-version? #:noun "version" #:default 'open-version #:examples (list (kept-version 1 1790000000 12 "Sent to the client" #f))
+  #:doc "An earlier version of the document in front.")
 
 ;; A row that is not simply the value it stands for: what the services `outline` and `folders` answer with, and what the value of any
 ;; panel may have among its parts. cells: its words, the title first. value: what commands are given for it, or #f for the row itself.

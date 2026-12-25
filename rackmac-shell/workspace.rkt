@@ -9,9 +9,9 @@
 ;;
 ;; A command, which runs on the kernel's loop, changes the window with arrange!; everything else here runs on Rally's interface
 ;; thread. That thread waits for the loop to answer: an edit is made, or refused, before the key that made it is done. The loop
-;; never waits for the interface thread.
-(require racket/contract/base racket/list racket/treelist
-         (only-in "../rally/rally/main.rkt" request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
+;; waits for the interface thread in one case only, a recording that is played (ask-window!), and the window then answers while it waits.
+(require racket/async-channel racket/contract/base racket/list racket/treelist
+         (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
          (only-in "../rally/rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
@@ -23,6 +23,7 @@
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [run-from-window! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
+  [ask-window! (-> (-> any/c) any)]          ; for a command: what thunk gives on the interface thread
   [focus-commands (-> (hash/c symbol? procedure? #:immutable #t) void?)]
   [focus-does? (-> (or/c 'copy 'cut 'paste) signal?)]
   [do-in-focus! (-> (or/c 'copy 'cut 'paste) boolean?)]               ; whether it did
@@ -219,8 +220,37 @@
 
 ;; Runs a command in a view, as a person's own act: 'done, or why not. view: #f while no document is open.
 (define (run! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
-  (begin0 (run-command name (make-context (workspace-now) #:view view #:source source #:subject subject) #:arguments arguments)
+  (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
+  (begin0 (wait-answering (run-command-evt name ctx #:arguments arguments) #f)
           (show-latest!)))
+
+;; A few things only the window knows, such as where the line below begins as it is drawn. A command that needs them asks: ask-window! has
+;; the thunk run on the interface thread, and gives what it gave. That thread may be waiting for a command itself, and answers from there, so that
+;; the two never wait for each other.
+(define questions (make-async-channel))
+(define longest-wait 5)   ; seconds
+(define (ask-window! thunk)
+  (define answer (make-async-channel))
+  (define taken (make-semaphore 1))     ; by the window, or by a command that no longer waits
+  (async-channel-put questions
+                     (lambda ()
+                       (when (semaphore-try-wait? taken)
+                         (async-channel-put answer (with-handlers ([exn:fail? values]) (thunk))))))
+  (call-soon answer-questions!)
+  (define given (dynamic-wind void (lambda () (sync/timeout longest-wait (wrap-evt answer list))) (lambda () (semaphore-try-wait? taken))))
+  (cond [(not given) (raise-user-error "The window did not answer.")]
+        [(exn? (car given)) (raise (car given))]
+        [else (car given)]))
+(define (answer-questions!)
+  (define question (async-channel-try-get questions))
+  (when question (question) (answer-questions!)))
+;; What the event gives, or #f after so many seconds.
+(define (wait-answering answer seconds)
+  (define end (and seconds (+ (current-inexact-monotonic-milliseconds) (* 1000 seconds))))
+  (let wait ()
+    (sync/timeout (and end (max 0 (/ (- end (current-inexact-monotonic-milliseconds)) 1000)))
+                  answer
+                  (handle-evt questions (lambda (question) (question) (wait))))))
 
 ;; The same for a key or a click in a menu. After a while the window goes on without the answer, so that Stop can still be reached
 ;; (stop.rkt), and gives 'running. What the command changes is shown when it has. A failure is told as a message and gives 'failed: whoever calls
@@ -228,21 +258,13 @@
 (define patience 0.25)   ; seconds
 (define (run-from-window! view name #:source [source 'menu] #:subject [subject no-subject] . arguments)
   (define ctx (make-context (workspace-now) #:view view #:source source #:subject subject))
-  (define answer (make-channel))
-  (define gone-on (make-semaphore))
-  (void (thread (lambda ()
-                  (define outcome (with-handlers ([exn:fail? values]) (run-command name ctx #:arguments arguments)))
-                  (sync (channel-put-evt answer outcome)
-                        (handle-evt gone-on
-                                    (lambda (_)
-                                      (if (exn? outcome)
-                                          (arrange! (failure-told outcome))
-                                          (signal-post! news (list outcome)))))))))
-  (define outcome (sync/timeout patience answer))
-  (unless outcome (semaphore-post gone-on))
+  (define answer (run-command-evt name ctx #:arguments arguments))
+  (define (failed-with told) (lambda (e) (told (failure-told e)) 'failed))
+  (define outcome (with-handlers ([exn:fail? (failed-with change-workspace!)]) (wait-answering answer patience)))
+  (unless outcome
+    (void (thread (lambda () (signal-post! news (list (with-handlers ([exn:fail? (failed-with arrange!)]) (sync answer))))))))
   (show-latest!)
-  (cond [(exn? outcome) (change-workspace! (failure-told outcome)) 'failed]
-        [else (or outcome 'running)]))
+  (or outcome 'running))
 ;; In the command's own words, without the name of its part.
 (define (failure-told e)
   (define cause (and (exn:fail:kernel:owner? e) (exn:fail:kernel:owner-cause e)))

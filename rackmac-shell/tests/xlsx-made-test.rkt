@@ -1,5 +1,5 @@
 #lang racket/base
-;; Tables that go from one kind of file to another: a new Excel file, one from a CSV file, a copy of a spreadsheet of another program, and a sheet as CSV. The
+;; Tables that go from one kind of file to another: a new .xlsx file, one from a CSV file, a copy of a spreadsheet of another program, and a sheet as CSV. The
 ;; window is not on the screen, and the files are made up.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" [document-save-as! save-as!] focus! grid-view? grid-view-select! signal-peek)
@@ -8,7 +8,7 @@
          (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file table) (only-in "../../rackmac-odf/tests/build.rkt" sample)
          (only-in "../../rackmac-sheets/main.rkt" cell-text cell-content open-workbook read-sheets sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../workspace.rkt" (only-in "../window.rkt" open-shell!))
-(define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
+(define-runtime-path xls-file "../../rackmac-old-office/tests/files/formulas.xls")
 (start-shell!)
 (define shell (open-shell!))
 (define (frame!) (turns) (window-run-frame! shell))
@@ -26,7 +26,7 @@
 (define (said? rx) (turns) (ormap (lambda (m) (regexp-match? rx m)) (messages)))
 (define (failures) (for/list ([r (in-list (recent-reports 100))] #:unless (eq? (report-level r) 'slow)) (report-message r)))
 (define failures-before (failures))
-;; What a view's Excel file has once it is saved.
+;; What a view's .xlsx file has once it is saved.
 (define (saved view name)
   (choosing (file name) (save-as! (file-of view)))
   (until "the saved file" (lambda () (file-exists? (file name))))
@@ -39,8 +39,8 @@
   (choose-first!)
   (last (open-views)))
 
-(test-case "a new Excel file is empty, and is filled and saved"
-  (define view (new-file! 'excel))
+(test-case "a new .xlsx file is empty, and is filled and saved"
+  (define view (new-file! 'xlsx))
   (choose-first!)
   (type-text! shell "Tea")
   (press! shell 'enter)
@@ -50,10 +50,10 @@
   (check-equal? (list (map sheet-name all) (cell-text (first all) 0 0)) '(("Sheet1") "Tea"))
   (close-all!))
 
-(test-case "a CSV file becomes an Excel file with its codes and dates"
+(test-case "a CSV file becomes a .xlsx file with its codes and dates"
   (define csv "Id,Day,Price\n007,3/4/2026,1.50\n12,5/6/2026,20.00\n")
   (define view (opened "Orders.csv" csv))
-  (define copy (copy-by view 'csv-to-excel))
+  (define copy (copy-by view 'csv-to-xlsx))
   (check-equal? (signal-peek (file-title copy)) "Orders.xlsx")
   (check-true (said? #rx"The dates in column B are read with the month first"))
   (define all (saved copy "Orders.xlsx"))
@@ -63,7 +63,7 @@
   (check-equal? (file->string (file "Orders.csv")) csv)
   (close-all!))
 
-(test-case "a copy of a spreadsheet of another program is an Excel file, and says what it does not have"
+(test-case "a copy of a spreadsheet of another program is a .xlsx file, and says what it does not have"
   (define bytes (sample "budget.ods"))
   (define copy (copy-by (opened "budget.ods" bytes) 'edit-sheet-copy))
   (check-true (said? #rx"^1 chart is not in it[.] The file has a hidden sheet"))
@@ -73,7 +73,7 @@
   (define all (saved copy "budget.xlsx"))
   (check-equal? (list (map sheet-name all) (cell-text (first all) 0 0) (cell-text (first all) 1 1)) '(("Budget" "Second sheet") "Goods" "100.50"))
   (check-equal? (file->bytes (file "budget.ods")) bytes)
-  (define old (copy-by (opened "Old.xls" (file->bytes old-excel-file)) 'edit-sheet-copy))
+  (define old (copy-by (opened "Old.xls" (file->bytes xls-file)) 'edit-sheet-copy))
   (check-equal? (map sheet-name (saved old "Old.xlsx")) '("Functions" "Syntax" "Data" "It's here" "Looks"))
   (define numbers (numbers-file '(("Plan" 10)) (table 10 "Costs" 2 1 `((0 (0 . ,(cell 3 3 1))) (1 (0 . ,(cell 2 1 (real->floating-point-bytes 12.5 8 #f))))) #:lists '((4 ((1 1) (3 "Item")))))))
   (define plan (saved (copy-by (opened "Plan.numbers" numbers) 'edit-sheet-copy) "Plan.xlsx"))

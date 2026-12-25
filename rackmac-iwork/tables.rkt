@@ -21,7 +21,7 @@
 (define max-text 200000000)      ; letters of all cells together
 (define table-type 6000)
 
-;; As for an Excel file (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
+;; As for a .xlsx file (rackmac-sheets/xlsx.rkt): Rackmac's font is wider than theirs and its lines are higher.
 (define (width->pixels p) (max 16 (min 2000 (inexact->exact (round (* 1.42 p))))))
 (define (height->pixels p) (max 10 (min 1000 (inexact->exact (round (* 1.3 p))))))
 

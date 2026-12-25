@@ -8,7 +8,7 @@
          command-asks-for
          make-context context-value context-record context-setting context-argument-address context-refresh context-is
          make-invocation check-may-run cancelled cancelled? call-with-answers next-answer have-answers? current-answers
-         fill-arguments complete-arguments (struct-out filled) commands-for command-condition)
+         fill-arguments complete-arguments (struct-out filled) commands-for command-condition call-invocation)
 
 ;; repeatable?: whether Repeat may take a run of it. open?: whether any part may run it, because it touches nothing but its
 ;; arguments; another command takes a grant.
@@ -284,6 +284,20 @@
 (define (make-invocation name ctx #:arguments [arguments '()] #:key [key #f])
   (define by (current-owner))
   (invocation name arguments (if (held? by) (asked-by ctx by) ctx) key by))
+
+;; Runs an invocation inside the command that is running, as call-command does, with its arguments found as they are for a run of its own. Nobody
+;; can be asked by then, so an argument that is missing or gone is an error, and so is a command that does not apply. Gives what follows it.
+(define (call-invocation inv)
+  (define name (invocation-command inv))
+  (define ctx (context-refresh (invocation-context inv)))
+  (define c (entry-value (command-of name (context-scope ctx))))
+  (define (cannot why) (raise-refused "\u201c~a\u201d ~a" (regexp-replace* #rx"&(.)" (command-title c) "\\1") why))
+  (unless (applies? c ctx) (cannot "does not apply here"))
+  (match-define (filled slots missing) (fill-arguments c (invocation-arguments inv) ctx))
+  (unless (null? missing) (cannot (format "needs ~a" (argument-prompt (car missing)))))
+  (define-values (arguments addresses) (complete-arguments c slots ctx))
+  (unless arguments (cannot "is for something that no longer exists"))
+  (call-command name (context-is ctx #:addresses addresses) arguments))
 
 ;; ---- what can be done with a value (PRESENTATIONS.md §8.3) ----------------------------------------
 

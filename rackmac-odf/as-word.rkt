@@ -13,13 +13,27 @@
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
 ;; when its w14:paraId says the same number. What has no place in a .docx document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
 ;; The file itself is in the .docx document too.
-(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
+(require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg pkg? package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
   [word-original (-> bytes? (or/c #f bytes?))]                     ; the .odt that a .docx document was made of, or #f
   ;; for from-word.rkt
+  [odt->package (-> bytes? pkg?)]                                  ; the same document, not zipped
+  [struct masters ([first (or/c #f x?)] [next (or/c #f x?)] [only? boolean?])]
+  [masters-of (-> x? styles? masters?)]                            ; root of content.xml
+  [struct file-story ([kind (or/c 'header 'footer)] [type (or/c 'default 'first 'even)] [element x?] [master x?] [borrowed? boolean?])]
+  [stories-of (-> masters? (listof file-story?))]
+  [story-part-name (-> file-story? exact-positive-integer? string?)]
+  [story-names (listof (cons/c symbol? (cons/c symbol? symbol?)))]    ; an element's name -> its kind and its type
+  [story-root (-> x? (or/c #f x?) x?)]                             ; and the outermost element of styles.xml
+  [story-locked? (-> x? boolean?)]
+  [layout-of (-> (or/c #f x?) (or/c #f x?) (or/c #f x?))]
+  [story-height (-> (or/c #f x?) (or/c #f x?) boolean? real?)]
+  [page-of (-> (or/c #f x?) (or/c #f x?) x?)]
+  [tab-stops (-> styles? (or/c #f string?) list?)]
+  [tab-order (-> list? list?)]
   [original-name string?]
   [numbered (-> x? (values (vectorof x?) hash?))]                  ; the elements by their numbers, and the numbers by element
   [paragraph-id (-> exact-nonnegative-integer? string?)]
@@ -149,7 +163,28 @@
                 (and (pair? ind) (x 'w:ind ind '()))
                 (on-off 'w:contextualSpacing (let ([v (its 'style:contextual-spacing)]) (and v (if (string=? v "true") 'on 'off))))
                 (let ([v (its 'fo:text-align)]) (and v (item 'w:jc (case v [("center") "center"] [("end" "right") "right"] [("justify") "both"] [else "left"])))))))
-(define paragraph-order '(w:pBdr w:shd w:spacing w:ind w:contextualSpacing w:jc))
+(define paragraph-order '(w:pBdr w:shd w:tabs w:spacing w:ind w:contextualSpacing w:jc))
+
+;; The places of tabs that a style comes to: (list twips type leader) each, in order. The nearest style that says any says all of them.
+(define (tab-stops st style)
+  (define root (styles-root st))
+  (define defaults (and root (findf (lambda (e) (and (eq? (x-name e) 'style:default-style) (equal? (x-attr e 'style:family) "paragraph"))) (let ([c (element root 'office:styles)]) (if c (x-elements c) '())))))
+  (define its (for/or ([e (in-list (append (style-chain st "paragraph" style) (if defaults (list defaults) '())))]) (element e 'style:paragraph-properties 'style:tab-stops)))
+  (tab-order
+   (for*/list ([e (in-list (if its (x-elements its) '()))] [at (in-value (points (x-attr e 'style:position)))] #:when at)
+     (list (inexact->exact (round (* 20 at)))
+           (case (x-attr e 'style:type) [("center") "center"] [("right") "right"] [("char") "decimal"] [else "left"])
+           (case (x-attr e 'style:leader-style "none") [("none") #f] [("dotted") "dot"] [else (if (equal? (x-attr e 'style:leader-text) "-") "hyphen" "underscore")])))))
+(define (tab-order stops) (sort (remove-duplicates stops = #:key car) < #:key car))
+;; What Word says of them: those that are new, and where the ones of the style before it end. Its styles add up, and those of a file replace each other.
+(define (tabs-over stops before)
+  (define added (filter (lambda (s) (not (member s before))) stops))
+  (define cleared (filter (lambda (s) (not (assv (car s) stops))) before))
+  (if (and (null? added) (null? cleared))
+      '()
+      (list (x 'w:tabs '()
+               (append (for/list ([s (in-list cleared)]) (x 'w:tab (list '(w:val . "clear") (cons 'w:pos (digits (car s)))) '()))
+                       (for/list ([s (in-list added)]) (x 'w:tab (append (list (cons 'w:val (cadr s)) (cons 'w:pos (digits (car s)))) (if (caddr s) (list (cons 'w:leader (caddr s))) '())) '())))))))
 ;; Later ones go over those of before, attribute by attribute.
 (define (paragraph-over all new)
   (for/fold ([all all]) ([e (in-list new)])
@@ -159,7 +194,7 @@
                   (x (x-name e) (append (filter (lambda (a) (not (assq (car a) (x-attrs e)))) (x-attrs before)) (x-attrs e)) '())
                   e))))
 (define (own-paragraph-properties st style)
-  (define all (for/fold ([all (hasheq)]) ([e (in-list (own-styles st style))]) (paragraph-over all (paragraph->properties e))))
+  (define all (for/fold ([all (hasheq)]) ([e (in-list (own-styles st style))]) (paragraph-over all (append (paragraph->properties e) (tabs-over (tab-stops st style) (tab-stops st (common-style st style)))))))
   (for*/list ([name (in-list paragraph-order)] [e (in-value (hash-ref all name #f))] #:when e) e))
 
 (define (styles-xml st numbered-level?)
@@ -178,7 +213,7 @@
        (append (list (item 'w:name shown))
                (let ([parent (x-attr e 'style:parent-style-name)]) (if (and parent (not (string=? parent ""))) (list (item 'w:basedOn parent)) '()))
                (let ([next (x-attr e 'style:next-style-name)]) (if next (list (item 'w:next next)) '()))
-               (list (x 'w:pPr '() (append (paragraph->properties e) (if (and (positive? level) (numbered-level? (sub1 level))) (list (x 'w:numPr '() (list (item 'w:ilvl (digits (min 8 (sub1 level)))) (item 'w:numId "1")))) '())
+               (list (x 'w:pPr '() (append (paragraph->properties e) (tabs-over (tab-stops st name) (tab-stops st (x-attr e 'style:parent-style-name))) (if (and (positive? level) (numbered-level? (sub1 level))) (list (x 'w:numPr '() (list (item 'w:ilvl (digits (min 8 (sub1 level)))) (item 'w:numId "1")))) '())
                                       (if (positive? level) (list (item 'w:outlineLvl (digits (sub1 (min 6 level))))) '())))
                      (x 'w:rPr '() (letters->properties st e (style-look st "paragraph" name)))))))
   (x 'w:styles (list (cons 'xmlns:w w-space))
@@ -238,12 +273,68 @@
 ;; What a paragraph is besides its words, as it stands in a list. number: a w:numPr, or #f. in: (cons indent first-line) of its level, in points, or #f.
 (struct in-list-item (number in))
 
-(define (odt->word bytes)
+(define (odt->word bytes) (package->bytes (odt->package bytes)))
+(define (odt->package bytes)
   (define f (open-odf bytes 'text))
   (define root (office-tree f "content.xml" content-most))
   (define body (element root 'office:body 'office:text))
   (unless body (refuse-file "it has no text."))
-  (define-values (st _masters) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
+  (define-values (st master-st) (read-styles f (element root 'office:automatic-styles) (element root 'office:font-face-decls)))
+  (define its (converted f root body st #f))
+  (define its-masters (masters-of root st))
+  (define stories (stories-of its-masters))
+  (define tracking? (let ([t (element body 'text:tracked-changes)]) (and t (not (equal? (x-attr t 'text:track-changes) "false")))))
+  (define signed? (member "META-INF/documentsignatures.xml" (office-part-names f)))
+  (define spaces (list (cons 'xmlns:w w-space) (cons 'xmlns:r office) (cons 'xmlns:odf odf-space)
+                       '(xmlns:w14 . "http://schemas.microsoft.com/office/word/2010/wordml") '(xmlns:w15 . "http://schemas.microsoft.com/office/word/2012/wordml")
+                       '(xmlns:a . "http://schemas.openxmlformats.org/drawingml/2006/main") '(xmlns:pic . "http://schemas.openxmlformats.org/drawingml/2006/picture")
+                       '(xmlns:wp . "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")))
+  ;; one after the other, since their pictures are counted together
+  (define-values (story-parts story-media)
+    (for/fold ([parts '()] [media (converted-media its)] #:result (values (reverse parts) media)) ([e (in-list stories)] [i (in-naturals 1)])
+      (define tree (story-root (file-story-element e) (styles-root st)))
+      (define made (converted f tree (element tree 'office:body 'office:text) master-st (story-locked? (file-story-element e)) media))
+      (define kids (converted-blocks made))
+      (define header? (eq? (file-story-kind e) 'header))
+      (values (cons (list (story-part-name e i) (x (if header? 'w:hdr 'w:ftr) spaces (if (null? kids) (list (x 'w:p '() '())) kids)) (converted-relations made) e) parts)
+              (converted-media made))))
+  (define-values (first? even?) (values (or (and (masters-next its-masters) #t) (ormap (lambda (e) (eq? (file-story-type e) 'first)) stories)) (ormap (lambda (e) (eq? (file-story-type e) 'even)) stories)))
+  (define abstracts (converted-abstracts its))
+  (define nums (converted-nums its))
+  (define notes (converted-notes its))
+  (define comments (converted-comments its))
+  (define parts         ; (list name type root)
+    (filter values
+            (list* (list "styles" (styles-xml st (converted-numbered-level? its)))
+                   (and (pair? nums) (list "numbering" (x 'w:numbering spaces (append (reverse abstracts) (reverse nums)))))
+                   (and (pair? comments) (list "comments" (x 'w:comments spaces (reverse (map first comments)))))
+                   (and (pair? comments) (list "commentsExtended" (x 'w15:commentsEx spaces (reverse (map second comments)))))
+                   (and (hash-ref notes 'footnote #f) (list "footnotes" (x 'w:footnotes spaces (reverse (hash-ref notes 'footnote)))))
+                   (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
+                   (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
+                                                                  (if signed? (list (x 'w:documentProtection '((w:edit . "readOnly") (w:enforcement . "1")) '())) '())
+                                                                  (if even? (list (x 'w:evenAndOddHeaders '() '())) '()))))
+                   story-parts)))
+  (define relations       ; (list id type target external?), the last first
+    (for/fold ([all (converted-relations its)]) ([p (in-list parts)])
+      (cons (list (string-append "rId" (digits (add1 (length all)))) (regexp-replace #rx"[0-9]+$" (first p) "") (string-append (first p) ".xml") #f) all)))
+  (define (id-of name) (first (findf (lambda (r) (equal? (third r) (string-append name ".xml"))) relations)))
+  (define references
+    (for/list ([p (in-list story-parts)])
+      (define e (fourth p))
+      (x (if (eq? (file-story-kind e) 'header) 'w:headerReference 'w:footerReference) (list (cons 'w:type (symbol->string (file-story-type e))) (cons 'r:id (id-of (first p)))) '())))
+  (define page (page-of (masters-first its-masters) (styles-root st)))
+  (define section (struct-copy x page [kids (append references (x-kids page) (if first? (list (x 'w:titlePg '() '())) '()))]))
+  (define document (x 'w:document spaces (list (x 'w:body '() (append (converted-blocks its) (list section))))))
+  (word-package document parts relations story-media bytes))
+
+;; What is made of the text, or of one header or footer: blocks, and what they refer to, the last first in each list. relations: (list id type target external?).
+(struct converted-text (blocks abstracts nums notes comments relations media numbered-level?))
+(define-values (converted-blocks converted-abstracts converted-nums converted-notes converted-comments converted-relations converted-media converted-numbered-level?)
+  (values converted-text-blocks converted-text-abstracts converted-text-nums converted-text-notes converted-text-comments converted-text-relations converted-text-media converted-text-numbered-level?))
+
+;; body: the element in root that has the paragraphs. only-shown?: whether nothing of it is to have a number, since it cannot be put back.
+(define (converted f root body st only-shown? [media-before '()])
   (define-values (_elements numbers) (numbered root))
   (define (n-of e) (digits (hash-ref numbers e)))
   (define (n e) (cons 'odf:n (n-of e)))
@@ -259,7 +350,7 @@
                  (define id (string-append "rId" (digits (add1 (length relations)))))
                  (set! relations (cons (list id type target outside?) relations))
                  id)))
-  (define media '())                   ; (cons name bytes)
+  (define media media-before)          ; (cons name bytes)
   (define pictures (make-hash))        ; part -> the name of its copy, or #f
   (define picture-bytes 0)
   (define (picture-at href)
@@ -430,10 +521,11 @@
                ;; a field, or something that is not known here: its words show, and it stays as it is
                [else
                 (define base (if (eq? (x-name k) 'text:ruby) (element k 'text:ruby-base) k))
-                (define words (if base (words-of base) ""))
+                (define number? (or (eq? (x-name k) 'text:page-count) (and (eq? (x-name k) 'text:page-number) (member (x-attr k 'text:select-page "current") '("current")) (not (x-attr k 'text:page-adjust)))))
+                (define words (let ([w (if base (words-of base) "")]) (if (and number? (string=? w "")) "1" w)))
                 (if (string=? words "")
                     (hidden! k)
-                    (inside 'w:fldSimple (list (cons 'w:instr (symbol->string (x-name k))) (n k)) (lambda () (words! words spans deleted))))])]))
+                    (inside 'w:fldSimple (list (cons 'w:instr (cond [(not number?) (symbol->string (x-name k))] [(eq? (x-name k) 'text:page-count) "NUMPAGES"] [else "PAGE"])) (n k)) (lambda () (words! words spans deleted))))])]))
     (define (reference! id) (put! (x 'w:r '() (list (x 'w:commentReference (list (cons 'w:id id)) '())))))
     (define (comment! k)
       (define name (x-attr k 'office:name))
@@ -735,56 +827,110 @@
 
   ;; ---- all of it
 
-  (define all (blocks (x-kids body) (here #f #f #f)))
-  (define tracking? (let ([t (element body 'text:tracked-changes)]) (and t (not (equal? (x-attr t 'text:track-changes) "false")))))
-  (define signed? (member "META-INF/documentsignatures.xml" (office-part-names f)))
-  (define spaces (list (cons 'xmlns:w w-space) (cons 'xmlns:r office) (cons 'xmlns:odf odf-space)
-                       '(xmlns:w14 . "http://schemas.microsoft.com/office/word/2010/wordml") '(xmlns:w15 . "http://schemas.microsoft.com/office/word/2012/wordml")
-                       '(xmlns:a . "http://schemas.openxmlformats.org/drawingml/2006/main") '(xmlns:pic . "http://schemas.openxmlformats.org/drawingml/2006/picture")
-                       '(xmlns:wp . "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")))
-  (define (tree name . kids) (x name spaces kids))
-  (define document (x 'w:document spaces (list (x 'w:body '() (append all (list (page-of st)))))))
-  (define parts         ; (list name type root)
-    (filter values
-            (list (list "styles" (styles-xml st numbered-level?))
-                  (and (pair? nums) (list "numbering" (x 'w:numbering spaces (append (reverse abstracts) (reverse nums)))))
-                  (and (pair? comments) (list "comments" (x 'w:comments spaces (reverse (map first comments)))))
-                  (and (pair? comments) (list "commentsExtended" (x 'w15:commentsEx spaces (reverse (map second comments)))))
-                  (and (hash-ref notes 'footnote #f) (list "footnotes" (x 'w:footnotes spaces (reverse (hash-ref notes 'footnote)))))
-                  (and (hash-ref notes 'endnote #f) (list "endnotes" (x 'w:endnotes spaces (reverse (hash-ref notes 'endnote)))))
-                  (list "settings" (x 'w:settings spaces (append (if tracking? (list (x 'w:trackRevisions '() '())) '())
-                                                                 (if signed? (list (x 'w:documentProtection '((w:edit . "readOnly") (w:enforcement . "1")) '())) '())))))))
-  (for ([p (in-list parts)])
-    (relation! (first p) (string-append (first p) ".xml") #f))
-  (word-package document parts relations media bytes))
+  (define all (blocks (x-kids body) (if only-shown? locked (here #f #f #f))))
+  (converted-text all abstracts nums notes comments relations media numbered-level?))
 
+;; ---- pages, headers and footers ---------------------------------------------------------------------
 
-;; The page of the text: that of the first master page.
-(define (page-of st)
-  (define root (styles-root st))
-  (define masters (element root 'office:master-styles))
-  (define master (and masters (or (findf (lambda (e) (and (eq? (x-name e) 'style:master-page) (equal? (x-attr e 'style:name) "Standard"))) (x-elements masters))
-                                  (element masters 'style:master-page))))
-  (define layouts (element root 'office:automatic-styles))
-  (define layout (and master layouts (findf (lambda (e) (and (eq? (x-name e) 'style:page-layout) (equal? (x-attr e 'style:name) (x-attr master 'style:page-layout-name)))) (x-elements layouts))))
+;; The master pages of the text. first: that of its first page, or #f. next: that of all pages after it where this is another, as in a letter, or #f. only?: whether all
+;; pages are of these, so that they can be changed as the one section that is shown.
+(struct masters (first next only?))
+(define (masters-of root st)
+  (define all (let ([m (element (styles-root st) 'office:master-styles)]) (if m (filter (lambda (e) (eq? (x-name e) 'style:master-page)) (x-elements m)) '())))
+  (define (named name) (and name (findf (lambda (e) (equal? (x-attr e 'style:name) name)) all)))
+  (define text (or (element root 'office:body 'office:text) (x 'none '() '())))
+  ;; the one that a paragraph or a table begins, as its style says
+  (define (begun e)
+    (define-values (family style)
+      (case (x-name e) [(text:p text:h) (values "paragraph" (x-attr e 'text:style-name))] [(table:table) (values "table" (x-attr e 'table:style-name))] [else (values #f #f)]))
+    (and family (for/or ([s (in-list (style-chain st family style))]) (let ([m (x-attr s 'style:master-page-name)]) (and m (not (string=? m "")) (named m))))))
+  (define used (let look ([e text]) (append (let ([m (begun e)]) (if m (list m) '())) (append* (map look (x-elements e))))))
+  (define at-start
+    (let look ([es (x-elements text)])
+      (cond [(null? es) #f]
+            [(memq (x-name (car es)) '(text:p text:h table:table)) (begun (car es))]
+            [(memq (x-name (car es)) '(text:section text:list text:list-item)) (look (append (x-elements (car es)) (cdr es)))]
+            [else (look (cdr es))])))
+  (define (after m) (let ([n (and m (named (x-attr m 'style:next-style-name)))]) (and (not (eq? n m)) n)))
+  (define its-first (or at-start (named "Standard") (and (pair? all) (car all))))
+  (define its-next (after its-first))
+  (masters its-first its-next
+           (and (not (after its-next))
+                (andmap (lambda (m) (or (eq? m its-first) (eq? m its-next))) used)
+                ;; begun again later, the first one has more pages than the first page
+                (or (not its-next) (<= (count (lambda (m) (eq? m its-first)) used) 1)))))
+
+;; A header or footer. kind: 'header or 'footer. type: 'default, 'first or 'even, the pages that it is on. master: the master page that has the element. borrowed?: whether these
+;; pages have the one of all others, since only the other of header and footer has one of its own for them.
+(struct file-story (kind type element master borrowed?))
+(define (story-part-name s i) (format "~a~a" (file-story-kind s) i))        ; i: its place among all, from 1
+(define story-names
+  '((style:header header . default) (style:header-left header . even) (style:header-first header . first) (loext:header-first header . first)
+    (style:footer footer . default) (style:footer-left footer . even) (style:footer-first footer . first) (loext:footer-first footer . first)))
+;; Those that show, for one that is not displayed is as if it were not there.
+(define (stories-of its)
+  (define (in master)
+    (for*/list ([e (in-list (if master (x-elements master) '()))] [n (in-value (assq (x-name e) story-names))] #:when (and n (not (equal? (x-attr e 'style:display) "false"))))
+      (file-story (cadr n) (cddr n) e master #f)))
+  (define next (masters-next its))
+  (if next
+      ;; the master page of the first page has one page, and what it says of all of its pages is of this one, if it says nothing of the first
+      (append (let ([all (in (masters-first its))])
+                (for*/list ([kind (in-list '(header footer))]
+                            [s (in-value (for*/or ([type (in-list '(first default))]) (findf (lambda (s) (and (eq? (file-story-kind s) kind) (eq? (file-story-type s) type))) all)))] #:when s)
+                  (struct-copy file-story s [type 'first])))
+              (filter (lambda (s) (not (eq? (file-story-type s) 'first))) (in next)))
+      (let ([all (in (masters-first its))])
+        (append all
+                (for*/list ([type (in-list '(first even))] #:when (ormap (lambda (s) (eq? (file-story-type s) type)) all)
+                            [kind (in-list '(header footer))] #:unless (ormap (lambda (s) (and (eq? (file-story-kind s) kind) (eq? (file-story-type s) type))) all)
+                            [s (in-list all)] #:when (and (eq? (file-story-kind s) kind) (eq? (file-story-type s) 'default)))
+                  (struct-copy file-story s [type type] [borrowed? #t]))))))
+;; One as a text of its own, so that it is read and written as the text is. It comes first, so that its elements have the same numbers whatever styles there are.
+(define (story-root e styles)
+  (x 'office:document-content '()
+     (list* (x 'office:body '() (list (x 'office:text '() (x-kids e))))
+            (filter values (list (element styles 'office:font-face-decls) (or (element styles 'office:automatic-styles) (x 'office:automatic-styles '() '())))))))
+;; Lists would count with those of the text, and notes and tracked changes have no place there: one with these is only shown.
+(define (story-locked? e)
+  (for/or ([k (in-list (x-elements e))])
+    (or (and (memq (x-name k) '(text:list text:section text:tracked-changes text:note office:annotation style:region-left style:region-center style:region-right text:table-of-content)) #t) (story-locked? k))))
+
+(define (layout-of master styles)
+  (define layouts (element styles 'office:automatic-styles))
+  (and master layouts (findf (lambda (e) (and (eq? (x-name e) 'style:page-layout) (equal? (x-attr e 'style:name) (x-attr master 'style:page-layout-name)))) (x-elements layouts))))
+;; How high the header or the footer is with the space to the text, in points; 0 where there is none.
+(define (story-height master layout header?)
+  (define there? (and master (for/or ([e (in-list (x-elements master))]) (and (eq? (x-name e) (if header? 'style:header 'style:footer)) (not (equal? (x-attr e 'style:display) "false"))))))
+  (define its (and there? layout (element layout (if header? 'style:header-style 'style:footer-style) 'style:header-footer-properties)))
+  (define (length name) (or (and its (points (x-attr its name))) 0))
+  ;; a line of text at least
+  (if there? (max (length 'fo:min-height) (length 'svg:height) (+ 12 (length (if header? 'fo:margin-bottom 'fo:margin-top)))) 0))
+
+;; The page of the text: that of its master page.
+(define (page-of master styles)
+  (define layout (layout-of master styles))
   (define its (and layout (element layout 'style:page-layout-properties)))
-  (define (length name usual) (let ([v (and its (points (x-attr its name)))]) (twips (if (and v (<= 0 v 20000)) v usual))))
+  (define (length name usual) (let ([v (and its (points (x-attr its name)))]) (if (and v (<= 0 v 20000)) v usual)))
   (define margin (or (and its (points (x-attr its 'fo:margin))) 56.7))
+  (define (side name) (length (string->symbol (format "fo:margin-~a" name)) margin))
   (x 'w:sectPr '()
-     (list (x 'w:pgSz (append (list (cons 'w:w (length 'fo:page-width 595.3)) (cons 'w:h (length 'fo:page-height 841.9)))
+     (list (x 'w:pgSz (append (list (cons 'w:w (twips (length 'fo:page-width 595.3))) (cons 'w:h (twips (length 'fo:page-height 841.9))))
                               (if (and its (equal? (x-attr its 'style:print-orientation) "landscape")) '((w:orient . "landscape")) '())) '())
-           (x 'w:pgMar (append (for/list ([side (in-list '(top right bottom left))]) (cons (string->symbol (format "w:~a" side)) (length (string->symbol (format "fo:margin-~a" side)) margin)))
-                               '((w:header . "720") (w:footer . "720") (w:gutter . "0"))) '()))))
+           (x 'w:pgMar (list (cons 'w:top (twips (+ (side "top") (story-height master layout #t)))) (cons 'w:right (twips (side "right")))
+                             (cons 'w:bottom (twips (+ (side "bottom") (story-height master layout #f)))) (cons 'w:left (twips (side "left")))
+                             (cons 'w:header (twips (side "top"))) (cons 'w:footer (twips (side "bottom"))) '(w:gutter . "0")) '()))))
 
 (define (word-package document parts relations media original)
   (define (xml root) (xdoc->bytes (xdoc 'utf-8 "version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"" "\r\n" '() root '())))
   (define relations-space "http://schemas.openxmlformats.org/package/2006/relationships")
   (define (address type) (if (string=? type "commentsExtended") "http://schemas.microsoft.com/office/2011/relationships/commentsExtended" (string-append office "/" type)))
   (define (relation id type target outside?) (x 'Relationship (append (list (cons 'Id id) (cons 'Type type) (cons 'Target target)) (if outside? '((TargetMode . "External")) '())) '()))
+  (define (relations-xml all)
+    (xml (x 'Relationships (list (cons 'xmlns relations-space)) (for/list ([r (in-list (reverse all))]) (relation (first r) (address (second r)) (third r) (fourth r))))))
   (define main-type "application/vnd.openxmlformats-officedocument.wordprocessingml.")
   (define (override name type) (x 'Override (list (cons 'PartName (string-append "/word/" name ".xml")) (cons 'ContentType (string-append main-type type "+xml"))) '()))
-  (package->bytes
-   (pkg
+  (pkg
     (append
      (list (part "[Content_Types].xml"
                  (xml (x 'Types '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
@@ -792,14 +938,16 @@
                                                           ("png" . "image/png") ("jpeg" . "image/jpeg") ("gif" . "image/gif") ("bmp" . "image/bmp") ("svg" . "image/svg+xml")))])
                                    (x 'Default (list (cons 'Extension (car d)) (cons 'ContentType (cdr d))) '()))
                                  (list (override "document" "document.main"))
-                                 (for/list ([p (in-list parts)]) (override (first p) (first p)))))))
+                                 (for/list ([p (in-list parts)]) (override (first p) (regexp-replace #rx"[0-9]+$" (first p) "")))))))
            (part "_rels/.rels" (xml (x 'Relationships (list (cons 'xmlns relations-space))
                                        (list (relation "rId1" (address "officeDocument") "word/document.xml" #f) (relation "rId2" (string-append odf-space ":original") original-name #f)))))
            (part "word/document.xml" (xml document))
-           (part "word/_rels/document.xml.rels" (xml (x 'Relationships (list (cons 'xmlns relations-space)) (for/list ([r (in-list (reverse relations))]) (relation (first r) (address (second r)) (third r) (fourth r)))))))
-     (for/list ([p (in-list parts)]) (part (string-append "word/" (first p) ".xml") (xml (second p))))
+           (part "word/_rels/document.xml.rels" (relations-xml relations)))
+     (append* (for/list ([p (in-list parts)])
+                (cons (part (string-append "word/" (first p) ".xml") (xml (second p)))
+                      (if (and (pair? (cddr p)) (pair? (third p))) (list (part (string-append "word/_rels/" (first p) ".xml.rels") (relations-xml (third p)))) '()))))
      (for/list ([m (in-list (reverse media))]) (part (string-append "word/" (car m)) (cdr m)))
-     (list (part original-name original))))))
+     (list (part original-name original)))))
 
 ;; ---- words only -------------------------------------------------------------------------------------
 

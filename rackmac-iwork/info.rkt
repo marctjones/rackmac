@@ -3,6 +3,6 @@
 (define collection "rackmac-iwork")
 (define deps '("base" "rackmac-docx" "rackmac-sheets" "rackmac-flow" "rackmac-slides" "rackmac-pptx"))
 (define build-deps '("rackunit-lib"))
-(define pkg-desc "Reads Apple's Numbers, Pages and Keynote files into the models of Excel, Word and PowerPoint files")
+(define pkg-desc "Reads Apple's Numbers, Pages and Keynote files into the models of .xlsx, .docx and .pptx files")
 (define pkg-authors '("marctjones"))
 (define license 'MIT)
