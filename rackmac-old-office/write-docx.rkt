@@ -1,6 +1,6 @@
 #lang racket/base
 ;; What was read of a .doc file, as a .docx.
-(require racket/list racket/string "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt" "doc-parts.rkt" (only-in "settings.rkt" column column? column-from column-to column-across column-down dttm))
+(require racket/list racket/string "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt" "doc-drawings.rkt" "doc-parts.rkt" (only-in "settings.rkt" column column? column-from column-to column-across column-down dttm))
 (provide write-document)
 
 (define word-space "http://schemas.openxmlformats.org/wordprocessingml/2006/main")
@@ -18,6 +18,12 @@
   (define fonts (list->vector (document-parts-fonts parts)))
   (define targets (make-hash))      ; address -> id
   (define (id-of address) (hash-ref! targets address (lambda () (format "rLink~a" (hash-count targets)))))
+  ;; The pictures, each once: its bytes -> the name of its part. A part refers to one as it does to an address, but by a symbol.
+  (define media (make-hash))
+  (define (picture-id bytes)
+    (id-of (string->symbol (hash-ref! media bytes (lambda () (format "media/image~a.~a" (add1 (hash-count media)) (picture-ending bytes)))))))
+  (define drawings 0)
+  (define (next-drawing!) (set! drawings (add1 drawings)) drawings)
   (define changes 0)
   (define (next-change!) (set! changes (add1 changes)) changes)
   (define (style-at i) (and i (< i (vector-length styles-at)) (vector-ref styles-at i)))
@@ -31,12 +37,15 @@
             [(hash-has-key? (style-letters s) key) (memq (hash-ref (style-letters s) key) '(#t against-style)) ]
             [else (loop (style-base s) (sub1 left))])))
 
+  (define (letters-switch i key) (let ([s (style-at i)]) (and s (eq? 'letters (style-kind s)) (style-switch i key))))
+
   (define (font-of h) (let ([n (hash-ref h 'font #f)]) (and n (< n (vector-length fonts)) (writable (vector-ref fonts n)))))
   (define (letters->xml h i)
     (define (switch key name)
       (case (hash-ref h key 'none)
         [(none as-style) #f] [(#t) (e name)] [(#f) (val name "0")]
-        [else (if (style-switch i key) (val name "0") (e name))]))
+        ;; the opposite of what the style of the letters says, or that of the paragraph where they have none that says it
+        [else (if (or (letters-switch (hash-ref h 'style #f) key) (style-switch i key)) (val name "0") (e name))]))
     (define font (font-of h))
     (define kids
       (list (let ([id (style-id (hash-ref h 'style #f))]) (and id (style-at (hash-ref h 'style)) (eq? 'letters (style-kind (style-at (hash-ref h 'style)))) (val 'w:rStyle id)))
@@ -55,7 +64,12 @@
   (define (number-xml h)
     (define n (hash-ref h 'list #f))
     (and n (<= 0 n most-lists) (e 'w:numPr (and (> n 0) (val 'w:ilvl (min 8 (hash-ref h 'level 0)))) (val 'w:numId n))))
-  (define (paragraph-xml h #:style [i #f] #:mark [mark #f] #:outline [outline #f])
+  (define (tabs-xml h)
+    (define its (sort (hash-ref h 'tabs '()) < #:key first))
+    (and (pair? its)
+         (e 'w:tabs (for/list ([t (in-list its)])
+                      (e 'w:tab #:at (append (list (cons 'w:val (second t))) (if (third t) (list (cons 'w:leader (third t))) '()) (list (cons 'w:pos (first t)))))))))
+  (define (paragraph-xml h #:style [i #f] #:mark [mark #f] #:outline [outline #f] #:section [section #f])
     (define (at key name) (let ([v (hash-ref h key #f)]) (and v (cons name v))))
     (define indents
       (filter values (list (at 'left 'w:left) (at 'right 'w:right)
@@ -67,13 +81,13 @@
     (define level (or outline (let ([o (hash-ref h 'outline #f)]) (and o (< o 9) o))))
     (define kids
       (filter values
-              (list (let ([id (style-id i)]) (and id (val 'w:pStyle id))) (and (hash-ref h 'new-page #f) (e 'w:pageBreakBefore)) (number-xml h)
+              (list (let ([id (style-id i)]) (and id (val 'w:pStyle id))) (and (hash-ref h 'new-page #f) (e 'w:pageBreakBefore)) (number-xml h) (tabs-xml h)
                     (and (pair? space) (e 'w:spacing #:at space)) (and (pair? indents) (e 'w:ind #:at indents))
-                    (and (hash-ref h 'align #f) (val 'w:jc (hash-ref h 'align))) (and level (val 'w:outlineLvl level)) mark)))
+                    (and (hash-ref h 'align #f) (val 'w:jc (hash-ref h 'align))) (and level (val 'w:outlineLvl level)) mark section)))
     (and (pair? kids) (e 'w:pPr kids)))
 
   ;; ---- runs
-  (define fields '())      ; those that are open, the innermost first: (vector code port, in its code?, address or #f, said in the file?)
+  (define fields '())      ; those that are open, the innermost first: (vector code port, in its code?, address or #f, said in the file?, check box or #f)
   ;; What the comments are about, in the order of the text: (list place 'start or 'end comment-number).
   (define comments (document-parts-comments parts))
   (define events
@@ -105,7 +119,9 @@
         (mark! 'w:commentRangeStart id)
         (set! after (cons id after)))
       (put! r (list (e 'w:commentReference #:at (list (cons 'w:id id))))))
-    (define (field-sign! type) (e 'w:fldChar #:at (list (cons 'w:fldCharType type))))
+    (define (field-sign! type [box #f])
+      (e 'w:fldChar #:at (list (cons 'w:fldCharType type))
+         (and box (e 'w:ffData (e 'w:enabled) (e 'w:checkBox (e 'w:sizeAuto) (val 'w:default (if (check-box-checked? box) "1" "0")))))))
     (define (put! r content)
       (unless (null? content)
         (define h (run-looks r))
@@ -127,11 +143,11 @@
       (define (code-now) (findf (lambda (f) (vector-ref f 1)) fields))
       (define (say-code! f) (unless (vector-ref f 3)
                               (vector-set! f 3 #t)
-                              (put! r (list (field-sign! "begin") (e 'w:instrText #:at '((xml:space . "preserve")) (writable (get-output-string (vector-ref f 0))))))))
+                              (put! r (list (field-sign! "begin" (vector-ref f 4)) (e 'w:instrText #:at '((xml:space . "preserve")) (writable (get-output-string (vector-ref f 0))))))))
       (for ([ch (in-string s)] [k (in-naturals)])
         (when (and (pair? events) (not note) (<= (car (car events)) (+ (run-at r) k))) (end-run!) (events-to! (+ (run-at r) k)))
         (case ch
-          [(#\u13) (end-run!) (set! fields (cons (vector (open-output-string) #t #f #f) (if (> (length fields) 50) (take fields 50) fields)))]
+          [(#\u13) (end-run!) (set! fields (cons (vector (open-output-string) #t #f #f #f) (if (> (length fields) 50) (take fields 50) fields)))]
           [(#\u14) (when (pair? fields)
                      (define f (car fields))
                      (vector-set! f 1 #f)
@@ -145,12 +161,20 @@
                      (unless (or (code-now) (vector-ref f 2)) (say-code! f) (put! r (list (field-sign! "end")))))]
           [else
            (cond
-             [(code-now) => (lambda (f) (write-char ch (vector-ref f 0)))]
+             [(code-now) => (lambda (f)
+                              (define box (and (char=? ch #\u1) (inline r)))
+                              (if (check-box? box) (vector-set! f 4 box) (write-char ch (vector-ref f 0))))]
              [else
               (case ch
                 [(#\tab) (sign! (e 'w:tab))] [(#\vtab #\uE) (sign! (e 'w:br))] [(#\page) (sign! (e 'w:br #:at '((w:type . "page"))))] [(#\u1E) (sign! (e 'w:noBreakHyphen))]
                 [(#\u5) (define id (and (not note) (hash-ref comment-signs (+ (run-at r) k) #f))) (when id (end-run!) (comment-sign! id r))]
-                [(#\u1) (write-string "[Picture]" words)] [(#\u8) (write-string "[Drawing]" words)]
+                [(#\u1) (define its (inline r))
+                        (cond [(picture? its) (sign! (picture-xml its #f))] [its (void)] [else (write-string "[Picture]" words)])]
+                [(#\u8) (define its (hash-ref floating (+ (run-at r) k) #f))
+                        (define its-words (and its (hash-ref boxes (floating-shape its) #f)))
+                        (cond [(and its (floating-picture its)) (sign! (picture-xml (floating-picture its) its))]
+                              [its-words (hash-remove! boxes (floating-shape its)) (sign! (box-xml its its-words))]
+                              [else (write-string "[Drawing]" words)])]
                 [(#\u2) (define at (+ (run-at r) k))
                         (cond [note (sign! (e note))]
                               [(hash-ref foot-ids at #f) => (lambda (id) (sign! (e 'w:footnoteReference #:at (list (cons 'w:id id)))))]
@@ -171,23 +195,74 @@
             [else (cons (cdr (car left)) (loop (cdr left)))])))
   (define (paragraph->xml p #:note [note #f])
     (define h (paragraph-mark-looks p))
+    ;; the letter of a page break also ends a section
+    (define breaks? (eqv? (paragraph-end p) #\page))
+    (define its-section (and breaks? (not note) (hash-ref section-ends (add1 (paragraph-place p)) #f)))
     (define mark
       (cond [(or (hash-ref h 'inserted #f) (hash-ref h 'deleted #f))
              (e 'w:rPr (and (hash-ref h 'inserted #f) (e 'w:ins #:at (change-attributes h 'inserted-by 'inserted-at)))
                 (and (hash-ref h 'deleted #f) (e 'w:del #:at (change-attributes h 'deleted-by 'deleted-at))))]
             [else #f]))
-    (e 'w:p (paragraph-xml (paragraph-settings p) #:style (paragraph-style p) #:mark mark) (runs->xml (paragraph-runs p) (paragraph-style p) note)))
+    (e 'w:p (paragraph-xml (paragraph-settings p) #:style (paragraph-style p) #:mark mark #:section (and its-section (section-xml its-section)))
+       (runs->xml (if (and breaks? (not its-section)) (append (paragraph-runs p) (list (run "\f" h (paragraph-place p)))) (paragraph-runs p)) (paragraph-style p) note)))
+
+  ;; ---- pictures and shapes
+  (define inline (document-parts-inline parts))
+  (define floating (document-parts-floating parts))
+  (define boxes (hash-copy (for/hash ([(k v) (in-hash (document-parts-boxes parts))]) (values k v))))       ; those that were not written yet, for one can be in another
+  (define (picture-xml p its)
+    (define n (next-drawing!))
+    (define (emus twips) (* 635 (max 1 twips)))
+    (define size (list (cons 'cx (emus (picture-wide p))) (cons 'cy (emus (picture-high p)))))
+    (define said (list (cons 'id n) (cons 'name (format "Picture ~a" n))))
+    (define away '((distT . "0") (distB . "0") (distL . "0") (distR . "0")))
+    (define graphic
+      (e 'a:graphic #:at (list (cons 'xmlns:a (string-append drawing-space "main")))
+         (e 'a:graphicData #:at (list (cons 'uri (string-append drawing-space "picture")))
+            (e 'pic:pic #:at (list (cons 'xmlns:pic (string-append drawing-space "picture")))
+               (e 'pic:nvPicPr (e 'pic:cNvPr #:at said) (e 'pic:cNvPicPr))
+               (e 'pic:blipFill (e 'a:blip #:at (list (cons 'r:embed (picture-id (picture-bytes p)))))
+                  (and (picture-crop p) (e 'a:srcRect #:at (for/list ([side '(l t r b)] [part (in-list (picture-crop p))]) (cons side (round (* 100000 part))))))
+                  (e 'a:stretch (e 'a:fillRect)))
+               (e 'pic:spPr (e 'a:xfrm (e 'a:off #:at '((x . "0") (y . "0"))) (e 'a:ext #:at size)) (e 'a:prstGeom #:at '((prst . "rect")) (e 'a:avLst)))))))
+    (define (where name from place words)
+      (e name #:at (list (cons 'relativeFrom (cdr (assq from words)))) (if (string? place) (e 'wp:align place) (e 'wp:posOffset (number->string (* 635 place))))))
+    (e 'w:drawing
+       (if its
+           (e 'wp:anchor #:at (append (list (cons 'xmlns:wp (string-append drawing-space "wordprocessingDrawing"))) away
+                                      (list '(simplePos . "0") (cons 'relativeHeight n) (cons 'behindDoc (if (floating-behind? its) "1" "0")) '(locked . "0") '(layoutInCell . "1") '(allowOverlap . "1")))
+              (e 'wp:simplePos #:at '((x . "0") (y . "0")))
+              (where 'wp:positionH (floating-from-x its) (floating-x its) '((margin . "margin") (page . "page") (text . "column")))
+              (where 'wp:positionV (floating-from-y its) (floating-y its) '((margin . "margin") (page . "page") (text . "paragraph")))
+              (e 'wp:extent #:at size)
+              (case (floating-wrap its) [(none) (e 'wp:wrapNone)] [(top-and-bottom) (e 'wp:wrapTopAndBottom)] [else (e 'wp:wrapSquare #:at '((wrapText . "bothSides")))])
+              (e 'wp:docPr #:at said) (e 'wp:cNvGraphicFramePr) graphic)
+           (e 'wp:inline #:at (cons (cons 'xmlns:wp (string-append drawing-space "wordprocessingDrawing")) away) (e 'wp:extent #:at size) (e 'wp:docPr #:at said) graphic))))
+  ;; A shape with words in it, whatever its form is.
+  (define (box-xml its paragraphs)
+    (define (points n) (real->decimal-string (/ n 20) 2))
+    (define (side name place) (if (string? place) (format "mso-position-~a:~a" name place) (format "margin-~a:~apt" (if (string=? name "horizontal") "left" "top") (points place))))
+    (define outer fields)
+    (set! fields '())
+    (begin0
+      (e 'w:pict
+         (e 'v:shape #:at (list (cons 'xmlns:v "urn:schemas-microsoft-com:vml") (cons 'id (format "Box~a" (next-drawing!)))
+                                (cons 'style (format "position:absolute;~a;~a;width:~apt;height:~apt" (side "horizontal" (floating-x its)) (side "vertical" (floating-y its))
+                                                     (points (floating-wide its)) (points (floating-high its)))))
+            (e 'v:textbox (e 'w:txbxContent (blocks->xml paragraphs #:note 'w:annotationRef)))))
+      (set! fields outer)))
 
   ;; ---- tables
-  (define (blocks->xml paragraphs)
+  (define (blocks->xml paragraphs #:note [note #f])
+    (define (its-xml p) (paragraph->xml p #:note note))
     (let loop ([left paragraphs])
       (cond
         [(null? left) '()]
         [(in-table? (car left))
          (define-values (its others) (splitf-at left in-table?))
-         (append (table->xml its) (loop others))]
-        [else (cons (paragraph->xml (car left)) (loop (cdr left)))])))
-  (define (table->xml paragraphs)
+         (append (table->xml its its-xml) (loop others))]
+        [else (cons (its-xml (car left)) (loop (cdr left)))])))
+  (define (table->xml paragraphs its-xml)
     ;; rows: (cons cells columns), each cell a list of paragraphs
     (define-values (rows cells open)
       (for/fold ([rows '()] [cells '()] [open '()] #:result (values (reverse rows) cells open)) ([p (in-list paragraphs)])
@@ -216,13 +291,14 @@
                            (e 'w:tc
                               (e 'w:tcPr (e 'w:tcW #:at (list (cons 'w:w (max 0 (- (column-to its) (column-from its)))) '(w:type . "dxa"))) (and (> span 1) (val 'w:gridSpan span))
                                  (case (column-down its) [(first) (val 'w:vMerge "restart")] [(more) (e 'w:vMerge)] [else #f]))
-                              (map paragraph->xml (car c))))))))))
-     (map paragraph->xml rest-ones)))
+                              (map its-xml (car c))))))))))
+     (map its-xml rest-ones)))
 
   ;; ---- the parts
+  (define usual-font (let ([n (document-parts-font parts)]) (or (and n (font-of (hasheq 'font n))) "Times New Roman")))
   (define (styles-xml)
     (e 'w:styles #:at (list (cons 'xmlns:w word-space))
-       (e 'w:docDefaults (e 'w:rPrDefault (e 'w:rPr (e 'w:rFonts #:at '((w:ascii . "Times New Roman") (w:hAnsi . "Times New Roman"))) (val 'w:sz "20"))) (e 'w:pPrDefault))
+       (e 'w:docDefaults (e 'w:rPrDefault (e 'w:rPr (e 'w:rFonts #:at (list (cons 'w:ascii usual-font) (cons 'w:hAnsi usual-font))) (val 'w:sz "20"))) (e 'w:pPrDefault))
        (if (for/or ([s (in-list styles)]) (and s (eqv? (style-built-in s) 0))) #f (e 'w:style #:at '((w:type . "paragraph") (w:default . "1") (w:styleId . "Normal")) (val 'w:name "Normal")))
        (for/fold ([out '()] [seen '()] #:result (reverse out)) ([s (in-list styles)] [i (in-naturals)] #:when s)
          (define id (style-id i))
@@ -259,57 +335,83 @@
          (set! fields '())
          (e one #:at (list (cons 'w:id i)) (if (null? n) (e 'w:p) (map (lambda (p) (paragraph->xml p #:note sign)) n))))))
 
+  ;; The parts beside the text: (list name type root targets), type the end of a relation's.
+  (define others '())
+  (define (part! name type make)
+    (define outer targets)
+    (set! targets (make-hash))
+    (define root (make))
+    (set! others (cons (list name type root targets) others))
+    (set! targets outer))
+  (define (story-xml! its)
+    (define header? (eq? (story-name its) 'w:headerReference))
+    (define name (format "~a~a" (if header? "header" "footer") (add1 (length others))))
+    (define outer fields)
+    (part! name (if header? "header" "footer")
+           (lambda ()
+             (set! fields '())
+             (e (if header? 'w:hdr 'w:ftr) #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space)) (blocks->xml (story-paragraphs its) #:note 'w:annotationRef))))
+    (set! fields outer)
+    (e (story-name its) #:at (list (cons 'w:type (story-on its)) (cons 'r:id (string-append "r" name)))))
+  (define sections (document-parts-sections parts))
+  (define section-ends (for/hasheqv ([s (in-list (if (null? sections) '() (drop-right sections 1)))]) (values (section-to s) s)))
+  (define (section-xml s)
+    (define h (section-settings s))
+    (define (at key usual) (hash-ref h key usual))
+    (e 'w:sectPr
+       (map story-xml! (section-stories s))
+       (val 'w:type (at 'begins "nextPage"))
+       (e 'w:pgSz #:at (append (list (cons 'w:w (at 'width 12240)) (cons 'w:h (at 'height 15840))) (if (at 'landscape? #f) '((w:orient . "landscape")) '())))
+       (e 'w:pgMar #:at (list (cons 'w:top (at 'top 1440)) (cons 'w:right (at 'right 1800)) (cons 'w:bottom (at 'bottom 1440)) (cons 'w:left (at 'left 1800))
+                              (cons 'w:header (at 'header 720)) (cons 'w:footer (at 'footer 720)) (cons 'w:gutter (at 'gutter 0))))
+       (and (at 'again? #f) (e 'w:pgNumType #:at (list (cons 'w:start (at 'first-number 1)))))
+       (e 'w:cols #:at (append (if (> (at 'columns 1) 1) (list (cons 'w:num (at 'columns 1))) '()) (list (cons 'w:space (at 'between 720)))))
+       (and (at 'first-page? #f) (e 'w:titlePg))))
+
   (define body (blocks->xml (document-parts-body parts)))
-  (define body-targets (hash-copy targets))
-  (hash-clear! targets)
-  (define said-comments
-    (e 'w:comments #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space))
-       (for/list ([c (in-list comments)] [i (in-naturals)])
-         (set! fields '())
-         (define date (dttm (comment-date c)))
-         (e 'w:comment #:at (append (list (cons 'w:id i) (cons 'w:author (writable (comment-author c))) (cons 'w:initials (writable (comment-initials c)))) (if date (list (cons 'w:date date)) '()))
-            (if (null? (comment-paragraphs c)) (e 'w:p) (map (lambda (p) (paragraph->xml p #:note 'w:annotationRef)) (comment-paragraphs c)))))))
-  (define comment-targets (hash-copy targets))
-  (hash-clear! targets)
-  (define (edge name its)
-    (set! fields '())
-    (e name #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space)) (map (lambda (p) (paragraph->xml p #:note 'w:annotationRef)) its)))
-  (define header (edge 'w:hdr (document-parts-header parts)))
-  (define header-targets (hash-copy targets))
-  (hash-clear! targets)
-  (define footer (edge 'w:ftr (document-parts-footer parts)))
-  (define footer-targets (hash-copy targets))
-  (hash-clear! targets)
-  (define foot (notes-xml 'w:footnotes 'w:footnote 'w:footnoteRef (document-parts-footnotes parts)))
-  (define foot-targets (hash-copy targets))
-  (hash-clear! targets)
-  (define end (notes-xml 'w:endnotes 'w:endnote 'w:endnoteRef (document-parts-endnotes parts)))
-  (define end-targets (hash-copy targets))
   (define document
-    (e 'w:document #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space)) (e 'w:body (if (null? body) (e 'w:p) body) (if (and (pair? body) (eq? (x-name (last body)) 'w:tbl)) (e 'w:p) #f) 
-             (e 'w:sectPr (and (pair? (x-kids header)) (e 'w:headerReference #:at '((w:type . "default") (r:id . "rId6")))) (and (pair? (x-kids footer)) (e 'w:footerReference #:at '((w:type . "default") (r:id . "rId7"))))))))
-  ;; name, root, links. The header and the footer are the sixth and the seventh, for the page names them.
-  (define others
-    (append (list (list "styles" (styles-xml) #f) (list "numbering" (numbering-xml) #f) (list "footnotes" foot foot-targets) (list "endnotes" end end-targets) (list "comments" said-comments comment-targets))
-            (list (list "header" header header-targets) (list "footer" footer footer-targets))))
+    (e 'w:document #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space))
+       (e 'w:body (if (null? body) (e 'w:p) body) (and (pair? body) (eq? (x-name (last body)) 'w:tbl) (e 'w:p)) (if (null? sections) (e 'w:sectPr) (section-xml (last sections))))))
+  (part! "styles" "styles" styles-xml)
+  (part! "numbering" "numbering" numbering-xml)
+  (part! "settings" "settings" (lambda () (e 'w:settings #:at (list (cons 'xmlns:w word-space)) (and (document-parts-even-pages? parts) (e 'w:evenAndOddHeaders)))))
+  (part! "footnotes" "footnotes" (lambda () (notes-xml 'w:footnotes 'w:footnote 'w:footnoteRef (document-parts-footnotes parts))))
+  (part! "endnotes" "endnotes" (lambda () (notes-xml 'w:endnotes 'w:endnote 'w:endnoteRef (document-parts-endnotes parts))))
+  (part! "comments" "comments"
+         (lambda ()
+           (e 'w:comments #:at (list (cons 'xmlns:w word-space) (cons 'xmlns:r relation-space))
+              (for/list ([c (in-list comments)] [i (in-naturals)])
+                (set! fields '())
+                (define date (dttm (comment-date c)))
+                (e 'w:comment #:at (append (list (cons 'w:id i) (cons 'w:author (writable (comment-author c))) (cons 'w:initials (writable (comment-initials c)))) (if date (list (cons 'w:date date)) '()))
+                   (if (null? (comment-paragraphs c)) (e 'w:p) (map (lambda (p) (paragraph->xml p #:note 'w:annotationRef)) (comment-paragraphs c))))))))
+
   (define (bytes-of root) (xdoc->bytes (struct-copy xdoc empty-part [root root])))
   (define (relations rows) (e 'Relationships #:at '((xmlns . "http://schemas.openxmlformats.org/package/2006/relationships")) rows))
   (define (relation id type target #:outside? [outside? #f])
     (e 'Relationship #:at (append (list (cons 'Id id) (cons 'Type (string-append relation-space "/" type)) (cons 'Target target)) (if outside? '((TargetMode . "External")) '()))))
-  (define (links h) (for/list ([(to id) (in-hash h)]) (relation id "hyperlink" to #:outside? #t)))
+  (define (links h) (for/list ([(to id) (in-hash h)]) (if (symbol? to) (relation id "image" (symbol->string to)) (relation id "hyperlink" to #:outside? #t))))
+  (define all (reverse others))
   (package->bytes
-   (pkg (list* (part "[Content_Types].xml"
-                    (bytes-of (e 'Types #:at '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
-                                 (e 'Default #:at '((Extension . "rels") (ContentType . "application/vnd.openxmlformats-package.relationships+xml")))
-                                 (e 'Default #:at '((Extension . "xml") (ContentType . "application/xml")))
-                                 (e 'Override #:at (list '(PartName . "/word/document.xml") (cons 'ContentType (string-append content-space "document.main+xml"))))
-                                 (for/list ([o (in-list (map car others))]) (e 'Override #:at (list (cons 'PartName (format "/word/~a.xml" o)) (cons 'ContentType (string-append content-space o "+xml"))))))))
-              (part "_rels/.rels" (bytes-of (relations (list (relation "rId1" "officeDocument" "word/document.xml")))))
-              (part "word/_rels/document.xml.rels" (bytes-of (relations (append (for/list ([o (in-list (map car others))] [i (in-naturals 1)]) (relation (format "rId~a" i) o (string-append o ".xml"))) (links body-targets)))))
-              (part "word/document.xml" (bytes-of document))
-              (append* (for/list ([o (in-list others)])
-                         (define its (part (format "word/~a.xml" (first o)) (bytes-of (second o))))
-                         (if (third o) (list (part (format "word/_rels/~a.xml.rels" (first o)) (bytes-of (relations (links (third o))))) its) (list its))))))))
+   (pkg (append
+         (list (part "[Content_Types].xml"
+                     (bytes-of (e 'Types #:at '((xmlns . "http://schemas.openxmlformats.org/package/2006/content-types"))
+                                  (e 'Default #:at '((Extension . "rels") (ContentType . "application/vnd.openxmlformats-package.relationships+xml")))
+                                  (e 'Default #:at '((Extension . "xml") (ContentType . "application/xml")))
+                                  (for/list ([ending '("png" "jpeg" "gif" "bmp")]) (e 'Default #:at (list (cons 'Extension ending) (cons 'ContentType (string-append "image/" ending)))))
+                                  (e 'Override #:at (list '(PartName . "/word/document.xml") (cons 'ContentType (string-append content-space "document.main+xml"))))
+                                  (for/list ([o (in-list all)])
+                                    (e 'Override #:at (list (cons 'PartName (format "/word/~a.xml" (first o))) (cons 'ContentType (string-append content-space (second o) "+xml"))))))))
+               (part "_rels/.rels" (bytes-of (relations (list (relation "rId1" "officeDocument" "word/document.xml")))))
+               (part "word/_rels/document.xml.rels" (bytes-of (relations (append (for/list ([o (in-list all)]) (relation (string-append "r" (first o)) (second o) (string-append (first o) ".xml"))) (links targets)))))
+               (part "word/document.xml" (bytes-of document)))
+         (append* (for/list ([o (in-list all)])
+                    (define its (part (format "word/~a.xml" (first o)) (bytes-of (third o))))
+                    (if (zero? (hash-count (fourth o))) (list its) (list (part (format "word/_rels/~a.xml.rels" (first o)) (bytes-of (relations (links (fourth o))))) its))))
+         (for/list ([(bytes name) (in-hash media)]) (part (string-append "word/" name) bytes))))))
+(define (picture-ending bytes)
+  (cond [(regexp-match? #rx#"^\211PNG" bytes) "png"] [(regexp-match? #rx#"^GIF8" bytes) "gif"] [(regexp-match? #rx#"^BM" bytes) "bmp"] [else "jpeg"]))
+(define drawing-space "http://schemas.openxmlformats.org/drawingml/2006/")
 (define empty-part (bytes->xdoc #"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<a/>"))
 
 (define (in-table? p) (let ([h (paragraph-settings p)]) (or (hash-ref h 'in-table #f) (> (hash-ref h 'depth 0) 0))))

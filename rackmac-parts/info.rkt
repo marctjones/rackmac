@@ -4,7 +4,7 @@
 (define collection "rackmac-parts")
 (define deps '("base" "rally" "rackmac-kernel"))
 (define build-deps '("rackcheck" "rackunit-lib"))
-(define parts '("documents" "history" "settings" "text" "picker" "files" "session" "keys" "menus" "panels" "outline" "folders" "editor" "wordprocessor" "sheets" "pictures" "slides" "mail" "old-office" "pages" "versions" "text-tools" "clipboard-history" "spelling" "today"))
+(define parts '("documents" "history" "settings" "text" "picker" "files" "session" "keys" "menus" "panels" "outline" "folders" "editor" "wordprocessor" "sheets" "pictures" "slides" "mail" "pages" "versions" "text-tools" "clipboard-history" "spelling" "today"))
 (define compile-omit-paths parts)
 (define test-omit-paths (cons "bench" parts))
 (define pkg-desc "Rackmac's shipped parts: documents, undo, settings, text, the picker, files, the session, keys, menus, the side panels, the outline, folders of notes, the editor, the word processor, Docling documents, CSV and .xlsx files, pictures, .pptx files, saved mail, web pages and RTF files, earlier versions of documents, tools for lines and words, what was copied before, spelling, and the tasks of all notes")
