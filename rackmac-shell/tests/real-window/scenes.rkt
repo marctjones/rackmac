@@ -5,7 +5,7 @@
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved signal-peek window-root)
          (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
-                  root-element root-focused root-overlays)
+                  root-caret-rect root-element root-focused root-overlays)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
          "../../../rackmac-kernel/main.rkt" "../../files.rkt" "../../parts.rkt" "../../window.rkt" "../../workspace.rkt"
          (only-in "../../../rackmac-kernel/part/text.rkt" document-text rope->string) "documents.rkt" "hands.rkt" "screen.rkt")
@@ -160,6 +160,66 @@
   (click-on! 'button #rx"^Save")
   (until "Save by the toolbar" (lambda () (not (unsaved? view)))))
 
+;; The middle of the caret, in the window.
+(define (caret-at)
+  (define r (until "the caret" (lambda () (root-caret-rect (window-root shell)))))
+  (values (+ (rect-x r) (/ (rect-w r) 2)) (+ (rect-y r) (/ (rect-h r) 2))))
+;; What is typed goes where the click was, so the text shows what the click did.
+(scene mouse
+  (define-values (path view) (open-text! "Mouse.md" "red green blue"))
+  (key! 'home)
+  (for ([_ (in-range 6)]) (key! 'right))
+  (sleep 0.3)
+  (define-values (x y) (caret-at))
+  (key! 'end)
+  (click! shell x y)
+  (type! "-")
+  (text-is! view "red gr-een blue")
+  (key! "z" #:mods '(command))
+  (text-is! view "red green blue")
+  (sleep 1)                                    ; so that these are no third click
+  (click! shell x y #:clicks 2)
+  (type! "white")
+  (text-is! view "red white blue")
+  (key! 'home)
+  (sleep 0.3)
+  (define-values (from _y) (caret-at))
+  (drag! shell from y x y)
+  (type! "pink-")
+  (text-is! view "pink-ite blue")
+
+  (define-values (_path other) (open-text! "Other.md" "Another"))
+  (define (in-front? v) (lambda () (eqv? v (active-view (current-workspace)))))
+  (click-on! 'tab #rx"^Mouse")
+  (until "the first tab to be in front" (in-front? view))
+  (click-on! 'tab #rx"^Other")
+  (until "the second tab to be in front" (in-front? other))
+
+  (define-values (_long long) (open-text! "Long.md" (apply string-append (for/list ([i (in-range 200)]) (format "Line ~a\n\n" i)))))
+  (define (top) (call-now (lambda () (let ([r (root-caret-rect (window-root shell))]) (and r (rect-y r))))))
+  (define before (top))
+  (wheel! shell x (+ y 100) 5)
+  (until "the wheel to scroll the text" (lambda () (let ([now (top)]) (or (not now) (< now before)))))
+  (look! "scrolled"))
+
+;; Find a Command by the keyboard, and then the question about unsaved text, whose first answer is Save.
+(scene finding
+  (define-values (path view) (open-text! "Finding.md" "Word"))
+  (key! "a" #:mods '(command))
+  (key! "p" #:mods '(command shift))
+  (sleep 0.5)
+  (type! "bold")
+  (sleep 0.5)
+  (look! "find-a-command")
+  (key! 'enter)
+  (text-is! view "**Word**")
+  (key! "w" #:mods '(command))
+  (sleep 1)
+  (look! "closing")
+  (key! 'enter)
+  (until "it to be closed" (lambda () (null? (signal-peek (document-set-ids files)))))
+  (check "the file has the text" (equal? (file->string path) "**Word**")))
+
 ;; ---- when it ends otherwise -------------------------------------------------------------------------
 
 (define worked-on "Plans for spring. Roses by the gate.")
@@ -188,6 +248,6 @@
 (scene restart
   (the-shell!)
   (cond [mac? (call-now (lambda () (run! #f 'restart-in-safe-mode)))]
-        [else (click-on! 'menu-item #rx"^Tools$") (click-on! 'menu-item #rx"^Restart in Safe Mode")])
+        [else (click-on! 'menu-item #rx"^Help$") (click-on! 'menu-item #rx"^Restart in Safe Mode")])
   (sleep 60)
   (error 'scene "it did not end"))

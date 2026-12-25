@@ -33,6 +33,12 @@
 (test-case "the menus and the toolbar do what they say"
   (check-equal? (play (new-person) 'menus) 0))
 
+(test-case "a click places the caret, two choose a word, a drag chooses text, tabs come to the front, and the wheel scrolls"
+  (check-equal? (play (new-person) 'mouse) 0))
+
+(test-case "Find a Command runs one, and closing asks about unsaved text"
+  (check-equal? (play (new-person) 'finding) 0))
+
 (test-case "work that was not saved when Rackmac was killed is offered at the next start"
   (define person (new-person))
   (check-equal? (play person 'killed #:until (build-path person "kill-me")) 'killed)
