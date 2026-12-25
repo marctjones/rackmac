@@ -10,7 +10,7 @@
 ;; ignored unless `xml:space="preserve"` is in scope, comments and PIs kept.
 (require racket/list racket/port racket/string xml)
 (provide (struct-out x) (struct-out xcomment) (struct-out xpi) (struct-out xdoc)
-         bytes->xdoc xdoc->bytes x->string with-usual-prefixes with-root-declarations
+         bytes->xdoc xdoc->bytes x->string with-usual-prefixes bytes-with-usual-prefixes with-root-declarations
          x-attr x-set-attr x-remove-attr x-kids-named x-kid x-elements x-text
          canonical canonical=? canonical-difference)
 
@@ -126,7 +126,7 @@
         (convert-misc (document-misc d))))
 
 ;; ---- prefixes ------------------------------------------------------------------------------
-;; The parser does nothing with namespaces, and the code here names elements and attributes by the prefix that Office itself uses. So a part that is read has its
+;; The parser does nothing with namespaces, and the code here names elements and attributes by the prefix that Office itself uses, or that OpenDocument gives. So a part that is read has its
 ;; prefixes changed to those where it has others, and one that is written declares every prefix that is in it: without that nothing but this library opens the file.
 
 (define usual-prefixes
@@ -149,7 +149,29 @@
         "wps" "http://schemas.microsoft.com/office/word/2010/wordprocessingShape"
         "wpg" "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"
         "wpc" "http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas"))
-(define usual-of (for/hash ([(prefix namespace) (in-hash usual-prefixes)]) (values namespace prefix)))
+(define open-document-prefixes
+  (for*/hash ([all (in-list '(("urn:oasis:names:tc:opendocument:xmlns:~a:1.0" "office" "style" "text" "table" "presentation" "meta" "config" "chart" "form" "script" "manifest")
+                              ("urn:oasis:names:tc:opendocument:xmlns:~a-compatible:1.0" "svg" "smil")))]
+              [prefix (in-list (rest all))])
+    (values prefix (format (first all) prefix))))
+(define known-prefixes
+  (for/fold ([all usual-prefixes])
+            ([(prefix namespace) (in-hash (hash-set* open-document-prefixes
+                                                     "draw" "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+                                                     "fo" "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+                                                     "number" "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+                                                     "anim" "urn:oasis:names:tc:opendocument:xmlns:animation:1.0"
+                                                     "dr3d" "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0"
+                                                     "xlink" "http://www.w3.org/1999/xlink"
+                                                     "dc" "http://purl.org/dc/elements/1.1/"
+                                                     "loext" "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"))])
+    (hash-set all prefix namespace)))
+;; The Strict edition of Office's standard has namespaces of its own for the same names.
+(define strict-ones
+  (hash "http://purl.oclc.org/ooxml/officeDocument/relationships" "r" "http://purl.oclc.org/ooxml/drawingml/main" "a" "http://purl.oclc.org/ooxml/drawingml/picture" "pic"
+        "http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing" "wp" "http://purl.oclc.org/ooxml/presentationml/main" "p"
+        "http://purl.oclc.org/ooxml/officeDocument/math" "m" "http://purl.oclc.org/ooxml/wordprocessingml/main" "w"))
+(define usual-of (for/fold ([all strict-ones]) ([(prefix namespace) (in-hash known-prefixes)]) (hash-set all namespace prefix)))
 ;; What Word of 2007 does not know, and may leave out.
 (define newer '("w14" "w15" "w16cid" "w16se" "wp14"))
 
@@ -169,7 +191,7 @@
 ;; The tree with the usual prefix for each namespace that has one; another namespace that has such a prefix gets one of its own.
 (define (with-usual-prefixes root)
   (define (new-prefix prefix namespace)
-    (cond [(hash-ref usual-of namespace #f)] [(hash-ref usual-prefixes prefix #f) (string-append "other-" prefix)] [else prefix]))
+    (cond [(hash-ref usual-of namespace #f)] [(hash-ref known-prefixes prefix #f) (string-append "other-" prefix)] [else prefix]))
   (define usual?
     (let all-usual? ([e root])
       (or (not (x? e)) (and (for/and ([d (in-list (declarations e))]) (string=? (car d) (new-prefix (car d) (cdr d)))) (andmap all-usual? (x-kids e))))))
@@ -191,6 +213,17 @@
            (x name (remove-duplicates attrs #:key car) (for/list ([k (in-list (x-kids e))]) (loop k here)))]
           [else e]))))
 
+;; For a reader of bytes, which makes no tree: a part whose outermost element declares other prefixes is written again with the usual ones.
+(define (bytes-with-usual-prefixes bs)
+  (define start (regexp-match #px#"<[A-Za-z_][^<>]*>" bs))
+  (define (other? d)
+    (define usual (hash-ref usual-of (bytes->string/utf-8 (third d) #\?) #f))
+    (and usual (not (equal? (second d) (string->bytes/utf-8 usual)))))
+  (cond [(and start (ormap other? (regexp-match* #px#"\\sxmlns(?::([^=\\s]+))?\\s*=\\s*[\"']([^\"']*)[\"']" (first start) #:match-select values)))
+         (define d (bytes->xdoc bs))
+         (xdoc->bytes (struct-copy xdoc d [root (with-usual-prefixes (xdoc-root d))]))]
+        [else bs]))
+
 ;; The prefixes that are used where nothing declares them.
 (define (undeclared root)
   (define missing (make-hash))
@@ -207,7 +240,7 @@
   (sort (hash-keys missing) string<?))
 ;; A prefix that is not known here and that the file did not declare stays as it came.
 (define (with-declarations root)
-  (define missing (filter (lambda (p) (hash-has-key? usual-prefixes p)) (undeclared root)))
+  (define missing (filter (lambda (p) (hash-has-key? known-prefixes p)) (undeclared root)))
   (define ignorable (filter (lambda (p) (member p newer)) missing))
   (define already (x-attr root 'mc:Ignorable))
   (define declared (map car (declarations root)))
@@ -215,7 +248,7 @@
     [(null? missing) root]
     [else
      (define all (if (or (null? ignorable) (member "mc" missing) (member "mc" declared)) missing (append missing '("mc"))))
-     (define its (struct-copy x root [attrs (append (x-attrs root) (for/list ([p (in-list all)]) (cons (declaration p) (hash-ref usual-prefixes p))))]))
+     (define its (struct-copy x root [attrs (append (x-attrs root) (for/list ([p (in-list all)]) (cons (declaration p) (hash-ref known-prefixes p))))]))
      (define all-ignorable (remove-duplicates (append (string-split (or already "")) ignorable)))
      (if (null? ignorable) its (x-set-attr its 'mc:Ignorable (string-join all-ignorable)))]))
 ;; With what the root of another tree declares and this one does not, for what is taken over from there.

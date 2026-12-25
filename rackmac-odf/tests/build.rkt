@@ -1,7 +1,7 @@
 #lang racket/base
 ;; OpenDocument files for tests, from the XML of what is in them.
-(require racket/runtime-path racket/file racket/string "../package.rkt")
-(provide odf sample namespaces)
+(require racket/runtime-path racket/file racket/string "../package.rkt" "../../rackmac-docx/office-file.rkt" "../../rackmac-docx/tests/other-prefixes.rkt")
+(provide odf sample namespaces in-other-prefixes)
 (define-runtime-path data "data")
 (define (sample name) (file->bytes (build-path data name)))      ; made-up files that LibreOffice 24.2 wrote
 (define namespaces
@@ -20,3 +20,9 @@
                            (cons "styles.xml" (part "document-styles" "<office:styles>" common "</office:styles>" masters)))
                      (if settings (list (cons "settings.xml" (part "document-settings" settings))) '())
                      more)))
+;; The same file as a program that uses other prefixes would write it.
+(define (in-other-prefixes kind bytes)
+  (define f (open-odf bytes kind))
+  (odf-bytes kind (for/list ([n (in-list (office-part-names f))] #:unless (string=? n "mimetype"))
+                    (define b (office-part f n content-most))
+                    (cons n (if (regexp-match? #rx"[.]xml$" n) (with-other-prefixes b) b)))))

@@ -23,7 +23,7 @@
 
 (define (read-odf-sheets bytes #:most-cells [most 2000000])
   (define f (open-odf bytes 'sheets))
-  (define bs (office-part f "content.xml" content-most))
+  (define bs (bytes-with-usual-prefixes (office-part f "content.xml" content-most)))
   (define-values (st _masters) (read-styles f (tree-within bs #"office:automatic-styles") (tree-within bs #"office:font-face-decls")))
   (define frozen (frozen-parts f))
   (define looks (make-look-table st))

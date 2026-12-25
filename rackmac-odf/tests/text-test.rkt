@@ -91,3 +91,6 @@
   (check-equal? (car (doc "<table:table><table:table-column table:number-columns-repeated=\"1000000000\"/></table:table>")) "\n")
   (check-equal? (car (doc "")) "\n")
   (check-equal? (car (odt->text (empty-odf-bytes 'text))) "\n"))
+
+(test-case "a file that has other prefixes for the standard's namespaces (#1002)"
+  (check-equal? (odt->text (in-other-prefixes 'text (sample "report.odt"))) (odt->text (sample "report.odt"))))

@@ -104,3 +104,7 @@
 
 (test-case "a copy as an Excel file has the same cells, formulas and looks"
   (check-equal? (check-same-in-excel (read-odf-sheets (sample "budget.ods"))) "1 chart is not in it. The file has a hidden sheet, which is not shown."))
+
+(test-case "a file that has other prefixes for the standard's namespaces (#1002)"
+  (define (read bytes) (format "~s" (read-odf-sheets bytes)))
+  (check-equal? (read (in-other-prefixes 'sheets (sample "budget.ods"))) (read (sample "budget.ods"))))

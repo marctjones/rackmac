@@ -206,3 +206,7 @@
   (check-not-exn (lambda () (custom 10 10 "M ?f0 0 L 1 1 N" (string-append (make-string 1000 #\() "1"))))
   (check-equal? (words (first (blocks (first-frame (odf 'slides (page (text-box "<text:p>" (many 100 "<text:span text:style-name=\"T\">") "x" (many 100 "</text:span>") "</text:p>"))))))) "x")
   (check-equal? (its (first (blocks (first-frame (odf 'slides (page (text-box (many 100 "<text:list><text:list-item>") "<text:p>x</text:p>" (many 100 "</text:list-item></text:list>"))))))) 'level) 9))
+
+(test-case "a file that has other prefixes for the standard's namespaces (#1002)"
+  (define (read bytes) (format "~s" (read-odf-slides bytes)))
+  (check-equal? (read (in-other-prefixes 'slides (sample "slides.odp"))) (read (sample "slides.odp"))))

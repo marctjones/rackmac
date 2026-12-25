@@ -51,7 +51,7 @@
 ;; ---- parts ------------------------------------------------------------------------------------------
 
 (define most-tree (* 32 1024 1024))
-(define (document-of f name) (let ([b (office-part f name most-tree)]) (and b (bytes->xdoc b))))
+(define (document-of f name) (let ([b (office-part f name most-tree)]) (and b (let ([d (bytes->xdoc b)]) (struct-copy xdoc d [root (with-usual-prefixes (xdoc-root d))])))))
 (define (root-of f name) (let ([d (document-of f name)]) (and d (xdoc-root d))))
 ;; The part as bytes, with its root changed.
 (define (changed f name change)

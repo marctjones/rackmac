@@ -1,6 +1,6 @@
 #lang racket/base
 ;; The zip package of an OpenDocument file (OASIS OpenDocument 1.3, part 2): what kind of file it is, whether it can be opened, and its parts as trees.
-;; Names are taken with the prefixes that the standard gives them, as every program writes those.
+;; Names are taken with the prefixes that the standard gives them, which a part gets as it is read when its program wrote others.
 (require racket/contract/base racket/string file/zip "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt")
 (provide
  (contract-out
