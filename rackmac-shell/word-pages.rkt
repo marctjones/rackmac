@@ -43,7 +43,7 @@
   (define lengths (for/list ([from (in-list (cons 0 ends))] [to (in-list (append ends (list (string-length (word-text-string t)))))]) (- to from)))
   (index-of lengths (apply max lengths)))
 
-;; A text view has one line spacing for all of a text (rally #477): here the one that most of the text has. A value of "auto" is in 240ths of a line.
+;; The line spacing of the text view, which a paragraph has until its own is known, as one that was just begun: the one that most of the text has. A value of "auto" is in 240ths of a line.
 ;; "exact" and "atLeast" are in twips, and a line of letters without more space takes about 1.2 of their size.
 (define (usual-spacing t)
   (define words (word-text-string t))

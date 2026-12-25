@@ -198,7 +198,7 @@
                                       (list-source (for/list ([i (in-range (shown-slides-count v))]) (cons i v)) #:key car
                                                    #:label (lambda (r) (string-join (list (number->string (add1 (car r))) (shown-slide-title v (car r))) " "))))
                                     shown)
-               #:name "Slides" #:grow 1 #:selected at #:activate-on 'click #:row-height (+ thumb-height 14)
+               #:name "Slides" #:grow 1 #:copy #f #:selected at #:activate-on 'click #:row-height (+ thumb-height 14)
                #:row (lambda (r _selected?)
                        (row #:gap 6 #:padding 7
                             (text (number->string (add1 (car r))) #:width 28 #:align 'end)
