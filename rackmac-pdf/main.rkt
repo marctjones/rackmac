@@ -132,7 +132,10 @@
   (cond
     [p
      (hear-complaints! p)
-     (exchanged j (struct-copy state s [program p]) (hasheq 'ask "open" 'version 1 'password password) (job-bytes j) (lambda (a _rest) (answer->pages a)))]
+     (exchanged j (struct-copy state s [program p]) (hasheq 'ask "open" 'version 1 'password password) (job-bytes j) (lambda (a _rest)
+                  (define name (hash-ref a 'program #f))
+                  (when (string? name) (log-info "rackmac-pdf: read by ~s" (substring name 0 (min 100 (string-length name)))))
+                  (answer->pages a)))]
     [else (values (failed-once s) 'late)]))
 
 ;; Says it and takes the answer, both on a thread, since a program that hangs reads no more either.
