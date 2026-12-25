@@ -127,6 +127,7 @@
          [(csv) "CSV"]
          [(docx) ".docx"]
          [(doc) ".doc"]
+         [(docling) "Docling"]
          [(excel) "Excel"]
          [(open-text) ".odt"]
          [(picture) "Picture"]
