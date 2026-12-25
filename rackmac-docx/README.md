@@ -34,6 +34,8 @@ What is built so far:
   removing protection is an explicit, warned operation.
 - `fields.rkt`: every field checked (cross-references, SEQ, page fields, TOC); stale
   cross-references updated only when the update is unambiguous.
+- `ranges.rkt`: the two marks of a bookmark or of an editable range stay together when a table changes.
+- `grid.rkt`: which columns and rows each cell of a table covers.
 - `scrub.rkt`: a copy to send, without comments, tracked changes, names and what else only concerns the writers; it says what went and what is still in it.
 
 See what a document holds that Rackmac does not show as editable text, its restrictions and its
