@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Files of Numbers, Pages and Keynote for the tests, made here: none is from Apple's programs.
 (require racket/list "../main.rkt")
-(provide ref some-damage package cell table numbers-file)
+(provide ref some-damage package cell table numbers-file runs numbers date geometry pages-file)
 
 (define (ref . numbers) (for/list ([n (in-list numbers)]) `((1 ,n))))      ; the values of a field that names objects
 ;; data: (list number name bytes). damage: done to the objects before they are put in the package.
@@ -43,3 +43,14 @@
   (define out (bytes-copy b))
   (for ([_ (add1 (random most))]) (bytes-set! out (+ 12 (random (- (bytes-length b) 12))) (random 256)))
   out)
+
+;; What is said of a text from a letter on: (list letter number-of-an-object), or (list letter number).
+(define (runs . all) `((1 ,@(for/list ([r all]) `((1 ,(first r)) ,@(if (second r) `((2 ((1 ,(second r))))) '()))))))
+(define (numbers . all) `((1 ,@(for/list ([r all]) `((1 ,(first r)) (2 ,(second r)) (3 0))))))
+(define (date seconds) `((1 ,(vector seconds))))
+(define (geometry x y w h) `((1 ((1 ,x) (2 ,y))) (2 ((1 ,w) (2 ,h)))))
+
+;; text: the fields of the text that runs through it. floating: for each page the numbers of what stands on it.
+(define (pages-file objects #:text [text '()] #:floating [floating '()] #:data [data '()] #:damage [damage values])
+  (package #:data data #:damage damage
+           (append `((1 10000 ((4 ((1 2))) (3 ((1 3))))) (2 2001 ,text) (3 10012 ((1 ,@(for/list ([p floating] [i (in-naturals)]) `((1 ,i) (4 ,@(for/list ([n p]) `((1 ((1 ,n)))))))))))) objects)))

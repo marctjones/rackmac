@@ -7,7 +7,7 @@
          (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
          (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
          (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
-         (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file table) (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
+         (only-in "../../rackmac-iwork/tests/build.rkt" cell numbers-file pages-file runs table) (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))
 
 (define-runtime-path old-excel-file "../../rackmac-old-office/tests/files/formulas.xls")
@@ -135,6 +135,22 @@
   (check-false (unsaved? view))
   (save! (file-of view))
   (check-equal? (file->bytes (file "report.odt")) bytes)
+  (close-all!))
+
+(test-case "a Pages document looks as a Word document does, and nothing that is done to it changes it"
+  (define bytes
+    (pages-file '((20 2022 ((11 ((3 20.0) (1 1))) (12 ((27 0) (28 2))))) (21 2022 ((11 ((3 12.0))))) (30 2023 ((11 3) (15 0))) (70 2011 ((4 ((1 71))))) (71 2001 ((3 "In a box"))))
+                #:text `((3 "Report\nFirst\nSecond") (5 ,(runs '(0 20) '(7 21))) (7 ,(runs '(7 30)))) #:floating '((70))))
+  (define view (opened "report.pages" bytes))
+  (for ([what '(word-look word-labels word-pictures word-notes)]) (void (computed view what)))
+  (check-equal? (map (lambda (h) (list (first h) (second h))) (computed view 'word-headings)) '((1 "Report")))
+  (check-equal? (text-in view) "Report\nFirst\nSecond\nIn a box\n")
+  (check-exn #rx"not changed" (lambda () (run! view 'edit-text (list (list 0 0 "x")))))
+  (check-false (unsaved? view))
+  (save! (file-of view))
+  (check-equal? (file->bytes (file "report.pages")) bytes)
+  (check-false (answering "OK" (open-file! (put! "wrong.pages" (numbers-file '(("A")) '())))))
+  (check-regexp-match #rx"wrong.pages" (format "~a" asked))
   (close-all!))
 
 (test-case "nothing went wrong on the way, and nothing asked the system to open anything"

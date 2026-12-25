@@ -6,6 +6,7 @@
           [style-parts (-> iwork? (or/c #f exact-nonnegative-integer?) exact-positive-integer? (listof message?))]
           [style-name (-> iwork? (or/c #f exact-nonnegative-integer?) string?)]         ; its own, or that of the nearest one that has a name; "" for none
           [said (-> (listof message?) (-> message? any/c) any/c)]                       ; by the first that says something, #f for none
+          [yes? (-> (listof message?) exact-positive-integer? any/c)]                   ; whether the first that says something in that field says yes
           [color-of (-> message? (or/c #f string?))]                                    ; of a TSP.Color
           [letters-of (-> (listof message?) (listof (cons/c symbol? any/c)))]           ; font, size, color, bold and so on, by their character properties
           [number-code (-> message? any/c (or/c #f real?) string?)]                     ; Excel's, for a format, a custom one or #f, and the number that it is for

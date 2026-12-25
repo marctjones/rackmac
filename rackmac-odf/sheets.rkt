@@ -304,7 +304,7 @@
            (append (if (draft-cut d) (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (draft-cut d))) '())
                    (reverse (draft-notes d)) unknown
                    (if (for*/or ([l (in-vector lines)] [c (in-vector (line-cells l))]) (eq? (cell-value c) '?)) (list "The file does not say what the formulas that show ? come to. LibreOffice works them out when it opens the file.") '()))
-           charts (hasheqv)))
+           charts (hasheqv) '()))
   (without-columns (without-rows s hidden-rows) (reverse (draft-hidden-columns d))))
 
 (define (charts-of d f)

@@ -25,8 +25,8 @@
           [floats-in (-> message? field/c (listof real?))]
           [write-varint (-> place/c bytes?)]
           ;; The bytes of a message, to make a file for a test. fields: (list number value ...), each value one more field of that number. A whole number, true
-          ;; and false are numbers, a flonum is a float of four bytes, and a list is a message.
-          [message->bytes (-> (listof (cons/c field/c (listof (or/c place/c boolean? flonum? bytes? string? list?)))) bytes?)]))
+          ;; and false are numbers, a flonum is a float of four bytes, one in a vector a double, and a list is a message.
+          [message->bytes (-> (listof (cons/c field/c (listof (or/c place/c boolean? flonum? (vector/c flonum?) bytes? string? list?)))) bytes?)]))
 
 (struct message (bytes parts))
 ;; kind: 'number, with the number as from; 'eight or 'four bytes, or 'bytes, with where they begin and end.
@@ -93,6 +93,7 @@
            (cond [(exact-integer? v) (bytes-append (key 0) (write-varint v))]
                  [(boolean? v) (bytes-append (key 0) (bytes (if v 1 0)))]
                  [(flonum? v) (bytes-append (key 5) (real->floating-point-bytes v 4 #f))]
+                 [(vector? v) (bytes-append (key 1) (real->floating-point-bytes (vector-ref v 0) 8 #f))]
                  [(bytes? v) (long v)]
                  [(string? v) (long (string->bytes/utf-8 v))]
                  [else (long (message->bytes v))]))))

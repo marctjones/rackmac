@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "number-format.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -61,7 +61,10 @@
      (define st (state-of w))
      (or (state-shown st)
          (let* ([copies (and (pair? (workbook-steps w)) (copies-that-stay (workbook-file w)))]
-                [shown (for/list ([s (in-list (shown-sheets (book-of w st) (state-contents st)))]) (if copies (struct-copy sheet s [notes (append (sheet-notes s) (list copies))]) s))]) (set-state-shown! st shown) shown))]))
+                [b (book-of w st)]
+                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [t (in-list (filter tab-shown? (book-file-tabs b)))])
+                         (struct-copy sheet s [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
+                                      [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))
 
 (define (workbook-changed w name change)
   (define before (state-of w))
@@ -131,12 +134,14 @@
 (define (changed w st i change)
   (case (car change)
     [(all) (for/fold ([st st]) ([c (in-list (cdr change))]) (changed w st i c))]
-    [(cells) (cells-typed w st i (cadr change))]
+    [(cells) (rows-fitted (cells-typed w st i (cadr change)) i (cadr change))]
     [(copies) (cells-copied w st i (cadr change))]
     [(order-rows) (apply rows-ordered w st i (cdr change))]
     [(look) (cells-looked w st i (cadr change) (caddr change))]
     [(add-chart) (apply chart-added w st i (cdr change))]
     [(widths) (columns-sized st i (cadr change))]
+    [(freeze) (rows-frozen st i (cadr change))]
+    [(delete-comment) (comment-deleted w st i (cadr change) (caddr change))]
     [(delete-chart) (chart-deleted w st i (cadr change))]
     [else (moved-about w st i change)]))
 (define (sheet-of st i) (vector-ref (contents-sheets (state-contents st)) i))
@@ -265,10 +270,11 @@
 
 (define (styles-path b) (let ([r (for/first ([r (in-hash-values (book-file-relations b))] #:when (string=? (car r) "styles")) r)]) (and r (cdr r))))
 ;; The state with a style that is like this one but for something, and that style.
-(define (with-style w st style its)
+(define (with-style w st style asked)
   (define b (book-of w st))
   (define path (styles-path b))
   (define bytes (office-part (book-file-file b) path max-large))
+  (define its (if (and bytes (eq? (car asked) 'decimals)) (list 'format (code-with-decimals (style-code bytes style) (cadr asked) (caddr asked))) asked))
   (define-values (now new) (if bytes (style-with bytes style its) (values #f #f)))
   (cond
     [(not new) (refuse "This file has no list of styles, so its cells can have no formats. Save it once in Excel to change that.")]
@@ -288,6 +294,7 @@
   (case (car its)
     [(bold) (struct-copy look l [bold? (cadr its)])]
     [(fill) (struct-copy look l [fill (cadr its)])]
+    [(wrap) (struct-copy look l [wrap? (cadr its)])]
     [(align) (struct-copy look l [align (case (cadr its) [(left) 'start] [(right) 'end] [else 'center])])]
     [else (struct-copy look l [format (parse-number-format (cadr its))])]))
 
@@ -308,7 +315,65 @@
       (define now (cell column (and old (cell-value old)) new (and old (cell-formula old))))
       (values st* (hash-set styles style new)
               (if (and (= style new) bytes) cells (cons (list i row column now (and bytes (cell-xml-with-style bytes new))) cells)))))
-  (cells-put w with cells))
+  (define done (cells-put w with cells))
+  (if (eq? (car its) 'wrap) (heights-freed done i ranges) done))
+
+;; After typing: the rows where a text that goes on in more lines was typed.
+(define (rows-fitted st i typed)
+  (define s (sheet-of st i))
+  (define rows (remove-duplicates (for/list ([t (in-list typed)] #:when (look-wrap? (look-at s (first t) (second t) (cell-at s (first t) (second t))))) (first t))))
+  (if (null? rows) st (heights-freed st i (for/list ([r (in-list rows)]) (list r 0 r 0)))))
+
+;; A row's height goes, unless a person has set it, so that every program makes the row as high as its words are now.
+(define (heights-freed st i ranges)
+  (define (in-them? n) (for/or ([r (in-list ranges)]) (<= (first r) n (third r))))
+  (define sx (hash-ref (state-xml st) i))
+  (define freed (make-hasheqv))
+  (define rows
+    (for/vector #:length (vector-length (sheet-xml-rows sx)) ([r (in-vector (sheet-xml-rows sx))])
+      (define now (and (in-them? (row-xml-number r)) (row-without-height r)))
+      (when now (hash-set! freed (row-xml-number r) #t))
+      (or now r)))
+  (define s (sheet-of st i))
+  (define heights (for/hasheqv ([(r h) (in-hash (sheet-heights s))] #:unless (hash-has-key? freed r)) (values r h)))
+  (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows rows]))] [contents (with-sheet (state-contents st) i (struct-copy sheet s [heights heights]))] [shown #f]))
+
+;; ---- rows that stay, and comments -------------------------------------------------------------------
+
+(define (rows-frozen st i count)
+  (define sx (hash-ref (state-xml st) i))
+  (define s (sheet-of st i))
+  (define p (sheet-xml-prefix sx))
+  (define columns (sheet-frozen-columns s))
+  (define pane
+    (if (and (zero? count) (zero? columns))
+        #""
+        (bytes-append #"<" p #"pane" (if (zero? columns) #"" (utf-8 (format " xSplit=\"~a\"" columns))) (if (zero? count) #"" (utf-8 (format " ySplit=\"~a\"" count)))
+                      (utf-8 (format " topLeftCell=\"~a~a\" activePane=\"~a\" state=\"frozen\"/>" (column->letters columns) (add1 count) (cond [(zero? columns) "bottomLeft"] [(zero? count) "topRight"] [else "bottomRight"]))))))
+  ;; the first view; where somebody looked goes, as rows above it could not be reached any more
+  (define (viewed view)
+    (define tag (regexp-replace #px#"\\stopLeftCell=(?:\"[^\"]*\"|'[^']*')" (car (regexp-match #rx#"^<[^>]*>" view)) #""))
+    (define inside (cond [(regexp-match #px#"(?s:^<[^>]*(?<!/)>(.*)</[^>]*>$)" view) => cadr] [else #""]))
+    (define rest (regexp-replace* #px#"(?s:<((?:[^:<> /]+:)?(?:pane|selection))(?:\\s[^>]*)?(?:(?<=/)>|>.*?</\\1>))" inside #""))
+    (bytes-append (regexp-replace #rx#"/?>$" tag #">") pane rest #"</" p #"sheetView>"))
+  (define head (sheet-xml-head sx))
+  (define view #px#"(?s:<((?:[^:<> /]+:)?sheetView)(?:\\s[^>]*)?(?:(?<=/)>|>.*?</\\1>))")
+  (define now
+    (if (regexp-match? view head)
+        (regexp-replace view head (lambda (all _name) (viewed all)))
+        (let ([at (caar (regexp-match-positions #px#"<(?:[^:<> /]+:)?(?:sheetFormatPr|cols|sheetData)[\\s/>]" head))])
+          (bytes-append (subbytes head 0 at) #"<" p #"sheetViews>" (viewed (bytes-append #"<" p #"sheetView workbookViewId=\"0\"/>")) #"</" p #"sheetViews>" (subbytes head at)))))
+  (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [head now]))]
+               [contents (with-sheet (state-contents st) i (struct-copy sheet s [frozen-rows count]))] [shown #f]))
+
+(define (comment-deleted w st i row column)
+  (define b (book-of w st))
+  (define file (book-file-file b))
+  (struct-copy state st [shown #f]
+               [parts (for/fold ([parts (state-parts st)]) ([name (in-list (comment-parts file (tab-path (list-ref (book-file-tabs b) i))))])
+                        (define old (office-part file name max-large))
+                        (define now (and old (comments-without old row column)))
+                        (if (or (not now) (equal? old now)) parts (put parts name now)))]))
 
 ;; Excel holds a file for damaged when a table's column is not named as the cell above it says.
 (define (headings-typed w st i cells)
