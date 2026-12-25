@@ -9,7 +9,7 @@
            "../../../rackmac-kernel/main.rkt"
            (only-in "../../../rally/rally/test.rkt" click! find)
            "../../approvals.rkt" "../../files.rkt" "../../launch.rkt" (only-in "../../own-command.rkt" copy-of-shipped!) (only-in "../../entries.rkt" panel-item-cells panel-item-children)
-           "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
+           "../../panel.rkt" "../../parts.rkt" (only-in "../../settings.rkt" set-setting! setting-now) "../../typing.rkt" "../../window.rkt" "../../workspace.rkt" (only-in "../../folders.rkt"))
   (current-check-handler raise)   ; waiting in vain ends the run, which the test then sees
   (define arguments (vector->list (current-command-line-arguments)))
   (define-values (in out) (values (current-input-port) (current-output-port)))   ; a part that saves has others
@@ -33,6 +33,15 @@
 
   (case (first arguments)
     [("edit") (start-shell!) (for-each edit! (rest arguments)) (ready!)]
+    ;; types while a command that does not end holds the kernel's loop
+    [("held")
+     (start-shell!)
+     (define began (make-semaphore))
+     (void (register! 'command 'hold (make-command 'hold (lambda (_ctx) (semaphore-post began) (sync never-evt)) #:title "Hold" #:help "Never ends.")))
+     (void (run-command-evt 'hold (make-context (current-workspace) #:source 'menu)))
+     (sync began)
+     (void (edit! (second arguments) (lambda (view) (send-edits! view 'edit-text '((0 0 "new and "))))))
+     (ready!)]
     [("turn") (start-shell!) (edit! (second arguments) (lambda (view) (run! view 'turn-picture-right))) (ready!)]     ; a picture
     [("save-content") (start-shell!) (save-until! output-port? (second arguments))]
     [("save-folder") (start-shell!) (save-until! path? (second arguments))]

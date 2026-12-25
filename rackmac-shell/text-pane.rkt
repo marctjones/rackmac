@@ -3,7 +3,8 @@
 ;; it shows. The document, its caret and its undo are in the workspace, and none of them in the pane. So when the part is ended,
 ;; or another one is chosen, the pane is made again and nothing is lost.
 ;;
-;; What a person types is an edit-text command; the view then shows the document that the service has, whoever changed it.
+;; What a person types is an edit-text command. The view shows the document that the service has, whoever changed it, with what was typed and waits for its
+;; turn (typing.rkt).
 (require racket/contract/base
          (only-in "../rally/rally/main.rkt" computed element? focus! set-property! signal-map signal-peek signal-ref signal-view signal-view-child text)
          (only-in "../rally/rally/element.rkt" element-after-layout! element-descendants element-focusable? element-root-of root-focused)
@@ -11,7 +12,7 @@
          "../rackmac-elements/main.rkt" (only-in "../rackmac-elements/handed.rkt" handed)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/window.rkt" call-view)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties document-text make-document rope-length string->rope)
-         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "recording.rkt" "registry-changes.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
+         "arrivals.rkt" "at-caret.rkt" "commands.rkt" "completing.rkt" "decorations.rkt" "entries.rkt" "inside.rkt" "link-layer.rkt" "look.rkt" "menus.rkt" "recording.rkt" "registry-changes.rkt" "typing.rkt" "workspace.rkt")   ; commands.rkt registers edit-text too
 (provide (contract-out
           ;; attach: is given the element that has the text, whenever one is made. link-at: gives the link at a place in the text, or #f;
           ;; follow: is given the place of one that was clicked with Mod.
@@ -75,40 +76,37 @@
 
 (define (pane-of view attach)
   ;; Closed, a view is out of the workspace before its element is out of the window.
-  (define record (signal-map (lambda (w) (or (view-record w view) nothing)) workspace-signal #:equal? eq?))
+  (define record (signal-map (lambda (w) (or (view-record w view) nothing)) shown-signal #:equal? eq?))
   (define value (signal-map document-record-value record #:equal? eq?))
   (define modes (signal-map (lambda (w) (view-modes w view)) workspace-signal))
   (define look (text-look-in view))
   (define its-own #f)      ; the selection of the text itself, while something in it has the keyboard (inside.rkt)
-  (define (state) (view-of (signal-peek workspace-signal) view))
+  (define (state) (view-of (signal-peek shown-signal) view))
   (define (record-length) (rope-length (document-text (signal-peek value))))
-  (define ((change command) edits)
-    (define now (view-record (signal-peek workspace-signal) view))
-    (when now (run! view command #:source 'key edits (document-record-version now))))
   ;; What a recording needs is where the edit is beside the caret, as it was before.
   (define (typed! edits)
     (define before (state))
-    (when (eq? 'done ((change 'edit-text) edits)) (note-typed! edits (and before (view-state-selection before)))))
+    (send-edits! view 'edit-text edits (lambda () (note-typed! edits (and before (view-state-selection before))))))
   (pane view
         (signal-map (lambda (v) (make-editor-state (document-text v) #:properties (document-properties v))) value #:equal? eq?)
         (signal-map (lambda (w)
                       (define v (view-of w view))
                       (unless (inside? view) (set! its-own (and v (view-state-selection v))))
                       its-own)
-                    workspace-signal)
+                    shown-signal)
         (computed (lambda ()
                     (signal-ref modes)
-                    (decorations-for (signal-ref record) (signal-peek workspace-signal) view)))
+                    (decorations-for (signal-ref record) (signal-peek shown-signal) view)))
         (signal-map text-look-font look) (signal-map text-look-wrap? look) (signal-map text-look-line-spacing look)
         (signal-map read-only-document? record)
         (handed (lambda () (let ([v (state)]) (and v (view-state-scroll v)))))
         (handed typed!)
-        (handed (change 'replace-text))
+        (handed (lambda (edits) (send-edits! view 'replace-text edits)))
         ;; While something in the text has the keyboard only a program, such as Find, selects here, and then that is what is selected.
         (handed (lambda (selection)
-                  (cond [(not (inside? view)) (note-selected! selection (record-length)) (update-view! view #:selection selection)]
+                  (cond [(not (inside? view)) (let ([size (record-length)]) (after-typing! (lambda () (note-selected! selection size)))) (update-view! view #:selection selection)]
                         [(not (equal? selection its-own)) (back-outside! view selection)])))
         (handed (lambda (position) (update-view! view #:scroll position)))
         (handed zoom-text!)
         (handed attach)
-        (handed note-key!)))
+        (handed (lambda (name extend?) (after-typing! (lambda () (note-key! name extend?)))))))

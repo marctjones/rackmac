@@ -123,7 +123,9 @@ their owner's custodian, and unloading the owner shuts that down. Read in the co
 
 ### Time: when the window may stop waiting
 
-Today the window waits for the kernel at each key (#932). That keeps one copy of the text, and is exact, but a slow command holds the window still, and Stop
+**Built on 2026-12-25** as proposed below, with a wait of one frame (`rackmac-shell/typing.rkt`, `waiting.rkt`; `studies/redesign/results/typing-2026-12-25.txt`).
+
+Before that the window waited for the kernel at each key (#932). That keeps one copy of the text, and is exact, but a slow command holds the window still, and Stop
 with it. Showing each key at once and correcting later has its own cost: with Track Changes on, a deleted word would vanish and come back
 struck through.
 

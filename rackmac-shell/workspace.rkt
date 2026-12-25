@@ -8,21 +8,34 @@
 ;; changed the document, or in which order anybody is told.
 ;;
 ;; A command, which runs on the kernel's loop, changes the window with arrange!; everything else here runs on Rally's interface
-;; thread. That thread waits for the loop to answer: an edit is made, or refused, before the key that made it is done. The loop
+;; thread. That thread waits for the loop to answer, for a moment (run-from-window!). What is typed while a command holds the loop is
+;; kept beside the workspace until its turn comes (waiting.rkt, typing.rkt), and the texts are shown with it: shown-signal. The loop
 ;; waits for the interface thread in one case only, a recording that is played (ask-window!), and the window then answers while it waits.
 (require racket/async-channel racket/contract/base racket/list racket/treelist
-         (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set!
+         (only-in "../rally/rally/main.rkt" call-soon request-clipboard signal signal? signal-map signal-observe! signal-peek signal-post! signal-set! with-transaction
                   dock-layout dock-layout? dock-panes dock-selected? dock-tabs)
          (only-in "../rally/rally/editor.rkt" change-map-selection changes decoration-set-map decoration-set? selection-cursor)
          "../rackmac-kernel/main.rkt" "../rackmac-kernel/part/documents.rkt"
-         (only-in "../rackmac-kernel/part/text.rkt" document-change? document-change-edits document-text rope-length))
+         (only-in "../rackmac-kernel/part/text.rkt" change? change-apply document-change? document-change-edits document-text rope-length)
+         "waiting.rkt")
 (provide
  (contract-out
   [workspace-signal signal?]
+  ;; The same, with what waits for its turn made already in the texts, and in the carets and decorations of their views. For what shows a text, and
+  ;; for the copies of unsaved work. Commands and their positions are for the workspace itself.
+  [shown-signal signal?]
   [subject-signal signal?]
   [chosen-subject (-> (listof presented?) subject?)]
   [run! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   [run-from-window! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
+  ;; For typing.rkt. A change is for the text that the window shows; #f when that is no longer what it was. waiting-change!, for the loop: this one's turn has
+  ;; come, in this run. The change is then for the version that comes with it; two #f when there is none any more.
+  [add-waiting! (-> view-id? exact-positive-integer? change? (or/c #f document-number?))]
+  [waiting-change! (-> document-number? exact-positive-integer? any/c (values (or/c #f change?) (or/c #f exact-nonnegative-integer?)))]
+  [drop-waiting! (-> document-number? exact-positive-integer? void?)]     ; one that was answered, if it is still there
+  [show-latest! (-> void?)]
+  [tell-of-news! (-> any/c void?)]                                      ; for other threads: the window shows the latest soon
+  [wait-answering (-> evt? (or/c #f real?) any)]
   [ask-window! (-> (-> any/c) any)]          ; for a command: what thunk gives on the interface thread
   [focus-commands (-> (hash/c symbol? procedure? #:immutable #t) void?)]
   [focus-does? (-> (or/c 'copy 'cut 'paste) signal?)]
@@ -53,49 +66,91 @@
 
 ;; ---- what is kept ---------------------------------------------------------------------------------
 
-;; table: the documents service's, up to which the workspace has followed.
-(struct kept (table workspace) #:authentic)
-(define the-kept (box (kept (open-documents) empty-workspace)))
+;; table: the documents service's, up to which the workspace has followed. queues: document -> what waits for its turn there, if something does.
+;; since: document -> what changed in the text that a person sees there since the window last showed it, newest first, or #f when that is not known.
+(struct kept (table workspace queues since) #:authentic)
+(define the-kept (box (kept (open-documents) empty-workspace (hasheqv) (hasheqv))))
 
-;; f runs again when another change came first. Every workspace that differs has a number of its own.
-(define (update! f)
+;; f: from what is kept, which has followed the documents, to what is to be. It runs again when another change came first. Every workspace that differs
+;; has a number of its own.
+(define (update-kept! f)
   (define old (unbox the-kept))
-  (define table (open-documents))
-  (define before (kept-workspace old))
-  (define after (f (follow before table)))
-  (define new (if (eq? after before) before (struct-copy workspace after [version (add1 (workspace-version before))])))
-  (if (box-cas! the-kept old (kept table new)) new (update! f)))
-(define (workspace-now)
+  (define made (of-open-documents (f (follow old (open-documents)))))
+  (define-values (before after) (values (kept-workspace old) (kept-workspace made)))
+  (define new (if (eq? after before) made (struct-copy kept made [workspace (struct-copy workspace after [version (add1 (workspace-version before))])])))
+  (cond [(eq? new old) old]
+        [(box-cas! the-kept old new) new]
+        [else (update-kept! f)]))
+(define (of-open-documents k)
+  (define closed (for/list ([number (in-hash-keys (kept-queues k))] #:unless (workspace-document (kept-workspace k) number)) number))
+  (if (null? closed) k (struct-copy kept k [queues (for/fold ([queues (kept-queues k)]) ([number (in-list closed)]) (hash-remove queues number))])))
+(define (update! f) (kept-workspace (update-kept! (lambda (k) (struct-copy kept k [workspace (f (kept-workspace k))])))))
+(define (kept-now)
   (define k (unbox the-kept))
-  (if (eq? (kept-table k) (open-documents)) (kept-workspace k) (update! values)))
+  (if (eq? (kept-table k) (open-documents)) k (update-kept! values)))
+(define (workspace-now) (kept-workspace (kept-now)))
 (void (register! 'workspace-source 'window workspace-now))
 
 ;; ---- following the documents ------------------------------------------------------------------------
 
-(define (follow w table)
-  (for/fold ([w w]) ([(number r) (in-hash (workspace-documents w))])
-    (define its (hash-ref table number #f))
-    (cond [(not its) ((close-change number) w)]
-          [(and (eq? (record-value its) (document-record-value r)) (= (record-version its) (document-record-version r))) w]
-          [else (follow-document w r its)])))
+(define (follow k table)
+  (if (eq? (kept-table k) table)
+      k
+      (for/fold ([k (struct-copy kept k [table table])]) ([(number r) (in-hash (workspace-documents (kept-workspace k)))])
+        (define its (hash-ref table number #f))
+        (cond [(not its)
+               (kept table ((close-change number) (kept-workspace k)) (hash-remove (kept-queues k) number) (hash-remove (kept-since k) number))]
+              [(and (eq? (record-value its) (document-record-value r)) (= (record-version its) (document-record-version r))) k]
+              [else (follow-document k r its)]))))
 
-(define (follow-document w r its)
+(define (follow-document k r its)
   (define missed (commits-after r its))
   (define number (document-record-ref r))
-  (define (shows? v) (= (view-state-ref v) number))
-  (define-values (record move)
-    (if missed
-        (values (for/fold ([r r]) ([c (in-list missed)]) (after-commit r c))
-                (lambda (selection) (for/fold ([s selection]) ([c (in-list missed)]) (moved-selection s c))))
-        ;; The value of before was put back, or too much happened: what stood in places of the text is worked out again.
-        (values (struct-copy document-record r [derived (hasheq)])
-                (lambda (selection) (and selection (selection-cursor 0))))))
-  (struct-copy workspace w
-               [documents (hash-set (workspace-documents w) number
-                                    (struct-copy document-record record [value (record-value its)] [version (record-version its)]
-                                                 [content-version (content-version-of its (and missed (document-record-content-version r)) (document-record-saved-version r))]))]
-               [views (for/hash ([(id v) (in-hash (workspace-views w))])
-                        (values id (if (shows? v) (with-view v #:selection (move (view-state-selection v))) v)))]))
+  (define w (kept-workspace k))
+  (define record
+    (struct-copy document-record (if missed (for/fold ([r r]) ([c (in-list missed)]) (after-commit r c)) (struct-copy document-record r [derived (hasheq)]))
+                 [value (record-value its)] [version (record-version its)]
+                 [content-version (content-version-of its (and missed (document-record-content-version r)) (document-record-saved-version r))]))
+  (define with-its (struct-copy kept k [workspace (struct-copy workspace w [documents (hash-set (workspace-documents w) number record)])]))
+  (if missed
+      (for/fold ([k with-its]) ([c (in-list missed)])
+        (define moved (select-in k number (lambda (selection) (moved-selection selection c))))
+        (define q (queue-of k number))
+        (if (queue-empty? q)
+            (seen-change moved number (list (commit-change c)))
+            (let-values ([(next overs) (queue-past q c)]) (with-queue moved number next overs))))
+      ;; The value of before was put back, or too much happened: what stood in places of the text is worked out again.
+      (let ([k (select-in with-its number (lambda (selection) (and selection (selection-cursor 0))))])
+        (if (queue-empty? (queue-of k number)) (seen-change k number #f) (with-queue k number #f #f)))))
+
+;; move: from the selection of each view of the document to the next one.
+(define (select-in k number move)
+  (define w (kept-workspace k))
+  (struct-copy kept k
+               [workspace (struct-copy workspace w
+                                       [views (for/hash ([(id v) (in-hash (workspace-views w))])
+                                                (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v))) v)))])]))
+
+(define (queue-of k number) (hash-ref (kept-queues k) number no-queue))
+(define (seen-change k number overs)
+  (struct-copy kept k [since (let ([before (hash-ref (kept-since k) number '())])
+                               (hash-set (kept-since k) number (and before overs (append (reverse overs) before))))]))
+;; next, overs: as waiting.rkt gives them, or #f when what waits no longer fits, which the person is told.
+(define (with-queue k number next overs)
+  (define w (kept-workspace k))
+  (define seen (seen-change k number overs))
+  (cond
+    [(not next)
+     (struct-copy kept seen [queues (hash-remove (kept-queues k) number)]
+                  [workspace ((message-change (make-message "The document was changed meanwhile, and what you typed last is not in it." #:level 'error)) w)])]
+    ;; The last one's turn is over, and what the person sees is the document again.
+    [(queue-empty? next)
+     (struct-copy kept seen [queues (hash-remove (kept-queues k) number)]
+                  [workspace (struct-copy workspace w
+                                          [views (for/fold ([views (workspace-views w)]) ([(id selection) (in-hash (queue-selections next))])
+                                                   (define v (hash-ref views id #f))
+                                                   (if v (hash-set views id (with-view v #:selection selection)) views))])])]
+    [else (struct-copy kept seen [queues (hash-set (kept-queues k) number next)])]))
 
 ;; The commits that lead from r's value to that of now, oldest first, or #f when the log does not have them.
 (define (commits-after r its)
@@ -107,7 +162,7 @@
 (define (purpose-of c) (hash-ref (commit-note c) 'purpose 'edit))
 (define (after-commit r c)
   (struct-copy document-record r
-               [derived (for/hasheq ([(name v) (in-hash (document-record-derived r))]) (values name (moved-derived v c)))]))
+               [derived (for/hasheq ([(name v) (in-hash (document-record-derived r))]) (values name (moved-derived v (commit-change c) (commit-before c))))]))
 ;; The version of the newest commit that is somebody's work and still stands. When the log does not say, it is the one that was
 ;; known, or without one the version of now. Undo and Redo that come to what was saved give the version that was saved.
 (define (content-version-of its known saved)
@@ -127,9 +182,9 @@
   (cond [(< -1 since (record-logged its)) (commit-after (list-ref (record-log its) since))]
         [(and (< 0 since) (= since (record-logged its))) (commit-before (list-ref (record-log its) (sub1 since)))]
         [else #f]))
-(define (moved-derived v c)
-  (if (and (decoration-set? v) (document-change? (commit-change c)) (pair? (document-change-edits (commit-change c))))
-      (decoration-set-map v (changes (rope-length (document-text (commit-before c))) (document-change-edits (commit-change c))))
+(define (moved-derived v change before)
+  (if (and (decoration-set? v) (document-change? change) (pair? (document-change-edits change)))
+      (decoration-set-map v (changes (rope-length (document-text before)) (document-change-edits change)))
       v))
 
 ;; A caret moves with the text round it, and goes to where Undo or Redo changed something.
@@ -192,14 +247,82 @@
   (cond
     [(and r its (>= behind 0) (>= ahead 0) (<= (+ behind ahead) (record-logged its)))
      (define missed (reverse (take (drop (record-log its) ahead) behind)))
-     (define moved (for/fold ([v value]) ([c (in-list missed)]) (moved-derived v c)))
+     (define moved (for/fold ([v value]) ([c (in-list missed)]) (moved-derived v (commit-change c) (commit-before c))))
      (with-record w (struct-copy document-record r [derived (if moved (hash-set (document-record-derived r) name moved) (hash-remove (document-record-derived r) name))]))]
     [else w]))
 
 ;; ---- the signal -------------------------------------------------------------------------------------
 
 (define workspace-signal (signal (workspace-now) #:equal? eq?))
-(define (show-latest!) (void (signal-set! workspace-signal (workspace-now))))
+(define shown-signal (signal (workspace-now) #:equal? eq?))
+(define (show-latest!)
+  (define old (kept-now))
+  ;; What the window shows from now on is where the next change of the person's begins.
+  (define k (if (hash-empty? (kept-since old)) old (update-kept! (lambda (k) (struct-copy kept k [since (hasheqv)])))))
+  (with-transaction
+    (void (signal-set! workspace-signal (kept-workspace k))
+          (signal-set! shown-signal (shown k)))))
+
+;; A command that asks the window (ask-window!) is about the document as it is, and not with what comes after the command. So what waits is not
+;; shown while the window finds the answer, and what is selected then is the command's.
+(define for-a-command? #f)       ; only the window's thread uses it
+(define (as-a-command-has-it thunk)
+  (define (show-so! v) (set! for-a-command? v) (show-latest!))
+  (if (hash-empty? (kept-queues (kept-now)))
+      (thunk)
+      (dynamic-wind (lambda () (show-so! #t)) thunk (lambda () (show-so! #f)))))
+
+;; The workspace with what waits made in it.
+(define (shown k)
+  (for/fold ([w (kept-workspace k)]) ([(number q) (in-hash (if for-a-command? (hasheqv) (kept-queues k)))])
+    (define r (workspace-document w number))
+    (define changes (queue-changes q))
+    (define-values (value derived)
+      (for/fold ([value (document-record-value r)] [derived (document-record-derived r)]) ([change (in-list changes)])
+        (define-values (after _back) (change-apply change value))
+        (values after (for/hasheq ([(name v) (in-hash derived)]) (values name (moved-derived v change value))))))
+    (define (selection-of id v)
+      (hash-ref (queue-selections q) id
+                (lambda () (for/fold ([s (view-state-selection v)]) ([change (in-list changes)]) (and s (change-map-selection change s))))))
+    (struct-copy workspace (with-record w (struct-copy document-record r [value value] [derived derived]
+                                                       [content-version (queue-content-version q (document-record-version r))]))
+                 [views (for/hash ([(id v) (in-hash (workspace-views w))])
+                          (values id (if (= (view-state-ref v) number) (with-view v #:selection (selection-of id v)) v)))])))
+
+;; ---- what waits for its turn --------------------------------------------------------------------------
+
+(define (add-waiting! view id change)
+  (define w (signal-peek shown-signal))
+  (define r (view-record w view))
+  (define number (and r (document-record-ref r)))
+  ;; The caret stays the person's, wherever a command that still runs has its own.
+  (define selection (and r (let ([s (view-state-selection (view-of w view))]) (and s (change-map-selection change s)))))
+  (define k
+    (and r (update-kept! (lambda (k)
+                           (define overs (hash-ref (kept-since k) number '()))
+                           (define its (and overs (workspace-document (kept-workspace k) number) (change-over change (reverse overs))))
+                           (define q (and its (queue-add (queue-of k number) id its)))
+                           (if q
+                               (struct-copy kept k [queues (hash-set (kept-queues k) number (if selection (queue-select q view selection) q))])
+                               k)))))
+  (and k (queue-has? (queue-of k number) id) number))
+(define (waiting-change! number id run)
+  (define k
+    (update-kept! (lambda (k)
+                    (define its (without k number (sub1 id)))
+                    (define q (queue-of its number))
+                    (if (queue-has? q id) (struct-copy kept its [queues (hash-set (kept-queues its) number (queue-begin q id run))]) its))))
+  (define q (queue-of k number))
+  (if (queue-has? q id)
+      (values (first (queue-changes q)) (document-record-version (workspace-document (kept-workspace k) number)))
+      (values #f #f)))
+(define (drop-waiting! number id) (void (update-kept! (lambda (k) (without k number id)))))
+;; Without those up to this one.
+(define (without k number id)
+  (define q (queue-of k number))
+  (define r (workspace-document (kept-workspace k) number))
+  (define-values (next overs) (if (and r (positive? id)) (queue-without q id (document-record-value r)) (values q '())))
+  (if (eq? next q) k (with-queue k number next overs)))
 ;; What others change, such as a task or a command that nobody waits for, is told on their threads. What is posted says only
 ;; that there is news, and the workspace is asked for then: so an old one never takes the place of a newer.
 (define news (signal #f #:equal? eq?))
@@ -211,6 +334,7 @@
   (apply-steps steps)
   (show-latest!))
 (define (arrange! . steps) (signal-post! news (apply-steps steps)))
+(define (tell-of-news! v) (signal-post! news (list v)))
 
 ;; What is chosen in the panel that has the focus (panels.rkt), for the commands of the menus, the toolbar and the keys; nothing
 ;; while a document has it.
@@ -235,7 +359,7 @@
   (async-channel-put questions
                      (lambda ()
                        (when (semaphore-try-wait? taken)
-                         (async-channel-put answer (with-handlers ([exn:fail? values]) (thunk))))))
+                         (async-channel-put answer (with-handlers ([exn:fail? values]) (as-a-command-has-it thunk))))))
   (call-soon answer-questions!)
   (define given (dynamic-wind void (lambda () (sync/timeout longest-wait (wrap-evt answer list))) (lambda () (semaphore-try-wait? taken))))
   (cond [(not given) (raise-user-error "The window did not answer.")]
@@ -296,12 +420,19 @@
   (make-view-state (view-state-ref v) #:presentation (view-state-presentation v) #:selection selection #:scroll scroll
                    #:modes modes))
 ;; Records what a person did to the view itself. A view that has closed, or is so already, changes nothing.
+;; While something waits, what is selected is in a text that only the window has, and is kept with that.
 (define (update-view! view #:selection [selection #f] #:scroll [scroll #f])
-  (define (updated w)
-    (define now (view-of w view))
-    (define new (and now (with-view now #:selection (or selection (view-state-selection now)) #:scroll (or scroll (view-state-scroll now)))))
-    (if (equal? new now) w ((view-change view new) w)))
-  (change-workspace! updated))
+  (update-kept!
+   (lambda (k)
+     (define now (view-of (kept-workspace k) view))
+     (define q (if (and now (not for-a-command?)) (queue-of k (view-state-ref now)) no-queue))
+     (define here (and selection (queue-empty? q) selection))
+     (define new (and now (with-view now #:selection (or here (view-state-selection now)) #:scroll (or scroll (view-state-scroll now)))))
+     (define updated (if (equal? new now) k (struct-copy kept k [workspace ((view-change view new) (kept-workspace k))])))
+     (if (and selection (not here))
+         (struct-copy kept updated [queues (hash-set (kept-queues updated) (view-state-ref now) (queue-select q view selection))])
+         updated)))
+  (show-latest!))
 
 (define (view-of w view) (hash-ref (workspace-views w) view #f))
 (define (view-record w view)

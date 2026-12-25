@@ -65,7 +65,8 @@ Following one key through the code shows how the pieces fit.
 
 @itemlist[#:style 'ordered
  @item{Rally's text view gets the key and asks the pane it is in (@tt{rackmac-shell/text-pane.rkt}) to make an edit.}
- @item{The shell runs the command @tt{edit-text} with the document and the edit. All that a person does is a command, so
+ @item{The shell puts the edit in the document's queue (@tt{rackmac-shell/typing.rkt}, @tt{waiting.rkt}), and in its turn the command @tt{edit-text} runs with the
+       document and the edit. All that a person does is a command, so
        that it can be found, given another key, or replaced.}
  @item{The kernel's loop runs the command, one at a time, with a limit on how long it may take (@tt{rackmac-kernel/private/loop.rkt}).}
  @item{The command hands the change to the service @tt{documents}. The part @tt{rackmac-parts/documents} applies it, which gives a new value, and swaps the
@@ -74,7 +75,9 @@ Following one key through the code shows how the pieces fit.
        (@tt{rackmac-shell/workspace.rkt}), and what is on screen is computed again.}
  @item{What takes longer, such as how a Markdown note looks, is worked out when you pause (@tt{rackmac-shell/derived.rkt}).}]
 
-So a change is made in one place, the old value is still there for Undo, and nothing waits for something slow.
+So a change is made in one place, the old value is still there for Undo, and nothing waits for something slow. When a slow command holds the loop, the
+window waits about a frame for its edit. Then it shows the text with the edits that wait for their turn, @tt{shown-signal}, and goes on. They are moved past what
+others change meanwhile, and the copy of unsaved work has them. Commands see the document without them, and one that is asked for later comes after them.
 
 @section{Where a change belongs}
 
