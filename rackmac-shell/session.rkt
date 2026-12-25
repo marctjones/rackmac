@@ -152,6 +152,8 @@
   (when p (put! view p)))
 (define (put! view p)
   (define value (document-record-value (view-record (current-workspace) view)))
+  ;; a view of a part's own reads this once it has the file, and looks whether it can be
+  (when (and (not (text? value)) (place-scroll p)) (update-view! view #:scroll (place-scroll p)))
   (define ranges (for/list ([r (in-list (place-ranges p))]) (car (selection-ranges (selection-single (car r) (cdr r))))))
   (define selection (make-selection ranges (place-main p)))
   (when (and (text? value) (selection-length-ok? selection (rope-length (document-text value))))
