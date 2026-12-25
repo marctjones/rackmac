@@ -74,6 +74,24 @@
   (check-color look 25 70 '(0 255 0))
   (check-color look 45 70 '(0 255 255)))
 
+(test-case "a shape made larger and smaller, turned colors, and light that is left out"
+  (for ([by '(1 3 7 16)])
+    (define look (at (format "<filter id='m' x='-1' y='-1' width='3' height='3'><feMorphology operator='dilate' radius='~a 1'/></filter><rect x='40' y='20' width='20' height='20' fill='red' filter='url(#m)'/>" by)
+                     (format "<filter id='l' x='-1' y='-1' width='3' height='3'><feMorphology radius='~a 1'/></filter><rect x='30' y='55' width='40' height='30' fill='blue' filter='url(#l)'/>" by)))
+    (for ([x (list (- 41 by) 50 (+ 58 by))]) (check-color look x 30 red))
+    (for ([x (list (- 38 by) (+ 61 by))]) (check-color look x 30 white))
+    (for ([x (list (+ 31 by) 50 (- 68 by))]) (check-color look x 70 blue))
+    (for ([x (list (+ 28 by) (- 71 by))]) (check-color look x 70 white)))
+  (define turned (at "<rect width='40' height='40' fill='red' style='filter:hue-rotate(180deg)'/><filter id='h' color-interpolation-filters='sRGB'><feColorMatrix type='hueRotate' values='180'/></filter><rect x='50' width='40' height='40' fill='red' filter='url(#h)'/>"))
+  (check-color turned 20 20 '(0 109 109))
+  (check-color turned 70 20 '(0 109 109))
+  (define lit (at "<filter id='s' x='-1' y='-1' width='3' height='3'><feOffset in='SourceAlpha' dx='30' result='o'/><feSpecularLighting in='o' result='sp'><fePointLight x='1' y='1' z='9'/></feSpecularLighting><feComposite in='SourceGraphic' in2='sp' operator='arithmetic' k2='1' k3='1' result='lit'/><feMerge><feMergeNode in='o'/><feMergeNode in='lit'/></feMerge></filter><rect x='5' y='5' width='20' height='20' fill='red' filter='url(#s)'/>"
+                  "<filter id='d'><feDiffuseLighting><fePointLight x='1' y='1' z='9'/></feDiffuseLighting></filter><rect x='5' y='50' width='20' height='20' fill='blue' filter='url(#d)'/>"))
+  (check-color lit 15 15 red)
+  (check-color lit 45 15 '(0 0 0))
+  (check-color lit 15 60 blue)
+  (check-color (at "<linearGradient id='g'><stop stop-color='red'/><stop stop-color='blue'/><stop offset='1' stop-color='blue'/></linearGradient><rect width='100' height='100' fill='url(#g)'/>") 2 50 blue))
+
 (test-case "words in a gradient are seen, turned ones too"
   (define words (at "<linearGradient id='g'><stop stop-color='#300'/><stop offset='1' stop-color='#003'/></linearGradient><text y='25' font-size='24' fill='url(#g)'>HHHH</text><text transform='translate(80 95) rotate(-90)' font-size='20' fill='url(#g)'>HHH</text>"))
   (check-true (> (dark words 0 5 60 26) 100))
