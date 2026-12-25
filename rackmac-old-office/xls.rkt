@@ -328,7 +328,7 @@
     (sheet (tab-name t) lines row-count column-count looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
            (if rest-hidden? row-count last-row) last-column (if frozen? (min 30 (car pane) row-count) 0) (if frozen? (min last-column (cdr pane)) 0) (vector) (vector)
            (make-merges merges) (globals-date1904? g)
-           (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '()))
+           (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '() '() #f))
   (values (without-columns (without-rows s (remove-duplicates (sort hidden-rows <))) hidden-now) count))
 ;; Ranges that overlap, which only a damaged file has: the one that begins higher stays.
 (define (apart all)

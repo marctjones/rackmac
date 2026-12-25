@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a person does to a sheet, as data: the same for a CSV text and a sheet of a workbook. Rows and columns are the file's, from 0, and count the
 ;; hidden ones; those of a change that follows another in an all are those after it.
-(require racket/contract/base racket/list racket/match (only-in racket/string non-empty-string?))
+(require racket/contract/base racket/list racket/match (only-in racket/string non-empty-string?) (only-in "file-filter.rkt" key/c))
 (define index/c exact-nonnegative-integer?)
 (define range/c (cons/c index/c index/c))      ; the first and the last
 ;; A bold one or not; a fill, "#rrggbb" or none; the code of a number format; the side that it stands at; whether long words go on in more lines;
@@ -35,6 +35,9 @@
         (list/c 'unmerge (list/c index/c index/c index/c index/c))               ; all merged cells there
         (list/c 'hide-rows (non-empty-listof range/c))                           ; a workbook only
         (list/c 'hide-columns (non-empty-listof range/c))
+        ;; a workbook only: the filter of the file, of an Excel table or with #f of the sheet: top left bottom right, the first row being the headings', and for
+        ;; each column that has one the keys of the cells that show (file-filter.rkt)
+        (list/c 'filter (or/c #f string?) index/c index/c index/c index/c (listof (cons/c index/c (listof key/c))))
         (list/c 'show-hidden)                                                    ; all rows and columns of the sheet
         (list/c 'comment index/c index/c string? non-empty-string? string?)      ; a workbook only: row column, who says what, and when, as 2026-12-24T09:30:00.00
         (list/c 'delete-comment index/c index/c)                                 ; a workbook only: all that is said at a cell

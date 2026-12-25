@@ -324,14 +324,16 @@
    "SUBTOTAL" (lambda (all c) (subtotal (whole (one (work (first all) c) c)) (map (lambda (a) (zone-or-fail (work a c))) (cdr all)) c))))
 (define (zone-or-fail v) (if (zone? v) v (fail no-value)))
 (define (fault-in tree c) (with-handlers ([fault? fault-error]) (one (work tree c) c) #f))
-;; Hidden rows count or not by the number; those that a filter hides never do, and which hid them is not known here.
+;; Hidden rows count or not by the number; those that a filter hides never do. While one is set Excel takes every hidden row that it is about for its own.
 (define (subtotal which zones c)
   (define kind (if (> which 100) (- which 100) which))
   (define b (context-book c))
   (define out '())
   (for ([z (in-list zones)])
-    (define hidden (for/hasheqv ([r (in-vector ((book-hidden b) (zone-sheet z)))] #:when (<= (zone-top z) r (zone-bottom z))) (values r #t)))
-    (when (and (< which 100) (positive? (hash-count hidden))) (give-up))
+    (define hidden
+      (for/hasheqv ([r (in-vector ((book-hidden b) (zone-sheet z)))]
+                    #:when (and (<= (zone-top z) r (zone-bottom z)) (or (> which 100) (for/or ([f (in-list ((book-filtered b) (zone-sheet z)))]) (<= (car f) r (cdr f))))))
+        (values r #t)))
     (for-each-in z c (lambda (i j v)
                        (define f ((book-formula-at b) (zone-sheet z) (+ (zone-top z) i) (+ (zone-left z) j)))
                        (unless (or (hash-ref hidden (+ (zone-top z) i) #f) (and f (regexp-match? #rx"SUBTOTAL[(]" f)))

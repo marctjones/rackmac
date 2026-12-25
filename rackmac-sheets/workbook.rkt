@@ -6,7 +6,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rackmac-docx/office-file.rkt" office-file? office-part office-part-names part-key office-relations office-tree first-named)
          (only-in "../rackmac-docx/package.rkt" package->bytes package-names package-ref package-set package-without part-name pkg pkg-parts read-package)
-         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
+         (only-in "../rackmac-docx/xml.rkt" x-attr) "calculate.rkt" "changes.rkt" "comments.rkt" "formula.rkt" "leftovers.rkt" "moved-parts.rkt" "new-chart.rkt" "tail.rkt" "number-format.rkt" "new-comment.rkt" "part-xml.rkt" "copied-sheet.rkt" "file-filter.rkt" "parse-formula.rkt" "references.rkt" "sheet-xml.rkt" "sheet.rkt"
          "styles-xml.rkt" "typed-value.rkt" "xlsx.rkt")
 (provide
  empty-workbook-bytes
@@ -62,8 +62,11 @@
      (or (state-shown st)
          (let* ([copies (and (pair? (workbook-steps w)) (copies-that-stay (workbook-file w)))]
                 [b (book-of w st)]
-                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [t (in-list (filter tab-shown? (book-file-tabs b)))])
-                         (struct-copy sheet s [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
+                [whole (for/list ([t (in-list (book-file-tabs b))] [s (in-vector (contents-sheets (state-contents st)))] [i (in-naturals)] #:when (tab-shown? t))
+                         (struct-copy sheet s [filters (filters-of b st i)]))]
+                [shown (for/list ([s (in-list (shown-sheets b (state-contents st)))] [t (in-list (filter tab-shown? (book-file-tabs b)))] [all (in-list whole)])
+                         (struct-copy sheet s [filters (sheet-filters all)] [whole all]
+                                      [comments (if (tab-path t) (read-comments (book-file-file b) (tab-path t) (book-file-path b)) '())]
                                       [notes (if copies (append (sheet-notes s) (list copies)) (sheet-notes s))]))]) (set-state-shown! st shown) shown))]))
 
 (define (workbook-changed w name change)
@@ -147,6 +150,7 @@
     [(hide-rows) (rows-hidden w st i (cadr change))]
     [(hide-columns) (with-columns-hidden st i (cadr change))]
     [(show-hidden) (all-shown w st i)]
+    [(filter) (apply filtered-in-file w st i (cdr change))]
     [(freeze) (rows-frozen st i (cadr change))]
     [(comment) (apply comment-added w st i (cdr change))]
     [(delete-comment) (comment-deleted w st i (cadr change) (caddr change))]
@@ -160,7 +164,7 @@
   (define put (cells-put w (unshared-at st i cells) (for/list ([c (in-list cells)]) (cons i c))))
   (worked-out w put (for/list ([c (in-list cells)]) (list i (first c) (second c)))))
 (define (worked-out w st places)
-  (define results (worked-out-again (book-of w st) (state-contents st) places))
+  (define results (worked-out-again (book-of w st) (state-contents (for/fold ([now st]) ([i (in-hash-keys (state-xml st))]) (with-own-filter now i))) places))
   (define with (for/fold ([st st]) ([i (in-list (remove-duplicates (map first results)))]) (with-xml w st i)))
   (cells-put w with
              (for/list ([r (in-list results)])
@@ -405,15 +409,19 @@
           (list i (row-xml-number r) (cell-xml-column c)))
         '()))
   (values rows places))
-(define (rows-hidden w st i ranges)
-  (define wanted (for/hasheqv ([r (in-list (numbers-in ranges))]) (values r #t)))
-  (define-values (rows places) (with-rows w st i (lambda (r) (and (hash-ref wanted r #f) 'hide))))
+(define (rows-hidden w st i ranges) (rows-seen w st i (numbers-in ranges) '()))
+(define (rows-seen w st i hide show)
+  (define wanted (for/hasheqv ([r (in-list hide)]) (values r #t)))
+  (define wanted-back (for/hasheqv ([r (in-list show)]) (values r #t)))
+  (define-values (rows places) (with-rows w st i (lambda (r) (cond [(hash-ref wanted r #f) 'hide] [(hash-ref wanted-back r #f) 'show] [else #f]))))
   (define sx (hash-ref (state-xml (if (null? places) st (unshared st i))) i))
   (define there (for/hasheqv ([r (in-vector rows)]) (values (row-xml-number r) #t)))
   (define more (for/list ([r (in-hash-keys wanted)] #:unless (hash-ref there r #f)) (row-with-hidden sx #f r #t)))
   (define all (if (null? more) rows (list->vector (sort (append (vector->list rows) more) < #:key row-xml-number))))
   (define-values (before columns) (hidden-in st i))
-  (define now (with-hidden (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows all]))]) i (append before (hash-keys wanted)) columns))
+  (define now
+    (with-hidden (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows all]))]) i
+      (append (filter (lambda (r) (not (hash-ref wanted-back r #f))) before) hide) columns))
   (if (null? places) now (worked-out w now places)))
 (define (with-head-hidden st i columns)
   (define sx (hash-ref (state-xml st) i))
@@ -427,19 +435,70 @@
 (define (all-shown w st i)
   (define-values (rows columns) (hidden-in st i))
   (when (and (null? rows) (null? columns)) (refuse "No row or column of this sheet is hidden."))
-  (unless (null? rows)
-    (define file (book-file-file (book-of w st)))
-    (define path (tab-path (list-ref (book-file-tabs (book-of w st)) i)))
-    (define (filters? bs) (and bs (regexp-match? #rx#"<([^:<> /]+:)?filterColumn" bs)))
-    (when (or (filters? (sheet-xml-tail (hash-ref (state-xml st) i)))
-              (for/or ([r (in-hash-values (office-relations file path))]) (and (string=? (car r) "table") (filters? (office-part file (cdr r) max-large)))))
-      (refuse "Some rows of this sheet are hidden by a filter that was set in Excel. It can only be taken away there.")))
-  (define was (for/hasheqv ([r (in-list rows)]) (values r #t)))
-  (define-values (all places) (with-rows w st i (lambda (r) (and (hash-ref was r #f) 'show))))
-  (define sx (hash-ref (state-xml (if (null? places) st (unshared st i))) i))
-  (define with-rows-shown (struct-copy state st [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [rows all]))]))
-  (define now (with-hidden (if (null? columns) with-rows-shown (with-head-hidden with-rows-shown i '())) i '() '()))
-  (if (null? places) now (worked-out w now places)))
+  (define active (filter filter-active? (filters-of (book-of w st) st i)))
+  (define mine (filter (lambda (r) (not (for/or ([f (in-list active)]) (< (file-filter-top f) r (add1 (file-filter-bottom f)))))) rows))
+  (when (and (null? mine) (null? columns)) (refuse "The rows that do not show are left out by the filter. Clear Filter shows them."))
+  (define with-rows-shown (if (null? mine) st (rows-seen w st i '() mine)))
+  (define-values (left _columns) (hidden-in with-rows-shown i))
+  (with-hidden (if (null? columns) with-rows-shown (with-head-hidden with-rows-shown i '())) i left '()))
+
+;; ---- the filter -------------------------------------------------------------------------------------
+
+(define (filters-of b st i) (all-filters b (state-contents (with-own-filter st i)) i))
+;; The sheet's own as its bytes have it now, since it goes along with rows and columns there.
+(define (with-own-filter st i)
+  (define sx (hash-ref (state-xml st) i #f))
+  (define f (and sx (read-filter (sheet-xml-tail sx) #f)))
+  (if sx (struct-copy state st [contents (with-sheet (state-contents st) i (struct-copy sheet (sheet-of st i) [filters (if f (list f) '())]))]) st))
+(define (filtered-in-file w st i table top left bottom right columns)
+  (define b (book-of w st))
+  (define all (filters-of b st i))
+  (define old (findf (lambda (f) (equal? (file-filter-table f) table)) all))
+  (define now (file-filter table top left bottom right (for/hasheqv ([c (in-list columns)]) (values (car c) (cdr c)))))
+  (when (and old (pair? columns) (for/or ([(c keys) (in-hash (file-filter-columns old))]) (and (eq? keys 'other) (not (assv c columns)))))
+    (refuse "This sheet has a filter from Excel that Rackmac cannot work out. Clear the filter first."))
+  (define s (sheet-of st i))
+  (define away
+    (for*/hasheqv ([f (in-list (cons now (remove old all)))] #:when (filter-active? f) [r (in-list (if (memq 'other (hash-values (file-filter-columns f))) (hidden-rows-in st i f) (filter-hides s f)))])
+      (values r #t)))
+  (define governed (remove-duplicates (append* (for/list ([f (in-list (if old (list old now) (list now)))]) (range (add1 (file-filter-top f)) (add1 (file-filter-bottom f)))))))
+  (define-values (hide show) (partition (lambda (r) (hash-ref away r #f)) governed))
+  (define (element prefix old) (filter-with (or old (new-filter prefix)) now))
+  ;; first the filter and then the rows, as SUBTOTAL asks whether one is set
+  (define with
+    (cond
+      [table
+       (define t (or (findf (lambda (t) (and (= (table-sheet t) i) (string=? (table-name t) table))) (contents-tables (state-contents st))) (refuse "This table is not in the file any more.")))
+       (define path (table-path b t))
+       (define bs (office-part (book-file-file b) path max-large))
+       (define p (cond [(regexp-match #px#"<([^:<> /?!]+:)?table[\\s>]" bs) => (lambda (m) (or (cadr m) #""))] [else #""]))
+       (define new
+         (if (regexp-match? filter-rx bs)
+             (regexp-replace filter-rx bs (lambda (all _name) (element p all)))
+             (regexp-replace #px#"<(?:[^:<> /]+:)?table\\s[^>]*>" bs (lambda (tag) (bytes-append tag (element p #f))))))
+       (struct-copy state st [parts (put (state-parts st) path new)] [shown #f])]
+      [else
+       (define sx (hash-ref (state-xml st) i))
+       (define tail (sheet-xml-tail sx))
+       (define p (sheet-xml-prefix sx))
+       (define new (if old (regexp-replace filter-rx tail (lambda (all _name) (element p all))) (tail-with-filter tail p (element p #f))))
+       (define path (book-file-path b))
+       (define names (with-filter-name (office-part (book-file-file b) path max-large) i (range-name (tab-name (list-ref (book-file-tabs b) i)) top left bottom right)))
+       (struct-copy state st [parts (put (state-parts st) path names)] [shown #f] [xml (hash-set (state-xml st) i (struct-copy sheet-xml sx [tail new]))])]))
+  (rows-seen w with i hide show))
+(define (hidden-rows-in st i f) (let-values ([(rows _columns) (hidden-in st i)]) (filter (lambda (r) (< (file-filter-top f) r (add1 (file-filter-bottom f)))) rows)))
+;; Excel finds a sheet's filter by a hidden name for its range, too.
+(define (with-filter-name bs i range)
+  (define its (byte-pregexp (bytes-append #"(?s:<((?:[^:<> /]+:)?definedName)(?=\\s)(?=[^>]*\\sname=[\"']_xlnm._FilterDatabase[\"'])(?=[^>]*\\slocalSheetId=[\"']" (utf-8 (number->string i)) #"[\"'])([^>]*)>.*?</\\1>)")))
+  (define said (utf-8 (escaped range)))
+  (define (name p) (bytes-append #"<" p #"definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"" (utf-8 (number->string i)) #"\" hidden=\"1\">" said #"</" p #"definedName>"))
+  (cond
+    [(regexp-match? its bs) (regexp-replace its bs (lambda (_all tag attributes) (bytes-append #"<" tag attributes #">" said #"</" tag #">")))]
+    [(with-last-element bs #"definedNames" name) => values]
+    [else
+     (define at (cdar (regexp-match-positions #px#"(?s:.*</(?:[^:<> /]+:)?(?:externalReferences|functionGroups|sheets)>)" bs)))
+     (define p (or (cadr (regexp-match #px#"<([^:<> /?!]+:)?workbook[\\s>]" bs)) #""))
+     (bytes-append (subbytes bs 0 at) #"<" p #"definedNames>" (name p) #"</" p #"definedNames>" (subbytes bs at))]))
 
 ;; ---- rows that stay, and comments -------------------------------------------------------------------
 
@@ -547,11 +606,6 @@
                                     (lambda (_all before)
                                       (begin0 (bytes-append before #"\"" (string->bytes/utf-8 (string-replace (escaped (car left)) "\n" "_x000a_")) #"\"") (set! left (cdr left))))))))
      (with-tables w (struct-copy state st [parts parts]))]))
-(define (table-path b t)
-  (define its (list-ref (book-file-tabs b) (table-sheet t)))
-  (for/first ([r (in-hash-values (office-relations (book-file-file b) (tab-path its)))]
-              #:when (and (string=? (car r) "table") (let ([e (office-tree (book-file-file b) (cdr r))]) (and e (string=? (x-attr e 'displayName (x-attr e 'name "")) (table-name t))))))
-    (cdr r)))
 (define (with-tables w st) (struct-copy state st [contents (struct-copy contents (state-contents st) [tables (read-tables (book-of w st))])]))
 
 (define (cells-copied w st i copies)

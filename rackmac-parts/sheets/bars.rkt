@@ -1,7 +1,7 @@
 #lang rackmac/part
 ;; The bars above a table that ask for more than a menu can: sorting by several columns, the filter, and the separator to split a column at.
-(require racket/list rackmac/elements rackmac/sheets)
-(provide sort-bar filter-bar split-bar kind-bar column-names (struct-out picked))
+(require racket/list racket/string rackmac/elements rackmac/sheets)
+(provide sort-bar filter-bar values-bar split-bar kind-bar column-names (struct-out picked))
 
 ;; "B: Price", or "B" for a column without a heading: of an area with its headings, if it has them.
 (define (column-names s where)
@@ -66,6 +66,36 @@
                #:action (lambda () (set-all! (append (signal-peek all) (list (picked 0 'contains ""))))))
        (text counted #:live 'polite)
        (button "Clear Filter" #:action clear!)))
+
+;; Which values of a column show: the filter that an Excel file keeps. all: (list key words count shows?), as of filter-choices-keys. choose!: is given the keys.
+(define most-listed 200)
+(define (values-bar name all choose! close!)
+  (define chosen (signal (for/hash ([k (in-list all)] #:when (fourth k)) (values (first k) #t))))
+  (define sought (signal ""))
+  (define (matching w) (filter (lambda (k) (string-contains? (string-foldcase (second k)) (string-foldcase (string-trim w)))) all))
+  ;; only those that match what is sought, so that a few of many are quickly chosen
+  (define (set-listed! on?)
+    (signal-update! chosen (lambda (now) (for/fold ([now now]) ([k (in-list (matching (signal-peek sought)))]) (if on? (hash-set now (first k) #t) (hash-remove now (first k)))))))
+  (define (one k)
+    (checkbox (format "~a (~a)" (second k) (third k)) #:checked? (signal-map (lambda (now) (hash-ref now (first k) #f)) chosen)
+              #:on-change (lambda (on?) (signal-update! chosen (lambda (now) (if on? (hash-set now (first k) #t) (hash-remove now (first k))))))))
+  (column #:role 'group #:name "Filter by Values" #:padding 6 #:gap 6 #:align 'stretch #:keys (hash 'escape close!)
+          (wrap-row #:gap 6
+                    (text (format "Show rows where ~a is" name))
+                    (text-field sought #:name "Search Values" #:placeholder "Search" #:width 160 #:on-edit (lambda (w) (signal-set! sought w)))
+                    (button "Select All" #:action (lambda () (set-listed! #t)))
+                    (button "Select None" #:action (lambda () (set-listed! #f)))
+                    (button "Apply" #:enabled? (signal-map (lambda (now) (positive? (hash-count now))) chosen)
+                            #:action (lambda () (define now (signal-peek chosen)) (choose! (for/list ([k (in-list all)] #:when (hash-ref now (first k) #f)) (first k)))))
+                    (icon-button 'dismiss #:name "Close Filter by Values" #:action close!))
+          (scroll-area #:height 150
+                       (signal-view sought
+                                    (lambda (w)
+                                      (define its (matching w))
+                                      (define more (- (length its) most-listed))
+                                      (column #:gap 2 #:align 'stretch
+                                              (apply column #:gap 2 (map one (if (positive? more) (take its most-listed) its)))
+                                              (text (cond [(null? its) "No value has this in it."] [(positive? more) (format "And ~a more. Search for the others." more)] [else ""]) #:foreground 'text-2)))))))
 
 ;; ---- splitting a column -----------------------------------------------------------------------------
 

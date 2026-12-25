@@ -8,7 +8,7 @@
     (for/vector ([row (in-list rows)] [r (in-naturals)])
       (line r (for/vector ([v (in-list row)] [c (in-naturals)] #:when v)
                 (if (and (string? v) (regexp-match? #rx"^=" v)) (cell c 'old 0 (substring v 1)) (cell c v 0 #f))))))
-  (sheet name lines (length rows) (apply max 1 (map length rows)) (vector plain-look) (hasheqv) (hasheqv) 72 24 (hasheqv) (hasheqv) 1048576 16384 0 0 (vector) (vector) no-merges #f '() '() (hasheqv) '()))
+  (sheet name lines (length rows) (apply max 1 (map length rows)) (vector plain-look) (hasheqv) (hasheqv) 72 24 (hasheqv) (hasheqv) 1048576 16384 0 0 (vector) (vector) no-merges #f '() '() (hasheqv) '() '() #f))
 (define data
   (sheet-of "Data"
             '(("Name" "City" "Price" "Count")
@@ -16,8 +16,8 @@
               ("Cup" "Rome" 12 2)
               ("Bun" "Oslo" 2 7)
               ("Jam" #f 4.25 #f))))
-(define (all-of sheets changed #:names [names (hash)] #:tables [tables '()] #:hidden [hidden (make-vector (length sheets) (vector))])
-  (recalculated #:sheets (list->vector sheets) #:changed changed #:names names #:tables tables #:hidden hidden #:date1904? #f #:today 46380.5))
+(define (all-of sheets changed #:names [names (hash)] #:tables [tables '()] #:hidden [hidden (make-vector (length sheets) (vector))] #:filtered [filtered '()])
+  (recalculated #:sheets (list->vector sheets) #:changed changed #:names names #:tables tables #:hidden hidden #:filtered (lambda (_) filtered) #:date1904? #f #:today 46380.5))
 ;; A formula in A1 of a sheet of its own.
 (define (gives formula #:names [names (hash)] #:tables [tables '()] #:row [row 0])
   (define its (append (make-list row '(#f)) (list (list (string-append "=" formula)))))

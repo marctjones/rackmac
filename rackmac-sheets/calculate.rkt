@@ -9,9 +9,9 @@
   [struct table ([name string?] [sheet index/c] [top index/c] [left index/c] [bottom index/c] [right index/c] [columns (listof string?)] [totals? boolean?])]
   ;; sheets: with rows and columns as the file counts them. changed: (list sheet row column) for each cell that has something else than before, or whose
   ;; formula means other cells. names: (cons its name in small letters, and the index of the sheet that it is for or #f) -> its formula.
-  ;; hidden: the hidden rows of each sheet. today: the date and time, as a number of the workbook's calendar.
+  ;; hidden: the hidden rows of each sheet. filtered: of a sheet, the first and last row of what each filter that is set there is about. today: the date and time, as a number of the workbook's calendar.
   [recalculated (-> #:sheets (vectorof sheet?) #:changed (listof (list/c index/c index/c index/c)) #:names hash? #:tables (listof table?)
-                    #:hidden (vectorof vector?) #:date1904? boolean? #:today real?
+                    #:hidden (vectorof vector?) #:filtered (-> index/c (listof (cons/c index/c index/c))) #:date1904? boolean? #:today real?
                     (listof (list/c index/c index/c index/c any/c)))]))      ; sheet row column and the value now
 
 (struct table (name sheet top left bottom right columns totals?) #:transparent)
@@ -37,7 +37,7 @@
       (and (< i (vector-length rows)) (<= (vector-ref rows i) (zone-bottom z))
            (or (ok? (vector-ref rows i) c) (next (add1 i)))))))
 
-(define (recalculated #:sheets sheets #:changed changed #:names names #:tables tables #:hidden hidden #:date1904? date1904? #:today today)
+(define (recalculated #:sheets sheets #:changed changed #:names names #:tables tables #:hidden hidden #:filtered filtered #:date1904? date1904? #:today today)
   (define by-name (for/hash ([s (in-vector sheets)] [i (in-naturals)]) (values (string-foldcase (sheet-name s)) i)))
   (define formulas
     (for*/list ([(s i) (in-indexed sheets)] [l (in-vector (sheet-lines s))] [c (in-vector (line-cells l))] #:when (cell-formula c)) (list i (line-row l) (cell-column c))))
@@ -143,6 +143,7 @@
           zone-of table-zone
           (lambda (name at) (let ([its (named-formula name at)]) (values (and its (formula-tree its)) (at-name at))))
           (lambda (sheet) (vector-ref hidden sheet))
+          filtered
           (lambda (sheet row column) (let ([c (cell-of sheet row column)]) (and c (cell-formula c) (formula->string (cell-formula c)))))
           (make-hash) date1904? today))
   (define (worked-out f sheet row column)
@@ -165,7 +166,7 @@
     [(null? filled) results]
     [else      ; what hangs on those is unknown too
      (define again
-       (recalculated #:sheets (vector-map* sheets (append results filled)) #:changed (map (lambda (r) (take r 3)) filled) #:names names #:tables tables #:hidden hidden
+       (recalculated #:sheets (vector-map* sheets (append results filled)) #:changed (map (lambda (r) (take r 3)) filled) #:names names #:tables tables #:hidden hidden #:filtered filtered
                      #:date1904? date1904? #:today today))
      (define later (for/hash ([r (in-list again)]) (values (take r 3) r)))
      (append filled again (filter (lambda (r) (not (hash-ref later (take r 3) #f))) results))]))
