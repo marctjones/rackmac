@@ -5,13 +5,13 @@
 ;;
 ;; Where the row above or the start of a row is, only the text view knows, as it is drawn there. So it is asked (ask-window!).
 (require racket/contract/base racket/list
-         (only-in "../rally/rally/element.rkt" element-root-of)
+         (only-in "../rally/rally/element.rkt" element-root-of) (only-in "../rally/rally/main.rkt" call-soon)
          (only-in "../rally/rally/editor.rkt" changes-replacements make-selection sel-range sel-range-anchor sel-range-empty? sel-range-from sel-range-head
                   sel-range-to selection-main selection-main-index selection-ranges selection-single text-commands text-view-run! text-view-set-selection!
                   text-view-state-of text-view-state-selection transaction-changes transaction?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" [document? text?])
          "commands.rkt" "workspace.rkt")
-(provide type-at-caret move-caret delete-at-caret
+(provide type-at-caret move-caret delete-at-caret paste-words
          (contract-out
           [text-shown! (-> view-id? any/c void?)]     ; the text view that shows it now
           [caret-moves (listof symbol?)]              ; Rally's names
@@ -74,6 +74,17 @@
   (let ([command (for/first ([(its-command name) (in-hash deletions)] #:when (eq? name what)) its-command)])
     (define edits (ask-window! (lambda () (would-change (text-of (context-view ctx)) command))))
     (when (pair? edits) (edit-at-carets! ctx edits))))
+
+;; What a part offers to paste goes where Paste would put it: at the caret of a text, or to what has the keyboard, such as the cells of a table.
+(define-command (paste-words [words value-type])
+  #:title "Paste Words" #:help "Puts words where the keyboard is, as Paste does."
+  #:applies context-view
+  (cond [(not (string? words)) (raise-argument-error 'paste-words "string?" words)]
+        ;; after this command, since it runs one of its own
+        [(ask-window! paster-in-focus) => (lambda (paste!) (call-soon (lambda () (paste! words))) (void))]
+        [(in-a-text? ctx)
+         (edit-at-carets! ctx (for/list ([r (in-list (selection-ranges (selection-in ctx)))]) (list (sel-range-from r) (sel-range-to r) words)) #:label "Paste")]
+        [else (raise-user-error "Text cannot be pasted here.")]))
 ;; What the text view would do for this key, without doing it.
 (define (would-change el command)
   (define does #f)
@@ -81,11 +92,11 @@
   (if (transaction? does) (changes-replacements (transaction-changes does)) '()))
 
 ;; Makes the edits, one for each caret, and puts the carets after them.
-(define (edit-at-carets! ctx edits)
+(define (edit-at-carets! ctx edits #:label [label "Typing"])
   (define ordered (sort edits < #:key first))
   (define main (selection-main-index (selection-in ctx)))
   (define-values (carets _shift)
     (for/fold ([carets '()] [shift 0] #:result (values (reverse carets) shift)) ([e (in-list ordered)])
       (define at (+ (first e) shift (string-length (third e))))
       (values (cons (sel-range at at) carets) (+ shift (string-length (third e)) (- (first e) (second e))))))
-  (edit-document! ctx ordered #:label "Typing" #:carets (make-selection carets (min main (sub1 (length carets))))))
+  (edit-document! ctx ordered #:label label #:carets (make-selection carets (min main (sub1 (length carets))))))

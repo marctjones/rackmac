@@ -40,6 +40,7 @@
   [ask-window! (-> (-> any/c) any)]          ; for a command: what thunk gives on the interface thread
   [focus-commands (-> (hash/c symbol? procedure? #:immutable #t) void?)]
   [focus-does? (-> (or/c 'copy 'cut 'paste) signal?)]
+  [paster-in-focus (-> (or/c #f (-> string? any)))]                  ; on the window's thread, as what it gives
   [do-in-focus! (-> (or/c 'copy 'cut 'paste) boolean?)]               ; whether it did
   [run-in-focus! (->* ((or/c #f view-id?) symbol?) (#:source symbol? #:subject subject?) #:rest list? any)]
   ;; Each step is one of those below. change-workspace! shows them at once; arrange! is for a command and for work in the background.
@@ -464,6 +465,14 @@
           (request-clipboard (if forms (forms) '(text)) (lambda (form value) (when form (if forms (own form value) (own value))))))
         (own)))
   (and own #t))
+;; The same with a text that is not the clipboard's: a procedure that is given it, or #f when what has the keyboard has no Paste of its own for one.
+(define (paster-in-focus)
+  (define its (signal-peek done-by-focus))
+  (define-values (own forms) (values (hash-ref its 'paste #f) (hash-ref its 'paste-forms #f)))
+  (cond [(not own) #f]
+        [(not forms) own]
+        [(memq 'text (forms)) (lambda (words) (own 'text words))]
+        [else #f]))
 (define run-in-focus!
   (make-keyword-procedure
    (lambda (keywords values view name . arguments)

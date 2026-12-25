@@ -92,8 +92,12 @@
 (define-builtin boolean-type boolean boolean? #:noun "yes or no" #:doc "Yes or no." #:examples '(#t #f)
   #:read (lambda (s) (cond [(member (string-downcase s) '("yes" "y" "on" "true")) #t] [else #f])))
 (define-builtin symbol-type symbol symbol? #:noun "name" #:read string->symbol #:doc "A name." #:examples '(a))
-;; Texts of which one is chosen. It is no entry: it goes with the argument that has it, and to others its values are strings.
-(define (one-of-type noun texts)
+;; Texts of which one is chosen. It is no entry: it goes with the argument that has it, and to others its values are strings. texts: a list, or a procedure
+;; that gives those there are when a person is asked, from the context. Then any string will do for who gives one, as a recording does.
+(define (one-of-type noun texts) (if (procedure? texts) (one-of-those-then noun texts) (one-of-these noun texts)))
+(define (one-of-those-then noun texts)
+  (make-presentation-type 'string string? #:noun noun #:parent 'text #:candidates (lambda (ctx) (map string->immutable-string (texts ctx)))))
+(define (one-of-these noun texts)
   (define its (map string->immutable-string texts))
   (make-presentation-type 'string (lambda (v) (and (member v its) #t)) #:noun noun #:parent 'text #:candidates (lambda (_ctx) its)
                           #:read (lambda (s) (and (member s its) s)) #:examples its))
