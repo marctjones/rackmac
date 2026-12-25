@@ -3,7 +3,7 @@
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
-         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y
+         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
