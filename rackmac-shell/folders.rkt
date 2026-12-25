@@ -251,8 +251,9 @@
 
 ;; Links to the note would lead nowhere, also those in the note itself.
 (define (ask-about-links! old new)
-  (define (with-links notes _left-out) (for/list ([n (in-list notes)] #:when (pair? (links-to old (note-text-links n)))) n))
-  (define (ask linking)
+  (define (with-links notes left-out) (cons left-out (for/list ([n (in-list notes)] #:when (pair? (links-to old (note-text-links n)))) n)))
+  (define (ask answer)
+    (define-values (left-out linking) (values (car answer) (cdr answer)))
     (define n (length linking))
     (cond
       [(zero? n) (rename! old new '())]
@@ -260,7 +261,8 @@
        (ask-choice #f (format "Change the links to \u201C~a\u201D too?" (name-of old))
                    '("Change Links" "Leave Links" "Cancel")
                    (lambda (answer) (case answer [(0) (rename! old new linking)] [(1) (rename! old new '())] [else (void)]))
-                   #:detail (format "~a to it. Links that are left lead nowhere once it is named \u201C~a\u201D." (if (= n 1) "1 note links" (format "~a notes link" n)) (name-of new))
+                   #:detail (format "~a to it. Links that are left lead nowhere once it is named \u201C~a\u201D.~a" (if (= n 1) "1 note links" (format "~a notes link" n)) (name-of new)
+                                    (case left-out [(0) ""] [(1) " 1 note could not be looked at."] [else (format " ~a notes could not be looked at." left-out)]))
                    #:default 0)]))
   (call-with-notes! (lambda (files) (with-note-texts! files with-links ask))))
 (define (links-to path links) (filter (lambda (l) (same-file? (note-link-path l) path)) links))

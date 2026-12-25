@@ -1,7 +1,7 @@
 #lang racket/base
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
-(require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
+(require "isolated.rkt" (prefix-in key: (only-in "../keys.rkt" bindings)) (only-in "../registry-changes.rkt" chain-at) "support.rkt" rackunit racket/file racket/list racket/string
          (only-in "../../rally/rally/main.rkt" as-picture clip request-clipboard-text set-clipboard! set-clipboard-text! document-save! document-set-close! signal-peek window-closed? window-root)
          (only-in "../../rally/rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
          (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
@@ -647,6 +647,11 @@
   (check-equal? (on-clipboard) (shown-slide-text (slides-now) 0))
   (check-equal? (faults) '())
   (to-slide! 'end "the last slide"))
+
+(test-case "the search in all notes has its key on a slide too, and Bring to Front has another"
+  (define w (current-workspace))
+  (define (runs key) (invocation-template-command (hash-ref (key:bindings (chain-at w (active-view w))) (list (key-chord key)))))
+  (check-equal? (map runs '("Mod+Shift+F" "Mod+Shift+]" "Mod+Shift+[")) '(search-notes slide-to-front slide-to-back)))
 
 (test-case "with nothing chosen there is nothing to delete, and a file that is no picture is told"
   (press! 'escape)

@@ -19,6 +19,8 @@
   (check-equal? (renamed "[[Plan#Costs|the costs]]" "New.md") '("[[New#Costs|the costs]]"))
   (check-equal? (renamed "[[Plan.md]]" "New.md") '("[[New.md]]"))
   (check-equal? (renamed "[x](sub/Plan.md#a%20b \"t\")" "New one.md") '("[x](sub/New%20one.md#a%20b \"t\")"))
+  (check-equal? (renamed "[[Old/Far]] [[../Up#A|b]]" "Near.md") '("[[Old/Near]] [[../Up#A|b]]" "[[Old/Far]] [[../Near#A|b]]"))
+  (check-equal? (renamed "[[My old/Far]]" "C#.md") '("[C#](My%20old/C%23.md)"))
   (check-equal? (renamed "[x](<My Plan.md>)" "N.md") '("[x](<N.md>)"))
   (check-equal? (renamed "[x][y]\n\n[y]: Plan.md 'T'\n" "New.md") '("[x][y]\n\n[y]: New.md 'T'\n"))
   (check-equal? (renamed "[[Plan#Costs now]]" "C# notes.md") '("[C# notes](C%23%20notes.md#costs-now)")))

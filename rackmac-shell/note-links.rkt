@@ -65,13 +65,15 @@
      (list from to (string-append open (second parts) (in-a-target name) (or (third parts) "") close))]))
 ;; A target in brackets has no place for these.
 (define (renamed-wiki text l node name)
-  (define stem (if (has-ending? (string-trim (md:wiki-link-target node))) name (regexp-replace #rx"(?i:[.]md)$" name "")))
+  (define target (string-trim (md:wiki-link-target node)))
+  (define folder (first (regexp-match #rx"^(?:.*[/\\])?" target)))
+  (define stem (if (has-ending? target) name (regexp-replace #rx"(?i:[.]md)$" name "")))
   (define heading (md:wiki-link-heading node))
   (define alias (md:wiki-link-alias node))
   (list (note-link-from l) (note-link-to l)
         (cond
           [(or (regexp-match? #rx"[][#|^]" stem) (not (or (has-ending? stem) (has-ending? name))))        ; [[ ]] adds .md to a name with no ending of a note's
-           (format "[~a](~a~a)" (or alias (regexp-replace* #px"[][\\\\`*_<]" stem "\\\\&")) (in-a-target name) (if heading (string-append "#" (slug heading)) ""))]
-          [else (string-append "[[" stem (if heading (string-append "#" heading) "") (if alias (string-append "|" alias) "") "]]")])))
+           (format "[~a](~a~a)" (or alias (regexp-replace* #px"[][\\\\`*_<]" stem "\\\\&")) (string-append (in-a-target folder) (in-a-target name)) (if heading (string-append "#" (slug heading)) ""))]
+          [else (string-append "[[" folder stem (if heading (string-append "#" heading) "") (if alias (string-append "|" alias) "") "]]")])))
 (define (in-a-target name)
   (regexp-replace* #px"[ %#?()<>\"\\\\]" name (lambda (c) (string-append "%" (string-upcase (number->string (char->integer (string-ref c 0)) 16))))))

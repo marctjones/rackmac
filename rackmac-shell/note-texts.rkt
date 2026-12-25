@@ -58,5 +58,6 @@
       [(or (> (hash-ref facts 'size) most-bytes) (cloud-only? path)) #f]
       [else
        (define n (make file (bytes->string/utf-8 (file-read file))))
-       (hash-set! kept path (cons facts n))
+       ;; the time of a change is in whole seconds: one that was changed just now can change again and look the same
+       (if (> (- (current-seconds) (hash-ref facts 'modified)) 2) (hash-set! kept path (cons facts n)) (hash-remove! kept path))
        n])))

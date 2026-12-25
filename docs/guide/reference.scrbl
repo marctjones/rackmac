@@ -544,7 +544,7 @@ columns: Month, North, South
 }|
 
 The numbers come from the last table above the block that is in no list and no quotation. Each line is a name, a colon and a value; blanks around them do not
-count, and neither do capitals in a name. All lines can be left out. Where a name is there twice the first counts.
+count, and neither do capitals in a name. All lines can be left out. Where a name is there twice the first counts, and one with nothing after its colon counts as left out.
 
 @tabular[#:sep @hspace[2] #:style 'boxed #:row-properties '(bottom-border ())
 (list (bold-row "Name" "Value")
@@ -554,11 +554,11 @@ count, and neither do capitals in a name. All lines can be left out. Where a nam
       (list @tt{columns} @elem{The heads of the columns to show, in this order, with commas between them. Without it, all.}))]
 
 The first shown column has the words along the axis, or the x values of a scatter chart. Each other column in which at least one cell is a number is a series,
-and one with none is left out. A pie shows the first series only. A table with one column has no words for the axis. A cell is a number
+and one with none is left out. A pie shows the first series only. A table with one shown column has the numbers of the rows along the axis. A cell is a number
 when it is written as one: @tt{1,200.50}, @tt{(3)}, @tt{$5} and @tt{12%} are.
 
 @bold{What is not known.} A line with another name, or that has no colon, is ignored. For a @tt{kind} that there is not, a column that the table does not have, no table above, a table of more than
-1000 rows, or one with no numbers, a sentence in the chart's place says so.
+1000 rows, one with no numbers, or a scatter chart whose first shown column has none, a sentence in the chart's place says so.
 
 @subsection[#:tag "mermaid-block"]{mermaid}
 
@@ -576,9 +576,10 @@ A small part of the flowcharts of @hyperlink["https://mermaid.js.org/syntax/flow
 @itemlist[
  @item{The first line is @tt{flowchart} or @tt{graph} with a direction: @tt{TD} or @tt{TB} (down), @tt{BT} (up), @tt{LR} (right), @tt{RL} (left).}
  @item{A node is a name of letters, digits and @tt{_}, with single dashes inside it, and right after it its words in a shape: @tt|{[box]}|, @tt|{(rounded)}|, @tt|{([ends round])}|, @tt|{((circle))}| or @tt|{{diamond}}|.
-       Words in double quotes may have brackets in them. @tt{<br>} begins a new line. A node with no words shows its name; one described twice looks as it was described last.}
+       Words in double quotes may have brackets in them, and others none of @tt|{[ ] ( ) { } < > | / \ "}| or a backquote. @tt{<br>}, or @tt{<br/>}, begins a new line, and @tt{#quot;} is a double quote.
+       These cannot be names: @tt{end}, @tt{subgraph}, @tt{direction}, @tt{classDef}, @tt{class}, @tt{style}, @tt{linkStyle} and @tt{click}. A node with no words shows its name; one described twice looks as it was described last.}
  @item{A link is @tt{-->}, @tt{---}, @tt{-.->}, @tt{-.-}, @tt{==>} or @tt{===}. Its words are inside it, @tt{-- yes -->}, or after it, @tt{-->|yes|}. A longer one, such as @tt{---->}, is drawn as the short one.}
  @item{Links can follow each other in a line, @tt{A --> B --> C}, and @tt{&} joins nodes, @tt{A & B --> C}.}
  @item{A line may end in a semicolon. One that begins with @tt{%%} is a comment.}]
 
-@bold{What is not known.} When a block has anything else, such as a subgraph, a style, another shape or another kind of diagram, or more than 100 nodes or 200 links, none of it is drawn: it shows as the code it is. Nothing in a block is ever run, and nothing is fetched.
+@bold{What is not known.} When a block has anything else, such as a subgraph, a style, another shape, a link that ends in a circle or a cross, or another kind of diagram, or more than 100 nodes or 200 links, none of it is drawn: it shows as the code it is. Nothing in a block is ever run, and nothing is fetched.
