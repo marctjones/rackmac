@@ -789,8 +789,7 @@ order changes, change this table. The order is Marc's of 2026-12-25, as Rally's 
 | 0.25 | Once the simple word processor is in use (#985) | Line spacing, tab stops and borders of a paragraph (rally #477), frozen columns (rally #478) | Drawing what the word processor leaves out today |
 | 0.26 | Before a public release (#982) | Look and accessibility on each system (rally #437, #438) | Not known yet |
 
-Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10, with PDF waiting for the sandbox. The places of 5, 6, 8 and 11, the split of step 10, when to take which Rally, and reading before editing across formats and not one
-format at a time, are Claude's choice.
+Marc decided steps 3, 4, 7 to 11 and their order ([DECISIONS.md](DECISIONS.md), entries 25, 26 and 33), with PDF waiting for the sandbox. The places of 5 and 6, the split of step 10 and when to take which Rally are Claude's choice.
 
 ## 12. What Marc decides
 
