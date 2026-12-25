@@ -19,7 +19,7 @@
                   (struct-copy document-kind k
                                [value/c (value-of-kind? (entry-key e))]
                                [methods (for/hasheq ([(name m) (in-hash methods)])
-                                          (values name (if (owned? m) (owned (owned-owner m) 'command (owned-proc m)) m)))])
+                                          (values name (if (owned? m) (owned-as m 'command) m)))])
                   k))
   #:doc "A kind of document: how its files are read, and what its values are.")
 

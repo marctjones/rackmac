@@ -2,7 +2,7 @@
 ;; Who is running, for whom, and in which run (docs/KERNEL.md §2 rule 4, §9.1). Only kernel modules can set any of it: the
 ;; public modules export readers.
 (provide (struct-out owner) (struct-out limits) default-limits kernel-custodian kernel-owner person-owner
-         held? same-owner? owner-ended? owner-rank current-owner
+         held? same-owner? owner-ended? owner-rank current-owner keep-for kept-value
          (struct-out active-run) current-run run-stopped-evt call-in-kernel
          (struct-out visit) current-visit visit-now caller-now call-on-loop-thread loop-thread? on-loop? call-abandoned?
          make-clock clock-left clock-running? clock-rest! clock-go-on!
@@ -26,6 +26,12 @@
 ;; While a part is replaced by a newer copy of itself both are loaded, under one name.
 (define (same-owner? a b) (or (eq? a b) (eq? (owner-id a) (owner-id b))))
 (define (owner-ended? o) (custodian-shut-down? (owner-custodian o)))
+
+;; What the kernel holds of a part's, such as its procedures and its namespace, it holds in a box of the part's custodian. What two custodians reach
+;; is charged to the one above, so by a bare reference all that the part keeps would be charged to the kernel, and to no limit (#947). The value
+;; is #f once the part has ended.
+(define (keep-for o v) (if (held? o) (make-custodian-box (owner-custodian o) v) v))
+(define (kept-value k) (if (custodian-box? k) (custodian-box-value k) k))
 
 ;; The kernel's threads and places belong to this custodian, never to whoever first needed one (#866).
 (define kernel-custodian (make-custodian))

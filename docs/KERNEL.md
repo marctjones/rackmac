@@ -858,6 +858,10 @@ Every procedure in the registry is **owned** (`own`, `private/invoker.rkt`), and
 5. **The kernel's code, called from a part,** runs outside the part's guard and custodian on a thread of the kernel's. Ending the part does not kill it
    half-way; Stop does end it.
 6. A chain of parts calling each other may be 50 deep.
+7. **What the kernel holds of a part's, it holds in a box of the part's custodian** (`keep-for`, `private/ambient.rkt`): its procedures in the registry and in views, its
+   namespace, and what its threads were given. Racket charges what two custodians reach to the one above, except through such a box. Without it, all that a part keeps in
+   its variables was charged to the kernel, and to no limit: one that only collected grew to 2 GB (#947). A thread of the kernel's waits for each part's
+   custodian, so that a part that reaches its limit while nobody calls it is reported and turned off as well.
 
 ### 9.3 Ending
 
@@ -1049,7 +1053,7 @@ loop, but it does share the CPU; heavy work goes to a place (§10.3).
 | A part's callback (listener, filter, hook, provider) | 100 ms, from its limits | its thread is ended, and it is reported |
 | A part's command body | 50 ms soft, 2 s hard | soft: reported as slow, and the run finishes; hard: ended as by Stop |
 | A listener, filter, hook entry, applies predicate, region provider | 2 ms soft | reported; after three overruns in a minute the reporter offers to turn the owner off (#614) |
-| A part's memory | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
+| A part's memory: what it keeps, and what a call or a thread of its own uses, looked at after each large collection | 256 MiB, from its limits | custodian limit: the part is ended, turned off and reported |
 
 The budgets are settings (`kernel.budget.*`), read through `setting-ref` at `everywhere`, so a person may change them
 and an extension may not (settings at `everywhere` with person rank win). These limits hold a
