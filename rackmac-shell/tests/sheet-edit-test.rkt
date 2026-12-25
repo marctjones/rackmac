@@ -45,7 +45,7 @@
   (define its (make-headless grid #:width 300 #:height 200 #:theme light-theme))
   (define (sets?)
     (headless-frame! its)
-    (and (memq 'set-value (accessibility-node-actions (handle-node (find its #:role 'cell #:name "Tea")))) #t))
+    (hash-has-key? (accessibility-node-actions (handle-node (find its #:role 'cell #:name "Tea"))) 'set-value))
   (check-true (sets?))
   (signal-set! changes? #f)
   (check-false (sets?))
