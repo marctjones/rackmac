@@ -135,6 +135,23 @@
   (check-equal? (length (view-state-folds (view-of (current-workspace) view))) 1 "a change of the heading leaves it collapsed")
   (close-all!))
 
+(test-case "whatever a command does to a collapsed heading, what is hidden is still just what is under one"
+  (define s "* One\n- [ ] a\n** Under\nwords\n* Two\nmore\n* Three\n")
+  (for ([name '(org-next-state org-deeper org-move-down org-move-up org-heading-3 org-schedule)])
+    (define view (open! "folds.org" s))
+    (until "the outline" (lambda () (= 4 (length (headings-in (current-workspace) view)))))
+    (for ([words '("Two" "One")]) (at! view (place-of view words)) (run! view 'collapse-section))
+    (when (eq? name 'org-move-up) (at! view (place-of view "Two")))
+    (check-equal? (if (eq? name 'org-schedule) (run! view name '#:document "2027-01-08") (run! view name '#:document)) 'done)
+    (turns)
+    (define now (text-in view))
+    (check-not-equal? now s (format "~a" name))
+    (for ([f (in-list (view-state-folds (view-of (current-workspace) view)))])
+      (define line (last (regexp-split #rx"\n" (substring now 0 (fold-from f)))))
+      (check-regexp-match #rx"^[*]+ " line (format "~a: ~s" name now))
+      (check-regexp-match #rx"^(\n[*]+ |\n?$)" (substring now (fold-to f)) (format "~a: ~s" name now)))
+    (close-all!)))
+
 (test-case "a click on a box ticks it"
   (define view (open! "box.org" "- [ ] a\n"))
   (check-pred pressed-link? (link-in-view (current-workspace) view 3))

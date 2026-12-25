@@ -120,22 +120,22 @@
   (define with-its (struct-copy kept k [workspace (struct-copy workspace w [documents (hash-set (workspace-documents w) number record)])]))
   (if missed
       (for/fold ([k with-its]) ([c (in-list missed)])
-        (define moved (carets-back (select-in (run-begun k number c) number (lambda (selection) (moved-selection selection c)) (lambda (folds) (moved-folds folds (commit-change c) (commit-before c)))) number c))
+        (define moved (carets-back (select-in (run-begun k number c) number (lambda (selection) (moved-selection selection c)) (lambda (folds selection) (moved-folds folds (commit-change c) (commit-before c) selection))) number c))
         (define q (queue-of k number))
         (if (queue-empty? q)
             (seen-change moved number (list (commit-change c)))
             (let-values ([(next overs) (queue-past q c)]) (with-queue (saved-as-made moved number q c) number next overs))))
       ;; The value of before was put back, or too much happened: what stood in places of the text is worked out again.
-      (let ([k (select-in with-its number (lambda (selection) (and selection (selection-cursor 0))))])
+      (let ([k (select-in with-its number (lambda (selection) (and selection (selection-cursor 0))) (lambda (_folds _selection) '()))])
         (if (queue-empty? (queue-of k number)) (seen-change k number #f) (with-queue k number #f #f)))))
 
-;; move: from the selection of each view of the document to the next one; and so with what it folds, which is all shown again by itself.
-(define (select-in k number move [move-folds (lambda (_folds) '())])
+;; move: from the selection of each view of the document to the next one; move-folds: from what it folds, with that selection.
+(define (select-in k number move move-folds)
   (define w (kept-workspace k))
   (struct-copy kept k
                [workspace (struct-copy workspace w
                                        [views (for/hash ([(id v) (in-hash (workspace-views w))])
-                                                (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v)) #:folds (move-folds (view-state-folds v))) v)))])]))
+                                                (values id (if (= (view-state-ref v) number) (with-view v #:selection (move (view-state-selection v)) #:folds (move-folds (view-state-folds v) (view-state-selection v))) v)))])]))
 
 ;; A command that is stopped or fails is changed back, commit by commit. Once the document is what it was before the first, so are the carets that nobody
 ;; moved meanwhile. What the command did to tabs, panels and messages stays.
@@ -486,12 +486,18 @@
 
 ;; Text of the document that a view does not show (folding.rkt). The document knows nothing of it. id: the same however it moves.
 (struct fold (id from to) #:transparent)
-;; A fold moves with the text round it. What is typed at its end belongs to it.
-(define (moved-folds folds change before)
+;; A fold moves with the text round it. What is put at its end belongs to it, and shows in a view that has its caret there: selection is that of before. A new
+;; line at its start shows it too, as it would hang on that line and not on its heading.
+(define (moved-folds folds change before [selection #f])
+  (define (touched? f)
+    (define caret? (and selection (for/or ([r (in-list (selection-ranges selection))]) (= (sel-range-head r) (fold-to f)))))
+    (for/or ([e (in-list (document-change-edits change))])
+      (or (and (= (second e) (fold-from f)) (regexp-match? #rx"\n" (third e)))
+          (and caret? (< (fold-from f) (second e)) (<= (first e) (fold-to f))))))
   (cond [(null? folds) '()]
         [(and (document-change? change) (document? before))
          (define all (changes (rope-length (document-text before)) (document-change-edits change)))
-         (for*/list ([f (in-list folds)]
+         (for*/list ([f (in-list folds)] #:unless (touched? f)
                      [from (in-value (changes-map-pos all (fold-from f) #:side 'after))] [to (in-value (changes-map-pos all (fold-to f) #:side 'after))]
                      #:when (< from to))
            (fold (fold-id f) from to))]

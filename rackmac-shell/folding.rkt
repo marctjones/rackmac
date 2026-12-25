@@ -44,7 +44,7 @@
   (filter (lambda (f) (not (for/or ([o (in-list folds)]) (and (not (eq? o f)) (<= (fold-from o) (fold-from f)) (<= (fold-to f) (fold-to o)))))) folds))
 (define (fold-looks v)
   (define folds (outermost (view-state-folds v)))
-  (if (null? folds) '() (list (decoration-set (for/list ([f (in-list folds)]) (replace-range (fold-from f) (fold-to f) " \u2026" #:style 'dim))))))
+  (if (null? folds) '() (list (decoration-set (for/list ([f (in-list (sort folds < #:key fold-from))]) (replace-range (fold-from f) (fold-to f) " \u2026" #:style 'dim))))))
 (define (fold-link w view place)
   (define v (view-of w view))
   (define f (and v (findf (lambda (f) (<= (fold-from f) place (sub1 (fold-to f)))) (outermost (view-state-folds v)))))
@@ -63,6 +63,7 @@
 (define last-id 0)
 (define (next-id!) (set! last-id (add1 last-id)) last-id)    ; only commands do, one after another
 (define (has-sections? ctx) (and (context-view ctx) (document? (context-value ctx)) (pair? (headings-in (context-workspace ctx) (context-view ctx)))))
+(define (has-folds? ctx) (let ([v (and (context-view ctx) (view-of (context-workspace ctx) (context-view ctx)))]) (and v (pair? (view-state-folds v)))))
 (define (caret-in v) (let ([s (view-state-selection v)]) (if s (sel-range-head (selection-main s)) 0)))
 (define (line-of ctx place) (rope-offset->line (document-text (context-value ctx)) place))
 (define (folded? folds section) (findf (lambda (f) (and (= (fold-from f) (car section)) (= (fold-to f) (cdr section)))) folds))
@@ -84,7 +85,7 @@
     (when (null? around) (raise-user-error "There is no section here to collapse."))
     (fold! ctx (list (last around)))))
 (define-command (expand-section)
-  #:title "&Expand Section" #:help "Shows again what is under the heading at the caret." #:applies has-sections?
+  #:title "&Expand Section" #:help "Shows again what is under the heading at the caret." #:applies has-folds?
   (let* ([view (context-view ctx)] [v (view-of (context-workspace ctx) view)] [line (line-of ctx (caret-in v))]
          [here (filter (lambda (f) (<= (line-of ctx (fold-from f)) line (line-of ctx (fold-to f)))) (view-state-folds v))])
     (when (null? here) (raise-user-error "The section here is not collapsed."))
@@ -95,7 +96,7 @@
   (let* ([w (context-workspace ctx)] [folds (view-state-folds (view-of w (context-view ctx)))])
     (fold! ctx (filter (lambda (s) (not (folded? folds s))) (sections-in w (context-view ctx))))))
 (define-command (expand-all)
-  #:title "E&xpand All" #:help "Shows again all that is collapsed in this view." #:applies has-sections?
+  #:title "E&xpand All" #:help "Shows again all that is collapsed in this view." #:applies has-folds?
   (let ([view (context-view ctx)]) (arrange! (view-change view (with-view (view-of (context-workspace ctx) view) #:folds '())))))
 (define-command (open-fold [id number-type])
   #:title "Expand This Section" #:help "Shows what stands behind the dots that were clicked." #:applies context-view #:repeatable? #f
