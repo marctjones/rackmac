@@ -52,6 +52,10 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - **Nothing opens on the person's screen**: no window, and no page, file or folder through the system. `rackmac-shell/tests/isolated.rkt` stands in for the system, and `start-shell!` in `support.rkt` stops a test whose commands would reach the real one.
 - One file: `raco test <file>`, never `racket <file>`, which prints a failure and still exits 0. The new core's tests are in each package's `tests/`; `tests/` at the top belongs to the old core, and
   #906 says what becomes of it.
+- **In a real window, on GitHub's machines only.** `rackmac-shell/tests/real-window/` starts Rackmac in a window of the system, presses keys and clicks as a
+  person does, and takes pictures. Anywhere else each of its files says that it was skipped. When Marc asks for tests, push a tag: `try-macos-N`, `try-linux-N`,
+  `try-windows-N`, or `try-all-N` for the three. What a person does is a scene in `scenes.rkt`, and `window-test.rkt` plays each in a run of its own. The
+  pictures are in the run's files for a day; delete them there once you have them, since that space is shared.
 - **Never on the person's own settings.** A test that reads a setting or makes files requires `rackmac-shell/tests/isolated.rkt` first; in the
   old core's tests it is `tests/isolated-home.rkt`, right after `no-front.rkt`.
 - A test of something in a window uses Rally's host without a screen. Assert what is so, and not how it is drawn.
@@ -116,7 +120,7 @@ machine and are not dependencies of the app: `raco pkg install resyntax fmt`.
 
 ## Commits, issues, releases
 
-- Work on a branch from `develop`, merge it into `develop` and push. `main` moves on Marc's word. No pull requests, and no GitHub CI: this repository has no workflow.
+- Work on a branch from `develop`, merge it into `develop` and push. `main` moves on Marc's word. No pull requests, and no GitHub CI on a push. The one workflow, `window`, is for the tests in a real window, below “Tests”.
 - Small commits: a short first line that names the issues (`(#59, #60)`), a blank line, then what changed and why.
 - Close a finished issue with `gh issue close N --repo marctjones/rackmac --reason completed --comment "Done in <sha>."`; comment instead if it is partly done.
 - GitHub issues and milestones are the plan and say how far it is. No plan, hand-over note or status page is committed.

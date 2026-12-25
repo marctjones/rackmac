@@ -128,6 +128,7 @@
          [(docx) ".docx"]
          [(doc) ".doc"]
          [(excel) "Excel"]
+         [(open-text) ".odt"]
          [(picture) "Picture"]
          [(powerpoint) "PowerPoint"]
          [(markdown) (if (memq 'markdown-source (view-state-modes (hash-ref (workspace-views (context-workspace ctx))
