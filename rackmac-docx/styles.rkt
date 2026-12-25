@@ -57,6 +57,10 @@
          (for ([pr (in-list '((spacing-before . w:before) (spacing-after . w:after) (line . w:line)))])
            (define v (int (x-attr k (cdr pr))))
            (when v (hash-set! h (car pr) v)))
+         ;; automatic space, which goes before the number beside it. One that says only the number has no automatic space, whatever its style says
+         (for ([pr (in-list '((spacing-before-auto w:before w:beforeAutospacing) (spacing-after-auto w:after w:afterAutospacing)))])
+           (define auto (x-attr k (third pr)))
+           (when (or auto (x-attr k (second pr))) (hash-set! h (first pr) (and auto (not (member auto '("0" "false" "off")))))))
          (when (x-attr k 'w:lineRule) (hash-set! h 'line-rule (x-attr k 'w:lineRule)))]
         [(w:contextualSpacing) (hash-set! h 'contextual-spacing (on? k))]
         [(w:keepNext) (hash-set! h 'keep-next (on? k))]

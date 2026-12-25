@@ -2,7 +2,7 @@
 ;; Loading the parts and starting the kernel, for the window and for what is timed without one. views.rkt comes first: it offers what
 ;; the parts draw with.
 (require racket/contract/base racket/list racket/path racket/runtime-path
-         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "session.rkt"))
+         "../rackmac-kernel/main.rkt" (only-in "views.rkt") (only-in "picker.rkt") (only-in "files.rkt") (only-in "kinds/code.rkt") (only-in "session.rkt"))
 (provide
  (contract-out
   ;; On the interface thread. Gives a question for each of the person's parts that is not approved.

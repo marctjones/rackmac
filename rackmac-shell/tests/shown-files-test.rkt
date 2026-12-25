@@ -380,7 +380,7 @@
   (check-equal? (length (open-views)) open)
   ;; one that is words is shown as text, once the person has said so
   (answering "Cancel" (void (follow! view "run.command")) (settle!))
-  (check-regexp-match #rx"as text" (first asked))
+  (check-regexp-match #rx"is a program.*as text" (first asked))
   (check-equal? (length (open-views)) open)
   (answering "Open as Text" (void (follow! view "run.command")) (settle!))
   (check-equal? (text-in (last (open-views))) "echo hello")

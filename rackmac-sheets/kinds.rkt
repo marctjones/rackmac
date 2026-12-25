@@ -5,6 +5,7 @@
 (provide
  (contract-out
   [written-number (-> string? (or/c #f real?))]                          ; "1,200.50", "(3)", "$5" and "12%"; a comma can be the decimal one
+  [written-time (-> string? (or/c #f (and/c rational? exact?)))]         ; "16:48", "4:48:10 PM": the part of a day
   [day-order (-> (listof string?) (or/c #f 'ymd 'dmy 'mdy))]             ; how these all are written as days, or #f when one is none
   [written-day (-> string? (or/c 'ymd 'dmy 'mdy) (or/c #f exact-integer?))]))      ; a number that is larger for a later day
 
@@ -36,6 +37,16 @@
        [(string-contains? before mark) (and (grouped mark) (string-replace tight mark ""))]
        [(and (string=? mark ",") (grouped mark)) (string-replace tight mark "")]
        [else (string-append before "." after "0")])]))
+
+(define time-text #px"^\\s*([0-9]{1,4}):([0-5]?[0-9])(?::([0-5]?[0-9]))?(?:\\s+([AaPp])[Mm])?\\s*$")
+(define (written-time s)
+  (define m (and (< (string-length s) 40) (regexp-match time-text s)))
+  (define hour (and m (string->number (second m))))
+  (define half (and m (fifth m) (string-upcase (fifth m))))
+  (and m (or (not half) (<= hour 12))
+       (/ (+ (* 3600 (cond [(not half) hour] [else (+ (modulo hour 12) (if (string=? half "P") 12 0))]))
+             (* 60 (string->number (third m))) (if (fourth m) (string->number (fourth m)) 0))
+          86400)))
 
 (define day-text #px"^\\s*([0-9]{1,4})([-/.])([0-9]{1,2})\\2([0-9]{1,4})(?:[T ]+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?.*)?\\s*$")
 (define (parts s) (let ([m (and (< (string-length s) 40) (regexp-match day-text s))])

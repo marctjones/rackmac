@@ -4,13 +4,13 @@
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
          (only-in "../../rally/rally/main.rkt" document-save! signal-peek theme-font window-content)
          (only-in "../../rally/rally/element.rkt" element-descendants element-theme property) (only-in "../../rally/rally/draw.rkt" font-size) (only-in "../../rally/rally/test.rkt" window-run-frame!)
-         (only-in "../../rally/rally/editor.rkt" page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-kind decoration-set->list decoration-set? decoration-spec text-style-color text-style? page-setup-footer page-setup-header page-setup-height page-setup-margins page-setup-width text-view-page-count text-view? selection-single text-style-size)
          (only-in "../../rally/rally/text.rkt" rich-text-properties rich-text-rope rope->string)
          (only-in "../../rackmac-docx/main.rkt" docx->bytes open-docx page page-start plain-docx-bytes with-first-page with-page-start with-pages with-section-break with-story)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes)
          (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-kernel/part/text.rkt" change-apply document-change-with document-properties document-text make-document property-set->list same-value? string->rope text-change)
-         "../entries.rkt" "../files.rkt" "../look.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
+         "../decorations.rkt" "../entries.rkt" "../files.rkt" "../look.rkt" "../paper.rkt" "../settings.rkt" "../status.rkt" "../window.rkt" "../workspace.rkt")
 (start-shell!)
 (define shell (open-shell!))
 (define (pane) (findf text-view? (element-descendants (window-content shell))))
@@ -116,6 +116,42 @@
   (check-starts view "styled.docx" '("Two"))
   (check-equal? (run! view 'wordprocessor-normal) 'done)
   (check-starts view "styled.docx" '())
+  (close-all!))
+
+(test-case "a section that begins with a table has its page from the empty paragraph before it"
+  (define (section before) (string-append "<w:p><w:pPr><w:sectPr/></w:pPr>" before "</w:p>"))
+  (define table "<w:tbl><w:tblGrid><w:gridCol w:w=\"900\"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>")
+  (define (its-starts name before after)
+    (define view (opened name (package->bytes (make-package (doc-xml (string-append "<w:p><w:r><w:t>One</w:t></w:r></w:p>" (section before) after "<w:p><w:r><w:t>End</w:t></w:r></w:p><w:sectPr/>"))))))
+    (begin0 (starts view) (close-all!)))
+  (check-equal? (its-starts "s1.docx" "" table) '(""))
+  (check-equal? (its-starts "s2.docx" "" "") '("End"))
+  (check-equal? (its-starts "s3.docx" "<w:r><w:t>words</w:t></w:r>" table) '() "one with words belongs to the page before"))
+
+(test-case "lines of a set height, which most of a text has, make its line spacing"
+  (define (its-spacing name line rule)
+    (define body (format "<w:p><w:pPr><w:spacing w:line=\"~a\" w:lineRule=\"~a\"/><w:rPr><w:sz w:val=\"20\"/></w:rPr></w:pPr><w:r><w:rPr><w:sz w:val=\"20\"/></w:rPr><w:t>words</w:t></w:r></w:p>" line rule))
+    (define view (opened name (package->bytes (make-package (doc-xml body)))))
+    (begin0 (paper-look-line-spacing (paper-of view)) (close-all!)))
+  (check-equal? (its-spacing "l1.docx" 360 "auto") 3/2)
+  (check-equal? (its-spacing "l2.docx" 360 "exact") 3/2)
+  (check-equal? (its-spacing "l3.docx" 100 "exact") 1 "never less than the letters take"))
+
+(test-case "a dark blue is a colour, near black is not, and of the same drawing twice each is shown"
+  (define (coloured words hex) (format "<w:p><w:r><w:rPr><w:color w:val=\"~a\"/></w:rPr><w:t>~a</w:t></w:r></w:p>" hex words))
+  (define line "<w:r><w:pict/></w:r>")
+  (define view (opened "look.docx" (package->bytes (make-package (doc-xml (string-append (coloured "blue" "0000FF") (coloured "navy" "000080") (coloured "coal" "1A1A1A") "<w:p>" line line "</w:p>"))))))
+  (define (marks) (append-map (lambda (d) (if (decoration-set? d) (decoration-set->list d) '())) (decorations-for (record-of view) (current-workspace) view)))
+  (define mark "\uFFFC\uFFFC")
+  ;; what Rally keeps in the mark of a style is a structure of its own, with the style first
+  (define (colour-of m) (and (eq? (decoration-kind m) 'mark) (let ([s (vector-ref (struct->vector (decoration-spec m)) 1)]) (and (text-style? s) (text-style-color s)))))
+  (until "the look" (lambda () (turns) (pair? (marks))))
+  (define (colours-at words)
+    (define here (at view words))
+    (filter values (for/list ([m (in-list (marks))] #:when (= (decoration-from m) here)) (colour-of m))))
+  (check-equal? (map colours-at '("blue" "navy" "coal")) '(("#0000ff") ("#000080") ()))
+  (define here (at view mark))
+  (check-equal? (sort (for/list ([m (in-list (marks))] #:when (eq? (decoration-kind m) 'replace)) (decoration-from m)) <) (list here (add1 here)))
   (close-all!))
 
 (test-case "an OpenDocument text has pages too"

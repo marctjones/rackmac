@@ -18,14 +18,15 @@
 ;; output (design §7.2.3). Until then: the caller chooses the view (pass the accepted or rejected
 ;; body), and a paragraph whose numbering uses anything modelled here not at all gets the label
 ;; "?" with `unsupported?` set, never a guessed number.
-(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt")
+(require racket/list racket/string "xml.rkt" "package.rkt" "model.rkt" "revisions.rkt" "symbols.rkt")
 (provide (struct-out label) numbering-labels make-numbering format-number docx-numbering-labels level-ppr part-root)
 
 ;; suffix: 'tab 'space 'nothing. template: the level's w:lvlText ("Section %1.%2") or #f; number:
 ;; the label from its first placeholder to its last ("1.01" of "Section 1.01"), what a
 ;; cross-reference without its context shows -- used to recognise cached cross-reference text.
 (struct label (text suffix level num-id unsupported? template number) #:transparent)
-(struct lvl (start fmt text restart legal? suffix) #:transparent)
+;; font: that of its label, or #f
+(struct lvl (start fmt text restart legal? suffix font) #:transparent)
 (struct numdef (abstract overrides) #:transparent) ; overrides: hash ilvl -> (cons start-or-#f lvl-or-#f)
 
 (define (val e name) (let ([k (and e (x-kid e name))]) (and k (x-attr k 'w:val))))
@@ -39,7 +40,8 @@
        (val e 'w:lvlText)
        (int (val e 'w:lvlRestart))
        (let ([k (x-kid e 'w:isLgl)]) (and k (not (member (x-attr k 'w:val) '("0" "false" "off")))))
-       (case (val e 'w:suff) [("space") 'space] [("nothing") 'nothing] [else 'tab])))
+       (case (val e 'w:suff) [("space") 'space] [("nothing") 'nothing] [else 'tab])
+       (let* ([rpr (x-kid e 'w:rPr)] [fonts (and rpr (x-kid rpr 'w:rFonts))]) (and fonts (or (x-attr fonts 'w:ascii) (x-attr fonts 'w:hAnsi))))))
 
 (define (parse-numbering root)
   (define abstracts (make-hash))   ; id -> (cons levels-hash style-link)
@@ -129,17 +131,12 @@
     [else #f]))
 (define (make-string* k s) (string-append* (for/list ([i (in-range k)]) s)))
 
-;; Private-use bullet characters from the Symbol and Wingdings fonts, as readable characters.
-(define (bullet-text s)
+;; A bullet's text with the signs of its font as characters. One that nothing is known of is a usual bullet.
+(define (bullet-text s font)
   (cond
     [(not s) (string (integer->char #x2022))]
     [else (list->string (for/list ([c (in-string s)])
-                          (case (char->integer c)
-                            [(#xF0B7) (integer->char #x2022)]
-                            [(#xF0A7) (integer->char #x25AA)]
-                            [(#xF076 #xF0D8) (integer->char #x2756)]
-                            [(#xF0FC) (integer->char #x2713)]
-                            [else c])))]))
+                          (cond [(font-sign font c)] [(place-in-font? c) (or (and (not font) (font-sign "Wingdings" c)) #\u2022)] [else c])))]))
 
 ;; ---- the pass ----------------------------------------------------------------------------------
 
@@ -203,7 +200,7 @@
          (when (cond [(not r) #t] [(zero? r) #f] [else (< ilvl r)])
            (vector-set! cs m #f)))
        (cond
-         [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L)) (lvl-suffix L) ilvl num-id #f #f #f)]
+         [(equal? (lvl-fmt L) "bullet") (label (bullet-text (lvl-text L) (lvl-font L)) (lvl-suffix L) ilvl num-id #f #f #f)]
          [else
           (define unsupported? #f)
           (define (substitute template)

@@ -27,7 +27,7 @@
 ;; For changing it a slide has 'things, what stands on it, each (cons place id): its place among the elements there and its id in the file, or #f; 'movables, what can be moved on it, in the order they are drawn; 'part, its part's name, and 'notes-words, the letters of its notes.
 (require racket/contract/base racket/list racket/math racket/string file/zip
          "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/picture-size.rkt" (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
+         "../rackmac-docx/drawing-colors.rkt"  (only-in "../rackmac-sheets/chart.rkt" chart-in-frame chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "../rackmac-svg/picture-size.rkt" "../rackmac-slides/placing.rkt" "body.rkt" "file.rkt" "geometry.rkt" "table.rkt" "text.rkt")
 (provide
  paragraph-look? paragraph-look-from paragraph-look-to paragraph-look-align paragraph-look-bullet paragraph-look-level paragraph-look-margin paragraph-look-indent
  paragraph-look-stretches paragraph-look-end                               ; text.rkt
