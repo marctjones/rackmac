@@ -375,6 +375,10 @@ else `start`; a repeating task with none of them gets `due` set to the next date
 An estimate counts working time: `d` is 8 hours and `w` is 5 days. A warning counts calendar days:
 `warn 1w` is 7 days. Each unit appears once, largest first by convention (`1d4h`).
 
+What has an `at` and a day, `on` or else `due`, is reminded of before its time. How long before is a setting of the
+program and not in the file: `warn` takes no minutes in version 1. An event that repeats and is not a task comes back by itself,
+without a change to its line.
+
 ## 6. Braces: section fields and extension fields
 
 Any heading or task line may end in braces in pandoc's attribute form: `{key=value key2="two words"}`
