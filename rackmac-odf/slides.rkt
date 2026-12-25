@@ -2,7 +2,7 @@
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a PowerPoint file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-sheets/chart.rkt" chart-words) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
+         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" drawing-height drawing-width looks-like-svg? read-svg) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
 (define most-frames 100000)
@@ -56,7 +56,7 @@
                    (with-handlers ([exn:fail? (lambda (_) "A picture is too large, or damaged, and is not shown.")])
                      (define bs (and (not (string=? name "")) (office-part f name (min largest-picture picture-room))))
                      (cond [(not bs) "A picture is missing from the file."]
-                           [(regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bs) (set! picture-room (- picture-room (bytes-length bs))) (bytes->immutable-bytes bs)]
+                           [(or (regexp-match? #rx#"^(\211PNG|\377\330\377|GIF8|BM)" bs) (looks-like-svg? bs)) (set! picture-room (- picture-room (bytes-length bs))) (bytes->immutable-bytes bs)]
                            [else (define kind (regexp-match #rx"[.]([A-Za-z0-9]+)$" name))
                                  (format "A picture in a format that Rackmac does not show (~a) is left out." (if kind (string-upcase (cadr kind)) "unknown"))])))))
     (cond [(bytes? its) name] [else (lose! 'picture its) #f]))
@@ -399,7 +399,7 @@
     (define line (line-of st look #t))
     (define kids (x-elements e))
     (define (one what) (findf (lambda (k) (eq? (x-name k) what)) kids))
-    (define images (filter (lambda (k) (eq? (x-name k) 'draw:image)) kids))
+    (define images (pixels-first (filter (lambda (k) (eq? (x-name k) 'draw:image)) kids)))
     ;; the first of its pictures that can be shown; what is said of the others is of no use then
     (define (picture)
       (define before losses)
@@ -734,6 +734,7 @@
   (define (sized w h across down) (and (positive? w) (positive? h) (cons (/ (* 72.0 w) across) (/ (* 72.0 h) down))))       ; across, down: dots in an inch
   (define usual 96.0)
   (cond
+    [(looks-like-svg? bs) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (let ([d (read-svg bs)]) (sized (drawing-width d) (drawing-height d) usual usual)))]
     [(and (regexp-match? #rx#"^\211PNG" bs) (>= n 24))
      (define dots (regexp-match-positions #rx#"pHYs" bs 0 (min n 4096)))
      (define at (and dots (cdar dots)))

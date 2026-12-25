@@ -113,6 +113,16 @@
   (check-equal? (hash-ref (hash-ref (deck-meta (deck-of (picture "Pictures/a.png"))) 'pictures) "Pictures/a.png") png)
   (check-false (attr (first-frame (picture "Pictures/a.png" "fo:clip=\"rect(0cm, 0cm, 0cm, 0cm)\"")) 'crop))
   (check-regexp-match #rx"SVM" (first (losses (picture "Pictures/b.svm"))))
+  ;; a drawing, by itself and beside the picture of it that another program keeps for those that show no drawings
+  (define svg "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"96\" height=\"192\"/>")
+  (define (with-drawing says . names)
+    (odf 'slides (page (format "<draw:frame draw:style-name=\"g\" ~a>~a</draw:frame>" box (string-append* (map (lambda (n) (format "<draw:image xlink:href=\"Pictures/~a\"/>" n)) names))))
+         #:automatic (graphic "g" says) #:more (list (cons "Pictures/a.png" png) (cons "Pictures/d.svg" svg))))
+  (define alone (first-frame (with-drawing "fo:clip=\"rect(0.5in, 0in, 0in, 0.25in)\"" "d.svg")))
+  (check-equal? (frame-content alone) "Pictures/d.svg")
+  (check-near (attr alone 'crop) '(0.25 0.25 0.0 0.0))
+  (check-equal? (losses (with-drawing "" "d.svg")) '())
+  (check-equal? (frame-content (first-frame (with-drawing "" "d.svg" "a.png"))) "Pictures/a.png")
   (define pattern
     (odf 'slides (page (format "<draw:rect draw:style-name=\"g\" ~a/>" box)) #:automatic (graphic "g" "draw:fill=\"bitmap\" draw:fill-image-name=\"B\" draw:fill-color=\"#729fcf\"")
          #:common "<draw:fill-image draw:name=\"B\" xlink:href=\"Pictures/c.png\"/>" #:more (list (cons "Pictures/c.png" (bytes-append (subbytes png 0 16) (bytes 0 0 0 8 0 0 0 8) #"\b\2\0\0\0")))))

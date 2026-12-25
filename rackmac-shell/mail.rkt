@@ -129,7 +129,7 @@
 
 ;; A name that a file can have in any folder. What the message says is somebody else's choice: it may have folders in it, or be made to look like another kind.
 (define endings
-  (hash "text/plain" ".txt" "text/html" ".html" "text/calendar" ".ics" "text/csv" ".csv" "image/png" ".png" "image/jpeg" ".jpg" "image/gif" ".gif" "application/pdf" ".pdf"
+  (hash "text/plain" ".txt" "text/html" ".html" "text/calendar" ".ics" "text/csv" ".csv" "image/png" ".png" "image/jpeg" ".jpg" "image/gif" ".gif" "image/svg+xml" ".svg" "application/pdf" ".pdf"
         "message/rfc822" ".eml"))
 (define (attachment-name-of a i)
   (or (let ([name (m:attachment-name a)]) (and name (good-name name)))

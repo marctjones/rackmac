@@ -1,11 +1,12 @@
 #lang racket/base
 ;; `(require rackmac/pictures)` in a part with (view elements): a picture file as bytes, and the element that shows one (docs/PICTURES.md). Nothing here
-;; reads or writes a file. Rally decodes PNG, JPEG, GIF, of which the first picture shows, and BMP; a photo is turned as its camera says.
+;; reads or writes a file. Rally decodes PNG, JPEG, GIF, of which the first picture shows, and BMP; a photo is turned as its camera says. An SVG file is a drawing
+;; (docs/SVG.md), and is only looked at.
 ;; What is done to a picture is a picture-change, beside the file's bytes.
 (require racket/contract/base racket/match racket/math
          (only-in "../rally/rally/main.rkt" set-property!)
          "../rally/rally/element.rkt"
-         (only-in "../rally/rally/draw.rkt" call-with-clip draw-image-scaled! fill-rect! gfx-backing-scale size stroke-rect!)
+         (only-in "../rackmac-svg/main.rkt" looks-like-svg?) (only-in "../rally/rally/draw.rkt" call-with-clip fill-rect! gfx-backing-scale size stroke-rect!)
          (only-in "../rally/rally/element.rkt" define-element element-data element-size event-mods event-type event-x event-y has-state? invalidate! key-event-key key-event?
                   pointer-event-button pointer-event-clicks pointer-event? properties property run-callback! size-h size-w takes/c wheel-event-dx
                   wheel-event-dy wheel-event? wheel-step)
@@ -13,9 +14,10 @@
          "elsewhere.rkt" "picture-change.rkt" "picture-frame.rkt" "picture-made.rkt" "picture-place.rkt" "shown-picture.rkt")
 (provide
  shown-picture? shown-picture-width shown-picture-height most-pixels
+ shown-picture-missing      ; what of a drawing does not show, in words for the person
  picture-change? no-change changed-size turned cropped resized
  (contract-out
-  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp))]                 ; by how the bytes begin
+  [picture-format (-> bytes? (or/c #f 'png 'jpeg 'gif 'bmp 'svg))]            ; by how the bytes begin
   [picture-extent (-> bytes? (or/c #f (cons/c exact-positive-integer? exact-positive-integer?)))]     ; width and height, at once, or #f
   ;; These take their time: for a derived, start-work or an encode. A string says why it cannot be shown, or written.
   [read-shown-picture (->* (bytes?) (picture-change?) (or/c string? shown-picture?))]
@@ -35,6 +37,7 @@
         [(regexp-match? #rx#"^\377\330\377" bs) 'jpeg]
         [(regexp-match? #rx#"^GIF8[79]a" bs) 'gif]
         [(regexp-match? #rx#"^BM" bs) 'bmp]
+        [(looks-like-svg? bs) 'svg]
         [else #f]))
 
 ;; ---- reading ----------------------------------------------------------------------------------------
@@ -44,7 +47,7 @@
   (kernels-own (lambda (bytes [change no-change])
                  (elsewhere 'read-picture #:parallel? #f (lambda ()
                                                              (picture-extent bytes)      ; so that no command has to look
-                                                             (shown-of (changed-picture (read-whole bytes) change)))))))
+                                                             (if (looks-like-svg? bytes) (read-shown bytes) (shown-of (changed-picture (read-whole bytes) change))))))))
 ;; What was written last for each file that is open, with its change: a large PNG takes seconds, and Save comes after the copy of the unsaved work, which is the same.
 (define written (make-weak-hasheq))
 (define write-changed-picture
@@ -69,7 +72,7 @@
 
 (define (extents el) (let ([p (property el 'shown)]) (values (shown-picture-width p) (shown-picture-height p))))
 (define (room el) (let ([s (element-size el)]) (values (size-w s) (size-h s))))
-(define (fitting el w h) (let-values ([(wide high) (extents el)]) (fit-zoom wide high w h)))
+(define (fitting el w h) (let-values ([(wide high) (extents el)]) (fit-zoom wide high w h (and (shown-picture-drawing (property el 'shown)) #t))))
 (define (zoom-in-room el w h) (let ([z (picture-view-size el)]) (if (eq? z 'fit) (fitting el w h) z)))
 (define (middle el) (let-values ([(wide high) (extents el)]) (values (its el 'x (/ wide 2)) (its el 'y (/ high 2)))))
 
@@ -83,13 +86,12 @@
     (define (whole v) (/ (round (* v scale)) scale))
     (define-values (x y) (values (whole (start-of mx wide zoom w)) (whole (start-of my high zoom h))))
     (define-values (its-w its-h) (values (* zoom wide) (* zoom high)))
-    (define levels (shown-picture-levels p))
     (call-with-clip g 0 0 w h
       (lambda ()
         ;; what can be seen through is on white, as on paper, whatever the window's colours are
         (define-values (left top) (values (max 0 x) (max 0 y)))
         (fill-rect! g "#ffffff" left top (max 0 (- (min w (+ x its-w)) left)) (max 0 (- (min h (+ y its-h)) top)))
-        (draw-image-scaled! g (vector-ref levels (level-for (* zoom scale) (vector-length levels))) x y its-w its-h)
+        (draw-shown! g p x y its-w its-h)
         (define frame (picture-view-frame el))
         (when frame (paint-frame g frame zoom whole x y its-w its-h))))))
 

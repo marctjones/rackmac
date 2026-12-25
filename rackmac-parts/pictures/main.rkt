@@ -1,14 +1,14 @@
 #lang rackmac/part
-;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF and BMP files, to look at. PNG and JPEG can be cropped, turned and resized.
+;; Pictures (docs/PICTURES.md): PNG, JPEG, GIF, BMP and SVG files, to look at. PNG and JPEG can be cropped, turned and resized.
 ;;
 ;; A document's data is (list bytes change): the file as it was read, and what was done to its picture since. Changing it puts another change there.
-(require racket/list rackmac/documents rackmac/elements rackmac/pictures rackmac/shell)
+(require racket/list racket/string rackmac/documents rackmac/elements rackmac/pictures rackmac/shell)
 (provide start)
 
 (define here (in-kind 'picture))
 (define (start _grants)
   (register! 'document-kind 'picture
-             (make-document-kind 'picture #:files '("*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp") #:doc "A picture: PNG, JPEG, GIF or BMP."
+             (make-document-kind 'picture #:files '("*.png" "*.jpg" "*.jpeg" "*.jpe" "*.gif" "*.bmp" "*.svg") #:doc "A picture: PNG, JPEG, GIF, BMP or SVG."
                                  #:keeps-file? #t
                                  #:empty (list one-pixel no-change)
                                  #:present (lambda (_data) "Picture")
@@ -16,7 +16,7 @@
                                  #:decode (lambda (bytes)
                                             (if (picture-format bytes)
                                                 (list (bytes->immutable-bytes bytes) no-change)
-                                                "This is not a PNG, JPEG, GIF or BMP picture, whatever its name says."))
+                                                "This is not a PNG, JPEG, GIF, BMP or SVG picture, whatever its name says."))
                                  #:encode (lambda (data _file) (apply write-changed-picture data))))
   (register! 'change-filter 'picture-writable (lambda (e value) (and (writable? value) (edit-change e)))
              #:scope here #:doc "Refuses changes to a picture in a format that cannot be written.")
@@ -109,6 +109,7 @@
 
 (define (pixels w h) (format "~a \u00D7 ~a pixels" w h))
 (define (shown-pane p change shown)
+  (define missing (shown-picture-missing shown))
   (define zoom (signal 'fit))
   (define frame (signal #f))
   (define facts (pixels (shown-picture-width shown) (shown-picture-height shown)))
@@ -129,7 +130,7 @@
   (define (to z) (lambda () (picture-view-zoom! view z)))
   (define (looking)
     (wrap-row #:padding 6 #:gap 6
-              (text facts)
+              (text (if (null? missing) facts (string-append facts ". Not shown: " (string-join missing ", ") ".")) #:wrap? #t)
               (icon-button 'zoom-out #:name "Zoom Out" #:action (to 'out))
               (text (signal-map (lambda (z) (if (eq? z 'fit) "Fit" (format "~a%" (inexact->exact (round (* 100 z)))))) zoom) #:width 48 #:align 'center)
               (icon-button 'zoom-in #:name "Zoom In" #:action (to 'in))

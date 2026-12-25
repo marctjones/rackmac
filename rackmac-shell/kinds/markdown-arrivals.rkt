@@ -21,7 +21,7 @@
           [in-parentheses (-> string? string?)]))          ; an address as it stands in a link
 
 (define here (in-kind 'markdown))
-(define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp))$")
+(define picture-name #px"(?i:[.](?:png|jpe?g|jpe|gif|bmp|svg))$")
 
 (define (arrive! view form value from to version)
   (case form

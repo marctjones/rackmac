@@ -61,7 +61,7 @@ PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFIC
 | Text with its lists, levels, spacing, links as text | Turned text and turned pictures stand level; raised and lowered text is small and not moved |
 | About 90 of PowerPoint's shapes, and shapes a file draws itself | The other shapes are boxes; shadows, glows and 3-D |
 | Fills with colours, gradients and pictures, lines, dashes, arrows | A gradient goes in one of eight directions; a picture fills the shape's box and not its outline |
-| Pictures, cropped (PNG, JPEG, GIF, BMP) | EMF, WMF, SVG and TIFF pictures: a box with their words |
+| Pictures, cropped (PNG, JPEG, GIF, BMP, SVG) | EMF, WMF and TIFF pictures: a box with their words |
 | Tables with their styles; charts, as [CHARTS.md](CHARTS.md) says | The words in a SmartArt cannot be changed |
 | SmartArt, as PowerPoint drew it last | SmartArt without that drawing: a box |
 

@@ -3,7 +3,7 @@
 ;; is there for writing a Word file, such as word-paragraph, nothing is said. One property is only here:
 ;;   word-label      on the break that ends the first line of a list's item, or of a numbered heading: its number or bullet
 (require racket/contract/base racket/list racket/string "../rackmac-docx/objects.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/text-builder.rkt" "../rackmac-docx/xml.rkt"
-         "lists.rkt" "package.rkt" "styles.rkt")
+         (only-in "../rackmac-svg/main.rkt" looks-like-svg?) "lists.rkt" "package.rkt" "styles.rkt")
 (provide (contract-out [odt->text (-> bytes? (cons/c string? (listof list?)))]))      ; the settings, each (list from to key value); or exn:fail:user
 
 (define most-picture-bytes (* 256 1024 1024))        ; of all pictures of a file together
@@ -127,7 +127,7 @@
     (hash-ref! pictures part
                (lambda ()
                  (define bs (and (< picture-bytes most-picture-bytes) (with-handlers ([exn:fail:user? (lambda (_) #f)]) (office-part f part largest-picture))))      ; #f too for one that is too large
-                 (cond [(and bs (regexp-match? #rx#"^(?:\211PNG|\377\330|GIF8|BM)" bs)) (set! picture-bytes (+ picture-bytes (bytes-length bs))) (bytes->immutable-bytes bs)]
+                 (cond [(and bs (or (regexp-match? #rx#"^(?:\211PNG|\377\330|GIF8|BM)" bs) (looks-like-svg? bs))) (set! picture-bytes (+ picture-bytes (bytes-length bs))) (bytes->immutable-bytes bs)]
                        [else #f]))))
 
   (define (paragraph! e its [before-it void])      ; its: an item, or #f
@@ -239,7 +239,7 @@
       (define texts (filter (lambda (e) (memq (x-name e) '(text:p text:list))) kids))
       (case (x-name k)
         [(draw:frame)
-         (define shown (for/or ([i (in-list kids)] #:when (eq? (x-name i) 'draw:image)) (let ([bs (picture-at (x-attr i 'xlink:href))]) (and bs (cons (x-attr i 'xlink:href) bs)))))
+         (define shown (for/or ([i (in-list (pixels-first (filter (lambda (i) (eq? (x-name i) 'draw:image)) kids)))]) (let ([bs (picture-at (x-attr i 'xlink:href))]) (and bs (cons (x-attr i 'xlink:href) bs)))))
          (cond [(one 'draw:text-box) => (lambda (box) (set! boxes (cons (x-kids box) boxes)))]
                [shown (object! 'image (list (string->immutable-string (car shown)) (size 'svg:width) (size 'svg:height) (about) (cdr shown)) its-place around)]
                [(one 'draw:image) (object! 'image #f its-place around)]

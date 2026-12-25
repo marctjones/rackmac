@@ -7,7 +7,7 @@
 (provide
  largest-zoom
  (contract-out
-  [fit-zoom (-> zoom/c zoom/c length/c length/c zoom/c)]          ; picture's width and height, pane's: all of it shows, and never larger than it is
+  [fit-zoom (->* (zoom/c zoom/c length/c length/c) (boolean?) zoom/c)]     ; picture's width and height, pane's: all of it shows, and larger than it is only if grows?
   [held-zoom (-> real? zoom/c zoom/c)]                            ; within what is allowed, given the one that fits
   [next-zoom (-> zoom/c boolean? zoom/c)]                         ; the step above, or below
   [start-of (-> real? zoom/c zoom/c length/c real?)]              ; where the picture begins in the pane: middle, extent, zoom, room
@@ -20,7 +20,7 @@
 (define smallest-zoom 1/20)
 (define steps '(1/20 1/10 1/4 1/3 1/2 2/3 3/4 1 5/4 3/2 2 3 4 6 8 12 16 24 32))
 
-(define (fit-zoom wide high w h) (if (or (zero? w) (zero? h)) 1 (min 1 (/ w wide) (/ h high))))
+(define (fit-zoom wide high w h [grows? #f]) (if (or (zero? w) (zero? h)) 1 (min (if grows? largest-zoom 1) (/ w wide) (/ h high))))
 (define (held-zoom z fit) (max (min smallest-zoom fit) (min largest-zoom z)))
 (define near 1.001)      ; a zoom that is all but on a step is on it
 (define (next-zoom z up?)

@@ -12,6 +12,8 @@
   ;; room: the width that lines have, or #f where they go on and on; size: how many times as large as it says; less: part of the line spacing left out.
   [set-blocks (->* (list? #:room (or/c #f real?)) (#:size real? #:less real?) set-text?)]
   ;; x, y: the top left of its room; wide: the room's width. find: #f, or what gives the places in a text to mark, each (cons from to).
+  ;; For Rally's font: the one of this name, what may stand in for it, and its kind.
+  [families (-> (or/c #f string?) list?)]
   [draw-set-text! (->* (gfx? set-text? real? real? real?) (#:find (or/c #f (-> string? list?))) void?)]))
 
 ;; ---- fonts ------------------------------------------------------------------------------------------

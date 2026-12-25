@@ -77,7 +77,14 @@
                  (p (string-append "x<draw:frame svg:width=\"72pt\" svg:height=\"36pt\"><draw:image xlink:href=\"Pictures/a.png\"/><svg:desc>A cat</svg:desc></draw:frame>"
                                    "<draw:frame><draw:text-box>" (p "boxed") "</draw:text-box></draw:frame>y"))))
   (check-equal? (car d) "x\uFFFCy\nboxed\n")
-  (check-equal? (at d 1 'word-object) (list 'image "Picture" (list "Pictures/a.png" 96 48 "A cat" png))))
+  (check-equal? (at d 1 'word-object) (list 'image "Picture" (list "Pictures/a.png" 96 48 "A cat" png)))
+  (define svg #"<svg xmlns=\"http://www.w3.org/2000/svg\"/>")
+  (define (with . names)
+    (at (doc #:more (list (cons "Pictures/a.png" png) (cons "Pictures/d.svg" svg))
+             (p (format "x<draw:frame svg:width=\"72pt\" svg:height=\"36pt\">~a</draw:frame>" (string-append* (map (lambda (n) (format "<draw:image xlink:href=\"Pictures/~a\"/>" n)) names)))))
+        1 'word-object))
+  (check-equal? (last (third (with "d.svg"))) svg)
+  (check-equal? (last (third (with "d.svg" "a.png"))) png "what other programs keep beside a drawing is complete"))
 
 (test-case "files made to do harm are refused or shown, and soon"
   (define (refused? body) (check-exn exn:fail:user? (lambda () (doc body))))
