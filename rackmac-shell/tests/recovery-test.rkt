@@ -38,6 +38,14 @@
   (check-equal? (copies) '() "and the copy is gone once the file has the work")
   (close-all!))
 
+(test-case "so is what was typed while a command held everything up, and is in no document yet"
+  (define path (put! "held.txt" "old"))
+  (run-until-ready person "held" (path->string path))
+  (check-equal? (file->string path) "old")
+  (recover!)
+  (check-equal? (map text-in (open-views)) '("new and old"))
+  (close-all!))
+
 (test-case "recovered work comes in the tab its file has"
   (define path (put! "tab.txt" "old"))
   (run-until-ready person "edit" (path->string path))

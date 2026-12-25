@@ -309,7 +309,7 @@
   (define kind (new-kind))
   (define (stood-in?) (let ([s (signal-peek stand-in)]) (and s (eqv? (car s) view))))
   (document (computed (lambda ()
-                        (define record (view-record (signal-ref workspace-signal) view))
+                        (define record (view-record (signal-ref shown-signal) view))      ; the copy of unsaved work has what waits too
                         (define s (signal-ref stand-in))
                         (if (and s (eqv? (car s) view)) (cdr s) record))
                       #:equal? eq?)
@@ -439,7 +439,7 @@
   (define changes
     (append*
      (for*/list ([standing (in-list now)]
-                 [record (in-value (view-record (current-workspace) (first standing)))] #:when record)
+                 [record (in-value (view-record (signal-peek shown-signal) (first standing)))] #:when record)
        (define-values (ref path unsaved?) (values (document-record-ref record) (second standing) (third standing)))
        (append (if (equal? path (document-record-source record)) '() (list (source-change ref path)))
                (if (eq? unsaved? (document-modified? record))

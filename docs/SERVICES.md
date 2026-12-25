@@ -249,7 +249,9 @@ These hold with any provider in any slot, because the kernel implements them and
    **As built (2026-12-24, `rackmac-shell/stop.rkt`):** the window hears Cmd-. (Ctrl+. elsewhere) and Escape before any element or binding. Cmd-. is taken; Escape stops
    and goes on to what else it does. A binding for Cmd-. is ignored. Help > Stop the Running Command and the restart in safe mode are in a menu that no
    service arranges. A command begun by a key, a menu or Find a Command holds the window for a quarter of a second at most, so that Stop can be reached.
-   **Not yet:** typing itself still waits for its edit (#932), and so do commands begun in a panel or the status line; and only the main window hears Stop.
+   Typing in a text waits about a frame (#932): what is not made by then is shown at once, made in its turn, and moved past what others changed meanwhile.
+   **Not yet:** typing in a table of a note still waits for its edit, and so does Replace in Files. In a Word document, a sheet and the other kinds that a part shows
+   (`document-pane.rkt`) a key waits for a quarter of a second at most, but what it did is seen only when it is made. And only the main window hears Stop.
 2. **Typing never waits on a provider.** Hot operations (`#:hot`) have a deadline; a provider that
    misses it gets a strike and the default answers the keystroke.
 3. **The shipped Explain is always reachable.** The command "Explain (Rackmac's own)" uses the default Explain
