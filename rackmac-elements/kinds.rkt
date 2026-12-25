@@ -2,8 +2,19 @@
 ;; The views of parts (docs/ELEMENTS.md, docs/REDESIGN.md §3.9), and the parts that hear the keys. A view is a value: described
 ;; as data, which every part may do, or made of elements, for which it takes the grant (view elements). It is shown where a part
 ;; registers it, as a panel, or where a service asked for it. Nothing here requires Rally.
+;;
+;; That a procedure takes what it is called with is checked when it is given, and no contract goes round it: that would be code of
+;; one side running in calls of the other.
 (require racket/contract/base "../rackmac-kernel/registry.rkt" "../rackmac-kernel/window.rkt")
-(provide (struct-out described) make-element-view view? element-view? element-view-build view-title (struct-out key-press))
+(provide
+ (contract-out
+  [struct described ([title string?] [describe (procedure-arity-includes/c 0)] [on-event (procedure-arity-includes/c 1)] [bell semaphore?])]
+  [make-element-view (-> string? (procedure-arity-includes/c 0) element-view?)]
+  [view? (-> any/c boolean?)]
+  [element-view? (-> any/c boolean?)]
+  [element-view-build (-> element-view? (procedure-arity-includes/c 0))]
+  [view-title (-> view? string?)]
+  [struct key-press ([type (or/c 'key-down 'key-up)] [key (or/c char? symbol?)] [mods (listof symbol?)])]))
 
 ;; describe: gives the view as data (rackmac/views). on-event: takes what a person did in it, a view-event. Both run as any call of
 ;; a part's does, with its deadline, and not on the window's thread. bell: posted when it is to be described again.
