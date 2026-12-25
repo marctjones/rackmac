@@ -7,7 +7,7 @@
 ;; from its start.
 (require racket/list racket/string)
 (provide (struct-out node) (struct-out settings) (struct-out chunk) (struct-out document)
-         default-settings read-document document-tree split-chunks read-chunk text-settings node-shift line-end)
+         default-settings chunk-nodes document-edit document-text read-document document-tree split-chunks read-chunk text-settings node-shift line-end)
 
 ;; type: symbol. begin, end: with the blank lines or spaces after it. inside, inside-end: its contents, or #f.
 ;; blank: how many blank lines (an element) or spaces (an object) stand after it. facts: a list, by type.
@@ -16,14 +16,21 @@
 ;; What stands elsewhere in the file and changes how a line is read.
 ;; todo: words of states. links: words before a colon that make a link. abbreviations: name -> address.
 ;; radio: texts of radio targets. entity?: is this a named character.
-(struct settings (todo links abbreviations radio entity?))
+;; base: the settings from before the file was read, or #f.
+(struct settings (todo links abbreviations radio entity? base))
 (define link-types
   '("shell" "news" "mailto" "https" "http" "ftp" "help" "shortdoc" "file" "elisp" "doi" "w3m" "bbdb" "bibtex" "docview" "gnus" "info" "irc" "mhe" "rmail" "eww"
             "id" "file+sys" "file+emacs"))
-(define default-settings (settings '("TODO" "DONE") link-types (hash) '() (lambda (name) #f)))
+(define default-settings (settings '("TODO" "DONE") link-types (hash) '() (lambda (name) #f) #f))
 
-(struct chunk (text level nodes))      ; level: 0 for the text before the first heading. nodes: the heading, or the elements
+;; level: 0 for the text before the first heading. head: what is read of its first lines: the heading with its planning and
+;; property drawer, or the file's own drawer. start: where its elements begin. body: the elements after that.
+;; radio?: whether <<< stands in it.
+(struct chunk (text level head start body radio?))
 (struct document (settings chunks))
+;; An element of a body. Its node counts from its own start, so an edit before it changes nothing in it. size: its length.
+;; reach: how far it was looked at, from its start.
+(struct piece (node size reach))
 
 ;; ------------------------------------------------------------------------------------------------ characters
 
@@ -93,7 +100,7 @@
   (list->vector (reverse (if (= (car starts) n) starts (cons n starts)))))
 
 ;; What reading a chunk goes by. hints: for a kind of ending, the first line from which on there is none.
-(struct source (s starts settings hints))
+(struct source (s starts settings hints reach))   ; reach: a box, the last line that was looked at
 (define (start-of src k) (vector-ref (source-starts src) k))
 (define (end-of src k)                 ; without its newline
   (define e (start-of src (add1 k)))
@@ -104,10 +111,13 @@
 ;; The first line in [k, hi) that rx matches, or #f. `key` names rx.
 (define (find-line src key rx k hi)
   (define none (hash-ref (source-hints src) key #f))
-  (cond [(and none (>= k (car none)) (<= hi (cdr none))) #f]
+  (define (looked-to! i) (when (> i (unbox (source-reach src))) (set-box! (source-reach src) i)))
+  (cond [(and none (>= k (car none)) (<= hi (cdr none))) (looked-to! hi) #f]
         [else
-         (or (let loop ([i k]) (cond [(>= i hi) #f] [(match-line rx src i) i] [else (loop (add1 i))]))
-             (begin (hash-set! (source-hints src) key (cons k hi)) #f))]))
+         (define found (let loop ([i k]) (cond [(>= i hi) #f] [(match-line rx src i) i] [else (loop (add1 i))])))
+         (looked-to! (or found hi))
+         (unless found (hash-set! (source-hints src) key (cons k hi)))
+         found]))
 (define (indentation src k)
   (define s (source-s src))
   (let loop ([i (start-of src k)] [column 0])
@@ -448,21 +458,86 @@
           [else (loop start level next acc)])))
 
 (define (read-chunk level s the-settings)
-  (define src (source s (line-starts s) the-settings (make-hash)))
+  (define src (source s (line-starts s) the-settings (make-hash) (box 0)))
   (define hi (sub1 (vector-length (source-starts src))))
-  (chunk s level (if (= level 0) (zeroth src hi) (list (heading src level hi)))))
+  (define-values (head next) (if (= level 0) (zeroth src hi) (heading src level hi)))
+  (chunk s level head (start-of src next) (pieces src next hi) (regexp-match? #rx"<<<" s)))
 
-(define (zeroth src hi)
-  (define k (skip-blank src 0 hi))
-  (cond [(= k hi) '()]
+;; The elements of lines [k, hi) as pieces.
+(define (pieces src k hi)
+  (cond [(>= k hi) '()]
+        [else (define-values (one next) (piece-at src k hi)) (cons one (pieces src next hi))]))
+(define (piece-at src k hi)            ; -> piece, the line after it
+  (set-box! (source-reach src) 0)
+  (define-values (one next) (one-element src k hi))
+  (define place (start-of src k))
+  (values (piece (node-shift one (- place)) (- (start-of src next) place)
+                 (- (start-of src (min hi (max (+ next 2) (add1 (unbox (source-reach src)))))) place))
+          next))
+
+;; The chunk with [a, b) of its text replaced by `new`, or #f when more than its elements may have changed. An element
+;; depends on nothing before it. So those stay that were read without looking as far as the edit, and all that follow
+;; once a new one ends where an old one ended. Only a window of the text is read, and a wider one when that is too small.
+(define (chunk-edit c a b new the-settings)
+  (define s (chunk-text c))
+  (define n (string-length s))
+  (define text (string-append (substring s 0 a) new (substring s b)))
+  (define by (- (string-length new) (- b a)))
+  (define-values (kept from rest)      ; kept: backwards
+    (let loop ([ps (chunk-body c)] [at (chunk-start c)] [kept '()])
+      (if (and (pair? ps) (< (+ at (piece-reach (car ps))) a))
+          (loop (cdr ps) (+ at (piece-size (car ps))) (cons (car ps) kept))
+          (values kept at ps))))
+  (define (try more)
+    ;; The window: up to the edit's end and `more` characters on, to the end of a piece.
+    (define-values (end _)
+      (let loop ([ps rest] [at from]) (if (and (pair? ps) (< at (+ b more))) (loop (cdr ps) (+ at (piece-size (car ps)))) (values at ps))))
+    (define all? (= end n))
+    (define window (substring text from (+ end by)))
+    (define src (source window (line-starts window) the-settings (make-hash) (box 0)))
+    (define hi (sub1 (vector-length (source-starts src))))
+    (let loop ([k 0] [found '()] [old rest] [old-at from])
+      (define place (+ from (start-of src k)))           ; in the new text
+      (define-values (next-old next-at)
+        (let skip ([o old] [at old-at]) (if (and (pair? o) (or (< at b) (< (+ at by) place))) (skip (cdr o) (+ at (piece-size (car o)))) (values o at))))
+      (cond
+        [(and (>= k hi) all?) (append (reverse kept) (reverse found))]
+        [(and (pair? found) (>= place (+ b by)) (pair? next-old) (= place (+ next-at by))) (append (reverse kept) (reverse found) next-old)]
+        [(>= k hi) (try (* 4 more))]
+        [(blank? src k) #f]
         [else
-         (define-values (before next)
-           (if (comment-line? src k) (let-values ([(c n) (one-element src k hi)]) (values (list c) n)) (values '() k)))
-         (define drawer (and (< next hi) (property-drawer src next hi)))
-         (if drawer
-             (let ([after (skip-blank src (cadr drawer) hi)])
-               (append before (list ((caddr drawer) (start-of src next) (start-of src after) (- after (cadr drawer)))) (rows src after hi)))
-             (rows src k hi))]))
+         (define-values (one next) (piece-at src k hi))
+         (if (and (not all?) (>= (+ (start-of src k) (piece-reach one)) (string-length window))) (try (* 4 more)) (loop next (cons one found) next-old next-at))])))
+  (and (pair? rest) (> a (first-lines-end s (chunk-start c)))
+       (let ([body (try 400)]) (and body (chunk text (chunk-level c) (chunk-head c) (chunk-start c) body (chunk-radio? c))))))
+
+;; Up to where an edit can make a planning line or a property drawer of what stands at `start`: the first line that is no
+;; comment, and all of the text when that line opens a property drawer that is not closed yet.
+(define (first-lines-end s start)
+  (define n (string-length s))
+  (define e (line-end s start n))
+  (define i (skip-spaces s start e))
+  (cond [(and (< i e) (char=? (string-ref s i) #\#) (< e n)) (first-lines-end s (add1 e))]
+        [(regexp-match? #px"^[ \t]*:(?i:properties):" s start e) n]
+        [else e]))
+
+;; What a chunk holds as nodes: the heading with a section in it, or the elements.
+(define (chunk-nodes c)
+  (define elements
+    (let loop ([ps (chunk-body c)] [at (chunk-start c)])
+      (if (null? ps) '() (cons (node-shift (piece-node (car ps)) at) (loop (cdr ps) (+ at (piece-size (car ps))))))))
+  (cond [(= (chunk-level c) 0) (append (chunk-head c) elements)]
+        [else ((chunk-head c) elements (string-length (chunk-text c)))]))
+
+(define (zeroth src hi)                ; -> nodes, the line after them
+  (define k (skip-blank src 0 hi))
+  (define-values (before next)
+    (if (and (< k hi) (comment-line? src k)) (let-values ([(c n) (one-element src k hi)]) (values (list c) n)) (values '() k)))
+  (define drawer (and (< next hi) (property-drawer src next hi)))
+  (if drawer
+      (let ([after (skip-blank src (cadr drawer) hi)])
+        (values (append before (list ((caddr drawer) (start-of src next) (start-of src after) (- after (cadr drawer))))) after))
+      (values '() k)))
 
 (define (property-drawer src k hi)
   (define m (match-line drawer-rx src k))
@@ -479,7 +554,7 @@
 
 (define tags-rx #px"[ \t]+(:(?:[_@#%:]|\\p{L}|\\p{N})+:)[ \t]*$")
 (define priority-rx #px"\\[#([A-Za-z]|[0-9]+)\\][ \t]*")
-(define (heading src level hi)
+(define (heading src level hi)          ; -> a procedure from its elements and the chunk's length to nodes, the line after its first lines
   (define s (source-s src))
   (define stop (end-of src 0))
   (define i0 (skip-spaces s level stop))
@@ -508,11 +583,14 @@
   (define plan (and planning (finish (simple 'planning 2) 1)))
   (define props (and drawer (finish drawer drawer-line)))
   (define next (cond [props (cadr props)] [plan (cadr plan)] [else (skip-blank src 1 hi)]))
-  (define body (append (if plan (list (car plan)) '()) (if props (list (car props)) '()) (rows src next hi)))
-  (define end (start-of src hi))
+  (define first-ones (append (if plan (list (car plan)) '()) (if props (list (car props)) '())))
   (define from (start-of src (skip-blank src 1 hi)))
-  (node 'headline 0 end (and (< from end) from) (and (< from end) end) (if (< from end) 0 (sub1 hi)) facts
-        (append title (if (pair? body) (list (node 'section from end from end 0 '() body)) '()))))
+  (values
+   (lambda (elements end)
+     (define inside (append first-ones elements))
+     (list (node 'headline 0 end (and (< from end) from) (and (< from end) end) (if (< from end) 0 (sub1 hi)) facts
+                 (append title (if (pair? inside) (list (node 'section from end from end 0 '() inside)) '())))))
+   next))
 
 ;; ------------------------------------------------------------------------------------------------ objects
 
@@ -783,7 +861,8 @@
                (let ([l (and m (string=? key "LINK") (regexp-match #px"^(\\S+)[ \t]+(.+)$" value))]) (if l (hash-set links (cadr l) (caddr l)) links))
                )])))
   (settings (if (null? todo) (settings-todo base) todo) (settings-links base) links
-            '() (settings-entity? base)))
+            '() (settings-entity? base) base))
+(define (settings-of-base s) (or (settings-base s) s))
 ;; The texts of the radio targets in chunks, the longest first.
 (define (radio-texts chunks)
   (define (within s n)
@@ -802,7 +881,7 @@
   (define radio (radio-texts chunks))
   (cond [(null? radio) (document own chunks)]
         [else (define with (with-radio own radio)) (document with (read-all with))]))
-(define (with-radio s radio) (settings (settings-todo s) (settings-links s) (settings-abbreviations s) radio (settings-entity? s)))
+(define (with-radio s radio) (settings (settings-todo s) (settings-links s) (settings-abbreviations s) radio (settings-entity? s) (settings-base s)))
 
 (define (node-shift n by)
   (define (move p) (and p (+ p by)))
@@ -831,3 +910,60 @@
   (define first-end (string-length (chunk-text (first (document-chunks d)))))
   (define children (append (if (null? before) '() (list (node 'section (node-begin (first before)) first-end (node-begin (first before)) first-end 0 '() before))) headings))
   (node 'org-data 0 total (if (pair? children) (node-begin (first children)) total) total 0 '() children))
+;; ------------------------------------------------------------------------------------------------ edits
+
+(define (document-text d) (apply string-append (map chunk-text (document-chunks d))))
+(define settings-rx #px"#\\+(?i:todo|seq_todo|typ_todo|link):|<<<")
+;; The document with its text from `from` to `to` replaced by `new`.
+(define (document-edit d from to new)
+  (define-values (before at c after)   ; before: backwards
+    (let loop ([cs (document-chunks d)] [at 0] [before '()])
+      (define next (+ at (string-length (chunk-text (car cs)))))
+      (if (or (null? (cdr cs)) (< from next)) (values before at (car cs) (cdr cs)) (loop (cdr cs) next (cons (car cs) before)))))
+  (define s (chunk-text c))
+  (define n (string-length s))
+  (define a (- from at))
+  (define b (- to at))
+  ;; The usual edit: inside one chunk, and no line that it touches was or becomes a heading or a setting.
+  (define (plain? t i j)
+    (define start (let back ([k i]) (if (and (> k 0) (not (char=? (string-ref t (sub1 k)) #\newline))) (back (sub1 k)) k)))
+    (define lines (substring t start (line-end t j (string-length t))))
+    (not (or (regexp-match? settings-rx lines) (regexp-match? #px"(?:^|\n)\\*+ " lines))))
+  (define changed
+    (and (or (< b n) (and (= b n) (null? after))) (> a 0) (null? (settings-radio (document-settings d))) (not (chunk-radio? c))
+         (plain? s a b)
+         (plain? (string-append (substring s (max 0 (- a 1000)) a) new (substring s b (min n (+ b 1000)))) (min a 1000) (+ (min a 1000) (string-length new)))
+         (chunk-edit c a b new (document-settings d))))
+  (if changed
+      (document (document-settings d) (append (reverse before) (cons changed after)))
+      (edit-chunks d from to new)))
+
+;; The same for any edit: the chunks that it touches are read again, and the whole file when it changes a setting.
+(define (edit-chunks d from to new)
+  (define (size c) (string-length (chunk-text c)))
+  (define same (document-settings d))
+  ;; An edit in a heading's own line, or right before one, can join two chunks.
+  (define-values (kept at rest)        ; kept: backwards
+    (let loop ([cs (document-chunks d)] [at 0] [kept '()])
+      (define next (+ at (size (car cs))))
+      (if (or (null? (cdr cs)) (< from next) (<= from (+ next (line-end (chunk-text (cadr cs)) 0 (size (cadr cs))))))
+          (values kept at cs)
+          (loop (cdr cs) next (cons (car cs) kept)))))
+  (define-values (touched after)
+    (let loop ([cs rest] [place at] [touched '()])
+      (if (or (null? cs) (and (pair? touched) (< to place)))
+          (values (reverse touched) cs)
+          (loop (cdr cs) (+ place (size (car cs))) (cons (car cs) touched)))))
+  (define old (apply string-append (map chunk-text touched)))
+  (define text (string-append (substring old 0 (- from at)) new (substring old (- to at))))
+  (define parts (let ([p (split-chunks text)]) (if (and (pair? kept) (= 0 (car (car p))) (string=? (cdr (car p)) "")) (cdr p) p)))
+  (define result (document same (append (reverse kept) (for/list ([p (in-list parts)]) (read-chunk (car p) (cdr p) same)) after)))
+  (cond
+    [(or (regexp-match? settings-rx old) (regexp-match? settings-rx text))
+     (define whole (document-text result))
+     (define now (text-settings whole (settings-of-base same)))
+     (if (and (equal? (settings-todo now) (settings-todo same)) (equal? (settings-abbreviations now) (settings-abbreviations same))
+              (equal? (radio-texts (document-chunks result)) (settings-radio same)))
+         result
+         (read-document whole (settings-of-base same)))]
+    [else result]))
