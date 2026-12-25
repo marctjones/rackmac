@@ -195,4 +195,4 @@
   (close-all!))
 
 (test-case "nothing failed in the background"
-  (check-equal? (remove "&Crop does not apply here" (failures)) failures-before))      ; which was asked for
+  (check-equal? (remove "Crop does not apply here" (failures)) failures-before))      ; which was asked for
