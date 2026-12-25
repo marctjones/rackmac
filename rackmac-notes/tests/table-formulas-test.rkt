@@ -65,6 +65,12 @@
   (define (function name) (and (equal? name "twice") (lambda (x) (* 2 x))))
   (check-equal? (table-after #:function function (lines "| K | V | W |" "|---|---|---|" "| a | 4 | |" "" "```formula" "W = twice(V)" "```"))
                 '(("K" "V" "W") ("a" "4" "8"))))
+(test-case "a function that no extension registered is an error, and none of Racket's is reached (#770)"
+  (for ([call (in-list '("exit(1)" "system(1)" "eval(1)"))])
+    (define asked '())
+    (define-values (_changed problems) (work (lines "| K | V |" "|---|---|" "| a | 4 |" "" "```formula" (string-append "V = " call) "```") #:function (lambda (name) (set! asked (cons name asked)) #f)))
+    (check-regexp-match #rx"There is no function named" (format "~s" problems))
+    (check-equal? (remove-duplicates asked) (list (car (regexp-match #rx"^[a-z]+" call))))))
 (test-case "one that is there and not called now leaves its cells, and nothing is wrong"
   (define text (lines "| K | V |" "|---|---|" "| a | 4 |" "" "```formula" "V = slow(1)" "```"))
   (define-values (changed problems) (work text #:function (lambda (_) 'later)))
