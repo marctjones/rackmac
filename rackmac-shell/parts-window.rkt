@@ -5,7 +5,7 @@
 (require racket/contract/base racket/list racket/string
          (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
-         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "window.rkt")
+         "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" (only-in "own-command.rkt" customize!) "part-name.rkt" "parts.rkt" "registry-changes.rkt" "stop.rkt" "what-does-this.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))
 
 (define shown #f)
@@ -77,6 +77,7 @@
                     [(safe-mode) (if (part-off? id) '() (list (act "Turn Off" (lambda () (turn-off-part! id)))))]
                     [else (list (act (if (eq? state 'not-allowed) "Turn On\u2026" "Turn On") on!))])
                   (list (act "Edit" (lambda () (edit! path))))
+                  (if (memq state '(on changed)) (list (act "What It Adds" (lambda () (explain! (thing 'part id))))) '())
                   (if (ormap (lambda (a) (eq? (approval-part a) id)) (approvals-now))
                       (list (act "Withdraw Approval" (lambda () (withdraw! id))))
                       '())))))
@@ -147,5 +148,6 @@
                   (for/list ([id (in-list ids)])
                     (row #:gap 16 #:align 'center
                          (text (part-name id) #:grow 1)
+                         (button "What It Adds" #:name (format "What It Adds: ~a" (part-name id)) #:action (doing (lambda () (explain! (thing 'part id)))))
                          (button "Customize a Copy" #:name (format "Customize a Copy: ~a" (part-name id))
                                  #:action (doing (lambda () (customize! id) (void (open-shell!))))))))))

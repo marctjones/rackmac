@@ -5,7 +5,7 @@
          "data-reader.rkt" "grant.rkt" "libraries.rkt" "../part/identity.rkt" (only-in "../part/language.rkt") (only-in "../part/kernel.rkt"))
 (provide (struct-out part-manifest) (struct-out exn:fail:rackmac:part) parse-part-manifest requests-of request?
          (struct-out part-source) read-part-source
-         part-libraries part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
+         part-libraries names-for-parts part-namespace compile-part compile-module declare-part! start-of kept-part keep-part!
          ordinary-part? ordinary-namespace start-of-ordinary)
 
 ;; ---- the manifest ---------------------------------------------------------------------------------
@@ -117,6 +117,21 @@
   fresh)
 ;; What this part may require of what the window's program offers, given these requests.
 (define (part-libraries source requests) (offered-for (hash-values (part-source-modules source)) requests))
+
+;; Library -> the names that a part can write once it requires that, without Racket's own. The language's stand under rackmac/part.
+(define (names-for-parts)
+  (define rackets
+    (parameterize ([current-namespace ours])
+      (for*/hasheq ([m (in-list '(racket/base racket/list racket/match racket/set))] [n (in-list (exported (resolved-module-path-name (resolve-library m))))])
+        (values n #t))))
+  (define kernels
+    (parameterize ([current-namespace ours])
+      (for/hasheq ([(name file) (in-hash (hasheq 'rackmac/part "language" 'rackmac/text "text" 'rackmac/undo "undo" 'rackmac/documents "documents" 'rackmac/data "data"))])
+        (values name (exported (own-module (format "../part/~a.rkt" file)))))))
+  (define (own? n) (not (or (hash-ref rackets n #f) (memq n '(#%module-begin)) (regexp-match? #rx"^struct:" (symbol->string n)))))
+  (for*/hasheq ([all (in-list (list kernels (offered-names)))] [(library names) (in-hash all)])
+    (values library (sort (filter own? names) symbol<?))))
+(define (resolve-library m) ((current-module-name-resolver) m #f #f #t))
 
 ;; The forms after the first line, which must name the language. Every reader extension is off, so nothing of the file runs
 ;; while it is read (#851).

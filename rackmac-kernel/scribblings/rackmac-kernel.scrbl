@@ -1736,6 +1736,13 @@ and gets the value back. One whose part has ended, or has no grant for views any
 (handed-over-ended? add1)
 ]}
 
+@defproc[(names-for-parts) (hash/c symbol? (listof symbol?))]{
+The names that a part can write and that are not Racket's, by the library that has them. Those of the language itself stand under @racket['rackmac/part].
+
+@examples[#:eval ev
+(memq 'register! (hash-ref (names-for-parts) 'rackmac/part))
+]}
+
 @defproc[(call-window [thunk (-> any)]) any]{
 For a library that parts use: does the window's own work for the running part, with the kernel's settings and on the same thread. It is refused when the part
 has no grant for views of elements.

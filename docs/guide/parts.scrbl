@@ -305,6 +305,13 @@ Begin with data. Go over to elements when there is something you cannot describe
 Either kind can be shown in a panel of the part's own (@secref{window}), or where the part takes the place of something, such as the picker.
 
 @; ------------------------------------------------------------------------------------------------
+@section[#:tag "who"]{What does this do?}
+
+Choose @menu{Tools > What Does This Do?} and type a command, a key, a setting, a part, or a name you saw in a program. The window that opens says what it does, which part
+made it, and which others change it, stand in for it or give it a key. @menu{Show Source} opens the file at the line where that is written, also in Rackmac's own parts, which
+are good examples. For a part it lists all that the part adds; @menu{What It Adds} in the Parts window shows the same.
+
+@; ------------------------------------------------------------------------------------------------
 @section[#:tag "wrong"]{When something goes wrong}
 
 Choose @menu{Tools > Parts…}. Under @menu{Your Parts}, each part says how it is, with its last problem.
