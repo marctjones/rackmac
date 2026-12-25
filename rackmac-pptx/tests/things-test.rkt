@@ -129,3 +129,11 @@
     (define-values (_done back) (presentation-apply (presentation-difference full (change full)) full))
     (define-values (again _) (presentation-apply back (change full)))
     (check-equal? again full)))
+
+(test-case "a change that changes nothing gives the same presentation: no step for Undo, and the small picture stays"
+  (define (placed q which to) (with-slide-thing-order q (slide-name 1) (which (things q 1)) to))
+  (define two (with-slide-thing (with-slide-thing p (slide-name 1) 'text-box) (slide-name 1) 'line))
+  (check-false (eq? (placed two last 'back) two))
+  (check-eq? (placed two last 'front) two)
+  (check-eq? (placed two last 'forward) two)
+  (check-eq? (placed two first 'back) two))
