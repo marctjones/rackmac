@@ -1,6 +1,12 @@
 #lang racket/base
 ;; The PowerPoint reader on decks that are made here, part by part, and on files that mean harm.
-(require rackunit racket/list racket/string (only-in "../../rackmac-sheets/chart.rkt" chart?) "build.rkt" "../main.rkt" "../../rackmac-flow/main.rkt" "../../rackmac-slides/main.rkt")
+(require rackunit racket/list racket/string (only-in "../../rackmac-sheets/chart.rkt" chart?) "build.rkt" "../main.rkt" "../../rackmac-docx/signs.rkt" "../../rackmac-flow/main.rkt" "../../rackmac-slides/main.rkt")
+
+(test-case "bullets in the fonts of signs"
+  (define (sign s font) (call-with-values (lambda () (plain-bullet s font)) (lambda (text font) text)))
+  (check-equal? (sign "n" "Monotype Sorts") "\u25A0")
+  (check-equal? (sign "\uF076" "Zapf Dingbats") "\u2756")
+  (check-equal? (sign "\u2022" "Arial") "\u2022"))
 
 (define (read-file bytes) (read-presentation (open-presentation bytes)))
 (define (read-shapes . shapes) (read-file (deck-file (list (sheet "sld" (string-append* shapes))))))

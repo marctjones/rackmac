@@ -11,6 +11,8 @@
   [preset-outline (-> string? length/c length/c hash? outline?)]
   [custom-outline (-> x? length/c length/c outline?)]         ; of a custGeom
   [adjustments (-> (or/c #f x?) hash?)]                       ; of an avLst
+  ;; Curves along an ellipse with this middle and these radii, from an angle on by so many degrees, clockwise. It starts where the pen is.
+  [arc (-> real? real? real? real? real? real? list?)]
   ;; Turned clockwise by so many degrees about the middle of a box, after it was mirrored.
   [turned-steps (-> list? length/c length/c real? boolean? boolean? list?)]))
 

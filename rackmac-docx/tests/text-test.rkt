@@ -73,3 +73,24 @@
 (test-case "what a paragraph asks of pages is on all its breaks"
   (define t (read-body (string-append (p "<w:pPr><w:keepNext/><w:keepLines/><w:pageBreakBefore/></w:pPr>" "<w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r>") (p "<w:pPr><w:keepNext w:val=\"0\"/></w:pPr>" (r "c")))))
   (check-equal? (for*/list ([i '(1 3 5)] [key '(keep-with-next keep-together word-page-before)]) (at t i key)) '(#t #t #t #t #t #t #f #f #f)))
+
+(test-case "automatic space is once between two paragraphs, and not in a list, at the start or in a cell's ends"
+  (define auto "<w:spacing w:before=\"100\" w:beforeAutospacing=\"1\" w:after=\"100\" w:afterAutospacing=\"1\"/>")
+  (define (one words [more ""]) (p "<w:pPr>" more auto "</w:pPr>" (r words)))
+  (define item "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>")
+  (define body
+    (string-append (one "a") (one "b") (one "c" item) (one "d" item) (one "e") (p "<w:pPr><w:spacing w:before=\"60\" w:after=\"30\"/></w:pPr>" (r "f"))
+                   "<w:tbl><w:tblGrid><w:gridCol w:w=\"900\"/></w:tblGrid><w:tr><w:tc>" (one "g") (one "h") "</w:tc></w:tr></w:tbl>" (p (r "i"))))
+  (define numbering
+    (string-append "<w:numbering " wml-namespaces "><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1.\"/></w:lvl></w:abstractNum>"
+                   "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>"))
+  (define (spaces settings)
+    (define t (read-body body #:parts (append settings (list (cons "word/numbering.xml" numbering)))))
+    (for/list ([words '("a" "b" "c" "d" "e" "f" "g" "h")])
+      (define end (add1 (place-of t words)))
+      (list (or (at t end 'space-before) 0) (or (at t end 'space-after) 0))))
+  (define (pixels twips) (/ twips 15))
+  (define (in-pixels l) (map (lambda (its) (map pixels its)) l))
+  (check-equal? (spaces '()) (in-pixels '((0 280) (0 280) (0 0) (0 280) (0 280) (0 30) (0 280) (0 0))))
+  (define old (string-append "<w:settings " wml-namespaces "><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>"))
+  (check-equal? (take (spaces (list (cons "word/settings.xml" old))) 2) (in-pixels '((0 100) (100 100)))))

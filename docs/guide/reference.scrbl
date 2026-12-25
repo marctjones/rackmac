@@ -50,7 +50,7 @@ hashes, boxes, bytes, regular expressions, ports made of strings, channels and s
        (list @secref["shell"] "What the window's services give and take" "nothing")
        (list @secref["elements"] "Rally's elements and its text editor" @tt{(view elements)}))]
 
-The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
+The last four are there only in a program with a window, and so are the libraries for one format each: @tt{rackmac/docx}, @tt{rackmac/docling}, @tt{rackmac/mail}, @tt{rackmac/old-office}, @tt{rackmac/pages} and @tt{rackmac/to-read}, which need nothing, @tt{rackmac/days}, which needs nothing and asks for a day in words or from a calendar, @tt{rackmac/spelling}, the system's spelling checker, which needs @tt{(documents read)},
 and @tt{rackmac/sheets}, @tt{rackmac/pdf}, @tt{rackmac/pictures} and @tt{rackmac/slides}, which need @tt{(view elements)}. @tt{docs/ELEMENTS.md}, section 6, says what is in them.
 
 @defproc[(start-work [work (-> any)]) evt?]{

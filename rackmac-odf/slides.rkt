@@ -2,7 +2,7 @@
 ;; OpenDocument presentations, .odp, as decks of rackmac-slides, whose frames look as rackmac-pptx/main.rkt says, so what shows a .pptx file shows them.
 ;; Every place, size and colour is worked out from the slide, its styles and its master page. Nothing in the file is run or followed.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "../rackmac-flow/main.rkt" "../rackmac-slides/main.rkt"
-         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) (only-in "../rackmac-docx/picture-size.rkt" picture-points) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
+         (only-in "../rackmac-sheets/chart.rkt" chart-words) (only-in "../rackmac-svg/main.rkt" looks-like-svg?) (only-in "../rackmac-svg/picture-size.rkt" picture-points) (only-in "../rackmac-slides/placing.rkt" turned-room) "chart.rkt" "lists.rkt" "package.rkt" "shapes.rkt" "styles.rkt")
 (provide (contract-out [read-odf-slides (-> bytes? slides-view?)]))      ; its losses say what is not shown, each with its slide's id; or exn:fail:user
 
 (define most-frames 100000)
@@ -83,17 +83,19 @@
            (cons (max 0.0 (min 1.0 (exact->inexact at))) (faded c opacity))))
        (define (end color strength) (let ([c (color-of (x-attr g color))]) (and c (faded (darker c (or (part-of-one (x-attr g strength)) 1.0)) opacity))))
        (cond [(not g) color]
-             [(and (pair? stops) (pair? (cdr stops))) (gradient g (sort stops < #:key car))]
+             [(and (pair? stops) (pair? (cdr stops))) (gradient g (thinner (sort stops < #:key car) fading))]
              [else (define-values (from to) (values (end 'draw:start-color 'draw:start-intensity) (end 'draw:end-color 'draw:end-intensity)))
-                   (and from to (gradient g (list (cons 0.0 from) (cons 1.0 to))))])]
+                   (and from to (gradient g (thinner (list (cons 0.0 from) (cons 1.0 to)) fading)))])]
       [("bitmap")
        (define e (style-named st 'draw:fill-image (or (its 'draw:fill-image-name) "")))
        (define name (and e (picture-named (x-attr e 'xlink:href))))
-       (define size (and name (not (equal? (its 'style:repeat) "stretch")) (picture-points (hash-ref pictures name))))
-       ;; a small one that is repeated is a pattern, and one large picture of it would show nothing; the colour that is said beside it is LibreOffice's usual one
-       (cond [(and size (< (max (car size) (cdr size)) 100)) (lose! 'fill "A pattern that fills something is shown as plain grey.") "#d0d0d0"]
-             [size (lose! 'fill "A picture that is repeated to fill something is shown once, as large as what it fills.") (list 'picture name #f)]
-             [else (and name (list 'picture name #f))])]
+       (define size (and name (not (member (its 'style:repeat) '("stretch" "no-repeat"))) (picture-points (hash-ref pictures name))))
+       (define seen (if (< opacity 1.0) (hasheq 'opacity opacity) (hasheq)))
+       (define (side key own) (let ([n (points (its key))]) (if (and n (positive? n)) n own)))
+       (cond [(not name) #f]
+             [size (define at (case (its 'draw:fill-image-ref-point) [("top-left") "tl"] [("top") "t"] [("top-right") "tr"] [("left") "l"] [("right") "r"] [("bottom-left") "bl"] [("bottom") "b"] [("bottom-right") "br"] [else "ctr"]))
+                   (list 'picture name #f (hash-set seen 'tile (list 0.0 0.0 (side 'draw:fill-image-width (car size)) (side 'draw:fill-image-height (cdr size)) at)))]
+             [else (list 'picture name #f seen)])]
       [("hatch") (lose! 'fill "Hatching is not shown.") (and (equal? (its 'draw:fill-hatch-solid) "true") color (faded color opacity))]
       [else #f]))
 
@@ -156,7 +158,9 @@
       (define look (place-look letters))
       (define (say name) (said look 'style:paragraph-properties name))
       (define content (normalize-inlines (joined-runs (inlines st (x-kids e) letters fields))))
-      (define first-marks (if (null? content) (place-marks letters) (inline-marks (car content))))
+      ;; an empty one is as high as the last letters that were in it
+      (define spans (if (null? content) (filter values (map (lambda (k) (x-attr k 'text:style-name)) (elements-of e 'text:span))) '()))
+      (define first-marks (cond [(pair? content) (inline-marks (car content))] [(pair? spans) (place-marks (place-in-span st letters (last spans)))] [else (place-marks letters)]))
       (define sign (and levels (vector-ref levels at)))
       (define kind (and sign labelled? (pair? content) (if (eq? (x-name sign) 'text:list-level-style-number) (map (lambda (key) (x-attr sign key)) number-keys) 'bullet)))
       (define label
@@ -262,6 +266,8 @@
     (define moved (transform-of (x-attr e 'draw:transform)))
     (define-values (ox oy) (moved-point moved x y))
     (values (append (take moved 4) (list ox oy)) (max 0.0 (its 'svg:width)) (max 0.0 (its 'svg:height))))
+  ;; How far it is turned, clockwise in degrees.
+  (define (turn-of m) (let ([d (* 57.29577951308232 (atan (second m) (first m)))]) (if (< (abs d) 0.5) 0 (/ (round (* 1000 (if (negative? d) (+ d 360) d))) 1000))))
   (define (box-of m w h)
     (define-values (cx cy) (moved-point m (/ w 2) (/ h 2)))
     (rect (- cx (/ w 2)) (- cy (/ h 2)) w h))
@@ -287,15 +293,12 @@
     (define blocks (text-blocks st elements (setting-of st family name (x-attr e 'draw:text-style-name) behind) fields))
     (define (its key) (said look 'style:graphic-properties key))
     (define (inset side) (max 0.0 (or (points (its side)) (points (its 'fo:padding)) 0.0)))
-    (define turn (let ([d (* 57.29577951308232 (atan (second m) (first m)))] [own (element e 'draw:enhanced-geometry)])
-                   (+ d (let ([n (and own (string->number (x-attr own 'draw:text-rotate-angle "0") 10))]) (if (real? n) n 0)))))
-    (define level (- turn (* 180 (round (/ turn 180)))))
-    (define turned? (or (>= (abs turn) 1) (member (its 'style:writing-mode) '("tb-rl" "tb-lr" "bt-lr"))))
+    ;; what the shape adds goes against the clock
+    (define (upright mode) (and (member mode '("tb-rl" "tb-lr" "bt-lr")) mode))
+    (define said-turn (let* ([own (element e 'draw:enhanced-geometry)] [n (and own (string->number (x-attr own 'draw:text-rotate-angle "0") 10))]) (if (rational? n) n 0)))
+    (define of-words (modulo (+ (* -90 (inexact->exact (round (/ said-turn 90)))) (case (for*/or ([group '(style:graphic-properties style:paragraph-properties)] [name '(loext:writing-mode style:writing-mode)]) (upright (said look group name))) [("tb-rl" "tb-lr") 90] [("bt-lr") 270] [else 0])) 360))
     (define words? (for/or ([b (in-list blocks)]) (pair? (text-block-content b))))
-    (when (and words? turned?) (lose! 'turned "The words of a turned shape, and a turned picture, are shown level."))
-    ;; words that would stand upright: level in the room that the turned shape has
-    (define-values (x y wide high)
-      (if (> (abs level) 45) (values (/ (- w h) 2) (/ (- h w) 2) h w) (apply values area)))
+    (define-values (x y wide high) (apply values area))
     (define-values (left top right bottom) (values (inset 'fo:padding-left) (inset 'fo:padding-top) (inset 'fo:padding-right) (inset 'fo:padding-bottom)))
     (define (scale key) (or (part-of-one (its (string->symbol (string-append "draw:" key)))) (part-of-one (its (string->symbol (string-append "loext:" key))))))
     (define fits? (or (equal? (its 'style:shrink-to-fit) "true") (equal? (its 'draw:fit-to-size) "shrink-to-fit")))
@@ -307,9 +310,10 @@
         [("center") (aligned blocks 'center)]
         [("right") (aligned blocks 'right)]
         [else blocks]))
+    (define-values (text-box turn) (turned-room w h (list (+ x left) (+ y top) (max 1.0 (- wide left right)) (max 1.0 (- high top bottom))) (turn-of m) (turn-of m) of-words))
     (values
      (if words? shown '())
-     (hasheq 'text-box (list (+ x left) (+ y top) (max 1.0 (- wide left right)) (max 1.0 (- high top bottom)))
+     (hash-set* (if turn (hasheq 'text-turn turn) (hasheq)) 'text-box text-box
              'anchor (case (its 'draw:textarea-vertical-align) [("middle") 'middle] [("bottom") 'bottom] [else 'top])
              'wrap? (if frame? (not (equal? (its 'draw:auto-grow-width) "true")) (not (equal? (its 'fo:wrap-option) "no-wrap")))
              'fit (vector (max 0.1 (min 1.0 (or smaller 1.0))) (max 0.0 (min 0.9 (- 1.0 (or closer 1.0)))) fits?))))
@@ -407,9 +411,8 @@
       (when name (set! losses before))
       (cond
         [name
-         (when (>= (abs (second m)) 0.0175) (lose! 'turned "The words of a turned shape, and a turned picture, are shown level."))
          (define crop (cropped (said look 'style:graphic-properties 'fo:clip) (hash-ref pictures name)))
-         (list (frame (next!) 'image b name (some (hasheq 'outline box-steps 'fill #f 'line line) 'crop crop 'alt (about e))))]
+         (list (frame (next!) 'image b name (some (hasheq 'outline box-steps 'fill #f 'line line) 'crop crop 'turn (and (not (zero? (turn-of m))) (list (turn-of m) #f #f)) 'alt (about e))))]
         [else (list (frame (next!) 'shape b empty-flow-doc (hasheq 'instead "Picture")))]))
     (define (object o)
       (define folder (regexp-replace #rx"^[.]/" (x-attr o 'xlink:href "") ""))
@@ -657,6 +660,11 @@
         [else #f]))
 
 ;; A gradient of this kind and direction. stops: (cons part colour), from the edge in where it is one that goes round.
+;; These stops, seen through as much as a gradient of transparency says that goes the same way; #f for none.
+(define (thinner stops fading)
+  (define (end name) (or (part-of-one (and fading (x-attr fading name))) 1.0))
+  (define-values (from to) (values (end 'draw:start) (end 'draw:end)))
+  (if fading (for/list ([s (in-list stops)]) (cons (car s) (if (= 7 (string-length (cdr s))) (faded (cdr s) (+ from (* (car s) (- to from)))) (cdr s)))) stops))
 (define (gradient g stops)
   (define border (max 0.0 (min 0.99 (or (part-of-one (x-attr g 'draw:border)) 0.0))))
   (define (squeezed all) (if (zero? border) all (cons (cons 0.0 (cdar all)) (for/list ([s (in-list all)]) (cons (+ border (* (- 1.0 border) (car s))) (cdr s))))))

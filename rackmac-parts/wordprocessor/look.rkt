@@ -13,8 +13,8 @@
 (define (lightness hex)
   (define (part i) (/ (string->number (substring hex i (+ i 2)) 16) 255))
   (+ (* 0.3 (part 1)) (* 0.59 (part 3)) (* 0.11 (part 5))))
-;; Word's black is the theme's own text colour, or it could not be read on a dark one.
-(define (ink hex) (and (> (lightness hex) 0.15) hex))
+;; Word's black, and what is nearly black, is the theme's own text colour, or it could not be read on a dark one. A dark blue or red is a colour.
+(define (ink hex) (and (for/or ([i (in-list '(1 3 5))]) (> (string->number (substring hex i (+ i 2)) 16) 48)) hex))
 ;; What is on a colour of the document's is dark or light as that colour asks, whatever the theme.
 (define (on-ground hex) (text-style #:background hex #:color (if (> (lightness hex) 0.45) "#000000" "#ffffff")))
 
@@ -76,7 +76,7 @@
       [(word-hidden) (within-lines from to hide-range)]
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
-      [(word-object) (if (or (shows-picture? value) (shows-chart? value)) '() (object from value))]     ; wordprocessor-pictures shows it
+      [(word-object) (if (or (shows-picture? value) (shows-chart? value)) '() (append* (for/list ([at (in-range from to)]) (object at value))))]     ; wordprocessor-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
@@ -143,7 +143,10 @@
 
 (define (wordprocessor-pictures document)
   (define found
-    (filter (lambda (p) (and (eq? (third p) 'word-object) (or (shows-picture? (fourth p)) (shows-chart? (fourth p))))) (property-set->list (document-properties document))))
+    ;; two of the same beside each other are one range
+    (for*/list ([p (in-list (property-set->list (document-properties document)))] #:when (and (eq? (third p) 'word-object) (or (shows-picture? (fourth p)) (shows-chart? (fourth p))))
+                [at (in-range (first p) (second p))])
+      (list at (add1 at) 'word-object (fourth p))))
   (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))
   (define scale (if fine? 2 1))
   (define-values (made _room pictures)

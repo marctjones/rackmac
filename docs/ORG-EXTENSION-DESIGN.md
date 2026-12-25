@@ -257,9 +257,9 @@ In Rackmac's window without a screen, a fold hid exactly the lines under its hea
 What was missing, besides the list under "Can an outside extension do it":
 
 - **A place to keep folds.** The trial keeps them as properties of the text. So two views of a file fold together, and after a fold, typing and Undo the file says it is unsaved until it is saved ([#963](https://github.com/marctjones/rackmac/issues/963)).
-- **Putting the caret somewhere.** I found no way, so it does not follow a heading that is moved.
+- **Putting the caret somewhere** can be done, which I first missed: a part with the grant `(call (command select-range))` runs that command. So the caret follows a heading that is moved.
 - **A question that Rackmac itself asks.** The answer before a block runs is an argument of a command, asked with a fixed sentence. It cannot show the code, and each extension has to get the asking right by itself.
-- **Telling the person why nothing happened.** I found only the Activity Log.
+- **Telling the person why nothing happened** can be done too: a command that ends with `error` shows its words.
 - **Commands that are not for the person.** Work that ends in the background comes back through a command, and I found no way to keep that one out of the list of commands.
 - **Names that clash.** `require` has no `prefix-in` or `only-in`, so a module that defines a name of `rackmac/text` has to rename it.
 

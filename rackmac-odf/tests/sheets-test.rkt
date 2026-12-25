@@ -26,6 +26,18 @@
   (check-equal? (vector-ref (series-values (first (group-series (first (chart-groups c))))) 7) 804)
   (check-equal? (series-fill (first (group-series (first (chart-groups c))))) "#4f81bd"))
 
+(test-case "pictures on a sheet"
+  (define (picture file more) (format "<draw:frame svg:width=\"1in\" svg:height=\"0.5in\">~a<draw:image xlink:href=\"~a\"/><draw:image xlink:href=\"Pictures/b.png\"/></draw:frame>" more file))
+  (define png (bytes-append #"\211PNG" (make-bytes 40 7)))
+  (define s (first (book (table "A" (row (words "One") (format "<table:table-cell>~a</table:table-cell>" (picture "Pictures/a.png" ""))) (row (format "<table:table-cell>~a~a</table:table-cell>" (picture "Pictures/none.png" "") (picture "Pictures/a.emf" ""))))
+                         #:more (list (cons "Pictures/a.png" png) (cons "Pictures/b.png" png) (cons "Pictures/a.emf" #"\1\0\0\0")))))
+  (define all (sheet-pictures s))
+  (check-equal? (map placed-picture-row all) '(0 1 1))
+  (check-equal? (list (placed-picture-picture (first all)) (placed-picture-column (first all)) (placed-picture-width (first all)) (placed-picture-height (first all))) (list png 1 96 48))
+  (check-regexp-match #rx"missing" (placed-picture-picture (second all)))
+  (check-regexp-match #rx"cannot show" (placed-picture-picture (third all)))
+  (check-equal? (sheet-notes s) '()))
+
 (test-case "what a cell says: spaces, lines, links, and no comment"
   (define s (first (book (table "A" (row (words "a<text:s text:c=\"3\"/>b<text:tab/>c</text:p><text:p>second <text:a xlink:href=\"http://x\">line</text:a>")
                                          "<table:table-cell office:value-type=\"string\"><office:annotation><dc:creator>Someone</dc:creator><text:p>not a cell</text:p></office:annotation><text:p>Tom &amp; Ann</text:p></table:table-cell>")))))
