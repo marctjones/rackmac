@@ -385,8 +385,10 @@
   (check-true (and (found? "3 files have bittern") #t) "no folder was picked")
   (search! "nowhere at all")
   (void (until "the notes" (lambda () (found? "No note has nowhere + at + all"))))
-  (check-exn exn:fail? (lambda () (run! #f 'open-note-place #:subject (chosen-subject (list (presented place (address 'workspace '(note-search)) 0 #f))))) "its folder is given for one search")
-  (close-all!))
+  (close-all!)
+  (check-equal? (run! #f 'open-note-place #:subject (chosen-subject (list (presented place (address 'workspace '(note-search)) 0 #f)))) 'asking "its folder is given for one search")
+  (turns)
+  (check-equal? (open-views) '()))
 
 (test-case "words are replaced in an open note while a command runs, without waiting for it, and the note is saved with them"
   (write! (note "One.md") "Acme here.\r\nAnd Acme\r\n")
