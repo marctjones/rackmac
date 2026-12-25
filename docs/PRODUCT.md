@@ -112,7 +112,8 @@ text, and "Add Note About This Line" starts a note that links back to the line.
   Docling) it shows them faithfully and, where editing is enabled, writes them only as that format's own
   attributed revisions and comments.
 - **Not an IDE by default; the IDE is an extension** (owner, 2026-12-20). The default product has coloring, a gutter,
-  read-only review, compare and a Run for Racket scripts, and nothing more for programmers. Developer Tools is an
+  read-only review, compare and a Run for Racket scripts, and nothing more for programmers. A block of Racket or Python in a
+  note runs too, by a command, after asking once for that exact text, and without reach to files or the network. Developer Tools is an
   extension, off by default, that makes Rackmac the IDE for writing Rackmac extensions and Racket scripts (Racket-aware
   editing, Explain for everything, a console, reload, tests, tracing). An office worker working with Markdown and Word
   documents never loads it or sees it, and it costs no start-up time when off. Plan:

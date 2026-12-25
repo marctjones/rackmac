@@ -20,6 +20,7 @@
           [listed-notes (-> hash?)]                    ; path -> grant, as they were listed last; a signal's value
           [any-notes-folder? (-> boolean?)]
           [first-notes-folder (-> (or/c #f path?))]
+          [all-notes-folders (-> (listof path?))]
           [notes-written (-> any/c)]                   ; another value after each time that something wrote in a note; a signal's
           ;; proc: is given a grant to write in the added folder that has the path, and the path's name in it. Raises when none has.
           [added-folder-of (-> path? (values (or/c #f path?) (or/c #f string?)))]
@@ -153,6 +154,7 @@
   (void))
 (define (listed-notes) (signal-ref items) notes)
 (define (any-notes-folder?) (pair? (signal-peek kept)))
+(define (all-notes-folders) (map string->path (signal-peek kept)))
 (define (first-notes-folder) (and (any-notes-folder?) (string->path (first (signal-peek kept)))))
 
 ;; They are listed when the panel first shows, and again when another part provides the service, when something in them was added or deleted,

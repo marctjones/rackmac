@@ -481,8 +481,9 @@ offers both.
 
 - ```` ```view ```` holds a view: a question about the tasks, notes or sections of all notes (section 14).
 - ```` ```formula ```` right under a table holds its formulas (section 13).
-- ```` ```racket ````, ```` ```python ```` are code blocks that run only after the person allows it,
-  once per note (decision 9 and #770).
+- ```` ```racket ````, ```` ```python ```` are code blocks that run only when the person says so and has
+  allowed this exact text on this computer; a changed block asks again (decision 9 and #770).
+- ```` ```result ```` right under one holds what it printed (section 15).
 
 ## 10. Not in version 1
 
@@ -717,3 +718,23 @@ show as table with title, open tasks, done tasks, estimate
 
 Freeze Results puts the answer into the note in the view's place, as a plain table with days written as dates.
 From then on it is the note's own text and follows nothing.
+
+## 15. Results of code
+
+Not part of the approved version 1: this rule is built and waits for Marc's word. It changes how no
+existing file reads, since a `result` block was only a block of code before.
+
+What a code block prints is written right under it, in a fenced block that is called `result`, in the place of
+the one from the last time. Its fence is longer than any row of backticks in it, so whatever was printed is only
+text: no task, no heading, no view and no formula. Nothing in the file says that a block may run, or did. That is
+kept on the computer, as a hash of the language and the text.
+
+````markdown
+```python
+print(6 * 7)
+```
+
+```result
+42
+```
+````
