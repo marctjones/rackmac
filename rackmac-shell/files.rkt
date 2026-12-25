@@ -16,7 +16,7 @@
          (only-in "../rally/rally/platform/recovery.rkt" slot-delete! slot-write! slot? take-slot)
          (only-in "../rally/rally/editor.rkt" selection-cursor selection-length-ok?)
          "../rackmac-kernel/main.rkt" (only-in "../rackmac-kernel/part/text.rkt" document-text rope-length [document? text?])
-         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "file-names.rkt" "kinds/text.rkt" "registry-changes.rkt" "workspace.rkt")
+         (only-in "../rackmac-sheets/encoding.rkt" bytes->text text->bytes) "file-names.rkt" "kinds/text.rkt" "part-name.rkt" "registry-changes.rkt" "workspace.rkt")
 (provide
  (contract-out
   [application-name string?]
@@ -138,7 +138,7 @@
 (define (check-part-is-there path)
   (define part (and (not (kind-that-names path)) (for/first ([(files part) (in-hash part-of-files)] #:when (names? files path)) part)))
   (when part
-    (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." part))))
+    (raise-user-error (format "The part \u201C~a\u201D, which shows such files, is off. Tools > Parts turns on one of yours, and one of Rackmac\u2019s own is back when you start it again." (part-name part)))))
 (define (kind-named name) (entry-value (registry-lookup 'document-kind name)))
 
 ;; A file can be written in a language, such as a web page, and be shown as what it says. Show as Text shows what is written, to be edited
@@ -213,7 +213,7 @@
   (save-file! path made))
 
 ;; The file as it was read is kept in Rackmac's own folder before it is written over, once for each content: for pictures by Marc's decision (#747), and for
-;; Word documents until saving them is tested (#900). When it cannot be kept, nothing is saved.
+;; .docx documents until saving them is tested (#900). When it cannot be kept, nothing is saved.
 (define (keep-original! path bytes)
   (define folder (build-path (app-dirs-data (app-paths application-name)) "originals"))
   (make-directory* folder)

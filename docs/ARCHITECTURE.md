@@ -38,7 +38,7 @@ it back and check it; the value can present itself. Because values are immutable
 versions can be compared in a test.
 
 The app registers the kind text: the rope, changes, history, markers and decorations are the text package's.
-Plain text, Markdown and code are that kind with a grammar. Tables, Word documents and task lists are kinds of their
+Plain text, Markdown and code are that kind with a grammar. Tables, .docx documents and task lists are kinds of their
 own, defined by parts.
 
 ### 2.2 Change

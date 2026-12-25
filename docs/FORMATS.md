@@ -1,8 +1,8 @@
 # File formats: the order, and what each one gets
 
-_**Decided by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entries 25 and 26): the simple Word editor early after the MVP; then the other formats, the most common first; Excel, pictures and
-PowerPoint ahead of PDF, which waits for Rally's sandbox; then the fuller Word editor. Reading first, then the editing ordinary office work needs; very good drawing, not perfect; no
-parity. **The plan, by Claude and not decided:** the rarer formats after the fuller Word editor, all common formats readable before more editing, and what each format gets. Nothing here is built,
+_**Decided by Marc on 2026-12-24** ([DECISIONS.md](DECISIONS.md), entries 25 and 26): the simple word processor early after the MVP; then the other formats, the most common first; Excel, pictures and
+PowerPoint ahead of PDF, which waits for Rally's sandbox; then the fuller word processor. Reading first, then the editing ordinary office work needs; very good drawing, not perfect; no
+parity. **The plan, by Claude and not decided:** the rarer formats after the fuller word processor, all common formats readable before more editing, and what each format gets. Nothing here is built,
 run or measured. How common a format is, is a judgement: a web search found no figures for ordinary office files. Lines of code were counted on this day and include tests where a package has them._
 
 ## The order
@@ -10,13 +10,13 @@ run or measured. How common a format is, is a judgement: a web search found no f
 | | Format | Why here | Can start | Decided |
 |---|---|---|---|---|
 | – | **Word, simple** (.docx) | Memos are what office workers write | After the MVP, on Rally 0.11, tables too | Yes |
-| 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | After the simple Word editor, on Rally 0.11 | Yes; CSV first is the plan |
-| 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and Word files need them anyway | Any time after, on Rally 0.11 | Yes |
+| 1 | **CSV, then Excel** (.xlsx) | Very common, and the code for tables is there. CSV puts the grid in place that Excel needs | After the simple word processor, on Rally 0.11 | Yes; CSV first is the plan |
+| 2 | **Pictures** (PNG, JPEG, GIF, BMP) | Common and small: Rally decodes and draws them, and .docx files need them anyway | Any time after, on Rally 0.11 | Yes |
 | 3 | **PowerPoint** (.pptx) | Common, and the largest to draw well. A slide model exists, a reader does not | After Excel has settled how Office files are opened and kept, on Rally 0.11 | Yes |
 | 4 | **PDF** | Probably what office workers open most, but its reader is native code and has to run in the sandbox | With Rally's sandbox (rally #414), after its security review. No date. It then starts beside whatever step is under way | Yes |
 | – | **Then editing**, in the order Excel, PowerPoint, PDF | Reading comes before editing. Editing the first three does not wait for PDF | Excel, pictures and PowerPoint on Rally 0.11 | The plan |
 | – | **Word, fuller** | After the other common formats. It does not wait for PDF if the sandbox is late | Cross-references, comparing and restrictions on Rally 0.11; pages with Rally's (rally #436) | Yes; not waiting for PDF is the plan |
-| 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument (its texts can be edited since 2026-12-25), old Office files, Apple's | Few files each. They would hold up the fuller Word editor for little | Any time after, on Rally 0.11 | The plan |
+| 5 | **Rarer, to read only:** saved mail, RTF and HTML files, OpenDocument (its texts can be edited since 2026-12-25), old Office files, Apple's | Few files each. They would hold up the fuller word processor for little | Any time after, on Rally 0.11 | The plan |
 
 **PowerPoint was deferred on 2026-12-21** (#726), with Keynote and ODP. Entry 26 ends that for PowerPoint; Keynote and ODP stay late.
 Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown, diagrams and charts") are not files that colleagues send, so they wait too, except the slide viewer (#740) and the picture view (#746), which 2 and 3 use.
@@ -41,7 +41,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 
 **Pictures.** #746, the light edits of #747.
 
-- *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, Word files and slides.
+- *Read well:* the right size and turn, zoom, fit, next and previous in the folder. The same view in notes, .docx files and slides.
 - *Edit:* crop, turn, resize.
 - *Left out:* layers, filters, drawing. SVG drawings show since 2026-12-24 ([SVG.md](SVG.md)); simple shapes, lines and words in them can be moved, colored, added and taken out since 2026-12-25; the rest is #749.
 - *Have:* since 2026-12-24 a reader with fit, zoom and actual size, and crop, turn and resize for PNG and JPEG ([PICTURES.md](PICTURES.md)).
@@ -61,7 +61,7 @@ Markdown slides, diagrams and charts (the milestone "Later: slides from Markdown
 |---|---|---|
 | **Saved mail** (.eml, .msg) | Sender, date, subject, the text, attachments that open. Common in some offices (#962). No sending, no mailbox. Both since 2026-12-24 ([MAIL.md](MAIL.md)) | Saving as a note, pictures in the message |
 | **RTF and HTML files** (#611, #612) | Text, headings, lists, tables, links. No scripts. Since 2026-12-24 ([PAGES.md](PAGES.md)) | Nothing |
-| **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). All three do since 2026-12-24, and texts can be changed and saved since 2026-12-25, in the Word editor | Saving spreadsheets and presentations |
+| **OpenDocument** (.odt #501, .ods #695, .odp #696) | As Word, Excel and PowerPoint, through the same views ([OPEN-DOCUMENT.md](OPEN-DOCUMENT.md)). All three do since 2026-12-24, and texts can be changed and saved since 2026-12-25, in the word processor | Saving spreadsheets and presentations |
 | **Old Office** (.doc #608, .xls #609, .ppt #610) | The text, tables and values in order; not the exact look. All three since 2026-12-24, to read ([OLD-OFFICE.md](OLD-OFFICE.md)) | Files that Office itself wrote, to try them on |
 | **Apple's** (.pages #605, .numbers #607, .key #606) | The text, tables and values ([IWORK.md](IWORK.md)). Apple publishes no description of these files. All three since 2026-12-24, to read | The formulas of Numbers; files that people made, to try them on |
 

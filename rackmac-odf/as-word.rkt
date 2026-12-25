@@ -1,8 +1,8 @@
 #lang racket/base
-;; An OpenDocument text, .odt, as a Word document that is only ever in memory, so that Rackmac's one editor of documents shows and changes both
+;; An OpenDocument text, .odt, as a .docx document that is only ever in memory, so that Rackmac's one editor of documents shows and changes both
 ;; (docs/OPEN-DOCUMENT.md, section 5). from-word.rkt puts what was changed back into the file.
 ;;
-;; The Word document says of all that is in it which element of content.xml it was, by its number there, in names that no Word document has:
+;; The .docx document says of all that is in it which element of content.xml it was, by its number there, in names that no .docx document has:
 ;;   odf:n         an attribute of paragraphs, tables, rows, cells, links, fields, notes, pictures, comments and marks
 ;;   odf:item      on what stands in a list's item: the number of the item. An attribute; and an element of w:pPr, of the paragraph that has the item's label
 ;;   odf:within    the same element of w:pPr, of a paragraph in an item that has no label
@@ -11,14 +11,14 @@
 ;;   odf:box       on what is in a text box, which stands after the paragraph that the box is in: the number of the box
 ;;   odf:list      of a w:num: the number of the outermost list; and odf:start: the number that its first item was given
 ;; Editing leaves these alone, as it does all that it does not know. A paragraph that is made of another takes them along, so a paragraph is the element itself only
-;; when its w14:paraId says the same number. What has no place in a Word document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
-;; The file itself is in the Word document too.
+;; when its w14:paraId says the same number. What has no place in a .docx document, such as a reference mark, is a w:proofErr with the number, which shows nothing.
+;; The file itself is in the .docx document too.
 (require racket/contract/base racket/list racket/string "../rackmac-docx/office-file.rkt" (only-in "../rackmac-docx/package.rkt" part pkg package->bytes) "../rackmac-docx/xml.rkt" (only-in "../rackmac-svg/main.rkt" looks-like-svg?)
          "lists.rkt" "package.rkt" "styles.rkt")
 (provide
  (contract-out
   [odt->word (-> bytes? bytes?)]                                   ; or exn:fail:user
-  [word-original (-> bytes? (or/c #f bytes?))]                     ; the .odt that a Word document was made of, or #f
+  [word-original (-> bytes? (or/c #f bytes?))]                     ; the .odt that a .docx document was made of, or #f
   ;; for from-word.rkt
   [original-name string?]
   [numbered (-> x? (values (vectorof x?) hash?))]                  ; the elements by their numbers, and the numbers by element

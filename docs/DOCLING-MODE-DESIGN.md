@@ -697,7 +697,7 @@ pictures fills whole screens as body paragraphs (F2).
 
 **Inputs.** Ten Docling files (schema 1.10.0) from docling's ground truth (MIT), kept in `~/Documents/Docling
 samples/`: two arXiv papers (`2203.01017v2`, `2206.01062`), an Elsevier article (`elsevier-00`) and an IBM Redbook
-(`redp5110_sampled`), all from PDF; two Word files (`word_sample.docx`, `docx_rich_tables_01.docx`); a PLOS article
+(`redp5110_sampled`), all from PDF; two .docx files (`word_sample.docx`, `docx_rich_tables_01.docx`); a PLOS article
 (`pone.0234687.nxml`, JATS XML); a US patent application (`ipa20180000016`, USPTO XML); an SEC 10-Q
 (`grve_10q_htm.xml`, XBRL); and Wikipedia's "Duck" (`wiki_duck.html`). All ten round-trip byte for byte through
 `rackmac/docling/json.rkt`.

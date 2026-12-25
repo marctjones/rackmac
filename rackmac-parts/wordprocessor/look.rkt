@@ -1,8 +1,8 @@
 #lang rackmac/part
-;; How a Word document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
-;; italic, links, alignment, indents, tables (docs/WORD-EDITOR.md, section 3). The rest is here, as decorations.
+;; How a .docx document looks in the editor. What its properties say in Rally's own names, the text view shows without help: bold and
+;; italic, links, alignment, indents, tables (docs/WORD-PROCESSOR.md, section 3). The rest is here, as decorations.
 (require racket/list racket/string rackmac/docx rackmac/editor rackmac/text "comment-data.rkt" "table-changes.rkt")
-(provide word-look word-pictures headings notes link-of heading-of-entry)
+(provide wordprocessor-look wordprocessor-pictures headings notes link-of heading-of-entry)
 
 ;; ---- sizes and colours ------------------------------------------------------------------------------
 
@@ -41,7 +41,7 @@
 
 ;; ---- the look ---------------------------------------------------------------------------------------
 
-(define (word-look document)
+(define (wordprocessor-look document)
   (define text (document-text document))
   (define properties (document-properties document))
   (define words (rope->string text))
@@ -76,7 +76,7 @@
       [(word-hidden) (within-lines from to hide-range)]
       [(inserted) (if (break-only? from to) '() (style from to added 2))]
       [(deleted) (if (break-only? from to) '() (style from to removed 2))]
-      [(word-object) (if (shows-picture? value) '() (object from value))]     ; word-pictures shows it
+      [(word-object) (if (shows-picture? value) '() (object from value))]     ; wordprocessor-pictures shows it
       [(word-break) (if (eq? value 'page) (list (replace-range from to "\u2014\u2009page break\u2009\u2014" #:style 'dim)) '())]
       [(word-section) (for/list ([at (in-range from to)]) (virtual-text at (section-break-words value) #:style 'dim))]
       [(word-shading) (for/list ([at (in-range from to)] #:when (char=? (string-ref words at) #\newline)) (line-decoration (line-of at) #:style (on-ground value)))]
@@ -131,7 +131,7 @@
   (define before (hash-ref read-before (fifth detail) #f))
   (if (and before (equal? (first before) size)) (second before) (picture-shown (fifth detail) w h scale)))
 
-(define (word-pictures document)
+(define (wordprocessor-pictures document)
   (define found
     (filter (lambda (p) (and (eq? (third p) 'word-object) (shows-picture? (fourth p)))) (property-set->list (document-properties document))))
   (define fine? (<= (for/sum ([p (in-list found)]) (room-for (third (fourth p)) 2)) most-kept))

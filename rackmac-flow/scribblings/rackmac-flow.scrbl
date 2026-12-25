@@ -10,7 +10,7 @@
 
 @defmodule[rackmac-flow]
 
-The document model that every flowing document in Rackmac shares: a Word file, a Docling
+The document model that every flowing document in Rackmac shares: a .docx file, a Docling
 conversion, a Markdown note when it is imported or exported, a Scribble or Pollen preview, and the
 text frames and speaker notes of a slide. Formats join it through @tech{lenses} over their own
 trees, so a file writes back byte for byte while every editor feature (find, comments, tracked

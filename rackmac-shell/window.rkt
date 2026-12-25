@@ -96,21 +96,21 @@
 
 (define new-markdown
   (action 'new-markdown "New &Markdown Note" #:keys '((meta shift #\n)) #:run (lambda () (new-file! 'markdown))))
-;; The kinds are of parts (rackmac-parts/word and sheets), which may be off.
+;; The kinds are of parts (rackmac-parts/wordprocessor and sheets), which may be off.
 (define (new-of-part name title kind what)
   (action name title
           #:run (lambda ()
                   (if (registry-lookup 'document-kind kind)
                       (new-file! kind)
                       (arrange! (message-change (make-message (string-append what " are not available: the part for them is off or did not start.") #:level 'warning)))))))
-(define new-word (new-of-part 'new-word "New &Word Document" 'word "Word documents"))
+(define new-docx-document (new-of-part 'new-docx-document "New .&docx Document" 'docx ".docx documents"))
 (define new-excel (new-of-part 'new-excel "New &Excel File" 'excel "Excel files"))
 ;; New, Open, Save, Save As and Close, by name.
 (define (document-action name) (document-set-action files name))
-;; The set's own entries, with the note's, the Word document's and the Excel file's after New.
+;; The set's own entries, with the note's, the .docx document's and the Excel file's after New.
 (define (file-entries)
   (define entries (document-set-menu files))
-  (list* (first entries) new-markdown new-word new-excel (rest entries)))
+  (list* (first entries) new-markdown new-docx-document new-excel (rest entries)))
 (offer-actions! (lambda () (append (file-entries) (actions-to-find the-dock))))
 
 ;; ---- the window ---------------------------------------------------------------------------------------

@@ -31,7 +31,7 @@ PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFIC
 ## 2. The choices
 
 1. **The reader works everything out.** `rackmac-pptx` gives each shape its place, colours, line, fonts and spacing, from the slide, its layout, its master and the theme. Whoever draws needs none of those. The result is a deck of
-   `rackmac-slides`, the model that Markdown's slides have too, whose text is flowing text as in a Word file.
+   `rackmac-slides`, the model that Markdown's slides have too, whose text is flowing text as in a .docx file.
 2. **Opening looks at the list of slides only.** The rest is read in the background on another processor.
 3. **A slide is laid out in its own points at every size**, and drawn as a picture as large as it shows. So lines end at the same words in the small slides and the large one.
 4. **Fonts that are missing have stand-ins of the same widths** where there are any, such as Carlito for Calibri. Text that PowerPoint made fit its shape is made a little smaller where it no longer does.

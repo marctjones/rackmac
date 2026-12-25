@@ -1,5 +1,5 @@
 #lang rackmac/part
-;; Changes of a Word document's tables: each function takes the document and gives a change of it, with no command round it, so that the
+;; Changes of a .docx document's tables: each function takes the document and gives a change of it, with no command round it, so that the
 ;; commands (table-commands.rkt) and Tab in the last cell (typing.rkt) do the same. The breaks of a table say which row and column of the
 ;; file each one is, or which one it is like (rackmac-docx/text.rkt), and by that a save finds its way (rackmac-docx/tables.rkt).
 ;;

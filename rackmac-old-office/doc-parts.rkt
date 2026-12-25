@@ -1,5 +1,5 @@
 #lang racket/base
-;; What an old Word file has beside its text, and where the text lies: the pieces, the pages of what letters and paragraphs look like, styles, lists, fonts.
+;; What a .doc file has beside its text, and where the text lies: the pieces, the pages of what letters and paragraphs look like, styles, lists, fonts.
 (require racket/list racket/string "../rackmac-compound/numbers.rkt" "settings.rkt")
 (provide (all-defined-out))
 

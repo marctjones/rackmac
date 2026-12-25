@@ -1,5 +1,5 @@
 #lang racket/base
-;; What was read of an old Word file, as a .docx.
+;; What was read of a .doc file, as a .docx.
 (require racket/list racket/string "../rackmac-docx/package.rkt" "../rackmac-docx/xml.rkt" "doc-parts.rkt" (only-in "settings.rkt" column column? column-from column-to column-across column-down dttm))
 (provide write-document)
 
