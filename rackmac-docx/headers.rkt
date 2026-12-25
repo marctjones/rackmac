@@ -57,7 +57,7 @@
   (define elements (section-elements d))
   (define read (make-hash))
   (define (words-of id)
-    (hash-ref! read id (lambda () (let ([name (part-named d id)]) (and name (let ([lines (lines-in d (blocks-of d name))]) (cons (words-in lines) (lines-shown lines))))))))
+    (hash-ref! read id (lambda () (let ([name (part-named d id)]) (and name (cons (words-in (lines-in d (blocks-of d name))) (shown-of d name)))))))
   (for/list ([e (in-list elements)] [references (in-list (references-in-effect elements))])
     (define own (own-references e))
     (cons (on? (x-kid e 'w:titlePg))
@@ -73,6 +73,38 @@
   (define (from-gallery? k) (and (x? k) (eq? (x-name k) 'w:sdt) (let ([p (x-kid k 'w:sdtPr)]) (and p (x-kid p 'w:docPartObj) #t))))
   (define (opened kids) (append* (for/list ([k (in-list kids)]) (if (from-gallery? k) (opened (let ([c (x-kid k 'w:sdtContent)]) (if c (x-kids c) '()))) (list k)))))
   (read-story-blocks (opened (x-kids (xdoc-root (package-xdoc (docx-pkg d) name)))) (string-append name ":")))
+
+;; How a header or footer looks. What stands in a frame is where the frame says, and what stands in text boxes, as Word's own page numbers often do, is below
+;; the rest. A box may be anywhere on the page, but this is where a person looks for it. `story-words` does not have it, for it cannot be changed there.
+(define (shown-of d name)
+  (define own (lines-shown (lines-in d (map (lambda (b) (if (para? b) (as-framed b) b)) (blocks-of d name)))))
+  (define boxed
+    (append* (for/list ([box (in-list (text-boxes (xdoc-root (package-xdoc (docx-pkg d) name))))] [n (in-naturals)])
+               (define lines (lines-in d (read-story-blocks (x-kids (cdr box)) (format "~a:box~a:" name n))))
+               (lines-shown (for/list ([l (in-list lines)]) (if (and (car box) (not (story-line-ends l))) (struct-copy story-line l [align (car box)]) l))))))
+  (define (blank? line) (andmap null? line))
+  (if (andmap blank? boxed) own (append (reverse (dropf (reverse own) blank?)) (filter (lambda (l) (not (blank? l))) boxed))))
+(define (as-framed p)
+  (define ppr (para-ppr p))
+  (define frame (and ppr (x-kid ppr 'w:framePr)))
+  (define side (and frame (cond [(assoc (x-attr frame 'w:xAlign) '(("center" . "center") ("right" . "right") ("outside" . "right"))) => cdr] [else #f])))
+  (if side
+      (struct-copy para p [ppr (x (x-name ppr) (x-attrs ppr) (append (filter (lambda (k) (not (and (x? k) (eq? (x-name k) 'w:jc)))) (x-kids ppr)) (list (item 'w:jc side))))])
+      p))
+;; The text boxes in an element, each once: (cons align w:txbxContent), align being 'center or 'end when the shape is put there, else #f. A shape may be written
+;; twice, the second time for programs that do not know the first way.
+(define (text-boxes e [align #f])
+  (cond
+    [(not (x? e)) '()]
+    [(eq? (x-name e) 'w:txbxContent) (list (cons align e))]
+    [(eq? (x-name e) 'mc:AlternateContent) (let ([ways (x-elements e)]) (if (pair? ways) (text-boxes (first ways) align) '()))]
+    [else (define here (or (shape-align e) align)) (append-map (lambda (k) (text-boxes k here)) (x-kids e))]))
+(define (shape-align e)
+  (define said
+    (cond [(eq? (x-name e) 'wp:anchor) (let* ([p (x-kid e 'wp:positionH)] [a (and p (x-kid p 'wp:align))]) (and a (string-trim (x-text a))))]
+          [(regexp-match #px"mso-position-horizontal:\\s*([a-z]+)" (or (x-attr e 'style) "")) => second]
+          [else #f]))
+  (cond [(assoc said '(("center" . center) ("right" . end) ("outside" . end))) => cdr] [else #f]))
 
 ;; what: a letter, or the name of what stands there. from, to: where it is in its paragraph.
 ;; bold?: #f too for what has no letters. shown: what a field showed last.
