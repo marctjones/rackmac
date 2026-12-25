@@ -3,7 +3,9 @@
 ;; Rackmac's, asks the interface thread for what it looks at, and raises when something is not as it should be.
 (require "only-on-github.rkt" "person.rkt" racket/contract/base racket/file racket/list racket/path racket/runtime-path (only-in compiler/find-exe find-exe)
          (only-in "../../../rally/rally/main.rkt" call-now document-kept document-path document-set-close! document-set-ids document-set-ref document-unsaved quit-application! signal-peek window-root)
-         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../../rally/rally/editor.rkt" text-view?) (only-in "../../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y write-picture)
+         (only-in "../../../rally/rally/private/host/native/driver.rkt" native-window-damage native-window-frame native-window-frames)
+         (only-in "../../../rally/rally/private/drawing/drawing-backend.rkt" drawing-backend-read-frame frame-backend)
          (only-in "../../../rally/rally/test.rkt" accessibility-node-bounds accessibility-node-children accessibility-node-name accessibility-node-role accessibility-nodes
                   root-caret-rect root-element root-focused root-height root-overlays root-width)
          (only-in "../../../rally/rally/platform/paths.rkt" app-dirs-data)
@@ -36,7 +38,8 @@
   (wait "the start to begin" (lambda () (file-exists? mark)))
   (wait "the start to be over" (lambda () (not (file-exists? mark)))))
 ;; What went wrong. That something took a while says only how busy the machine was.
-(define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))) (report-message r)))
+(define (failures) (for/list ([r (in-list (recent-reports 200))] #:when (memq (report-level r) '(error load-failed))
+                               #:unless (regexp-match? #rx": it was late$" (report-message r))) (report-message r)))
 
 (define scenes (make-hasheq))
 (define-syntax-rule (scene name body ...) (hash-set! scenes 'name (lambda () body ...)))
@@ -91,6 +94,17 @@
   (until "the text to have the keyboard" (lambda () (text-view? (root-focused (window-root shell)))))
   (values path view))
 
+;; What Rackmac drew by its own account, beside the screen's picture (Garden-Open-Day-md): the tree drawn again, and how many frames there were.
+(define (say-frames! what)
+  (call-now
+   (lambda ()
+     (define root (window-root shell))
+     (printf "~a: ~a frames, the last damage ~s\n" what (native-window-frames shell) (native-window-damage shell))
+     (call-with-output-file (build-path pictures (format "drawn-~a.png" (regexp-replace* #rx"[, ]+" what "-"))) #:exists 'truncate
+       (lambda (out)
+         (define f (native-window-frame shell))
+         (write-bytes (write-picture ((drawing-backend-read-frame (frame-backend f)) f)) out))))))
+
 ;; ---- what it looks like -----------------------------------------------------------------------------
 
 (scene show
@@ -107,6 +121,7 @@
       (printf "formatted after ~a ms\n" (round (- (current-inexact-monotonic-milliseconds) opened))))
     (sleep 3)                                  ; for a person's eyes: what is computed in the background is drawn
     (look! (regexp-replace* #rx"[. ]" name "-"))
+    (when (regexp-match? #rx"[.]md$" name) (say-frames! "note") (sleep 3) (look! "note-later") (say-frames! "note, later"))
     (check (format "~a is as it was" name) (not (call-now (lambda () (signal-peek (document-unsaved (document-set-ref files view)))))))
     (call-now (lambda () (document-set-close! files view)))))
 

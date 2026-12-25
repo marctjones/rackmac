@@ -57,12 +57,15 @@
 (define GetForegroundWindow (get-ffi-obj "GetForegroundWindow" user32 (_fun -> _pointer)))
 (define ShowWindow (get-ffi-obj "ShowWindow" user32 (_fun _pointer _int -> _int)))
 (define minimized 6)
-;; Windows lets no program put its window over the one that is being used, so that one is put away, and the title bar is clicked.
+(define GetWindowThreadProcessId (get-ffi-obj "GetWindowThreadProcessId" user32 (_fun _pointer (process : (_ptr o _uint32)) -> _uint32 -> process)))
+;; Windows lets no program put its window over the one that is being used, so that one is put away, and the title bar is clicked. A question of
+;; Rackmac's own is in front as it should be.
 (define (front! w)
   (define hwnd (call-now (lambda () (win32-window-hwnd (native-window-handle w)))))
+  (define ours (GetWindowThreadProcessId hwnd))
   (let loop ([tries 10])
     (define now (GetForegroundWindow))
-    (unless (and now (ptr-equal? now hwnd))
+    (unless (and now (= ours (GetWindowThreadProcessId now)))
       (when (zero? tries) (error 'hands "the window does not come to the front"))
       (when now (ShowWindow now minimized))
       (sleep 0.5)                              ; it goes away in an animation

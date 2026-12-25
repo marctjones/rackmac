@@ -29,7 +29,8 @@
   (if (eq? (system-type 'os) 'windows)
       (system* (find-executable-path "powershell.exe") "-NoProfile" "-Command"
                (string-append "$p = Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like '*main.rkt*--safe*' };"
-                              "if (-not $p) { exit 1 }; $p | ForEach-Object { Stop-Process -Force -Id $_.ProcessId }"))
+                              "if (-not $p) { Get-CimInstance Win32_Process -Filter \"Name like 'racket%'\" | ForEach-Object { $_.CommandLine }; exit 1 };"
+                              "$p | ForEach-Object { Stop-Process -Force -ErrorAction SilentlyContinue -Id $_.ProcessId }; exit 0"))
       (system* (find-executable-path "pkill") "-9" "-f" "main.rkt --safe")))
 
 (test-case "Rackmac starts with its start screen, and shows a document of each format"
