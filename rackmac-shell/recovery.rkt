@@ -80,12 +80,12 @@
 
 ;; ---- when no copy can be made -----------------------------------------------------------------------
 
-;; The view of the first open document with unsaved work whose last copy failed for such a reason, or #f. Rally tries again after a while, and logs why it failed.
+;; The view of the first open document with unsaved work whose last copy failed for such a reason, or #f. One whose part is off has a bar of its own (part-off.rkt). Rally tries again after a while, and logs why it failed.
 (define (view-not-kept such?)
   (computed (lambda ()
               (for*/first ([view (in-list (signal-ref (document-set-ids files)))]
                            [d (in-value (document-set-ref files view))]
-                           #:when (and d (signal-ref (document-unsaved d)) (let ([why (signal-ref (document-not-kept d))]) (and why (such? why)))))
+                           #:when (and d (signal-ref (document-unsaved d)) (not (part-missing view)) (let ([why (signal-ref (document-not-kept d))]) (and why (such? why)))))
                 view))))
 (define unprotected (signal-map (lambda (view) (and view (document-set-ref files view))) (view-not-kept (lambda (why) (not (refusal? why))))))
 (define refused (view-not-kept refusal?))
