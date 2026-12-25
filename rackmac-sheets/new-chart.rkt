@@ -2,10 +2,9 @@
 ;; The parts of a new chart in an Excel file (DrawingML, ECMA-376 part 1, 21.2 and 20.5): the chart itself, and its place on the sheet. Pure: bytes in, bytes out.
 ;;
 ;; Each series and each slice says its colour. Without one it has the theme's, and a file need not have a theme: LibreOffice then draws nothing.
-(require racket/contract/base racket/list racket/string "formula.rkt" "tail.rkt")
+(require racket/contract/base racket/list racket/string "formula.rkt" (only-in "tail.rkt" at-depth) (only-in "part-xml.rkt" relationships-type))
 (define index/c exact-nonnegative-integer?)
 (provide
- relationships-type
  (contract-out
   ;; What a chart takes from its sheet. range: its cells, as Sheet1!$B$2:$B$7. values: what they hold now, kept in the chart for programs that do not read
   ;; the cells. code: the number format of the values, or #f when they are words.
@@ -22,7 +21,6 @@
   [chart-with-values (-> bytes? (-> string? (or/c #f list?)) bytes?)]))
 
 (struct source (range values code))
-(define relationships-type "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
 (define drawing-space "http://schemas.openxmlformats.org/drawingml/2006/main")
 (define chart-space "http://schemas.openxmlformats.org/drawingml/2006/chart")
 (define sheet-drawing-space "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing")

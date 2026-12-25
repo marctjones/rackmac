@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a person does to a sheet, as data: the same for a CSV text and a sheet of a workbook. Rows and columns are the file's, from 0, and count the
 ;; hidden ones; those of a change that follows another in an all are those after it.
-(require racket/contract/base racket/list racket/match)
+(require racket/contract/base racket/list racket/match (only-in racket/string non-empty-string?))
 (define index/c exact-nonnegative-integer?)
 (define range/c (cons/c index/c index/c))      ; the first and the last
 ;; A bold one or not; a fill, "#rrggbb" or none; the code of a number format; the side that it stands at; whether long words go on in more lines;
@@ -23,6 +23,7 @@
         (list/c 'add-sheet string?)
         (list/c 'rename-sheet string?)                                           ; the sheet that the change is for
         (list/c 'delete-sheet)
+        (list/c 'copy-sheet string?)                                             ; the name of the copy, which stands after it
         (list/c 'move-sheet (or/c -1 1))                                         ; past the next sheet that shows, to the left or to the right
         (list/c 'widths (non-empty-listof (cons/c index/c (>/c 0))))             ; a workbook only: columns and their widths in pixels
         ;; a workbook only, too: a chart of some rows, the first and the last. The row of the headings or #f, the column of the words along the axis or #f,
@@ -35,6 +36,7 @@
         (list/c 'hide-rows (non-empty-listof range/c))                           ; a workbook only
         (list/c 'hide-columns (non-empty-listof range/c))
         (list/c 'show-hidden)                                                    ; all rows and columns of the sheet
+        (list/c 'comment index/c index/c string? non-empty-string? string?)      ; a workbook only: row column, who says what, and when, as 2026-12-24T09:30:00.00
         (list/c 'delete-comment index/c index/c)                                 ; a workbook only: all that is said at a cell
         (cons/c 'all (listof (recursive-contract change/c #:flat)))))            ; one after the other
 (provide

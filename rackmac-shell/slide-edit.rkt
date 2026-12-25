@@ -9,7 +9,7 @@
          (only-in "../rackmac-flow/main.rkt" flow-doc-blocks node-attrs)
          (only-in "../rackmac-kernel/command.rkt" context-value) (only-in "../rackmac-kernel/part/kernel.rkt" kind-value-data kind-value?)
          "../rackmac-kernel/presentation.rkt" (only-in "../rackmac-kernel/presentation-type.rkt" define-presentation-type)
-         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
+         "../rackmac-slides/main.rkt" "../rackmac-pptx/edit.rkt" "../rackmac-pptx/file.rkt" "../rackmac-pptx/look.rkt" (only-in "../rackmac-pptx/main.rkt" movable? paragraph-look-stretches) "../rackmac-pptx/objects.rkt" "../rackmac-pptx/things.rkt" "photo.rkt" "shown-picture.rkt" "slide-view.rkt")
 (provide slide-editor slide-editor-show! slide-editor-relook! slide-editor-range leaving
          (contract-out
           ;; The file after a change, or why it cannot be made. slide: its name (shown-slide-name). place: of the shape, or #f for the notes. old: the words there.
@@ -20,6 +20,14 @@
           [slide-file-with-look (-> presentation? any/c look-change/c (or/c string? presentation?))]
           [slide-color-type any/c]                              ; an argument's: a colour for text, whose slide-color-code is as '#rrggbb
           [slide-color-code (-> any/c string?)]
+          ;; Something new on that slide, in the middle and on top: 'text-box, 'line, (cons 'shape form) or (list 'table columns rows); or a picture from a file's
+          ;; bytes. What is chosen taken out, or put on top of the others: to is 'front, 'back, 'forward or 'backward.
+          [slide-file-with-thing (-> presentation? string? any/c (or/c string? presentation?))]
+          [slide-file-with-picture-added (-> presentation? string? bytes? (or/c string? presentation?))]
+          [slide-file-without-thing (-> presentation? any/c (or/c string? presentation?))]                       ; chosen: a slide-selection
+          [slide-file-with-thing-order (-> presentation? any/c symbol? (or/c string? presentation?))]
+          [slide-shape-type any/c]                              ; an argument's: a simple shape, whose slide-shape-form slide-file-with-thing takes
+          [slide-shape-form (-> any/c any/c)]
           [slide-thing-moved (-> movable? rect? any/c)]         ; the thing and its new box as one value, which a command can be given
           [slide-file-with-box (-> presentation? string? any/c (or/c string? presentation?))]
           [slide-file-with-moved (-> presentation? string? exact-nonnegative-integer? (or/c string? presentation?))]
@@ -59,13 +67,23 @@
   (define-values (slide place shape) (values (slide-selection-name chosen) (slide-selection-place chosen) (slide-selection-shape chosen)))
   (cond
     [(not (and slide place shape (slide-selection-picture? chosen))) "Choose a picture on the slide first."]
-    [else
-     (define upright (picture-upright bytes))
-     (define extent (and (bytes? upright) (or-why (lambda () (picture-extent upright)))))
-     (cond [(string? upright) upright]
-           [(string? extent) extent]
-           [(not extent) "This file is not a picture that Rackmac can put on a slide: PNG, JPEG, GIF or BMP."]
-           [else (or-why (lambda () (with-slide-picture p slide place upright extent (frame-box shape))))])]))
+    [else (with-extent bytes (lambda (upright extent) (with-slide-picture p slide place upright extent (frame-box shape))))]))
+;; change: given the picture, standing upright, and how many pixels wide and high it is.
+(define (with-extent bytes change)
+  (define upright (picture-upright bytes))
+  (define extent (and (bytes? upright) (or-why (lambda () (picture-extent upright)))))
+  (cond [(string? upright) upright]
+        [(string? extent) extent]
+        [(not extent) "This file is not a picture that Rackmac can put on a slide: PNG, JPEG, GIF or BMP."]
+        [else (or-why (lambda () (change upright extent)))]))
+(define (slide-file-with-picture-added p slide bytes) (with-extent bytes (lambda (upright extent) (with-slide-thing p slide (list 'picture upright extent)))))
+(define (slide-file-with-thing p slide thing)
+  (if (new-thing/c thing) (or-why (lambda () (with-slide-thing p slide thing))) (format "A table has 1 to ~a rows and columns." most-cells)))
+(define (about-thing chosen change)
+  (define-values (slide thing) (values (slide-selection-name chosen) (slide-selection-thing chosen)))
+  (if (and slide thing) (or-why (lambda () (change slide thing))) "Choose something on the slide first."))
+(define (slide-file-without-thing p chosen) (about-thing chosen (lambda (slide thing) (without-slide-thing p slide thing))))
+(define (slide-file-with-thing-order p chosen to) (about-thing chosen (lambda (slide thing) (with-slide-thing-order p slide thing to))))
 (define (slide-file-with-moved p slide to) (or-why (lambda () (with-slide-moved p slide to))))
 (define (slide-file-with-copied p slide) (or-why (lambda () (with-slide-copied p slide))))
 (define (slide-file-without p slide) (or-why (lambda () (without-slide p slide))))
@@ -108,6 +126,18 @@
 (define-presentation-type slide-color
   #:contract slide-color? #:noun "color" #:examples (list (car colors)) #:candidates (lambda (_ctx) colors)
   #:doc "A color for the words on a slide.")
+
+(struct slide-shape (name form) #:transparent
+  #:methods gen:presentable
+  [(define (present-title s) (slide-shape-name s))
+   (define (present-text s) (slide-shape-name s))])
+(define shapes
+  (for/list ([s (in-list '(("Rectangle" shape . "rect") ("Rounded Rectangle" shape . "roundRect") ("Oval" shape . "ellipse") ("Triangle" shape . "triangle") ("Line" . line)
+                           ("Right Arrow" shape . "rightArrow") ("Left Arrow" shape . "leftArrow") ("Star" shape . "star5") ("Speech Bubble" shape . "wedgeRoundRectCallout")))])
+    (slide-shape (car s) (cdr s))))
+(define-presentation-type slide-shape
+  #:contract slide-shape? #:noun "shape" #:examples (list (car shapes)) #:candidates (lambda (_ctx) shapes)
+  #:doc "A simple shape to put on a slide.")
 
 ;; ---- who has the keyboard ---------------------------------------------------------------------------
 

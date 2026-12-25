@@ -89,7 +89,8 @@ These stay, on purpose:
 A column whose edge is dragged keeps its width in an Excel file, as one step of Undo; a CSV file has no place for it.
 
 **11. The comments of an Excel sheet show above the table** when their cell is chosen (`comments.rkt`), and a button says how many cells have some and goes to the next. Excel 365's threads are read too; the notes that stand in for them in older
-programs are not shown. The cells themselves have no mark yet, as Rally's table has no place for one. Comments cannot be written here, and those of `.ods` and `.xls` files are not read.
+programs are not shown. The cells themselves have no mark yet, as Rally's table has no place for one. Those of `.ods` and `.xls` files are not read.
+New Comment or Answer (`new-comment.rkt`) writes a note, which every version of Excel shows. An answer to a note is written below it in the same note, and an answer in a thread becomes one of the thread, and stands in its note for older programs.
 
 **12. Wrapped text makes its row as high as it needs**, unless a person has set the height in Excel: the height that a program worked out is left out of the file, and each works out its own. More and Fewer Decimals change the number format of each
 selected cell, so money stays money. Freeze Headings keeps the rows down to the table's headings, in the file too.
@@ -101,6 +102,9 @@ SUBTOTAL and AGGREGATE on the same sheet follow.
 
 **15. The Sheet menu** has what is about a whole sheet: a new one, its name, its place among the others, deleting it, what is hidden and what stays in view, and its comments. A sheet moves past the next one that shows. Its place counts for names that are
 one sheet's alone and for the sheet that shows first, so those are counted again (`sheet-moved`).
+
+**16. Copy Sheet** (`copied-sheet.rkt`) gives the copy charts, comments and Excel tables of its own, and what its formulas say of the sheet is then about the copy. Pictures are shared. A pivot table's cells are copied as values, and a sheet with
+buttons is refused.
 
 ## 5. Limits for hostile files (#861)
 

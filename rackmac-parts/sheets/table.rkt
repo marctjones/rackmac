@@ -33,10 +33,13 @@
                        [(string? now) (said-instead now)]
                        [else
                         (define its (map car now))
+                        (define (new? n) (not (member n names)))
                         (define before (and names (< (signal-peek shown) (length names)) (list-ref names (signal-peek shown))))
-                        (set! shown (signal (cond [(and names (> (length its) (length names))) (sub1 (length its))]                       ; a new one is the last
+                        (set! shown (signal (cond [(and names (> (length its) (length names))) (or (index-where its new?) 0)]                    ; the new one
                                                   [(and names (equal? (sort its string<?) (sort names string<?)) (index-of its before)) => values]      ; the same in another order
                                                   [else (signal-peek shown)])))
+                        ;; its first cell is chosen, so that the menus work on it at once
+                        (when names (for ([n (in-list its)] #:when (new? n)) (hash-ref! places n '(0 . 0))))
                         (set! names its)
                         (sheets-pane p read shown places adds? to-read?)]))))
 (define (said-instead words) (column #:grow 1 #:padding 24 (text words #:wrap? #t #:live 'polite)))
