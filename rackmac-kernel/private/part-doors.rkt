@@ -22,7 +22,8 @@
 ;; What an argument may be: one of these texts.
 (define (part-one-of-type noun texts)
   (unless (string? noun) (raise-argument-error 'one-of-type "string?" 0 noun texts))
-  (unless (and (pair? texts) (list? texts) (andmap string? texts)) (raise-argument-error 'one-of-type "(non-empty-listof string?)" 1 noun texts))
+  (unless (or (procedure? texts) (and (pair? texts) (list? texts) (andmap string? texts)))
+    (raise-argument-error 'one-of-type "(or/c (non-empty-listof string?) (-> context? (listof string?)))" 1 noun texts))
   (one-of-type (string->immutable-string noun) texts))
 
 ;; Where it is written goes with the entry; not when it is given to another procedure, as in (for-each register! ...).

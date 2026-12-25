@@ -133,6 +133,7 @@ with that name and the part was not given @tt{(replace (kind name))}. A key alon
        (list @tt{text-links} "a symbol" @elem{a procedure of a document's record and a position that gives a @racket[document-link] or @tt{#f}} "nothing")
        (list @tt{text-arrivals} "a symbol" @elem{a procedure of the view, what came (@tt{'files}, @tt{'text} or @tt{'picture}), its value, the places from and to that it is for and the document's version, that
              gives whether it takes what is pasted or dropped there} @tt{(documents change)})
+       (list @tt{copy-listener} "a symbol" "a procedure that is told of each text that is copied or cut in Rackmac, but not of what other programs copy" @tt{(clipboard-read)})
        (list @tt{text-completions} "a symbol" @elem{a procedure of the view and the text before the caret that gives what could be typed there: @tt{#f}, or a pair of where in that text the typed words start and
              a list of pairs, each what the list shows and what is put in. It runs on a thread of its own} @tt{(documents read)})
        (list @tt{text-source} "the kind of document" @elem{the name of the kind that shows what is written in its files, for Show as Text} "nothing")
@@ -283,7 +284,8 @@ taken from what the person chose, when that fits. With @tt{many?} the value is a
               @defthing[folder-to-write-type presentation-type?])]{
 What an argument may be. One of @racket[document-handle-type] is a handle that opens the document the command was run in, and nobody is asked for it. The value for one of the last four is a grant.
 The person chooses it in the system's dialog.}
-@defproc[(one-of-type [noun string?] [texts (non-empty-listof string?)]) presentation-type?]{One of these texts, which the person picks from. @tt{noun} says what they are, such as @tt{"order"}.}
+@defproc[(one-of-type [noun string?] [texts (or/c (non-empty-listof string?) (-> context? (listof string?)))]) presentation-type?]{One of these texts, which the person picks from. @tt{noun} says what they are, such as @tt{"order"}. A procedure gives the texts
+that there are when the person is asked.}
 
 @example|{
 (define wants
@@ -293,7 +295,8 @@ The person chooses it in the system's dialog.}
         (make-argument 'document document-handle-type)
         (make-argument 'from file-to-read-type) (make-argument 'to file-to-write-type)
         (make-argument 'source folder-to-read-type) (make-argument 'target folder-to-write-type)
-        (make-argument 'order (one-of-type "order" '("A to Z" "Z to A")))))
+        (make-argument 'order (one-of-type "order" '("A to Z" "Z to A")))
+        (make-argument 'word (one-of-type "word" (lambda (context) '("as" "they" "are" "then"))))))
 (length wants)
 }|
 

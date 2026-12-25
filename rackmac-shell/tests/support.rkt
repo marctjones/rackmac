@@ -8,7 +8,7 @@
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../workspace.rkt"
          ;; what main.rkt requires, so that every part finds what it adds to
-         (only-in "../host.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
+         (only-in "../host.rkt") (only-in "../copied.rkt") (only-in "../kinds/markdown.rkt") (only-in "../launch.rkt") (only-in "../own-command.rkt") (only-in "../parts-window.rkt") (only-in "../shortcuts.rkt")
          (only-in "../settings-window.rkt") (only-in "../what-does-this.rkt") (only-in "../command-group.rkt") (only-in "../window.rkt"))
 (provide person test-temp-dir folder file put! until turns answering choosing asked
          hold! let-go! type! text-in unsaved? file-of close-all! open-views messages copies

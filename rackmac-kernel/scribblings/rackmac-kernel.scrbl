@@ -521,8 +521,9 @@ a @tech{grant} and never a path.
   (cons (presentation-type-name t) (presentation-type-noun t)))
 ]}
 
-@defproc[(one-of-type [noun string?] [texts (non-empty-listof string?)]) presentation-type?]{
-A type for an argument whose value is one of a few texts. It is not registered: to others the value is a string.
+@defproc[(one-of-type [noun string?] [texts (or/c (non-empty-listof string?) (-> context? (listof string?)))]) presentation-type?]{
+A type for an argument whose value is one of a few texts. It is not registered: to others the value is a string. A procedure gives the texts that there
+are when a person is asked, and then the type accepts any string.
 
 @examples[#:eval ev
 (define order-type (one-of-type "order" '("A to Z" "Z to A")))
