@@ -166,7 +166,8 @@ A date with "owner" marks a decision of Marc's. Shortcuts use the Mac's keys: �
 
 - From the top: the menu bar, the toolbar, then the side panels beside the tabs with the documents, a panel along the bottom, and the status line.
 - **The tabs are one flat strip**, the same on every system (owner, 2026-09-25).
-- **The start screen**, when nothing is open: New Markdown Note, Open…, Add Folder… and the last files. No setup and no questions.
+- **The start screen**, when nothing is open: New Markdown Note, Open…, Get Started, Add Folder… and the last files. No setup and no questions.
+- **Help** opens two notes that come with Rackmac, as copies: **Get Started**, to practise in, and **Rackmac Guide**, short answers by task, which can only be read. Their keys are written as this system has them.
 - **A file dropped on the window** opens. A note that it is dropped into takes it as a link or a picture.
 - **F6** goes to the next document or panel that shows, and ⇧F6 back.
 - **Side panels** hold what goes with the document or leads to one: Notes, Outline, Today. The bottom has the Activity Log. Each is shown and hidden in the View menu. An empty panel says that it is empty (the table at the end, 7).

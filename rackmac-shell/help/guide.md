@@ -1,0 +1,70 @@
+# Rackmac Guide
+
+Short answers, by task. This note can only be read; Get Started in the Help menu has one to practise in.
+
+Find a Command (Shift+Cmd+P) finds everything that Rackmac can do by its name, and shows its keys.
+
+## Take notes
+
+- **A new note:** Shift+Cmd+N. Cmd+N makes a plain text without formatting.
+- **Formatting:** Cmd+B is bold and Cmd+I is italic. Option+Cmd+1, 2 and 3 make a heading, and Option+Cmd+0 makes it body text again. The Format menu has the rest.
+- **Lists:** Shift+Cmd+8 for bullets, Shift+Cmd+7 for numbers, Shift+Cmd+L for boxes to tick. Return goes on with a list. Cmd+] and Cmd+[ move an item in and out.
+- **Pictures:** drag one into the note. A copy is kept in a folder beside the note, unless the picture is in the note's folder already.
+- **Links:** choose some words and press Cmd+K. Type `[[` to link to another note by its name. Cmd-click a link to open it.
+- **Tables:** the Table menu puts one in. Tab goes to the next cell.
+
+## Find a note again
+
+- **Notes** in the View menu shows your folders of notes. Add Notes Folder in the File menu puts one there.
+- **Search All Notes** (Shift+Cmd+F) looks for words in all of them. Words "in quotes" stay together.
+- **Find** (Cmd+F) looks in the document in front.
+
+## Keep track of tasks
+
+- A line with a box is a task. Click its box when it is done.
+- End the line with a day, such as `due friday` or `due in 2 weeks`, and press Return.
+- **Today** in the View menu shows the open tasks of all your notes, by day.
+- **Capture** (Shift+Cmd+I) adds a task to the note Inbox, without leaving what you are doing.
+
+## Work with Word, Excel and PowerPoint files
+
+- **A new one:** New .docx Document and New .xlsx File are in the File menu.
+- Open a .docx, .xlsx or .pptx file as you open a note, or drop it on the window. A tab has it, beside your notes.
+- For an .odt or .rtf file, **Open a Copy as .docx** in the File menu makes a Word file of it. Save the copy to keep it.
+- **Prepare to Send** in the File menu makes a copy of a Word file without names and comments.
+- What Rackmac cannot show or change stays in the file, and Rackmac says so.
+- **Compare Two Documents** in the Tools menu shows what differs between two files.
+
+## Get something back
+
+- **Undo** is Cmd+Z, one step at a time.
+- **Reopen Closed Tab** (Shift+Cmd+T) opens the file that you closed last.
+- **Version History** in the View menu has what the document was at earlier saves. Click one to read it. Its right-click menu restores it.
+- **After a crash** Rackmac offers your unsaved work when it starts again.
+
+### The copies that Rackmac keeps
+
+- **Unsaved work** is copied while you type, for the case of a crash. Settings, under Files, says for how many days a copy that you did not take back stays, and can delete them all.
+- **Earlier versions** of what you save are kept on this computer and nowhere else, fewer of them as they get older. Settings says how much room they may take.
+- For confidential work, **Clear Version History** in the File menu deletes the versions of a document or a folder, and **Stop Keeping Versions** ends them.
+
+## Make it yours
+
+- **Settings** (Cmd+,) has the text size, light or dark, and everything else that can be set.
+- **Change Shortcut** gives a command other keys. Keyboard Shortcuts in the View menu lists them all.
+- **Add to Toolbar** gives any command a button.
+- **Record Actions** in the Tools menu records what you type and do, and Play Recording does it again.
+- **New Command** in the Tools menu is for people who program: it writes a small program that you can change while Rackmac runs.
+
+## When something is stuck
+
+- **Stop the Running Command** (Cmd+.) ends what takes too long.
+- **Restart in Safe Mode** in the Help menu starts Rackmac with its own parts only. The Parts window, in the Tools menu, turns off the one that causes trouble.
+- **Activity Log** in the View menu has the messages that went by.
+
+## If you come from Emacs
+
+- M-x is Find a Command, and C-g is Stop, or Escape.
+- A mode is a kind of document, and a package is a part. What Does This Do? in the Tools menu takes the place of describe-key and describe-function.
+- New Command and Load This Part take the place of the init file and eval-buffer.
+- The keys are those of Office and the system. Change Shortcut gives a command others.
