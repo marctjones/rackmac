@@ -54,7 +54,7 @@
   (let look ([n root])
     (define id (node-attr n 'id))
     (when (and id (not (hash-has-key? ids id))) (hash-set! ids id n))
-    (when (and (member (node-name n) '("style" "other:style")) (regexp-match? #rx"^$|css" (node-attr n 'type ""))) (write-string (node-text n) css) (newline css))
+    (when (and (member (node-name n) '("style" "other:style")) (regexp-match? #px"^\\s*$|^\\s*(?i:text/css)" (node-attr n 'type ""))) (write-string (node-text n) css) (newline css))
     (for ([k (in-list (node-elements n))]) (hash-set! parents k n) (look k)))
   (define view (view-of root))
   (define (side name) (let ([s (node-attr root name)]) (and s (not (regexp-match? #rx"%" s)) (let ([v (length-in s)]) (and v (positive? v) v)))))
@@ -234,10 +234,12 @@
 ;; ---- drawn as one -----------------------------------------------------------------------------------
 
 (define (as-one n style m a ops)
-  (define changed (let ([f (style-ref style 'filter)]) (if (and f (not (string=? f "none"))) (filter-with f ops style m a) ops)))
+  ;; of what others are cut to, only the shape counts
+  (define clip? (style-ref style 'as-clip))
+  (define changed (let ([f (and (not clip?) (style-ref style 'filter))]) (if (and f (not (string=? f "none"))) (filter-with f ops style m a) ops)))
   (define cut (let ([c (style-ref style 'clip-path)]) (if (and c (not (string=? c "none"))) (clip-with c changed m a) changed)))
-  (define masked (let ([v (style-ref style 'mask)]) (if (and v (url-id v)) (mask-with (url-id v) cut m a) cut)))
-  (define opacity (style-part style 'opacity))
+  (define masked (let ([v (and (not clip?) (style-ref style 'mask))]) (if (and v (url-id v)) (mask-with (url-id v) cut m a) cut)))
+  (define opacity (if clip? 1.0 (style-part style 'opacity)))
   (define seen
     (cond [(null? masked) '()]
           [(= opacity 1.0) masked]
@@ -276,13 +278,14 @@
      (define first-one (findf (lambda (k) (regexp-match? #rx"^fe" (or (node-name k) ""))) (node-elements source)))
      (define linear? (not (and first-one (equal? (style-ref (look first-one a) 'color-interpolation-filters) "sRGB"))))
      (cond
+       [(not effects) ops]
        [(or (null? effects) (>= (first region) (third region)) (>= (second region) (fourth region))) '()]
        [else (made! a)
              (list (filtered effects (map ->fl region) linear? ops (if (uses-source? effects) ops '())))])]
     [else
      (define effects (named-effects words (or (style-color style 'color) '(0 0 0 1)) across down note-it!))
-     (define reach (for/fold ([far 0.0]) ([e (in-list effects)]) (match e [(list _ _ (or 'blur 'offset) x y) (+ far (* 3 (max (abs x) (abs y))))] [_ far])))
-     (cond [(null? effects) ops]
+     (define reach (for/fold ([far 0.0]) ([e (in-list (or effects '()))]) (match e [(list _ _ (or 'blur 'offset) x y) (+ far (* 3 (max (abs x) (abs y))))] [_ far])))
+     (cond [(or (not effects) (null? effects)) ops]
            [else (made! a)
                  (match-define (list l t r b) round)
                  (list (filtered effects (map ->fl (roomier (list (- l reach) (- t reach) (+ r reach) (+ b reach)) ops)) #f ops ops))])]))
@@ -291,11 +294,6 @@
   (match-define (list l t r b) box)
   (cond [(ops-box ops) box]
         [else (define more (* 0.5 (- b t))) (list (- l (- r l) more) (- t more) (+ r (- r l) more) (+ b more))]))
-;; Whether the picture itself, and not only its shape, is in what the last effect gives.
-(define (uses-source? effects)
-  (let from ([name (first (last effects))])
-    (cond [(eq? name 'source) #t] [(eq? name 'alpha) #f]
-          [else (define e (assv name effects)) (and e (ormap from (second e)))])))
 (define (fainter c opacity) (list (first c) (second c) (third c) (* opacity (fourth c))))
 
 (define shapes '("path" "rect" "circle" "ellipse" "line" "polyline" "polygon" "text" "use"))
@@ -309,7 +307,7 @@
     [else
      (define its (struct-copy around a [chain (cons id (around-chain a))]))
      (define style (look n a))
-     (define at (matrix-times (units n 'clipPathUnits "userSpaceOnUse" ops m) (moved-by style 'transform a)))
+     (define at (units n 'clipPathUnits "userSpaceOnUse" ops m (moved-by style 'transform a)))
      (define cover (clip-shapes (inside (struct-copy node n [kids (filter (lambda (k) (and (node? k) (member (node-name k) shapes))) (node-kids n))]) (hash-set (hash-remove style 'opacity) 'as-clip "yes") at its)))
      (made! a)
      (define cut
@@ -360,14 +358,18 @@
      (cond [(or (null? cover) (null? region)) '()]
            [else (define cut (list (clipped region (list shows))))
                  (if (and more (url-id more)) (mask-with (url-id more) cut m its) cut)])]))
-;; The matrix for what is said in parts of the box round what is drawn, where n says that it is.
-(define (units n key usual ops m)
-  (cond
-    [(string=? (node-attr n key usual) "objectBoundingBox")
-     ;; the box is that of the drawing's units, which is the same but for what is turned
-     (define b (ops-box ops #:guess? #t))
-     (if b (matrix-times (shift (first b) (second b)) (scaling (- (third b) (first b)) (- (fourth b) (second b)))) m)]
-    [else m]))
+;; The matrix for what is said in parts of the box round what is drawn, where n says that it is. its: what n itself says of its place.
+(define (units n key usual ops m [its unmoved])
+  (define b (and (string=? (node-attr n key usual) "objectBoundingBox") (own-box ops m)))
+  (define at (matrix-times m its))
+  (if b (matrix-times at (matrix-times (shift (first b) (second b)) (scaling (- (third b) (first b)) (- (fourth b) (second b))))) at))
+;; The box in the units that m is for, in which it stands straight, however it is turned in the drawing.
+(define (own-box ops m)
+  (define back (matrix-inverse m))
+  (match-define (vector _ b c _ _ _) m)
+  (cond [(not back) #f]
+        [(= 0.0 b c) (match (ops-box ops #:guess? #t) [(list l t r d) (steps-box (moved-steps back (box-steps l t (- r l) (- d t))))] [_ #f])]
+        [else (ops-box (moved-ops back ops) #:guess? #t)]))
 ;; ---- shapes -----------------------------------------------------------------------------------------
 
 (define most-reach 1e8)
@@ -375,6 +377,10 @@
   (count! a (length steps))
   (if (for*/and ([s (in-list steps)] [v (in-list (cdr s))]) (< (- most-reach) v most-reach)) steps '()))
 
+(define paints '("fill" "stroke" "markers"))
+(define (paint-order words)
+  (define its (string-split words))
+  (if (and (andmap (lambda (w) (member w paints)) its) (not (check-duplicates its))) (append its (remove* its paints)) paints))
 (define (shape-ops steps style m a arrows?)
   (define grow (matrix-growth m))
   (define near (/ (* (around-near a) (coarser a)) (max grow 1e-9)))
@@ -411,7 +417,8 @@
                                   #:join (match (style-ref style 'stroke-linejoin) ["round" 'round] ["bevel" 'bevel] [_ 'miter])
                                   #:limit (or (number-in (style-ref style 'stroke-miterlimit)) 4)))
            '())]))
-  (append (if (regexp-match? #px"^\\s*stroke" (style-ref style 'paint-order "")) (append line inside-of) (append inside-of line)) (if (and arrows? (not clip?)) (arrow-ops steps style m a) '())))
+  (define heads (if (and arrows? (not clip?)) (arrow-ops steps style m a) '()))
+  (append* (for/list ([part (in-list (paint-order (style-ref style 'paint-order "")))]) (case part [("fill") inside-of] [("stroke") line] [else heads]))))
 (define (outline-long part)
   (define points (if (and (car part) (pair? (cdr part))) (append (cdr part) (list (cadr part))) (cdr part)))
   (if (null? points) 0 (for/sum ([p (in-list points)] [q (in-list (cdr points))]) (sqrt (+ (expt (- (car q) (car p)) 2) (expt (- (cdr q) (cdr p)) 2))))))
@@ -518,7 +525,7 @@
         (for/fold ([out '()] [last 0.0]) ([k (in-list (if with (node-elements with) '()))] #:when (equal? (node-name k) "stop"))
           (define style (look k a))
           (define c (or (style-color style 'stop-color) '(0 0 0 1)))
-          (define at (max last (part-in (node-attr k 'offset) 0)))
+          (define at (max last (part-in (let ([v (node-attr k 'offset)]) (and v (regexp-match? #px"^\\s*[-+.0-9eE]+%?\\s*$" v) v)) 0)))
           (values (cons (cons at (fainter c (* opacity (style-part style 'stop-opacity)))) out) at)))
       (reverse out)))
   (define boxed? (not (equal? (from-chain ns 'gradientUnits) "userSpaceOnUse")))

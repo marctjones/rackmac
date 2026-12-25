@@ -118,7 +118,7 @@
   to)
 
 (define (flooded w h color table box)
-  (define a (whole (* 255.0 (fourth color))))
+  (define a (whole (real->double-flonum (* 255 (fourth color)))))
   (define its (apply bytes (append (for/list ([v (in-list (take color 3))]) (let ([v (whole (real->double-flonum v))]) (part (if table (at table v) v) a))) (list a))))
   (define (inside v most) (max 0 (min most (fl->fx (flround (real->double-flonum (max -1e6 (min 1e6 v))))))))
   (match-define (list l t r b) (if box (map inside box (list w h w h)) (list 0 0 w h)))
@@ -133,12 +133,16 @@
   (define-syntax-rule (channels i (k o u) value) (let ([each (lambda (k) (let ([o (at over (unsafe-fx+ i k))] [u (at under (unsafe-fx+ i k))]) (put! to (unsafe-fx+ i k) value)))]) (each 0) (each 1) (each 2) (each 3)))
   (case mode
     [(arithmetic)
-     (define-values (c1 c2 c3 c4) (values (fl/ (real->double-flonum k1) 255.0) (real->double-flonum k2) (real->double-flonum k3) (fl* 255.0 (real->double-flonum k4))))
+     (define-values (c1 c2 c3 c4) (values (many (/ k1 255.0)) (many k2) (many k3) (many (* 255.0 k4))))
      (each-pixel over (i)
-       (define (value k) (let ([o (->fl (at over (unsafe-fx+ i k)))] [u (->fl (at under (unsafe-fx+ i k)))]) (whole (fl+ (fl+ (fl* c1 (fl* o u)) (fl* c2 o)) (fl+ (fl* c3 u) c4)))))
+       (define-syntax-rule (value k)
+         (let ([o (at over (unsafe-fx+ i k))] [u (at under (unsafe-fx+ i k))])
+           (clamped (unsafe-fx+ (unsafe-fx+ (unsafe-fx* c1 (unsafe-fx* o u)) (unsafe-fx* c2 o)) (unsafe-fx+ (unsafe-fx* c3 u) c4)))))
        (define a (value 3))
        (put! to (unsafe-fx+ i 3) a)
-       (for ([k (in-range 3)]) (put! to (unsafe-fx+ i k) (unsafe-fxmin a (value k)))))]
+       (put! to i (unsafe-fxmin a (value 0)))
+       (put! to (unsafe-fx+ i 1) (unsafe-fxmin a (value 1)))
+       (put! to (unsafe-fx+ i 2) (unsafe-fxmin a (value 2))))]
     [else
      (each-pixel over (i)
        (define oa (at over (unsafe-fx+ i 3)))
@@ -152,13 +156,21 @@
          [else (channels i (k o u) (unsafe-fxmin 255 (unsafe-fx+ o (part u (unsafe-fx- 255 oa)))))]))])
   to)
 
+;; In whole numbers, 65536 to one.
+(define (many v) (fl->fx (flround (fl* 65536.0 (flmax -1e6 (flmin 1e6 (real->double-flonum v)))))))
+(define-syntax-rule (clamped v) (unsafe-fxmax 0 (unsafe-fxmin 255 (unsafe-fxrshift (unsafe-fx+ v 32768) 16))))
 (define (recolored from numbers)
-  (define m (apply flvector (map real->double-flonum numbers)))
+  (define m (list->vector (map many numbers)))
+  (define nothing-stays? (= 0 (vector-ref m 4) (vector-ref m 9) (vector-ref m 14) (vector-ref m 19)))
   (define p (plain from #f))
   (each-pixel p (i)
-    (define-values (r g b a) (values (->fl (at p i)) (->fl (at p (unsafe-fx+ i 1))) (->fl (at p (unsafe-fx+ i 2))) (->fl (at p (unsafe-fx+ i 3)))))
-    (define-syntax-rule (row k) (whole (fl+ (fl+ (fl+ (fl* (flvector-ref m k) r) (fl* (flvector-ref m (fx+ k 1)) g)) (fl+ (fl* (flvector-ref m (fx+ k 2)) b) (fl* (flvector-ref m (fx+ k 3)) a))) (fl* 255.0 (flvector-ref m (fx+ k 4))))))
-    (put! p i (row 0)) (put! p (unsafe-fx+ i 1) (row 5)) (put! p (unsafe-fx+ i 2) (row 10)) (put! p (unsafe-fx+ i 3) (row 15)))
+    (define a (at p (unsafe-fx+ i 3)))
+    (unless (and nothing-stays? (eq? a 0))
+      (define-values (r g b) (values (at p i) (at p (unsafe-fx+ i 1)) (at p (unsafe-fx+ i 2))))
+      (define-syntax-rule (by k v) (unsafe-fx* (unsafe-vector-ref m k) v))
+      (define-syntax-rule (row k)
+        (clamped (unsafe-fx+ (unsafe-fx+ (unsafe-fx+ (by k r) (by (unsafe-fx+ k 1) g)) (unsafe-fx+ (by (unsafe-fx+ k 2) b) (by (unsafe-fx+ k 3) a))) (by (unsafe-fx+ k 4) 255))))
+      (put! p i (row 0)) (put! p (unsafe-fx+ i 1) (row 5)) (put! p (unsafe-fx+ i 2) (row 10)) (put! p (unsafe-fx+ i 3) (row 15))))
   (premultiplied p #f))
 
 (define (transferred from tables)
@@ -166,23 +178,41 @@
   (for ([table (in-list tables)] [k (in-naturals)]) (each-pixel p (i) (put! p (unsafe-fx+ i k) (at table (at p (unsafe-fx+ i k))))))
   (premultiplied p #f))
 
-(define most-reach 60)
+;; The most or the least in a window round each, one way and then the other. Lines are cut into parts as long as the window, and the most from each part's beginning
+;; and to its end are kept, so that it takes as long for every width: a window is the end of one part and the beginning of the next.
 (define (grown from w h across down more?)
   (define (along from lines line-step count step reach)
-    (define n (min most-reach (fl->fx (flround (real->double-flonum reach)))))
+    (define n (min count (fl->fx (flround (real->double-flonum (min 1e6 reach))))))
     (cond
       [(<= n 0) from]
       [else
-       (define to (make-bytes (bytes-length from)))
-       (for* ([line (in-range lines)] [i (in-range count)] [c (in-range 4)])
-         (define start (fx+ (fx* line line-step) c))
-         (define its
-           (if more?
-               (let loop ([j (fxmax 0 (fx- i n))] [v 0]) (if (or (fx> j (fx+ i n)) (fx>= j count)) v (loop (fx+ j 1) (fxmax v (at from (fx+ start (fx* j step)))))))
-               (if (or (fx< (fx- i n) 0) (fx>= (fx+ i n) count)) 0 (let loop ([j (fx- i n)] [v 255]) (if (fx> j (fx+ i n)) v (loop (fx+ j 1) (fxmin v (at from (fx+ start (fx* j step))))))))))
-         (put! to (fx+ start (fx* i step)) its))
+       (define long (fx+ 1 (fx* 2 n)))
+       (define all (fx+ count (fx* 2 n)))      ; with nothing before it and after it
+       (define-values (line begun ended to) (values (make-bytes all) (make-bytes all) (make-bytes all) (make-bytes (bytes-length from))))
+       (define-syntax-rule (better a b) (if more? (unsafe-fxmax a b) (unsafe-fxmin a b)))
+       (for* ([l (in-range lines)] [c (in-range 4)])
+         (define start (fx+ (fx* l line-step) c))
+         (define some?
+           (let loop ([i 0] [o start] [some? #f])
+             (cond [(unsafe-fx< i count) (define v (at from o)) (put! line (unsafe-fx+ i n) v) (loop (unsafe-fx+ i 1) (unsafe-fx+ o step) (or some? (not (eq? v 0))))]
+                   [else some?])))
+         (when some?
+           (let loop ([i 0] [left 0] [best 0])
+             (when (unsafe-fx< i all)
+               (define v (if (eq? left 0) (at line i) (better best (at line i))))
+               (put! begun i v)
+               (loop (unsafe-fx+ i 1) (if (eq? left 0) (unsafe-fx- long 1) (unsafe-fx- left 1)) v)))
+           (let loop ([i (fx- all 1)] [best (at line (fx- all 1))])
+             (when (unsafe-fx>= i 0)
+               (define v (if (eq? (unsafe-fxremainder (unsafe-fx+ i 1) long) 0) (at line i) (better best (at line i))))
+               (put! ended i v)
+               (loop (unsafe-fx- i 1) v)))
+           (let loop ([i 0] [o start])
+             (when (unsafe-fx< i count)
+               (put! to o (better (at ended i) (at begun (unsafe-fx+ i (unsafe-fx* 2 n)))))
+               (loop (unsafe-fx+ i 1) (unsafe-fx+ o step))))))
        to]))
-  (if (and (<= across 0) (<= down 0)) (make-bytes (bytes-length from)) (along (along from h (* 4 w) w 4 across) w 4 h (* 4 w) down)))
+  (along (along from h (* 4 w) w 4 across) w 4 h (* 4 w) down))
 
 ;; ---- mixing -----------------------------------------------------------------------------------------
 

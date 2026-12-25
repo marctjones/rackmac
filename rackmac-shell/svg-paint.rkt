@@ -78,6 +78,7 @@
 (define most-layers 20)            ; one in another; each takes room for its pixels
 (define fewest 40000)              ; of one, so that there is something of it when there have been very many
 (define most-pixels 24000000)
+(define most-over 40000000)        ; when so many more have been made, because each gets some, effects are left out
 (define most-of-one 6000000)
 (define (draw-all g items) (for ([i (in-list items)]) (i g)))
 ;; What is mixed with the colors behind it has those of the ones before it in the list, and is then laid over them like any other.
@@ -104,12 +105,14 @@
      ;; what is outside the drawing counts too, as far as the effects bring it in
      (define far (for/sum ([e (in-list effects)]) (match e [(list _ _ (or 'blur 'offset) x y) (* 3 k (max (abs x) (abs y)))] [_ 0])))
      (define its (region (map (lambda (v) (* k v)) box) s (min far (* 2 (max (sizes-wide s) (sizes-high s))))))
-     (define items (made-items ops s))
+     (define plenty? (< (unbox (sizes-left s)) (- most-over)))
+     (define items (if plenty? '() (made-items ops s)))
      (define (its-picture draw p-scale) (effected-picture (draw items) effects linear? (* k p-scale) (* p-scale (first its)) (* p-scale (second its))))
      (cond [(not its) #f]
+           [plenty? (let ([plain (made-items usual s)]) (lambda (g) (draw-all g plain)))]
            [else ;; what is only seen blurred needs no more pixels than the blur leaves
                  (define least (* k (least-blur effects)))
-                 (define fine (fineness its (if (> (* least (sizes-scale s)) enough) (struct-copy sizes s [scale (/ enough least)]) s)))
+                 (define fine (fineness its (if (> (* least (sizes-scale s)) enough) (struct-copy sizes s [scale (/ enough least)]) s) (length effects)))
                  (define made (guarded (lambda () (pixels-item its s (lambda (draw) (its-picture draw fine)) fine))))
                  (or made (let ([plain (made-items usual s)]) (lambda (g) (draw-all g plain))))])]
     [(group opacity clip cover by-light? ops)
@@ -148,13 +151,13 @@
   (define-values (x y) (values (max (- far) (exact-floor (sub1 l))) (max (- far) (exact-floor (sub1 t)))))
   (define-values (w h) (values (- (min (+ far (sizes-wide s)) (exact-ceiling (add1 r))) x) (- (min (+ far (sizes-high s)) (exact-ceiling (add1 b))) y)))
   (and (> w 0) (> h 0) (list x y w h)))
-;; How many pixels a unit of the region gets: as many as the surface has, unless that makes too many.
-(define (fineness region s)
+;; How many pixels a unit of the region gets: as many as the surface has, unless that makes too many. times: how often each is worked on.
+(define (fineness region s [times 1])
   (match-define (list _ _ w h) region)
   (define left (sizes-left s))
   (define want (* w h (sqr (sizes-scale s))))
-  (define may (max fewest (min most-of-one (/ (unbox left) 2))))
-  (set-box! left (- (unbox left) (min want may)))
+  (define may (max fewest (min most-of-one (/ (unbox left) 2 times))))
+  (set-box! left (- (unbox left) (* times (min want may))))
   (if (<= want may) (sizes-scale s) (sqrt (/ may (* w h 1.0)))))
 
 ;; make: is given what draws items on a picture of the region, and gives the picture to show there.
@@ -210,8 +213,7 @@
                   (define its (if (and (eq? spread 'reflect) (odd? n)) (reverse (for/list ([s (in-list stops)]) (cons (- 1 (car s)) (cdr s)))) stops))
                   (append (list (cons n (cdr (first its)))) (for/list ([s (in-list its)]) (cons (+ n (car s)) (cdr s))) (list (cons (add1 n) (cdr (last its)))))))]))
   (define kept (filter (lambda (s) (< from (car s) to)) all))
-  (define (color-at t) (color-between all t))
-  (define its (append (list (cons from (color-at from))) kept (list (cons to (color-at to)))))
+  (define its (append (list (cons from (color-between all from))) kept (list (cons to (color-between all to #f)))))
   (define (place v) (max 0 (min 1 (/ (- v from) span))))
   (for/list ([s (in-list its)]) (cons (place (car s)) (color-text (cdr s)))))
 

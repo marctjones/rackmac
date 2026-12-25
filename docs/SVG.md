@@ -46,7 +46,7 @@ Rally fills paths by the nonzero rule, cuts to rectangles, and has level text (r
 as pixels** in `svg-pixels.rkt`, for the screen's own pixels, again at each size. When Rally has them, that file can go. **Shadows, blur and blend modes** are done to pixels too, in `svg-effects.rkt`: Rally can blur an
 element but not a part of a drawing (#1003). What is only seen blurred is made with fewer pixels, which nobody can see.
 
-A drawing with more than 60,000 steps, where a mask, a radial gradient or an effect counts for as many as 20,000 by how large it is, would hold the window up, so it is drawn once in the background, 3,000 pixels wide or high, and shown as a picture. It is soft when zoomed far in. Of very many masks the later ones are rougher, and layers more than 20 deep in one another are drawn as one.
+A drawing with more than 60,000 steps, where a mask, a radial gradient or an effect counts for as many as 20,000 by how large it is, would hold the window up, so it is drawn once in the background, 3,000 pixels wide or high, and shown as a picture. It is soft when zoomed far in. Of very many masks the later ones are rougher, and layers more than 20 deep in one another are drawn as one. Effects are worked out in fewer pixels the more steps they have, and when there have been very many, the shapes that are left are drawn without theirs. A filter that lights all of a thing is left out; one that only adds a shine loses the shine.
 
 ## 5. Left for later
 
@@ -58,6 +58,6 @@ Tests: `rackmac-svg/tests/reader-test.rkt` for what is read, hostile files too, 
 All on files made for them. **Nobody has looked at one in the window**, and no Word or PowerPoint file that holds a drawing alone was tried.
 
 Measured on Marc's Mac: small files are read in 1 or 2 milliseconds. At a new size, on the window's thread, 4,000 lines take half a second, and the worst that still counts as light, two
-large oval gradients, 0.9 before their loops were made quicker. In the background, 3,000 pixels wide: a map of 15,000 long curves opens in four seconds; 60 oval gradients, 15 full masks, or 400 turned labels take one to two; eight large blurs half of one.
+large oval gradients or three full masks, half a second too. In the background, 3,000 pixels wide: a map of 15,000 long curves opens in four seconds; 60 oval gradients, 15 full masks, or 400 turned labels take one to two; eight large blurs, or a shadow made with four effects on a whole icon, half of one.
 
 Its first version was run on 4,926 public files, not on the Mac: none was refused, and all were drawn. What differed there from Chrome is what the second version mends.

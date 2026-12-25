@@ -225,6 +225,26 @@
   (check-match (only "<rect width='9' height='9' style='filter:drop-shadow(1px 2px 3px red)'/>") (filtered (list _ _ (list 2 '() 'flood '(255 0 0 1) #f) _ _) _ #f _ _))
   (check-match (last (ops "<rect width='9' height='9'/><rect width='9' height='9' style='mix-blend-mode:multiply'/>")) (mixed 'multiply (list (? fill?)))))
 
+(test-case "what is not valid is as if it were not there"
+  (for ([f '("blur(10%)" "blur(-1px)" "brightness(-1)" "saturate(-10%)" "hue-rotate(45)" "opacity(x)")])
+    (check-true (fill? (only (format "<rect width='9' height='9' style='filter:~a'/>" f))) f))
+  (for ([f '("blur(1px)" "brightness(150%)" "hue-rotate(45deg)" "hue-rotate(0)" "invert()")])
+    (check-true (filtered? (only (format "<rect width='9' height='9' style='filter:~a'/>" f))) f))
+  (define (first-color order) (fill-paint (first (ops (format "<rect width='9' height='9' fill='red' stroke='blue' style='paint-order:~a'/>" order)))))
+  (check-near (map first-color '("stroke" "markers stroke" "fill" "stroke junk" "stroke stroke" "normal"))
+              '((0 0 255 1) (0 0 255 1) (255 0 0 1) (255 0 0 1) (255 0 0 1) (255 0 0 1)))
+  (check-near (fill-paint (only "<style type='TEXT/CSS'>rect{fill:red}</style><rect width='9' height='9'/>")) '(255 0 0 1))
+  (check-true (fill? (only "<rect width='9' height='9' mix-blend-mode='multiply'/>")) "no attribute"))
+
+(test-case "a clip in parts of the box turns with what it is for, and by its own transform"
+  (define (clip-box clip shape)
+    (match (only (format "<clipPath id='c' clipPathUnits='objectBoundingBox' ~a/></clipPath>" clip) shape)
+      [(group _ box cover _ _) (map round (or box (steps-box (fill-steps (first cover)))))]))
+  (check-equal? (clip-box "><rect width='.5' height='1' opacity='0'" "<rect x='10' y='10' width='40' height='20' clip-path='url(#c)'/>") '(10.0 10.0 30.0 30.0))
+  ;; the left half of one that is turned a quarter is its upper half
+  (check-equal? (clip-box "><rect width='.5' height='1'" "<rect width='40' height='20' transform='translate(50 10) rotate(90)' clip-path='url(#c)'/>") '(30.0 10.0 50.0 30.0))
+  (check-equal? (clip-box "transform='translate(5 0)'><rect width='.5' height='1'" "<rect x='10' y='10' width='40' height='20' clip-path='url(#c)'/>") '(15.0 10.0 35.0 30.0)))
+
 (test-case "hundreds of shadows are not too much, and thousands of masks are"
   (define shadow "<filter id='f'><feOffset/><feGaussianBlur stdDeviation='1'/><feOffset/><feOffset/><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>")
   (define many (ops shadow (string-append* (make-list 900 "<circle r='5' filter='url(#f)'/>"))))

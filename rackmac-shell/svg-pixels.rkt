@@ -14,7 +14,7 @@
   [enlarged-picture (-> picture? exact-positive-integer? picture?)]
   ;; m: from the result's units to the drawing's.
   [radial-picture (-> radial? matrix/c real? real? exact-positive-integer? exact-positive-integer? real? picture?)]
-  [color-between (-> (listof (cons/c real? rgba/c)) real? rgba/c)]))      ; the places may be any that rise
+  [color-between (->* ((listof (cons/c real? rgba/c)) real?) (any/c) rgba/c)]))      ; the places may be any that rise
 
 (define (covered-picture p cover by-light?)
   (define-values (w h from) (picture-pixels p))
@@ -108,12 +108,13 @@
             (bytes-set! to (fx+ i 3) (fxmin 255 (fl->fx (flround (fl/ alpha n))))))))))
   (pixels->picture to-w to-h to #:scale scale))
 
-(define (color-between stops t)
+;; after?: where two stops have this place, the color that goes on from it, and not the one that leads to it.
+(define (color-between stops t [after? #t])
   (let find ([stops stops] [before #f])
     (match stops
       ['() (cdr before)]
       [(cons (cons at color) more)
-       (cond [(> t at) (find more (car stops))]
+       (cond [(or (> t at) (and after? (= t at))) (find more (car stops))]
              [(or (not before) (= at (car before))) color]
              [else
               (define part (/ (- t (car before)) (- at (car before))))

@@ -19,6 +19,8 @@
 (define its-own '(opacity display clip-path mask filter transform stop-color stop-opacity overflow mix-blend-mode isolation text-decoration-line transform-origin transform-box mask-type
                           flood-color flood-opacity background-color background
                           dominant-baseline alignment-baseline baseline-shift vector-effect))
+;; What an attribute cannot say.
+(define in-styles '(mix-blend-mode isolation marker font background background-color space text-align))
 (define known (for/hasheq ([p (in-list (append (remq* (quote (as-clip context-fill context-stroke)) handed-on) its-own))]) (values p #t)))
 (define style/c (hash/c symbol? string? #:immutable #t #:flat? #t))
 (define first-style (hasheq 'fill "black" 'stroke "none" 'font-size "16" 'color "black"))
@@ -42,7 +44,7 @@
       [(and (eq? name 'color) (string-ci=? v "currentcolor")) s]
       [(eq? name 'font-size) (let ([size (size-in v round)]) (if size (hash-set s name (number->string size)) s))]
       [else (hash-set s name v)]))
-  (define with-attrs (for/fold ([s has]) ([(name v) (in-hash (node-attrs n))]) (put s name v)))
+  (define with-attrs (for/fold ([s has]) ([(name v) (in-hash (node-attrs n))] #:unless (memq name in-styles)) (put s name v)))
   (define (put-all s says) (for/fold ([s s]) ([d (in-list says)]) (put s (car d) (cdr d))))
   (define its (if (hash-empty? rules) '() (rules-for rules (element-key n) within)))
   (define-values (says must) (read-declarations (node-attr n 'style "")))
