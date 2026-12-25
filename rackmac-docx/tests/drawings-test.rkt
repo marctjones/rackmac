@@ -33,8 +33,8 @@
   (check-equal? (list (body-insets (shape-body s)) (body-anchor (shape-body s)) (body-turn (shape-body s))) '((0 3.6 7.2 3.6) middle 270))
   (define old (only (pict (string-append "<v:rect style=\"position:absolute;width:100pt;height:50pt\" fillcolor=\"yellow\" strokecolor=\"#00f\" strokeweight=\"3pt\"><v:textbox inset=\"0,1mm,,\">" (words "Older") "</v:textbox></v:rect>"))))
   (check-equal? (text-of old) "Older\n")
-  (check-equal? (list (shape-fill old) (vector-ref (shape-line old) 0) (vector-ref (shape-line old) 1)) '("#ffff00" 3 "#0000ff"))
-  (check-equal? (map (lambda (n) (/ (round (* 10 n)) 10.0)) (body-insets (shape-body old))) '(0.0 2.8 7.2 3.6)))
+  (check-equal? (list (shape-fill old) (vector-ref (shape-line old) 0) (vector-ref (shape-line old) 1)) '("#ffff00" 3.0 "#0000ff"))
+  (check-equal? (map (lambda (n) (exact->inexact (/ (round (* 10 n)) 10))) (body-insets (shape-body old))) '(0.0 2.8 7.2 3.6)))
 
 (test-case "a line goes the way that it was drawn, and a group keeps its own lengths"
   (define line (only (pict "<v:line from=\"10pt,60pt\" to=\"110pt,20pt\"><v:stroke endarrow=\"block\" dashstyle=\"dash\"/></v:line>")))
