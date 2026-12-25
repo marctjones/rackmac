@@ -1,7 +1,7 @@
 #lang racket/base
 ;; A picture file's bytes as pixels to draw: for the pictures a person opens (pictures.rkt) and those on slides (slide-pictures.rkt).
 (require racket/contract/base
-         (only-in "../rally/draw.rkt" current-picture-limit draw-image-scaled! picture-size picture? read-picture render-picture))
+         (only-in "../rally/rally/draw.rkt" current-picture-limit draw-image-scaled! picture-size picture? read-picture render-picture))
 (provide
  (contract-out
   ;; levels: the picture, then each half as large as the one before. Drawing one much smaller than it is leaves pixels out, so the level nearest

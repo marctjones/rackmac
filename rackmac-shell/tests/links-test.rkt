@@ -2,12 +2,12 @@
 ;; Links in a note (rackmac #977, #862): each opens what a person means by it, from the command and from a click with Mod, and none starts a
 ;; program, asks the network, or goes somewhere else than it says without being asked about first.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/editor.rkt" selection-cursor selection-main sel-range-from text-view-range-rects text-view?)
-         (only-in "../../rally/element.rkt" element-absolute-bounds element-descendants shortcut-mod)
-         (only-in "../../rally/draw.rkt" rect-h rect-w rect-x rect-y)
-         (only-in "../../rally/host/window.rkt" window-content window-root)
-         (only-in "../../rally/test.rkt" root-pointer! window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" test-files-calls)
+         (only-in "../../rally/rally/editor.rkt" selection-cursor selection-main sel-range-from text-view-range-rects text-view?)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-descendants shortcut-mod)
+         (only-in "../../rally/rally/draw.rkt" rect-h rect-w rect-x rect-y)
+         (only-in "../../rally/rally/main.rkt" window-content window-root)
+         (only-in "../../rally/rally/test.rkt" root-pointer! window-run-frame!)
+         (only-in "../../rally/rally/platform/files.rkt" test-files-calls)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../links.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)

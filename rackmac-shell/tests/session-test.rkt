@@ -2,10 +2,10 @@
 ;; The session (session.rkt, rackmac #945): after Rackmac was closed or killed the files, tabs, splits and places are as they were,
 ;; and what cannot come back does not stop the rest.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/path
-         (only-in "../../rally/main.rkt" dock-apply dock-find dock-layout-center dock-select-edit dock-selected? dock-split-axis dock-split-children
+         (only-in "../../rally/rally/main.rkt" dock-apply dock-find dock-layout-center dock-select-edit dock-selected? dock-split-axis dock-split-children
                   dock-split-edit dock-tabs-panes dock-tabs? document-path setting signal-peek signal-set!)
-         (only-in "../../rally/editor.rkt" sel-range-anchor sel-range-head selection-ranges selection-single)
-         (only-in "../../rally/test.rkt" headless-close-box!)
+         (only-in "../../rally/rally/editor.rkt" sel-range-anchor sel-range-head selection-ranges selection-single)
+         (only-in "../../rally/rally/test.rkt" headless-close-box!)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../session.rkt" "../window.rkt" "../workspace.rkt")
 
 (start-shell!)

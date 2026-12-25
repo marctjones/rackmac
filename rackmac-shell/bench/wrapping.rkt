@@ -2,7 +2,7 @@
 ;; What it costs that a part's procedures are handed over (rackmac-elements/handed.rkt): one call of Rally's by a part, and one more in
 ;; which Rally calls the part back, beside the same calls from the window's own code. Opens no window. Run:
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wrapping.rkt
-(require racket/file racket/list (only-in "../../rally/main.rkt" call-now signal signal-peek signal-update!)
+(require racket/file racket/list (only-in "../../rally/rally/main.rkt" call-now signal signal-peek signal-update!)
          "../../rackmac-elements/main.rkt" "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/window.rkt" call-view) (only-in "../panel.rkt" panel-content panel-named)
          (only-in "../views.rkt"))
 

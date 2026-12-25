@@ -94,6 +94,10 @@
           (define before (hash-ref places (sheet-name s) #f))
           (when before (call-soon (lambda () (sheet-grid-go! grid (car before) (cdr before)))))
           grid)))
+  (define (go-to! i r c)
+    (hash-set! places (sheet-name (signal-peek (list-ref showing i))) (cons r c))      ; where a table begins that is made only now
+    (unless (= i (number)) (signal-set! asking #f) (signal-set! shown i))
+    (sheet-grid-go! (grid-of i) r c))
   (define (paste! text)
     (define chosen (sheet-selection (sheet-now) (grid-now)))
     (when (and chosen (signal-peek changes?)) (change! (pasted (sheet-now) (selection-area chosen) (clipboard-cells text)) "Paste")))
@@ -141,15 +145,41 @@
                       (filter-bar (column-names s where) now
                                   (lambda (its) (signal-update! filters (lambda (all) (if (null? its) (hash-remove all i) (hash-set all i (filtering first-row (map in-file its)))))))
                                   counted close-bar!))))))
+  ;; The file's own filter, which is a change of the file.
+  (define its-own? (and (not adds?) (not to-read?)))
+  (define (ask-values!)
+    (define cell (or (sheet-grid-cell (grid-now)) '(0 . 0)))
+    (define s (sheet-now))
+    (define choices (and (signal-peek changes?) (choices-at s (car cell) (cdr cell))))
+    (cond
+      [choices
+       (define letters (column-letters (column-number s (cdr cell))))
+       (define heading (filter-choices-heading choices))
+       (signal-set! asking
+                    (lambda ()
+                      (values-bar (if (string=? heading "") (string-append "column " letters) heading) (filter-choices-keys choices)
+                                  (lambda (keys)
+                                    ;; asked anew when the sheet has changed meanwhile, as other values may be there
+                                    (cond [(not (eq? s (sheet-now))) (ask-values!) (signal-set! said "The sheet has changed. Choose the values again.")]
+                                          [(string? (change! (filter-chosen choices keys) "Filter")) (void)]
+                                          [else (close-bar!)]))
+                                  close-bar!)))]
+      [else (signal-set! said "There are no rows here to filter.")]))
   (define counted
     (signal-map (lambda (i filters all)
                   (define f (hash-ref filters i #f))
-                  (cond [(not f) ""]
+                  (define own (and (< i (length all)) (filter-counts (list-ref all i))))
+                  (cond [(and (not f) own) (format "~a of ~a rows" (car own) (cdr own))]
+                        [(not f) ""]
                         [else
                          (define rows (- (sheet-rows (signal-peek (list-ref whole i))) (filtering-first f)))
                          (format "~a of ~a rows" (max 0 (- (sheet-rows (signal-peek (list-ref showing i))) (filtering-first f))) (max 0 rows))]))
                 shown filters sheets))
-  (define (clear-filter!) (signal-update! filters (lambda (all) (hash-remove all (number)))) (signal-set! asking #f))
+  (define (clear-filter!)
+    (signal-update! filters (lambda (all) (hash-remove all (number))))
+    (signal-set! asking #f)
+    (define own (and its-own? (filters-cleared (sheet-now))))
+    (when own (change! own "Clear Filter")))
   (define (ask-split!)
     (define cell (sheet-grid-cell (grid-now)))
     (when cell
@@ -189,16 +219,18 @@
         (unless (and chosen (<= (area-left (selection-area chosen)) c (area-right (selection-area chosen))))
           (sheet-grid-go! (grid-now) (if chosen (car (selection-active chosen)) 0) c))
         ((document-pane-run! p) name)))
-    (define filter-it (action 'filter "Filter\u2026" #:run (lambda () (sheet-grid-go! (grid-now) (car (or (sheet-grid-cell (grid-now)) '(0 . 0))) c) (ask-filter!))))
+    (define (at-column! ask) (sheet-grid-go! (grid-now) (car (or (sheet-grid-cell (grid-now)) '(0 . 0))) c) (ask))
+    (define filter-it (action 'filter "Filter\u2026" #:run (lambda () (at-column! ask-filter!))))
+    (define by-values (if its-own? (list (action 'filter-values "Filter by Values\u2026" #:run (lambda () (at-column! ask-values!)))) '()))
     (if to-read?
         (list filter-it)
-        (list (action 'sort-up "Sort A to Z" #:run (run 'sheet-sort-up))
+        (list* (action 'sort-up "Sort A to Z" #:run (run 'sheet-sort-up))
               (action 'sort-down "Sort Z to A" #:run (run 'sheet-sort-down))
-              filter-it
+              (append by-values (list filter-it
               menu-separator
               (action 'insert-left "Insert Column Left" #:run (run 'sheet-column-left))
               (action 'insert-right "Insert Column Right" #:run (run 'sheet-column-right))
-              (action 'delete "Delete Column" #:run (run 'sheet-delete-columns)))))
+              (action 'delete "Delete Column" #:run (run 'sheet-delete-columns)))))))
 
   (define (delete-chart! p) (change! (list 'delete-chart (placed-chart-id p)) "Delete Chart"))
   ;; The table, and the sheet's charts at its right; a sheet that is only charts has no table.
@@ -239,7 +271,7 @@
     (cond [next (sheet-grid-go! (grid-now) (car next) (cdr next)) (focus! (grid-now))]
           [else (signal-set! said "There are no comments on this sheet.")]))
   (define commented (signal-map (lambda (i all) (if (< i (length all)) (sheet-comment-count (list-ref all i)) 0)) shown sheets))
-  (define find (make-finder sheet-now grid-now change! #:replaces? (not to-read?)))
+  (define find (make-finder (lambda () (map signal-peek showing)) number go-to! grid-now change! #:replaces? (not to-read?)))
   (define notes (signal-map (lambda (i all) (if (< i (length all)) (string-join (sheet-notes (list-ref all i)) " ") "")) shown sheets))
   (define pane
     (column #:grow 1 #:align 'stretch
@@ -266,7 +298,7 @@
     (lambda ()
       ((document-pane-commands! p)
        (hasheq 'find-in-text (finder-show! find) 'find-next (finder-next! find) 'find-previous (finder-previous! find) 'copy (lambda () (let ([chosen (sheet-selection (sheet-now) (grid-now))]) (when chosen (copy! chosen)))) 'cut cut! 'paste paste!
-               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
+               'sheet-sort ask-sort! 'sheet-filter ask-filter! 'sheet-filter-values ask-values! 'sheet-clear-filter clear-filter! 'sheet-split ask-split! 'sheet-kind ask-kind! 'sheet-repeated-rows remove-repeated! 'sheet-next-comment next-comment!))
       (tell!)
       (define stops (for/list ([s (in-list (list* shown current? showing))]) (signal-observe! s (lambda (_) (tell!)))))
       (lambda () (for ([stop (in-list stops)]) (stop)))))

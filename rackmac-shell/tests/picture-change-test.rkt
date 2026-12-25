@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a crop, a turn and a new size make of a picture: the arithmetic, the frame, and the pixels and files that come of it.
 (require "isolated.rkt" rackunit racket/list racket/match
-         (only-in "../../rally/draw.rkt" picture-pixels picture-size pixels->picture read-picture write-picture)
+         (only-in "../../rally/rally/draw.rkt" picture-pixels picture-size pixels->picture read-picture write-picture)
          "../picture-change.rkt" "../picture-colors.rkt" "../picture-frame.rkt" "../picture-made.rkt" "../shown-picture.rkt")
 
 (define-syntax-rule (values->list e) (call-with-values (lambda () e) list))

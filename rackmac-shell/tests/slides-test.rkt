@@ -2,13 +2,13 @@
 ;; PowerPoint files as the person has them (rackmac-parts/slides): what is drawn, and going through the slides, Find and Copy in the window. The files
 ;; are made here.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/string
-         (only-in "../../rally/main.rkt" document-save! document-set-close! signal-peek window-closed? window-root)
-         (only-in "../../rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
-         (only-in "../../rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
-         (only-in "../../rally/host/window.rkt" window-run-frame!)
-         (only-in "../../rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer!)
+         (only-in "../../rally/rally/main.rkt" document-save! document-set-close! signal-peek window-closed? window-root)
+         (only-in "../../rally/rally/draw.rkt" [rect-x bounds-x] [rect-y bounds-y] [rect-w bounds-w] [rect-h bounds-h] fill-rect! picture-pixels render-picture write-picture)
+         (only-in "../../rally/rally/element.rkt" element-absolute-bounds element-children element-data element-type element-type-name property root-element root-focused)
+         (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/test.rkt" click! drag! find find-all headless-close-box! headless-control headless-window-key! headless-window-type! root-pointer!)
          (only-in "../../rackmac-pptx/tests/build.rkt" bar-chart box deck-file rect-form relations shape sheet solid words)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/presentation.rkt" present-text)
          "../files.rkt" "../photo.rkt" "../slides.rkt" "../slide-paint.rkt" (except-in "../slide-show.rkt" start-slide-show!) "../window.rkt" "../workspace.rkt" (only-in "../slide-view.rkt" shown-slide-movables slide-view-fit) (only-in "../../rackmac-pptx/main.rkt" movable-box movable-place open-presentation paragraph-look-stretches read-presentation)
          (only-in "../../rackmac-kernel/part/kernel.rkt" kind-value-data) (only-in "../../rackmac-slides/main.rkt" deck-slides frame-attrs frame-content frame-kind rect-h rect-w rect-x rect-y slide-attrs slide-frames slide-title slides-view-deck)

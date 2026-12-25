@@ -1,7 +1,7 @@
 #lang racket/base
 ;; What a part may reach outside Rackmac (private/doors.rkt, private/places.rkt, rackmac #946): each door with its grant and without,
 ;; that nothing leads out of a folder, and what no part is ever given. The kernel has a home of this test's own here.
-(require "../../rally/tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/tcp openssl
+(require "../../rally/rally-tests/temp.rkt" rackcheck rackunit racket/file racket/list racket/path racket/port racket/tcp openssl
          "../main.rkt" (except-in "../private/doors.rkt" file-to-read-type file-to-write-type folder-to-read-type folder-to-write-type)
          (only-in "../private/ambient.rkt" owner-grants)
          (only-in "../private/compartment.rkt" call-in-compartment compartment-owner make-compartment start-work)

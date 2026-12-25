@@ -2,7 +2,7 @@
 ;; What is computed from a document in the background (derived.rkt, rackmac #941), and what Stop leaves of a document in the window.
 (require "isolated.rkt" "support.rkt" rackunit
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
-         (only-in "../../rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range)
+         (only-in "../../rally/rally/editor.rkt" decoration-from decoration-set decoration-set->list decoration-to hide-range)
          "../commands.rkt" "../derived.rkt" "../files.rkt" "../workspace.rkt")
 
 (start-shell!)

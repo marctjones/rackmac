@@ -4,9 +4,9 @@
 ;; "As before" is Rally's write-file!, which saved until 2026-12-24: no part, no flush to the disk, and nothing looked at afterwards.
 ;; Whatever the kernel reported goes to the terminal. It stops with an error when the shipped parts did not do the work.
 (require racket/file racket/list
-         (only-in "../../rally/main.rkt" document-save! document-set-ref keep-settings! write-file!)
-         (only-in "../../rally/rally-platform/rally/platform/paths.rkt" app-dirs-data app-paths)
-         (only-in "../../rally/test.rkt" current-host-loop)
+         (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! write-file!)
+         (only-in "../../rally/rally/platform/paths.rkt" app-dirs-data app-paths)
+         (only-in "../../rally/rally/test.rkt" current-host-loop)
          "../../rackmac-kernel/main.rkt" "../files.rkt" "../flush.rkt" "../settings.rkt" "../start.rkt" (only-in "../host.rkt") (only-in "../kinds/markdown.rkt"))
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'save "set RALLY_HOST=headless: this opens no window on the screen"))
 (void (current-host-loop 'stepped))

@@ -3,7 +3,7 @@
 ;; computed from the workspace; what the menu bar, the toolbar, the menus of a right click, the keys and the status line hold comes
 ;; from the registry (menus.rkt, keys.rkt, status.rkt).
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
+         (only-in "../rally/rally/main.rkt" action call-soon column dock dock-apply dock-close-edit-pane dock-close-edit? dock-focus-pane!
                   dock-select-edit-pane dock-select-edit? dock-tab document-set-action document-set-close! document-set-menu
                   open-document-set-window set-property! signal-map signal-observe! signal-peek
                   window-closed? window-to-front! window?)

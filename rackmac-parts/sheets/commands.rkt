@@ -72,6 +72,12 @@
 ;; What only a workbook has: looks, and more sheets.
 (define (add-workbook-commands! here commit!)
   (register! 'menu 'sheet-format (menu-title "F&ormat" 25) #:scope here)
+  ;; the pane has the bar for it
+  (register! 'command 'sheet-filter-values
+             (make-command 'sheet-filter-values (lambda (_ctx) (error "Click in the table first.")) #:title "Filter by &Values\u2026"
+                           #:help "Shows only the rows with the values that you choose. The file keeps this filter, so Excel has it too." #:applies (lambda (ctx) (and (selection-in (context-subject ctx)) #t)))
+             #:scope here)
+  (register! 'menu-item 'sheet-filter-values (menu-item 'sheet-filter-values 'sheet-table 40 5) #:scope here)
   (define (add! name title help run applies menu group order #:keys [keys #f] #:arguments [arguments '()])
     (register! 'command name (make-command name run #:title title #:help help #:arguments arguments #:applies applies) #:scope here)
     (register! 'menu-item name (menu-item name menu group order) #:scope here)

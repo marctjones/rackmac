@@ -2,7 +2,7 @@
 ;; Draws a chart of rackmac-sheets/chart.rkt in a box: for a sheet's charts (sheets.rkt) and for those on slides. It needs no element and no theme, so it can
 ;; draw in a picture as well as in a window. The arithmetic of its axes is in rackmac-sheets/chart-scale.rkt.
 (require racket/contract/base racket/list racket/math racket/string
-         (only-in "../rally/draw.rkt" call-with-clip draw-label! fill-path! fill-rect! fit-text font gfx? gfx-set-smoothing! path stroke-line! text-size)
+         (only-in "../rally/rally/draw.rkt" call-with-clip draw-label! fill-path! fill-rect! fit-text font gfx? gfx-set-smoothing! path stroke-line! text-size)
          "../rackmac-sheets/chart.rkt" "../rackmac-sheets/chart-scale.rkt" "../rackmac-sheets/number-format.rkt" "../rackmac-slides/outline.rkt")
 (provide
  (contract-out

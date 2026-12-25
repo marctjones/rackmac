@@ -40,7 +40,7 @@
   (define at (first (context-selection ctx)))
   (when (null? places) (error "There are no tracked changes in this document."))
   (define place (if forward? (or (findf (lambda (p) (> p at)) places) (first places)) (or (findf (lambda (p) (< p at)) (reverse places)) (last places))))
-  (void (run-named-command 'go-to-heading ctx (outline-entry 1 "Change" place))))
+  (go-to! ctx "Change" place))
 
 ;; ---- which change ---------------------------------------------------------------------------------------
 

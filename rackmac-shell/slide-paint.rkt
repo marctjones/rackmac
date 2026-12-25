@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Draws a slide of rackmac-slides whose frames look as rackmac-pptx/main.rkt says, in points from the slide's top left.
 (require racket/contract/base racket/list
-         (only-in "../rally/draw.rkt" draw-image! fill-path! fill-rect! gfx? gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient)
+         (only-in "../rally/rally/draw.rkt" draw-image! fill-path! fill-rect! gfx? gfx-set-smoothing! linear-gradient path picture? picture-size radial-gradient)
          "chart-paint.rkt"
          (only-in "../rackmac-flow/main.rkt" para run cell-attrs cell-children cell-colspan cell-rowspan flow-doc-blocks row-attrs row-cells table-attrs table-rows)
          "../rackmac-slides/main.rkt" "../rackmac-slides/outline.rkt" "slide-text.rkt")

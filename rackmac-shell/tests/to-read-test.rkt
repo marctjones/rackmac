@@ -1,12 +1,12 @@
 #lang racket/base
 ;; Files of other programs in the window: shown in the views of Excel, Word and PowerPoint files, to read only. The window is not on the screen.
 (require "isolated.rkt" "support.rkt" rackunit racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" [document-save! save!] grid-view? text-area-text)
-         (only-in "../../rally/elements/text-view.rkt" text-view?)
-         (only-in "../../rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
-         (only-in "../../rally/host/window.rkt" window-content window-root window-run-frame!)
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend test-files-calls)
-         (only-in "../../rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
+         (only-in "../../rally/rally/main.rkt" [document-save! save!] grid-view? text-area-text)
+         (only-in "../../rally/rally/editor.rkt" text-view?)
+         (only-in "../../rally/rally/element.rkt" element-ancestors element-descendants element-visible? shortcut-mod)
+         (only-in "../../rally/rally/main.rkt" window-content window-root) (only-in "../../rally/rally/test.rkt" window-run-frame!)
+         (only-in "../../rally/rally/platform/files.rkt" current-files-backend test-files-calls)
+         (only-in "../../rally/rally/test.rkt" click! find find-all press! root-focused [type! type-text!])
          (only-in "../../rackmac-iwork/tests/build.rkt" cell geometry keynote-file numbers-file pages-file placeholder ref runs table) (only-in "../../rackmac-odf/main.rkt" empty-odf-bytes)
          (only-in "../../rackmac-odf/tests/build.rkt" odf sample) (only-in "../../rackmac-sheets/main.rkt" sheet-name)
          "../../rackmac-kernel/main.rkt" "../files.rkt" (only-in "../slides.rkt" shown-slide-title shown-slides-count) "../workspace.rkt" (only-in "../window.rkt" open-shell!))

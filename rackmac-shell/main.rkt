@@ -6,7 +6,7 @@
 ;; With --safe only Rackmac's own parts are loaded, and none that the person approved or chose (launch.rkt).
 (module+ main
   (require (only-in racket/list partition)
-           (only-in "../rally/main.rkt" document-set-ids offer-recovery! run-application signal-peek)
+           (only-in "../rally/rally/main.rkt" document-set-ids offer-recovery! run-application signal-peek)
            "approvals.rkt" "files.rkt" "launch.rkt" "recovery.rkt" "session.rkt" "settings-window.rkt" "window.rkt"
            (only-in "host.rkt") (only-in "kinds/markdown.rkt") (only-in "own-command.rkt") (only-in "parts-window.rkt"))   ; which register what they add
   (define-values (flags paths-given)

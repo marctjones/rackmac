@@ -4,7 +4,7 @@
 ;; open-book looks at no more than the list of the sheets, and says in words for the person why a file cannot be shown. read-contents does the
 ;; rest, which can take seconds. Neither runs or follows anything that is in the file: no macro and no link.
 (require racket/contract/base racket/list racket/string file/zip
-         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
+         "../rackmac-docx/drawing-colors.rkt" "../rackmac-docx/office-file.rkt" "../rackmac-docx/xml.rkt" "calculate.rkt" "file-filter.rkt" "chart.rkt" "formula.rkt" "looks.rkt" "scan.rkt" "sheet.rkt")
 (provide
  max-large plain-characters character-pixels
  (contract-out
@@ -17,6 +17,8 @@
   [read-contents (->* (book-file?) (#:most-cells exact-positive-integer?) contents?)]
   [read-tab (-> book-file? tab? exact-integer? (values sheet? pair? exact-integer?))]          ; one of them again, with at most so many cells; and how many it has
   [read-tables (-> book-file? (listof table?))]
+  [all-filters (-> book-file? contents? exact-nonnegative-integer? (listof file-filter?))]      ; of a sheet by its index: its own, and those of its Excel tables
+  [table-path (-> book-file? table? (or/c #f string?))]               ; of the part that has it
   [worked-out-again (-> book-file? contents? (listof (list/c exact-integer? exact-integer? exact-integer?)) (listof list?))]      ; see calculate.rkt
   [with-values (-> (vectorof sheet? #:flat? #t) (listof list?) (vectorof sheet? #:flat? #t))]  ; (list sheet row column value) for each cell with another value
   [shown-sheets (-> book-file? contents? (listof sheet?))]                                     ; those that show, without what is hidden, and with their charts
@@ -87,7 +89,7 @@
            (read-sheet (tab-name t) bytes texts looks (book-file-date1904? b) most)
            (values (noted t looks "This sheet is missing from the file.") nothing 0)))]))
 (define (noted t looks . words)
-  (sheet (tab-name t) (vector) 0 0 looks (hasheqv) (hasheqv) 100 24 (hasheqv) (hasheqv) 0 0 0 0 (vector) (vector) no-merges #f words '() (hasheqv) '()))
+  (make-sheet (tab-name t) (vector) 0 0 looks #:notes words))
 
 (define (read-tables b)
   (define p (book-file-file b))
@@ -100,10 +102,26 @@
            (for*/list ([its (in-list (named e "tableColumns"))] [c (in-list (named its "tableColumn"))]) (plain-characters (x-attr c 'name "")))
            (not (member (x-attr e 'totalsRowCount "0") '("0"))))))
 
+;; Every filter on a sheet: its own, and those of its Excel tables.
+(define (all-filters b c i)
+  (append (sheet-filters (vector-ref (contents-sheets c) i))
+          (for*/list ([t (in-list (contents-tables c))] #:when (= (table-sheet t) i)
+                      [path (in-value (table-path b t))] #:when path
+                      [bs (in-value (office-part (book-file-file b) path max-large))] #:when bs
+                      [f (in-value (read-filter bs (table-name t)))] #:when f)
+            f)))
+(define (table-path b t)
+  (define its (list-ref (book-file-tabs b) (table-sheet t)))
+  (for/first ([r (in-hash-values (office-relations (book-file-file b) (tab-path its)))]
+              #:when (and (string=? (car r) "table") (let ([e (office-tree (book-file-file b) (cdr r))]) (and e (string=? (x-attr e 'displayName (x-attr e 'name "")) (table-name t))))))
+    (cdr r)))
 (define (worked-out-again b c changed)
   (define-values (now offset) (let ([s (current-seconds)]) (values s (date-time-zone-offset (seconds->date s)))))
   (recalculated #:sheets (contents-sheets c) #:changed changed #:names (book-file-names b) #:tables (contents-tables c)
                 #:hidden (for/vector ([h (in-vector (contents-hidden c))]) (car h)) #:date1904? (book-file-date1904? b)
+                #:filtered (let ([known (make-hasheqv)])      ; asked for only by a formula that needs it
+                             (lambda (i)
+                               (hash-ref! known i (lambda () (for/list ([f (in-list (all-filters b c i))] #:when (filter-active? f)) (cons (add1 (file-filter-top f)) (file-filter-bottom f)))))))
                 #:today (+ (/ (+ now offset) 86400) (if (book-file-date1904? b) 24107 25569))))
 (define (with-values sheets results)
   (define by-sheet
@@ -335,6 +353,8 @@
           (set! merged (cons (merge (min (car a) (car b)) (min (cdr a) (cdr b)) (max (car a) (car b)) (max (cdr a) (cdr b))) merged)))))
 
   (define views 0)
+  (define filter-at #f)            ; where the filter begins in the bytes; those of views that somebody has kept come after it
+  (define kept-views? #f)
   (scan-xml bs
             (lambda (name from to)
               (case name
@@ -344,6 +364,8 @@
                 [(#"row") (open-row! from to)]
                 [(#"col") (open-column! from to)]
                 [(#"mergeCell") (open-merge! from to)]
+                [(#"autoFilter") (unless (or filter-at kept-views?) (set! filter-at (let back ([i from]) (if (= (bytes-ref bs i) 60) i (back (sub1 i))))))]
+                [(#"customSheetViews") (set! kept-views? #t)]
                 [(#"sheetView") (set! views (add1 views))]
                 [(#"pane")
                  (when (and (= views 1) (member (attribute bs from to #"state") '("frozen" "frozenSplit")))
@@ -386,7 +408,7 @@
   (values
    (sheet name made rows columns looks (by-column widths) heights (width->pixels width) (height->pixels height) row-looks (by-column column-looks)
           (if hide-rest? rows last-row) last-column (min frozen-rows rows) frozen-columns (vector) (vector) (make-merges merges) date1904?
-          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '())
+          (append (if cut (list (format "The sheet is too large to be shown whole: it ends at row ~a. The file has all of it." (add1 cut))) '()) (reverse notes)) '() (hasheqv) '() (let ([f (and filter-at (read-filter (subbytes bs filter-at) #f))]) (if f (list f) '())) #f)
    (cons (list->vector (in-order hidden-rows values)) (list->vector (in-order hidden-columns values)))
    (if cut (add1 most) count)))
 

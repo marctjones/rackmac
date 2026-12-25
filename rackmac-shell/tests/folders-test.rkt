@@ -5,7 +5,7 @@
 ;; the kernel loads (isolated.rkt).
 (module stand-in racket/base
   (require "isolated.rkt" racket/file
-           (only-in "../../rally/rally-platform/rally/platform/files.rkt" current-files-backend make-files-backend))
+           (only-in "../../rally/rally/platform/files.rkt" current-files-backend make-files-backend))
   (provide trash-works? trashed tell-of-changes!)
   (define trash-works? (box #t))
   (define trashed (box '()))
@@ -21,7 +21,7 @@
                        #:watch (lambda (folder deliver!) (hash-set! watched folder deliver!) void))))
 
 (require "isolated.rkt" 'stand-in "support.rkt" rackunit racket/file racket/list racket/path racket/string
-         (only-in "../../rally/rally-platform/rally/platform/files.rkt" file-change)
+         (only-in "../../rally/rally/platform/files.rkt" file-change)
          "../../rackmac-kernel/main.rkt" "../file-names.rkt" "../files.rkt" "../folders.rkt" (except-in "../entries.rkt" panel) "../panel.rkt" "../workspace.rkt")
 
 (start-shell!)

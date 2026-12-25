@@ -1,7 +1,7 @@
 #lang racket/base
 ;; Telling the person when a part did not start, or was stopped or passed over because it kept failing (rackmac #942). The kernel says so to
 ;; the service `reporter`; what is of use only to who writes the part, such as a call that took long, goes to Racket's log.
-(require racket/path (only-in "../rally/main.rkt" call-soon) "../rackmac-kernel/main.rkt" "workspace.rkt")
+(require racket/path (only-in "../rally/rally/main.rkt" call-soon) "../rackmac-kernel/main.rkt" "workspace.rkt")
 
 (define (told r)
   (log-message (current-logger) 'warning 'rackmac-kernel (format "~a: ~a: ~a" (report-level r) (owner-id (report-owner r)) (report-message r)) #f)

@@ -5,7 +5,7 @@
 (provide add-reference-commands!)
 
 (define (add-reference-commands! here)
-  (register! 'menu 'word-references (menu-title "Re&ferences" 26) #:scope here)
+  (register! 'menu 'word-references (menu-title "Re&ferences" 27) #:scope here)
   (add-command! here 'word-reference "Cross-&Reference\u2026" "Puts in the number of a numbered paragraph, or the words of a heading, and follows them when they change."
                 refer! #f 10 10 #:menu 'word-references #:arguments (list (make-argument 'place word-place-type #:prompt "Refer to")))
   (add-command! here 'word-update-references "&Update References" "Brings every cross-reference and the table of contents up to date."
@@ -30,19 +30,6 @@
                 #:arguments (list (make-argument 'note margin-note-type #:from-subject? #t #:optional? #t)
                                   (make-argument 'words string-type #:prompt "Footnote" #:default (lambda (ctx) (let ([n (clicked-or-here ctx)]) (and n (second (third (third n))))))))))
 
-;; The words of a note and a table of contents have no tracked changes here.
-(define (untracked! ctx) (when (tracking? (context-value ctx)) (error "This cannot be tracked. Turn off Track Changes to do it.")))
-
-(define (tracked ctx) (and (tracking? (context-value ctx)) (stamp ctx)))
-
-;; Where something is put in: the caret, or the end of what is selected, when words could be typed there.
-(define (place-for ctx)
-  (define document (context-value ctx))
-  (define at (second (context-selection ctx)))
-  (define end (paragraph-end document at))
-  (unless (and (changeable? document end) (null? (filter (lambda (f) (and (memq (third f) '(word-field deleted)) (< (first f) at (second f)))) (property-set-in (document-properties document) (max 0 (sub1 at)) (add1 at)))))
-    (error "Nothing can be put in here."))
-  at)
 (define (refer! ctx place)
   (define at (place-for ctx))
   (remake! ctx "Cross-Reference" (lambda (bytes) (reference-added bytes at (word-place-at place) (tracked ctx)))))
@@ -55,7 +42,6 @@
 (define (go-to-entry! ctx position)
   (define heading (or (heading-of-entry (context-value ctx) (or position (first (context-selection ctx)))) (error "This is no entry of a table of contents.")))
   (go-to! ctx (second heading) (third heading)))
-(define (go-to! ctx title place) (void (run-named-command 'go-to-heading ctx (outline-entry 1 title place))))
 
 ;; ---- defined terms ---------------------------------------------------------------------------------------
 

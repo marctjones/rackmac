@@ -18,9 +18,9 @@
 ;;
 ;; A command that takes a value takes what is chosen in the panel with the focus (subject-signal), and Copy copies it.
 (require racket/contract/base racket/list
-         (only-in "../rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? as-text bar-menu call-soon clip edit-menu
+         (only-in "../rally/rally/main.rkt" action action-edit action-enabled? action-id action-keys action-title action? as-text bar-menu call-soon clip edit-menu
                   menu-bar menu-separator set-clipboard! set-menu-bar! signal signal-map signal-observe! signal-peek signal-view submenu toolbar)
-         (only-in "../rally/icon.rkt" icon-name?)
+         "../rally/rally/draw.rkt"
          "../rackmac-kernel/main.rkt" "entries.rkt" "keys.rkt" "panel.rkt" "registry-changes.rkt" "workspace.rkt")
 
 (provide

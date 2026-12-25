@@ -11,6 +11,7 @@
  ;; Without contracts, as Rally's grid has its own: there are millions of cells, and their fields are read for each one that is drawn. A contract's
  ;; struct would also wrap each, which an authentic one refuses. What the fields are is said below, at the structs.
  (struct-out cell) (struct-out line) (struct-out sheet) (struct-out placed-chart)
+ make-sheet     ; for a reader of a kind of file: what it does not say is as in an empty sheet, so that a new field breaks none of them
  (contract-out
   [struct look ([format number-format?] [bold? boolean?] [italic? boolean?] [underline? boolean?] [strike? boolean?] [size (or/c #f real?)]
                 [color color/c] [fill color/c] [align (or/c #f 'start 'center 'end)] [vertical (or/c 'top 'center 'bottom)] [wrap? boolean?]
@@ -54,10 +55,19 @@
 ;; lines: in order. rows, columns: up to the last that has something. widths, heights: in pixels, of those that have their own. hidden-rows,
 ;; hidden-columns: numbers in the file, in order. row-looks, column-looks: the style of whole ones, for places without a cell. most-rows, most-columns:
 ;; how far the sheet can be shown empty. notes: what of the file is not shown here, for the person.
-;; charts: placed-charts, from the top. comments: those of comments.rkt. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
+;; charts: placed-charts, from the top. comments: those of comments.rkt. filters: the file's own, as in file-filter.rkt. whole: the sheet with its hidden rows and columns
+;; too, when it is one of a workbook that shows; or #f. kinds: column -> the kind that a person gave it, for those that have one: of the texts in it, for comparing them.
 (struct sheet (name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
-               hidden-rows hidden-columns merges date1904? notes charts kinds comments)
+               hidden-rows hidden-columns merges date1904? notes charts kinds comments filters whole)
   #:authentic)
+;; Nothing is hidden yet: without-rows and without-columns do that.
+(define (make-sheet name lines rows columns looks
+                    #:widths [widths (hasheqv)] #:heights [heights (hasheqv)] #:width [width 100] #:height [height 24]
+                    #:row-looks [row-looks (hasheqv)] #:column-looks [column-looks (hasheqv)] #:most-rows [most-rows rows] #:most-columns [most-columns columns]
+                    #:frozen-rows [frozen-rows 0] #:frozen-columns [frozen-columns 0] #:merges [merges no-merges] #:date1904? [date1904? #f]
+                    #:notes [notes '()] #:charts [charts '()])
+  (sheet name lines rows columns looks widths heights width height row-looks column-looks most-rows most-columns frozen-rows frozen-columns
+         (vector) (vector) merges date1904? notes charts (hasheqv) '() '() #f))
 
 ;; chart: as in chart.rkt, or a string that says why it is not shown. row, column: the cell that it begins in. width, height: in pixels.
 ;; id: which of the things on its sheet it is, for taking it away; #f where that cannot be done.

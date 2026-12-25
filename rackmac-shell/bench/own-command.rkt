@@ -4,10 +4,10 @@
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/own-command.rkt
 ;; It takes some seconds. It writes below HOME, so give it one of its own. It stops with an error when something did not work.
 (require racket/file racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" signal-peek window-root)
-         (only-in "../../rally/element.rkt" root-focused)
-         (only-in "../../rally/text.rkt" selection-single)
-         (only-in "../../rally/test.rkt" accessibility-node-name click! current-choice-answer current-host-loop find find-all handle-node headless-window-key! headless-window-type! run-host-step!)
+         (only-in "../../rally/rally/main.rkt" signal-peek window-root)
+         (only-in "../../rally/rally/element.rkt" root-focused)
+         (only-in "../../rally/rally/text.rkt" selection-single)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-name click! current-choice-answer current-host-loop find find-all handle-node headless-window-key! headless-window-type! run-host-step!)
          "../../rackmac-kernel/main.rkt" "../approvals.rkt" "../entries.rkt" "../files.rkt" "../launch.rkt" "../own-command.rkt" "../parts.rkt"
          "../parts-window.rkt" "../picker.rkt" "../settings.rkt" "../window.rkt" "../workspace.rkt"
          (only-in "../../rackmac-kernel/part/text.rkt" document-text rope->string)

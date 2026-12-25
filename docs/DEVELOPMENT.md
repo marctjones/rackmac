@@ -24,7 +24,7 @@ Rules for anyone (person or agent) changing this repository. The guide `docs/gui
 - Data follows [DATA-IDIOMS.md](DATA-IDIOMS.md): immutable values, contracts on what a module provides, state in few places, no classes.
 - What can be replaced or added is a registry entry with an owner. Do not keep a list of such things beside the registry.
 - A command has a title, one plain sentence of help that ends in a period, and `#:applies` when it does not always make sense. What it needs is in `#:arguments`, so that it never asks by itself.
-- **Rally is used through its public modules** (`rally/main.rkt`, `rally/element.rkt`, `rally/editor.rkt`, `rally/draw.rkt`). What Rally gets wrong is put right in [its repository](https://github.com/marctjones/rally), and then the
+- **Rally is used through its public modules** (in `rally/rally/`: `main.rkt`, `element.rkt`, `editor.rkt`, `text.rkt`, `draw.rkt`, `describe.rkt`, `test.rkt` and `platform/`). What Rally gets wrong is put right in [its repository](https://github.com/marctjones/rally), and then the
   pin is moved here: `git add rally`, in a commit of its own.
 - **A name that Rally adds is not passed on to parts until somebody has looked at it** ([ELEMENTS.md](ELEMENTS.md) §5).
 - **The kernel requires no window**, nothing of Rackmac, and of Rally only the text package. Something goes into the kernel only if a part that replaced it could give itself anything, or if a

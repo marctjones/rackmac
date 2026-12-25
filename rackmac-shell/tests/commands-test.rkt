@@ -2,14 +2,14 @@
 ;; How a person finds and runs what Rackmac can do, in the window and without one on the screen (rackmac #948): the picker, the menus, the
 ;; toolbar and the keys, with Rackmac's own parts behind them, with another's, and with one that fails.
 (require "isolated.rkt" "support.rkt" rackunit racket/list racket/runtime-path racket/string
-         (only-in "../../rally/main.rkt" window-content)
-         (only-in "../../rally/menu-bar.rkt" bar-menu*-items bar-menu*-label menu-bar*-menus menu-command*-action menu-command-ready? menu-command*-label
+         (only-in "../../rally/rally/main.rkt" window-content)
+         (only-in "../../rally/rally/private/mechanisms/menu-bar.rkt" bar-menu*-items bar-menu*-label menu-bar*-menus menu-command*-action menu-command-ready? menu-command*-label
                   menu-command*? menu-label-text shortcut->string submenu*-items submenu*?)
-         (only-in "../../rally/editor.rkt" text-view?)
-         (only-in "../../rally/element.rkt" element-root-of property)
-         (only-in "../../rally/signal.rkt" signal? signal-peek)
-         (only-in "../../rally/test.rkt" accessibility-node-extras accessibility-node-name click! find find-all handle-node press! root-edits root-focused window-menu-strip)
-         (prefix-in kit: (only-in "../../rally/test.rkt" type!))
+         (only-in "../../rally/rally/editor.rkt" text-view?)
+         (only-in "../../rally/rally/element.rkt" element-root-of property)
+         (only-in "../../rally/rally/main.rkt" signal? signal-peek)
+         (only-in "../../rally/rally/test.rkt" accessibility-node-extras accessibility-node-name click! find find-all handle-node press! root-edits root-focused window-menu-strip)
+         (prefix-in kit: (only-in "../../rally/rally/test.rkt" type!))
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/owner.rkt" loaded-owners unload-owner!)
          "../commands.rkt" "../files.rkt" "../keys.rkt" "../menus.rkt" (only-in "../registry-changes.rkt" chain-at) "../settings.rkt" "../window.rkt" "../workspace.rkt")
 

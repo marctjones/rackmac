@@ -5,6 +5,7 @@
  (contract-out
   ;; prefix: of the elements' names. id: the relationship's.
   [tail-with-drawing (-> bytes? bytes? bytes? bytes?)]
+  [tail-with-filter (-> bytes? bytes? bytes? bytes?)]          ; with this filter, for one that has none
   [tail-with-boxes (-> bytes? bytes? bytes? bytes?)]           ; those of the comments
   ;; The merged ranges without those that gone? says, by their corners, and with one more, or #f for none more.
   [tail-with-merges (-> bytes? bytes? (-> merge? any/c) (or/c #f merge?) bytes?)]
@@ -41,6 +42,7 @@
 
 (define (linked prefix name id) (bytes-append #"<" prefix name #" xmlns:r=\"" (string->bytes/utf-8 relationships-type) #"\" r:id=\"" id #"\"/>"))
 (define (tail-with-drawing tail prefix id) (tail-with tail prefix (linked prefix #"drawing" id) after-drawing))
+(define (tail-with-filter tail prefix element) (tail-with tail prefix element (append '(#"sortState" #"dataConsolidate" #"customSheetViews" #"mergeCells") after-merges)))
 (define (tail-with-boxes tail prefix id) (tail-with tail prefix (linked prefix #"legacyDrawing" id) (cdr after-drawing)))
 
 (define list-rx #px#"(?s:<((?:[^:<> /]+:)?mergeCells)(?:\\s[^>]*)?(?:(?<=/)>|>.*?</\\1>))")

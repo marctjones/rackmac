@@ -3,7 +3,7 @@
 ;; workspace's signal, in a file of about 200 pages, and in a note of 100 KB whose look is computed in the background meanwhile
 ;; (#886). No window. It reads and writes nothing of the person's when HOME is a folder of its own. Run:
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/key.rkt
-(require racket/file racket/list (only-in "../../rally/main.rkt" call-now signal-peek)
+(require racket/file racket/list (only-in "../../rally/rally/main.rkt" call-now signal-peek)
          "../../rackmac-kernel/main.rkt" (only-in "../commands.rkt") "../files.rkt" (only-in "../kinds/markdown.rkt") "../start.rkt" "../workspace.rkt")
 
 (define home (make-temporary-directory))

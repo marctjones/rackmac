@@ -3,7 +3,7 @@
 ;; what a part of theirs offers to; and Rackmac's own parts. What stands here is asked again whenever the registry changes or a button here
 ;; was pressed. What is done is done at once.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
+         (only-in "../rally/rally/main.rkt" ask-choice button call-soon choice column computed open-window row scroll-area signal signal-peek signal-ref
                   signal-set! signal-view text window-closed? window-to-front!)
          "../rackmac-kernel/main.rkt" "approvals.rkt" "files.rkt" "look.rkt" "menus.rkt" "parts.rkt" "registry-changes.rkt" "window.rkt")
 (provide show-parts (contract-out [open-parts-window! (-> any)]))

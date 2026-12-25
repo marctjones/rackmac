@@ -4,7 +4,7 @@
 ;; web, to mail and to telephones only. What is here is what a file has and the clipboard has not: its bytes, more of everything, and words for the person
 ;; about what does not show.
 (require racket/contract/base racket/list racket/string
-         (only-in "../rally/text.rkt" html->styled-text rtf->styled-text styled-text-properties styled-text-string)
+         (only-in "../rally/rally/text.rkt" html->styled-text rtf->styled-text styled-text-properties styled-text-string)
          (only-in "../rackmac-kernel/part/text.rkt" document-properties make-document property-set->list string->rope [document? text?])
          (only-in "../rackmac-kernel/window.rkt" kernels-own) (only-in "../rackmac-mail/decode.rkt" bytes->text) "elsewhere.rkt" "page-words.rkt")
 (provide

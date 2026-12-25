@@ -3,7 +3,7 @@
 ;; node, plus the token-role vocabulary and the extension-set used to switch extensions on/off.
 ;; Inline nodes (mdlib-inlines, inlines.rkt) hang off paragraphs and headings through an
 ;; inline-cell (below); `block-inlines` in main.rkt is the accessor consumers use.
-(require racket/promise (only-in "../rally/text.rkt" edit edit? edit-start edit-end edit-text))
+(require racket/promise (only-in "../rally/rally/text.rkt" edit edit? edit-start edit-end edit-text))
 (provide (all-defined-out)
          edit edit? edit-start edit-end edit-text)
 

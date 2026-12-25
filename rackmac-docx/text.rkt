@@ -38,6 +38,8 @@
 ;;   word-paragraph-was               as word-was, of the paragraph's style, number, alignment, indents and space. A number is (list list-id level)
 ;;   word-next                        what the break of a new paragraph after this one says, as a list of pairs, when its style asks for another style
 ;;   word-outline                     the paragraph's heading level, also where it has no words to be a 'heading
+;;   word-section                     how the section after this paragraph begins, on the last paragraph of a section but the last one: next-page, continuous,
+;;                                    even-page, odd-page or column
 ;; What the reader never says, for write.rkt: word-restored and word-paragraph-restored, #t where the change that the file has of the letters or of the
 ;; paragraph was rejected. The file then gets back what it says was there, also what this text knows nothing of.
 ;; On the breaks of a table: ends column-span row-span fill column-widths, as Rally has them; word-style on the table's own.
@@ -297,6 +299,14 @@
   (define f (docx-formatting d))
   (define guarded (docx-protection d))
   (define guarded? (or (protection-signed? guarded) (protection-enforced? guarded)))
+  ;; the last paragraph of a section -> how the next one begins, which that one says itself
+  (define section-ends
+    (let ([ends (filter (lambda (p) (and (para-ppr p) (x-kid (para-ppr p) 'w:sectPr))) (all-paragraphs (docx-body d)))])
+      (for/hasheq ([p (in-list ends)]
+                   [next (in-list (if (null? ends) '() (append (map (lambda (p) (x-kid (para-ppr p) 'w:sectPr)) (rest ends))
+                                                               (list (for/last ([b (in-list (docx-body d))] #:when (and (x? b) (eq? (x-name b) 'w:sectPr))) b)))))])
+        (define type (and next (x-kid next 'w:type)))
+        (values p (case (and type (x-attr type 'w:val)) [("continuous") 'continuous] [("evenPage") 'even-page] [("oddPage") 'odd-page] [("nextColumn") 'column] [else 'next-page])))))
   (define table-numbers (if guarded? (hasheq) (numbered-tables (docx-body d))))
   (define own
     (if guarded?
@@ -427,6 +437,7 @@
         [last?
          (when (and whole? (null? fields) (hash-ref own p #f) (= (- at paragraph-from) (paragraph-length p))) (say! 'word-paragraph (para-id p)))
          (when number (say! 'word-number (list list-id level (label-text number) (label-suffix number))))
+         (say! 'word-section (hash-ref section-ends p #f))
          (say! 'ends ends)
          (say! 'word-paragraph-was (paragraph-was p))
          (put-all! b at (add1 at) (letters-were p mark-rpr table-style))
