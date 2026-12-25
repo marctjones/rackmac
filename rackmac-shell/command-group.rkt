@@ -12,7 +12,7 @@
          (only-in "../rally/rally/main.rkt" button call-soon column row scroll-area setting signal signal-map signal-peek signal-set! text)
          (only-in "../rally/rally/element.rkt" menu-label-text)
          "../rackmac-kernel/main.rkt"
-         "entries.rkt" "label-text.rkt" "menus.rkt" "picker.rkt" "workspace.rkt")
+         "entries.rkt" "menus.rkt" "picker.rkt" "workspace.rkt")
 (provide show-command-group)
 
 (define-registry-kind command-group
@@ -41,7 +41,7 @@
                 [(member proposed all) (cons proposed (remove proposed all))]
                 [else all]))]
     [else '()]))
-(define (title-of v) (cond [(eq? v none) "Not chosen"] [(eq? v #t) "Yes"] [(not v) "No"] [else (label-text (present-title v))]))
+(define (title-of v) (cond [(eq? v none) "Not chosen"] [(eq? v #t) "Yes"] [(not v) "No"] [else (present-title v)]))
 
 (define (choices-of commands ctx)
   (define found (for*/list ([a (in-list (append-map command-arguments commands))] [its (in-value (values-of a ctx))] #:when (pair? its)) (cons a its)))

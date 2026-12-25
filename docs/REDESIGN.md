@@ -770,7 +770,7 @@ the milestones on GitHub count from the MVP, so step 3 is milestone 1._
 A release that is left out still costs: its changes come with the next one that is taken.
 
 _This table is the only place in Rackmac's documents, milestones and issues that says which release of Rally holds what. Everything else names Rally's issue. When Rally's
-order changes, change this table. The order is Marc's of 2026-12-24, 14:58 New York time; it has no dates._
+order changes, change this table. The order is Marc's of 2026-12-25, as Rally's ROADMAP.md at 0.18 has it; it has no dates._
 
 | Rally | Take it | For | What it costs here |
 |---|---|---|---|
@@ -780,13 +780,15 @@ order changes, change this table. The order is Marc's of 2026-12-24, 14:58 New Y
 | 0.15 | Taken on 2026-12-24 (#984) | Nothing by itself: code moves inside Rally | Nothing known |
 | 0.16 | Taken on 2026-12-24 (#979) | Ending a stuck view, a view that belongs to its part (rally #411, #412), for #940 | Nothing changed here. The work is #940 |
 | 0.17 | Taken on 2026-12-24 (#979) | Nothing the steps wait for. The tree for screen readers (rally #399), for #967 | Whether a sheet can be changed, and a picture's file name, are now told to that tree when they change |
-| 0.18 | With 0.19 | Nothing the steps wait for. Tools for Claude Code (rally #441), for the Assistant (#969), which comes after pages and PDF | About 20 names of live reload and the inspector move |
+| 0.18 | Taken on 2026-12-25 (#1000, #1004) | A very long line in a field, a label or a cell no longer ends the program (rally #504), the wheel over a table in a note (rally #505) | Little: cutting long texts where they are drawn went, and so did our own check of what a part gives a property |
 | 0.19 | As soon as it is out (#980) | The sandbox (rally #414): PDF, other people's parts | The work is the process compartment (#911) |
-| 0.20 | With 0.22 | A general picker, a window as one text, pictures decoded in a process of their own (rally #416, #446, #445) | Little |
-| 0.21 | With 0.22, or by itself if long documents are slow | Text layout that remembers (rally #467) | `text-view-state` changes, which two of our files use |
-| 0.22 | Once the simple word processor is in use (#985) | Line spacing, tab stops and borders of a paragraph (rally #477), frozen columns (rally #478) | Drawing what the word processor leaves out today |
-| 0.23 | Before pages in the word processor (#981) | Pages, headers, footers, footnotes (rally #436) | Not known before its design |
-| 0.24 | Before a public release (#982) | Look and accessibility on each system (rally #437, #438) | Not known yet |
+| 0.20 | With 0.21, or by itself if long documents are slow | Text layout that remembers (rally #467) | `text-view-state` changes, which two of our files use |
+| 0.21 | Before pages in the word processor (#981) | Pages, headers, footers, footnotes (rally #436) | Not known before its design |
+| 0.22 | With 0.23 | Nothing the steps wait for. Tools for Claude Code (rally #441), for the Assistant (#969), which comes after pages and PDF | Not known before its design |
+| 0.23 | With 0.25 | A general picker, a window as one text, pictures decoded in a process of their own (rally #416, #446, #445) | Little |
+| 0.24 | With 0.25 | Nothing by itself: one editing core and one row viewport inside Rally (rally #469, #470) | Nothing known |
+| 0.25 | Once the simple word processor is in use (#985) | Line spacing, tab stops and borders of a paragraph (rally #477), frozen columns (rally #478) | Drawing what the word processor leaves out today |
+| 0.26 | Before a public release (#982) | Look and accessibility on each system (rally #437, #438) | Not known yet |
 
 Marc decided steps 3, 4 and 10 and that the other formats, the most common first, go between 4 and 10, with PDF waiting for the sandbox. The places of 5, 6, 8 and 11, the split of step 10, when to take which Rally, and reading before editing across formats and not one
 format at a time, are Claude's choice.

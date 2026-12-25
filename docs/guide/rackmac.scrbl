@@ -16,8 +16,10 @@ You need Racket 9.3 and Rust's @tt{cargo}. Once after cloning, and again after a
 @verbatim{
 git submodule update --init
 cargo build --release --locked --manifest-path rally/native/rally-skia/Cargo.toml
-raco make rackmac-shell/main.rkt rally/rally/private/drawing/skia/backend.rkt
+raco make rackmac-shell/main.rkt rally/rally/platform/private/files-macos.rkt
 }
+
+The second file is @tt{files-unix.rkt} on Linux and @tt{files-windows.rkt} on Windows.
 
 Then, with files to open if you like:
 
