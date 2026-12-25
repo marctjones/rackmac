@@ -51,7 +51,7 @@ PowerPoint files from before 2007 show in the same way, to read only ([OLD-OFFIC
 17. **What stands on a slide is known by its id** when a command is about it, since its place changes when something comes, goes or is put on top. Animations of what is deleted go with it.
 18. **A text box is as high as one line until PowerPoint opens it.** What is typed after that shows below it, and PowerPoint makes the box as high as its words when they are changed there.
 19. **A copy stands by itself.** It has ids of its own, and a title or a text of the layout becomes an ordinary text box that says itself where it is and how its words look, since the other slide may have another layout. Theme colors
-    become those of the presentation it comes to. A picture is in the file once however many slides show it; a chart gets numbers of its own. Diagrams, objects of other programs, and charts from another presentation are refused, in words.
+    become those of the presentation it comes to. A picture is in the file once however many slides show it; a chart gets numbers of its own. Diagrams and objects of other programs are refused, in words, and Cut leaves them where they are.
 20. **Every row of a table has a cell for every column**, also where cells are merged. A row or column put into a merged cell makes that one larger, and one deleted from it smaller; when its first row goes, its words move to the next. A new column
     that would not fit on the slide makes the others narrower.
 

@@ -90,14 +90,27 @@
   (check-false (x-attr its 'xmlns:a) "the slide has it"))
 
 (define (graphic uri inside) (format "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"30\" name=\"G\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"900000\" cy=\"900000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/~a\">~a</a:graphicData></a:graphic></p:graphicFrame>" uri inside))
-(test-case "a chart has numbers of its own in the copy, and what cannot be copied is told"
+(test-case "a chart has numbers of its own in the copy, also one that was cut or of another presentation, and what cannot be copied is told"
   (define q (with-third (graphic "chart" "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"c\"/>") '(("c" "chart" "../charts/chart7.xml"))
               (hash "ppt/charts/chart7.xml" #"<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:v>SECRETNUMBER</c:v></c:chartSpace>"
                     "ppt/charts/_rels/chart7.xml.rels" (string->bytes/utf-8 (relations '("rId1" "package" "../embeddings/book7.xlsx")))
                     "ppt/embeddings/book7.xlsx" #"SECRETBOOK")))
   (define r (copy q 1 q 3 (last (things q 3))))
   (check-equal? (length (filter (lambda (n) (regexp-match? #rx"SECRET" (bytes-of r n))) (names r))) 4)
-  (check-exn #rx"another presentation" (lambda () (copy (open-presentation deck-bytes) 1 q 3 (last (things q 3)))))
+  ;; the copy leads to its own numbers
+  (define chart (findf (lambda (r) (string=? (kind-of r) "chart")) (relationships (presentation-office r) (slide-name 1))))
+  (define its-chart (resolve-target (slide-name 1) (x-attr chart 'Target)))
+  (define its-book (first (relationships (presentation-office r) its-chart)))
+  (check-false (equal? its-chart "ppt/charts/chart7.xml"))
+  (check-equal? (bytes-of r (resolve-target its-chart (x-attr its-book 'Target))) #"SECRETBOOK")
+  (check-false (equal? (resolve-target its-chart (x-attr its-book 'Target)) "ppt/embeddings/book7.xlsx"))
+  (define (secret-parts q) (sort (for/list ([n (in-list (names q))] #:when (regexp-match? #rx"SECRET" (bytes-of q n))) (bytes-of q n)) bytes<?))
+  (define cut (without-slide-thing q (slide-name 3) (last (things q 3))))
+  (check-equal? (secret-parts cut) '())
+  (check-equal? (secret-parts (copy cut 1 q 3 (last (things q 3)))) (secret-parts q) "one that was cut")
+  (check-equal? (secret-parts (copy (open-presentation deck-bytes) 1 q 3 (last (things q 3)))) (secret-parts q) "from another presentation")
   (define d (with-third (graphic "diagram" "<dgm:relIds xmlns:dgm=\"d\" r:dm=\"d1\"/>") '(("d1" "diagramData" "../diagrams/data1.xml")) (hash "ppt/diagrams/data1.xml" #"<d/>")))
+  (check-false (slide-copy-possible? d (slide-name 3) (last (things d 3))))
+  (check-true (slide-copy-possible? q (slide-name 3) (last (things q 3))))
   (check-exn #rx"diagram" (lambda () (copy d 1 d 3 (last (things d 3)))))
   (check-exn #rx"changed since" (lambda () (with-slide-copy p (slide-name 1) p (slide-name 1) '(90 . "77")))))

@@ -128,7 +128,7 @@
     (close-shape!)
     (tell-chosen!)
     (define outcome ((document-pane-run! p) name (slide-selection (now) (signal-peek at) #:place (slide-view-chosen large))))
-    (when (eq? name 'slide-remove-thing) (choose! #f))
+    (when (or (eq? name 'slide-remove-thing) (and (eq? name 'slide-cut) (memq outcome '(done running)))) (choose! #f))
     outcome)
   ;; Copy and Cut are about what is chosen, with its words for other programs; with nothing chosen Copy takes the words on the slide.
   (define (copy!)
@@ -142,7 +142,7 @@
            (set-clipboard! (if (string=? words "") (clip (as-own own-form mark)) (clip (as-own own-form mark) (as-text words))))]
           [else (set-clipboard-text! words)])
     (and its #t))
-  (define (cut!) (when (copy!) ((on-thing 'slide-remove-thing))))
+  (define (cut!) (when (copy!) ((on-thing 'slide-cut))))
   (define (paste! form value)
     (define what
       (cond [(not (equal? form own-form)) (and (not (equal? value "")) value)]

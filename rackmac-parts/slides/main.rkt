@@ -180,6 +180,8 @@
   (from-pane! 'slide-put-in-box "Move on a Slide" "Moves something on a slide, or makes it another size."
               (list (string-argument 'slide "Slide") (make-argument 'moved value-type #:prompt "Where to"))
               (lambda (ctx name moved) (commit! ctx "Move" (lambda (p) (slide-file-with-box p name moved)))))
+  (from-pane! 'slide-cut "Cut from a Slide" "Takes what was copied off the slide." (list (make-argument 'chosen value-type #:prompt "What to cut"))
+              (lambda (ctx chosen) (commit! ctx "Cut" (lambda (p) (slide-file-with-cut p chosen)))))
   (from-pane! 'slide-words "Change Words on a Slide" "Puts other words in a shape on a slide, or in its notes."
               (list (string-argument 'slide "Slide") (string-argument 'place "Shape") (string-argument 'old "Words that are there") (string-argument 'new "New words"))
               (lambda (ctx name place old new)
