@@ -3,29 +3,19 @@
 ;; the end of the frame, and Save after one change, until the file is another. Run:
 ;;   RALLY_HOST=headless HOME=$(mktemp -d) racket rackmac-shell/bench/wordprocessor.rkt FILE.docx
 ;;   racket rackmac-shell/bench/wordprocessor.rkt --make FILE.docx     makes one of about 200 pages with a table of 500 rows, to give each version the same
-(require racket/file racket/list racket/string
+(require racket/file racket/list
          (only-in "../../rally/rally/main.rkt" document-save! document-set-ref keep-settings! signal-peek)
          (only-in "../../rally/rally/editor.rkt" selection-cursor)
          (only-in "../../rally/rally/test.rkt" current-host-loop headless-window-type! run-host-step!)
          (only-in "../../rally/rally/private/host/native/driver.rkt" native-window-frame-times)
          "../../rackmac-kernel/main.rkt" (only-in "../../rackmac-kernel/part/text.rkt" document-text rope-length)
          "../files.rkt" "../settings.rkt" "../start.rkt" "../window.rkt" "../workspace.rkt" (only-in "../host.rkt") (only-in "../kinds/markdown.rkt")
-         (only-in "../../rackmac-docx/tests/build.rkt" doc-xml make-package) (only-in "../../rackmac-docx/package.rkt" package->bytes))
+         (only-in "made.rkt" long-document))
 (define arguments (vector->list (current-command-line-arguments)))
 
-(define (paragraph i)
-  (define words (string-append* (for/list ([_ (in-range 2)]) " and each party agrees to keep what it learns of the other to itself, for as long as the work goes on")))
-  (format "<w:p>~a<w:r><w:t xml:space=\"preserve\">~a. The </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Company</w:t></w:r><w:r><w:t xml:space=\"preserve\">~a.</w:t></w:r></w:p>"
-          (if (zero? (modulo i 20)) "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" "") i words))
-(define (cell words) (format "<w:tc><w:p><w:r><w:t>~a</w:t></w:r></w:p></w:tc>" words))
-(define (table rows)
-  (string-append "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/><w:gridCol w:w=\"3000\"/></w:tblGrid>"
-                 (string-append* (for/list ([i (in-range rows)]) (string-append "<w:tr>" (cell (format "Item ~a" i)) (cell "Paid in full") (cell (* 25 i)) "</w:tr>")))
-                 "</w:tbl>"))
-(define (paragraphs from to) (string-append* (map paragraph (range from to))))
 (when (and (pair? arguments) (equal? (first arguments) "--make"))
   (call-with-output-file (second arguments) #:exists 'truncate
-    (lambda (out) (write-bytes (package->bytes (make-package (doc-xml (string-append (paragraphs 0 1500) (table 500) (paragraphs 1500 1900) "<w:sectPr/>")))) out)))
+    (lambda (out) (write-bytes (long-document) out)))
   (exit 0))
 
 (unless (equal? (getenv "RALLY_HOST") "headless") (error 'wordprocessor "set RALLY_HOST=headless: this opens no window on the screen"))
